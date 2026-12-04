@@ -93,6 +93,8 @@ SettingsScreen {
             Header(text: l10n("Developer.Settings.Loom"))
             Card {
                 LinkRow(title: l10n("Developer.Settings.LoomDeveloper"), id: "loomDeveloper").onTap { developer.loomDeveloper() }
+                RowSeparator()
+                LinkRow(title: l10n("Plugins.Manage"), id: "plugins").onTap { developer.plugins() }
                 if settings.loomMockups {
                     RowSeparator()
                     LinkRow(title: "Mockups", id: "loomMockups").onTap { developer.mockups() }

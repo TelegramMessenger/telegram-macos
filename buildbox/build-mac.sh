@@ -68,6 +68,11 @@ set -- "$@" "SWIFT_UPCOMING_FEATURE_CONCISE_MAGIC_FILE=YES" "OTHER_CFLAGS=\$(inh
 
 XCODEBUILD_LOG="$BUILD_LOG_DIR/xcodebuild.log"
 bash buildbox/archive-release.sh "$XCODEBUILD_LOG" "$CHANNEL_CONDITION" ../telegrammacos.xcarchive "$BUILD_LOG_DIR/sharedcore-exports" "$@"
+dependencies=$(otool -arch all -L ../telegrammacos.xcarchive/Products/Applications/Telegram.app/Contents/MacOS/Telegram)
+if grep -q '/libapr' <<< "$dependencies"; then
+    echo "error: Telegram links libapr" >&2
+    exit 1
+fi
 echo "Archive succeeded"
 sed -n '/^Build Timing Summary/,$p' "$XCODEBUILD_LOG" | tail -60
 

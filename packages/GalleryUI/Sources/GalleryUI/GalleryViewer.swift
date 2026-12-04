@@ -1,6 +1,5 @@
 import ImageDecodeXPC
 import Cocoa
-import ExternalVideoUtils
 import AlertsUI
 import FilePanels
 import CaptureExclusion
@@ -129,7 +128,7 @@ private func mediaForMessage(message: Message, postbox: Postbox) -> Media? {
             }
         } else if let webpage = media as? TelegramMediaWebpage {
             if case let .Loaded(content) = webpage.content {
-                if ExternalVideoLoader.isPlayable(content) {
+                if GalleryHooks.shared.isExternalVideoPlayable(content) {
                     return nil
                 } else {
                     if let file = content.file, lockdownFileRule(file, scope: .extended) != .allow {
@@ -786,7 +785,7 @@ public class GalleryViewer: NSResponder {
                     
                     
                     let messageSignal: Signal<Message?, NoError>
-                    if message.adAttribute != nil {
+                    if mode.customChatContents?.kind.isAIAssistant == true || message.adAttribute != nil {
                         messageSignal = .single(message)
                     } else {
                         messageSignal = context.engine.data.subscribe(TelegramEngine.EngineData.Item.Messages.Message(id: message.id)) |> map {

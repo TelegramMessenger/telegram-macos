@@ -20,7 +20,7 @@ public enum AffiliateLoomLibrary {
         var suggested: [String: [AffiliateProgram]] = [:]
 
         func link(id: String) -> AffiliateProgram? {
-            connected.first { Self.linkId($0) == id }
+            connected.first { Self.linkId($0.connected?.url) == id }
         }
 
         func contains(peerId: PeerId) -> Bool {
@@ -30,18 +30,17 @@ public enum AffiliateLoomLibrary {
         func update(_ update: (Value) -> Void, avatars: LoomPeerAvatars?, visibility: HiddenChatsVisibility? = nil) {
             let visible = connected.filter { visibility?.allowsActivity(from: $0.peer.id) ?? true }
             avatars?.update((visible + suggested.values.flatMap { $0 }).map { $0.peer._asPeer() })
-            let linkIds = Dictionary(connected.map { ($0.peer.id, Self.linkId($0)) }, uniquingKeysWith: { first, _ in first })
+            let connectedURLs = Dictionary(connected.map { ($0.peer.id, $0.connected?.url) }, uniquingKeysWith: { first, _ in first })
             update(.record([
-                "connected": .list(visible.map { record($0, linkId: Self.linkId($0)) }),
+                "connected": .list(visible.map { record($0, linkURL: $0.connected?.url) }),
                 "suggested": .record(suggested.mapValues { list in
-                    .list(list.map { record($0, linkId: linkIds[$0.peer.id] ?? "") })
+                    .list(list.map { record($0, linkURL: connectedURLs[$0.peer.id] ?? nil) })
                 }),
-                "hasSuggestions": .bool(!suggested.isEmpty),
             ]))
         }
 
-        private static func linkId(_ program: AffiliateProgram) -> String {
-            program.connected.map { "connected:\($0.url)" } ?? ""
+        static func linkId(_ url: String?) -> String {
+            url.map { "connected:\($0)" } ?? ""
         }
     }
 
@@ -98,17 +97,17 @@ public enum AffiliateLoomLibrary {
         return (libraries, avatars)
     }
 
-    private static func record(_ program: AffiliateProgram, linkId: String) -> Value {
+    private static func record(_ program: AffiliateProgram, linkURL: String?) -> Value {
         let peerId = String(program.peer.id.toInt64())
         return .record([
-            "id": .string(program.connected == nil ? peerId : linkId),
+            "id": .string(program.connected == nil ? peerId : Programs.linkId(linkURL)),
             "peerId": .string(peerId),
             "title": .string(program.peer._asPeer().displayTitle),
             "avatar": .string(LoomPeerAvatars.name(program.peer.id)),
             "commission": .int(Int(program.commission)),
             "bonus": .int(Int(program.commission2)),
-            "months": program.duration == .max ? .null : .int(Int(program.duration)),
-            "linkId": .string(linkId),
+            "months": .int(Int(program.duration)),
+            "linkURL": linkURL.map(Value.string) ?? .null,
         ])
     }
 

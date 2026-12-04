@@ -43,7 +43,7 @@ final class InstantPageWebEmbedLockdownTests: XCTestCase {
         return nil
     }
 
-    func testNeverExplainsTheBlockInTheDocumentWithoutCreatingAWebEmbed() {
+    func testNeverExplainsTheBlockInTheDocumentWithoutCreatingAWebEmbed() throws {
         _ = NSApplication.shared
         let image = NSImage(size: NSMakeSize(16, 16), flipped: false, drawingHandler: { _ in true })
         TelegramThemeHooks.install(TelegramThemeHooks(image: { _ in image }, icons: { generateIcons(from: $0, bubbled: $1) }, chatGroupToggleSelected: { generateChatGroupToggleSelected(foregroundColor: $0, backgroundColor: $1) }, chatGroupToggleUnselected: { generateChatGroupToggleUnselected(foregroundColor: $0, backgroundColor: $1) }, setDefaultTheme: { _ in }, liteMode: { .standart }, darkAppearance: { theme }, liveStreamBadgeColor: { .systemRed }))
@@ -61,14 +61,28 @@ final class InstantPageWebEmbedLockdownTests: XCTestCase {
         LockdownMode.setRule(.never, for: .webEmbeds)
         let blocked = build()
         XCTAssertTrue(blocked.hostedEmbeds.isEmpty)
-        let blockedBlock = mediaBlock(in: blocked)
-        XCTAssertEqual(blockedBlock?["blocked"]?.isTruthy, true)
-        XCTAssertEqual(blockedBlock?["blockedText"]?.asString?.isEmpty, false)
+        XCTAssertEqual(mediaBlock(in: blocked)?["blocked"]?.isTruthy, true)
 
         LockdownMode.setRule(.allow, for: .webEmbeds)
         let allowed = build()
         XCTAssertEqual(allowed.hostedEmbeds.count, 1)
         XCTAssertEqual(mediaBlock(in: allowed)?["blocked"]?.isTruthy, false)
-        XCTAssertEqual(mediaBlock(in: allowed)?["blockedText"]?.asString, "")
+
+        let url = try XCTUnwrap(Bundle.module.url(forResource: "instantPage.article", withExtension: "loomb", subdirectory: "Loom"))
+        let document = try Document(data: Data(contentsOf: url), limits: .bundled)
+        let message = "Web embeds are blocked by your Lockdown Mode settings."
+        let environment = DefaultEnvironment(strings: ["Lockdown.Blocked.WebEmbeds": message])
+        for (page, expected) in [(blocked, [message]), (allowed, [])] {
+            let runtime = LoomRuntime(document: document, environment: environment, initialState: ["doc": page.record], lazy: false, trust: .app)
+            _ = runtime.flush()
+            var texts: [String] = []
+            runtime.root.forEachDescendant { element in
+                if element.kind == .text {
+                    texts.append(element.style.text)
+                    XCTAssertEqual(element.style.accessibilityLabel, message)
+                }
+            }
+            XCTAssertEqual(texts, expected)
+        }
     }
 }

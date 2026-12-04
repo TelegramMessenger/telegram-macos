@@ -227,7 +227,7 @@ public enum StarGiftAddMessageLoomLibrary {
                fromAccessibility.contains(message) || titleAccessibility.contains(message) {
                 fields["messageAccessibility"] = .string("")
             }
-            fields["fromText"] = .string(from)
+            fields["senderName"] = .string(myName)
             fields["fromAccessibility"] = .string(fromAccessibility)
             fields["fromCaption"] = headerText.record(id: "from", text: from, color: .white, font: .medium(.header))
             fields["titleText"] = .string(title)

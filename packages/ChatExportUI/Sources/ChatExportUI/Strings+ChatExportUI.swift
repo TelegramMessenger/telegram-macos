@@ -17,27 +17,20 @@ enum L {
         static var export: String { Localization.translate(key: "ChatExport.Export", hash: 0x02c4258c7f67ea90) }
         static var exportingTitle: String { Localization.translate(key: "ChatExport.ExportingTitle", hash: 0xa97f1a0961e64463) }
         static var failed: String { Localization.translate(key: "ChatExport.Failed", hash: 0x081b71c4a55b4b89) }
-        static var files: String { Localization.translate(key: "ChatExport.Files", hash: 0x1e23a23fefbf5417) }
         static var folder: String { Localization.translate(key: "ChatExport.Folder", hash: 0x5a9b17e135adcb11) }
-        static var gifs: String { Localization.translate(key: "ChatExport.Gifs", hash: 0x1b48fdf609c19e7d) }
         static var mediaHeader: String { Localization.translate(key: "ChatExport.MediaHeader", hash: 0xb5d5b796f472a3b0) }
         static var mediaSection: String { Localization.translate(key: "ChatExport.MediaSection", hash: 0x44b0ab236fe29a69) }
         static var menuTitle: String { Localization.translate(key: "ChatExport.MenuTitle", hash: 0x58cf351eb677733e) }
         static var messagesProgress: String { Localization.translate(key: "ChatExport.MessagesProgress", hash: 0x6ba5f475ed9bf748) }
         static var messagesProgressNoTotal: String { Localization.translate(key: "ChatExport.MessagesProgressNoTotal", hash: 0xe400becbd0def9ea) }
         static var pathHeader: String { Localization.translate(key: "ChatExport.PathHeader", hash: 0xe79194ba4f3ff982) }
-        static var photos: String { Localization.translate(key: "ChatExport.Photos", hash: 0x45d67df9c8a6cce1) }
         static var preparing: String { Localization.translate(key: "ChatExport.Preparing", hash: 0xb07f9ccf91b24082) }
         static var sizeLimit: String { Localization.translate(key: "ChatExport.SizeLimit", hash: 0x9e16275f378ef6fe) }
         static var sizeLimitHeader: String { Localization.translate(key: "ChatExport.SizeLimitHeader", hash: 0x067355b1dfeea67f) }
         static var sizeLimitInfo: String { Localization.translate(key: "ChatExport.SizeLimitInfo", hash: 0x97c2547536fc97f4) }
         static var sizeLimitInfoUnlimited: String { Localization.translate(key: "ChatExport.SizeLimitInfoUnlimited", hash: 0xaed3302a967181ac) }
-        static var stickers: String { Localization.translate(key: "ChatExport.Stickers", hash: 0xcdb6f466014220ff) }
         static var title: String { Localization.translate(key: "ChatExport.Title", hash: 0x3422bcfd0a4589aa) }
         static var unlimited: String { Localization.translate(key: "ChatExport.Unlimited", hash: 0x5e51472181b6a42c) }
-        static var videoFiles: String { Localization.translate(key: "ChatExport.VideoFiles", hash: 0x994379287547463a) }
-        static var videoMessages: String { Localization.translate(key: "ChatExport.VideoMessages", hash: 0xd80b7a2d56e11b13) }
-        static var voiceMessages: String { Localization.translate(key: "ChatExport.VoiceMessages", hash: 0x874cfd4be5a44acb) }
         static var waitingMedia: String { Localization.translate(key: "ChatExport.WaitingMedia", hash: 0x313bcbbe87497cfb) }
     }
 

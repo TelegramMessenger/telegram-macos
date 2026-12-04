@@ -80,8 +80,10 @@ component Members(rows) {
     Card {
         List(spacing: 0) {
             for r, i in rows key r.id {
+                let label = r.rank ?? (r.role == "owner" ? l10n("Chat.OwnerBadge") : r.role == "admin" ? l10n("Chat.AdminBadge") : "")
+                let status = r.presence ?? (r.isBot ? l10n("Presence.bot") : "")
                 if i > 0 { RowSeparator(inset: editing ? 100 : 62) }
-                PeerRow(id: r.id, avatar: r.avatar, title: r.title, status: r.status, tag: r.label != "" && r.labelColor != "" ? r.label : "", tagColor: r.labelColor, value: r.labelColor == "" ? r.label : "", height: 46, photo: 32, enabled: !r.removing, deleting: editing, deletable: r.removable)
+                PeerRow(id: r.id, avatar: r.avatar, title: r.title, status: status, tag: r.labelColor != "" ? label : "", tagColor: r.labelColor, value: r.labelColor == "" ? label : "", height: 46, photo: 32, enabled: !r.removing, deleting: editing, deletable: r.removable)
             }
         }.loadMore(token: count(data.contacts) + count(data.others))
     }

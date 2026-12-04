@@ -47,15 +47,13 @@ final class EncryptedExportReadyFlowTests: XCTestCase {
                 libraries.implementAction(action) { args, _ in
                     calls.names.append(action)
                     if action == "ui.toast" {
-                        XCTAssertEqual(args, [.string("EncryptedExport.PasswordCopiedToClipboard")])
+                        XCTAssertEqual(args, [.string("Password copied to clipboard.")])
                     }
                 }
             }
             let doc = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
             XCTAssertEqual(doc.meta["closable"], .bool(false))
-            let environment = DefaultEnvironment(strings: [
-                "EncryptedExport.BrowserInstructions": "Keep %1$@ and %2$@ together."
-            ])
+            let environment = try englishFlowEnvironment()
             runtime = LoomRuntime(document: doc, environment: environment, libraries: libraries, trust: .app)
             runtime.activateSources()
             _ = runtime.flush()
@@ -102,13 +100,17 @@ final class EncryptedExportReadyFlowTests: XCTestCase {
 
     func testFileActionsAndCopyThenDone() throws {
         let screen = try Screen()
-        XCTAssertTrue(screen.text.contains("EncryptedExport.SavePasswordReminder"))
-        XCTAssertTrue(screen.text.contains("Keep Telegram Export.html and data together."))
+        XCTAssertEqual(screen.text, [
+            "PASSWORD FOR THIS EXPORT",
+            "Save this password. You’ll need it to open the export, and Telegram can’t recover it.",
+            "Open in Browser", "Show in Finder",
+            "Enter the password in your browser. If you move the export, keep “Telegram Export.html” and the “data” folder together.",
+        ])
         try screen.tap("export_open_browser")
         try screen.tap("export_reveal")
         try screen.tap("export_copy_password")
         XCTAssertEqual(screen.copied, .bool(true))
-        XCTAssertTrue(screen.text.contains("EncryptedExport.PasswordCopiedAdvice"))
+        XCTAssertTrue(screen.text.contains("Password copied. Keep it somewhere safe. Telegram can’t recover it."))
         XCTAssertTrue(screen.runtime.handle("primary"))
         XCTAssertEqual(screen.calls.names, ["encryptedExport.openInBrowser", "encryptedExport.showInFinder", "copyPassword", "ui.toast", "ui.done"])
     }
@@ -118,10 +120,10 @@ final class EncryptedExportReadyFlowTests: XCTestCase {
         XCTAssertTrue(screen.runtime.handle("closeButton"))
         XCTAssertEqual(screen.calls.warning?.arguments, [
             .string("closeChoice"),
-            .string("EncryptedExport.SaveThePassword"),
-            .string("EncryptedExport.UncopiedPasswordWarning"),
-            .string("EncryptedExport.CopyPassword"),
-            .string("EncryptedExport.CloseAnyway")
+            .string("Save the Password?"),
+            .string("You haven't copied the password. Without it, nobody can open this export, and Telegram can't show the password again."),
+            .string("Copy Password"),
+            .string("Close Anyway")
         ])
         XCTAssertTrue(screen.runtime.handle("primary"))
         XCTAssertEqual(screen.calls.names, ["confirmClose"])
@@ -143,7 +145,7 @@ final class EncryptedExportReadyFlowTests: XCTestCase {
 
     func testAlreadyCopiedPasswordClosesWithoutWarning() throws {
         let screen = try Screen(copied: true)
-        XCTAssertTrue(screen.text.contains("EncryptedExport.PasswordCopiedAdvice"))
+        XCTAssertTrue(screen.text.contains("Password copied. Keep it somewhere safe. Telegram can’t recover it."))
         XCTAssertTrue(screen.runtime.handle("closeButton"))
         XCTAssertEqual(screen.calls.names, ["ui.done"])
     }

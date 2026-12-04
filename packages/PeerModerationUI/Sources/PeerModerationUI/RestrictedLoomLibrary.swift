@@ -5,7 +5,6 @@ import SwiftSignalKit
 import TelegramContext
 import TelegramTheme
 import TelegramUtils
-import Localization
 import InputDataUI
 import ShortPeerRow
 import AppAnalytics
@@ -95,7 +94,8 @@ enum RestrictedLoomLibrary {
             return .record(["completed": value(flags), "effective": value(flags.union(defaults))])
         }
         libraries.implement("restricted.interval") { args in
-            .string(timeIntervalString(args[0].asInt ?? 0))
+            let (unit, count) = TimeIntervalUnit.components(for: args[0].asInt ?? 0)
+            return .record(["unit": .string(unit.rawValue), "count": .int(count)])
         }
         return libraries
     }
@@ -121,22 +121,23 @@ enum RestrictedLoomLibrary {
             submitUnedited = participant == nil && channel != nil
         }
 
-        let addedInfo: String
+        let attribution: Value
         if let banInfo, let author {
-            addedInfo = L.groupPermission.addedInfo(author.displayTitle, stringForRelativeSymbolicTimestamp(relativeTimestamp: banInfo.timestamp, relativeTo: reference))
+            attribution = .record([
+                "author": .string(author.displayTitle),
+                "date": .string(stringForRelativeSymbolicTimestamp(relativeTimestamp: banInfo.timestamp, relativeTo: reference)),
+            ])
         } else {
-            addedInfo = ""
+            attribution = .null
         }
 
-        var status = member.isBot ? L.presence.bot : L.peer.statusRecently
-        var isOnline = false
-        if let presence {
-            (status, isOnline, _) = userPresenceText(presence, timeDifference: timeDifference, relativeTo: Int32(Date().timeIntervalSince1970))
+        let status = presence.map {
+            userPresenceText($0, timeDifference: timeDifference, relativeTo: Int32(Date().timeIntervalSince1970))
         }
         func rightRecord(_ right: TelegramChatBannedRightsFlags) -> Value {
             .record([
                 "id": .string("right_\(right.rawValue)"),
-                "title": .string(stringForGroupPermission(right: right, channel: channel)),
+                "kind": .string(groupPermissionName(right)),
                 "mask": value(right),
                 "enabled": .bool(!defaults.contains(right)),
                 "media": .bool(right == .banSendMedia),
@@ -148,8 +149,9 @@ enum RestrictedLoomLibrary {
             "member": .record([
                 "title": .string(member.displayTitle),
                 "avatar": .string(LoomPeerAvatars.name(member.id)),
-                "status": .string(status),
-                "statusColor": .string(isOnline ? "accent" : "secondary"),
+                "presence": status.map { .string($0.0) } ?? .null,
+                "isBot": .bool(member.isBot),
+                "statusColor": .string(status?.1 == true ? "accent" : "secondary"),
             ]),
             "rights": .list(allGroupPermissionList(peer: chat).map { rightRecord($0.0) }),
             "mediaRights": .list(banSendMediaSubList().map { rightRecord($0.0) }),
@@ -159,8 +161,8 @@ enum RestrictedLoomLibrary {
             "hasException": .bool(banInfo != nil),
             "submitUnedited": .bool(submitUnedited),
             "reference": .int(Int(reference)),
-            "addedInfo": .string(addedInfo),
-            "disabledMessage": .string(chat.isSupergroup || chat.isGroup ? L.channel.exceptionDisabledOptionGroup : L.channel.exceptionDisabledOptionChannel),
+            "attribution": attribution,
+            "isGroup": .bool(chat.isSupergroup || chat.isGroup),
         ])
     }
 

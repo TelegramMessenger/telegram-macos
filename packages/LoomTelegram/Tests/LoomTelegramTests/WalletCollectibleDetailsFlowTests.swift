@@ -18,7 +18,7 @@ final class WalletCollectibleDetailsFlowTests: XCTestCase {
         var calls: [String] = []
         var menuItems: [LoomRecord] = []
         var update: ((Value) -> Void)?
-        var subscribedWidths: [Value] = []
+        var subscriptions = 0
         var cancelledSubscriptions = 0
         var confirmEvent: String?
         var transferEvent: String?
@@ -28,157 +28,40 @@ final class WalletCollectibleDetailsFlowTests: XCTestCase {
         var doneValues: [Value] = []
     }
 
-    private func row(_ id: String, label: String, value: String, isAddress: Bool = false, badgeText: String = "", badgeColor: String = "", actionTitle: String = "", tapKind: String = "", tapArg: String = "") -> Value {
-        .record([
-            "id": .string(id),
-            "label": .string(label),
-            "value": .string(value),
-            "isAddress": .bool(isAddress),
-            "valueSpans": .list(isAddress ? [.record(["text": .string(value), "color": .string("text")])] : []),
-            "valueWidth": .double(200),
-            "height": .double(38),
-            "badgeText": .string(badgeText),
-            "badgeColor": .string(badgeColor),
-            "badgeWidth": .double(badgeText.isEmpty ? 0 : 40),
-            "badgeHeight": .double(badgeText.isEmpty ? 0 : 18),
-            "badgeOffset": .double(-1),
-            "actionTitle": .string(actionTitle),
-            "actionWidth": .double(actionTitle.isEmpty ? 0 : 72),
-            "actionOffset": .double(-1),
-            "tapKind": .string(tapKind),
-            "tapArg": .string(tapArg),
-        ])
-    }
-
-    private func action(_ id: String, restricted: Bool = false) -> Value {
-        .record([
-            "id": .string(id),
-            "icon": .string("icon.walletCollectible.\(id).white"),
-            "restricted": .bool(restricted),
-            "title": .string(id),
-            "titleSpans": .list([.record(["text": .string(id), "host": .string("collectible-action-" + id), "gen": .int(1)])]),
-            "width": .double(120),
-            "offset": .double(-0.25),
-            "smoothText": .bool(false),
-            "iconWidth": .double(30), "iconHeight": .double(30),
-            "iconLeft": .double(45), "iconTop": .double(5),
-            "textWidth": .double(77), "textHeight": .double(38),
-            "textLeft": .double(22), "textTop": .double(39),
-        ])
-    }
-
     private func giftState(
-        allowsTrading: Bool = true,
+        tradingRestricted: Bool = false,
         hasListing: Bool = false,
         ownListing: Bool = false,
-        needsTopUp: Bool = false,
-        transferRoute: String = "transfer",
-        cardActions: [String] = [],
-        displayedOnProfile: Bool? = true,
-        actions: [Value]? = nil,
-        rows: [Value]? = nil
+        balance: Int = 100_000_000,
+        hasWallet: Bool = true,
+        card: Value = .null,
+        displayedOnProfile: Bool? = true
     ) -> Value {
-        let defaultActions: [Value] = actions ?? (
-            hasListing
-                ? [action(ownListing ? "manageListing" : "viewOnFragment")] + cardActions.map { action($0, restricted: $0 == "restrictedColor") }
-                : (cardActions.isEmpty ? [action("transfer"), action("sell")] : [action("transfer")] + cardActions.map { action($0, restricted: $0 == "restrictedColor") })
-        )
-        let defaultRows: [Value] = rows ?? [
-            row("type", label: "Type", value: "Collectible Gift"),
-            row("address", label: "Address", value: "EQabc", isAddress: true, tapKind: "copyAddress"),
-            row("collection", label: "Collection", value: "Plush Pepe", tapKind: "openCollection"),
-            row("owner", label: ownListing ? "Seller Address" : "Owner", value: "UQowner", isAddress: true, tapKind: "copyOwner"),
-            row("trait_model", label: "Model", value: "Golden", badgeText: "0.5%", badgeColor: "accent", tapKind: "openTrait", tapArg: "model"),
-            row("trait_backdrop", label: "Backdrop", value: "Midnight", tapKind: "openTrait", tapArg: "backdrop"),
-            row("trait_symbol", label: "Symbol", value: "Crown", tapKind: "openTrait", tapArg: "symbol"),
-            row("availability", label: "Availability", value: "100/500 issued"),
-            row("value", label: "Value", value: "~$1,500", actionTitle: "Learn More", tapKind: "openValue"),
-        ]
-        return .record([
-            "ready": .bool(true),
-            "hasCollectible": .bool(true),
-            "isGift": .bool(true),
-            "allowsTrading": .bool(allowsTrading),
-            "hasListing": .bool(hasListing),
-            "ownListing": .bool(ownListing),
-            "usesGlass": .bool(false),
-            "address": .string("EQabc"),
-            "displayAddress": .string("EQabc"),
-            "ownerDisplayAddress": .string("UQowner"),
-            "walletAddress": .string("UQwallet"),
-            "needsTopUp": .bool(needsTopUp),
-            "transferRoute": .string(transferRoute),
-            "titleSpans": .list([.record(["text": .string("Plush Pepe #42"), "size": .int(20), "weight": .string("medium"), "color": .string("white")])]),
-            "titleSpoken": .string("Plush Pepe #42"),
-            "subtitle": .string(hasListing ? "On Sale for 25 TON" : ""),
-            "giftStatusSpoken": .string(hasListing ? "On Sale for 25 TON" : ""),
-            "giftStatusTextHeight": .int(hasListing ? 15 : 0),
-            "giftStatusTint": .list([.double(0.2), .double(0.3), .double(0.4), .double(0.55)]),
-            "collectionUrl": .string("https://fragment.com/gifts/plushpepe"),
-            "description": .string(""),
-            "giftLink": .string("https://t.me/nft/PlushPepe-42"),
-            "fragmentUrl": .string("https://fragment.com/gift/PlushPepe-42"),
-            "explorerUrl": .string("https://tonscan.org/EQabc"),
-            "displayedOnProfile": displayedOnProfile.map(Value.bool) ?? .null,
-            "backdropImage": .string("walletCollectible:backdrop:EQabc:0:1:0"),
-            "mediaKey": .string("walletCollectible:artwork:EQabc:1:136:1"),
-            "mediaSide": .int(hasListing ? 122 : 136),
-            "mediaY": .int(hasListing ? 22 : 20),
-            "titleTop": .double(177),
-            "heroHeight": .double(290),
-            "actionHeight": .double(60),
-            "headerTint": .string("#2481cc"),
-            "actionTint": .string("#2481cc"),
-            "giftActionDarkInk": .bool(false),
-            "actions": .list(defaultActions),
-            "cardActions": .list(cardActions.map(Value.string)),
-            "tableColumnWidth": .double(112),
-            "rows": .list(defaultRows),
+        .record([
+            "ready": true, "kind": "gift", "tradingRestricted": .bool(tradingRestricted),
+            "hasListing": .bool(hasListing), "ownListing": .bool(ownListing), "usesGlass": false,
+            "address": "EQabc", "displayAddress": "EQabc", "walletOwner": "UQowner", "walletAddress": "UQwallet",
+            "hasWallet": .bool(hasWallet), "balance": .int(balance), "card": card,
+            "name": "Plush Pepe #42", "serial": ["prefix": "Plush Pepe ", "suffix": "#42", "number": 42, "tail": ""],
+            "salePrice": hasListing ? .int(25_000_000_000) : .null, "saleAmount": hasListing ? "25" : .null,
+            "collectionName": "Plush Pepe", "collectionUrl": "https://fragment.com/gifts/plushpepe",
+            "giftTraits": ["model": ["name": "Golden", "rarity": 5]],
+            "attributes": [["key": "backdrop", "value": "Midnight", "label": "Backdrop"], ["key": "symbol", "value": "Crown", "label": "Symbol"]],
+            "availability": ["issued": "100", "total": "500"], "giftValue": "$1,500",
+            "giftSlug": "PlushPepe-42", "fragmentUrl": "https://fragment.com/gift/PlushPepe-42",
+            "explorerUrl": "https://tonscan.org/EQabc", "displayedOnProfile": displayedOnProfile.map(Value.bool) ?? .null,
+            "themeRevision": 0, "hasBackdrop": true, "backdropRevision": 1, "actionRGB": [0.2, 0.3, 0.4],
+            "scale": 2, "actionLightness": 0.5, "headerTint": "#2481cc", "actionTint": "#2481cc",
         ])
     }
 
     private func plainState() -> Value {
-        return .record([
-            "ready": .bool(true),
-            "hasCollectible": .bool(true),
-            "isGift": .bool(false),
-            "allowsTrading": .bool(true),
-            "hasListing": .bool(false),
-            "ownListing": .bool(false),
-            "usesGlass": .bool(false),
-            "address": .string("EQplain"),
-            "displayAddress": .string("EQplain"),
-            "ownerDisplayAddress": .string(""),
-            "walletAddress": .string("UQwallet"),
-            "needsTopUp": .bool(false),
-            "transferRoute": .string("transfer"),
-            "titleSpans": .list([.record(["text": .string("TON Diamond #404"), "size": .int(20), "weight": .string("medium"), "color": .string("text")])]),
-            "titleSpoken": .string("TON Diamond #404"),
-            "subtitle": .string("TON Diamonds"),
-            "collectionUrl": .string("https://getgems.io/diamonds"),
-            "description": .string("Handcrafted diamond"),
-            "giftLink": .string(""),
-            "fragmentUrl": .string(""),
-            "explorerUrl": .string("https://tonscan.org/EQplain"),
-            "displayedOnProfile": .null,
-            "backdropImage": .string(""),
-            "mediaKey": .string("walletCollectible:artwork:EQplain:0:164:0"),
-            "mediaSide": .int(164),
-            "mediaY": .int(56),
-            "titleTop": .double(0),
-            "heroHeight": .double(0),
-            "actionHeight": .double(76),
-            "headerTint": .string(""),
-            "actionTint": .string("#2481cc"),
-            "giftActionDarkInk": .bool(false),
-            "actions": .list([action("transfer"), action("sell")]),
-            "cardActions": .list([]),
-            "tableColumnWidth": .double(100),
-            "rows": .list([
-                row("type", label: "Type", value: "Collectible"),
-                row("address", label: "Address", value: "EQplain", isAddress: true, tapKind: "copyAddress"),
-                row("collection", label: "Collection", value: "TON Diamonds", tapKind: "openCollection"),
-            ]),
+        .record([
+            "ready": true, "kind": "other", "tradingRestricted": false, "hasListing": false,
+            "address": "EQplain", "displayAddress": "EQplain", "walletAddress": "UQwallet", "hasWallet": true,
+            "name": "TON Diamond #404", "serial": ["prefix": "TON Diamond ", "suffix": "#404", "number": 404, "tail": ""],
+            "description": "Handcrafted diamond", "collectionName": "TON Diamonds", "collectionUrl": "https://getgems.io/diamonds",
+            "explorerUrl": "https://tonscan.org/EQplain", "backdropRevision": 1, "themeRevision": 0, "scale": 2,
         ])
     }
 
@@ -186,7 +69,8 @@ final class WalletCollectibleDetailsFlowTests: XCTestCase {
         (0..<count).map { index in
             guard case var .record(r) = giftState() else { return .null }
             r["address"] = .string("EQ\(index)")
-            r["titleSpoken"] = .string("Plush Pepe #\(index)")
+            r["name"] = .string("Plush Pepe #\(index)")
+            r["serial"] = ["prefix": "Plush Pepe ", "suffix": .string("#\(index)"), "number": .int(index), "tail": ""]
             return .record(r)
         }
     }
@@ -194,7 +78,7 @@ final class WalletCollectibleDetailsFlowTests: XCTestCase {
     private func shownTitle(_ runtime: LoomRuntime) -> String? {
         _ = runtime.flush()
         guard case let .record(r)? = runtime.value(of: "data") else { return nil }
-        return r["titleSpoken"]?.text
+        return r["name"]?.text
     }
 
     private func runtime(_ stubs: Stubs, initial: Value? = nil, pages: [Value] = []) throws -> LoomRuntime {
@@ -203,10 +87,38 @@ final class WalletCollectibleDetailsFlowTests: XCTestCase {
         let path = root.appendingPathComponent("WalletUI/Sources/WalletUI/Loom/wallet.collectible.loom")
         let source = try String(contentsOf: path, encoding: .utf8)
         let libraries = LoomTelegramLibraries.registry()
+        libraries.implement("walletCollectible.headerText") { args in
+            .record(["title": args[0], "height": 26, "description": []])
+        }
+        libraries.implement("walletCollectible.caption") { args in
+            let text = args[0]
+            return .record(["text": text, "spoken": text, "height": .int(text.text.isEmpty ? 0 : 15), "spans": []])
+        }
+        libraries.implement("walletCollectible.actionMetrics") { args in
+            .list((args[0].asList ?? []).map { button in
+                guard case let .record(b) = button else { return .null }
+                return .record(["titleSpans": [["text": b["title"] ?? "", "host": .string("collectible-action-" + (b["id"]?.text ?? "")), "gen": 1]],
+                                "iconWidth": 30, "iconHeight": 30, "iconLeft": 45,
+                                "textWidth": 77, "textHeight": 38, "textLeft": 22])
+            })
+        }
+        libraries.implement("walletCollectible.table") { args in
+            let rows = (args[0].asList ?? []).map { value -> Value in
+                guard case var .record(row) = value else { return .null }
+                row["height"] = 38
+                row["valueWidth"] = 200
+                row["badgeText"] = .string(row["badgeText"]?.asString ?? "")
+                row["actionTitle"] = row["actionTitle"] ?? ""
+                row["tapKind"] = row["tapKind"] ?? ""
+                row["tapArg"] = row["tapArg"] ?? ""
+                return .record(row)
+            }
+            return .record(["column": 112, "rows": .list(rows)])
+        }
         var snapshot = initial ?? pages.first ?? giftState()
         var index = 0
-        libraries.implementSource("walletCollectible.state") { args, _, update in
-            stubs.subscribedWidths.append(args.first ?? .null)
+        libraries.implementSource("walletCollectible.state") { _, _, update in
+            stubs.subscriptions += 1
             update(snapshot)
             stubs.update = { value in
                 snapshot = value
@@ -295,7 +207,12 @@ final class WalletCollectibleDetailsFlowTests: XCTestCase {
         XCTAssertEqual(document.meta["analytics"], .string("wallet.collectible"))
         XCTAssertEqual(document.meta["ready"], .string("data"))
 
-        let runtime = LoomRuntime(document: document, libraries: libraries, trust: .app)
+        let environment = DefaultEnvironment(strings: [
+            "Wallet.Collectible.Header.RemoveFromCard": "Remove from card",
+            "Star.Nft.OnSaleFor": "On sale for %@", "TonAmountFormat.Grams": "%1$@ Grams",
+            "Gift.Unique.Issued": "%@ issued", "Generic.ErrorMoreInfo": "Learn More",
+        ])
+        let runtime = LoomRuntime(document: document, environment: environment, libraries: libraries, trust: .app)
         runtime.activateSources()
         _ = runtime.flush()
         return runtime
@@ -314,24 +231,25 @@ final class WalletCollectibleDetailsFlowTests: XCTestCase {
         _ = runtime.flush()
     }
 
-    func testResizingKeepsLiveCollectibleAndResubscribesWithContentWidth() throws {
+    func testResizingKeepsTheSubscriptionAndTheSelectedCollectible() throws {
         let stubs = Stubs()
         let runtime = try runtime(stubs, pages: pages(3))
         XCTAssertEqual(shownTitle(runtime), "Plush Pepe #0")
-        XCTAssertEqual(stubs.subscribedWidths, [.int(400)])
+        XCTAssertEqual(stubs.subscriptions, 1)
 
         _ = runtime.handle("key", [.string("right")])
         XCTAssertEqual(shownTitle(runtime), "Plush Pepe #1")
         runtime.set("viewportWidth", .int(380))
         XCTAssertEqual(shownTitle(runtime), "Plush Pepe #1")
-        XCTAssertEqual(stubs.subscribedWidths, [.int(400), .int(380)])
-        XCTAssertEqual(stubs.cancelledSubscriptions, 1)
+        XCTAssertEqual(try XCTUnwrap(element(runtime, "action_transfer")).style.width, 175)
 
         _ = runtime.handle("key", [.string("right")])
         XCTAssertEqual(shownTitle(runtime), "Plush Pepe #2")
         runtime.set("viewportWidth", .int(400))
         XCTAssertEqual(shownTitle(runtime), "Plush Pepe #2")
-        XCTAssertEqual(stubs.subscribedWidths, [.int(400), .int(380), .int(400)])
+        XCTAssertEqual(try XCTUnwrap(element(runtime, "action_transfer")).style.width, 185)
+        XCTAssertEqual(stubs.subscriptions, 1)
+        XCTAssertEqual(stubs.cancelledSubscriptions, 0)
         XCTAssertEqual(runtime.activeSubscriptions, 1)
     }
 
@@ -341,7 +259,7 @@ final class WalletCollectibleDetailsFlowTests: XCTestCase {
         let status = try XCTUnwrap(element(runtime, "collectible_status"))
         XCTAssertEqual(status.style.height, 20)
         XCTAssertTrue(status.style.clip)
-        XCTAssertEqual(status.style.accessibilityLabel, "On Sale for 25 TON")
+        XCTAssertEqual(status.style.accessibilityLabel, "On sale for 25 Grams")
         XCTAssertEqual(status.style.accessibilityRole, "button")
         XCTAssertNil(status.style.onTap)
 
@@ -398,18 +316,18 @@ final class WalletCollectibleDetailsFlowTests: XCTestCase {
 
     func testTransferRoutesTopUpSyncingAndSuccess() throws {
         let stubs = Stubs()
-        let runtime = try runtime(stubs, initial: giftState(needsTopUp: true))
+        let runtime = try runtime(stubs, initial: giftState(balance: 99_999_999))
 
         try tap(runtime, "action_transfer")
         XCTAssertEqual(stubs.calls, ["confirm:Wallet.TransactionController.NotEnoughGramsTitle"])
         XCTAssertTrue(runtime.handle(try XCTUnwrap(stubs.confirmEvent)))
         XCTAssertEqual(stubs.calls.last, "openTopUp:UQwallet")
 
-        stubs.update?(giftState(needsTopUp: false, transferRoute: "unavailable"))
+        stubs.update?(giftState(hasWallet: false))
         try tap(runtime, "action_transfer")
         XCTAssertEqual(stubs.calls.last, "toast:Wallet.CollectibleDetailsController.StillSyncing")
 
-        stubs.update?(giftState(needsTopUp: false, transferRoute: "transfer"))
+        stubs.update?(giftState(balance: 100_000_000))
         try tap(runtime, "action_transfer")
         XCTAssertEqual(stubs.calls.last, "transfer")
         XCTAssertTrue(runtime.handle(try XCTUnwrap(stubs.transferEvent), [.string("EQabc")]))
@@ -432,7 +350,7 @@ final class WalletCollectibleDetailsFlowTests: XCTestCase {
 
     func testCardActionsAndRestrictedColorTooltip() throws {
         let stubs = Stubs()
-        let runtime = try runtime(stubs, initial: giftState(cardActions: ["applyColor", "addToCard"]))
+        let runtime = try runtime(stubs, initial: giftState(card: ["canApplyColor": true]))
 
         try tap(runtime, "action_applyColor")
         XCTAssertEqual(stubs.calls, ["cardAction:true"])
@@ -444,7 +362,7 @@ final class WalletCollectibleDetailsFlowTests: XCTestCase {
         XCTAssertEqual(stubs.calls, ["cardAction:false"])
 
         stubs.calls.removeAll()
-        stubs.update?(giftState(cardActions: ["restrictedColor", "addToCard"]))
+        stubs.update?(giftState(card: ["colorRestricted": true]))
         try tap(runtime, "action_restrictedColor")
         XCTAssertEqual(stubs.calls, ["restrictColor:action_restrictedColor"])
         XCTAssertTrue(runtime.handle(try XCTUnwrap(stubs.restrictEvent)))
@@ -471,7 +389,7 @@ final class WalletCollectibleDetailsFlowTests: XCTestCase {
 
     func testContextMenuItemsAndDispatch() throws {
         let stubs = Stubs()
-        let runtime = try runtime(stubs, initial: giftState(cardActions: ["restrictedColor", "removeFromCard"], displayedOnProfile: true))
+        let runtime = try runtime(stubs, initial: giftState(card: ["colorRestricted": true, "hasSticker": true], displayedOnProfile: true))
 
         try tap(runtime, "collectible_menu")
         XCTAssertEqual(stubs.calls, ["menu:menuPicked"])
@@ -494,7 +412,7 @@ final class WalletCollectibleDetailsFlowTests: XCTestCase {
 
     func testRestrictedStorefrontKeepsCardAndProfileActions() throws {
         let stubs = Stubs()
-        let runtime = try runtime(stubs, initial: giftState(allowsTrading: false, cardActions: ["addToCard"], actions: [action("addToCard")]))
+        let runtime = try runtime(stubs, initial: giftState(tradingRestricted: true, card: ["hasSticker": false]))
 
         XCTAssertNotNil(element(runtime, "action_addToCard"))
         XCTAssertNil(element(runtime, "action_transfer"))
@@ -509,12 +427,13 @@ final class WalletCollectibleDetailsFlowTests: XCTestCase {
     }
 
     func testActionTitlesUseMeasuredHostedLayoutAndDecorativeAccessibility() throws {
-        let runtime = try runtime(Stubs(), initial: giftState(cardActions: ["removeFromCard"]))
+        let runtime = try runtime(Stubs(), initial: giftState(card: ["hasSticker": true]))
+        runtime.set("viewportWidth", .double(400.5))
         let button = try XCTUnwrap(element(runtime, "action_removeFromCard"))
-        XCTAssertEqual(button.style.width, 120)
+        XCTAssertEqual(button.style.width, 185.25)
         XCTAssertEqual(button.style.offsetX, -0.25)
         XCTAssertEqual(button.style.accessibilityRole, "button")
-        XCTAssertEqual(button.style.accessibilityLabel, "removeFromCard")
+        XCTAssertEqual(button.style.accessibilityLabel, "Remove from card")
         var title: Element?
         button.forEachDescendant { if $0.kind == .text { title = $0 } }
         let caption = try XCTUnwrap(title)

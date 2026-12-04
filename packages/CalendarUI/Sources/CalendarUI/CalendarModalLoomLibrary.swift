@@ -1,6 +1,5 @@
 import Cocoa
 import CalendarUtils
-import Localization
 import LoomCore
 import LoomTelegram
 import LoomUI
@@ -91,7 +90,7 @@ enum CalendarModalLoomLibrary {
         let dates = CalendarPickerDates(lowYear: lowYear)
         libraries.implement("calendarModal.month") { args in
             guard let month = date(args[0]) else { return .null }
-            return dates.month(month, fitsWeeks: true)
+            return dates.month(month)
         }
         libraries.implement("calendarModal.changeYear") { args in
             guard let month = date(args[0]), let selectedDay = date(args[1]), let year = args[2].asInt else { return .null }
@@ -182,26 +181,25 @@ private final class CalendarRangeDeletion {
                 call.send(event, [.null])
                 return
             }
-            var option = ""
-            var scope = "default"
+            var confirmation: [String: Value] = ["scope": "default", "days": .int(days)]
             switch peer {
             case let .user(user):
                 if peerId != self.context.peerId, user.botInfo == nil {
-                    option = L.chat.messageDeleteForMeAndPerson(peer._asPeer().compactDisplayTitle)
+                    confirmation["peerName"] = .string(peer._asPeer().compactDisplayTitle)
                 }
             case let .legacyGroup(group):
                 switch group.role {
-                case .creator, .admin: option = L.deleteChat.deleteGroupForAll
+                case .creator, .admin: confirmation["canDeleteForAllMembers"] = .bool(true)
                 case .member: break
                 }
             case let .channel(channel):
-                scope = channel.hasPermission(.deleteAllMessages) ? "all" : "own"
+                confirmation["scope"] = channel.hasPermission(.deleteAllMessages) ? "all" : "own"
             default:
                 call.send(event, [.null])
                 return
             }
             self.plan = Plan(peer: peer, minimum: minimum, maximum: maximum, days: days)
-            call.send(event, [["scope": .string(scope), "option": .string(option), "days": .int(days)]])
+            call.send(event, [.record(confirmation)])
         }))
     }
 

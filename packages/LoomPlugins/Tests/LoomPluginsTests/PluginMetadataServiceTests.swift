@@ -96,6 +96,20 @@ final class PluginMetadataServiceTests: XCTestCase {
         XCTAssertEqual(requests.count, 1)
     }
 
+    func testDeveloperManifestRequiresPreparationAndCachesMalformedInput() throws {
+        let manifest = Data(#"{"name":"Example"}"#.utf8)
+        let duplicate = Data(#"{"name":"First","name":"Second"}"#.utf8)
+        XCTAssertThrowsError(try LoomPluginMetadata.developerObject(manifest)) { XCTAssertTrue($0 is LoomPluginMetadataPending) }
+        XCTAssertEqual(requests.count, 0)
+        XCTAssertNil(prepare([manifest, duplicate]))
+        XCTAssertEqual(try LoomPluginMetadata.developerObject(manifest)["name"] as? String, "Example")
+        XCTAssertThrowsError(try LoomPluginMetadata.developerObject(duplicate))
+        XCTAssertThrowsError(try LoomPluginMetadata.developerObject(Data(repeating: 0, count: (64 << 10) + 1)))
+        XCTAssertEqual(requests.count, 2)
+        LoomPluginMetadata.installService(nil)
+        XCTAssertThrowsError(try LoomPluginMetadata.developerObject(manifest))
+    }
+
     func testMalformedPreparedInputFailsInsteadOfStayingPending() throws {
         let duplicate = Data(#"{"a":"1","a":"2"}"#.utf8)
         XCTAssertNil(prepare([duplicate]))

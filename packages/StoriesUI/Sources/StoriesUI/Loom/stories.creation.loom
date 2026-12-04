@@ -51,7 +51,7 @@ state s = [
     "cameraActive": false,
     "cameraReady": false,
     "requestingCamera": false,
-    "cameraMessage": "",
+    "cameraStatus": nil,
     "videoMode": false,
     "recording": false,
     "recordingLocked": false,
@@ -61,15 +61,13 @@ state s = [
     "recordingLockReady": false,
     "capturePending": false,
     "shutterEnabled": false,
-    "shutterState": "photo",
+    "shutterState": nil,
     "shutterProgress": 0.0,
-    "shutterLabel": "",
     "canSwitchCamera": false,
     "flipEnabled": false,
     "canUseDualCamera": false,
     "dualEnabled": false,
     "dualReady": false,
-    "dualTooltip": "",
     "canChooseMedia": true,
     "canPhotosPicker": true,
     "drafts": [],
@@ -82,8 +80,6 @@ state s = [
     "collageButtonEnabled": true,
     "collageButtonSelected": false,
     "collageIsEditorMode": false,
-    "collageTooltip": "",
-    "cameraHint": "",
     "editingVideoTile": false,
     "editingAudibleTile": false,
     "collageTilePlaying": false,
@@ -94,7 +90,6 @@ state s = [
     "canPlay": false,
     "isMuted": false,
     "period": 24,
-    "periodLabel": "",
     "captionHeight": 37.0,
     "hasVideoNote": false,
     "isDualVideoNote": false,
@@ -109,12 +104,11 @@ state s = [
     "editingSoundtrack": false,
     "soundtrackTitle": "",
     "soundtrackVolume": 1.0,
-    "linkSelected": false,
-    "linkTooltip": "",
+    "linkURL": nil,
     "clipIndex": 0,
     "clipCount": 0,
     "enhanceVisible": false,
-    "enhanceLabel": "",
+    "enhancePercent": 0,
     "adjustmentSection": 0,
     "adjustmentTools": [],
     "tintBand": 0,
@@ -369,6 +363,37 @@ func trimFooterW() = min(rootW() - 20.0, max(trimSceneW(), 320.0))
 func trimCollageW() = max(1.0, trimFooterW() - 96.0)
 func trimCollapsed(id) = id == "timeline" ? trimNoteSel() : (id == "noteTimeline" ? trimHasNote() && !trimNoteSel() : false)
 func trimShown(id) = id == "timeline" ? trimMain() : (id == "noteTimeline" ? trimHasNote() : (id == "audioTimeline" ? s.mode == "editor" && s.hasSoundtrack : (id == "collageTimeline" ? s.mode == "collageEdit" && s.editingVideoTile : false)))
+func cameraMessage(status) = status == nil ? "" : l10n(status == "opening" ? "StoryCreationController.OpeningCamera"
+    : status == "accessDenied" ? "StoryCreationController.CameraAccessOff"
+    : status == "unavailable" ? "StoryCreationController.NoCameraAvailable" : "StoryCreationController.EnableCameraOrChooseMedia")
+
+func cameraHint() = s.mode == "collageEdit" ? l10n("Story.CreationView.PositionAndZoom")
+    : !s.hasCollage ? l10n("Story.CreationView.DropMediaToImport")
+    : s.collageTileCount == s.collageTotalCount ? l10n("Story.CreationView.DragTilesToReorder")
+    : l10n("Story.CreationView.CollageProgress_other", s.collageTileCount, s.collageTotalCount)
+
+func recordingHint(kind) = l10n(kind == "releaseToLock" ? "StoryCreationCamera.ReleaseToLock"
+    : kind == "lock" ? "StoryCreationCamera.DragLeftToLock"
+    : kind == "flip" ? "StoryCreationCamera.DragRightToSwitchCamera" : "StoryCreationCamera.DragUpToZoom")
+
+func shutterLabel(state) = state == nil ? "" : l10n(state == "photo" ? "StoryCreationCamera.TakePhoto"
+    : state == "video" ? "StoryCreationCamera.RecordVideo" : "StoryCreationCamera.StopRecording")
+
+func toolTitle(id) = l10n(id == "enhance" ? "Story.CreationRendering.Enhance"
+    : id == "brightness" ? "Story.CreationRendering.Brightness"
+    : id == "contrast" ? "Story.CreationRendering.Contrast"
+    : id == "saturation" ? "Story.CreationRendering.Saturation"
+    : id == "warmth" ? "Story.CreationRendering.Warmth"
+    : id == "fade" ? "Story.CreationRendering.Fade"
+    : id == "highlights" ? "Story.CreationRendering.Highlights"
+    : id == "shadows" ? "Story.CreationRendering.Shadows"
+    : id == "grain" ? "Story.CreationRendering.Grain" : "Story.CreationRendering.Vignette")
+
+func swatchName(index) = l10n(index == 0 ? "StoryCreationAdjustmentsView.None"
+    : index == 1 ? "StoryCreationAdjustmentsView.Red" : index == 2 ? "StoryCreationAdjustmentsView.Orange"
+    : index == 3 ? "StoryCreationAdjustmentsView.Yellow" : index == 4 ? "StoryCreationAdjustmentsView.Green"
+    : index == 5 ? "StoryCreationAdjustmentsView.Cyan" : index == 6 ? "StoryCreationAdjustmentsView.Blue" : "StoryCreationAdjustmentsView.Purple")
+
 func trimKeys() = trimFocus != "" && !s.isEditingCaption && trimShown(trimFocus)
 func rootH() = s.viewHeight > 0 ? s.viewHeight : viewHeight
 
@@ -430,7 +455,8 @@ ZStack(alignment: .topLeading) {
     let showShutter = !isEditor && !s.collageReady && !isCollageEdit
     let showCollageContinue = !isEditor && s.collageReady && !isCollageEdit
     let showCameraEnable = !isEditor && !s.isEditingCollageFromEditor && !s.cameraActive && !s.requestingCamera && !s.busy
-    let showUnavailable = !isEditor && !s.cameraReady && s.cameraMessage != ""
+    let statusText = cameraMessage(s.cameraStatus)
+    let showUnavailable = !isEditor && !s.cameraReady && statusText != ""
     let showCameraHint = !isEditor && !s.editingVideoTile && !s.recording
     let showVideoNoteBtn = isEditor && s.isVideo && !showAdj
     let noteSpace = showVideoNoteBtn ? 41.0 : 0.0
@@ -539,10 +565,11 @@ ZStack(alignment: .topLeading) {
     }
 
     if showDualBtn {
+        let dualTooltip = l10n(s.canUseDualCamera ? "StoryCreationController.DualCamera" : "StoryCreationController.ConnectDualCamera")
         GlassIconButton(
             img: s.dualReady ? "storyCreation:icon:dual:on" : "storyCreation:icon:dual:off",
             w: cameraIcon, h: cameraIcon, radius: cameraIcon / 2.0, enabled: s.dualEnabled,
-            label: s.dualTooltip != "" ? s.dualTooltip : l10n("Story.CreationView.DualCamera"),
+            label: dualTooltip != "" ? dualTooltip : l10n("Story.CreationView.DualCamera"),
             value: s.dualReady ? l10n("StoryCreationController.On") : l10n("StoryCreationController.Off")
         ).margin(leading: dualBtnX, top: top).id("dualButton").onTap {
             storyCreation.toggleDualCamera()
@@ -550,10 +577,11 @@ ZStack(alignment: .topLeading) {
     }
 
     if showCollageBtn {
+        let collageTooltip = l10n(s.collageIsEditorMode ? "Story.CreationView.EditCollage" : "Story.CreationView.Collage")
         GlassIconButton(
             img: "storyCreation:icon:collage:\(s.collageRowsKey):\(s.collageButtonSelected ? 1 : 0)",
             w: collageBtnSize, h: collageBtnSize, radius: collageBtnSize / 2.0, enabled: s.collageButtonEnabled,
-            label: s.collageTooltip != "" ? s.collageTooltip : l10n("Story.CreationView.Collage")
+            label: collageTooltip != "" ? collageTooltip : l10n("Story.CreationView.Collage")
         ).margin(leading: collageBtnX, top: top).id("collageButton").onTap {
             if s.collageIsEditorMode {
                 storyCreation.editEditorCollage()
@@ -606,7 +634,7 @@ ZStack(alignment: .topLeading) {
     }
 
     if showUnavailable {
-        Text(s.cameraMessage)
+        Text(statusText)
             .font(size: 11, weight: .medium).color("#ffffffb8").textAlign(.center).lineLimit(1)
             .frame(width: sceneW - 16.0, height: 20.0)
             .margin(leading: sceneX + 8.0, top: sceneMidY + 29.0)
@@ -652,7 +680,8 @@ ZStack(alignment: .topLeading) {
     }
 
     if showCameraHint {
-        Text(s.cameraHint != "" ? s.cameraHint : l10n("Story.CreationView.DropMediaToImport"))
+        let hint = cameraHint()
+        Text(hint != "" ? hint : l10n("Story.CreationView.DropMediaToImport"))
             .font(size: 11, weight: .medium).color("#ffffff91").textAlign(.center).lineLimit(1)
             .frame(width: sceneW, height: 15.0)
             .margin(leading: sceneX, top: bottom + 55.0)
@@ -679,7 +708,7 @@ ZStack(alignment: .topLeading) {
             .accessibility(role: "none")
             .id("recordingLock")
 
-        Text(s.recordingHint)
+        Text(recordingHint(s.recordingHint))
             .font(size: 12, weight: .semibold).color("#ffffff").textAlign(.center).lineLimit(1)
             .frame(width: sceneW, height: 16.0)
             .margin(leading: sceneX, top: shutterMaxY + 8.0)
@@ -687,6 +716,7 @@ ZStack(alignment: .topLeading) {
     }
 
     if showShutter {
+        let label = shutterLabel(s.shutterState)
         let shutterHolding = s.shutterState == "holding"
         let shutterRing = shutterHolding ? 92.0 : 68.0
         let shutterInner = s.shutterState == "handsFree" ? 26.0 : 60.0
@@ -705,7 +735,7 @@ ZStack(alignment: .topLeading) {
                     .animation(duration: reduceMotion ? 0.0 : 1.0, curve: "linear")
             }
             ZStack(alignment: .center) {
-                Rect().background(s.shutterState == "photo" ? "#ffffff" : "#ff3b30").cornerRadius(shutterRadius)
+                Rect().background((s.shutterState ?? "photo") == "photo" ? "#ffffff" : "#ff3b30").cornerRadius(shutterRadius)
                     .frame(width: shutterInner, height: shutterInner)
                     .animation(duration: shutterDuration, curve: "easeInOut").colorAnimation(duration: 0.0)
             }.frame(width: 68.0, height: 68.0).offset(x: shutterShift).animation(duration: shutterDuration, curve: "easeInOut")
@@ -713,8 +743,8 @@ ZStack(alignment: .topLeading) {
             .opacity(s.shutterEnabled ? 1 : 0.32)
             .disabled(!s.shutterEnabled)
             .pressOpacity(1)
-            .accessibility(s.shutterLabel, role: "button")
-            .tooltip(s.shutterLabel)
+            .accessibility(label, role: "button")
+            .tooltip(label)
             .margin(leading: shutterX, top: shutterY)
             .id("shutter")
             .onAccessibilityPress { storyCreation.shutterActivate() }
@@ -863,7 +893,7 @@ ZStack(alignment: .topLeading) {
 
     if s.enhanceVisible {
         ZStack(alignment: .center) {
-            Text(s.enhanceLabel)
+            Text(l10n("Story.CreationView.EnhanceValue_other", s.enhancePercent))
                 .font(size: 12, weight: .semibold).color("#ffffff").textAlign(.center).lineLimit(1)
         }.frame(width: 108.0, height: 30.0).glass(radius: 15, appearance: "dark")
             .margin(leading: sceneMidX - 54.0, top: sceneY + 66.0)
@@ -876,7 +906,7 @@ ZStack(alignment: .topLeading) {
                 img: "storyCreation:icon:duration:\(s.period)",
                 w: 34.0, h: 35.0, enabled: s.canEdit,
                 label: l10n("Story.CreationView.StoryDuration"),
-                value: s.periodLabel
+                value: l10n("Timer.Hours_other", s.period)
             ).margin(leading: captionGlassW - 35.0, top: captionHeight - 36.0).id("timerButton").onTap {
                 ui.menu("timerMenu", [
                     ["title": l10n("Timer.Hours_other", 6), "id": 6, "checked": s.period == 6],
@@ -953,7 +983,7 @@ ZStack(alignment: .topLeading) {
                         .id("toolText").onTap { storyCreation.editTool("text") }
                     ToolbarIconButton(img: "storyCreation:icon:addSticker", w: toolSlotW, h: editorFooterH, enabled: s.canEdit, label: l10n("Story.CreationView.Stickers"))
                         .id("toolStickers").onTap { storyCreation.editTool("stickers") }
-                    ToolbarIconButton(img: s.linkSelected ? "storyCreation:icon:link:on" : "storyCreation:icon:link:off", w: toolSlotW, h: editorFooterH, enabled: s.canEdit, label: s.linkTooltip != "" ? s.linkTooltip : l10n("StoryCreationController.Link"))
+                    ToolbarIconButton(img: s.linkURL != nil ? "storyCreation:icon:link:on" : "storyCreation:icon:link:off", w: toolSlotW, h: editorFooterH, enabled: s.canEdit, label: s.linkURL != nil && s.linkURL != "" ? s.linkURL : l10n("StoryCreationController.Link"))
                         .id("toolLink").onTap { storyCreation.editTool("link") }
                     ToolbarIconButton(img: s.hasSoundtrack ? "storyCreation:icon:audio:edit" : "storyCreation:icon:audio:add", w: toolSlotW, h: editorFooterH, enabled: s.canEdit, label: s.hasSoundtrack ? l10n("StoryCreationController.EditAudio") : l10n("StoryCreationController.AddAudio"))
                         .id("toolAudio").onTap {
@@ -1075,8 +1105,9 @@ ZStack(alignment: .topLeading) {
                 ScrollView {
                     VStack(spacing: 0, alignment: .leading) {
                         for tool in s.adjustmentTools key tool.id {
+                            let title = toolTitle(tool.id)
                             ZStack(alignment: .topLeading) {
-                                Text(tool.title)
+                                Text(title)
                                     .font(size: 11, weight: .medium).color("#ffffff").lineLimit(1)
                                     .frame(width: max(1.0, sceneW - 80.0), height: 14.0)
                                     .margin(leading: 14.0, top: 4.0)
@@ -1088,7 +1119,7 @@ ZStack(alignment: .topLeading) {
                                     .tint("#ffd60a").background("#ffffff38").foreground("#ffffff")
                                     .frame(width: max(1.0, sceneW - 26.0), height: 22.0)
                                     .margin(leading: 13.0, top: 18.0)
-                                    .accessibility(tool.title)
+                                    .accessibility(title)
                                     .id("adjust_\(tool.id)")
                                     .onChange {
                                         storyCreation.setAdjustment(tool.id, newValue)
@@ -1122,7 +1153,7 @@ ZStack(alignment: .topLeading) {
                                     .border(sw.rgb >= 0 ? sw.hex : "#808080", width: sw.selected ? 1.5 : 0)
                             }.spacing(0).justify(.center).frame(width: swatchDia, height: swatchDia)
                                 .pressOpacity(1)
-                                .accessibility(sw.name, value: sw.selected ? "1" : "0")
+                                .accessibility(swatchName(sw.index), value: sw.selected ? "1" : "0")
                                 .id("tintSwatch_\(sw.index)")
                                 .onTap {
                                     storyCreation.setTint(sw.rgb, s.tintIntensity)

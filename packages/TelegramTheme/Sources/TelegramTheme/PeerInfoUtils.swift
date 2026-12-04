@@ -1,3 +1,4 @@
+import IdentifiedEquatable
 import Cocoa
 import TelegramCore
 
@@ -182,54 +183,60 @@ extension TelegramChannel {
     }
 }
 
-public func <(lhs:GroupParticipant, rhs:GroupParticipant) -> Bool {
-    switch lhs {
-    case .creator:
-        return false
-    case let .admin(lhsId, _, lhsInvitedAt, _):
-        switch rhs {
+extension GroupParticipant : @retroactive ValueComparable {
+    public func isValueLess(than rhs: GroupParticipant) -> Bool {
+        let lhs = self
+        switch lhs {
         case .creator:
-            return true
-        case let .admin(rhsId, _, rhsInvitedAt, _):
-            if lhsInvitedAt == rhsInvitedAt {
-                return lhsId.id < rhsId.id
+            return false
+        case let .admin(lhsId, _, lhsInvitedAt, _):
+            switch rhs {
+            case .creator:
+                return true
+            case let .admin(rhsId, _, rhsInvitedAt, _):
+                if lhsInvitedAt == rhsInvitedAt {
+                    return lhsId.id < rhsId.id
+                }
+                return lhsInvitedAt > rhsInvitedAt
+            case let .member(rhsId, _, rhsInvitedAt, _):
+                if lhsInvitedAt == rhsInvitedAt {
+                    return lhsId.id < rhsId.id
+                }
+                return lhsInvitedAt > rhsInvitedAt
             }
-            return lhsInvitedAt > rhsInvitedAt
-        case let .member(rhsId, _, rhsInvitedAt, _):
-            if lhsInvitedAt == rhsInvitedAt {
-                return lhsId.id < rhsId.id
+        case let .member(lhsId, _, lhsInvitedAt, _):
+            switch rhs {
+            case .creator:
+                return true
+            case let .admin(rhsId, _, rhsInvitedAt, _):
+                if lhsInvitedAt == rhsInvitedAt {
+                    return lhsId.id < rhsId.id
+                }
+                return lhsInvitedAt > rhsInvitedAt
+            case let .member(rhsId, _, rhsInvitedAt, _):
+                if lhsInvitedAt == rhsInvitedAt {
+                    return lhsId.id < rhsId.id
+                }
+                return lhsInvitedAt > rhsInvitedAt
             }
-            return lhsInvitedAt > rhsInvitedAt
-        }
-    case let .member(lhsId, _, lhsInvitedAt, _):
-        switch rhs {
-        case .creator:
-            return true
-        case let .admin(rhsId, _, rhsInvitedAt, _):
-            if lhsInvitedAt == rhsInvitedAt {
-                return lhsId.id < rhsId.id
-            }
-            return lhsInvitedAt > rhsInvitedAt
-        case let .member(rhsId, _, rhsInvitedAt, _):
-            if lhsInvitedAt == rhsInvitedAt {
-                return lhsId.id < rhsId.id
-            }
-            return lhsInvitedAt > rhsInvitedAt
         }
     }
 }
 
-public func <(lhs:ChannelParticipant, rhs: ChannelParticipant) -> Bool {
-    switch lhs {
-    case .creator:
-        return false
-    case let .member(_, lhsInvitedAt, _, _, _, _):
-        switch rhs {
+extension ChannelParticipant : @retroactive ValueComparable {
+    public func isValueLess(than rhs: ChannelParticipant) -> Bool {
+        let lhs = self
+        switch lhs {
         case .creator:
-            return true
-        case let .member(_, rhsInvitedAt, _, _, _, _):
-            return lhsInvitedAt < rhsInvitedAt
+            return false
+        case let .member(_, lhsInvitedAt, _, _, _, _):
+            switch rhs {
+            case .creator:
+                return true
+            case let .member(_, rhsInvitedAt, _, _, _, _):
+                return lhsInvitedAt < rhsInvitedAt
+            }
         }
-    }
 
+    }
 }

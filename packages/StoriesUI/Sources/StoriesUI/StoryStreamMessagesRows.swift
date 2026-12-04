@@ -15,7 +15,6 @@ import StarsUI
 import TelegramContext
 import TelegramTheme
 import TelegramUtils
-import EmojiReplacements
 import Strings
 import InlineStickerLayer
 import InputDataUI
@@ -188,7 +187,7 @@ final class StoryStreamRowFactory {
         let textAttr = attributed.mutableCopy() as! NSMutableAttributedString
         let noMedia: [MediaId: Media] = [:]
         InlineStickerItem.apply(to: textAttr, associatedMedia: noMedia, entities: entities, isPremium: true, playPolicy: .onceEnd)
-        textAttr.fixUndefinedEmojies()
+        StoriesHooks.shared.fixUndefinedEmojies(textAttr)
 
         let title = peerName(message).prefixWithDots(20, mode: .middle)
         let nameAttr = NSAttributedString.initialize(string: (position != nil ? "     " : "") + title, color: darkAppearance.colors.text, font: .medium(.text))

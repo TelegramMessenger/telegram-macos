@@ -64,9 +64,9 @@ final class CommunityViewFlowTests: XCTestCase {
 
     private func chat(_ id: String, _ values: [String: Value] = [:]) -> Value {
         let defaults: [String: Value] = [
-            "id": .string(id), "title": .string("Chat " + id), "avatar": .string("peer:" + id),
-            "joined": .bool(false), "bot": .bool(false), "miniApp": .bool(false),
-            "readable": .bool(false), "hidden": .bool(false), "members": .int(0), "preview": .list([]),
+            "id": .string(id), "title": .string("Chat " + id),
+            "participation": .null, "botHasWebApp": .null,
+            "canViewHistory": .bool(false), "visible": .null, "members": .int(0), "preview": .list([]),
             "timestamp": .null, "date": .string(""), "unread": .int(0),
             "markedUnread": .bool(false), "muted": .bool(false),
         ]
@@ -123,11 +123,11 @@ final class CommunityViewFlowTests: XCTestCase {
         let runtime = try screen(calls)
         XCTAssertNil(row("collapse", in: runtime))
 
-        let olderJoined = chat("9007199254740993", ["joined": .bool(true), "timestamp": .int(1)])
-        let newerBot = chat("bot", ["bot": .bool(true), "miniApp": .bool(true), "timestamp": .int(3), "readable": .bool(true)])
-        let visible = chat("visible", ["readable": .bool(true), "timestamp": .int(10)])
+        let olderJoined = chat("9007199254740993", ["participation": .int(0), "timestamp": .int(1)])
+        let newerBot = chat("bot", ["botHasWebApp": .bool(true), "timestamp": .int(3), "canViewHistory": .bool(true)])
+        let visible = chat("visible", ["canViewHistory": .bool(true), "timestamp": .int(10)])
         let requestable = chat("requestable", ["members": .int(20)])
-        let botWithoutHistory = chat("bot-without-history", ["bot": .bool(true), "readable": .bool(true)])
+        let botWithoutHistory = chat("bot-without-history", ["botHasWebApp": .bool(false), "canViewHistory": .bool(true)])
         publish(calls, chats: [visible, requestable, olderJoined, newerBot, botWithoutHistory])
         _ = runtime.flush()
         runtime.realizeFixtureRows()
@@ -155,12 +155,28 @@ final class CommunityViewFlowTests: XCTestCase {
         XCTAssertTrue(calls.cancelled)
     }
 
+    func testBotWithAWebAppAndNoHistoryOpensFromTheRequestRowButton() throws {
+        let calls = Calls()
+        let runtime = try screen(calls)
+        let id = "9007199254740993"
+        publish(calls, chats: [.null, chat(id, ["botHasWebApp": .bool(true), "canViewHistory": .bool(true)])])
+        let request = try XCTUnwrap(row(id, in: runtime))
+        XCTAssertTrue(runtime.handle("open", [.null]))
+        XCTAssertTrue(calls.log.isEmpty)
+        var button: Element?
+        request.forEachDescendant { if $0.kind == .button { button = $0 } }
+        let target = try XCTUnwrap(button)
+        runtime.perform(action: try XCTUnwrap(target.style.onTap), on: target)
+        _ = runtime.flush()
+        assertLog(calls, [("ui.done", []), ("community.openMiniApp", [.string(id)])])
+    }
+
     func testAdminMenuUsesLiveRightsAndConfirmsRemoval() throws {
         let calls = Calls()
         let runtime = try screen(calls)
         let id = "9007199254740993"
-        let hidden = chat(id, ["joined": .bool(true), "hidden": .bool(true), "muted": .bool(true)])
-        publish(calls, chats: [hidden, chat("visible", ["readable": .bool(true)]), chat("requestable")])
+        let hidden = chat(id, ["participation": .int(0), "visible": .bool(false), "muted": .bool(true)])
+        publish(calls, chats: [hidden, chat("visible", ["canViewHistory": .bool(true)]), chat("requestable")])
         try interact(id, in: runtime, menu: true)
         let options = try menu(calls)
         XCTAssertEqual(options.map(\.icon), ["menu_unmuted", "menu_eye", "menu_delete"])
@@ -185,7 +201,7 @@ final class CommunityViewFlowTests: XCTestCase {
         XCTAssertEqual(runtime.value(of: "removal"), .string(""))
 
         respond(pick, "chatMenu", [options[2].reply])
-        publish(calls, chats: [hidden, chat("visible", ["readable": .bool(true)]), chat("requestable")], admin: false)
+        publish(calls, chats: [hidden, chat("visible", ["canViewHistory": .bool(true)]), chat("requestable")], admin: false)
         calls.log.removeAll()
         respond(confirm, "removeConfirmed", [])
         respond(pick, "chatMenu", [options[1].reply])
@@ -199,8 +215,8 @@ final class CommunityViewFlowTests: XCTestCase {
     func testActionsAndNavigationPreserveTheModalFlow() throws {
         let calls = Calls()
         let runtime = try screen(calls)
-        let bot = chat("bot", ["bot": .bool(true), "miniApp": .bool(true), "timestamp": .int(1)])
-        let group = chat("group", ["readable": .bool(true)])
+        let bot = chat("bot", ["botHasWebApp": .bool(true), "timestamp": .int(1)])
+        let group = chat("group", ["canViewHistory": .bool(true)])
         publish(calls, chats: [bot, group])
         try interact("collapse", in: runtime)
         let collapse = try XCTUnwrap(calls.replies["community.setViewCollapsed"])

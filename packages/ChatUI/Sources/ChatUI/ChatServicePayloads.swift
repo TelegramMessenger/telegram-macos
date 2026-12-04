@@ -621,6 +621,7 @@ public enum ChatServicePayloads {
     public struct WalletTransferData {
         public static let cardSize = NSMakeSize(216, 148)
         public static let outerInset: CGFloat = 4
+        static let textOverlap: CGFloat = 4
         public static let captionSpacing: CGFloat = 7
         public static let captionBottomInset: CGFloat = 4
 

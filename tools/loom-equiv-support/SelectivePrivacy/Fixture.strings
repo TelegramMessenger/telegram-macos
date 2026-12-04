@@ -1,0 +1,7 @@
+"PrivacySettingsController.NeverShareWith" = "Never share with this deliberately long exception label that wraps across the narrow settings window";
+"PrivacySettingsController.AlwaysShareWith" = "\U0645\U0631\U062D\U0628\U0627";
+"PrivacySettings.PremiumUsers" = "\U0645\U0631\U062D\U0628\U0627";
+"PrivacySettingsController.UserCount_one" = "%d person";
+"PrivacySettingsController.UserCount_few" = "%d people (few)";
+"PrivacySettingsController.UserCount_many" = "%d people (many)";
+"PrivacySettingsController.UserCount_other" = "%d people (other)";

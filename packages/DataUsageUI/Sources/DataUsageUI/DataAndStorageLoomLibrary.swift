@@ -10,7 +10,6 @@ import Localization
 import LoomCore
 import LoomTelegram
 import Postbox
-import ProxyUtils
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -39,74 +38,6 @@ public func autodownloadDataSizeString(_ size: Int64) -> String {
     }
 }
 
-
-struct AutomaticDownloadPeers {
-    public let privateChats: Bool
-    public let groups: Bool
-    public let channels: Bool
-    public let size: Int32?
-    
-    public init(category: AutomaticMediaDownloadCategoryPeers) {
-        self.privateChats = category.privateChats
-        self.groups = category.groupChats
-        self.channels = category.channels
-        self.size = category.fileSize
-    }
-}
-
-
-func stringForAutomaticDownloadPeers(peers: AutomaticDownloadPeers, category: AutomaticDownloadCategory) -> String {
-    var size: String?
-    if var peersSize = peers.size, category == .video || category == .file {
-        if peersSize == Int32.max {
-            peersSize = 1536 * 1024 * 1024
-        }
-        size = autodownloadDataSizeString(Int64(peersSize))
-    }
-    
-    if peers.privateChats && peers.groups && peers.channels {
-        if let size = size {
-            return L.autoDownloadSettings.upToForAll(size)
-        } else {
-            return L.autoDownloadSettings.onForAll
-        }
-    } else {
-        var types: [String] = []
-        if peers.privateChats {
-            types.append(L.autoDownloadSettings.typePrivateChats)
-        }
-        if peers.groups {
-            types.append(L.autoDownloadSettings.typeGroupChats)
-        }
-        if peers.channels {
-            types.append(L.autoDownloadSettings.typeChannels)
-        }
-        
-        if types.isEmpty {
-            return L.autoDownloadSettings.offForAll
-        }
-        
-        var string: String = ""
-        for i in 0 ..< types.count {
-            if !string.isEmpty {
-                if i == types.count - 1 {
-                    string.append(L.autoDownloadSettings.lastDelimeter)
-                } else {
-                    string.append(L.autoDownloadSettings.delimeter)
-                }
-            }
-            string.append(types[i])
-        }
-        
-        if let size = size {
-            return L.autoDownloadSettings.upToFor(size, string)
-        } else {
-            return L.autoDownloadSettings.onFor(string)
-        }
-    }
-}
-
-
 public enum AutomaticDownloadCategory {
     case photo
     case video
@@ -119,12 +50,24 @@ enum DataAndStorageLoomLibrary {
         return String.prettySized(with: bytes, round: true)
     }
 
-    static func proxyTitle(_ proxy: ProxySettings) -> String {
-        guard let active = proxy.activeServer, proxy.enabled else { return L.proxySettings.disabled }
+    private static func categoryRecord(_ peers: AutomaticMediaDownloadCategoryPeers, kind: AutomaticDownloadCategory) -> Value {
+        let size = kind == .photo ? nil : peers.fileSize.map { limit in
+            autodownloadDataSizeString(Int64(limit == .max ? 1536 * 1024 * 1024 : limit))
+        }
+        return .record([
+            "privateChats": .bool(peers.privateChats),
+            "groups": .bool(peers.groupChats),
+            "channels": .bool(peers.channels),
+            "size": .string(size ?? ""),
+        ])
+    }
+
+    private static func proxyKind(_ proxy: ProxySettings) -> String {
+        guard let active = proxy.activeServer, proxy.enabled else { return "disabled" }
         switch active.connection {
-        case .socks5: return L.proxySettings.socks5
-        case .mtp: return L.proxySettings.mtp
-        case .web: return L.proxySettings.web
+        case .socks5: return "socks5"
+        case .mtp: return "mtp"
+        case .web: return "web"
         }
     }
 
@@ -135,14 +78,14 @@ enum DataAndStorageLoomLibrary {
             "storage": .string(usage(storage)),
             "network": .string(usage(network)),
             "autoDownload": .bool(settings.automaticDownload),
-            "photo": .string(stringForAutomaticDownloadPeers(peers: AutomaticDownloadPeers(category: categories.photo), category: .photo)),
-            "video": .string(stringForAutomaticDownloadPeers(peers: AutomaticDownloadPeers(category: categories.video), category: .video)),
-            "file": .string(stringForAutomaticDownloadPeers(peers: AutomaticDownloadPeers(category: categories.files), category: .file)),
+            "photo": categoryRecord(categories.photo, kind: .photo),
+            "video": categoryRecord(categories.video, kind: .video),
+            "file": categoryRecord(categories.files, kind: .file),
             "resetEnabled": .bool(settings != AutomaticMediaDownloadSettings.defaultSettings),
             "folder": .string(settings.downloadFolder),
             "autoplayGifs": .bool(autoplay.gifs),
             "autoplayVideos": .bool(autoplay.videos),
-            "proxy": .string(proxyTitle(proxy)),
+            "proxy": .string(proxyKind(proxy)),
             "canSensitive": .bool(content?.canAdjustSensitiveContent ?? false),
             "sensitive": .bool(content?.sensitiveContentEnabled ?? false),
             "exportTitle": .string(FeatureNavigationHooks.shared.fullExportRowTitle()),
@@ -199,7 +142,10 @@ enum DataAndStorageLoomLibrary {
             let downloads = postbox.preferencesView(keys: [ApplicationSpecificPreferencesKeys.automaticMediaDownloadSettings]) |> map { view in
                 view.values[ApplicationSpecificPreferencesKeys.automaticMediaDownloadSettings]?.get(AutomaticMediaDownloadSettings.self) ?? AutomaticMediaDownloadSettings.defaultSettings
             }
-            let signal = combineLatest(queue: .mainQueue(), usage.get(), downloads, autoplayMediaSettings(postbox: postbox), proxySettings(accountManager: context.sharedContext.accountManager), content.get())
+            let proxy = context.sharedContext.accountManager.sharedData(keys: [SharedDataKeys.proxySettings]) |> map { view in
+                view.entries[SharedDataKeys.proxySettings]?.get(ProxySettings.self) ?? ProxySettings.defaultSettings
+            }
+            let signal = combineLatest(queue: .mainQueue(), usage.get(), downloads, autoplayMediaSettings(postbox: postbox), proxy, content.get())
             let disposable = signal.start(next: { usage, settings, autoplay, proxy, content in
                 if usage.0 != nil || usage.1 != nil {
                     lastUsage = usage

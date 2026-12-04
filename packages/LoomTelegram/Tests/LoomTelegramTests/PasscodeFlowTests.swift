@@ -44,8 +44,8 @@ final class PasscodeFlowTests: XCTestCase {
                 update(.bool(false))
                 return {}
             }
-            libraries.implementSource("passcode.walletProtectionEnabled") { _, _, update in
-                update(.bool(walletProtection))
+            libraries.implementSource("passcode.walletProtectionEnabled") { args, _, update in
+                if args.first?.isTruthy == true { update(.bool(walletProtection)) }
                 return {}
             }
             for name in ["passcode.verifyCurrent", "passcode.apply", "ui.focus", "ui.shake", "ui.confirmOption", "ui.info", "ui.done"] {
@@ -97,8 +97,7 @@ final class PasscodeFlowTests: XCTestCase {
                 if call.name == "passcode.measure" {
                     event("measured", .int(code.isEmpty ? 0 : 1))
                 } else {
-                    let mismatch = !code.isEmpty && !again.isEmpty && code != again
-                    event(call.args[0].text, .bool(code.isEmpty), .bool(again.isEmpty), .bool(mismatch), .bool(code == "reserved"), call.args[1])
+                    event(call.args[0].text, .bool(code.isEmpty), .bool(again.isEmpty), .bool(code != again), .bool(code == "reserved"), call.args[1])
                 }
             }
         }

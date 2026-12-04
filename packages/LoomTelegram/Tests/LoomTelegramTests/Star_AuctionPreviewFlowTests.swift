@@ -53,6 +53,7 @@ final class Star_AuctionPreviewFlowTests: XCTestCase {
             let seconds = args[0].asInt ?? 0
             return .string("\(seconds / 3600)h \((seconds % 3600) / 60)m")
         }
+        libraries.implement("StarAuctionPreview.spans") { args in .list([.record(["text": args[0]])]) }
         libraries.implement("StarAuctionPreview.tableLayout") { args in
             XCTAssertEqual(args.first, .int(340))
             calls.rows = args[1].asList ?? []
@@ -84,24 +85,19 @@ final class Star_AuctionPreviewFlowTests: XCTestCase {
         .record(["title": .string(title), "subtitle": .string(subtitle)])
     }
 
-    private func spans(_ label: String, _ target: String) -> Value {
-        .list([.record(["text": .string(label), "link": .string(target)])])
-    }
-
     private func data(_ overrides: [String: Value] = [:]) -> Value {
         let initial: [String: Value] = [
             "ready": .bool(true), "hasGift": .bool(true), "title": .string("Crystal Heart"), "backdrop": .list([.string("#876ab4"), .string("#463565")]),
-            "intro": spans("Learn more", "about"), "introMore": spans("Learn about gifts", "learn"),
             "hasDetails": .bool(true), "finished": .bool(false),
             "startDate": .int(500), "endDate": .int(4_600), "auctionStart": .int(0), "timeDifference": .double(0.5),
             "start": .string("Start date"), "end": .string("End date"),
             "dropSize": .int(50), "currentRound": .int(2), "totalRounds": .int(10),
             "rounds": .list([
-                .record(["id": .int(0), "from": .int(1), "to": .int(1), "duration": .string("2 hours + 5 minutes for late bids in top 5")]),
-                .record(["id": .int(1), "from": .int(2), "to": .int(10), "duration": .string("1 hour each")]),
+                .record(["id": .int(0), "from": .int(1), "to": .int(1), "duration": "2 hours", "extendWindow": "5 minutes", "extendTop": 5]),
+                .record(["id": .int(1), "from": .int(2), "to": .int(10), "duration": "1 hour"]),
             ]),
             "averagePrice": .int(4125), "availability": .record(["remains": .int(80), "total": .int(500)]),
-            "acquired": .null, "variants": .null,
+            "acquiredCount": 0, "variantCount": .null, "footerGift": "auctionGift.42",
         ]
         return .record(initial.merging(overrides) { _, value in value })
     }
@@ -137,7 +133,7 @@ final class Star_AuctionPreviewFlowTests: XCTestCase {
     func testUpcomingShowsScheduleAndRoutesHeaderAndFooterActions() throws {
         let calls = Calls()
         let runtime = try screen(calls)
-        calls.publish?(data(["startDate": .int(5_000), "auctionStart": .int(4_600), "endDate": .int(9_000), "variants": spans("View variants", "variants")]))
+        calls.publish?(data(["startDate": .int(5_000), "auctionStart": .int(4_600), "endDate": .int(9_000), "variantCount": "10"]))
         XCTAssertNotNil(find(runtime, "round-1"))
         XCTAssertNil(find(runtime, "countdown"))
         XCTAssertEqual(ids(calls.rows), ["start", "end", "quantity", "rounds", "round-0", "round-1"])
@@ -161,7 +157,7 @@ final class Star_AuctionPreviewFlowTests: XCTestCase {
     func testActiveUpdatesToFinishedAndOnlyJoinsBeforeTheEnd() throws {
         let calls = Calls()
         let runtime = try screen(calls)
-        calls.publish?(data(["acquired": spans("2 items bought", "acquired"), "variants": spans("View variants", "variants")]))
+        calls.publish?(data(["acquiredCount": 2, "variantCount": "10"]))
         XCTAssertNotNil(find(runtime, "current"))
         XCTAssertEqual(ids(calls.rows), ["start", "end", "current", "availability"])
         XCTAssertEqual(runtime.value(of: "button"), button("Star.Auction.Preview.Join", "1h 0m left"))

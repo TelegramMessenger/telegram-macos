@@ -12,6 +12,9 @@ import TelegramMediaResources
 import TelegramMediaUtils
 import TelegramTheme
 import DiceCache
+import DocumentXPC
+import EntertainmentUI
+import QRCodeUtils
 
 extension DownloadedMediaStoreManagerImpl: @retroactive DownloadedMediaStoreManager {}
 
@@ -84,5 +87,28 @@ func installMediaRenderHooks() {
     }, fetchStatus: { context, category, messageId, resource in
         guard let fetchManager = accountFetchManager(for: context) else { return .single(.Local) }
         return fetchManager.fetchStatus(category: fetchManagerCategory(category), location: .chat(messageId.peerId), locationKey: .messageId(messageId), resource: resource)
+    }, presentStickerPreview: { source, window, context, initial, tracksPress in
+        StickerPreviewLoomLibrary.present(source, window: window, context: context, initial: initial, tracksPress: tracksPress)
+    }, wallpaperSVGImage: { data, size, pattern, scale, completion in
+        let preview = pattern.flatMap { DocumentImagePreview(image: $0.0, size: $0.1) }
+        let request = DocumentClient.fast.wallpaperSVG(data: data, size: size, pattern: preview, scale: scale) { value in
+            completion(value?.image?.makeImage())
+        }
+        return ActionDisposable { request.cancel() }
+    }, wallpaperSVGMetadata: { data, size, completion in
+        let request = DocumentClient.fast.wallpaperSVG(data: data, size: size, render: false) { value in
+            completion(value?.metadata?.jsonData())
+        }
+        return ActionDisposable { request.cancel() }
+    }, requiresPDFService: { data, isLocal in
+        return DocumentReceivedMedia.requiresPDFService(data, isLocal: isLocal)
+    }, renderReceivedPDFPreview: { data, completion in
+        let request = DocumentClient.shared.renderReceivedPDFPreview(data: data) { page in
+            completion(page.map { NSImage(cgImage: $0.image, size: $0.imageSize) })
+        }
+        return ActionDisposable { request.cancel() }
+    }))
+    QRCodeHooks.install(QRCodeHooks(addCorners: { context, arguments, scale in
+        addCorners(context, arguments: arguments, scale: scale)
     }))
 }

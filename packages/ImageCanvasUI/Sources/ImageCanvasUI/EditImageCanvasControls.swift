@@ -212,7 +212,13 @@ final class EditImageCanvasModeButton: ImageButton {
 }
 
 func editImageCanvasColorName(_ color: EditImageCanvasColor) -> String {
-    return localizedString(color.withAlpha(1.0).nsColor.accessibilityHueKey)
+    return localizedString(color.accessibilityHueKey)
+}
+
+extension EditImageCanvasColor {
+    var accessibilityHueKey: String {
+        withAlpha(1.0).nsColor.accessibilityHueKey
+    }
 }
 
 func applyGlass(_ button: ImageButton, tintColor: NSColor? = nil) {

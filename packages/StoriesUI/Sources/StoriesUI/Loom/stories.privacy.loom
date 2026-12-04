@@ -18,7 +18,7 @@ state mode = "settings"
 state period = 24
 state caption = ""
 state entities = []
-state otherCaptions = []
+state batchCaptions = []
 state previewAuthor = nil
 state previewImage = ""
 state repostIcon = ""
@@ -47,17 +47,17 @@ func senderId() = any(account.senders, p => p.id == privacy.sendAs) ? privacy.se
 func personal() = senderId() == account.self
 func availableAlbums() = albums.peer == senderId() ? albums.items : []
 func buttonTitle() = creating() ? (pending == "submit" ? "Story.PrivacyModalController.PreparingStory" : "Story.PrivacyModalController.PostStory") : "Modal.Done"
-func members(id) = id == "friends" ? (account.friends ?? []) : (audiences[id] ?? [])
+func members(id) = id == "friends" ? map(account.friends, "id") : (audiences[id] ?? [])
 func hidden(id) = account.hidden[id] == true
 func visible(ids) = filter(ids, id => !hidden(id))
 func peopleText(ids) = join(map(filter(ids, id => names[id] != nil), id => names[id]), ", ")
 func audienceTitle(id) = l10n(id == "everyone" ? "StoryPrivacy.Everyone" : (id == "contacts" ? "StoryPrivacy.Contacts" : (id == "friends" ? "StoryPrivacy.CloseFriends" : "StoryPrivacy.SelectUsers")))
-func audienceNote(id) = id == "friends" ? friendNote(account.friendNames) : exceptionsNote(id, visible(members(id)))
+func audienceNote(id) = id == "friends" ? friendNote(map(filter(account.friends, peer => peer.name != nil), "name")) : exceptionsNote(id, visible(members(id)))
 func friendNote(names) = count(names) == 0 ? l10n("StoryPrivacy.EditList") : (count(names) > 2 ? l10n("StoryPrivacy.PeopleList_other", count(names)) : join(names, ", "))
 func exceptionsNote(id, ids) = id == "selected" ? (count(members(id)) == 0 ? l10n("StoryPrivacy.Choose") : peopleText(ids)) : (count(ids) == 0 ? l10n("StoryPrivacy.ExcludePeople") : l10n("StoryPrivacy.ExceptPeople", peopleText(ids)))
 func summary(id, ids) = id != "selected" ? audienceTitle(id) : (count(ids) > 3 ? l10n("StoryPrivacy.PeopleList_other", count(ids)) : peopleText(ids))
 func pickerTitle(id) = l10n(id == "friends" ? "StoryPrivacy.Select.Title.CloseFriends" : (id == "selected" ? "StoryPrivacy.Select.Title.Nobody" : (id == "blocked" ? "StoryPrivacy.Select.HideFrom" : "StoryPrivacy.Select.Title.Contacts")))
-func captionFits(limit) = utf16(caption) <= limit && all(otherCaptions, text => utf16(text) <= limit)
+func captionFits(limit) = utf16(caption) <= limit && all(batchCaptions, (text, index) => index == 0 || utf16(text ?? "") <= limit)
 
 on appear() {
     header = creating() ? "Story.PrivacyModalController.ShareStory" : (posting() ? "StoryPrivacy.Title.Repost" : "StoryPrivacy.Title.Privacy")
@@ -75,8 +75,12 @@ on change(name) {
 
 on initialize() {
     if !ready && saved != nil && account != nil {
-        privacy = saved
-        audiences = saved.audiences
+        let stored = saved.preferences
+        let rule = saved.storyAudience
+        audiences = stored.audiences ?? ["everyone": [], "contacts": [], "friends": [], "selected": []]
+        if rule != nil { audiences[rule.base] = rule.peers }
+        privacy = ["selected": rule.base ?? stored.selected ?? "everyone", "sendAs": posting() ? (stored.sendAs ?? account.self) : "",
+                   "screenshots": !stored.forwardingDisabled, "pin": stored.pin ?? true, "audiences": audiences]
         ready = true
         albumPeer = senderId()
         emit("preferences")
@@ -312,7 +316,8 @@ Screen {
                                     image: creating(), chosen: privacy.selected == category.id)
                     }
                 }
-                let grayList = account.blockedCount == 0 ? l10n("StoryPrivacy.GrayList_Part1") : l10n("StoryPrivacy.GrayListPerson_other", account.blockedCount)
+                let blockedCount = count(account.blocked, id => !hidden(id))
+                let grayList = blockedCount == 0 ? l10n("StoryPrivacy.GrayList_Part1") : l10n("StoryPrivacy.GrayListPerson_other", blockedCount)
                 Footer(text: l10n("StoryPrivacy.GrayList_Main", grayList))
             }
             if posting() {

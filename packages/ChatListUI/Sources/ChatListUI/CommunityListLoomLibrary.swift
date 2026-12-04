@@ -5,6 +5,7 @@ import ChatUI
 import Cocoa
 import CommunityUI
 import HiddenChats
+import InAppSettings
 import InputDataUI
 import LocalAnimations
 import Localization
@@ -74,10 +75,14 @@ public enum CommunityListLoomLibrary {
             }
             let snapshot = CommunityViewLoomLibrary.snapshot(context: context, communityId: communityId)
             let selection = context.globalPeerHandler.get() |> map { $0?.peerId } |> distinctUntilChanged
-            let prepared = combineLatest(snapshot, hiddenChats.visibility, selection)
+            let layout = (.single(context.layout) |> then(context.layoutValue)) |> distinctUntilChanged
+            let foldersSidebar = chatListFilterPreferences(engine: context.engine)
+                |> map { $0.sidebar && !$0.isEmpty }
+                |> distinctUntilChanged
+            let prepared = combineLatest(snapshot, hiddenChats.visibility, selection, layout, foldersSidebar)
                 |> deliverOnPrepareQueue
-                |> map { snapshot, visibility, selection in
-                    (snapshot, record(snapshot, context: context, visibility: visibility, selected: selection))
+                |> map { snapshot, visibility, selection, layout, foldersSidebar in
+                    (snapshot, record(snapshot, context: context, visibility: visibility, selected: selection, layout: layout, foldersSidebar: foldersSidebar))
                 }
                 |> deliverOnMainQueue
             let disposable = prepared.start(next: { snapshot, data in
@@ -326,7 +331,7 @@ public enum CommunityListLoomLibrary {
             && (isAdmin(snapshot.community) || snapshot.community?.defaultBannedRights?.flags.contains(.banManageLinkedPeers) != true)
     }
 
-    private static func record(_ snapshot: Snapshot, context: any AccountContextProtocol, visibility: HiddenChatsVisibility, selected: PeerId?) -> Value {
+    private static func record(_ snapshot: Snapshot, context: any AccountContextProtocol, visibility: HiddenChatsVisibility, selected: PeerId?, layout: SplitViewState, foldersSidebar: Bool) -> Value {
         let hidden = visibility.hiddenPeerIds.subtracting(visibility.privatePeerIds ?? [])
         let chats = (snapshot.cachedData?.linkedPeers ?? []).compactMap { link -> Value? in
             guard !hidden.contains(link.peerId), let peer = snapshot.peers[link.peerId] else { return nil }
@@ -339,6 +344,7 @@ public enum CommunityListLoomLibrary {
             "admin": .bool(isAdmin(snapshot.community)), "addAllowed": .bool(canAdd(snapshot, context: context)),
             "pending": .int(Int(snapshot.cachedData?.pendingRequests ?? 0)), "collapsed": .bool(snapshot.community?.collapsedInDialogs == true),
             "selected": .string(selected.map { String($0.toInt64()) } ?? ""), "frozen": .bool(context.isFrozen),
+            "compact": .bool(layout == .minimisize), "foldersSidebar": .bool(foldersSidebar),
         ])
     }
 

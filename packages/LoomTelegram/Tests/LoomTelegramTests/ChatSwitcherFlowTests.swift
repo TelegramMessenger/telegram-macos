@@ -34,10 +34,10 @@ final class ChatSwitcherFlowTests: XCTestCase {
         try Document(data: LoomCompiler.compile(try source(), prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
     }
 
-    private func makeRuntime(_ calls: Calls, titles: [String]) throws -> LoomRuntime {
+    private func makeRuntime(_ calls: Calls, titles: [String], savedIndex: Int? = nil) throws -> LoomRuntime {
         let libraries = LoomTelegramLibraries.registry()
         let items: [Value] = titles.enumerated().map { index, title in
-            .record(["index": .int(index), "id": .string(String(100 + index)), "title": .string(title), "avatar": .string("peer:\(100 + index)")])
+            .record(["index": .int(index), "id": .string(String(100 + index)), "title": .string(title), "saved": .bool(index == savedIndex), "avatar": .string("peer:\(100 + index)")])
         }
         libraries.implementSource("altTab.peers") { _, _, update in
             update(.record(["ready": .bool(true), "items": .list(items)]))
@@ -51,7 +51,7 @@ final class ChatSwitcherFlowTests: XCTestCase {
         libraries.implementAction("altTab.announce") { args, _ in calls.announced.append(args.first?.text ?? "") }
         libraries.implementAction("ui.done") { _, _ in calls.actions.append("done") }
         libraries.implementAction("ui.pass") { _, _ in calls.passed += 1 }
-        let runtime = LoomRuntime(document: try document(libraries), libraries: libraries, trust: .app)
+        let runtime = LoomRuntime(document: try document(libraries), environment: try DefaultEnvironment(strings: englishScreenStrings()), libraries: libraries, trust: .app)
         runtime.activateSources()
         _ = runtime.flush()
         return runtime
@@ -81,7 +81,7 @@ final class ChatSwitcherFlowTests: XCTestCase {
 
     func testOpensOnTheSecondChatAndStepsWrap() throws {
         let calls = Calls()
-        let runtime = try makeRuntime(calls, titles: ["Saved Messages", "Alice", "Bob", "Carol", "Dmitry", "Eve"])
+        let runtime = try makeRuntime(calls, titles: ["My Account", "Alice", "Bob", "Carol", "Dmitry", "Eve"], savedIndex: 0)
         XCTAssertEqual(runtime.value(of: "selected"), .int(1))
         XCTAssertEqual(calls.announced, ["Alice"])
         XCTAssertNotNil(element("peer_5", in: runtime))
@@ -93,6 +93,22 @@ final class ChatSwitcherFlowTests: XCTestCase {
         XCTAssertEqual(runtime.value(of: "selected"), .int(5))
         XCTAssertEqual(calls.announced, ["Alice", "Bob", "Carol", "Dmitry", "Eve", "Saved Messages", "Eve"])
         XCTAssertEqual(calls.actions, [])
+    }
+
+    func testSavedMessagesAndPeerTitlesAreRenderedAndAnnounced() throws {
+        let calls = Calls()
+        let runtime = try makeRuntime(calls, titles: ["Alice", "My Account"], savedIndex: 1)
+        var texts: [String] = []
+        var labels: [String] = []
+        runtime.root.forEachDescendant { element in
+            if element.kind == .text { texts.append(element.style.text) }
+            if element.style.accessibilityRole == "radioButton" { labels.append(element.style.accessibilityLabel) }
+        }
+        XCTAssertEqual(texts, ["Alice", "Saved Messages"])
+        XCTAssertEqual(labels, ["Alice", "Saved Messages"])
+        XCTAssertEqual(calls.announced, ["Saved Messages"])
+        try send(calls, runtime, delta: 1)
+        XCTAssertEqual(calls.announced, ["Saved Messages", "Alice"])
     }
 
     func testASingleChatStaysSelected() throws {

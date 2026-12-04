@@ -11,7 +11,6 @@ import TelegramTheme
 import TelegramMediaUtils
 import MessageUtils
 import HiddenChats
-import GalleryUI
 import ChatUI
 import ChatModeTypes
 import InputDataUI
@@ -309,9 +308,9 @@ public enum DownloadsLoomLibrary {
         }
         state.interaction = interaction
         if item.file.isGraphicFile, lockdownFileRule(item.file) == .allow {
-            showChatGallery(context: context, message: item.message, interaction, nil, type: .recentDownloaded, chatMode: nil, chatLocation: nil)
+            ChatListUIHooks.shared.showRecentDownloadedGallery(context, item.message, interaction)
         } else {
-            QuickLookPreview.current.show(context: context, with: item.file, stableId: item.message.chatStableId, interaction)
+            ChatListUIHooks.shared.showQuickLookPreview(context, item.file, item.message.chatStableId, interaction)
         }
     }
 

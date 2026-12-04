@@ -1,0 +1,8 @@
+func label(bytes, base) = labelAtScale(bytes * 1.0, base, 0)
+
+func labelAtScale(value, base, unit) {
+    let units = ["B", "KB", "MB", "GB", "TB"]
+    return value >= base && unit < count(units) - 1
+        ? labelAtScale(value / base, base, unit + 1)
+        : fixed(value, value % 1 == 0 ? 0 : 1) + " " + units[unit]
+}

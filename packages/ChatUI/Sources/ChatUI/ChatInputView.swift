@@ -929,8 +929,8 @@ public class ChatInputView: View {
             case .htmlDemo:
                 return L.messages.placeholderSentMessage
             case .aiAssistant:
-                if contents.inputLockedReason != nil {
-                    return L.chat.inputViewCompactingConversation
+                if let reason = contents.inputLockedReason {
+                    return reason
                 }
                 return contents.inputPlaceholder ?? L.chat.inputViewMessageAIAssistant
             }
@@ -2027,8 +2027,8 @@ public class ChatInputView: View {
         dictationRecordingPanel?.startDictation()
     }
     
-    private func updateTranscriptionSelection(_ selection: Range<Int>) {
-        guard isTranscribing else { return }
+    private func restoreComposerSelection(_ selection: Range<Int>) {
+        guard isTranscribing || chatInteraction.mode.customChatContents is ChatCustomComposer else { return }
         let length = textView.inputView.string.utf16.count
         let lower = max(0, min(selection.lowerBound, length))
         let upper = max(lower, min(selection.upperBound, length))
@@ -2070,7 +2070,7 @@ public class ChatInputView: View {
         self.animatesInputLayout = animated && animatesInputLayout
         self.textView.set(input)
         self.animatesInputLayout = animatesInputLayout
-        updateTranscriptionSelection(input.selectionRange)
+        restoreComposerSelection(input.selectionRange)
         let placeholder = textPlaceholder
         if composer == nil || textView.placeholder != placeholder {
             self.textView.placeholder = placeholder
@@ -2329,7 +2329,7 @@ public class ChatInputView: View {
             || hasRichDraft   // a structural rich draft is sendable even though the text input is empty
 
         let kind: ChatInputSendModel.State.Kind
-        if canStopIncomingStreamingMessage {
+        if canStopIncomingStreamingMessage && !(hasContent && value.chatMode.customChatContents is ChatCustomComposer) {
             kind = .stop
         } else if slowModeActive {
             let text: String

@@ -77,47 +77,28 @@ private final class NewPollSession {
         for (slot, pollMedia) in mediaBySlot {
             let rev = revisionBySlot[slot] ?? 0
             let key = "\(slot)_\(rev)"
-            let isUploading = uploadingSlots.contains(slot)
-            let progress = Double(uploadProgress[slot] ?? 0)
-            let hasPreview: Bool
-            if let file = pollMedia.media as? TelegramMediaFile {
-                hasPreview = !file.previewRepresentations.isEmpty || file.immediateThumbnailData != nil || file.isSticker || file.isAnimatedSticker || file.isVideoSticker || file.isVideo
+            let media = pollMedia.media
+            let file = media as? TelegramMediaFile
+            let type: Value
+            let image: String
+            if let file, file.isSticker || file.isAnimatedSticker || file.isVideoSticker {
+                type = .string("sticker")
+                image = loomView.flatMap { LoomStickerFiles.owner(of: $0) }?.register(file) ?? ""
             } else {
-                hasPreview = pollMedia.media != nil
-            }
-
-            let kind: String
-            let imageName: String
-            let a11y: String
-            if let media = pollMedia.media, hasPreview {
-                if let file = media as? TelegramMediaFile, file.isSticker || file.isAnimatedSticker || file.isVideoSticker {
-                    kind = "sticker"
-                    imageName = loomView.flatMap { LoomStickerFiles.owner(of: $0) }.map { $0.register(file) + ":inline" } ?? ""
-                    a11y = "VoiceOver.Common.Sticker"
+                if let file {
+                    type = file.isVideo ? .string("video") : .string("file")
                 } else {
-                    kind = "media"
-                    imageName = LoomMediaImages.name(key)
-                    if let file = media as? TelegramMediaFile {
-                        a11y = file.isVideo ? "VoiceOver.Common.Video" : "VoiceOver.Common.File"
-                    } else {
-                        a11y = "VoiceOver.Common.Photo"
-                    }
+                    type = media == nil ? .null : .string("other")
                 }
-            } else if pollMedia.thumbnail != nil {
-                kind = "thumb"
-                imageName = LoomMediaImages.name(key)
-                a11y = "VoiceOver.Common.Location"
-            } else {
-                kind = "icon"
-                imageName = ""
-                a11y = "VoiceOver.Common.Options"
+                image = LoomMediaImages.name(key)
             }
             fields[slot] = .record([
-                "kind": .string(kind),
-                "image": .string(imageName),
-                "uploading": .bool(isUploading),
-                "progress": .double(progress),
-                "a11y": .string(a11y),
+                "type": type,
+                "hasFilePreview": .bool(file.map { !$0.previewRepresentations.isEmpty || $0.immediateThumbnailData != nil } ?? false),
+                "hasThumbnail": .bool(pollMedia.thumbnail != nil),
+                "image": .string(image),
+                "uploading": .bool(uploadingSlots.contains(slot)),
+                "progress": .double(Double(uploadProgress[slot] ?? 0)),
             ])
         }
         return .record(fields)
@@ -665,68 +646,30 @@ enum NewPollLoomLibrary {
         let context = chatInteraction.pollContext
         let session = NewPollSession(chatInteraction: chatInteraction, isQuiz: isQuiz, source: source)
 
-        let isAddOption: Bool
-        let existingOptions: [String]
+        let existingOptions: [String]?
         switch source {
         case .new:
-            isAddOption = false
-            existingOptions = []
+            existingOptions = nil
         case let .addOption(_, existing):
-            isAddOption = true
             existingOptions = existing
         }
-
-        let canBePublic: Bool
-        let isChannel: Bool
-        if let peer = chatInteraction.pollMainPeer {
-            canBePublic = !peer.isChannel
-            isChannel = peer.isChannel
-        } else {
-            canBePublic = true
-            isChannel = false
-        }
-
-        let optionsLimit = Int(context.appConfiguration.getGeneralValue("poll_answers_max", orElse: 10))
-        let hideMultiple = isQuiz == true
-        let hideQuiz = isQuiz != nil
-        let initialMode = isQuiz == true ? "quiz" : "normal"
-        let titleKey = isAddOption ? "NewPoll.AddOptionTitle" : (isQuiz == true ? "NewPoll.Title.Quiz" : "NewPoll.Title")
-        let buttonTitleKey = isAddOption ? "NewPoll.Add" : "Modal.Send"
-
-        let initialOptions: [Value]
-        let nextOptionId: Int
-        if isAddOption {
-            initialOptions = [.record(["id": .string("opt_1"), "text": .string(""), "entities": .list([]), "selected": .bool(false)])]
-            nextOptionId = 2
-        } else {
-            initialOptions = [
-                .record(["id": .string("opt_1"), "text": .string(""), "entities": .list([]), "selected": .bool(false)]),
-                .record(["id": .string("opt_2"), "text": .string(""), "entities": .list([]), "selected": .bool(false)]),
-            ]
-            nextOptionId = 3
-        }
+        let isChannel = chatInteraction.pollMainPeer?.isChannel ?? false
 
         let state: [String: Value] = [
-            "isAddOption": .bool(isAddOption),
-            "existingOptions": .list(existingOptions.map { .string($0) }),
-            "canBePublic": .bool(canBePublic),
-            "isChannel": .bool(isChannel),
-            "hideMultiple": .bool(hideMultiple),
-            "hideQuiz": .bool(hideQuiz),
-            "optionsLimit": .int(optionsLimit),
+            "existingOptions": existingOptions.map { .list($0.map(Value.string)) } ?? .null,
+            "optionsLimit": .int(Int(context.appConfiguration.getGeneralValue("poll_answers_max", orElse: 10))),
             "isPremium": .bool(context.isPremium),
-            "titleKey": .string(titleKey),
-            "button": .record(["title": .string(buttonTitleKey), "enabled": .bool(false)]),
-            "options": .list(initialOptions),
-            "nextOptionId": .int(nextOptionId),
-            "mode": .string(initialMode),
         ]
 
         let meta: [String: Value] = [
-            "analytics": .string(isAddOption ? "chat.poll_add_option" : "chat.poll_create"),
+            "analytics": .string(existingOptions == nil ? "chat.poll_create" : "chat.poll_add_option"),
         ]
 
         let libraries = LoomLibraries([LoomTelegramLibraries.newPoll])
+        libraries.implementSource("newPoll.preset") { _, _, update in
+            update(.record(["isChannel": .bool(isChannel), "isQuiz": isQuiz.map(Value.bool) ?? .null]))
+            return {}
+        }
         libraries.implementSource("newPoll.attachments") { _, call, update in
             session.attachOrigin(call.origin)
             return session.subscribeAttachments(update)
@@ -735,7 +678,7 @@ enum NewPollLoomLibrary {
         libraries.implement("newPoll.formatDeadline") { args in
             guard let seconds = args.first?.asDouble else { return .string("") }
             let formatter = DateFormatter()
-            formatter.dateFormat = L.newPoll.dateFormat
+            formatter.dateFormat = args.dropFirst().first?.asString ?? L.newPoll.dateFormat
             return .string(formatter.string(from: Date(timeIntervalSince1970: seconds)))
         }
         libraries.implementAction("newPoll.pickMedia") { args, call in

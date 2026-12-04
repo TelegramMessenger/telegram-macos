@@ -756,13 +756,13 @@ enum WallpaperPreviewLoomLibrary {
                 hasPattern = false
             }
 
-            let forBothTitle: String
+            let forBothPeerName: String?
             let requiresPremiumForBoth: Bool
             if case let .chat(peer, _) = source {
-                forBothTitle = peer.isUser ? L.channel.wallpaperApplyBoth(peer.compactDisplayTitle) : ""
+                forBothPeerName = peer.isUser ? peer.compactDisplayTitle : nil
                 requiresPremiumForBoth = !context.isPremium
             } else {
-                forBothTitle = ""
+                forBothPeerName = nil
                 requiresPremiumForBoth = false
             }
 
@@ -786,7 +786,6 @@ enum WallpaperPreviewLoomLibrary {
                     "isNone": .bool(true),
                     "selected": .bool(!hasPattern),
                     "thumb": .string(""),
-                    "label": .string(L.chat.wpPatternNone),
                 ])
             ]
             for (idx, pattern) in patterns.enumerated() {
@@ -797,7 +796,7 @@ enum WallpaperPreviewLoomLibrary {
                     "isNone": .bool(false),
                     "selected": .bool(isSelected),
                     "thumb": .string("wpPat:\(pid):\(colorsKey)"),
-                    "label": .string(L.voiceOver.wallpaperPatternItem(idx + 1)),
+                    "number": .int(idx + 1),
                 ]))
             }
 
@@ -820,7 +819,7 @@ enum WallpaperPreviewLoomLibrary {
                 "hasPattern": .bool(hasPattern),
                 "isMultiColor": .bool(colors.count > 2),
                 "canShare": .bool(canShare),
-                "forBothTitle": .string(forBothTitle),
+                "forBothPeerName": forBothPeerName.map(Value.string) ?? .null,
                 "forBoth": .bool(s.forBoth),
                 "requiresPremiumForBoth": .bool(requiresPremiumForBoth),
                 "closeAllOnApply": .bool(closeAllOnApply),

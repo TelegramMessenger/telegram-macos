@@ -320,43 +320,14 @@ public struct SelectPeerValue : Equatable {
         return true
     }
     
-    public func status(_ account: Account) -> (String?, NSColor) {
-        
-        let difference: TimeInterval
-        if account.network.globalTime > 0 {
-            difference =  floor(account.network.globalTime - Date().timeIntervalSince1970)
-        } else {
-            difference = 0
-        }
-        
-        var color:NSColor = customTheme?.grayTextColor ?? theme.colors.grayText
-        var string:String = L.peer.statusLongTimeAgo
-        
-        if let count = subscribers, peer.isGroup || peer.isSupergroup {
-            let countValue = L.privacySettings.groupMembersCount(count)
-            string = countValue.replacingOccurrences(of: "\(count)", with: count.separatedNumber)
-        } else if peer.isGroup || peer.isSupergroup || peer.isChannel {
-            return (nil, color)
-        } else if let presence = presence as? TelegramUserPresence {
-            let timestamp = CFAbsoluteTimeGetCurrent() + NSTimeIntervalSince1970
-            (string, _, color) = userPresenceText(presence, timeDifference: difference, relativeTo: Int32(timestamp), customTheme: customTheme.map { UserPresenceColors(grayTextColor: $0.grayTextColor, accentColor: $0.accentColor) })
-        } else {
-            if let addressName = peer.addressName {
-                color = customTheme?.accentColor ?? theme.colors.accent
-                string = "@\(addressName)"
-            }
-        }
-        if peer.isBot {
-            string = L.presence.bot.lowercased()
-            if let addressName = peer.addressName {
-                color = customTheme?.accentColor ?? theme.colors.accent
-                string = "@\(addressName)" + " (\(string))"
-            }
-        }
-        if ignoreStatus {
-            return (nil, customTheme?.grayTextColor ?? theme.colors.grayText)
-        }
-        return (string, color)
+    func presenceStatus(_ account: Account) -> (text: String, color: NSColor)? {
+        guard let presence = presence as? TelegramUserPresence else { return nil }
+        let serverTime = account.network.globalTime
+        let difference = serverTime > 0 ? floor(serverTime - Date().timeIntervalSince1970) : 0
+        let timestamp = CFAbsoluteTimeGetCurrent() + NSTimeIntervalSince1970
+        let colors = customTheme.map { UserPresenceColors(grayTextColor: $0.grayTextColor, accentColor: $0.accentColor) }
+        let (text, _, color) = userPresenceText(presence, timeDifference: difference, relativeTo: Int32(timestamp), customTheme: colors)
+        return (text, color)
     }
 }
 

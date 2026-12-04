@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 import platform
 import re
+import runpy
 import subprocess
 import shutil
 import sys
@@ -17,9 +18,118 @@ ROOT = Path(__file__).resolve().parents[1]
 SUPPORT = ROOT / "tools/loom-equiv-support"
 COMMON = ROOT / "packages/LoomTelegram/Tests/LoomTelegramTests/Equivalence"
 CACHE = ROOT / ".build/loom-equiv"
+NOTIFICATION_FIXTURES = {"NotificationCategory", "NotificationException"}
+PAYMENT_MODEL = "submodules/TelegramCore/Sources/TelegramEngine/Payments/BotPaymentForm.swift"
+CHECKOUT_GEOMETRY = "packages/LoomNative/Sources/LoomNative/Support/AppKitExtensions.swift"
+CALENDARS = {"calendar.picker", "calendar.modal", "calendar.search"}
+EXPORT_PROGRESS = ("ExportProgress", "ChatExportUI", ["ExportProgressLoomLibrary.swift", "ChatExportManager.swift", "ChatExportController.swift", "EncryptedExportSupport.swift"])
 PRESENTERS = {
+    "ton.add_funds": ("AddTonBalance", "AddTonBalanceUI", ["AddTonBalanceLoomLibrary.swift"]),
+    "avatar.editimage": ("EditImage", "AvatarEditorUI", ["EditImageLoomLibrary.swift"]),
+    "wallet.import": ("WalletImport", "WalletUI", ["WalletImportLoomLibrary.swift", "WalletImportController.swift"]),
+    "settings.folders.folder": ("FolderEditor", "SidebarUI", ["ChatListFilterLoomLibrary.swift"]),
+    "settings.root": ("SettingsRoot", "SettingsUI", ["SettingsRootLoomLibrary.swift", "SettingsRootData.swift"]),
+    "poll.new": ("NewPoll", "PollResultsUI", ["NewPollLoomLibrary.swift"]),
+    "gallery.video": ("GalleryVideo", "GalleryUI", ["GalleryVideoLoomLibrary.swift", "GallerySponsorMenuClock.swift", "SVideoView.swift"]),
+    "peermedia.photos": ("PeerMediaPhotos", "PeerMediaUI", ["PeerMediaPhotosLoomLibrary.swift"]),
+    "settings.appearance": ("AppAppearance", "SettingsUI", ["AppAppearanceLoomLibrary.swift"]),
+    "wallet.settings": ("WalletSettings", "WalletUI", ["WalletSettingsLoomLibrary.swift"]),
+    "ai.sidebar": ("AIAssistantSidebar", "AIAssistantUI", ["AIAssistantSidebarLoomLibrary.swift", "AIRoutineText.swift"]),
+    **{screen: ("SelectPeers", "SelectPeersUI", ["SelectPeersLoomLibrary.swift"])
+       for screen in ("app.peer_picker", "create.group.members")},
+    "alerts.modal": ("ModalAlert", "AlertsUI", ["ModalAlertLoomLibrary.swift", "ModalAlertData.swift", "OwnershipTransferLoomLibrary.swift"]),
+    "call.peer": ("PeerCallChrome", "PrivateCallScreen", ["PeerCallChromeLoomLibrary.swift"]),
+    **{screen: ("AvatarConstructor", "AvatarEditorUI", ["AvatarConstructorLoomLibrary.swift"])
+       for screen in ("avatar.constructor", "avatar.constructor.monogram")},
+    "wallet.recipient": ("WalletRecipient", "WalletUI", ["WalletRecipientLoomLibrary.swift", "WalletRecipientModel.swift", "WalletFormat.swift", "WalletSendLoomLibrary.swift"]),
+    "qr.studio": ("QrStudio", "QrStudioUI", ["QrStudioLoomLibrary.swift", "QrStudioCodePillLogic.swift", "QrStudioPillLabel.swift"]),
+    "instantPage.article": ("InstantPage", "InstantPageUI", ["InstantPageLoomLibrary.swift"]),
+    "storage.medialist": ("StorageMedia", "DataUsageUI", ["StorageUsageMediaListLoomLibrary.swift"]),
+    "storage.chats": ("StorageChats", "DataUsageUI", ["StorageUsageChatsLoomLibrary.swift"]),
+    "settings.data_storage": ("DataStorage", "DataUsageUI", ["SpeechSettingsLoomLibrary.swift", "DataAndStorageLoomLibrary.swift"]),
+    "share.modal": ("ShareModal", "ShareUI", ["ShareModalLoomLibrary.swift"]),
+    "payments.checkout": ("Checkout", "PaymentsUI", ["PaymentsCheckoutLoomLibrary.swift"]),
+    "peerinfo.media": ("PeerMedia", "PeerInfoUI", ["PeerMediaLoomLibrary.swift", "PeerMediaLoomRules.swift"]),
+    "peerinfo.groupmembers": ("GroupMembers", "PeerInfoUI", ["PeerMediaGroupMembersLoomLibrary.swift"]),
+    "peer.info.page": ("PeerInfoEdit", "PeerInfoUI", ["PeerInfoEditLoomLibrary.swift", "PeerInfoEditActions.swift", "PeerInfoRowItem.swift", "UserInfoEntries.swift"]),
+    "stars.transaction": ("StarTransaction", "StarsUI", ["StarTransactionLoomLibrary.swift"]),
+    "stars.gift.sell": ("GiftSale", "StarsUI", ["StarGiftNftLoomLibrary.swift"]),
+    "stars.gift.nft": ("NftGift", "StarsUI", ["StarGiftNftLoomLibrary.swift"]),
+    "stars.gift.preview": ("PreviewGift", "StarsUI", ["PreviewStarGiftLoomLibrary.swift"]),
+    "stars.gift.add_message": ("AddGiftMessage", "StarsUI", ["StarGiftAddMessageLoomLibrary.swift"]),
+    "stars.gifting": ("Gifting", "StarsUI", ["GiftingLoomLibrary.swift"]),
+    "stars.list": ("StarList", "StarsUI", ["Star_ListScreenLoomLibrary.swift"]),
+    "stars.auctionpreview": ("AuctionPreview", "StarsUI", ["Star_AuctionPreviewLoomLibrary.swift"]),
+    "stars.auctionbid": ("AuctionBid", "StarsUI", ["Star_AuctionBidLoomLibrary.swift"]),
+    "stars.auction.list": ("AuctionList", "StarsUI", ["Star_AuctionListLoomLibrary.swift"]),
+    "stars.marketplace": ("StarMarketplace", "StarsUI", ["StarGift_MarketplaceLoomLibrary.swift"]),
+    "stars.peer_gifts": ("PeerMediaGifts", "StarsUI", ["PeerMediaGiftsLoomLibrary.swift"]),
+    **{screen: ("GiftCards", "StarsUI", ["GiftCardsLoomLibrary.swift", "GiftOptionsRowItem.swift"])
+       for screen in ("stars.select_gifts",)},
+    "stars.gift_model_builder": ("GiftModelBuilder", "StarsUI", ["StarGift_ModelBuilderLoomLibrary.swift"]),
+    "stars.reaction": ("StarReactions", "StarsUI", ["StarReactionsLoomLibrary.swift"]),
+    "stars.gift.transfer.header": ("GiftTransferHeader", "StarsUI", ["GiftTransferHeaderLoomLibrary.swift"]),
+    "stars.gift.transfer.confirm": ("GiftTransferConfirm", "StarsUI", ["GiftTransferConfirmLoomLibrary.swift"]),
+    "stars.gifting.confirm": ("GiftTransferConfirm", "StarsUI", ["GiftTransferConfirmLoomLibrary.swift"]),
+    "stars.gift.transfer": ("GiftTransfer", "StarsUI", ["GiftTransferLoomLibrary.swift"]),
+    "settings.privacy": ("PrivacySecurity", "SettingsUI", ["PrivacySecurityLoomLibrary.swift"]),
+    "settings.twostep": ("TwoStep", "SettingsUI", ["TwoStepLoomLibrary.swift", "TwoStepVerificationAccessConfiguration.swift"]),
+    "settings.twostep.entry": ("TwoStep", "SettingsUI", ["TwoStepLoomLibrary.swift", "TwoStepVerificationAccessConfiguration.swift"]),
+    "stories.privacy": ("StoryPrivacy", "StoriesUI", ["StoryPrivacyLoomLibrary.swift"]),
+    "stories.search_results": ("StorySearch", "StoriesUI", ["StoryFoundListLoomLibrary.swift"]),
+    "chat.export.progress": EXPORT_PROGRESS,
+    "export.account.progress": EXPORT_PROGRESS,
+    "community.view": ("CommunityView", "CommunityUI", ["CommunityViewLoomLibrary.swift"]),
+    "compose.channel_intro": ("ChannelIntro", "ComposeUI", ["ChannelIntroLoomLibrary.swift"]),
+    "channel.reactions": ("ChannelReactions", "ChannelSettingsUI", ["ChannelReactionsLoomLibrary.swift"]),
+    "auth.loginwidget": ("LoginWidget", "AuthUI", ["LoginWidgetConfirmationLoomLibrary.swift"]),
+    "settings.notificationcategory": ("NotificationCategory", "SettingsUI", ["NotificationCategoryLoomLibrary.swift"]),
+    "settings.notificationexception": ("NotificationException", "SettingsUI", ["NotificationExceptionLoomLibrary.swift"]),
+    "translate.modal": ("Translate", "TranslateUI", ["TranslateLoomLibrary.swift"]),
+    "proxy.list": ("Proxy", "ProxyUI", ["ProxyLoomLibrary.swift"]),
+    "proxy.edit": ("Proxy", "ProxyUI", ["ProxyLoomLibrary.swift"]),
+    "chat.delete_group_messages": ("GroupModeration", "ChatUI", ["DeleteGroupMessagesLoomLibrary.swift"]),
+    **{screen: ("CalendarPicker", "CalendarUI", ["CalendarPickerLoomLibrary.swift", "CalendarSearchLoomLibrary.swift",
+                                               "CalendarModalLoomLibrary.swift"]) for screen in CALENDARS},
+    "location.picker": ("LocationPicker", "LocationUI", ["LocationPickerLoomLibrary.swift"]),
     "business.timezones": ("Business", "BusinessUI", ["BusinessTimezonesLoomLibrary.swift"]),
+    "settings.privacy.selective": ("SelectivePrivacy", "SettingsUI", [
+        "SelectivePrivacyLoomLibrary.swift", "SelectivePrivacySettingsController.swift", "PrivacySecurityLoomLibrary.swift",
+    ]),
+    "premium.boarding": ("PremiumBoarding", "PremiumUI", ["PremiumBoardingLoomLibrary.swift", "PremiumBoardingValues.swift", "PremiumPeriod.swift"]),
     "premium.privacy_upsell": ("Premium", "PremiumUI", ["PremiumShowStatusLoomLibrary.swift"]),
+    "settings.selectcolor": ("SelectColor", "SelectColorUI", ["SelectColorLoomLibrary.swift"]),
+    "wallpaper.picker": ("WallpaperPicker", "WallpaperUI", ["WallpaperPickerLoomLibrary.swift"]),
+    "wallpaper.preview": ("WallpaperPreview", "WallpaperUI", ["WallpaperPreviewLoomLibrary.swift"]),
+    **{screen: ("Passport", "PassportUI", ["PassportLoomLibrary.swift"]) for screen in ("passport.main", "passport.address", "passport.identity")},
+    "media.image_canvas": ("ImageCanvas", "ImageCanvasUI", ["EditImageCanvasLoomLibrary.swift", "EditImageCanvasControls.swift", "EditImageCanvasModel.swift"]),
+    "media.paidprice": ("MediaPaidPrice", "PreviewSenderUI", ["MediaPaidPriceLoomLibrary.swift"]),
+    "media.video_editor": ("VideoEditor", "ImageCanvasUI", ["EditVideoEditorLoomLibrary.swift", "EditVideoExport.swift"]),
+    "media.video_tools": ("VideoTools", "ImageCanvasUI", ["EditVideoToolsLoomLibrary.swift", "EditVideoExport.swift"]),
+    "calls.groupcall": ("GroupCall", "GroupCallScreenUI", ["GroupCallLoomLibrary.swift"]),
+    "webapp.browser": ("WebappBrowser", "WebAppUI", ["WebappBrowserLoomLibrary.swift", "BrowserTabData.swift"]),
+    **{screen: ("WebpageModal", "WebAppUI", ["WebpageModalLoomLibrary.swift", "WebpageModalTypes.swift"]) for screen in ("webapp.webpage", "webapp.popup")},
+    "entertainment.gifs": ("GifPanel", "EntertainmentUI", ["GifPanelLoomLibrary.swift"]),
+    "entertainment.emojies": ("Emojies", "EntertainmentUI", ["EmojiesLoomLibrary.swift", "EmojiesSupport.swift"]),
+    "entertainment.stickers": ("StickersPanel", "EntertainmentUI", ["StickersPanelLoomLibrary.swift"]),
+    "premium.status": ("PremiumStatus", "EntertainmentUI", ["PremiumStatusLoomLibrary.swift"]),
+    **{screen: ("PackTitle", "EntertainmentUI", ["StickerPackPreviewLoomLibrary.swift", "StickerPackEditing.swift", "StickerPackTitleController.swift"])
+       for screen in ("stickers.set", "stickers.packtitle")},
+    "wallet.collectible": ("WalletCollectible", "WalletUI", ["WalletCollectibleDetailsLoomLibrary.swift", "WalletDetailsLoomLibrary.swift", "WalletDetailsTableRowItem.swift", "WalletCollectibleHeroRowItem.swift", "WalletFormat.swift"]),
+    "wallet.transaction": ("WalletTransaction", "WalletUI", ["WalletDetailsLoomLibrary.swift", "WalletDetailsTableRowItem.swift", "WalletFormat.swift", "WalletTransactionLoomLibrary.swift", "WalletTransactionRowItem.swift"]),
+    "wallet.send": ("WalletSend", "WalletUI", ["WalletSendLoomLibrary.swift"]),
+    "wallet.home": ("WalletHome", "WalletUI", ["WalletHomeLoomLibrary.swift", "WalletControllerSupport.swift"]),
+    **{screen: ("WalletTonConnect", "WalletUI", ["WalletTonConnectLoomLibrary.swift", "WalletControllerSupport.swift", "WalletTransferPresentation.swift"])
+       for screen in ("wallet.tonconnect", "wallet.tonconnect.preview")},
+    "wallet.moveGiftToWallet": ("WalletMoveGift", "WalletUI", ["WalletMoveGiftToWalletLoomLibrary.swift", "WalletMoveGiftToWallet.swift", "WalletFormat.swift"]),
+    "wallet.giftReview": ("WalletGiftReview", "WalletUI", ["WalletGiftReviewLoomLibrary.swift"]),
+    "wallet.recipientInfo": ("WalletRecipientInfo", "WalletUI", ["WalletRecipientInfoLoomLibrary.swift", "WalletFormat.swift"]),
+    "wallet.giftDepositConfirmation": ("WalletGiftDeposit", "WalletUI", ["WalletGiftDepositConfirmationLoomLibrary.swift"]),
+    "stories.creation": ("StoryCreation", "StoriesUI", ["StoryCreationLoomLibrary.swift"]),
+    "stories.viewer": ("StoryViewer", "StoriesUI", ["StoryViewerLoomLibrary.swift"]),
+    **{screen: ("StoryMediaGrid", "StoriesUI", ["StoryMediaGridLoomLibrary.swift"]) for screen in ("stories.media.grid", "stories.select")},
+    "stories.media.albumname": ("StoryAlbumName", "StoriesUI", ["StoryAlbumNameLoomLibrary.swift"]),
+    "wallet.receive": ("WalletReceive", "WalletUI", ["WalletReceiveLoomLibrary.swift"]),
 }
 
 
@@ -58,15 +168,25 @@ def link(target, path):
 
 def build_inputs(revision, area, screens, adapters):
     packages = ["LoomTelegram", "Strings", "NumberPluralization", "Localization"]
+    if revision is None or git("ls-tree", revision, "--", "packages/LoomDeveloperBridge"):
+        packages.append("LoomDeveloperBridge")
+    if any(label == "CalendarPicker" for label, _, _ in adapters.values()):
+        packages.append("CalendarUtils")
+    login_widget = "auth.loginwidget" in adapters
+    native_packages = ["LoomNative", "LoomAppKit", "ColorPalette", "Colors", "KeyboardKey", "ObjcUtils", "ImageDecodeXPC", "BoundedInflate", "Svg"]
     ios = ROOT / "submodules/telegram-ios"
     if not (ios / "submodules/SSignalKit/Package.swift").is_file():
         raise ValueError("Initialize submodules/telegram-ios to supply its pinned SwiftSignalKit package")
     if revision is None:
         repo = ROOT
         (area / "packages").mkdir(exist_ok=True)
-        for name in [*packages, "Loom"]:
+        for name in [*packages, "Loom", "LoomDeveloperBridge"]:
             link(ROOT / "packages" / name, area / "packages" / name)
         link(ios / "submodules/SSignalKit", area / "SSignalKit")
+        if login_widget:
+            for name in native_packages:
+                link(ROOT / "packages" / name, area / "packages" / name)
+            link(ROOT / "submodules", area / "submodules")
         documents = {}
         for screen in screens:
             matches = list((ROOT / "packages").glob(f"*/Sources/**/Loom/{screen}.loom"))
@@ -85,9 +205,61 @@ def build_inputs(revision, area, screens, adapters):
             extract(ios, ios_pin, ["submodules/SSignalKit"], repo)
             link(repo / "submodules/SSignalKit", repo / "SSignalKit")
             (repo / "ready").touch()
-        for _, name, files in adapters.values():
-            paths = [f"packages/{name}/Sources/{name}/{file}" for file in [*files, f"Strings+{name}.swift"]]
+        bridge = "packages/LoomDeveloperBridge"
+        if not (repo / bridge / "Package.swift").is_file() and git("ls-tree", revision, "--", bridge):
+            extract(ROOT, revision, [bridge], repo)
+        if "CalendarUtils" in packages and not (repo / "packages/CalendarUtils").is_dir():
+            extract(ROOT, revision, ["packages/CalendarUtils"], repo)
+        missing = [f"packages/{name}" for name in packages if not (repo / "packages" / name).is_dir()]
+        if missing:
+            extract(ROOT, revision, missing, repo)
+        if any(label == "GroupModeration" for label, _, _ in adapters.values()):
+            extract(ROOT, revision, [
+                "packages/ChatUI/Sources/ChatUI/ChatPanelsHooks.swift",
+                "Telegram-Mac/packages-integration/hooks/ChatPanelsHooksInstall.swift",
+                "packages/PeerModerationUI/Sources/PeerModerationUI/ChannelPermissionsController.swift",
+                "packages/PeerModerationUI/Sources/PeerModerationUI/Strings+PeerModerationUI.swift",
+                "packages/ShortPeerRow/Sources/ShortPeerRow/LoomPeerAvatars.swift",
+                "packages/TelegramUtils/Sources/TelegramUtils/GroupPermissions.swift",
+            ], repo)
+            core = "submodules/TelegramCore/Sources/SyncCore/SyncCore_TelegramChatBannedRights.swift"
+            extract(ios, pin(ROOT, revision, "submodules/telegram-ios"), [core], repo / "submodules/telegram-ios")
+        if login_widget:
+            extract(ROOT, revision, [*(f"packages/{name}" for name in native_packages), "submodules/libwebp"], repo)
+            kit = repo / "submodules/telegram-ios/submodules/SSignalKit"
+            kit.parent.mkdir(parents=True, exist_ok=True)
+            link(repo / "submodules/SSignalKit", kit)
+        if any(label in NOTIFICATION_FIXTURES for label, _, _ in adapters.values()):
+            extract(ROOT, revision, ["packages/SettingsUI/Sources/SettingsUI", "packages/TelegramMediaUtils/Sources/TelegramMediaUtils",
+                                     "packages/ShortPeerRow/Sources/ShortPeerRow/LoomPeerAvatars.swift"], repo)
+            core = "submodules/TelegramCore/Sources/SyncCore/SyncCore_TelegramPeerNotificationSettings.swift"
+            extract(ios, pin(ROOT, revision, "submodules/telegram-ios"), [core], repo / "submodules/telegram-ios")
+        if any(label == "ShareModal" for label, _, _ in adapters.values()):
+            extract(ROOT, revision, ["packages/TelegramUtils/Sources/TelegramUtils/TimeFormatting.swift",
+                                     "packages/TelegramUtils/Sources/TelegramUtils/Strings+TelegramUtils.swift"], repo)
+        if "payments.checkout" in adapters:
+            extract(ROOT, revision, [CHECKOUT_GEOMETRY], repo)
+            extract(ios, pin(ROOT, revision, "submodules/telegram-ios"), [PAYMENT_MODEL], repo / "submodules/telegram-ios")
+        if "stories.search_results" in adapters:
+            extract(ROOT, revision, ["packages/LoomNative/Sources/LoomNative/Support/AppKitExtensions.swift",
+                                     "packages/ShortPeerRow/Sources/ShortPeerRow/LoomPeerAvatars.swift",
+                                     "packages/TelegramMediaUtils/Sources/TelegramMediaUtils/LoomMediaImages.swift"], repo)
+            stories = "submodules/TelegramCore/Sources/TelegramEngine/Messages/Stories.swift"
+            extract(ios, pin(ROOT, revision, "submodules/telegram-ios"), [stories], repo / "submodules/telegram-ios")
+        for label, name, files in adapters.values():
+            if label in NOTIFICATION_FIXTURES:
+                continue
+            source = Path(f"packages/{name}/Sources")
+            if git("ls-tree", revision, "--", str(source / name)):
+                source /= name
+            paths = [source / file for file in [*files, f"Strings+{name}.swift"]]
+            spec = adapter_spec(label, name)
+            paths += spec.get("extra_paths", [])
+            if "extra_inputs" in spec:
+                paths += spec["extra_inputs"](files)
             extract(ROOT, revision, paths, repo)
+            if spec.get("ios_paths"):
+                extract(ios, pin(ROOT, revision, "submodules/telegram-ios"), spec["ios_paths"], repo / "submodules/telegram-ios")
         documents = {}
         tracked = git("ls-tree", "-rz", "--name-only", revision, "--", "packages").split("\0")
         for screen in screens:
@@ -105,6 +277,54 @@ def write_changed(path, data):
         path.write_bytes(data)
 
 
+def selective_privacy_source(path, source):
+    def section(start, *ends):
+        begin = source.index(start)
+        found = [source.index(end, begin) for end in ends if end in source[begin:]]
+        if not found:
+            raise ValueError(f"{path.name}: none of {ends} follows {start!r}")
+        return source[begin:min(found)]
+
+    if path.name == "SelectivePrivacySettingsController.swift":
+        return section("public enum SelectivePrivacySettingsKind", "public func selectivePrivacySettingsController")
+    if path.name == "PrivacySecurityLoomLibrary.swift":
+        return section("func countForSelectivePeers(", "func stringForSelectiveSettings(", "public func removeUntilPrivacyAndSecurity(")
+    if path.name == "SelectivePrivacyLoomLibrary.swift":
+        return "".join([
+            "import LoomCore\nimport LoomTelegram\n",
+            section("enum SelectivePrivacyLoomLibrary {", "        let flow: AnalyticsFlow"),
+            section("        func settings(", "    static func title("),
+            section("    private static func kindName(", "    private static func gifts(_ value:"),
+            section("    static func make(", "        let images ="),
+            "        let images = LoomPeerAvatars()\n        let store = Store()\n",
+            section("        switch current {", "        store.disposables.add("),
+            "        store.hasBirthday = context.hasBirthday\n        store.fallbackPhoto = context.photo\n        store.uploading = context.uploading\n",
+            section('        libraries.implementSource("selectivePrivacy.state")', '        libraries.implementAction("selectivePrivacy.select")'),
+            source[source.index("        return (libraries, images)"):],
+        ])
+    return source
+
+
+def adapter_spec(label, name):
+    for folder in (label, name):
+        adapter = SUPPORT / folder / "presenter.py"
+        if adapter.is_file():
+            return runpy.run_path(str(adapter))
+    return {}
+
+
+def example_factory(screen, label, template, spec):
+    if screen in spec.get("factories", {}):
+        return spec["factories"][screen]
+    defined = set(re.findall(r"func (\w+)Examples\b", (template / "Examples.swift").read_text()))
+    for candidate in (screen.replace(".", "_"), screen.replace(".", ""), label.lower(), label[:1].lower() + label[1:]):
+        if candidate in defined:
+            return candidate + "Examples"
+    if len(defined) == 1:
+        return defined.pop() + "Examples"
+    sys.exit(f"loom-equiv: {template / 'Examples.swift'} defines no examples function for {screen}")
+
+
 def runner(area, repo, adapters):
     project = area / "runner"
     project.mkdir(exist_ok=True)
@@ -118,12 +338,23 @@ def runner(area, repo, adapters):
     }
     factories = []
     for screen, (label, name, files) in sorted(adapters.items()):
-        source = repo / f"packages/{name}/Sources/{name}"
+        source = repo / f"packages/{name}/Sources"
+        if (source / name).is_dir():
+            source /= name
         template = SUPPORT / label
-        targets[label + "Fixture"] = [source / file for file in [*files, f"Strings+{name}.swift"]]
+        spec = adapter_spec(label, name)
+        factories.append(f'    "{screen}": {example_factory(screen, label, template, spec)},')
+        if label + "Fixture" in targets:
+            continue
+        if label in NOTIFICATION_FIXTURES:
+            prepare = runpy.run_path(str(SUPPORT / "Notifications/presenter.py"))["fixture_sources"]
+            targets[label + "Fixture"] = prepare(repo, Path(files[0]).stem, area / "presenters")
+        elif "fixture_sources" in spec:
+            targets[label + "Fixture"] = spec["fixture_sources"](repo, source, files, area / "presenters")
+        else:
+            targets[label + "Fixture"] = [source / file for file in [*files, f"Strings+{name}.swift"]]
         targets[label + "Fixture"] += [p for p in template.glob("*.swift") if p.name != "Examples.swift"]
         targets["snapshot"].append(template / "Examples.swift")
-        factories.append(f'    "{screen}": {label.lower()}Examples,')
     for old in (project / "Sources").glob("*Fixture"):
         if old.name not in targets:
             shutil.rmtree(old)
@@ -142,6 +373,10 @@ def runner(area, repo, adapters):
             data = path.read_bytes()
             if target == "PremiumFixture":
                 data = re.sub(rb"(?m)^import (TGUIKit|TelegramContext|TelegramCore)\r?\n", b"", data)
+            if target == "SelectivePrivacyFixture":
+                data = selective_privacy_source(path, data.decode()).encode()
+            if target == "ProxyFixture" and path.name == "ProxyLoomLibrary.swift":
+                data = re.sub(rb"(?m)^import (AlertsUI|TGUIKit|Postbox|MtProtoKit|TelegramTheme|InputDataUI|ProxyUtils|QRCodeUtils)\r?\n", b"", data)
             write_changed(folder / filename(path), data)
     table = "[\n" + "\n".join(factories) + "\n]" if factories else "[:]"
     write_changed(project / "Sources/snapshot/ModelExamples.swift", f"let modelExamples: [String: () -> [ScreenExample]] = {table}\n".encode())
@@ -152,7 +387,8 @@ def runner(area, repo, adapters):
 
 def fixture_path(directory, screen):
     if directory is None:
-        return ""
+        path = SUPPORT / "examples" / (screen + ".json")
+        return str(path) if path.is_file() else ""
     path = directory / (screen + ".json")
     if not path.is_file():
         raise ValueError(f"Missing fixture {path}")
@@ -173,7 +409,7 @@ def render(revision, screens, directory, russian, destinations):
 
 def fixture_hash(fixture, russian):
     digest = hashlib.sha256()
-    for path in sorted([Path(__file__), *SUPPORT.rglob("*.swift"), *COMMON.glob("*.swift")]):
+    for path in sorted([Path(__file__), *SUPPORT.rglob("*.swift"), *SUPPORT.rglob("*.py"), *COMMON.glob("*.swift")]):
         digest.update(str(path.relative_to(ROOT)).encode() + b"\0" + path.read_bytes() + b"\0")
     for extra in [fixture, russian]:
         if extra:

@@ -52,7 +52,7 @@ enum VideoRecorderLoomLibrary {
             let disposable = (pipeline.statePromise.get() |> deliverOnMainQueue).start(next: { status in
                 capture.status = status
                 revision += 1
-                update(.record(["kind": .string(kind(of: status)), "revision": .int(revision)]))
+                update(.record(["kind": .string(statusCase(of: status)), "revision": .int(revision)]))
             })
             return { disposable.dispose() }
         }
@@ -67,8 +67,15 @@ enum VideoRecorderLoomLibrary {
             var revision = 0
             let disposable = (state.previewCommands.get() |> deliverOnMainQueue).start(next: { command in
                 revision += 1
-                let range = command.trimRange.map { Value.list([.double($0.lowerBound), .double($0.upperBound)]) }
-                update(.record(["range": range ?? .null, "seek": .double(command.seekTo), "play": .bool(command.play), "revision": .int(revision)]))
+                let trimRange = command.trimRange.map {
+                    Value.record(["lowerBound": .double($0.lowerBound), "upperBound": .double($0.upperBound)])
+                }
+                update(.record([
+                    "trimRange": trimRange ?? .null,
+                    "seekTo": .double(command.seekTo),
+                    "play": .bool(command.play),
+                    "revision": .int(revision)
+                ]))
             })
             return { disposable.dispose() }
         }
@@ -119,15 +126,15 @@ enum VideoRecorderLoomLibrary {
         return Screen(libraries: libraries, preview: preview)
     }
 
-    private static func kind(of status: VideoCameraRecordingStatus) -> String {
+    private static func statusCase(of status: VideoCameraRecordingStatus) -> String {
         switch status {
         case .idle: return "idle"
-        case .startingRecording: return "starting"
+        case .startingRecording: return "startingRecording"
         case .recording: return "recording"
         case .paused: return "paused"
-        case .madeThumbnail: return "thumbnail"
-        case .stoppingRecording: return "finishing"
-        case .finishRecording: return "finished"
+        case .madeThumbnail: return "madeThumbnail"
+        case .stoppingRecording: return "stoppingRecording"
+        case .finishRecording: return "finishRecording"
         case .stopped: return "stopped"
         case .failed: return "failed"
         }

@@ -24,22 +24,11 @@ public struct WalletTransferPresentation {
         case binary
         case cell([SigningField])
         case message([[SigningField]])
-
-        public var explanation: String? {
-            switch self {
-            case .text, .cell:
-                return L.wallet.transferPresentationSignTextExplanation
-            case .binary:
-                return nil
-            case .message:
-                return L.wallet.transferPresentationSignMessageExplanation
-            }
-        }
     }
 
     public struct PreviewItem {
         public enum Kind: Equatable { case transfer, callContract, deployContract, excess, unknown }
-        public enum Direction: Equatable { case incoming, outgoing }
+        public enum Direction: String, Equatable { case incoming, outgoing }
 
         public let id: String
         public let kind: Kind
@@ -194,38 +183,23 @@ public struct WalletTransferPresentation {
         }
     }
 
-    public var submissionText: String? {
-        guard self.request.method == .signMessage else { return nil }
-        if let validUntil = self.request.validUntil {
-            let dateFormatter = DateFormatter()
-            dateFormatter.locale = appAppearance.locale
-            dateFormatter.dateStyle = .medium
-            dateFormatter.timeStyle = .short
-            let date = dateFormatter.string(from: Date(timeIntervalSince1970: TimeInterval(validUntil)))
-            return L.wallet.transferPresentationSubmitUntil(date)
-        }
-        return L.wallet.transferPresentationWillSubmit
+    var submissionDate: String? {
+        guard request.method == .signMessage, let validUntil = request.validUntil else { return nil }
+        let formatter = DateFormatter()
+        formatter.locale = appAppearance.locale
+        formatter.dateStyle = .medium
+        formatter.timeStyle = .short
+        return formatter.string(from: Date(timeIntervalSince1970: TimeInterval(validUntil)))
     }
 
-    public var feeText: String {
-        guard let fee = self.request.feeNanograms else {
-            return ""
+    var fiatFee: String? {
+        guard let fee = request.feeNanograms.flatMap(Int64.init), let fiatRate = walletState?.fiat.selectedRate else { return nil }
+        let currency = walletState?.fiat.selectedCurrency ?? .usd
+        let value = Double(fee) / 1_000_000_000.0 * fiatRate.unitsPerGram
+        if value > 0.0, value < 0.01 {
+            return "<\(currency.symbol)0\(walletDecimalSeparator)01"
         }
-        let formattedFee = formatTonConnectNanograms(fee)
-        let prefix = L.wallet.transferPresentationFee
-        if let feeValue = Int64(fee), let fiatRate = self.walletState?.fiat.selectedRate {
-            let currency = self.walletState?.fiat.selectedCurrency ?? .usd
-            let fiatValue = Double(feeValue) / 1_000_000_000.0 * fiatRate.unitsPerGram
-            let fiatFee: String
-            if fiatValue > 0.0, fiatValue < 0.01 {
-                fiatFee = "<\(currency.symbol)0\(walletDecimalSeparator)01"
-            } else {
-                fiatFee = formatTonFiatValue(feeValue, rate: fiatRate.unitsPerGram, currencySymbol: currency.symbol, maxDecimalPositions: 2)
-            }
-            return "\(prefix): \(formattedFee) (\(fiatFee))."
-        } else {
-            return "\(prefix): \(formattedFee)."
-        }
+        return formatTonFiatValue(fee, rate: fiatRate.unitsPerGram, currencySymbol: currency.symbol, maxDecimalPositions: 2)
     }
 
     @available(macOS 10.15, *)

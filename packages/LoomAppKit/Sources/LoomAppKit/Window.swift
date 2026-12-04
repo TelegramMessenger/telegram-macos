@@ -1,6 +1,7 @@
 import Cocoa
 import SwiftSignalKit
 import KeyboardKey
+import IdentifiedEquatable
 
 private final class WeakOwner<T: AnyObject> {
     weak var value: T?
@@ -18,7 +19,7 @@ public class AppWindow : Window {
 
 }
 
-public enum HandlerPriority: Int, Comparable {
+public enum HandlerPriority: Int, ValueComparable {
     case low = 0
     case medium = 1
     case high = 2
@@ -26,11 +27,14 @@ public enum HandlerPriority: Int, Comparable {
     case supreme = 4
 }
 
-public func <(lhs: HandlerPriority, rhs: HandlerPriority) -> Bool {
-    return lhs.rawValue < rhs.rawValue
+extension HandlerPriority {
+    public func isValueLess(than rhs: HandlerPriority) -> Bool {
+        let lhs = self
+        return lhs.rawValue < rhs.rawValue
+    }
 }
 
-private final class KeyHandler : Comparable {
+private final class KeyHandler : ValueComparable, ValueEquatable {
     #if DEBUG
     fileprivate(set) var handler: (NSEvent) -> KeyHandlerResult
     #else
@@ -48,17 +52,21 @@ private final class KeyHandler : Comparable {
         self.date = Date().timeIntervalSince1970
     }
 }
-private func ==(lhs: KeyHandler, rhs: KeyHandler) -> Bool {
-    return lhs.priority == rhs.priority
-}
-private func <(lhs: KeyHandler, rhs: KeyHandler) -> Bool {
-    if lhs.priority == rhs.priority {
-        return lhs.date < rhs.date
+extension KeyHandler {
+    func isValueEqual(to rhs: KeyHandler) -> Bool {
+        let lhs = self
+        return lhs.priority == rhs.priority
     }
-    return lhs.priority < rhs.priority
+    func isValueLess(than rhs: KeyHandler) -> Bool {
+        let lhs = self
+        if lhs.priority == rhs.priority {
+            return lhs.date < rhs.date
+        }
+        return lhs.priority < rhs.priority
+    }
 }
 
-private final class ResponderObserver : Comparable {
+private final class ResponderObserver : ValueComparable, ValueEquatable {
     let handler:()->NSResponder?
     let ignoreKeys:[KeyboardKey]
     let object:WeakOwner<NSObject>
@@ -72,17 +80,21 @@ private final class ResponderObserver : Comparable {
         self.date = Date().timeIntervalSince1970
     }
 }
-private func ==(lhs: ResponderObserver, rhs: ResponderObserver) -> Bool {
-    return lhs.priority == rhs.priority
-}
-private func <(lhs: ResponderObserver, rhs: ResponderObserver) -> Bool {
-    if lhs.priority == rhs.priority {
-        return lhs.date < rhs.date
+extension ResponderObserver {
+    func isValueEqual(to rhs: ResponderObserver) -> Bool {
+        let lhs = self
+        return lhs.priority == rhs.priority
     }
-    return lhs.priority < rhs.priority
+    func isValueLess(than rhs: ResponderObserver) -> Bool {
+        let lhs = self
+        if lhs.priority == rhs.priority {
+            return lhs.date < rhs.date
+        }
+        return lhs.priority < rhs.priority
+    }
 }
 
-private final class MouseObserver : Comparable {
+private final class MouseObserver : ValueComparable, ValueEquatable {
     let handler:(NSEvent)->KeyHandlerResult
     let object:WeakOwner<NSObject>
     let priority:HandlerPriority
@@ -96,14 +108,18 @@ private final class MouseObserver : Comparable {
         self.date = Date().timeIntervalSince1970
     }
 }
-private func ==(lhs: MouseObserver, rhs: MouseObserver) -> Bool {
-    return lhs.priority == rhs.priority
-}
-private func <(lhs: MouseObserver, rhs: MouseObserver) -> Bool {
-    if lhs.priority == rhs.priority {
-        return lhs.date < rhs.date
+extension MouseObserver {
+    func isValueEqual(to rhs: MouseObserver) -> Bool {
+        let lhs = self
+        return lhs.priority == rhs.priority
     }
-    return lhs.priority < rhs.priority
+    func isValueLess(than rhs: MouseObserver) -> Bool {
+        let lhs = self
+        if lhs.priority == rhs.priority {
+            return lhs.date < rhs.date
+        }
+        return lhs.priority < rhs.priority
+    }
 }
 
 public enum KeyHandlerResult {
@@ -526,7 +542,9 @@ open class Window: NSWindow {
                 return
             }
         }
-        applyResponderIfNeeded()
+        if (firstResponder as? NSTextView)?.isEditable != true {
+            applyResponderIfNeeded()
+        }
         if let firstResponder = firstResponder, firstResponder.responds(to: NSSelectorFromString("paste:")) {
             firstResponder.performSelector(onMainThread: NSSelectorFromString("paste:"), with: sender, waitUntilDone: false)
         }

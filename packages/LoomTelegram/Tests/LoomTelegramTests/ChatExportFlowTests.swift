@@ -16,18 +16,13 @@ final class ChatExportFlowTests: XCTestCase {
 
     private let photos = "_id_export_photos"
     private let files = "_id_export_files"
-    private let downloads: Value = .record(["path": .string("/Users/Lab/Downloads"), "title": .string("Downloads")])
+    private let downloads: Value = .record(["path": .string("/Users/Lab/Downloads")])
 
     private func screen(_ calls: Calls, folder: Value? = nil) throws -> LoomRuntime {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0..<4 { root.deleteLastPathComponent() }
-        let source = try String(contentsOf: root.appendingPathComponent("ChatExportUI/Sources/ChatExportUI/Loom/chat.export.loom"), encoding: .utf8)
+        let file = root.appendingPathComponent("ChatExportUI/Sources/ChatExportUI/Loom/chat.export.loom")
         let libraries = LoomTelegramLibraries.registry()
-        libraries.implement("chatExport.size") { args in
-            let size = args[0].asInt ?? 0
-            let label = size == -1 ? "Unlimited" : size >= 1024 ? "\(size / 1024) GB" : "\(size) MB"
-            return .record(["title": .string(label), "caption": .string("Size limit: \(label)")])
-        }
         for name in ["ui.menu", "ui.shake", "ui.done", "chatExport.pickDay", "chatExport.pickFolder", "chatExport.start"] {
             libraries.implementAction(name) { args, call in
                 calls.events.append(Call(name: name, args: args))
@@ -36,11 +31,14 @@ final class ChatExportFlowTests: XCTestCase {
                 }
             }
         }
-        let doc = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
+        let prelude = try LoomCompiler.PreparedPrelude(LoomPrelude.telegram)
+        let binary = try XCTUnwrap(LoomScreenBuild.compile(file: file, prelude: prelude, libraries: libraries).binary)
+        let doc = try Document(data: binary)
         XCTAssertEqual(doc.meta["analytics"], .string("export.chat"))
         XCTAssertEqual(doc.meta["presentation"], .string("modal"))
         XCTAssertEqual(doc.meta["returnKey"], .string("primary"))
-        let runtime = LoomRuntime(document: doc, initialState: [
+        let environment = DefaultEnvironment(strings: ["ChatExport.Unlimited": "Unlimited"])
+        let runtime = LoomRuntime(document: doc, environment: environment, initialState: [
             "folder": folder ?? downloads,
             "sizes": .list([10, 50, 100, 500, 1024, 2048, -1].map(Value.int)),
         ], libraries: libraries, trust: .app)

@@ -62,45 +62,36 @@ final class CalendarModalFlowTests: XCTestCase {
 
     private func monthRecord(_ index: Int) -> Value {
         let offset = index == previous ? 0 : index == current ? 5 : 2
-        let weeks = index == previous ? 4 : index == current ? 6 : 5
         let numberOfDays = index == previous ? 28 : 31
         return [
-            "title": .string("Month \(index)"),
-            "previous": index == earliest ? .null : .int(index == current ? previous : earliest),
-            "next": index == current ? .null : .int(index == earliest ? previous : current),
-            "weekdays": ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"],
-            "years": [["title": "2026", "id": 2026], ["title": "2013", "id": 2013]],
-            "weeks": .list((0 ..< weeks).map { week in
-                .list((0 ..< 7).map { column in
-                    let day = week * 7 + column - offset + 1
-                    guard (1 ... numberOfDays).contains(day) else { return .null }
-                    return [
-                        "number": .int(day),
-                        "date": .int(dayDate(month: index, day: day)),
-                        "title": .string("Day \(day)"),
-                        "enabled": .bool(index != current || day <= 10),
-                        "today": .bool(index == current && day == 10),
-                    ]
-                })
-            }),
+            "start": .int(index), "year": .int(index == earliest ? 2013 : 2026), "monthNumber": .int(index == earliest ? 1 : 2),
+            "monthName": "Month", "yearName": .string(String(index)), "title": .string("Month \(index)"),
+            "weekday": .int((offset + 1) % 7 + 1), "symbols": ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"],
+            "previousMonth": .int(index == current ? previous : earliest), "nextMonth": .int(index == earliest ? previous : current),
+            "currentMonth": .int(current), "currentYear": 2026, "today": .int(dayDate(month: current, day: 10)),
+            "lowYear": 2013, "noYear": 4,
+            "days": .list((1...numberOfDays).map { ["date": .int(dayDate(month: index, day: $0)), "title": .string("Day \($0)")] }),
         ]
     }
 
     private func screen(_ fixture: Fixture, month: Int? = nil, selectable: Bool = false) throws -> LoomRuntime {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0 ..< 4 { root.deleteLastPathComponent() }
-        let source = try String(contentsOf: root.appendingPathComponent("CalendarUI/Sources/CalendarUI/Loom/calendar.modal.loom"), encoding: .utf8)
+        let file = root.appendingPathComponent("CalendarUI/Sources/CalendarUI/Loom/calendar.modal.loom")
         let libraries = LoomTelegramLibraries.registry()
         libraries.implement("calendarModal.month") { args in
             args[0].asInt.map(self.monthRecord) ?? .null
         }
         libraries.implement("calendarModal.changeYear") { args in
             fixture.calls.append(Call("calendarModal.changeYear", args))
+            let candidate: Value
             switch args[2].asInt {
-            case 2013: return ["month": .int(self.earliest), "day": .int(self.dayDate(month: self.earliest, day: 28))]
-            case 2026: return ["month": .int(self.current), "day": .int(self.dayDate(month: self.current, day: 10))]
+            case 2013: candidate = ["month": .int(self.earliest), "day": .int(self.dayDate(month: self.earliest, day: 28))]
+            case 2026: candidate = ["month": .int(self.current), "day": .int(self.dayDate(month: self.current, day: 10))]
             default: return .null
             }
+            return ["candidate": candidate, "dayNumber": 1, "lastDayNumber": 31, "today": ["day": .int(self.dayDate(month: self.current, day: 10)), "month": .int(self.current)],
+                    "year": args[2], "noYear": 4, "lowYear": 2013, "currentYear": 2026]
         }
         libraries.implement("calendarModal.dayCount") { args in
             guard let start = args[0].asInt, let end = args[1].asInt else { return .int(0) }
@@ -124,13 +115,14 @@ final class CalendarModalFlowTests: XCTestCase {
                 }
             }
         }
-        let document = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
+        let prelude = try LoomCompiler.PreparedPrelude(LoomPrelude.telegram)
+        let document = try Document(data: XCTUnwrap(LoomScreenBuild.compile(file: file, prelude: prelude, libraries: libraries).binary))
         XCTAssertEqual(document.meta["presentation"], .string("modal"))
         XCTAssertEqual(document.meta["closeButton"], .bool(true))
         XCTAssertEqual(document.meta["titleState"], .string("heading"))
         XCTAssertEqual(document.meta["rightButton"], .string("selectButton"))
         let month = month ?? previous
-        let environment = DefaultEnvironment(strings: ["MessageCalendar.DaysSelectedTitle_other": "%1$d selected"])
+        let environment = try EnglishFlowEnvironment()
         let runtime = LoomRuntime(document: document, environment: environment, initialState: [
             "month": .int(month),
             "selectedDay": .int(dayDate(month: month, day: 7)),
@@ -215,7 +207,8 @@ final class CalendarModalFlowTests: XCTestCase {
         let runtime = try screen(fixture)
         fixture.replies["yearPicked"] = [2013]
         try tap(runtime, "year")
-        XCTAssertTrue(fixture.calls.contains(Call("ui.menu", ["yearPicked", [["title": "2026", "id": 2026], ["title": "2013", "id": 2013]]])))
+        let years: Value = .list((2013...2026).reversed().map { ["title": .string(String($0)), "id": .int($0)] })
+        XCTAssertTrue(fixture.calls.contains(Call("ui.menu", ["yearPicked", years])))
         XCTAssertTrue(fixture.calls.contains(Call("calendarModal.changeYear", [.int(previous), .int(dayDate(month: previous, day: 7)), 2013])))
         XCTAssertEqual(runtime.value(of: "month"), .int(earliest))
         XCTAssertEqual(runtime.value(of: "selectedDay"), .int(dayDate(month: earliest, day: 28)))
@@ -270,15 +263,15 @@ final class CalendarModalFlowTests: XCTestCase {
         try tap(runtime, "clear")
         XCTAssertFalse(fixture.calls.contains { $0.name == "calendarModal.prepareClear" })
         try tap(runtime, "day.26")
-        XCTAssertEqual(runtime.value(of: "heading"), .string("1 selected"))
+        XCTAssertEqual(runtime.value(of: "heading"), .string("1 day selected"))
         XCTAssertTrue(try enabled(runtime, "clear"))
-        XCTAssertTrue(elements(try XCTUnwrap(row(runtime, "clear"))).contains { $0.style.text == "MessageCalendar.ClearHistoryForThisDay" })
+        XCTAssertTrue(elements(try XCTUnwrap(row(runtime, "clear"))).contains { $0.style.text == "Clear History For This Day" })
         try tap(runtime, "next")
         try tap(runtime, "day.2")
         XCTAssertEqual(runtime.value(of: "start"), .int(dayDate(month: previous, day: 26)))
         XCTAssertEqual(runtime.value(of: "end"), .int(dayDate(month: current, day: 2)))
-        XCTAssertEqual(runtime.value(of: "heading"), .string("5 selected"))
-        XCTAssertTrue(elements(try XCTUnwrap(row(runtime, "clear"))).contains { $0.style.text == "MessageCalendar.ClearHistoryForTheseDays" })
+        XCTAssertEqual(runtime.value(of: "heading"), .string("5 days selected"))
+        XCTAssertTrue(elements(try XCTUnwrap(row(runtime, "clear"))).contains { $0.style.text == "Clear History For These Days" })
         try tap(runtime, "day.3")
         let third = Value.int(dayDate(month: current, day: 3))
         XCTAssertEqual(runtime.value(of: "start"), third)
@@ -309,30 +302,38 @@ final class CalendarModalFlowTests: XCTestCase {
         let selected = Value.int(dayDate(month: previous, day: 1))
         XCTAssertEqual(fixture.calls.last, Call("calendarModal.prepareClear", ["clearPrepared", selected, selected]))
         XCTAssertTrue(try enabled(runtime, "clear"))
-        fixture.replies["clearPrepared"] = [["scope": "default", "option": "", "days": 1]]
+        fixture.replies["clearPrepared"] = [["scope": "default", "days": 1]]
         try tap(runtime, "clear")
-        XCTAssertEqual(fixture.calls.last, Call("ui.confirm", ["clearConfirmed", "MessageCalendar.ClearHistoryForThisDay", "MessageCalendar.DeleteAlertText_other", "Modal.Delete"]))
+        XCTAssertEqual(fixture.calls.last, Call("ui.confirm", ["clearConfirmed", "Clear History For This Day", "Are you sure you want to delete all messages for the selected day?", "Delete"]))
         XCTAssertFalse(fixture.calls.contains { $0.name == "calendarModal.clear" })
         XCTAssertEqual(runtime.value(of: "start"), selected)
         XCTAssertTrue(try enabled(runtime, "clear"))
     }
 
     func testBothUserAndGroupCheckboxesAreInitiallyOffAndForwardTheChoice() throws {
-        for (option, outcome, notice) in [
-            ("Delete for me and Alice", "both", "Chat.MessageRangeDeleted.ForBothSides_other"),
-            ("Delete for everyone", "messages", "Chat.MessageRangeDeleted.Messages_other"),
-        ] {
+        let cases: [(name: String?, option: String, outcome: String, notice: String)] = [
+            ("Alice %1$@", "Delete for Me and Alice %1$@", "both", "Messages for 2 days deleted for both sides."),
+            ("", "Delete for Me and ", "both", "Messages for 2 days deleted for both sides."),
+            (nil, "Delete for all members", "messages", "2 messages deleted."),
+        ]
+        for (name, option, outcome, notice) in cases {
             let fixture = Fixture()
             let runtime = try screen(fixture, selectable: true)
             runtime.handle("rightButton")
             try tap(runtime, "day.1")
             try tap(runtime, "day.2")
-            fixture.replies["clearPrepared"] = [["scope": "default", "option": .string(option), "days": 2]]
+            var plan: [String: Value] = ["scope": "default", "days": 2]
+            if let name {
+                plan["peerName"] = .string(name)
+            } else {
+                plan["canDeleteForAllMembers"] = true
+            }
+            fixture.replies["clearPrepared"] = [.record(plan)]
             fixture.replies["clearConfirmed"] = [.bool(true)]
             fixture.replies["clearFinished"] = [.string(outcome), 2]
             try tap(runtime, "clear")
             XCTAssertTrue(fixture.calls.contains(Call("ui.confirmOption", [
-                "clearConfirmed", "MessageCalendar.DeleteAlertText_other", "Modal.Delete", .string(option), "MessageCalendar.ClearHistoryForTheseDays", false,
+                "clearConfirmed", "Are you sure you want to delete all messages for the selected 2 days?", "Delete", .string(option), "Clear History For These Days", false,
             ])))
             XCTAssertTrue(fixture.calls.contains(Call("calendarModal.clear", ["clearFinished", true])))
             XCTAssertEqual(Array(fixture.calls.suffix(2)), [Call("ui.done"), Call("ui.toast", [.string(notice)])])
@@ -341,19 +342,19 @@ final class CalendarModalFlowTests: XCTestCase {
 
     func testChannelScopesEmptyAndCancelledResultsAndLocalSuccess() throws {
         for (scope, text, outcome, notice) in [
-            ("all", "MessageCalendar.DeleteForAllAlertText_other", "empty", "MessageCalendar.NothingToDelete"),
-            ("own", "MessageCalendar.DeleteOwnAlertText_other", "cancelled", ""),
-            ("default", "MessageCalendar.DeleteAlertText_other", "local", "Chat.MessageRangeDeleted.ForMe_other"),
+            ("all", "Are you sure you want to delete all messages for the selected day for all members?", "empty", "There are no messages to delete for the selected days."),
+            ("own", "Are you sure you want to delete all your messages for the selected day?", "cancelled", ""),
+            ("default", "Are you sure you want to delete all messages for the selected day?", "local", "Messages for 1 day deleted."),
         ] {
             let fixture = Fixture()
             let runtime = try screen(fixture, selectable: true)
             runtime.handle("rightButton")
             try tap(runtime, "day.4")
-            fixture.replies["clearPrepared"] = [["scope": .string(scope), "option": "", "days": 1]]
+            fixture.replies["clearPrepared"] = [["scope": .string(scope), "days": 1]]
             fixture.replies["clearConfirmed"] = []
             fixture.replies["clearFinished"] = [.string(outcome), 1]
             try tap(runtime, "clear")
-            XCTAssertTrue(fixture.calls.contains(Call("ui.confirm", ["clearConfirmed", "MessageCalendar.ClearHistoryForThisDay", .string(text), "Modal.Delete"])))
+            XCTAssertTrue(fixture.calls.contains(Call("ui.confirm", ["clearConfirmed", "Clear History For This Day", .string(text), "Delete"])))
             XCTAssertTrue(fixture.calls.contains(Call("calendarModal.clear", ["clearFinished", false])))
             XCTAssertEqual(fixture.calls.contains(Call("ui.done")), outcome == "local")
             if !notice.isEmpty { XCTAssertEqual(fixture.calls.last, Call("ui.toast", [.string(notice)])) }
@@ -367,7 +368,7 @@ final class CalendarModalFlowTests: XCTestCase {
         let runtime = try screen(fixture, selectable: true)
         runtime.handle("rightButton")
         try tap(runtime, "day.1")
-        fixture.replies["clearPrepared"] = [["scope": "default", "option": "", "days": 1]]
+        fixture.replies["clearPrepared"] = [["scope": "default", "days": 1]]
         fixture.replies["clearConfirmed"] = []
         try tap(runtime, "clear")
         let selected = Value.int(dayDate(month: previous, day: 1))
@@ -384,7 +385,7 @@ final class CalendarModalFlowTests: XCTestCase {
         runtime.handle("clearFinished", ["messages", 3])
         _ = runtime.flush()
         XCTAssertEqual(runtime.value(of: "busy"), .string(""))
-        XCTAssertEqual(Array(fixture.calls.suffix(2)), [Call("ui.done"), Call("ui.toast", ["Chat.MessageRangeDeleted.Messages_other"])])
+        XCTAssertEqual(Array(fixture.calls.suffix(2)), [Call("ui.done"), Call("ui.toast", ["3 messages deleted."])])
     }
 
     private final class StubMeasurer: TextMeasurer {

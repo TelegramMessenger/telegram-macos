@@ -17,10 +17,10 @@ final class BusinessLocationFlowTests: XCTestCase {
         return found
     }
 
-    private func make(location: Value, address: String, _ calls: @escaping (String) -> Void) throws -> LoomRuntime {
+    private func make(location: Value, address: Value, _ calls: @escaping (String) -> Void) throws -> LoomRuntime {
         let libraries = LoomTelegramLibraries.registry()
         libraries.implementSource("business.location") { _, _, update in update(location); return {} }
-        libraries.implementSource("business.address") { _, _, update in update(.string(address)); return {} }
+        libraries.implementSource("business.address") { _, _, update in update(address); return {} }
         libraries.implementAction("business.pickLocation") { args, _ in calls("pick:" + args.map { $0.text }.joined(separator: ",")) }
         libraries.implementAction("business.geocode") { args, _ in calls("geocode:" + args.map { $0.text }.joined(separator: ",")) }
         libraries.implementAction("business.saveLocation") { args, _ in calls("save:" + args.map { $0.text }.joined(separator: ",")) }
@@ -47,8 +47,8 @@ final class BusinessLocationFlowTests: XCTestCase {
 
     func testPickingAMapPointGeocodesAnEmptyAddressAndSaves() throws {
         var calls: [String] = []
-        let empty: Value = .record(["ready": .bool(true), "lat": .null, "lon": .null, "saved": .null])
-        let runtime = try make(location: empty, address: "") { calls.append($0) }
+        let empty: Value = .record(["ready": .bool(true), "address": .null, "lat": .null, "lon": .null])
+        let runtime = try make(location: empty, address: .null) { calls.append($0) }
         XCTAssertEqual(runtime.value(of: "changed"), .bool(false))
         XCTAssertTrue(find(runtime) { $0.kind == .media && $0.style.image.hasPrefix("map:") }.isEmpty, "no map before a point is picked")
 
@@ -78,8 +78,7 @@ final class BusinessLocationFlowTests: XCTestCase {
 
     func testRemovingTheMapPointKeepsTheAddressAndTypingMarksChanges() throws {
         var calls: [String] = []
-        let saved: Value = .record(["address": .string("Old St"), "lat": .double(1.5), "lon": .double(2.5)])
-        let located: Value = .record(["ready": .bool(true), "lat": .double(1.5), "lon": .double(2.5), "saved": saved])
+        let located: Value = .record(["ready": .bool(true), "address": .string("Old St"), "lat": .double(1.5), "lon": .double(2.5)])
         let runtime = try make(location: located, address: "Old St") { calls.append($0) }
         XCTAssertEqual(runtime.value(of: "changed"), .bool(false))
         XCTAssertEqual(find(runtime) { $0.kind == .media && $0.style.image.hasPrefix("map:") }.count, 1)

@@ -6,7 +6,7 @@ meta analytics = "app.frozen_account"
 import frozenAccount
 import ui
 
-state deadline = "" from frozenAccount.deadline()
+state deadline = 0 from frozenAccount.deadline()
 
 on primary() {
     frozenAccount.openAppeal()
@@ -42,7 +42,8 @@ Screen {
     VStack(spacing: 15, alignment: .leading) {
         FrozenAccountOption(image: "icon.frozenAccountViolation", title: l10n("FreezeAccount.Option1.Title"), text: l10n("FreezeAccount.Option1.Text"), id: "violation")
         FrozenAccountOption(image: "icon.frozenAccountReadOnly", title: l10n("FreezeAccount.Option2.Title"), text: l10n("FreezeAccount.Option2.Text"), id: "read-only")
-        let appealText = deadline == "" ? l10n("FreezeAccount.Option3.NoDeadline") : l10n("FreezeAccount.Option3.Text", deadline)
+        let deadlineText = deadline > 0 ? frozenAccount.formatDeadline(deadline) : ""
+        let appealText = deadlineText == "" ? l10n("FreezeAccount.Option3.NoDeadline") : l10n("FreezeAccount.Option3.Text", deadlineText)
         FrozenAccountOption(image: "icon.frozenAccountAppeal", title: l10n("FreezeAccount.Option3.Title"), text: appealText, id: "appeal", links: true)
     }.padding(h: 20, v: 15).fillWidth().id("options")
 }

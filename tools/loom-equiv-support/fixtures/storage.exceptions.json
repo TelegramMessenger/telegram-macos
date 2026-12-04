@@ -1,0 +1,39 @@
+[
+  {"name": "Loading", "functions": {"storageExceptions.list": {"ready": false, "items": []}}},
+  {
+    "name": "No private exceptions",
+    "state": {"category": "privateChats"},
+    "functions": {"storageExceptions.list": {"ready": true, "items": []}}
+  },
+  {
+    "name": "Private chats",
+    "state": {"category": "privateChats"},
+    "functions": {"storageExceptions.list": {"ready": true, "items": [
+      {"id": "1", "title": "Ada", "avatar": "peer:1", "kind": "user", "timeout": 86400},
+      {"id": "2", "title": "Office", "avatar": "peer:2", "kind": "group", "timeout": 604800}
+    ]}},
+    "events": {"menu": ["1"], "done": []}
+  },
+  {
+    "name": "Edit group exceptions",
+    "state": {"category": "groups"},
+    "functions": {"storageExceptions.list": {"ready": true, "items": [
+      {"id": "2", "title": "Office", "avatar": "peer:2", "kind": "group", "timeout": 604800}
+    ]}},
+    "events": {"done": [], "remove": ["2"], "removeAllConfirmed": []}
+  },
+  {
+    "name": "Channels",
+    "state": {"category": "channels"},
+    "functions": {"storageExceptions.list": {"ready": true, "items": [
+      {"id": "3", "title": "News", "avatar": "peer:3", "kind": "channel", "timeout": 2678400}
+    ]}}
+  },
+  {
+    "name": "Stories",
+    "state": {"category": "stories"},
+    "functions": {"storageExceptions.list": {"ready": true, "items": [
+      {"id": "1", "title": "Ada", "avatar": "peer:1", "kind": "user", "timeout": 2147483647}
+    ]}}
+  }
+]

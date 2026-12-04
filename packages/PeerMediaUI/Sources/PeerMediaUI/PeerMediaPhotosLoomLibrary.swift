@@ -124,18 +124,21 @@ enum PeerMediaPhotosLoomLibrary {
         ])
     }
 
-    static func qualities(_ message: Message, file: TelegramMediaFile, context: any AccountContextProtocol) -> [Value]? {
-        guard isHLSVideo(file: file), let quality = HLSQualitySet(baseFile: .message(message: MessageReference(message), media: file)) else { return nil }
-        var result: [Value] = []
-        if context.isPremium, let size = file.size {
-            result.append(.record(["index": .int(-1), "title": .string(L.gallery.contextOriginal + " (\(String.prettySized(with: size)))")]))
+    static func qualities(_ message: Message, file: TelegramMediaFile, context: any AccountContextProtocol) -> Value {
+        guard isHLSVideo(file: file), let quality = HLSQualitySet(baseFile: .message(message: MessageReference(message), media: file)) else { return .null }
+        let variants = quality.qualityFiles.map { height, reference -> Value in
+            guard let bytes = reference.media.size else { return .record(["height": .int(height)]) }
+            return .record([
+                "height": .int(height),
+                "standardHeight": .int(ChatNavigationHooks.shared.roundToStandardQuality(height)),
+                "bytes": .int(Int(bytes)),
+            ])
         }
-        for (index, entry) in quality.qualityFiles.sorted(by: { $0.key < $1.key }).enumerated() {
-            guard let size = entry.value.media.size else { continue }
-            let title = "\(ChatNavigationHooks.shared.roundToStandardQuality(entry.key))p (\(String.prettySized(with: size)))"
-            result.append(.record(["index": .int(index), "title": .string(title)]))
-        }
-        return result
+        return .record([
+            "premium": .bool(context.isPremium),
+            "originalBytes": file.size.map { .int(Int($0)) } ?? .null,
+            "variants": .list(variants),
+        ])
     }
 
     private static func save(_ message: Message, quality: Int?, context: any AccountContextProtocol) {
@@ -526,7 +529,7 @@ final class PeerMediaPhotosHistory {
         for entry in entries {
             switch entry {
             case let .date(index):
-                let text = DateSelectorUtil.mediaDate.string(from: Date(timeIntervalSince1970: TimeInterval(index.timestamp))).uppercased()
+                let text = DateSelectorUtil.mediaDate.string(from: Date(timeIntervalSince1970: TimeInterval(index.timestamp)))
                 rows.append(.record(["id": .string("date.\(index.timestamp)"), "date": .string(text), "items": .list([])]))
             case let .line(_, stableId, items, _, gap):
                 var records: [Value] = []
@@ -563,25 +566,22 @@ final class PeerMediaPhotosHistory {
         lines = nextLines
 
         let presentation = chatInteraction.presentation
-        let selecting = presentation.isSelecting
-        var selected: [String: Value] = [:]
-        if selecting {
-            for (key, message) in nextIndexed where presentation.isSelectedMessageId(message.id) {
-                selected[key] = .bool(true)
+        let selected = presentation.selectionState.map { selection in
+            var ids: [String: Value] = [:]
+            for (key, message) in nextIndexed where selection.selectedIds.contains(message.id) {
+                ids[key] = .bool(true)
             }
+            return Value.record(LoomRecord(ids))
         }
         update(.record([
             "ready": .bool(received),
             "loading": .bool(isLoading),
-            "searching": .bool(!searchState.request.isEmpty),
-            "external": .bool(false),
-            "selecting": .bool(selecting),
-            "selected": .record(LoomRecord(selected)),
+            "query": .string(searchState.request),
+            "selected": selected ?? .null,
             "tile": .int(tile),
             "columns": .int(columns),
-            "transparent": .bool(isEmbeddedInProfile || theme != nil),
-            "custom": .bool(theme != nil),
-            "dateColor": .string(theme.map { PeerMediaPhotosLoomLibrary.hex($0.grayTextColor) } ?? ""),
+            "embedded": .bool(isEmbeddedInProfile),
+            "dateColor": theme.map { .string(PeerMediaPhotosLoomLibrary.hex($0.grayTextColor)) } ?? .null,
             "rows": .list(rows),
         ]))
     }
@@ -590,64 +590,49 @@ final class PeerMediaPhotosHistory {
         let layout = MediaCellLayoutItem(message: message, frame: .zero, viewType: MediaCell.self, corners: ImageCorners(), context: context)
         let file = layout.fileMedia?.media
         let image = layout.imageMedia?.media
-        let kind: String
-        if let file {
-            kind = file.isAnimated && file.isVideo ? "gif" : "video"
-        } else if let image, largestImageRepresentation(image.representations) != nil {
-            kind = "photo"
-        } else {
-            kind = "unsupported"
-        }
-        let native = kind == "gif" || (kind != "unsupported" && layout.isSpoiler)
-        let title: String
-        if let file, file.isAnimated {
-            title = L.chat.listGIF
-        } else if file?.isVideo == true {
-            title = L.voiceOver.commonVideo
-        } else {
-            title = L.voiceOver.commonPhoto
-        }
+        let dimensions = image.flatMap { largestImageRepresentation($0.representations)?.dimensions }
         let date = PeerMediaPhotosHistory.dateFormatter.string(from: Date(timeIntervalSince1970: TimeInterval(message.timestamp)))
         let isCopyProtected = message.isCopyProtected() || message.peers[message.id.peerId]?.isCopyProtected(cachedData: cachedData) == true
-        let save: String
-        var qualities: [Value] = []
-        if isCopyProtected || message.pendingProcessingAttribute != nil {
-            save = ""
-        } else if let saved = message.media.first(where: { $0 is TelegramMediaFile }) as? TelegramMediaFile {
-            save = "file"
-            qualities = PeerMediaPhotosLoomLibrary.qualities(message, file: saved, context: context) ?? []
-        } else if message.media.contains(where: { $0 is TelegramMediaImage }) {
-            save = "image"
-        } else {
-            save = ""
-        }
         let sensitive = message.isSensitiveContent(platform: "ios", contentSettings: context.contentSettings)
+        let gif = file?.isAnimated == true && file?.isVideo == true
+        let obscured = layout.isSpoiler
+        let spoilerThumbnail = file == nil && isEmbeddedInProfile && message.isMediaSpoilered && !message.containsSecretMedia
+            && !sensitive && !isCopyProtected && image?.video == nil
+        let thumbnail = (file != nil || dimensions != nil) && !gif && (!obscured || spoilerThumbnail)
+        let processing = message.pendingProcessingAttribute != nil
         var fields: [String: Value] = [
             "id": .string(key),
-            "art": .string(LoomMediaImages.name(key)),
-            "kind": .string(kind),
-            "native": .bool(native),
-            "duration": .string(kind == "video" ? String.durationTransformed(elapsed: Int(file?.videoDuration ?? 0)) : ""),
-            "streamable": .bool(file?.isStreamable == true),
-            "live": .bool(image?.video != nil && !layout.isSecret && !layout.isSpoiler),
-            "title": .string(title),
+            "thumbnail": .bool(thumbnail),
             "date": .string(date),
             "sensitive": .bool(sensitive),
             "forward": .bool(canForwardMessage(message, chatInteraction: chatInteraction)),
-            "save": .string(save),
-            "qualities": .list(qualities),
             "delete": .bool(canDeleteMessage(message, account: context.account, chatLocation: chatInteraction.chatLocation, mode: .history)),
+            "copyProtected": .bool(isCopyProtected),
+            "processing": .bool(processing),
         ]
-        let eligibleSpoiler = native && isEmbeddedInProfile && kind == "photo" && message.isMediaSpoilered
-            && !message.containsSecretMedia && !sensitive && !isCopyProtected && image?.video == nil
-        let spoilerDimensions = eligibleSpoiler ? image.flatMap { largestImageRepresentation($0.representations)?.dimensions } : nil
-        if let spoilerDimensions {
-            fields["spoiler"] = .bool(true)
-            if spoilerDimensions.width != spoilerDimensions.height {
-                fields["fullTileSpoiler"] = .bool(true)
-            }
+        if let file {
+            fields["seconds"] = .int(Int(exactly: file.videoDuration.rounded(.towardZero)) ?? 0)
+            fields["animated"] = .bool(file.isAnimated)
+            fields["video"] = .bool(file.isVideo)
+            fields["streamable"] = .bool(file.isStreamable)
         }
-        return Cached(message: message, record: .record(LoomRecord(fields)), thumbnail: (!native || spoilerDimensions != nil) && kind != "unsupported")
+        if image?.video != nil {
+            fields["imageVideo"] = .bool(true)
+            fields["secret"] = .bool(layout.isSecret)
+        }
+        if obscured, let dimensions {
+            fields["spoilerWidth"] = .int(Int(dimensions.width))
+            fields["spoilerHeight"] = .int(Int(dimensions.height))
+        }
+        if let saved = message.media.first(where: { $0 is TelegramMediaFile }) as? TelegramMediaFile {
+            fields["media"] = .string("file")
+            if !isCopyProtected && !processing {
+                fields["qualities"] = PeerMediaPhotosLoomLibrary.qualities(message, file: saved, context: context)
+            }
+        } else if message.media.contains(where: { $0 is TelegramMediaImage }) {
+            fields["media"] = .string("image")
+        }
+        return Cached(message: message, record: .record(LoomRecord(fields)), thumbnail: thumbnail)
     }
 
     private static let dateFormatter: DateFormatter = {

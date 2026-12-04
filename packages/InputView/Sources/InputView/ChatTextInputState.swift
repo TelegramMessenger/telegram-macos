@@ -1,4 +1,5 @@
 import Cocoa
+import IdentifiedEquatable
 import LoomNative
 import TelegramCore
 import Postbox
@@ -38,7 +39,7 @@ private func concatAttributes(_ attributes: [ChatTextInputAttribute]) -> [ChatTe
 
 
 
-public enum ChatTextInputAttribute : Equatable, Comparable, Codable {
+public enum ChatTextInputAttribute : Equatable, ValueComparable, Codable {
     case bold(Range<Int>)
     case strikethrough(Range<Int>)
     case spoiler(Range<Int>)
@@ -123,7 +124,8 @@ public enum ChatTextInputAttribute : Equatable, Comparable, Codable {
         }
     }
 
-    public static func <(lhs: ChatTextInputAttribute, rhs: ChatTextInputAttribute) -> Bool {
+    public func isValueLess(than rhs: ChatTextInputAttribute) -> Bool {
+        let lhs = self
         if lhs.weight != rhs.weight {
             return lhs.weight < rhs.weight
         }
@@ -369,8 +371,9 @@ public func chatTextAttributes(from attributedText: NSAttributedString) -> [Chat
     return parsedAttributes
 }
 
-public final class ChatTextInputState: Codable, Equatable {
-    public static func == (lhs: ChatTextInputState, rhs: ChatTextInputState) -> Bool {
+public final class ChatTextInputState: Codable, ValueEquatable {
+    public func isValueEqual(to rhs: ChatTextInputState) -> Bool {
+        let lhs = self
         if lhs === rhs {
             return true
         }
@@ -973,11 +976,12 @@ public final class ChatTextInputState: Codable, Equatable {
 
 
 
-extension Updated_ChatTextInputState : Equatable {
+extension Updated_ChatTextInputState : ValueEquatable {
     public func textInputState() -> ChatTextInputState {
         return .init(attributedText: self.inputText, selectionRange: self.selectionRange)
     }
-    public static func ==(lhs: Updated_ChatTextInputState, rhs: Updated_ChatTextInputState) -> Bool {
+    public func isValueEqual(to rhs: Updated_ChatTextInputState) -> Bool {
+        let lhs = self
         if lhs.inputText.string != rhs.inputText.string {
             return false
         }

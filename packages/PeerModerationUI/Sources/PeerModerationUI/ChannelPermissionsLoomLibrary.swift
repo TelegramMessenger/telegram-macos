@@ -452,7 +452,7 @@ enum ChannelPermissionsLoomLibrary {
             }
             return .record([
                 "id": .string("perm.\(right.rawValue)"),
-                "title": .string(stringForGroupPermission(right: right, channel: channel)),
+                "kind": .string(groupPermissionName(right)),
                 "selected": .bool(selected),
                 "enabled": .bool(enabled),
                 "reveal": .bool(right == .banSendMedia),
@@ -462,7 +462,7 @@ enum ChannelPermissionsLoomLibrary {
         let mediaSub: [Value] = banSendMediaSubList().map { right, _ in
             .record([
                 "id": .string("perm.\(right.rawValue)"),
-                "title": .string(stringForGroupPermission(right: right, channel: channel)),
+                "kind": .string(groupPermissionName(right)),
                 "selected": .bool(!effective.contains(right)),
             ])
         }
@@ -487,11 +487,6 @@ enum ChannelPermissionsLoomLibrary {
             fields["paidAvailable"] = .bool(!gigagroup && cachedData.flags.contains(.paidMessagesAvailable))
             fields["price"] = channel.sendPaidMessageStars.map { .int(Int($0.value)) } ?? .null
             fields["slowMode"] = .int(Int(cachedData.slowModeTimeout ?? 0))
-            if let timeout = cachedData.slowModeTimeout, timeout > 0 {
-                fields["slowModeText"] = .string(L.channel.permissionsSlowModeTextSelected(autoremoveLocalized(Int(timeout))))
-            } else {
-                fields["slowModeText"] = .string(L.channel.permissionsSlowModeTextOff)
-            }
             fields["boosters"] = cachedData.boostsToUnrestrict.map { .int(Int($0)) } ?? .null
             fields["boostsVisible"] = .bool(effective.contains(.banSendMedia) || effective.contains(.banSendText) || (cachedData.slowModeTimeout ?? 0) > 0)
             fields["kicked"] = .string(cachedData.participantsSummary.kickedCount.flatMap { $0 > 0 ? "\($0)" : "" } ?? "")
@@ -500,22 +495,17 @@ enum ChannelPermissionsLoomLibrary {
             }
             images.update(participants.map { $0.peer._asPeer() })
             fields["exceptions"] = .list(participants.map { participant in
-                var text = ""
+                var restrictions: [Value] = []
                 if case let .member(_, _, _, banInfo, _, _) = participant.participant, let banInfo {
-                    for (rights, _) in internal_allPossibleGroupPermissionList {
-                        if !defaultRights.flags.contains(rights) && banInfo.rights.flags.contains(rights) {
-                            if !text.isEmpty {
-                                text.append(", ")
-                            }
-                            text.append(compactStringForGroupPermission(right: rights, channel: channel))
-                        }
+                    for (right, _) in internal_allPossibleGroupPermissionList where !defaultRights.flags.contains(right) && banInfo.rights.flags.contains(right) {
+                        restrictions.append(.string(groupPermissionName(right)))
                     }
                 }
                 return .record([
                     "id": .string(String(participant.peer.id.toInt64())),
                     "title": .string(participant.peer._asPeer().displayTitle),
                     "avatar": .string(LoomPeerAvatars.name(participant.peer.id)),
-                    "status": .string(text),
+                    "restrictions": .list(restrictions),
                     "removing": .bool(store.state.removingPeerId == participant.peer.id),
                 ])
             })

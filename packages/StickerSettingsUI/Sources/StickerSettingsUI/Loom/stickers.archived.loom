@@ -8,8 +8,19 @@ import archivedStickers
 import ui
 
 state viewportHeight = 0
-state data = ["loaded": false, "empty": false, "items": []] from archivedStickers.packs()
+state archive = nil from archivedStickers.packs()
+state data = nil
+state removingIds = [:]
 state removing = ""
+
+func visiblePacks(snapshot) = filter(snapshot.items, pack => !snapshot.installedIds[pack.collectionKey])
+
+on change(name) {
+    if name == "archive" {
+        data = archive == nil ? nil : ["empty": count(archive.items) == 0, "items": visiblePacks(archive)]
+        removingIds = archive.removingIds ?? [:]
+    }
+}
 
 on removePack(id) {
     removing = id
@@ -24,7 +35,8 @@ on removeConfirmed() {
 
 component PackRow(pack) {
     let subtitle = l10n("Stickers.Set.Count1_other", pack.count)
-    Row(id: "pack-" + pack.id, height: 50, enabled: !pack.removing) {
+    let inFlight = removingIds[pack.collectionKey] ?? false
+    Row(id: "pack-" + pack.id, height: 50, enabled: !inFlight) {
         if pack.thumbnail != "" {
             Media(pack.thumbnail).frame(width: 35, height: 35).accessibility(role: "none")
         } else {
@@ -36,13 +48,13 @@ component PackRow(pack) {
             Spacer()
             Text(subtitle).font(.body).color(.secondary).lineLimit(1)
         }.padding(v: 7).frame(height: 50).grow().accessibility(role: "none")
-        Image("icon.stickersRemove").id("remove-" + pack.id).accessibility(role: "none").onTap { if !pack.removing { emit("removePack", pack.id) } }
+        Image("icon.stickersRemove").id("remove-" + pack.id).accessibility(role: "none").onTap { if !inFlight { emit("removePack", pack.id) } }
     }.pixelCenter("round").accessibility(pack.title, role: "button", value: subtitle)
         .accessibilityAction(l10n("VoiceOver.Common.Remove")) { emit("removePack", pack.id) }
-        .onTap { if !pack.removing { archivedStickers.open(pack.shortName) } }
+        .onTap { if !inFlight { archivedStickers.open(pack.shortName) } }
 }
 
-if !data.loaded {
+if data == nil {
     FillScreen(bottom: 0) { LoadingState().padding(bottom: 14) }
 } else {
     if data.empty {

@@ -111,6 +111,9 @@ enum ChatLoomDrawnRegionActions {
         if let media = target.item as? ChatCompactMediaItem {
             return media.activate(anchor.id)
         }
+        if let attachment = target.item as? ChatCompactAttachmentItem {
+            return attachment.activate(anchor.id)
+        }
         if let text = target.item as? ChatCompactTextItem {
             let rect = anchor.frame.offsetBy(dx: target.row.minX + target.dx, dy: target.row.minY)
             if anchor.id.hasPrefix("richtext:media:") {

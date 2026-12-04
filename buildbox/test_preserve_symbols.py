@@ -152,5 +152,20 @@ printf '%s\\n' "$1" >> "$EVENTS"
             self.assertIn("    dependencies: []\n", body)
 
 
+    def test_skip_apps_telegram_leaves_a_marker_the_symbols_job_accepts(self):
+        with tempfile.TemporaryDirectory() as root:
+            env = dict(os.environ, SKIP_APPS="dictator, telegram", TELEGRAM_SYMBOLS_ROOT=root, TELEGRAM_BUILD_ROOT=root,
+                       CI_PROJECT_ID="5", CI_PIPELINE_ID="6")
+            env.pop("SHIP_GATE", None)
+            built = subprocess.run(["bash", str(BUILDBOX / "internal.sh"), "Stable"], env=env, cwd=BUILDBOX.parent,
+                                   text=True, capture_output=True)
+            self.assertEqual(built.returncode, 0, built.stdout + built.stderr)
+            self.assertTrue(Path(root, "5", "6", "stable.skipped").is_file())
+            symbols = subprocess.run(["bash", str(BUILDBOX / "symbols.sh"), "stable"], env=env,
+                                     text=True, capture_output=True)
+            self.assertEqual(symbols.returncode, 0, symbols.stdout + symbols.stderr)
+            self.assertIn("wasn't built in this pipeline", symbols.stdout)
+
+
 if __name__ == "__main__":
     unittest.main()

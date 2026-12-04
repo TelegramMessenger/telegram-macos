@@ -49,13 +49,13 @@ enum ColdStartLockLoomBridge {
 
     static func record(_ model: ColdStartLockModel) -> Value {
         return .record([
-            "entry": .bool(!model.isShowingRecovery),
+            "coldStart": .bool(model.coldStart),
             "logout": .bool(model.isLogoutVisible),
             "touchId": .bool(model.isTouchIdVisible),
             "verifying": .bool(model.isVerifying),
-            "recovery": .string(model.recoveryText ?? ""),
-            "retry": .string(model.visibleRetryTitle ?? ""),
-            "actions": .list(model.actions.map { .string($0.title) }),
+            "recovery": model.recovery.map { .string($0.rawValue) } ?? .null,
+            "canRetry": .bool(model.retry != nil),
+            "actions": .list(model.actions.map { .string($0.kind.rawValue) }),
         ])
     }
 }

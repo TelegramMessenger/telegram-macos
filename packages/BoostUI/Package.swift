@@ -12,7 +12,6 @@ let deps: [(String, String)] = [
     ("InputDataUI", "../InputDataUI"),
     ("ShortPeerRow", "../ShortPeerRow"),
     ("SceneEffects", "../SceneEffects"),
-    ("SelectPeersUI", "../SelectPeersUI"),
 ]
 
 let package = Package(

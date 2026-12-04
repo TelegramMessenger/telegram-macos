@@ -58,6 +58,7 @@ final class ChatCompactAttachmentItem: HostedRowItem, ChatCompactMediaChromeRow,
         let right: ChatCompactRowGeometry.RightFrames
         var listHeader: ChatCompactChrome.List.Header? = nil
         var reactions: CGRect? = nil
+        let markup: ChatCompactChrome.Markup?
         let height: CGFloat
     }
 
@@ -85,6 +86,7 @@ final class ChatCompactAttachmentItem: HostedRowItem, ChatCompactMediaChromeRow,
     private let fileName: String
     private let captionString: NSAttributedString?
     private let captionDecorations: ChatCompactTextLayout.Decorations?
+    private let markupSource: ChatCompactChrome.MarkupSource?
     private var captionRich: ChatCompactCaption.Rich?
     private var captionRichBody: ChatCompactRichBody?
     private let captionInteractions = TextViewInteractions()
@@ -158,7 +160,7 @@ final class ChatCompactAttachmentItem: HostedRowItem, ChatCompactMediaChromeRow,
     static func isAttachmentEntry(_ entry: ChatHistoryEntry) -> Bool {
         guard case let .MessageEntry(message, _, _, render, _, _, _) = entry,
               message.media.count == 1, let file = message.media.first as? TelegramMediaFile else { return false }
-        return render == .bubble || (!file.isInstantVideo && !file.isVideo && !file.isMusic && !file.isAnimated && (!file.isSticker || ChatCompactChrome.isSecretFileSticker(message, file: file)))
+        return render == .bubble || (!file.isInstantVideo && !file.isVideo && !file.isMusic && !file.isAnimated && !ChatCompactChrome.showsSticker(file, in: message))
     }
 
     private static let roundTranscriptionWaveform = "DAAOAAkACQAGAAwADwAMABAADQAPABsAGAALAA0AGAAfABoAHgATABgAGQAYABQADAAVABEAHwANAA0ACQAWABkACQAOAAwACQAfAAAAGQAVAAAAEwATAAAACAAfAAAAHAAAABwAHwAAABcAGQAAABQADgAAABQAHwAAAB8AHwAAAAwADwAAAB8AEwAAABoAFwAAAB8AFAAAAAAAHwAAAAAAHgAAAAAAHwAAAAAAHwAAAAAAHwAAAAAAHwAAAAAAHwAAAAAAAAA="
@@ -227,7 +229,7 @@ final class ChatCompactAttachmentItem: HostedRowItem, ChatCompactMediaChromeRow,
             }
             return nil
         }
-        guard !file.isMusic, !file.isVideo, !file.isAnimated, !file.isSticker || ChatCompactChrome.isSecretFileSticker(message, file: file),
+        guard !file.isMusic, !file.isVideo, !file.isAnimated, !ChatCompactChrome.showsSticker(file, in: message),
               !(file.resource is LocalFileArchiveMediaResource), !ChatModelPreviewHooks.canPreview(file),
               HTMLDocumentBubbles.document(in: message) == nil,
               file.fileName?.isEmpty != true else { return nil }
@@ -269,7 +271,7 @@ final class ChatCompactAttachmentItem: HostedRowItem, ChatCompactMediaChromeRow,
             return .local(message, entry: entry, interaction: interaction, theme: presentation, grayText: grayText, incoming: incoming, bubbled: bubbled)
         }
         let context = interaction.interactionContext
-        guard canTranscribeMessage(message, context: context) else { return nil }
+        guard interaction.mode.customChatContents?.kind.isAIAssistant != true, canTranscribeMessage(message, context: context) else { return nil }
         var pending = message.audioTranscription?.isPending ?? false
         let background = (incoming || !bubbled ? presentation.colors.accent : presentation.chat.grayText(false, true)).withAlphaComponent(0.1)
         var color = presentation.chat.textColor(incoming, bubbled)
@@ -429,6 +431,7 @@ final class ChatCompactAttachmentItem: HostedRowItem, ChatCompactMediaChromeRow,
         self.captionDecorations = ChatCompactCaption.decorations(captionString, presentation: presentation, incoming: incoming, bubbled: bubbled, interactions: captionInteractions,
                                                                   searchQuery: entry.additionalData.highlightFoundText?.query)
         self.captionRich = ChatCompactCaption.Rich.make(captionString, message: attachment, entry: entry, interaction: interaction, presentation: presentation, incoming: incoming, bubbled: bubbled)
+        self.markupSource = ChatCompactChrome.markupSource(attachment, entry: entry, presentation: presentation, isIncoming: incoming).source
         self.mask = messageBubbleMaskImage(incoming: incoming, neighbors: neighbors)
         self.date = date
         self.state = bubbled ? (incoming || interaction.isLogInteraction || delivery.sending || delivery.failed ? nil : presentation.icons.chatReadMarkInBubble1_outgoing) : listChrome?.state
@@ -525,14 +528,17 @@ final class ChatCompactAttachmentItem: HostedRowItem, ChatCompactMediaChromeRow,
             caption = text
             dateBelow = false
         } else if let captionString {
-            guard let text = captionBody(captionString, width: max(1, contentWidth - Geometry.innerInset - ChatHistoryMetrics.defaultContentInnerInset)),
-                  let last = Geometry.lastLine(text) else { return nil }
+            guard let text = captionBody(captionString, width: max(1, contentWidth - Geometry.innerInset - ChatHistoryMetrics.defaultContentInnerInset)) else { return nil }
             caption = text
-            captionLast = last
-            if last.single {
-                dateBelow = Geometry.leftInset + insets.avatarInset + last.width + right.width + Geometry.dateGap > available
+            if let last = Geometry.lastLine(text) {
+                captionLast = last
+                if last.single {
+                    dateBelow = Geometry.leftInset + insets.avatarInset + last.width + right.width + Geometry.dateGap > available
+                } else {
+                    dateBelow = max(contentWidth, insets.nameWidth - 8, insets.forwardWidth) < last.width + right.width + Geometry.dateGap
+                }
             } else {
-                dateBelow = max(contentWidth, insets.nameWidth - 8, insets.forwardWidth) < last.width + right.width + Geometry.dateGap
+                dateBelow = true
             }
         }
 
@@ -549,9 +555,11 @@ final class ChatCompactAttachmentItem: HostedRowItem, ChatCompactMediaChromeRow,
                 reactions.measure(for: listChrome.blockWidth(width))
                 listReactions = CGRect(x: content.minX, y: max(content.maxY, captionFrame?.maxY ?? 0) + Geometry.reactionsInset, width: reactions.size.width, height: reactions.size.height)
             }
+            let markup = markupSource.flatMap { ChatCompactChrome.markup($0, width: content.width, scale: System.backingScale) }
+            let extra = (caption.map { $0.size.height + inset } ?? 0) + commentsHeight
+                + (listReactions.map { Geometry.reactionsInset + $0.height } ?? 0) + (markup.map { inset + $0.source.height } ?? 0)
             return Layout(file: fileLabels, duration: duration, forward: nil, caption: caption, captionFrame: captionFrame, header: nil, content: content, bubble: .zero, stamp: listChrome.stamp(width: width),
-                          right: right, listHeader: header, reactions: listReactions,
-                          height: listChrome.height(content: content, extra: (caption.map { $0.size.height + inset } ?? 0) + commentsHeight + (listReactions.map { Geometry.reactionsInset + $0.height } ?? 0)))
+                          right: right, listHeader: header, reactions: listReactions, markup: markup, height: listChrome.height(content: content, extra: extra))
         }
 
         var bubbleWidth = contentWidth + Geometry.innerInset
@@ -620,11 +628,17 @@ final class ChatCompactAttachmentItem: HostedRowItem, ChatCompactMediaChromeRow,
         }
         let reactionsTop = max(content.maxY, captionFrame?.maxY ?? 0)
         let reactions = reactionsSize.map { CGRect(x: content.minX, y: reactionsTop + Geometry.reactionsInset, width: $0.width, height: $0.height) }
-        return Layout(file: fileLabels, duration: duration, forward: forward, caption: caption, captionFrame: captionFrame, header: header, content: content, bubble: bubble, stamp: ChatRowGeometry.timestampFrame(stamp), right: right, reactions: reactions, height: height)
+        let markup = markupSource.flatMap { ChatCompactChrome.markup($0, width: bubble.width - Geometry.additionInset, scale: System.backingScale) }
+        let markupHeight = markup.map { ChatCompactChrome.markupInset + $0.source.height } ?? 0
+        return Layout(file: fileLabels, duration: duration, forward: forward, caption: caption, captionFrame: captionFrame, header: header, content: content, bubble: bubble, stamp: ChatRowGeometry.timestampFrame(stamp), right: right, reactions: reactions, markup: markup, height: height + markupHeight)
     }
 
     func drawnBubbleFrame(rowWidth: CGFloat) -> CGRect { layout.bubble }
     func textRowLayout(width: CGFloat, textOffset: CGFloat) -> ChatHistoryTextRowLayout? { nil }
+
+    func activate(_ anchor: String) -> Bool {
+        ChatCompactChrome.activateMarkup(anchor, markup: layout.markup, message: attachment, interaction: chatInteraction) ?? false
+    }
 
     func audioRow(width: CGFloat, live: ChatLoomDrawnAudioLive?) -> ChatLoomDrawnAudio? {
         guard width == layoutWidth else { return nil }
@@ -679,6 +693,16 @@ final class ChatCompactAttachmentItem: HostedRowItem, ChatCompactMediaChromeRow,
             drawn.families.insert(.reactions)
             drawn.reactions = reactions
             drawn.regions.append((.reactions, reactions))
+        }
+        if let markup = layout.markup {
+            let origin: CGPoint
+            if isBubbled {
+                origin = CGPoint(x: layout.bubble.minX + (isIncoming ? ChatCompactRowGeometry.additionInset : 0), y: layout.bubble.maxY + ChatCompactChrome.markupInset)
+            } else {
+                let bottom = max(layout.content.maxY, layout.captionFrame?.maxY ?? 0, layout.reactions?.maxY ?? 0)
+                origin = CGPoint(x: layout.content.minX, y: bottom + ChatHistoryMetrics.defaultContentInnerInset)
+            }
+            drawn.addMarkup(markup, origin: origin, outer: isBubbled ? 12 : .cornerRadius)
         }
         drawn.tracks = [.init(slot: "", kind: kind, message: attachment, file: file, parameters: parameters)]
         if let live {

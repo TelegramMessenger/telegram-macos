@@ -2,6 +2,7 @@ import SwiftSignalKit
 import TelegramCore
 import NumberPluralization
 import Strings
+import IdentifiedEquatable
 import Foundation
 
 extension Int {
@@ -68,7 +69,7 @@ public func applyUILocalization(_ settings: LocalizationSettings) {
     languagePromise.set(.single(language))
 }
 
-public class Language : Equatable {
+public class Language : ValueEquatable {
     public let languageCode:String
     public let customPluralizationCode: String?
     let table: LocalizedStringTable
@@ -82,8 +83,11 @@ public class Language : Equatable {
     }
 }
 
-public func ==(lhs:Language, rhs:Language) -> Bool {
-    return lhs === rhs
+extension Language {
+    public func isValueEqual(to rhs: Language) -> Bool {
+        let lhs = self
+        return lhs === rhs
+    }
 }
 private let ZeroValueHolder = "_ZeroValueHolder"
 private let _otherSuffix = "_other"
@@ -370,7 +374,7 @@ internal func scanArgumentRanges(_ value: String) -> [(Int, NSRange, Int)] {
     return result
 }
 
-public final class TelegramLocalization : Equatable {
+public final class TelegramLocalization : ValueEquatable {
     
     
     public let primaryLanguage: Language
@@ -388,7 +392,8 @@ public final class TelegramLocalization : Equatable {
         return baseLanguageCode
     }
     
-    public static func == (lhs: TelegramLocalization, rhs: TelegramLocalization) -> Bool {
+    public func isValueEqual(to rhs: TelegramLocalization) -> Bool {
+        let lhs = self
         return lhs.primaryLanguage == rhs.primaryLanguage && lhs.secondaryLanguage == rhs.secondaryLanguage && lhs.baseLanguageCode == rhs.baseLanguageCode
     }
     
@@ -510,6 +515,33 @@ enum EnglishFallbackCatalog {
 
 private let _englishFallback = EnglishFallbackCatalog(directory: resolveEnglishCatalogDirectory())
 
+#if DEBUG
+private let _checkoutEnglishEdits = Atomic<LocalizedStringTable?>(value: nil)
+
+public func reloadEnglishCatalog(from file: URL) -> [String: String]? {
+    let edits: [String: String]? = autoreleasepool {
+        guard let data = try? Data(contentsOf: file),
+              let strings = (try? PropertyListSerialization.propertyList(from: data, options: [], format: nil)) as? [String: String] else {
+            return nil
+        }
+        return strings.filter { key, value in _englishFallback.resolve(key) != value }
+    }
+    if let edits {
+        _ = _checkoutEnglishEdits.swap(edits.isEmpty ? nil : LocalizedStringTable(edits))
+    }
+    return edits
+}
+#endif
+
+private func resolveEnglish(_ key: String, asciiHash: UInt64? = nil) -> String {
+    #if DEBUG
+    if let edited = _checkoutEnglishEdits.with({ $0 })?[key, asciiHash] {
+        return edited
+    }
+    #endif
+    return _englishFallback.resolve(key, asciiHash: asciiHash)
+}
+
 public func mirrorEnglishCatalog(into directory: URL) {
     guard let source = Bundle.main.url(forResource: "en", withExtension: "lproj")?.appendingPathComponent(englishCatalogFile), let data = try? Data(contentsOf: source, options: .mappedIfSafe) else {
         return
@@ -529,13 +561,18 @@ public func mirrorEnglishCatalog(into directory: URL) {
 /// returns the raw key as a last resort (matches `NSLocalizedString` default
 /// behavior when the key is absent from the bundle).
 internal func _LocalizedStringFor(_ key: String, asciiHash: UInt64? = nil, primary: Language, secondary: Language?, returnNilIfMissing: Bool = false) -> String? {
+    #if DEBUG
+    if primary.languageCode == "en", let edited = _checkoutEnglishEdits.with({ $0 })?[key, asciiHash] {
+        return edited
+    }
+    #endif
     if let value = primary.table[key, asciiHash], !value.isEmpty {
         return value
     }
     if let value = secondary?.table[key, asciiHash], !value.isEmpty {
         return value
     }
-    let resolved = _englishFallback.resolve(key, asciiHash: asciiHash)
+    let resolved = resolveEnglish(key, asciiHash: asciiHash)
     if returnNilIfMissing && resolved == key {
         return nil
     }
@@ -557,11 +594,11 @@ public func _NSLocalizedString(_ key: String) -> String {
         let bundleCode = code.hasPrefix("pt") ? "pt-BR" : String(code.prefix(2))
         if let value = pluginLocalizationBundles[bundleCode]?.localizedString(forKey: key, value: nil, table: nil),
            value != key { return value }
-        return _englishFallback.resolve(key)
+        return resolveEnglish(key)
     }
     return _LocalizedStringFor(key, primary: language.primaryLanguage, secondary: language.secondaryLanguage) ?? key
 }
 
 public func NativeLocalization(_ key: String) -> String {
-    return _englishFallback.resolve(key)
+    return resolveEnglish(key)
 }

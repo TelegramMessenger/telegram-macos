@@ -12,16 +12,21 @@ import LoomTelegram
 final class FrozenAccountFlowTests: XCTestCase {
     private final class Calls {
         var actions: [String] = []
+        var formatted: [Value] = []
     }
 
-    private func screen(deadline: String, calls: Calls) throws -> LoomRuntime {
+    private func screen(deadline: Int, formatted: String = "", calls: Calls) throws -> LoomRuntime {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0..<4 { root.deleteLastPathComponent() }
         let source = try String(contentsOf: root.appendingPathComponent("PasskeysUI/Sources/PasskeysUI/Loom/passkeys.frozenaccount.loom"), encoding: .utf8)
         let libraries = LoomTelegramLibraries.registry()
         libraries.implementSource("frozenAccount.deadline") { _, _, update in
-            update(.string(deadline))
+            update(.int(deadline))
             return {}
+        }
+        libraries.implement("frozenAccount.formatDeadline") { args in
+            calls.formatted.append(contentsOf: args)
+            return .string(formatted)
         }
         libraries.implementAction("frozenAccount.openAppeal") { _, _ in calls.actions.append("appeal") }
         libraries.implementAction("ui.done") { args, _ in
@@ -55,7 +60,8 @@ final class FrozenAccountFlowTests: XCTestCase {
     func testPrimaryAppealsAndCloses() throws {
         let calls = Calls()
         let deadline = "December 10 at 12:30"
-        let runtime = try screen(deadline: deadline, calls: calls)
+        let timestamp = 1_735_689_660
+        let runtime = try screen(deadline: timestamp, formatted: deadline, calls: calls)
         for id in ["header", "options", "violation", "read-only", "appeal"] {
             _ = try element(id, in: runtime)
         }
@@ -63,12 +69,13 @@ final class FrozenAccountFlowTests: XCTestCase {
         XCTAssertTrue(calls.actions.isEmpty)
         XCTAssertTrue(runtime.handle("primary"))
         XCTAssertEqual(calls.actions, ["appeal", "done"])
-        XCTAssertEqual(runtime.value(of: "deadline"), .string(deadline))
+        XCTAssertTrue(calls.formatted.contains(.int(timestamp)))
+        XCTAssertEqual(runtime.value(of: "deadline"), .int(timestamp))
     }
 
     func testAppealLinkWorksWithoutADeadline() throws {
         let calls = Calls()
-        let runtime = try screen(deadline: "", calls: calls)
+        let runtime = try screen(deadline: 0, calls: calls)
         let text = try element("appeal-text", in: runtime)
         XCTAssertEqual(text.style.text, "Appeal via [@SpamBot](appeal) to prevent deletion.")
         let link = try XCTUnwrap(text.style.onLink)
@@ -76,15 +83,15 @@ final class FrozenAccountFlowTests: XCTestCase {
         XCTAssertTrue(calls.actions.isEmpty)
         runtime.perform(action: link, on: text, arguments: [.string("appeal")])
         XCTAssertEqual(calls.actions, ["appeal", "done"])
-        XCTAssertEqual(runtime.value(of: "deadline"), .string(""))
+        XCTAssertTrue(calls.formatted.isEmpty)
     }
 
     func testDismissClosesWithoutAppealing() throws {
         let calls = Calls()
-        let runtime = try screen(deadline: "", calls: calls)
+        let runtime = try screen(deadline: -1, calls: calls)
         let button = try element("dismiss", in: runtime)
         runtime.perform(action: try XCTUnwrap(button.style.onTap), on: button)
         XCTAssertEqual(calls.actions, ["done"])
-        XCTAssertEqual(runtime.value(of: "deadline"), .string(""))
+        XCTAssertTrue(calls.formatted.isEmpty)
     }
 }

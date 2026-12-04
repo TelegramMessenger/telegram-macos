@@ -39,6 +39,7 @@ struct ChatCompactRowGeometry: Equatable {
         init(_ text: LoomHostTextLayout) {
             size = text.size
             lastLine = ChatCompactRowGeometry.lastLine(text)
+            forcesLine = text.lines.last?.chatFirstRunIsRTL ?? false
         }
     }
 
@@ -261,7 +262,7 @@ struct ChatCompactRowGeometry: Equatable {
                 if leftInset + chrome.forwardInset + lastLine.width + (rightSize.width + Self.dateGap) > blockWidth {
                     additional = rightSize.height
                 }
-            } else if max(contentSize.width, titleWidth) < lastLine.width + (rightSize.width + Self.dateGap) {
+            } else if max(contentSize.width, titleWidth, input.reactions?.size.width ?? 0) < lastLine.width + (rightSize.width + Self.dateGap) {
                 additional = rightSize.height
             }
         } else if input.text.forcesLine || (input.webpage != nil && !input.webpageAbove) {

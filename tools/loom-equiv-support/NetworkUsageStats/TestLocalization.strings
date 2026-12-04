@@ -1,0 +1,3 @@
+"NetworkUsage.Title.Generic" = "Messages with a long category title that wraps within the network usage view at narrow window widths";
+"NetworkUsage.Title.Images" = "\U0627\U0644\U0635\U0648\U0631";
+"NetworkUsage.NetworkUsageSince" = "\U0645\U0646\U0630 %@";

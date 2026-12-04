@@ -1,13 +1,14 @@
 import Cocoa
 import Colors
+import IdentifiedEquatable
 
 
 
 
 
 
-public final class InputViewTheme: Equatable {
-    public final class Quote: Equatable {
+public final class InputViewTheme: ValueEquatable {
+    public final class Quote: ValueEquatable {
         public let foreground: PeerNameColors.Colors
         public let icon: NSImage
         public let collapse: NSImage
@@ -23,7 +24,9 @@ public final class InputViewTheme: Equatable {
             self.icon = icon
         }
         
-        public static func ==(lhs: Quote, rhs: Quote) -> Bool {
+        public func isValueEqual(to rhs: Quote) -> Bool {
+        
+            let lhs = self
             if lhs.foreground != rhs.foreground {
                 return false
             }
@@ -59,7 +62,9 @@ public final class InputViewTheme: Equatable {
         self.grayTextColor = grayTextColor
     }
     
-    public static func ==(lhs: InputViewTheme, rhs: InputViewTheme) -> Bool {
+    public func isValueEqual(to rhs: InputViewTheme) -> Bool {
+    
+        let lhs = self
         if lhs.quote != rhs.quote {
             return false
         }
@@ -157,46 +162,46 @@ public enum PaletteWallpaper : Equatable {
     }
 }
 
-public func ==(lhs: ColorPalette, rhs: ColorPalette) -> Bool {
-    if lhs === rhs {
-        return true
-    }
+extension ColorPalette {
+    public func isValueEqual(to rhs: ColorPalette) -> Bool {
+        let lhs = self
+        if lhs === rhs {
+            return true
+        }
 
-    if lhs.isNative != rhs.isNative {
-        return false
-    }
-    if lhs.isDark != rhs.isDark {
-        return false
-    }
-    if lhs.tinted != rhs.tinted {
-        return false
-    }
-    if lhs.name != rhs.name {
-        return false
-    }
-    if lhs.copyright != rhs.copyright {
-        return false
-    }
-    if lhs.accentList != rhs.accentList {
-        return false
-    }
-    if lhs.parent != rhs.parent {
-        return false
-    }
-    if lhs.wallpaper != rhs.wallpaper {
-        return false
-    }
+        if lhs.isNative != rhs.isNative {
+            return false
+        }
+        if lhs.isDark != rhs.isDark {
+            return false
+        }
+        if lhs.tinted != rhs.tinted {
+            return false
+        }
+        if lhs.name != rhs.name {
+            return false
+        }
+        if lhs.copyright != rhs.copyright {
+            return false
+        }
+        if lhs.accentList != rhs.accentList {
+            return false
+        }
+        if lhs.parent != rhs.parent {
+            return false
+        }
+        if lhs.wallpaper != rhs.wallpaper {
+            return false
+        }
 
-    // O(1) after first access on either side. The previous implementation
-    // walked Mirror on both sides AND did `Array(rhsMirror.children)[i]`,
-    // which is O(n) per iteration → O(n²) over ~120 color fields, dominating
-    // every theme comparison.
-    return lhs.colorSignature == rhs.colorSignature
+        return lhs.colorSignature == rhs.colorSignature
+    }
 }
 
 
-public struct PaletteAccentColor : Equatable {
-    public static func == (lhs: PaletteAccentColor, rhs: PaletteAccentColor) -> Bool {
+public struct PaletteAccentColor : ValueEquatable {
+    public func isValueEqual(to rhs: PaletteAccentColor) -> Bool {
+        let lhs = self
         return lhs.accent.argb == rhs.accent.argb && lhs.messages == rhs.messages
     }
     
@@ -210,7 +215,7 @@ public struct PaletteAccentColor : Equatable {
     }
 }
 
-public class ColorPalette : Equatable {
+public class ColorPalette : ValueEquatable {
 
     public let isNative: Bool
     public let isDark: Bool

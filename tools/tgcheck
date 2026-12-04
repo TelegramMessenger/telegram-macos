@@ -133,6 +133,7 @@ def targets_of(package_dir):
     chunks = target_chunks(read(os.path.join(package_dir, "Package.swift")))
     for target in info["targets"]:
         chunk = chunks.get(target["name"], "")
+        target["package_identity"] = re.sub(r"\W", "_", os.path.basename(package_dir).lower())
         exclude = re.search(r"exclude:\s*\[([^\]]*)\]", chunk)
         target["exclude"] = re.findall(r'"([^"]+)"', exclude.group(1)) if exclude else []
         target["defines"] = re.findall(r'\.define\("([A-Za-z0-9_]+)"\)', chunk)
@@ -428,6 +429,7 @@ def typecheck(target, explicit_dd, warnings, verbose, scratch, flavour="debug"):
     extra.append(stub)
     extra += generated_sources(build, target["name"])
     command = ["xcrun", "swiftc", "-typecheck", "-module-name", target["name"].replace("-", "_"),
+               "-package-name", target["package_identity"],
                "-target", "arm64-apple-macos12.0", "-sdk", sdk, "-swift-version", "5", "-D", "SWIFT_PACKAGE",
                "-I", products, "-F", products, "-I", os.path.join(products, "include")]
     command += flavour_defines(flavour)

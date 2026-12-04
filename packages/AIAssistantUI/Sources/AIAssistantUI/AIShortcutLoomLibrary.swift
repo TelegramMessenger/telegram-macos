@@ -36,10 +36,10 @@ public enum AIShortcutLoomLibrary {
                     "title": .string(generated.title),
                     "icon": .string(generated.icon),
                     "script": .string(generated.script),
-                    "problem": .string(AIShortcutScript.check(generated.script, tools: LocalAgentCatalog.tools)?.description ?? ""),
+                    "problem": AIShortcutScript.check(generated.script, tools: LocalAgentCatalog.tools)?.loomValue ?? .string(""),
                 ])])
             }, error: { error in
-                call.send(event, [.string(error.text), .null])
+                call.send(event, [error.loomValue, .null])
             }))
         }
         libraries.implementAction("ai.saveShortcut") { [weak shortcuts] args, call in
@@ -48,7 +48,7 @@ public enum AIShortcutLoomLibrary {
             let iconFileId = args[4].asInt.map(Int64.init)
             switch AIShortcutEditing.save(original, title: args[2].text, icon: args[3].text, iconFileId: iconFileId, script: args[5].text, in: shortcuts.store, showInChats: args[6].isTruthy, tools: LocalAgentCatalog.tools) {
             case let .failure(problem):
-                call.send(args[0].text, [.string(problem.description)])
+                call.send(args[0].text, [problem.loomValue])
             case .success:
                 shortcuts.changed()
                 call.send(args[0].text, [.string("")])
@@ -71,22 +71,28 @@ public enum AIShortcutLoomLibrary {
 
     static func editorState(_ shortcut: AIShortcut?, store: AIShortcutStore) -> [String: Value] {
         let json = shortcut.flatMap { try? JSONEncoder().encode($0) }.flatMap { String(data: $0, encoding: .utf8) } ?? ""
+        let pinned = shortcut.map { store.isPinned($0.id) } ?? true
         return [
-            "original": .record(["id": .string(shortcut?.id ?? ""), "title": .string(shortcut?.title ?? ""), "json": .string(json)]),
+            "original": .record(["id": .string(shortcut?.id ?? ""), "title": .string(shortcut?.title ?? ""), "json": .string(json), "pinned": .bool(pinned)]),
             "name": .string(shortcut?.title ?? ""),
             "icon": .string(shortcut?.icon ?? ""),
             "pickedIcon": .string(shortcut?.icon ?? ""),
             "iconFileId": shortcut?.iconFileId.map { .int(Int($0)) } ?? .null,
             "script": .string(shortcut?.script ?? ""),
-            "showInChat": .bool(shortcut.map { store.isPinned($0.id) } ?? true),
+            "showInChat": .bool(pinned),
             "canDelete": .bool(shortcut.map { item in store.shortcuts.contains { $0.id == item.id } } ?? false),
             "canPickEmoji": .bool(AIAssistantChats.pickEmoji != nil),
-            "deleteInfo": .string(shortcut.map { AIShortcutChipMenu.deleteInformation($0, store: store) } ?? ""),
         ]
     }
 
     static func editorTitle(_ shortcut: AIShortcut?) -> String {
         shortcut == nil ? L.aiShortcut.editorControllerNewShortcut : L.aiShortcut.editorControllerEditShortcut
+    }
+}
+
+private extension AIShortcutScriptError {
+    var loomValue: Value {
+        .record(["line": .int(line), "message": .string(message)])
     }
 }
 

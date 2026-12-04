@@ -3,6 +3,7 @@ import Postbox
 import SwiftSignalKit
 import TelegramCore
 import Strings
+import IdentifiedEquatable
 
 public let diceSymbol: String = "🎲"
 public let dartSymbol: String = "🎯"
@@ -112,7 +113,7 @@ private extension String {
     }
 }
 
-public class RecentUsedEmoji: Codable, Equatable {
+public class RecentUsedEmoji: Codable, ValueEquatable {
     public let emojies:[String]
     public let skinModifiers:[EmojiSkinModifier]
     public let animated:[MediaId]
@@ -168,8 +169,11 @@ public class RecentUsedEmoji: Codable, Equatable {
     }
 }
 
-public func ==(lhs: RecentUsedEmoji, rhs: RecentUsedEmoji) -> Bool {
-    return lhs.emojies == rhs.emojies && lhs.skinModifiers == rhs.skinModifiers && lhs.animated == rhs.animated
+extension RecentUsedEmoji {
+    public func isValueEqual(to rhs: RecentUsedEmoji) -> Bool {
+        let lhs = self
+        return lhs.emojies == rhs.emojies && lhs.skinModifiers == rhs.skinModifiers && lhs.animated == rhs.animated
+    }
 }
 
 

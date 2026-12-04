@@ -22,14 +22,14 @@ final class ColdStartLockFlowTests: XCTestCase {
     private var send: ((String, [Value]) -> Void)?
     private var appearance: ((Value) -> Void)?
 
-    private func state(entry: Bool = true, logout: Bool = true, verifying: Bool = false, recovery: String = "", retry: String = "", actions: [String] = []) -> Value {
+    private func state(logout: Bool = true, verifying: Bool = false, recovery: String? = nil, canRetry: Bool = false, actions: [String] = []) -> Value {
         .record([
-            "entry": .bool(entry),
+            "coldStart": .bool(true),
             "logout": .bool(logout),
             "touchId": .bool(false),
             "verifying": .bool(verifying),
-            "recovery": .string(recovery),
-            "retry": .string(retry),
+            "recovery": recovery.map(Value.string) ?? .null,
+            "canRetry": .bool(canRetry),
             "actions": .list(actions.map { .string($0) }),
         ])
     }
@@ -208,21 +208,21 @@ final class ColdStartLockFlowTests: XCTestCase {
     }
 
     func testRecoveryPanelReplacesTheFieldAndRunsItsButtons() throws {
-        let runtime = try makeRuntime(state(entry: false, logout: false, recovery: "Opening Telegram…", actions: ["Quit"]))
+        let runtime = try makeRuntime(state(logout: false, recovery: "opening", actions: ["quit"]))
         XCTAssertNil(find(runtime, "passcode"))
         XCTAssertNil(find(runtime, "logout"))
         XCTAssertNil(find(runtime, "retry"))
-        XCTAssertEqual(find(runtime, "recovery")?.style.text, "Opening Telegram…")
+        XCTAssertEqual(find(runtime, "recovery")?.style.text, "ColdStart.Recovery.Opening")
         try tap(runtime, "action0")
         XCTAssertEqual(calls, ["action:0"])
 
         calls = []
-        push(runtime, state(entry: false, logout: false, recovery: "KeyUnavailable", retry: "Try Again", actions: ["Log Out and Reset…", "Quit"]))
-        XCTAssertEqual(find(runtime, "recovery")?.style.text, "KeyUnavailable")
-        XCTAssertTrue(texts(runtime).contains("Try Again"))
+        push(runtime, state(logout: false, recovery: "deviceKeyUnavailable", canRetry: true, actions: ["reset", "quit"]))
+        XCTAssertEqual(find(runtime, "recovery")?.style.text, "ColdStart.PasslockController.KeyUnavailable")
+        XCTAssertTrue(texts(runtime).contains("ColdStart.PasslockController.TryAgain"))
         let labels = texts(runtime)
-        let reset = try XCTUnwrap(labels.firstIndex(of: "Log Out and Reset…"))
-        let quit = try XCTUnwrap(labels.firstIndex(of: "Quit"))
+        let reset = try XCTUnwrap(labels.firstIndex(of: "ColdStart.Recovery.Reset"))
+        let quit = try XCTUnwrap(labels.firstIndex(of: "AppDelegate.Quit"))
         XCTAssertLessThan(reset, quit)
         try tap(runtime, "retry")
         try tap(runtime, "action0")
@@ -230,7 +230,7 @@ final class ColdStartLockFlowTests: XCTestCase {
         XCTAssertEqual(calls, ["retry", "action:0", "action:1"])
 
         calls = []
-        push(runtime, state(entry: false, logout: false, recovery: "KeyMissing", actions: ["Log Out and Reset…", "Quit"]))
+        push(runtime, state(logout: false, recovery: "deviceKeyMissing", actions: ["reset", "quit"]))
         XCTAssertNil(find(runtime, "retry"))
         try tap(runtime, "action0")
         XCTAssertEqual(calls, ["action:0"])

@@ -8,14 +8,46 @@ component PluginIcon(plugin) {
     }
 }
 
+component PluginModifiedBadge(pluginID) {
+    Text(l10n("Plugins.Modified")).font(size: 11, weight: .semibold).color(.accent).lineLimit(1)
+        .padding(h: 6, v: 2).background(color(.accent, 0.14)).cornerRadius(5, curve: "continuous").id("modified:\(pluginID)")
+}
+
+component PluginCopyUpdate(plugin) {
+    Text(plugin.pendingUpdate).font(size: 12, weight: .semibold).color(.accent).padding(h: 14, v: 10).fillWidth().id("copyUpdate:\(plugin.id)")
+    RowSeparator()
+    ActionRow(title: l10n("Plugins.ShowChanges"), id: "showChanges:\(plugin.id)", color: "accent").onTap { emit("showChanges", plugin.id) }
+    RowSeparator()
+    ActionRow(title: l10n("Plugins.UseUpdate"), id: "useUpdate:\(plugin.id)", color: "accent").onTap { emit("useUpdate", plugin.id) }
+    RowSeparator()
+    ActionRow(title: l10n("Plugins.KeepEditing"), id: "keepEditing:\(plugin.id)", color: "accent").onTap { emit("keepEditing", plugin.id) }
+}
+
+component PluginEditRows(plugin) {
+    if plugin.editable {
+        RowSeparator()
+        ActionRow(title: l10n("Plugins.EditInDeveloper"), id: "edit:\(plugin.id)", color: "accent").onTap { emit("edit", plugin.id) }
+    }
+    if plugin.modified {
+        RowSeparator()
+        ActionRow(title: l10n("Plugins.Restore"), id: "restore:\(plugin.id)", color: "accent").onTap { emit("restore", plugin.id) }
+    }
+}
+
 component PluginIdentity(plugin) {
     HStack(spacing: 12, alignment: .center) {
         PluginIcon(plugin: plugin)
         VStack(spacing: 3, alignment: .leading) {
-            Text(plugin.name).font(size: 15, weight: .semibold).color(.text).fillWidth()
+            HStack(spacing: 6, alignment: .center) {
+                Text(plugin.name).font(size: 15, weight: .semibold).color(.text).lineLimit(1)
+                if plugin.modified { PluginModifiedBadge(pluginID: plugin.id) }
+                Spacer()
+            }.fillWidth()
             Text(plugin.publisher).font(size: 12).color(.secondary).fillWidth()
             if plugin.origin != "" {
                 Text(plugin.origin).font(size: 12, weight: .semibold).color(.accent).fillWidth()
+            } else if plugin.modified {
+                Text(plugin.editedFrom).font(size: 12).color(.secondary).fillWidth().id("editedFrom:\(plugin.id)")
             } else {
                 Text(plugin.signer).font(size: 12).color(.secondary).fillWidth()
             }
@@ -55,6 +87,11 @@ component PluginDetails(plugin, journal, uninstall) {
                 RowSeparator()
                 ActionRow(title: l10n("Plugins.Undo"), id: "undo:\(plugin.id)", color: "accent").onTap { emit("undo", plugin.id) }
             }
+            if plugin.pendingUpdate != "" {
+                RowSeparator()
+                PluginCopyUpdate(plugin: plugin)
+            }
+            PluginEditRows(plugin: plugin)
             if plugin.enabled {
                 for page in plugin.pages key page.id {
                     RowSeparator()

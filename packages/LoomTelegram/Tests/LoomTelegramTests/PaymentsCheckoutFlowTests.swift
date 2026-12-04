@@ -32,11 +32,9 @@ final class PaymentsCheckoutFlowTests: XCTestCase {
                 return { [weak self] in self?.publish = nil }
             }
             libraries.implement("contacts.formatPhone") { $0[0] }
-            libraries.implement("checkout.previewSpans") { [["text": $0[0]]] }
-            libraries.implement("checkout.termsSpans") { [["text": $0[0], "link": $0[2]]] }
-            libraries.implement("checkout.tipRows") { args in
-                .list([.list((args[0].asList ?? []).indices.map { ["index": .int($0), "width": .int(70)] })])
-            }
+            libraries.implement("checkout.linkRuns") { [["text": $0[0]]] }
+            libraries.implement("checkout.markdownRuns") { [["text": $0[0]]] }
+            libraries.implement("checkout.tipLabelWidths") { args in .list((args[0].asList ?? []).map { _ in 50 }) }
             for name in [
                 "checkout.editInfo", "checkout.pickShipping", "checkout.pickMethod", "checkout.saveMethod",
                 "checkout.prepare", "checkout.password", "checkout.submit", "checkout.verify",
@@ -87,12 +85,13 @@ final class PaymentsCheckoutFlowTests: XCTestCase {
         }
     }
 
-    private func form(required: [Value] = [], info: Value = [:], shipping: Bool = false, selected: Bool = false, method: Bool = true, terms: Bool = true) -> Value {
+    private func form(required: [String] = [], info: Value = [:], shipping: Bool = false, selected: Bool = false, method: Bool = true, terms: Bool = true) -> Value {
         [
             "status": "ready", "currency": "USD", "merchant": "Shop",
             "prices": [["label": "Item", "amount": 1000]],
             "tip": ["max": 350, "suggested": [100, 200]],
-            "required": .list(required), "info": info, "hasShipping": .bool(shipping),
+            "requestedFields": .record(Dictionary(uniqueKeysWithValues: required.map { ($0, .bool(true)) })),
+            "info": info, "shippingOptionIds": shipping ? ["express"] : .null,
             "shipping": selected ? ["title": "Express", "prices": [["label": "Delivery", "amount": 300]]] : .null,
             "method": method ? ["title": "Visa", "version": 0] : .null,
             "terms": terms ? ["url": "https://example.org/terms", "recurring": true] : .null
@@ -179,7 +178,7 @@ final class PaymentsCheckoutFlowTests: XCTestCase {
         let checkout = try Checkout()
         checkout.show(form(method: false, terms: false))
         checkout.event("primary")
-        try checkout.reply("offerSave", [4])
+        try checkout.reply("offerSave", [4, true, false])
         XCTAssertEqual(checkout.calls.map { $0[0].text }, ["checkout.pickMethod", "ui.confirm"])
         try checkout.reply("saveMethod", [])
         XCTAssertEqual(checkout.calls.last, ["checkout.saveMethod", 4])

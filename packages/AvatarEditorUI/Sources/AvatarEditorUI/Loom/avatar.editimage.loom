@@ -17,20 +17,18 @@ import editImage
 
 state data = [
     "ready": false,
-    "canReset": true,
     "elementsHidden": false,
-    "isRotated": false,
+    "orientation": nil,
     "isHorizontalFlipped": false,
-    "hasDrawings": false,
-    "hasDimensions": false,
+    "paintingCount": 0,
+    "entityCount": 0,
     "dimensions": "none",
-    "sizesDisabled": false,
+    "fixedDimensions": nil,
+    "didApplyInitialSettings": false,
     "canCutOut": false,
-    "doneString": "",
-    "isExporting": false,
-    "hasSelectedImage": false,
-    "canUndo": false,
-    "canRedo": false
+    "cutoutAvailable": false,
+    "doneString": nil,
+    "isExporting": false
 ] from editImage.state()
 
 state hoveredTool = ""
@@ -48,7 +46,18 @@ func dimensionMenuItems() = [
     ["id": "16x9", "title": "16x9"]
 ]
 
-func doneTitle() = data.doneString != "" ? data.doneString : l10n("Navigation.Done")
+func hasDimensions() {
+    let dimensions = data.didApplyInitialSettings ? data.dimensions : (data.fixedDimensions ?? data.dimensions)
+    return dimensions != "none"
+}
+
+func hasDrawings() = data.paintingCount > 0 || data.entityCount > 0
+
+func canCutOut() = data.canCutOut && data.cutoutAvailable
+
+func showsReset() = !data.elementsHidden && (data.canReset ?? true)
+
+func doneTitle() = (data.doneString ?? "") != "" ? data.doneString : l10n("Navigation.Done")
 
 func toolIcon(name) = "editImage:" + name + (hoveredTool == name ? ":hover" : ":normal")
 
@@ -111,8 +120,8 @@ on draw() {
 }
 
 on tapDimensions() {
-    if !closing && !data.elementsHidden && !data.sizesDisabled {
-        if data.hasDimensions {
+    if !closing && !data.elementsHidden && data.fixedDimensions == nil {
+        if hasDimensions() {
             editImage.setDimensions("none")
         } else {
             ui.menu("dimensionPicked", dimensionMenuItems())
@@ -121,13 +130,13 @@ on tapDimensions() {
 }
 
 on dimensionPicked(choice) {
-    if !closing && !data.sizesDisabled {
+    if !closing && data.fixedDimensions == nil {
         editImage.setDimensions(choice)
     }
 }
 
 on cutout() {
-    if !closing && !data.elementsHidden && data.canCutOut {
+    if !closing && !data.elementsHidden && canCutOut() {
         editImage.openCutout("cutoutApplied")
     }
 }
@@ -140,7 +149,7 @@ on cutoutApplied() {
 }
 
 on reset() {
-    if !closing && !data.elementsHidden && data.canReset {
+    if !closing && showsReset() {
         editImage.reset()
     }
 }
@@ -210,7 +219,7 @@ VStack(spacing: 0, alignment: .center) {
         .grow()
 
     ZStack {
-        if !data.elementsHidden && data.canReset {
+        if showsReset() {
             ZStack {
                 HStack(spacing: 0) {
                     Text(l10n("EditImageControl.Reset"))
@@ -256,25 +265,25 @@ VStack(spacing: 0, alignment: .center) {
                         Spacer()
                         Rect().color("#00000033").frame(width: 1, height: 40)
                     }
-                        .frame(width: data.canCutOut ? 250 : 200, height: 40)
+                        .frame(width: canCutOut() ? 250 : 200, height: 40)
 
                     HStack(spacing: 0, alignment: .center) {
-                        ToolButton(kind: "rotate", label: l10n("VoiceOver.Common.Rotate"), selected: data.isRotated, help: "⌘R")
+                        ToolButton(kind: "rotate", label: l10n("VoiceOver.Common.Rotate"), selected: data.orientation != nil, help: "⌘R")
                             .onTap { emit("rotate") }
                         ToolButton(kind: "flip", label: l10n("VoiceOver.Common.Flip"), selected: data.isHorizontalFlipped, help: "")
                             .onTap { emit("flip") }
-                        ToolButton(kind: "draw", label: l10n("VoiceOver.Common.Draw"), selected: data.hasDrawings, help: "⌘D")
+                        ToolButton(kind: "draw", label: l10n("VoiceOver.Common.Draw"), selected: hasDrawings(), help: "⌘D")
                             .onTap { emit("draw") }
-                        ToolButton(kind: "sizes", label: l10n("VoiceOver.Common.AspectRatio"), selected: data.hasDimensions, help: "")
+                        ToolButton(kind: "sizes", label: l10n("VoiceOver.Common.AspectRatio"), selected: hasDimensions(), help: "")
                             .onTap { emit("tapDimensions") }
-                        if data.canCutOut {
+                        if canCutOut() {
                             ToolButton(kind: "cutout", label: l10n("EditImage.Controls.CutOutObject"), selected: false, help: l10n("EditImage.Controls.CutOutObject"))
                                 .onTap { emit("cutout") }
                         }
                     }
-                        .frame(width: data.canCutOut ? 250 : 200, height: 40)
+                        .frame(width: canCutOut() ? 250 : 200, height: 40)
                 }
-                    .frame(width: data.canCutOut ? 250 : 200, height: 40)
+                    .frame(width: canCutOut() ? 250 : 200, height: 40)
 
                 ZStack {
                     Text(doneTitle())
@@ -288,7 +297,7 @@ VStack(spacing: 0, alignment: .center) {
                     .accessibility(doneTitle(), role: "button")
                     .onTap { emit("done") }
             }
-                .frame(width: data.canCutOut ? 400 : 350, height: 40)
+                .frame(width: canCutOut() ? 400 : 350, height: 40)
                 .background("#303030")
                 .cornerRadius(6)
                 .clip()

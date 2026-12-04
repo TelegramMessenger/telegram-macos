@@ -8,7 +8,7 @@ public enum ChatLoomDrawnVisualCorpus {
     static let resourceBase: Int64 = 992_000_000
     static let albumBase: Int64 = 7_771_000_000
 
-    static let visual: Set<ChatBubbleCorpus.Family> = [.photo, .video, .gif, .album, .paid, .map, .captions]
+    static let visual: Set<ChatBubbleCorpus.Family> = [.photo, .video, .gif, .album, .paid, .map, .captions, .rtl]
 
     static let families: [ChatBubbleCorpus.Family: ChatLoomBubbleFamilies] = [
         .photo: [.visual, .captions, .links, .entities, .headers, .avatars, .status],
@@ -36,7 +36,7 @@ public enum ChatLoomDrawnVisualCorpus {
         status(7_770_836, "🇷🇺 The Club 100 - Криптовалютый окоп, нейро полигон, геймерский клуб и долгое длинное имя", flags: [.isPremium, .isVerified], verification: nil)
     ]
 
-    static var peers: [Peer] { [bot as Peer] + statusMembers.map { $0 as Peer } }
+    static var peers: [Peer] { [bot as Peer, ChatLoomDrawnRTLCorpus.forwardSource as Peer] + statusMembers.map { $0 as Peer } }
 
     private static func status(_ id: Int64, _ first: String, flags: UserInfoFlags, verification: Int64?) -> TelegramUser {
         TelegramUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(id)), accessHash: nil, firstName: first, lastName: "Status", username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: flags, emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: verification)
@@ -106,6 +106,7 @@ public enum ChatLoomDrawnVisualCorpus {
     }
 
     static func groupingKey(_ i: Int32, family: ChatBubbleCorpus.Family) -> Int64? {
+        if family == .rtl { return ChatLoomDrawnRTLCorpus.groupingKey(i) }
         guard family == .album || family == .file && ProcessInfo.processInfo.environment["SCREENLAB_FILE_ALBUMS"] == "1" else { return nil }
         let p = ChatBubbleCorpus.position(i)
         let group: Int64
@@ -252,6 +253,8 @@ public enum ChatLoomDrawnVisualCorpus {
         switch family {
         case .via:
             return stickerPositions.contains(p) ? ChatBubbleCorpus.media(i, family: .stickers) : []
+        case .rtl:
+            return ChatLoomDrawnRTLCorpus.media(i)
         case .photo, .video, .gif, .paid, .map, .captions, .album:
             guard isMedia(i, family: family) else { return [] }
         default:

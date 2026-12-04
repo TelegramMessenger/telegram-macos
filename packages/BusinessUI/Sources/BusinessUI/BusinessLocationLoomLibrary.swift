@@ -45,12 +45,11 @@ public enum BusinessLocationLoom {
             if case let .record(current) = call.current, current["ready"]?.isTruthy == true { return {} }
             guard let context = account(call) else { return {} }
             let disposable = (context.engine.data.get(TelegramEngine.EngineData.Item.Peer.BusinessLocation(id: context.peerId)) |> deliverOnMainQueue).start(next: { location in
-                let saved = record(location?.address, location?.coordinates.map { CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude) })
                 update(.record([
                     "ready": .bool(true),
+                    "address": location.map { .string($0.address) } ?? .null,
                     "lat": location?.coordinates.map { .double($0.latitude) } ?? .null,
                     "lon": location?.coordinates.map { .double($0.longitude) } ?? .null,
-                    "saved": saved,
                 ]))
             })
             return { disposable.dispose() }
@@ -59,7 +58,7 @@ public enum BusinessLocationLoom {
             if !call.current.text.isEmpty { return {} }
             guard let context = account(call) else { return {} }
             let disposable = (context.engine.data.get(TelegramEngine.EngineData.Item.Peer.BusinessLocation(id: context.peerId)) |> deliverOnMainQueue).start(next: { location in
-                update(.string(location?.address ?? ""))
+                update(location.map { .string($0.address) } ?? .null)
             })
             return { disposable.dispose() }
         }
@@ -104,15 +103,6 @@ public enum BusinessLocationLoom {
             guard parts.count == 2 else { return nil }
             return BusinessMapControl(CLLocationCoordinate2D(latitude: parts[0], longitude: parts[1]))
         }
-    }
-
-    public static func record(_ address: String?, _ coordinate: CLLocationCoordinate2D?) -> Value {
-        guard let address, !address.isEmpty else { return .null }
-        return .record([
-            "address": .string(address),
-            "lat": coordinate.map { .double($0.latitude) } ?? .null,
-            "lon": coordinate.map { .double($0.longitude) } ?? .null,
-        ])
     }
 
     private static func coordinate(_ lat: Value, _ lon: Value) -> CLLocationCoordinate2D? {

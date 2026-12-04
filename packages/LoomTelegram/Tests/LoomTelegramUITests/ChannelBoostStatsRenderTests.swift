@@ -46,8 +46,8 @@ final class ChannelBoostStatsRenderTests: XCTestCase {
             "counterWidth": .int(74), "levelLabelWidth": .int(43), "premiumCount": .int(5), "premiumFraction": .double(0.25),
         ])
         let booster: Value = .record([
-            "id": .string("alice"), "title": .string("Alice"), "subtitle": .string("Boost expires in one month"),
-            "avatar": .string(""), "multiplier": .int(4), "reason": .string(""),
+            "id": .string("alice"), "peerId": "42", "name": "Alice", "expires": "May 20",
+            "avatar": .string(""), "multiplier": .int(4),
         ])
         return .record([
             "status": status, "boosters": .list([booster]), "boosterCount": .int(1), "prepaid": .list([]),

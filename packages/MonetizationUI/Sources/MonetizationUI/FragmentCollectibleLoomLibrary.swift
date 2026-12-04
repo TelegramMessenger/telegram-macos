@@ -113,34 +113,51 @@ public enum FragmentCollectibleLoomLibrary {
             let info = data.collectibleItemInfo
             let kind: String
             let subject: String
-            let titleSubject: String
+            let formattedPhone: String?
             switch data.subject {
             case let .username(username):
                 kind = "username"
                 subject = username.username
-                titleSubject = "@\(username.username)"
+                formattedPhone = nil
             case let .phoneNumber(phoneNumber):
-                let formatted = AppActions.perform(.monetizationFormatPhoneNumber, context, phoneNumber.phoneNumber) ?? phoneNumber.phoneNumber
                 kind = "phoneNumber"
-                subject = formatted
-                titleSubject = formatted
+                subject = phoneNumber.phoneNumber
+                formattedPhone = AppActions.perform(.monetizationFormatPhoneNumber, context, subject)
             }
             let date = stringForMediumDate(timestamp: info.purchaseDate)
             let crypto = formatCurrencyAmount(info.cryptoCurrencyAmount, currency: info.cryptoCurrency).prettyCurrencyNumber
             let fiat = formatCurrencyAmount(info.currencyAmount, currency: info.currency).prettyCurrencyNumber
-            let peer = data.peer?._asPeer()
+            let peer: Value = data.peer.map { peer in
+                var fields: [String: Value] = ["avatar": .string(CollectibleImages.avatarName)]
+                switch peer {
+                case let .user(user):
+                    fields["user"] = .record([
+                        "firstName": user.firstName.map(Value.string) ?? .null,
+                        "lastName": user.lastName.map(Value.string) ?? .null,
+                        "phone": user.phone.map(Value.string) ?? .null,
+                        "anonymous": .bool(user.id.isAnonymousSavedMessages),
+                    ])
+                case let .legacyGroup(group):
+                    fields["title"] = .string(group.title)
+                case let .channel(channel):
+                    fields["title"] = .string(channel.title)
+                case let .community(community):
+                    fields["title"] = .string(community.title)
+                case .secretChat:
+                    break
+                }
+                return .record(fields)
+            } ?? .null
             update(.record([
                 "ready": .bool(true),
                 "kind": .string(kind),
                 "subject": .string(subject),
-                "titleSubject": .string(titleSubject),
+                "formattedPhone": formattedPhone.map(Value.string) ?? .null,
                 "date": .string(date),
                 "crypto": .string(crypto),
                 "fiat": .string(fiat),
                 "url": .string(info.url),
-                "hasPeer": .bool(peer != nil),
-                "peerTitle": .string(peer?.displayTitle ?? ""),
-                "peerAvatar": .string(peer != nil ? CollectibleImages.avatarName : ""),
+                "peer": peer,
             ]))
             return {}
         }

@@ -47,6 +47,9 @@ public final class LoomPluginInterface {
     public var didChange: (() -> Void)?
     public var origin: ((String) -> String?)?
     public var undo: ((String) -> Void)?
+    public var editInDeveloper: ((String) -> Void)?
+    public var showChanges: ((String) -> Void)?
+    public var editedCopyRemoved: ((URL) -> Void)?
     public var peerTitle: ((LoomPluginPeer) -> String?)?
 
     public init(runtime: LoomPluginRuntime, parent: NSWindow, placementFile: URL, theme: @escaping () -> LoomTheme,
@@ -186,7 +189,7 @@ public final class LoomPluginInterface {
     private func surfaceChrome(_ record: LoomPluginRecord, title: String, width: CGFloat, closeTitle: String, inset: CGFloat) -> LoomView {
         let icon = runtime.registry.icon(record.manifest.id, digest: record.digest) == nil ? "" : "plugin-icon:" + record.manifest.id + ":" + record.digest
         return Self.view("plugin.surface", theme: theme(), state: [
-            "badge": .string(localize("Plugins.Provenance") + " · " + record.manifest.name),
+            "badge": .string(localize("Plugins.Provenance") + " · " + record.manifest.name + (record.origin == nil ? "" : " · " + localize("Plugins.Modified"))),
             "icon": .string(icon),
             "initial": .string(String(record.manifest.name.prefix(1)).uppercased()),
             "title": .string(title),
@@ -389,6 +392,7 @@ public final class LoomPluginInterface {
                 do {
                     let reopened = self.panels.openEntries(for: manifest.id)
                     try self.runtime.registry.install(plan, consent: consent.grants)
+                    if plan.keepsEdits { self.announceKeptEdits(manifest.id) }
                     for (item, context) in reopened {
                         if let updated = self.runtime.contributions(context).first(where: { $0.pluginID == item.pluginID && $0.entryID == item.entryID }) {
                             self.present(updated, context: context)
@@ -530,12 +534,83 @@ public final class LoomPluginInterface {
             case "undo":
                 guard runtime.registry.record(id) != nil, origin?(id) != nil else { return }
                 undo?(id)
+            case "edit":
+                guard let record = runtime.registry.record(id), let editInDeveloper else { return }
+                guard record.origin == nil, record.developmentFolder == nil else {
+                    editInDeveloper(id)
+                    return
+                }
+                confirm(heading: format("EditTitle", record.manifest.name), detail: localize("Plugins.EditBody"),
+                        reasons: [], primary: localize("Plugins.EditInDeveloper"), requiresDirectInput: true) { [weak self] grants in
+                    guard let self, grants != nil, self.runtime.registry.record(id)?.sameIdentity(as: record) == true else { return }
+                    editInDeveloper(id)
+                }
+            case "restore":
+                guard let record = runtime.registry.record(id), record.origin != nil else { return }
+                confirm(heading: format("RestoreTitle", record.manifest.name), detail: localize("Plugins.RestoreBody"),
+                        reasons: [], primary: localize("Plugins.Restore"), requiresDirectInput: true) { [weak self] grants in
+                    guard let self, grants != nil, self.runtime.registry.record(id)?.sameIdentity(as: record) == true else { return }
+                    self.restoreOriginal(id, useUpdate: false)
+                }
+            case "useUpdate":
+                guard let record = runtime.registry.record(id), let update = record.origin?.update else { return }
+                confirm(heading: format("UseUpdateTitle", record.manifest.name, update.version.description), detail: localize("Plugins.UseUpdateBody"),
+                        reasons: [], primary: localize("Plugins.UseUpdate"), requiresDirectInput: true) { [weak self] grants in
+                    guard let self, grants != nil, self.runtime.registry.record(id)?.sameIdentity(as: record) == true else { return }
+                    self.restoreOriginal(id, useUpdate: true)
+                }
+            case "showChanges":
+                guard runtime.registry.record(id)?.origin?.update != nil else { return }
+                showChanges?(id)
+            case "keepEditing":
+                guard runtime.registry.record(id)?.origin != nil else { return }
+                try runtime.registry.dismissUpdate(id)
+                editInDeveloper?(id)
             default: break
             }
         } catch { report(error) }
     }
 
     public func refresh() { reload() }
+
+    private func restoreOriginal(_ id: String, useUpdate: Bool) {
+        panels.closeAll(of: id)
+        runtime.registry.restoreOriginal(id, useUpdate: useUpdate) { [weak self] result in
+            guard let self else { return }
+            switch result {
+            case let .success(folder):
+                self.refreshOverlays()
+                self.reload()
+                if let folder { self.editedCopyRemoved?(folder) }
+            case let .failure(error):
+                self.report(error)
+            }
+        }
+    }
+
+    func announceKeptEdits(_ id: String) {
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.runtime.available, let record = self.runtime.registry.record(id), let update = record.origin?.update else { return }
+            let view = Self.view("plugin.copyUpdate", theme: self.theme(), state: [
+                "heading": .string(self.format("CopyUpdateTitle", record.manifest.name)),
+                "detail": .string(self.format("CopyUpdateBody", update.version.description)),
+                "changesTitle": .string(self.localize("Plugins.ShowChanges")),
+                "switchTitle": .string(self.localize("Plugins.UseUpdate")),
+                "keepTitle": .string(self.localize("Plugins.KeepEditing"))
+            ], size: NSSize(width: 480, height: 190), localize: self.localize)
+            self.sheet(view, requiresDirectInput: true) { [weak self] action, _ in
+                guard let self, self.runtime.registry.record(id)?.origin?.update?.digest == update.digest else { return }
+                DispatchQueue.main.async { [weak self] in
+                    switch action {
+                    case "changes": self?.showChanges?(id)
+                    case "switch": self?.handleSettingsAction("useUpdate", args: [.string(id)])
+                    case "keep": self?.handleSettingsAction("keepEditing", args: [.string(id)])
+                    default: break
+                    }
+                }
+            }
+        }
+    }
 
     public func closeSettings() {
         settingsChanged = nil
@@ -565,6 +640,10 @@ public final class LoomPluginInterface {
                 "places": .string(id == selectedJournal ? installationPlaces(plugin.manifest) : ""),
                 "enabled": .bool(plugin.enabled), "notice": .string(plugin.notice ?? ""),
                 "origin": .string(origin?(id) ?? ""), "undoable": .bool(undo != nil && origin?(id) != nil),
+                "editable": .bool(editInDeveloper != nil && origin?(id) == nil), "modified": .bool(plugin.origin != nil),
+                "editedFrom": .string(plugin.origin.map { format("EditedFrom", $0.version.description, signerText($0.signer)) } ?? ""),
+                "pendingUpdate": .string(plugin.origin?.update.map { format("CopyUpdateNotice", plugin.manifest.name, $0.version.description) } ?? ""),
+                "updateDismissed": .bool(plugin.origin?.update?.dismissed == true),
                 "granted": .string(titles.isEmpty ? localize("Plugins.NoGranted") : format("Granted", titles.joined(separator: ", "))),
                 "grants": permissionValues(plugin.manifest, allowed: plugin.grants, reasons: reasons),
                 "requiredExplanation": .string(requiredExplanation(plugin.manifest.requiredGrants.subtracting(plugin.grants))),
@@ -828,6 +907,7 @@ public final class LoomPluginInterface {
             }
             do {
                 try self.runtime.registry.install(plan, consent: grants)
+                if plan.keepsEdits { self.announceKeptEdits(plan.package.manifest.id) }
                 for (item, context) in reopened {
                     if let updated = self.runtime.contributions(context).first(where: { $0.pluginID == item.pluginID && $0.entryID == item.entryID }) {
                         self.present(updated, context: context)
@@ -929,7 +1009,7 @@ public final class LoomPluginInterface {
         var result = ("cancel", [Value]())
         view.onEmit = { [weak host, weak sheet] action, args in
             guard let host, let sheet else { return }
-            if requiresDirectInput && (action == "accept" || action == "confirm" || action == "toggle") && !sheet.handlingDirectInput { return }
+            if requiresDirectInput && Self.directInputActions.contains(action) && !sheet.handlingDirectInput { return }
             guard update?(action, args) != true else { return }
             result = (action, args)
             host.endSheet(sheet, returnCode: .OK)
@@ -941,6 +1021,8 @@ public final class LoomPluginInterface {
             else { done(result.0, result.1) }
         }
     }
+
+    private static let directInputActions: Set<String> = ["accept", "confirm", "toggle", "changes", "switch", "keep"]
 
     static func view(_ id: String, theme: LoomTheme, state: [String: Value],
                      size: NSSize = NSSize(width: 660, height: 580), localize: @escaping (String) -> String = { $0 },

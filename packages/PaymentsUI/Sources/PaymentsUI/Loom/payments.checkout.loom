@@ -30,11 +30,55 @@ state payButton = ["enabled": false]
 func money(amount) = format.currency(amount, form.currency)
 func prices() = (form.prices ?? []) + (form.shipping.prices ?? [])
 func total() = sum(prices(), "amount") + (tip ?? 0)
-func missing() = find(["address", "phone", "email", "name"], id => contains(form.required, id) && form.info[id] == nil)
-func fieldValue(id) = id == "address" ? join(filter(form.info.address ?? [], line => line != ""), ", ") :
+func missing() = find(["address", "phone", "email", "name"], id => form.requestedFields[id] && form.info[id] == nil)
+func addressText(address) = address == nil ? "" :
+    join(filter([address.city, address.streetLine1, address.streetLine2, address.state], line => line != ""), ", ")
+func fieldValue(id) = id == "address" ? addressText(form.info.address) :
     id == "phone" ? contacts.formatPhone(form.info.phone ?? "") : form.info[id] ?? ""
 func clampTip(amount) = min(max(0, amount), form.tip.max)
 func termsKey() = form.terms.recurring ? "Payments.Recurrent.Accept" : "Payments.NonRecurrent.Accept"
+
+func previewLine(text, weight, color) = map(checkout.linkRuns(text), run => [
+    "text": run.text, "weight": weight, "color": run.link == nil ? color : "link", "link": run.link
+])
+func previewSpans() = previewLine(invoiceTitle, "medium", "text") +
+    previewLine("\n" + invoiceDescription + "\n", nil, "text") +
+    previewLine(form.merchant ?? "", nil, "secondary")
+func termsSpans() = map(checkout.markdownRuns(l10n(termsKey(), "{merchant}")), run => [
+    "text": replace(run.text, "{merchant}", form.merchant ?? ""),
+    "weight": run.weight == nil ? nil : "medium",
+    "link": run.link == nil ? nil : form.terms.url, "color": run.link == nil ? "text" : "link"
+])
+
+func finishTipRow(layout, width) {
+    let extra = max(0, floor((width - layout.used) / count(layout.chips)))
+    return map(layout.chips, chip => ["index": chip.index, "width": chip.width + extra])
+}
+
+func appendTip(layout, textWidth, index, width) {
+    let minimum = textWidth + 20
+    let chipCount = count(layout.chips)
+    let wraps = chipCount > 0 && max(layout.used + 5 + minimum, (chipCount + 1) * minimum + chipCount * 5) > width
+    let chip = ["index": index, "width": minimum]
+    return [
+        "rows": wraps ? layout.rows + [finishTipRow(layout, width)] : layout.rows,
+        "chips": wraps ? [chip] : layout.chips + [chip],
+        "used": (wraps || chipCount == 0 ? 0 : layout.used + 5) + minimum
+    ]
+}
+
+func tipRows(labels, width) {
+    let layout = reduce(checkout.tipLabelWidths(labels), ["rows": [], "chips": [], "used": 0],
+        (row, textWidth, index) => appendTip(row, textWidth, index, width))
+    return count(layout.chips) == 0 ? [] : layout.rows + [finishTipRow(layout, width)]
+}
+
+func paymentErrorText(code) = l10n([
+    "alreadyPaid": "Checkout.ErrorInvoiceAlreadyPaid", "generic": "UnknownError",
+    "paymentFailed": "Checkout.ErrorPaymentFailed", "precheckoutFailed": "Checkout.ErrorPrecheckoutFailed",
+    "starGiftOutOfStock": "Gift.SoldOut.Error", "disallowedStarGift": "Gift.Send.Disallow.Error",
+    "starGiftUserLimit": "Gift.Options.Gift.BuyLimitReached"
+][code] ?? code)
 
 on appear() { emit("refreshButton") }
 
@@ -61,12 +105,12 @@ on open(id) {
     if phase == "" && !finished {
         if id == "method" { checkout.pickMethod("offerSave") }
         else if id == "shipping" { checkout.pickShipping() }
-        else if contains(form.required, id) { checkout.editInfo(id) }
+        else if form.requestedFields[id] { checkout.editInfo(id) }
     }
 }
 
-on offerSave(version) {
-    if !finished {
+on offerSave(version, canSaveCredentials, passwordMissing) {
+    if !finished && canSaveCredentials && !passwordMissing {
         methodToSave = version
         ui.confirm("saveMethod", nil, l10n("CheckoutInfo.SaveInfoHelp"), l10n("Modal.Yes"), false, l10n("Modal.NotNow"))
     }
@@ -102,7 +146,7 @@ on primary() {
     if form.status == "ready" && phase == "" && !finished {
         let field = missing()
         if field != nil { checkout.editInfo(field) }
-        else if form.hasShipping && form.shipping == nil { checkout.pickShipping() }
+        else if form.shippingOptionIds != nil && form.shipping == nil { checkout.pickShipping() }
         else if form.method == nil { checkout.pickMethod("offerSave") }
         else if form.terms != nil && !accepted { ui.shake("terms") }
         else {
@@ -153,7 +197,7 @@ on payment(status, detail, message) {
                 ui.toast(l10n("Payments.Paid", money(total()), invoiceTitle))
             } else if status == "failed" {
                 finished = true
-                ui.info(message ?? l10n(detail))
+                ui.info(message ?? paymentErrorText(detail))
                 ui.done("failed")
             }
             emit("refreshButton")
@@ -200,9 +244,10 @@ Screen {
     Card(trailing: 0) {
         HStack(spacing: 14, alignment: .top) {
             if photo != nil {
-                Image(photo.image).frame(width: photo.width, height: photo.height).cornerRadius(5)
+                let scale = min(108 / max(1, photo.width), 108 / max(1, photo.height))
+                Image(photo.image).frame(width: floor(photo.width * scale), height: floor(photo.height * scale)).cornerRadius(5)
             }
-            Text(spans: checkout.previewSpans(invoiceTitle, invoiceDescription, form.merchant ?? "")).font(.body).selectable().onLink { navigate.link(url) }
+            Text(spans: previewSpans()).font(.body).selectable().onLink { navigate.link(url) }
                 .padding(trailing: photo == nil ? 0 : 14)
             Spacer()
         }.padding(h: 14, v: 12).fillWidth()
@@ -225,7 +270,7 @@ Screen {
                     TipLine(top: 7)
                     let amounts = form.tip.suggested
                     let labels = map(amounts, amount => money(amount))
-                    let rows = checkout.tipRows(labels, 272)
+                    let rows = tipRows(labels, 272)
                     VStack(spacing: 12, alignment: .leading) {
                         for chips, rowIndex in rows key rowIndex {
                             HStack(spacing: 5) {
@@ -247,11 +292,11 @@ Screen {
         }
         let details = [
             ["id": "method", "title": "Checkout.PaymentMethod", "visible": true, "value": form.method.title ?? ""],
-            ["id": "address", "title": "Checkout.ShippingAddress", "visible": contains(form.required, "address"), "value": fieldValue("address")],
-            ["id": "shipping", "title": "Checkout.ShippingMethod", "visible": form.hasShipping, "value": form.shipping.title ?? ""],
-            ["id": "name", "title": "Checkout.Name", "visible": contains(form.required, "name"), "value": fieldValue("name")],
-            ["id": "email", "title": "Checkout.Email", "visible": contains(form.required, "email"), "value": fieldValue("email")],
-            ["id": "phone", "title": "Checkout.Phone", "visible": contains(form.required, "phone"), "value": fieldValue("phone")]
+            ["id": "address", "title": "Checkout.ShippingAddress", "visible": form.requestedFields.address, "value": fieldValue("address")],
+            ["id": "shipping", "title": "Checkout.ShippingMethod", "visible": form.shippingOptionIds != nil, "value": form.shipping.title ?? ""],
+            ["id": "name", "title": "Checkout.Name", "visible": form.requestedFields.name, "value": fieldValue("name")],
+            ["id": "email", "title": "Checkout.Email", "visible": form.requestedFields.email, "value": fieldValue("email")],
+            ["id": "phone", "title": "Checkout.Phone", "visible": form.requestedFields.phone, "value": fieldValue("phone")]
         ]
         Card {
             for detail, index in filter(details, "visible") key detail.id {
@@ -262,7 +307,7 @@ Screen {
         if form.terms != nil {
             SectionGap()
             Card(trailing: 0) {
-                let terms = checkout.termsSpans(l10n(termsKey(), "{merchant}"), form.merchant, form.terms.url)
+                let terms = termsSpans()
                 HStack(spacing: 0) {
                     ZStack(alignment: .leading) {
                         Checkbox(selected: accepted, unselectedImage: "icon.chatSelectionUnselected").offset(y: -1)

@@ -19,7 +19,7 @@ enum ChatExportLoomLibrary {
 
     static func folder(_ path: String?) -> Value {
         guard let path, !path.isEmpty else { return .null }
-        return .record(["path": .string(path), "title": .string((path as NSString).lastPathComponent)])
+        return .record(["path": .string(path)])
     }
 
     static func day(_ date: Date) -> Value {
@@ -34,13 +34,6 @@ enum ChatExportLoomLibrary {
     }
 
     static func implementSettings(_ libraries: LoomLibraries, context: any AccountContextProtocol) {
-        libraries.implement("chatExport.size") { args in
-            guard let size = args[0].asInt.flatMap(Int32.init(exactly:)) else { return .null }
-            return .record([
-                "title": .string(sizeLimitTitle(size)),
-                "caption": .string(sizeLimitInfoText(size)),
-            ])
-        }
         libraries.implementAction("chatExport.pickFolder") { args, call in
             selectFolder(for: context.window) { path in
                 call.send(args[0].text, [folder(path)])

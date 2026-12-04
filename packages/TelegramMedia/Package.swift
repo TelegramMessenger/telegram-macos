@@ -17,7 +17,6 @@ let package = Package(
         // Dependencies declare other packages that this package depends on.
         // .package(url: /* package url */, from: "1.0.0"),
         .package(name: "SharedCore", path: "../SharedCore"),
-        .package(name: "OpusBinding", path: "../../submodules/telegram-ios/submodules/OpusBinding"),
         .package(name: "TelegramMediaPlayer", path: "../../submodules/telegram-ios/submodules/MediaPlayer"),
         .package(name: "HLSPlayback", path: "../HLSPlayback"),
         .package(name: "MediaDecodeXPC", path: "../MediaDecodeXPC"),
@@ -32,7 +31,6 @@ let package = Package(
             dependencies: ["AudioFeatureExtraction",
                            .product(name: "SharedCore", package: "SharedCore"),
                            .product(name: "TelegramMediaPlayer", package: "TelegramMediaPlayer", condition: nil),
-                           .product(name: "OpusBinding", package: "OpusBinding", condition: nil),
                            .product(name: "HLSPlayback", package: "HLSPlayback", condition: nil),
                            .product(name: "MediaDecodeXPC", package: "MediaDecodeXPC"),
                           ],

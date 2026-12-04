@@ -48,10 +48,33 @@ public protocol SettingsChatController: ViewController {
     var mode: ChatMode { get }
 }
 
+public struct SettingsTranslateLanguage {
+    public let language: String
+    public let code: [String]
+    public let localizationKey: String
+
+    public init(language: String, code: [String], localizationKey: String) {
+        self.language = language
+        self.code = code
+        self.localizationKey = localizationKey
+    }
+}
+
 public struct SettingsHooks {
     public var makeDrawnChatPreview: (any AccountContextProtocol, Bool) -> AppearanceDrawnPreview? = { _, _ in nil }
     public var makeThemeChatPreview: (any AccountContextProtocol) -> AppearanceDrawnPreview? = { _ in nil }
     public var makeEditThemeChatPreview: (any AccountContextProtocol) -> AppearanceDrawnPreview? = { _ in nil }
+    public var selectNotificationExceptionPeer: (Window, any AccountContextProtocol, NotificationSettingsCategory, [PeerId], String) -> Signal<[PeerId], NoError> = { _, _, _, _, _ in .complete() }
+    public var sunriseSunset: (Date, TimeZone, Double, Double) -> (sunrise: Date, sunset: Date)? = { _, _, _, _ in nil }
+    public var formatPhoneNumber: (String) -> String = { $0 }
+    public var playCustomReactionEffect: (NSView, NSRect, any AccountContextProtocol, Int64) -> Void = { _, _, _, _ in }
+    public var assistantTabVisibility: () -> Signal<Bool, NoError> = { .single(false) }
+    public var translateFindLanguage: (String) -> SettingsTranslateLanguage? = { _ in nil }
+    public var translateLanguages: () -> [SettingsTranslateLanguage] = { [] }
+    public var setReactionStatus: (any AccountContextProtocol, TelegramMediaFile, Peer, Int32, Int32?, CGRect?, StarGift.UniqueGift?) -> Void = { _, _, _, _, _, _, _ in }
+    public var consumeInteractiveReactionStatus: (any AccountContextProtocol) -> (fileId: Int64?, rect: NSRect?)? = { _ in nil }
+    public var premiumStatusControlSize: (Peer, Bool, Bool) -> NSSize? = { _, _, _ in nil }
+    public var makeEmojiStatusLayer: (Peer, Account, any AccountContextProtocol, Bool, Bool) -> LoomHostedLayer? = { _, _, _, _, _ in nil }
     public let generateThemePreview: (ColorPalette, Wallpaper, TableBackgroundMode) -> CGImage
     public let executeInAppLink: (AboutInAppLink) -> Void
     public let resolveInstantViewUrl: (Account, String) -> Signal<SettingsSearchInAppLinkValue, NoError>

@@ -4,10 +4,15 @@ import XCTest
 import LoomTelegram
 
 final class NetworkUsageStatsFlowTests: XCTestCase {
-    private func source() throws -> String {
+    private func document(libraries: LoomLibraries, trust: LoomTrust = .app) throws -> Document {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0..<4 { root.deleteLastPathComponent() }
-        return try String(contentsOf: root.appendingPathComponent("DataUsageUI/Sources/DataUsageUI/Loom/settings.network_usage.loom"), encoding: .utf8)
+        let directory = root.appendingPathComponent("DataUsageUI/Sources/DataUsageUI/Loom")
+        let file = directory.appendingPathComponent("settings.network_usage.loom")
+        let source = try String(contentsOf: file, encoding: .utf8)
+        let document = try LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: trust,
+                                                modules: LoomScreenBuild.moduleFiles(root: directory))
+        return try Document(data: document.encoded())
     }
 
     private func elements(_ runtime: LoomRuntime, _ match: (Element) -> Bool) -> [Element] {
@@ -44,11 +49,10 @@ final class NetworkUsageStatsFlowTests: XCTestCase {
     }
 
     private static func stats(_ counts: [(String, Int, Int)], since: String = "") -> Value {
-        let total = counts.reduce(0) { $0 + $1.1 + $1.2 }
         let items: [Value] = counts.map { id, sent, received in
-            .record(["id": .string(id), "count": .int(sent + received), "size": .string("\(sent + received) B"), "sentSize": .string("\(sent) B"), "receivedSize": .string("\(received) B")])
+            .record(["id": .string(id), "incoming": .int(received), "outgoing": .int(sent)])
         }
-        return .record(["ready": .bool(true), "total": .int(total), "totalSize": .string("\(total) B"), "since": .string(since), "items": .list(items)])
+        return .record(["ready": .bool(true), "since": .string(since), "items": .list(items)])
     }
 
     private final class Harness {
@@ -75,7 +79,7 @@ final class NetworkUsageStatsFlowTests: XCTestCase {
     }
 
     private func runtime(_ h: Harness) throws -> LoomRuntime {
-        let doc = try Document(data: LoomCompiler.compile(try source(), prelude: LoomPrelude.telegram, libraries: h.libraries, trust: .app).encoded())
+        let doc = try document(libraries: h.libraries)
         XCTAssertEqual(doc.meta["backKeyPassThrough"], .bool(true))
         XCTAssertEqual(doc.meta["swipeBackUsesDistanceThreshold"], .bool(true))
         XCTAssertNil(doc.meta["ready"], "The Network Usage page opens while statistics are pending")
@@ -91,7 +95,7 @@ final class NetworkUsageStatsFlowTests: XCTestCase {
     }
 
     func testCompilesOnlyForApps() throws {
-        XCTAssertThrowsError(try LoomCompiler.compile(try source(), prelude: LoomPrelude.telegram, libraries: LoomTelegramLibraries.registry(), trust: .user))
+        XCTAssertThrowsError(try document(libraries: LoomTelegramLibraries.registry(), trust: .user))
     }
 
     func testPageContentRemainsEmptyUntilStatsArrive() throws {
@@ -109,7 +113,7 @@ final class NetworkUsageStatsFlowTests: XCTestCase {
         h.value = Self.stats([("messages", 100, 200), ("photos", 1000, 3000), ("videos", 0, 0), ("audio", 50, 50), ("files", 0, 0)], since: "Sat, 21 Nov 2026 10:00")
         let runtime = try runtime(h)
         XCTAssertEqual(ids(runtime), ["photos", "messages", "audio", "videos", "files", "reset"], "legacy sorts by bytes, ties keep the category order")
-        XCTAssertEqual(texts(runtime, "photos"), ["NetworkUsage.Title.Images", "4000 B"])
+        XCTAssertEqual(texts(runtime, "photos"), ["NetworkUsage.Title.Images", "4 KB"])
         XCTAssertEqual(images(runtime, "photos"), ["icon.networkUsage.photos", "icon.networkUsage.chevronDown"])
         XCTAssertEqual(texts(runtime, "reset"), ["NetworkUsage.Reset"])
         let slices = pie(runtime)
@@ -121,7 +125,7 @@ final class NetworkUsageStatsFlowTests: XCTestCase {
             guard case let .record(r) = span else { return "" }
             return (r["text"]?.text ?? "") + "|" + (r["weight"]?.text ?? "") + "|" + (r["color"]?.text ?? "")
         }
-        XCTAssertEqual(badge, ["90.91%|medium|", "  ||", "NetworkUsage.Title.Images||", "  ||", "4000 B|bold|chartLightBlue"])
+        XCTAssertEqual(badge, ["90.91%|medium|", "  ||", "NetworkUsage.Title.Images||", "  ||", "4 KB|bold|chartLightBlue"])
         XCTAssertEqual(slices[3]["badge"], .null, "no badge for an empty category")
         let all = elements(runtime, { $0.kind == .text }).map { $0.style.text }
         XCTAssertTrue(all.contains("NetworkUsage.NetworkUsage"))

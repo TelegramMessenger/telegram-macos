@@ -6,7 +6,7 @@ import navigate
 import passport
 import ui
 
-state data = ["ready": false, "hasMainField": false, "hasRelative": false, "hasTranslation": false, "canDelete": false, "deleteTitle": "", "deleteConfirm": "", "deleteOption": "", "street1": "", "street2": "", "city": "", "region": "", "countryCode": "", "countryName": "", "postcode": "", "errors": [:], "files": [], "translations": [], "canAddFile": true, "canAddTranslation": true] from passport.addressState()
+state data = ["ready": false, "hasMainField": false, "hasRelative": false, "hasTranslation": false, "canDelete": false, "hasSavedDocument": false, "street1": "", "street2": "", "city": "", "region": "", "countryCode": "", "countryName": "", "postcode": "", "errors": [:], "files": [], "translations": [], "canAddFile": true, "canAddTranslation": true] from passport.addressState()
 state street1 = ""
 state street2 = ""
 state city = ""
@@ -109,10 +109,12 @@ on addressSaved(ok, failedIds) {
 }
 
 on deleteTap() {
-    if data.deleteOption != "" {
-        ui.confirmOption("deleteConfirmed", data.deleteConfirm, l10n("Alert.OK"), data.deleteOption, l10n("Telegram.PassportController"), true)
+    let confirm = data.hasRelative ? l10n("SecureId.Confirm.DeleteDocument") : l10n("SecureId.Confirm.DeleteAddress")
+    let option = data.hasMainField ? l10n("SecureId.Confirm.DeleteAddress") : ""
+    if option != "" {
+        ui.confirmOption("deleteConfirmed", confirm, l10n("Alert.OK"), option, l10n("Telegram.PassportController"), true)
     } else {
-        ui.confirm("deleteConfirmedSingle", l10n("Telegram.PassportController"), data.deleteConfirm)
+        ui.confirm("deleteConfirmedSingle", l10n("Telegram.PassportController"), confirm)
     }
 }
 
@@ -145,7 +147,7 @@ component LegacyField(label, text, id, placeholder, limit = 255, error = "") {
     }.fillWidth()
 }
 
-component DocumentRow(doc, slot) {
+component DocumentRow(doc, header, slot) {
     VStack(spacing: 0) {
         HStack(spacing: 0) {
             ZStack {
@@ -155,8 +157,8 @@ component DocumentRow(doc, slot) {
                 }
             }.frame(width: 60, height: 50).margin(trailing: 10)
             VStack(spacing: 4, alignment: .leading) {
-                Text(doc.header).font(.body).color(.text).lineLimit(1)
-                Text(doc.status).font(.body).color(doc.isError ? "red" : "secondary").lineLimit(1)
+                Text(header).font(.body).color(.text).lineLimit(1)
+                Text(doc.uploading ? l10n("SecureId.FileUpload.Progress", str(doc.uploadPercent) + "%") : doc.status).font(.body).color(doc.isError ? "red" : "secondary").lineLimit(1)
             }.fillWidth()
             ImageButton(image: "icon.stickerPackDelete", scale: 1.03).onTap { passport.removeDocument(slot, doc.id) }.id("delete_" + doc.id).accessibility(l10n("VoiceOver.Common.Delete")).padding(leading: 10)
         }.pixelCenter().padding(h: 20).frame(height: 60).fillWidth().id("row_" + doc.id)
@@ -192,8 +194,8 @@ ScrollView {
                 if fieldError("scan") != "" {
                     Text(fieldError("scan")).font(.body).color(.red).padding(leading: 20, top: 2, bottom: 4, trailing: 20).fillWidth()
                 }
-                for doc in data.files key doc.id {
-                    DocumentRow(doc: doc, slot: "file")
+                for doc, i in data.files key doc.id {
+                    DocumentRow(doc: doc, header: l10n("SecureId.ScanNumber", i + 1), slot: "file")
                 }
                 if data.canAddFile {
                     VStack(spacing: 0) {
@@ -211,8 +213,8 @@ ScrollView {
                     if fieldError("translation") != "" {
                         Text(fieldError("translation")).font(.body).color(.red).padding(leading: 20, top: 2, bottom: 4, trailing: 20).fillWidth()
                     }
-                    for doc in data.translations key doc.id {
-                        DocumentRow(doc: doc, slot: "translation")
+                    for doc, i in data.translations key doc.id {
+                        DocumentRow(doc: doc, header: l10n("SecureId.ScanNumber", i + 1), slot: "translation")
                     }
                     if data.canAddTranslation {
                         VStack(spacing: 0) {
@@ -230,7 +232,7 @@ ScrollView {
             if data.canDelete {
                 VStack(spacing: 0) {
                     HStack(spacing: 0) {
-                        RowTitle(text: data.deleteTitle, color: "red")
+                        RowTitle(text: data.hasSavedDocument ? l10n("SecureId.DeleteIdentity") : l10n("SecureId.DeleteAddress"), color: "red")
                         Spacer()
                     }.padding(h: 20).frame(height: 40).fillWidth().pressColor(.highlight).onTap { emit("deleteTap") }.id("delete")
                     Divider().padding(h: 20)

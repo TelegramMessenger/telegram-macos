@@ -1,5 +1,6 @@
 import Cocoa
 import TelegramCore
+import IdentifiedEquatable
 
 import Postbox
 import TelegramUtils
@@ -14,7 +15,7 @@ public struct ChatInputCommand: Equatable {
     }
 }
 
-public enum ChatPresentationInputQueryResult: Equatable {
+public enum ChatPresentationInputQueryResult: ValueEquatable {
     case hashtags(String, [String], EnginePeer?)
     case mentions([Peer])
     case commands([ChatInputCommand])
@@ -24,7 +25,8 @@ public enum ChatPresentationInputQueryResult: Equatable {
     case searchMessages(([Message], SearchMessagesState?, (SearchMessagesState?)-> Void), [Peer], String)
     case contextRequestResult(Peer, ChatContextResultCollection?)
     
-    public static func ==(lhs: ChatPresentationInputQueryResult, rhs: ChatPresentationInputQueryResult) -> Bool {
+    public func isValueEqual(to rhs: ChatPresentationInputQueryResult) -> Bool {
+        let lhs = self
         switch lhs {
         case let .hashtags(query, list, peer):
             if case .hashtags(query, list, peer) = rhs {

@@ -83,9 +83,11 @@ final class StarListFlowTests: XCTestCase {
 
     private func makeLibraries(_ calls: Calls, data: Value) -> LoomLibraries {
         let libraries = LoomTelegramLibraries.registry()
+        let grouping = NumberFormatter()
+        grouping.locale = Locale(identifier: "en_US")
+        grouping.numberStyle = .decimal
         libraries.implement("format.number") { args in
-            let n = args.first?.asInt ?? 0
-            return .string("\(n)")
+            .string(grouping.string(from: NSNumber(value: args[0].asInt ?? 0)) ?? "")
         }
         libraries.implementSource("starsList.data") { _, _, update in
             update(data)
@@ -139,7 +141,6 @@ final class StarListFlowTests: XCTestCase {
     }
 
     private func makeData(
-        ready: Bool = true,
         blurEnabled: Bool = false,
         currency: String = "stars",
         source: String = "account",
@@ -147,17 +148,14 @@ final class StarListFlowTests: XCTestCase {
         requested: Int? = nil,
         peerTitle: String = "",
         giftAvatar: String = "",
-        scene: String = "starsList:scene:star",
-        balance: Int = 1000,
-        balanceText: String = "1,000",
-        balanceHeaderText: String = "1,000",
-        balanceInfo: String = "",
-        showTopUp: Bool = true,
+        balance: Int? = 1000,
+        tonBalance: String = "0",
+        tonBalanceUsd: String = "0",
+        tonTopUpAvailable: Bool = true,
         canWithdraw: Bool = false,
         walletWithdrawalAvailable: Bool = false,
-        walletWithdrawalText: String = "",
+        withdrawalAmount: String? = nil,
         affiliateEnabled: Bool = false,
-        hasRevenueStats: Bool = false,
         overviewAvailable: Value = .null,
         overviewTotal: Value = .null,
         options: [Value]? = nil,
@@ -168,7 +166,6 @@ final class StarListFlowTests: XCTestCase {
         canLoadMoreTransactions: Bool = false
     ) -> Value {
         .record([
-            "ready": .bool(ready),
             "blurEnabled": .bool(blurEnabled),
             "currency": .string(currency),
             "source": .string(source),
@@ -176,17 +173,14 @@ final class StarListFlowTests: XCTestCase {
             "requested": requested.map { .int($0) } ?? .null,
             "peerTitle": .string(peerTitle),
             "giftAvatar": .string(giftAvatar),
-            "scene": .string(scene),
-            "balance": .int(balance),
-            "balanceText": .string(balanceText),
-            "balanceHeaderText": .string(balanceHeaderText),
-            "balanceInfo": .string(balanceInfo),
-            "showTopUp": .bool(showTopUp),
+            "balance": balance.map(Value.int) ?? .null,
+            "tonBalance": .string(tonBalance),
+            "tonBalanceUsd": .string(tonBalanceUsd),
+            "tonTopUpAvailable": .bool(tonTopUpAvailable),
             "canWithdraw": .bool(canWithdraw),
             "walletWithdrawalAvailable": .bool(walletWithdrawalAvailable),
-            "walletWithdrawalText": .string(walletWithdrawalText),
+            "withdrawalAmount": withdrawalAmount.map(Value.string) ?? .null,
             "affiliateEnabled": .bool(affiliateEnabled),
-            "hasRevenueStats": .bool(hasRevenueStats),
             "overviewAvailable": overviewAvailable,
             "overviewTotal": overviewTotal,
             "options": options.map { .list($0) } ?? .null,
@@ -219,30 +213,19 @@ final class StarListFlowTests: XCTestCase {
         ])
     }
 
-    private func transaction(key: String, incoming: Bool, currency: String = "stars", title: String, desc: String = "", amountText: String, thumbKind: String = "icon") -> Value {
+    private func transaction(key: String, amount: Int, currency: String = "stars", title: String, desc: String = "", amountText: String, source: String = "peer", thumbKind: String = "avatar") -> Value {
         .record([
             "key": .string(key),
-            "incoming": .bool(incoming),
-            "negative": .bool(amountText.hasPrefix("-")),
+            "amount": .int(amount),
             "currency": .string(currency),
-            "title": .string(title),
-            "desc": .string(desc),
+            "source": .string(source),
+            "peerTitle": .string(title),
+            "description": .string(desc),
+            "refund": false,
             "date": .string("Nov 21, 2026"),
             "amountText": .string(amountText),
-            "spokenAmount": .string(amountText),
             "thumbKind": .string(thumbKind),
-            "thumb": .string(thumbKind == "media" ? "media:paid" : "icon.starTxStars"),
-            "previewSticker": .string(""),
-        ])
-    }
-
-    private func overview(whole: String, decimal: String, usdWhole: String, usdDecimal: String) -> Value {
-        .record([
-            "whole": .string(whole),
-            "decimal": .string(decimal),
-            "usdWhole": .string(usdWhole),
-            "usdDecimal": .string(usdDecimal),
-            "spoken": .string("\(whole)\(decimal) TON"),
+            "thumb": .string(thumbKind == "media" ? "media:paid" : "peer:1"),
         ])
     }
 
@@ -261,7 +244,7 @@ final class StarListFlowTests: XCTestCase {
 
     func testLoadingStateShowsSpinnerAndDismisses() throws {
         let calls = Calls()
-        let runtime = try listScreen(calls, data: makeData(ready: false))
+        let runtime = try listScreen(calls, data: makeData(balance: nil))
         XCTAssertNotNil(node(runtime, "loading"))
         XCTAssertNil(node(runtime, "header"))
         XCTAssertNil(variableBlur(in: runtime))
@@ -275,7 +258,6 @@ final class StarListFlowTests: XCTestCase {
             currency: "stars",
             source: "account",
             balance: 1250,
-            balanceText: "1,250",
             canWithdraw: true,
             affiliateEnabled: true,
             subscriptions: [
@@ -283,8 +265,8 @@ final class StarListFlowTests: XCTestCase {
                 subscription(key: "20_s2", title: "Beta Bot", status: "cancelled", amount: "50", productTitle: "Pro Plan"),
             ],
             transactions: [
-                transaction(key: "t1_in", incoming: true, title: "App Store", desc: "Stars Top-Up", amountText: "500"),
-                transaction(key: "t2_out", incoming: false, title: "Alice", desc: "Gift", amountText: "-100"),
+                transaction(key: "t1_in", amount: 500, title: "App Store", desc: "Stars Top-Up", amountText: "500"),
+                transaction(key: "t2_out", amount: -100, title: "Alice", desc: "Gift", amountText: "-100"),
             ],
             canLoadMoreSubscriptions: true,
             canLoadMoreTransactions: true
@@ -347,7 +329,7 @@ final class StarListFlowTests: XCTestCase {
             currency: "stars",
             source: "account",
             transactions: [
-                transaction(key: "t1_out", incoming: false, title: "Alice", amountText: "-50"),
+                transaction(key: "t1_out", amount: -50, title: "Alice", amountText: "-50"),
             ]
         )
         let runtime = try listScreen(calls, data: data)
@@ -358,8 +340,8 @@ final class StarListFlowTests: XCTestCase {
 
     func testFractionalAmountUsesPositiveStyleAndPaidMediaPreventsCapture() throws {
         let runtime = try listScreen(Calls(), data: makeData(currency: "ton", transactions: [
-            transaction(key: "fractional", incoming: false, currency: "ton", title: "Alice", amountText: "0.5", thumbKind: "media"),
-            transaction(key: "negative", incoming: false, currency: "ton", title: "Bob", amountText: "-5"),
+            transaction(key: "fractional", amount: 0, currency: "ton", title: "Alice", amountText: "0.5", thumbKind: "media"),
+            transaction(key: "negative", amount: -5, currency: "ton", title: "Bob", amountText: "-5", source: "appstore", thumbKind: "icon"),
         ]))
 
         XCTAssertEqual(elements(runtime) { $0.kind == .text && $0.style.text == "+0.5" }.first?.style.foreground, .token("green"))
@@ -373,24 +355,30 @@ final class StarListFlowTests: XCTestCase {
         XCTAssertNotNil(node(runtime, "tx.fractional"))
     }
 
+    func testTopUpUsesTheBuildCapabilityOnlyForTon() throws {
+        for currency in ["stars", "ton"] {
+            let runtime = try listScreen(Calls(), data: makeData(currency: currency, tonTopUpAvailable: false, canWithdraw: true))
+            XCTAssertEqual(node(runtime, "balance-action") != nil, currency == "stars")
+            XCTAssertNotNil(node(runtime, "balance-withdraw"))
+        }
+    }
+
     func testTonAccountOverviewWithdrawalAndLinks() throws {
         let calls = Calls()
         let data = makeData(
             currency: "ton",
             source: "account",
-            scene: "starsList:scene:ton",
             balance: 15_000_000_000,
-            balanceText: "15",
-            balanceInfo: "~45$",
+            tonBalance: "15",
+            tonBalanceUsd: "45",
             canWithdraw: true,
             walletWithdrawalAvailable: false,
-            walletWithdrawalText: "10",
+            withdrawalAmount: "10",
             affiliateEnabled: true,
-            hasRevenueStats: true,
-            overviewAvailable: overview(whole: "15", decimal: ".0", usdWhole: "$45", usdDecimal: ".00"),
-            overviewTotal: overview(whole: "120", decimal: ".5", usdWhole: "$361", usdDecimal: ".50"),
+            overviewAvailable: ["ton": "15.0", "usd": "45.00"],
+            overviewTotal: ["ton": "120.5", "usd": "361.50"],
             transactions: [
-                transaction(key: "ton1", incoming: false, currency: "ton", title: "Fragment", amountText: "-5"),
+                transaction(key: "ton1", amount: -5, currency: "ton", title: "Fragment", amountText: "-5"),
             ]
         )
         let runtime = try listScreen(calls, data: data)
@@ -475,7 +463,6 @@ final class StarListFlowTests: XCTestCase {
             source: "gift",
             peerTitle: "Alice",
             giftAvatar: "peer:42",
-            scene: "starsList:scene:gift",
             options: [option(100)]
         ))
         for id in ["gift-avatar", "header-title", "header-info"] {

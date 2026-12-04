@@ -66,21 +66,30 @@ public func slowModeTooltipText(_ timeout: Int32) -> String {
     return L.channel.slowModeToolTip(minutes < 10 ? "0\(minutes)" : "\(minutes)", seconds < 10 ? "0\(seconds)" : "\(seconds)")
 }
 
-public func timeIntervalString( _ value: Int, months: Bool = false) -> String {
-    if value < 60 {
-        return L.timer.seconds(value)
-    } else if value < 60 * 60 {
-        return L.timer.minutes(max(1, value / 60))
-    } else if value < 60 * 60 * 24 {
-        return L.timer.hours(max(1, value / (60 * 60)))
-    } else if value < 60 * 60 * 24 * 7 {
-        return L.timer.days(max(1, value / (60 * 60 * 24)))
-    } else if value < 60 * 60 * 24 * 30 {
-        return L.timer.weeks(max(1, value / (60 * 60 * 24 * 7)))
-    } else if value < 60 * 60 * 24 * 360 || months {
-        return L.timer.months(max(1, value / (60 * 60 * 24 * 30)))
-    } else {
-        return L.timer.years(max(1, value / (60 * 60 * 24 * 365)))
+public enum TimeIntervalUnit: String {
+    case seconds, minutes, hours, days, weeks, months, years
+
+    public static func components(for value: Int, months: Bool = false) -> (unit: Self, count: Int) {
+        if value < 60 { return (.seconds, value) }
+        if value < 3600 { return (.minutes, value / 60) }
+        if value < 86400 { return (.hours, value / 3600) }
+        if value < 7 * 86400 { return (.days, value / 86400) }
+        if value < 30 * 86400 { return (.weeks, value / (7 * 86400)) }
+        if value < 360 * 86400 || months { return (.months, value / (30 * 86400)) }
+        return (.years, max(1, value / (365 * 86400)))
+    }
+}
+
+public func timeIntervalString(_ value: Int, months: Bool = false) -> String {
+    let (unit, count) = TimeIntervalUnit.components(for: value, months: months)
+    switch unit {
+    case .seconds: return L.timer.seconds(count)
+    case .minutes: return L.timer.minutes(count)
+    case .hours: return L.timer.hours(count)
+    case .days: return L.timer.days(count)
+    case .weeks: return L.timer.weeks(count)
+    case .months: return L.timer.months(count)
+    case .years: return L.timer.years(count)
     }
 }
 

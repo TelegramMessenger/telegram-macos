@@ -7,41 +7,35 @@ final class WalletRecipientFlowTests: XCTestCase {
     private final class Stubs {
         var calls: [String] = []
         var update: ((Value) -> Void)?
-        var canDeposit = true
-        var gifts = false
+        var depositAddress: String? = "wallet"
     }
 
-    private func peer(_ id: String, _ title: String, resolving: Bool = false) -> Value {
-        .record(["id": .string(id), "title": .string(title), "status": .string("@" + title.lowercased()), "avatar": .string("peer:" + id), "resolving": .bool(resolving)])
+    private func peer(_ id: String, _ title: String) -> Value {
+        .record(["id": .string(id), "title": .string(title), "username": .string(title.lowercased()), "avatar": .string("peer:" + id)])
     }
 
-    private func state(resolving: Bool = false, noResults: Bool = false, recipient: Value = .null, peers: [Value] = []) -> Value {
-        .record(["resolving": .bool(resolving), "noResults": .bool(noResults), "recipient": recipient, "peers": .list(peers)])
+    private func state(address: String = "", resolving: Bool = false, resolveFailed: Bool = false, recipient: Value = .null, recent: [Value] = []) -> Value {
+        .record(["address": .string(address), "resolving": .bool(resolving), "resolveFailed": .bool(resolveFailed),
+                 "recipient": recipient, "recent": .list(recent), "local": .list([]), "remote": .list([])])
     }
 
-    private func runtime(_ stubs: Stubs, initial: Value? = nil) throws -> LoomRuntime {
+    private func runtime(_ stubs: Stubs, initial: Value? = nil, collectible: Value = .null) throws -> LoomRuntime {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0..<4 { root.deleteLastPathComponent() }
         let path = root.appendingPathComponent("WalletUI/Sources/WalletUI/Loom/wallet.recipient.loom")
         let source = try String(contentsOf: path, encoding: .utf8)
         let libraries = LoomTelegramLibraries.registry()
-        let first = initial ?? state(peers: (1...7).map { peer(String($0), "Peer\($0)") })
+        let first = initial ?? state(recent: (1...7).map { peer(String($0), "Peer\($0)") })
         libraries.implementSource("walletRecipient.state") { _, _, update in
             update(first)
             stubs.update = update
             return {}
         }
-        libraries.implement("walletRecipient.filter") { args in
-            let text = args[0].text.trimmingCharacters(in: .whitespacesAndNewlines)
-            if text.hasPrefix("ton:") {
-                return .record(["text": .string("EQaddr"), "link": .bool(true), "amount": .int(5), "comment": .string("hi")])
-            }
-            return .record(["text": .string(text), "link": .bool(false)])
-        }
-        libraries.implement("walletRecipient.invalid") { args in .bool(args[0].text == "bad") }
-        libraries.implement("walletRecipient.looksLikeAddress") { args in .bool(args[0].text.hasPrefix("EQ")) }
-        libraries.implement("walletRecipient.canMoveToGifts") { _ in .bool(stubs.gifts) }
-        libraries.implement("walletRecipient.canDeposit") { _ in .bool(stubs.canDeposit) }
+        libraries.implement("walletRecipient.parseLink") { _ in ["address": "EQaddr", "amount": 5, "comment": "hi"] }
+        libraries.implement("walletRecipient.lines") { args in .list([args[0]]) }
+        libraries.implement("walletRecipient.querySyntax") { _ in ["workchain": .null, "hasWhitespace": false] }
+        libraries.implement("walletRecipient.transferAddress") { _ in .null }
+        libraries.implement("walletRecipient.depositAddress") { _ in stubs.depositAddress.map(Value.string) ?? .null }
         for name in ["update", "select", "open", "submit", "close", "deposit", "moveToGifts"] {
             libraries.implementAction("walletRecipient." + name) { args, _ in
                 stubs.calls.append(([name] + args.map { $0 == .null ? "nil" : $0.text }).joined(separator: " "))
@@ -55,7 +49,7 @@ final class WalletRecipientFlowTests: XCTestCase {
         XCTAssertEqual(document.meta["width"], .int(360))
         XCTAssertEqual(document.meta["analytics"], .string("wallet.transfer.recipient"))
         XCTAssertEqual(document.meta["buttonState"], .string("button"))
-        let runtime = LoomRuntime(document: document, libraries: libraries, trust: .app)
+        let runtime = LoomRuntime(document: document, initialState: ["collectible": collectible], libraries: libraries, trust: .app)
         runtime.activateSources()
         _ = runtime.flush()
         return runtime
@@ -109,7 +103,7 @@ final class WalletRecipientFlowTests: XCTestCase {
         XCTAssertEqual(runtime.value(of: "button"), .record(["title": .string("Wallet.RecipientController.Continue"), "enabled": .bool(false)]))
         XCTAssertTrue(runtime.handle("continue"))
         XCTAssertEqual(stubs.calls.last, "shake address")
-        stubs.update?(state(recipient: .record(["title": .string("alice.ton"), "desc": .string("EQab...cdef"), "peer": .null])))
+        stubs.update?(state(recipient: .record(["displayName": .string("alice.ton"), "address": .string("EQabcdef"), "peer": .null])))
         XCTAssertNil(element(runtime, "resolving"))
         XCTAssertNotNil(element(runtime, "recipient"))
         XCTAssertEqual(runtime.value(of: "button"), .record(["title": .string("Wallet.RecipientController.Continue"), "enabled": .bool(true)]))
@@ -125,7 +119,7 @@ final class WalletRecipientFlowTests: XCTestCase {
         try type(runtime, "ton://transfer/EQaddr?amount=5&text=hi")
         XCTAssertEqual(runtime.value(of: "address"), .string("EQaddr"))
         XCTAssertEqual(stubs.calls, ["update EQaddr"])
-        stubs.update?(state(recipient: .record(["title": .string("EQad...addr"), "desc": .string(""), "peer": .null])))
+        stubs.update?(state(recipient: .record(["displayName": .null, "address": .string("EQaddr"), "peer": .null])))
         try tap(runtime, "recipient")
         XCTAssertEqual(stubs.calls.last, "open 5 hi")
     }
@@ -134,10 +128,13 @@ final class WalletRecipientFlowTests: XCTestCase {
         let stubs = Stubs()
         let runtime = try runtime(stubs)
         try type(runtime, "nobody")
-        stubs.update?(state(noResults: true))
+        stubs.update?(state(address: "nobody", resolveFailed: true))
         XCTAssertNotNil(element(runtime, "noResults"))
         XCTAssertFalse(ids(runtime).contains { $0.hasPrefix("peer.") })
-        try type(runtime, "bad")
+        try type(runtime, String(repeating: "A", count: 48))
+        var showsInvalid = false
+        runtime.root.forEachDescendant { if $0.style.text == "Wallet.RecipientController.InvalidAddress" { showsInvalid = true } }
+        XCTAssertTrue(showsInvalid)
         XCTAssertTrue(ids(runtime).contains("noResults"))
     }
 
@@ -152,7 +149,7 @@ final class WalletRecipientFlowTests: XCTestCase {
         XCTAssertEqual(stubs.calls.last, "menu deposit")
         XCTAssertTrue(runtime.handle("deposit", [.string("deposit")]))
         XCTAssertEqual(stubs.calls.last, "deposit")
-        stubs.canDeposit = false
+        stubs.depositAddress = nil
         let count = stubs.calls.count
         XCTAssertTrue(runtime.handle("rightButton"))
         XCTAssertEqual(stubs.calls.count, count)
@@ -160,7 +157,7 @@ final class WalletRecipientFlowTests: XCTestCase {
 
     func testResolvedRecipientEnablesContinueFromTheFirstState() throws {
         let stubs = Stubs()
-        let runtime = try runtime(stubs, initial: state(recipient: .record(["title": .string("alice.ton"), "desc": .string(""), "peer": .null])))
+        let runtime = try runtime(stubs, initial: state(recipient: .record(["displayName": .string("alice.ton"), "address": .string("EQaddr"), "peer": .null])))
         XCTAssertEqual(runtime.value(of: "button"), .record(["title": .string("Wallet.RecipientController.Continue"), "enabled": .bool(true)]))
     }
 
@@ -177,8 +174,7 @@ final class WalletRecipientFlowTests: XCTestCase {
 
     func testMoveToGiftsOnlyWithEmptyQuery() throws {
         let stubs = Stubs()
-        stubs.gifts = true
-        let runtime = try runtime(stubs, initial: state())
+        let runtime = try runtime(stubs, initial: state(), collectible: ["isGift": true, "slug": "Gift-1", "restrictsTrading": false])
         try tap(runtime, "gifts")
         XCTAssertEqual(stubs.calls, ["moveToGifts"])
         try type(runtime, "a")

@@ -129,7 +129,8 @@ enum QuickSwitcherLoomLibrary {
                     return .record([
                         "kind": "peer",
                         "id": .string(String(target.toInt64())),
-                        "title": .string(lookSaved ? L.peer.savedMessages : peer.displayTitle),
+                        "title": .string(peer.displayTitle),
+                        "saved": .bool(lookSaved),
                         "avatar": .string(QuickSwitcherImages.name(account: account, lookSaved ? LoomPeerAvatars.savedLookName(peer.id, accountPeerId: account.peerId) : LoomPeerAvatars.name(peer.id))),
                         "secret": .bool(secret),
                         "forum": .bool(TelegramUtilsHooks.shared.peerIsForum(peer)),

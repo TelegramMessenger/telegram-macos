@@ -70,7 +70,13 @@ final class PeerMediaLoomLibrary<Context: AccountContextProtocol> {
     let interactions: ChatInteraction
     private let storyListContext: StoryListContext
     private let archiveStoryListContext: StoryListContext?
-    private var snapshot: LoomRecord = ["ids": .list([]), "loaded": .bool(false), "bot": .bool(false), "channel": .bool(false), "initial": .null, "profile": .bool(false), "fallback": .null, "canSearch": .bool(false), "searching": .bool(false), "selecting": .bool(false), "panel": .bool(false), "selected": .int(0), "canDelete": .bool(false), "canForward": .bool(false)]
+    private var snapshot: LoomRecord = [
+        "ids": .list([]), "loaded": .bool(false), "initial": .null, "fallback": .null,
+        "bot": .bool(false), "channel": .bool(false), "profile": .bool(false),
+        "mode": .null, "hasSearchablePage": .bool(false), "searching": .bool(false),
+        "storySelecting": .bool(false), "hasMessageSelection": .bool(false), "selected": .null,
+        "reporting": .bool(false), "canDelete": .bool(false), "canForward": .bool(false),
+    ]
     private var started = false
     private let selectionDisposable = MetaDisposable()
     private lazy var state = ValuePromise<Value>(.record(snapshot), ignoreRepeated: true)
@@ -215,10 +221,6 @@ final class PeerMediaLoomLibrary<Context: AccountContextProtocol> {
             } else {
                 self.didSelect(mode)
             }
-        }
-        libraries.implement("peerMedia.selectedText") { args in
-            let count = args.first?.asInt ?? 0
-            return .string(count == 0 ? L.message.actionsPanelEmptySelected : L.message.actionsPanelSelectedCount(count))
         }
         libraries.implementAction("peerMedia.toggleSelection") { [weak self] _, _ in
             self?.toggleSelection()
@@ -400,7 +402,7 @@ final class PeerMediaLoomLibrary<Context: AccountContextProtocol> {
 
     private func startMyStories() {
         mode = PeerMediaMyStories.mode
-        set(PeerMediaMyStories.initialData)
+        set(["myStoriesOnly": .bool(true), "mode": .int(Int(PeerMediaMyStories.mode.rawValue))])
         let count = PeerMediaMyStories.totalCount(from: storyListContext)
         let subtitle = combineLatest(count, appearanceSignal) |> deliverOnMainQueue
         countersDisposable.set(subtitle.start(next: { [weak self] count, _ in
@@ -438,14 +440,12 @@ final class PeerMediaLoomLibrary<Context: AccountContextProtocol> {
             if selection.isSelecting { cancelInitialPrewarm() }
             selectingChanged(selection.isSelecting)
         }
-        let count = selection.ids?.count ?? 0
-        let hasSelection = selection.ids != nil
         set([
-            "selecting": .bool(hasSelection),
-            "panel": .bool(hasSelection && peerMediaShowsSelectionPanel(mode)),
-            "selected": .int(count),
-            "canDelete": .bool(selection.isReporting || selection.canDelete),
-            "canForward": .bool(selection.isReporting ? count > 0 : selection.canForward),
+            "hasMessageSelection": .bool(selection.ids != nil),
+            "selected": selection.ids.map { .int($0.count) } ?? .null,
+            "reporting": .bool(selection.isReporting),
+            "canDelete": .bool(selection.canDelete),
+            "canForward": .bool(selection.canForward),
         ])
     }
 
@@ -1027,13 +1027,13 @@ final class PeerMediaLoomLibrary<Context: AccountContextProtocol> {
         }
         modeValue.set(mode)
         let searchable = self.searchable(for: mode)
-        let kind = peerMediaSearchKind(mode)
         screenProvider()?.searchIsLoading = false
-        let canSearch = kind == .members || (kind == .page && searchable != nil)
-        let panel = interactions.presentation.selectionState != nil && peerMediaShowsSelectionPanel(mode)
-        if snapshot["canSearch"]?.isTruthy != canSearch || snapshot["searching"]?.isTruthy == true || snapshot["panel"]?.isTruthy != panel {
-            set(["canSearch": .bool(canSearch), "searching": .bool(false), "panel": .bool(panel)])
-        }
+        set([
+            "mode": .int(Int(mode.rawValue)),
+            "hasSearchablePage": .bool(searchable != nil),
+            "searching": .bool(false),
+            "hasMessageSelection": .bool(interactions.presentation.selectionState != nil),
+        ])
         searchDisposable.set(searchable?.mediaSearchValue.start(next: { [weak self] value in
             guard let self else { return }
             self.screenProvider()?.searchIsLoading = value.isLoading
@@ -1056,7 +1056,7 @@ final class PeerMediaLoomLibrary<Context: AccountContextProtocol> {
         mode = nil
         modeValue.set(nil)
         screenProvider()?.searchIsLoading = false
-        set(["canSearch": .bool(false), "searching": .bool(false), "panel": .bool(false)])
+        set(["mode": .null, "hasSearchablePage": .bool(false), "searching": .bool(false), "hasMessageSelection": .bool(false)])
     }
 
     private func updateCaptureExclusion(_ isProtected: Bool) {
@@ -1248,7 +1248,7 @@ final class PeerMediaLoomLibrary<Context: AccountContextProtocol> {
             if myStoriesOnly {
                 stories.parentController = self
                 stories.onSelectionChanged = { [weak self] selecting in
-                    self?.set(PeerMediaMyStories.selectionData(selecting: selecting))
+                    self?.set(["storySelecting": .bool(selecting)])
                 }
             } else if isProfileIntended {
                 stories.parentController = self

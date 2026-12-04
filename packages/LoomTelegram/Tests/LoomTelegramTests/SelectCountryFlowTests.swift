@@ -11,15 +11,23 @@ final class SelectCountryFlowTests: XCTestCase {
         var cancellations = 0
     }
 
-    private func country(_ id: String, _ name: String, code: String, localizedName: String? = nil) -> Value {
-        .record([
+    private struct CountryFixture {
+        let source: Value
+        let selection: Value
+    }
+
+    private func country(_ id: String, _ name: String, code: String, localizedName: String? = nil,
+                         flag: String = "", hidden: Bool = false) -> CountryFixture {
+        let fields: [String: Value] = [
             "id": .string(id),
-            "title": .string(name),
             "name": .string(name),
             "localizedName": localizedName.map(Value.string) ?? .null,
-            "hidden": .bool(false),
+            "hidden": .bool(hidden),
             "countryCodes": .list([.record(["code": .string(code), "prefixes": .list([.string("42")]), "patterns": .list([.string("XXX XXX")])])]),
-        ])
+        ]
+        let title = flag.isEmpty ? name : "\(flag) \(name)"
+        return CountryFixture(source: .record(fields.merging(["flag": .string(flag)]) { _, field in field }),
+                              selection: .record(fields.merging(["title": .string(title)]) { _, field in field }))
     }
 
     private func screen(_ calls: Calls, selected: [Value], limit: Int) throws -> LoomRuntime {
@@ -65,26 +73,33 @@ final class SelectCountryFlowTests: XCTestCase {
         let calls = Calls()
         let canada = country("CA", "Canada", code: "1")
         let updatedCanada = country("CA", "Canada", code: "1", localizedName: "Le Canada")
-        let japan = country("JP", "Japan", code: "81")
-        let brazil = country("BR", "Brazil", code: "55")
-        let runtime = try screen(calls, selected: [canada], limit: 2)
+        let japan = country("JP", "Japan", code: "81", flag: "🇯🇵")
+        let brazil = country("BR", "Brazil", code: "55", flag: "🇧🇷")
+        let hiddenBrazil = country("BR", "Brazil", code: "55", flag: "🇧🇷", hidden: true)
+        let runtime = try screen(calls, selected: [canada.selection], limit: 2)
         XCTAssertEqual(calls.requests, [[]])
         XCTAssertNil(row("CA", in: runtime.root))
 
-        try XCTUnwrap(calls.countries)(.list([brazil, updatedCanada, japan]))
+        try XCTUnwrap(calls.countries)(.list([hiddenBrazil.source, canada.source, japan.source]))
         _ = runtime.flush()
+        XCTAssertNil(row("BR", in: runtime.root))
+        XCTAssertTrue(runtime.handle("open", [.string("BR")]))
+        XCTAssertEqual(runtime.value(of: "selected"), .list([canada.selection]))
         try tap("JP", in: runtime)
-        XCTAssertEqual(runtime.value(of: "selected"), .list([canada, japan]))
+        XCTAssertEqual(runtime.value(of: "selected"), .list([canada.selection, japan.selection]))
+
+        try XCTUnwrap(calls.countries)(.list([brazil.source, updatedCanada.source, japan.source]))
+        _ = runtime.flush()
         XCTAssertTrue(try XCTUnwrap(row("BR", in: runtime.root)).style.disabled)
         try tap("BR", in: runtime)
-        XCTAssertEqual(runtime.value(of: "selected"), .list([canada, japan]))
+        XCTAssertEqual(runtime.value(of: "selected"), .list([canada.selection, japan.selection]))
 
         try tap("CA", in: runtime)
         XCTAssertFalse(try XCTUnwrap(row("BR", in: runtime.root)).style.disabled)
         try tap("BR", in: runtime)
         XCTAssertTrue(runtime.handle("primary"))
-        XCTAssertEqual(calls.results, [[.list([japan, brazil])]])
-        XCTAssertEqual(runtime.value(of: "selected"), .list([japan, brazil]))
+        XCTAssertEqual(calls.results, [[.list([japan.selection, brazil.selection])]])
+        XCTAssertEqual(runtime.value(of: "selected"), .list([japan.selection, brazil.selection]))
     }
 
     func testOverLimitSelectionCanOnlyShrinkUntilBelowLimit() throws {
@@ -92,18 +107,18 @@ final class SelectCountryFlowTests: XCTestCase {
         let canada = country("CA", "Canada", code: "1")
         let japan = country("JP", "Japan", code: "81")
         let brazil = country("BR", "Brazil", code: "55")
-        let runtime = try screen(calls, selected: [canada, japan], limit: 1)
-        try XCTUnwrap(calls.countries)(.list([brazil, canada, japan]))
+        let runtime = try screen(calls, selected: [canada.selection, japan.selection], limit: 1)
+        try XCTUnwrap(calls.countries)(.list([brazil.source, canada.source, japan.source]))
         _ = runtime.flush()
 
         try tap("BR", in: runtime)
-        XCTAssertEqual(runtime.value(of: "selected"), .list([canada, japan]))
+        XCTAssertEqual(runtime.value(of: "selected"), .list([canada.selection, japan.selection]))
         try tap("CA", in: runtime)
         try tap("BR", in: runtime)
-        XCTAssertEqual(runtime.value(of: "selected"), .list([japan]))
+        XCTAssertEqual(runtime.value(of: "selected"), .list([japan.selection]))
         try tap("JP", in: runtime)
         try tap("BR", in: runtime)
-        XCTAssertEqual(runtime.value(of: "selected"), .list([brazil]))
+        XCTAssertEqual(runtime.value(of: "selected"), .list([brazil.selection]))
         XCTAssertTrue(calls.results.isEmpty)
         runtime.stopSources()
         XCTAssertEqual(calls.cancellations, 1)
@@ -118,14 +133,14 @@ final class SelectCountryFlowTests: XCTestCase {
     }
 
     func testLegacyRowOrderCheckboxStatesAndLimitDisabling() throws {
-        let au = country("AU", "🇦🇺 Australia", code: "61")
-        let br = country("BR", "🇧🇷 Brazil", code: "55")
-        let ca = country("CA", "🇨🇦 Canada", code: "1")
-        let jp = country("JP", "🇯🇵 Japan", code: "81")
-        let all = [au, br, ca, jp]
+        let au = country("AU", "Australia", code: "61", flag: "🇦🇺")
+        let br = country("BR", "Brazil", code: "55", flag: "🇧🇷")
+        let ca = country("CA", "Canada", code: "1", flag: "🇨🇦")
+        let jp = country("JP", "Japan", code: "81", flag: "🇯🇵")
+        let all = [au.source, br.source, ca.source, jp.source]
 
         let atLimitCalls = Calls()
-        let atLimit = try screen(atLimitCalls, selected: [ca, jp], limit: 2)
+        let atLimit = try screen(atLimitCalls, selected: [ca.selection, jp.selection], limit: 2)
         try XCTUnwrap(atLimitCalls.countries)(.list(all))
         _ = atLimit.flush()
         var texts: [String] = []
@@ -146,7 +161,7 @@ final class SelectCountryFlowTests: XCTestCase {
         XCTAssertFalse(try XCTUnwrap(row("JP", in: atLimit.root)).style.disabled)
 
         let belowLimitCalls = Calls()
-        let belowLimit = try screen(belowLimitCalls, selected: [ca, jp], limit: 3)
+        let belowLimit = try screen(belowLimitCalls, selected: [ca.selection, jp.selection], limit: 3)
         try XCTUnwrap(belowLimitCalls.countries)(.list(all))
         _ = belowLimit.flush()
         for id in ["AU", "BR", "CA", "JP"] {

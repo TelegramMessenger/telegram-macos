@@ -2,6 +2,7 @@ import Cocoa
 import AppAnalytics
 import TGUIKit
 import Postbox
+import SwiftSignalKit
 import TelegramCore
 import TelegramContext
 import TelegramUtils
@@ -81,15 +82,24 @@ public struct GalleryHooks {
     public let pauseGlobalAudio: (any AccountContextProtocol) -> Bool
     public let resumeGlobalAudio: (any AccountContextProtocol) -> Void
     public let makeRateMenuItem: (CGFloat, CGFloat, CGFloat, CGFloat, @escaping (CGFloat, Bool) -> Void) -> ContextMenuItem
+    public let isExternalVideoPlayable: (TelegramMediaWebpageLoadedContent) -> Bool
+    public let fetchExternalVideo: (TelegramMediaWebpageLoadedContent) -> Disposable
+    public let externalVideoStream: (TelegramMediaWebpageLoadedContent) -> Signal<String, NoError>
 
     public init(executeLink: @escaping (Any, @escaping (Bool) -> Void) -> Void,
                 pauseGlobalAudio: @escaping (any AccountContextProtocol) -> Bool,
                 resumeGlobalAudio: @escaping (any AccountContextProtocol) -> Void,
-                makeRateMenuItem: @escaping (CGFloat, CGFloat, CGFloat, CGFloat, @escaping (CGFloat, Bool) -> Void) -> ContextMenuItem) {
+                makeRateMenuItem: @escaping (CGFloat, CGFloat, CGFloat, CGFloat, @escaping (CGFloat, Bool) -> Void) -> ContextMenuItem,
+                isExternalVideoPlayable: @escaping (TelegramMediaWebpageLoadedContent) -> Bool = { _ in false },
+                fetchExternalVideo: @escaping (TelegramMediaWebpageLoadedContent) -> Disposable = { _ in EmptyDisposable },
+                externalVideoStream: @escaping (TelegramMediaWebpageLoadedContent) -> Signal<String, NoError> = { _ in .complete() }) {
         self.executeLink = executeLink
         self.pauseGlobalAudio = pauseGlobalAudio
         self.resumeGlobalAudio = resumeGlobalAudio
         self.makeRateMenuItem = makeRateMenuItem
+        self.isExternalVideoPlayable = isExternalVideoPlayable
+        self.fetchExternalVideo = fetchExternalVideo
+        self.externalVideoStream = externalVideoStream
     }
 
     private static var _shared: GalleryHooks?

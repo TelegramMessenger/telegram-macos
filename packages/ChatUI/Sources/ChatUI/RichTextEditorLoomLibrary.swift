@@ -534,6 +534,10 @@ public enum RichTextEditorLoomLibrary {
                 let modal = LoomModalController(screen, modalInteractions: interactions, size: size)
                 screen.analyticsContext = session.analyticsContext
                 modal.analyticsContext = session.analyticsContext
+                screen.hostedTextInputResponder = { [weak session] in
+                    guard let editor = session?.editor, editor.window != nil else { return nil }
+                    return editor.inputResponder
+                }
                 session.modal = modal
                 session.screen = screen
                 modal.onAppear = { [weak weakSession = session] _ in

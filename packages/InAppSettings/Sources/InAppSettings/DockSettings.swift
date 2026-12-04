@@ -2,11 +2,13 @@ import Foundation
 import Postbox
 import SwiftSignalKit
 import TelegramCore
+import IdentifiedEquatable
 
 
 
-public class DockSettings: Codable, Equatable {
-    public static func == (lhs: DockSettings, rhs: DockSettings) -> Bool {
+public class DockSettings: Codable, ValueEquatable {
+    public func isValueEqual(to rhs: DockSettings) -> Bool {
+        let lhs = self
         return lhs.iconSelected == rhs.iconSelected
     }
     

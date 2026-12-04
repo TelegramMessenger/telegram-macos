@@ -32,14 +32,13 @@ public enum AffiliateProgramLoomLibrary {
                 let peer = enginePeer?._asPeer()
                 avatars.update([bot] + (peer.map { [$0] } ?? []))
                 update(.record([
-                    "hasPeer": .bool(peer != nil),
                     "botName": .string(bot.displayTitle),
                     "botAvatar": .string(LoomPeerAvatars.name(bot.id)),
-                    "peerAvatar": .string(peer.map { LoomPeerAvatars.name($0.id) } ?? ""),
+                    "peerAvatar": peer.map { .string(LoomPeerAvatars.name($0.id)) } ?? .null,
                     "commission": .int(Int(program.commission)),
-                    "duration": program.duration == .max ? .null : .int(Int(program.duration)),
+                    "duration": .int(Int(program.duration)),
                     "monthlyUsers": monthlyUsers.map { .int(Int($0)) } ?? .null,
-                    "revenue": .string(program.revenue.stringValue),
+                    "revenue": .record(["whole": .int(Int(program.revenue.value)), "nanos": .int(Int(program.revenue.nanos))]),
                 ]))
             })
             return { disposable.dispose() }

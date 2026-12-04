@@ -5,7 +5,6 @@ import InAppSettings
 import Postbox
 import LoomNative
 import CoreGraphics
-import CallCaptions
 
 import TelegramVoip
 import TgVoipWebrtc
@@ -16,7 +15,6 @@ import TelegramUtils
 import AVFoundation
 import TelegramMediaUtils
 import SystemPermissions
-import ProxyUtils
 
 public enum PresentationCallConferenceState {
     case preparing
@@ -231,7 +229,9 @@ public func getPrivateCallSessionData(_ account: Account, accountManager: Accoun
             return transaction.getPeer(peerId)
         },
         voiceCallSettings(accountManager),
-        proxySettings(accountManager: accountManager),
+        accountManager.sharedData(keys: [SharedDataKeys.proxySettings]) |> map { view in
+            view.entries[SharedDataKeys.proxySettings]?.get(ProxySettings.self) ?? ProxySettings.defaultSettings
+        },
         account.networkType
     ) |> take(1) |> map { preferences, peer, voiceSettings, proxy, networkType in
         
@@ -275,31 +275,21 @@ public class PCallSession {
     private var sessionState: CallSession?
     
     private var captionAudioHandler: CallIncomingAudioHandler?
-    private var captionsSession: CallCaptionsSession?
+    public var captionsAttachment: AnyObject?
+    public var onStopLiveCaptions: (() -> Void)?
 
-    public var captions: CallCaptionsSession {
-        if let captionsSession {
-            return captionsSession
-        }
-        let session = CallCaptionsSession(account: account, peerId: peerId, presentation: .latestBySpeaker, setAudioHandler: { [weak self] handler in
-            self?.captionAudioHandler = handler
-            self?.ongoingContext?.setCaptionAudioHandler(handler)
-        })
-        captionsSession = session
-        return session
+    public func setCaptionAudioHandler(_ handler: CallIncomingAudioHandler?) {
+        captionAudioHandler = handler
+        ongoingContext?.setCaptionAudioHandler(handler)
     }
 
-    public func setLiveCaptionsEnabled(_ enabled: Bool) {
-        if enabled {
-            guard !hangUpRequested else { return }
-            switch sessionState?.state {
-            case .terminated, .dropping:
-                return
-            default:
-                captions.setEnabled(true)
-            }
-        } else {
-            captionsSession?.setEnabled(false)
+    public var canEnableLiveCaptions: Bool {
+        guard !hangUpRequested else { return false }
+        switch sessionState?.state {
+        case .terminated, .dropping:
+            return false
+        default:
+            return true
         }
     }
 
@@ -1038,7 +1028,7 @@ public class PCallSession {
         }
         switch sessionState.state {
         case .terminated, .dropping:
-            self.setLiveCaptionsEnabled(false)
+            self.onStopLiveCaptions?()
             if wasActive {
                 self.audioLevelPromise.set(.single(0))
             }
@@ -1213,7 +1203,7 @@ public class PCallSession {
     
     public func hangUpCurrentCall(_ external: Bool) -> Signal<Bool, NoError> {
         hangUpRequested = true
-        setLiveCaptionsEnabled(false)
+        onStopLiveCaptions?()
         var reason:CallSessionTerminationReason = .ended(.hungUp)
         if let session = sessionState {
             if case .terminated = session.state {

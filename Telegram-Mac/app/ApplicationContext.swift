@@ -1217,6 +1217,14 @@ final class AuthorizedApplicationContext: NSObject, LoomSplitViewDelegate {
         let pushedPageInset = state == .minimisize ? 0 : listInset
         if leftController.navigation.navigationBarLeftPosition != pushedPageInset {
             leftController.navigation.navigationBarLeftPosition = pushedPageInset
+            leftController.navigation.enumerateControllers { page, _ in
+                if let forum = page as? ChatListController, forum.mode.isFullForum {
+                    forum.setWindowButtonsInset(pushedPageInset)
+                } else if let community = page as? LoomScreenController, community.screenId == "chatlist.community" {
+                    community.set("windowControlsInset", .double(Double(pushedPageInset)))
+                }
+                return false
+            }
         }
         leftController.chatList.setWindowButtonsInset(pushedPageInset)
         if window is AppWindow {

@@ -14,7 +14,8 @@ final class PremiumBoardingFlowTests: XCTestCase {
     private func screen(_ calls: Calls, state: [String: Value] = [:]) throws -> LoomRuntime {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0..<4 { root.deleteLastPathComponent() }
-        let source = try String(contentsOf: root.appendingPathComponent("PremiumUI/Sources/PremiumUI/Loom/premium.boarding.loom"), encoding: .utf8)
+        let folder = root.appendingPathComponent("PremiumUI/Sources/PremiumUI/Loom")
+        let source = try String(contentsOf: folder.appendingPathComponent("premium.boarding.loom"), encoding: .utf8)
         let libraries = LoomTelegramLibraries.registry()
         libraries.implementSource("premiumBoarding.state") { _, _, update in
             calls.publish = update
@@ -49,51 +50,46 @@ final class PremiumBoardingFlowTests: XCTestCase {
         libraries.implementAction("ui.reveal") { args, _ in calls.events.append("reveal \(args[0].text)") }
         libraries.implementAction("ui.done") { _, _ in calls.events.append("done") }
 
-        let document = try LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app)
+        let document = try LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app, modules: LoomScreenBuild.moduleFiles(root: folder))
         XCTAssertEqual(document.meta["width"], .int(380))
         XCTAssertEqual(document.meta["header"], .bool(false))
         XCTAssertEqual(document.meta["fixedHeight"], .int(523))
         XCTAssertEqual(document.meta["analytics"], .string("premium.promo"))
         XCTAssertEqual(document.meta["scrollState"], .string("offset"))
-        let runtime = LoomRuntime(document: try Document(data: document.encoded()), environment: DefaultEnvironment(strings: [:]), libraries: libraries, trust: .app)
+        let runtime = LoomRuntime(document: try Document(data: document.encoded()), environment: try EnglishFlowEnvironment(), libraries: libraries, trust: .app)
         for (name, value) in state { runtime.set(name, value) }
         runtime.activateSources()
         _ = runtime.flush()
         return runtime
     }
 
-    private func perk(_ id: String, isNew: Bool = false) -> Value {
-        .record(["id": .string(id), "title": .string(id.uppercased()), "detail": .string("About \(id)"), "icon": .string("premium-boarding-perk:0:0:\(id)"), "isNew": .bool(isNew)])
-    }
-
     private func period(_ months: Int, discount: Int) -> Value {
-        .record(["months": .int(months), "title": .string("\(months) months"), "price": .string("$\(months)"), "discount": .int(discount), "button": .string("Subscribe for \(months)")])
+        .record(["months": .int(months), "fullAmount": .string("$\(months * 5)"), "monthlyAmount": .string("$5"), "discount": .int(discount)])
     }
 
-    private func page(premium: Bool = false, source: String = "other", canPay: Bool = true, activate: Bool = false, giftLink: Value = .null, revision: Int = 1, featurePage: Value = .null) -> Value {
-        let business = source == "business" || source == "business_standalone"
-        return .record([
+    private func page(premium: Bool = false, source: String = "other", canPay: Bool = true, gift: Value = .null, revision: Int = 1, featurePage: Value = .null) -> Value {
+        .record([
             "page": featurePage,
             "dim": .string("#00000066"),
-            "ready": .bool(true),
             "revision": .int(revision),
             "source": .string(source),
             "isPremium": .bool(premium),
-            "activateForFree": .bool(activate),
             "canPay": .bool(canPay),
             "premiumColor": .string("#7b61ffff"),
             "header": .record([
-                "media": .string(business ? "premiumBoarding:scene:coin" : "premiumBoarding:scene:star"),
-                "sticker": .bool(false), "lift": .bool(false),
-                "title": .list([.record(["text": .string(business ? "Telegram Business" : "Telegram Premium")])]),
-                "info": .list([.record(["text": .string("Go beyond the limits")])]),
-                "label": .string(business ? "Telegram Business" : "Telegram Premium"), "detail": .string("Go beyond the limits"),
+                "hasEmojiStatus": .bool(false),
+                "titleWeight": .string("medium"), "bodyWeight": .string("regular"), "emphasisWeight": .string("medium"),
+                "sameBodyFont": .bool(false),
             ]),
-            "giftLink": giftLink,
-            "periods": .list([period(12, discount: 40), period(1, discount: 0)]),
-            "business": .list([perk("business_location"), perk("business_hours")]),
-            "perks": .list([perk("double_limits", isNew: true), perk("stories")]),
-            "moreBusiness": .string("MORE"),
+            "gift": gift,
+            "periods": .list([period(12, discount: 40), period(1, discount: 0), period(6, discount: 10), period(24, discount: 50)]),
+            "perkOrder": .list([
+                .record(["id": "double_limits", "business": false]), .record(["id": "business_location", "business": true]),
+                .record(["id": "stories", "business": false]), .record(["id": "business_hours", "business": true]),
+            ]),
+            "newPerks": .list(["double_limits"]),
+            "palette": .int(0),
+            "limits": .record(["channels": 1000, "folders": 20, "pins": 10, "publicLinks": 8, "uploadBytes": 2_097_152_000]),
             "status": .list([.record(["text": .string("Read "), "link": .string("link:0")]), .record(["text": .string("terms")])]),
             "adsEnabled": .bool(false),
         ])
@@ -132,11 +128,17 @@ final class PremiumBoardingFlowTests: XCTestCase {
         try XCTUnwrap(calls.publish)(page())
         _ = runtime.flush()
 
+        let header = try XCTUnwrap(element("header", in: runtime))
+        XCTAssertEqual(header.style.accessibilityLabel, "Telegram Premium")
+        XCTAssertEqual(header.style.accessibilityValue, .string("Go beyond the limits and unlock dozens of exclusive features by subscribing to Telegram Premium."))
+        let limits = try XCTUnwrap(element("double_limits", in: runtime))
+        XCTAssertEqual(limits.style.accessibilityLabel, "Doubled Limits")
+        XCTAssertEqual(limits.style.accessibilityHelp, "Up to 1000 channels, 20 folders, 10 pins, 8 public links and more.")
         XCTAssertNotNil(element("period-12", in: runtime))
         XCTAssertNotNil(element("period-1", in: runtime))
         XCTAssertTrue(texts(runtime).contains("-40%"))
         XCTAssertFalse(texts(runtime).contains("-0%"))
-        XCTAssertTrue(texts(runtime).contains("Subscribe for 12"))
+        XCTAssertTrue(texts(runtime).contains("Subscribe for $60 / year"))
         XCTAssertNil(element("toggle_ads", in: runtime))
         XCTAssertNil(element("about", in: runtime))
         XCTAssertNotNil(element("status", in: runtime))
@@ -145,7 +147,7 @@ final class PremiumBoardingFlowTests: XCTestCase {
 
         try tap("period-1", in: runtime)
         XCTAssertEqual(runtime.value(of: "months"), .int(1))
-        XCTAssertTrue(texts(runtime).contains("Subscribe for 1"))
+        XCTAssertTrue(texts(runtime).contains("Subscribe for $5 / month"))
 
         try tap("stories", in: runtime)
         XCTAssertEqual(calls.events, ["appeared", "feature stories 1"])
@@ -228,16 +230,38 @@ final class PremiumBoardingFlowTests: XCTestCase {
         XCTAssertEqual(Array(calls.events.suffix(2)), ["back", "done"])
     }
 
+    func testRenewalPeriodLabelsAndPrices() throws {
+        let calls = Calls()
+        let runtime = try screen(calls)
+        try XCTUnwrap(calls.publish)(page(source: "grace_period"))
+        for (months, title, price, action) in [
+            (1, "Monthly", "$5/month", "Renew for $5 / month"),
+            (6, "Six Months", "$5/month", "Renew for $30 / six month"),
+            (12, "Annual", "$60/year", "Renew for $60 / year"),
+            (24, "2-Years", "$120/2-years", "Renew for $120 / 2-years"),
+        ] {
+            let id = "period-\(months)"
+            let row = try XCTUnwrap(element(id, in: runtime))
+            XCTAssertEqual(row.style.accessibilityLabel, title)
+            XCTAssertEqual(row.style.accessibilityHelp, price)
+            try tap(id, in: runtime)
+            XCTAssertEqual(element("accept", in: runtime)?.style.accessibilityLabel, action)
+        }
+    }
+
     func testPaymentUnavailableDisablesAccept() throws {
         let calls = Calls()
         let runtime = try screen(calls)
         try XCTUnwrap(calls.publish)(page(canPay: false))
         XCTAssertEqual(element("accept", in: runtime)?.style.disabled, true)
+        XCTAssertEqual(element("accept", in: runtime)?.style.accessibilityLabel, "Not Available")
         XCTAssertTrue(runtime.handle("buy"))
         XCTAssertEqual(calls.events, [])
 
-        try XCTUnwrap(calls.publish)(page(canPay: false, activate: true))
+        let gift: Value = .record(["recipient": true, "unclaimed": true, "hasCode": true, "slug": "abc", "prefix": "t.me/"])
+        try XCTUnwrap(calls.publish)(page(source: "gift", canPay: false, gift: gift))
         XCTAssertEqual(element("accept", in: runtime)?.style.disabled, false)
+        XCTAssertEqual(element("accept", in: runtime)?.style.accessibilityLabel, "Activate For Free")
         XCTAssertTrue(runtime.handle("buy"))
         XCTAssertEqual(calls.events, ["accept 12"])
     }
@@ -258,10 +282,11 @@ final class PremiumBoardingFlowTests: XCTestCase {
     func testGiftLinkCopies() throws {
         let calls = Calls()
         let runtime = try screen(calls)
-        try XCTUnwrap(calls.publish)(page(giftLink: .string("t.me/giftcode/abc")))
+        let gift: Value = .record(["sent": false, "recipient": true, "unclaimed": true, "hasCode": true, "slug": "abc", "prefix": "t.me/"])
+        try XCTUnwrap(calls.publish)(page(source: "gift", gift: gift))
         XCTAssertTrue(texts(runtime).contains("t.me/giftcode/abc"))
         try tap("copy", in: runtime)
-        XCTAssertEqual(calls.events, ["copy", "toast Share.Link.Copied"])
+        XCTAssertEqual(calls.events, ["copy", "toast Copied to Clipboard"])
     }
 
     func testBusinessShowsBusinessPerksFirst() throws {
@@ -270,7 +295,7 @@ final class PremiumBoardingFlowTests: XCTestCase {
         try XCTUnwrap(calls.publish)(page(source: "business"))
         XCTAssertNotNil(element("business_location", in: runtime))
         XCTAssertNotNil(element("double_limits", in: runtime))
-        XCTAssertTrue(texts(runtime).contains("MORE"))
+        XCTAssertTrue(texts(runtime).contains("+2 MORE TELEGRAM PREMIUM FEATURES"))
     }
 
     func testBusinessAndPremiumMountTheLegacyHeaderScene() throws {
@@ -309,7 +334,7 @@ final class PremiumBoardingFlowTests: XCTestCase {
         XCTAssertTrue(try radio(1) === monthly)
         XCTAssertEqual(annual.style.value, 0)
         XCTAssertEqual(monthly.style.value, 1)
-        XCTAssertTrue(texts(runtime).contains("Subscribe for 1"))
+        XCTAssertTrue(texts(runtime).contains("Subscribe for $5 / month"))
     }
 
     func testBusinessSettingsToggleAdsAndRevealFocus() throws {

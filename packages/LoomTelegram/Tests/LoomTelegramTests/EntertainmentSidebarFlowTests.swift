@@ -158,7 +158,7 @@ final class EntertainmentSidebarFlowTests: XCTestCase {
         XCTAssertTrue(clip.style.clip, legacyBehaviour[9])
         XCTAssertEqual(clip.style.cornerRadius, 20, legacyBehaviour[9])
         XCTAssertNotEqual(clip.parent?.style.backdrop, .null, legacyBehaviour[9])
-        runtime.set("cornerRadius", .int(8))
+        runtime.set("macOS26", .bool(false))
         _ = runtime.flush()
         XCTAssertEqual(clip.style.cornerRadius, 8, legacyBehaviour[9])
         XCTAssertTrue(flow.calls.isEmpty)

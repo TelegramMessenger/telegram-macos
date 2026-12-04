@@ -1,0 +1,27 @@
+[
+  {
+    "name": "Waiting for opening hours and time zones",
+    "functions": {
+      "business.hours": {"ready": false, "enabled": false, "timezone": "", "days": [], "saved": null},
+      "business.timezones": {"ready": false, "items": [], "local": ""},
+      "business.schedule": null
+    }
+  },
+  {
+    "name": "Enable a week containing closed, 24-hour and split days",
+    "functions": {
+      "business.hours": {
+        "ready": true, "enabled": false, "timezone": "", "saved": null,
+        "days": [
+          {"open": true, "hours": [{"id": 0, "from": 540, "to": 720}, {"id": 1, "from": 780, "to": 1080}]},
+          {"open": true, "hours": []}, {"open": true, "hours": [{"id": 0, "from": 0, "to": 1440}]},
+          {"open": false, "hours": []}, {"open": false, "hours": []}, {"open": false, "hours": []}, {"open": false, "hours": []}
+        ]
+      },
+      "business.timezones": {"ready": true, "local": "Asia/Kolkata", "items": [{"id": "Asia/Kolkata", "title": "Kolkata", "offset": 19800}]},
+      "business.schedule": "invalid",
+      "business.time": "10:00"
+    },
+    "events": {"done": []}
+  }
+]

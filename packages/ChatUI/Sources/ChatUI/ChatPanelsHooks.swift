@@ -7,12 +7,12 @@ public extension AppAction where Input == Void, Output == String {
 }
 
 public struct ChatPanelsHooks {
-    public let stringForGroupPermission: (TelegramChatBannedRightsFlags, TelegramChannel?) -> String
+    public let groupPermissionTitleKey: (TelegramChatBannedRightsFlags) -> String
     public let groupPermissionDependencies: (TelegramChatBannedRightsFlags) -> TelegramChatBannedRightsFlags
 
-    public init(stringForGroupPermission: @escaping (TelegramChatBannedRightsFlags, TelegramChannel?) -> String,
+    public init(groupPermissionTitleKey: @escaping (TelegramChatBannedRightsFlags) -> String,
                 groupPermissionDependencies: @escaping (TelegramChatBannedRightsFlags) -> TelegramChatBannedRightsFlags) {
-        self.stringForGroupPermission = stringForGroupPermission
+        self.groupPermissionTitleKey = groupPermissionTitleKey
         self.groupPermissionDependencies = groupPermissionDependencies
     }
 
@@ -35,7 +35,7 @@ public struct ChatPanelsHooks {
         _shared = hooks
     }
 
-    public static let placeholder = ChatPanelsHooks(stringForGroupPermission: { _, _ in
+    public static let placeholder = ChatPanelsHooks(groupPermissionTitleKey: { _ in
         ""
     }, groupPermissionDependencies: { _ in
         []

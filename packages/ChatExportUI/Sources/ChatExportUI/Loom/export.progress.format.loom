@@ -1,0 +1,13 @@
+func countPercent(done, total, limit) = total > 0 ? clamp(floor(done / total * 100), 0, limit) : 0
+func floatProgress(value) {
+    let nextPowerOfTwo = first(filter([0.0625, 0.125, 0.25, 0.5, 1, 2, 4, 8, 16, 32, 64, 128], upper => value < upper))
+    let scale = pow(2, 24) / nextPowerOfTwo
+    return round(value * scale) / scale
+}
+func encryptionPercent(data, limit) = min(floor(floatProgress(clamp(data.fraction * 100, 0, 100))), limit)
+func encryptionLine(data) = l10n("EncryptedExport.Encrypting", "\(encryptionPercent(data, 100))%")
+func messagesWithTotal(data) = replace(replace(l10n("ChatExport.MessagesProgress"), "{done}", str(data.processed)), "{total}", str(data.total))
+func messagesWithoutTotal(data) = replace(l10n("ChatExport.MessagesProgressNoTotal"), "{done}", str(data.processed))
+func mediaLine(media) = isEmpty(media.name) ? l10n("ChatExport.WaitingMedia") : media.name
+func percentBar(percent) = floatProgress(clamp(percent, 5, 100) / 100)
+func mediaBar(media) = clamp(media.fraction ?? 0, percentBar(5), 1)

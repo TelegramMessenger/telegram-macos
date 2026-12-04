@@ -32,6 +32,7 @@ enum L {
         static var copyLink: String { Localization.translate(key: "ProxySettings.CopyLink", hash: 0x2828be9f4e7c69fe) }
         static var credentialsHeader: String { Localization.translate(key: "ProxySettings.CredentialsHeader", hash: 0xce3c665b19b8e94f) }
         static var enable: String { Localization.translate(key: "ProxySettings.Enable", hash: 0x9d0621e53cc0ba6c) }
+        static var incorrectSecret: String { Localization.translate(key: "ProxySettings.IncorrectSecret", hash: 0xef56b9d56ef326d6) }
         static func itemAvailable(_ p1: String) -> String { Localization.translate(key: "ProxySettings.Item.Available", hash: 0x7341f321c321a1a2, [p1]) }
         static var itemChecking: String { Localization.translate(key: "ProxySettings.Item.Checking", hash: 0xe37a27b58adba352) }
         static var itemConnected: String { Localization.translate(key: "ProxySettings.Item.Connected", hash: 0x54b571e901378170) }
@@ -51,6 +52,8 @@ enum L {
         static var username: String { Localization.translate(key: "ProxySettings.Username", hash: 0x5b988a05e3d6dcac) }
         static var web: String { Localization.translate(key: "ProxySettings.WEB", hash: 0x51f3894bf36e0b9c) }
         static var webFixedPort: String { Localization.translate(key: "ProxySettings.Web.FixedPort", hash: 0x816134733704d9e7) }
+        static var webInvalidHost: String { Localization.translate(key: "ProxySettings.Web.InvalidHost", hash: 0xdb9b53e8799843ea) }
+        static var webInvalidSecret: String { Localization.translate(key: "ProxySettings.Web.InvalidSecret", hash: 0x4d8b25d0232c5df5) }
         static var webNotTested: String { Localization.translate(key: "ProxySettings.Web.NotTested", hash: 0x260a876ffdb22db8) }
         static var webWarningEnable: String { Localization.translate(key: "ProxySettings.Web.Warning.Enable", hash: 0x1f9f4ece6e7d1437) }
         static var webWarningText: String { Localization.translate(key: "ProxySettings.Web.Warning.Text", hash: 0x1163c3e94ba0d011) }

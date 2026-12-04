@@ -25,6 +25,44 @@ extension ChatHistoryMediaModeTests {
         .MessageEntry(message, message.index, true, render, .Full(rank: nil, rankType: .none, header: .normal), nil, .init())
     }
 
+    func testOutgoingStickerWithSideReplyKeepsTimestampClearOfReactions() throws {
+        let context = try sharedCardAccount()
+        context.reactions.installAvailable(AvailableReactions(hash: 0, reactions: []))
+        let peer = user(PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2)), name: "Friend")
+        let author = user(context.peerId, name: "Me")
+        let interaction = ChatInteraction(chatLocation: .peer(peer.id), context: context, mode: .history)
+        let target = bubbleMessage(id: 5, flags: [.Incoming], peer: peer, author: peer, media: [])
+        let dimensions = PixelDimensions(width: 512, height: 288)
+        let sticker = reactionFile(11, mime: "video/webm", attributes: [
+            .Sticker(displayText: "😀", packReference: nil, maskData: nil), .ImageSize(size: dimensions),
+            .Video(duration: 2, size: dimensions, flags: [], preloadSize: nil, coverTime: nil, videoCodec: "vp9")
+        ])
+        let base = bubbleMessage(id: 6, flags: [], peer: peer, author: author, media: [sticker])
+        var associated = SimpleDictionary<MessageId, Message>()
+        associated[target.id] = target
+        let reply = ReplyMessageAttribute(messageId: target.id, threadMessageId: nil, quote: nil, isQuote: false, innerSubject: nil)
+        func row(reacted: Bool) throws -> ChatCompactStickerItem {
+            let message = Message(stableId: base.stableId, stableVersion: 0, id: base.id, globallyUniqueId: nil,
+                                  groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: base.timestamp, flags: base.flags,
+                                  tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: author, text: "",
+                                  attributes: [reply] + (reacted ? reactionAttributes() : []), media: [sticker], peers: base.peers,
+                                  associatedMessages: associated, associatedMessageIds: [target.id], associatedMedia: [:],
+                                  associatedThreadInfo: nil, associatedStories: [:])
+            let item = try XCTUnwrap(ChatCompactStickerItem.make(CGSize(width: 460, height: 0), entry: reactionEntry(message),
+                                                                interaction: interaction, presentation: theme))
+            _ = item.makeSize(460, oldWidth: 0)
+            return item
+        }
+        let plain = try row(reacted: false)
+        let reacted = try row(reacted: true)
+        XCTAssertTrue(try XCTUnwrap(reacted.compactReply).model.isSideAccessory)
+        XCTAssertFalse(reacted.isIncoming)
+        let reaction = try XCTUnwrap(reacted.reactionsFrame)
+        XCTAssertEqual(reacted.geometry.stamp, plain.geometry.stamp)
+        XCTAssertLessThanOrEqual(reacted.geometry.stamp.maxY, reaction.minY)
+        XCTAssertLessThanOrEqual(reaction.maxY, reacted.height)
+    }
+
     func testMusicRoundAlbumAndLocationRowsShowTheirReactions() throws {
         TelegramUtilsHooks.install(.init(animationsAreLite: { false }, isLite: { _ in false }, peerTitle: { $0.displayTitle }, peerLetters: { _ in [] }, peerIsForum: { _ in false }, peerCompactTitle: { _ in "" }, repliesPeerId: { .init(0) }))
         let context = try sharedCardAccount()

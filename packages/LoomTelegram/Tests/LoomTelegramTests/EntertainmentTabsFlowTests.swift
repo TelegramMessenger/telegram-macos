@@ -36,13 +36,13 @@ final class EntertainmentTabsFlowTests: XCTestCase {
     func testSectionsElementSurvivesShellChanges() throws {
         let flow = try Flow()
         let before = try flow.element("sections")
-        flow.shell("off")
+        flow.shell(floating: false)
         let afterOff = try flow.element("sections")
         XCTAssertTrue(before === afterOff)
-        flow.shell("menu")
+        flow.shell(liquidGlass: false)
         let afterMenu = try flow.element("sections")
         XCTAssertTrue(before === afterMenu)
-        flow.shell("glass")
+        flow.shell()
         let afterGlass = try flow.element("sections")
         XCTAssertTrue(before === afterGlass)
     }
@@ -54,7 +54,7 @@ final class EntertainmentTabsFlowTests: XCTestCase {
         XCTAssertNil(flow.find("menu"))
         XCTAssertNil(flow.find("rim"))
         XCTAssertEqual(try flow.element("sectionsClip").style.corners, Self.clip(18))
-        flow.shell("menu")
+        flow.shell(liquidGlass: false)
         XCTAssertNil(flow.find("glass"))
         XCTAssertNil(flow.find("veil"))
         guard case let .record(backdrop) = try flow.element("menu").style.backdrop else { return XCTFail("the menu shell has no backdrop") }
@@ -62,11 +62,11 @@ final class EntertainmentTabsFlowTests: XCTestCase {
         XCTAssertEqual(try flow.element("sectionsClip").style.corners, Self.clip(0))
         XCTAssertNotNil(flow.find("sections"))
         XCTAssertNotNil(flow.find("rim"))
-        flow.shell("plain")
+        flow.shell(liteBlur: true)
         XCTAssertNotNil(flow.find("plain"))
         XCTAssertNil(flow.find("menu"))
         XCTAssertNil(flow.find("rim"))
-        flow.shell("off")
+        flow.shell(floating: false)
         XCTAssertNil(flow.find("plain"))
         XCTAssertNil(flow.find("glass"))
         XCTAssertNotNil(flow.find("sections"))
@@ -99,7 +99,8 @@ final class EntertainmentTabsFlowTests: XCTestCase {
     }
 
     func testHostPickMovesThePagerAndThePill() throws {
-        let flow = try Flow()
+        let flow = try Flow(initialPage: 1)
+        XCTAssertEqual(try flow.element("tabs").style.position, 1)
         flow.handle("pick", [.int(2)])
         XCTAssertEqual(flow.runtime.value(of: "page"), .int(2))
         XCTAssertEqual(flow.runtime.value(of: "swipe"), .int(2))
@@ -159,8 +160,10 @@ final class EntertainmentTabsFlowTests: XCTestCase {
     func testDarkPresentationStylesTheGlass() throws {
         let flow = try Flow()
         XCTAssertEqual(try flow.element("tabs").style.backdrop, .record(["material": .string("glass"), "appearance": .string("")]))
-        flow.update(tabs: ["emoji", "stickers", "gifs"], appearance: "dark")
+        flow.update(tabs: ["emoji", "stickers", "gifs"], overrideDark: true)
         XCTAssertEqual(try flow.element("tabs").style.backdrop, .record(["material": .string("glass"), "appearance": .string("dark")]))
+        flow.update(tabs: ["emoji", "stickers", "gifs"], overrideDark: false)
+        XCTAssertEqual(try flow.element("tabs").style.backdrop, .record(["material": .string("glass"), "appearance": .string("light")]))
     }
 
     func testEdgeHidesInTheSidebar() throws {
@@ -179,6 +182,9 @@ final class EntertainmentTabsFlowTests: XCTestCase {
         XCTAssertTrue(try flow.element("premium").style.aboveNatives)
         XCTAssertEqual(try flow.element("premiumSticker").style.image, "premiumSticker:1")
         XCTAssertEqual(try flow.element("premiumEffect").style.image, "premiumEffect:1")
+        LayoutEngine(measurer: FixedMeasurer()).layout(flow.runtime.root, in: CGSize(width: 480, height: 640))
+        XCTAssertEqual(try flow.element("premiumSticker").frame.size, CGSize(width: 200, height: 100))
+        XCTAssertEqual(try flow.element("premiumEffect").frame.size, CGSize(width: 50, height: 150))
         try flow.tap("unlockPremium")
         try flow.tap("dismissPremium")
         XCTAssertEqual(flow.calls, ["premiumBoarding", "closePremium"])
@@ -210,7 +216,7 @@ final class EntertainmentTabsFlowTests: XCTestCase {
 
         var calls: [String] { stub.calls }
 
-        init(onCancel: @escaping () -> Void = {}) throws {
+        init(initialPage: Int = 0, onCancel: @escaping () -> Void = {}) throws {
             let stub = Stub()
             self.stub = stub
             let libraries = LoomTelegramLibraries.registry()
@@ -221,7 +227,7 @@ final class EntertainmentTabsFlowTests: XCTestCase {
             }
             libraries.implementSource("entertainmentPanel.shell") { _, _, update in
                 stub.shell = update
-                update(.string("glass"))
+                update(Self.shellSettings())
                 return {}
             }
             libraries.implementSource("entertainmentPanel.premium") { _, _, update in
@@ -238,35 +244,44 @@ final class EntertainmentTabsFlowTests: XCTestCase {
             for _ in 0..<4 { root.deleteLastPathComponent() }
             let url = root.appendingPathComponent("EntertainmentUI/Sources/EntertainmentUI/Loom/entertainment.panel.loom")
             let document = try LoomCompiler.compile(String(contentsOf: url, encoding: .utf8), prelude: LoomPrelude.telegram, libraries: libraries, trust: .app)
-            runtime = LoomRuntime(document: try Document(data: document.encoded()), libraries: libraries, trust: .app)
+            runtime = LoomRuntime(document: try Document(data: document.encoded()), initialState: ["page": .int(initialPage)], libraries: libraries, trust: .app)
             runtime.activateSources()
             _ = runtime.flush()
         }
 
-        static func state(tabs: [String], edge: Bool, appearance: String = "") -> Value {
-            .record(["tabs": .list(tabs.map { .string($0) }), "edge": .bool(edge), "backing": .string("#ffffff"), "appearance": .string(appearance), "dark": .bool(appearance == "dark")])
+        static func state(tabs: [String], edge: Bool, overrideDark: Bool? = nil) -> Value {
+            .record([
+                "tabs": .list(tabs.map(Value.string)),
+                "edge": .bool(edge),
+                "backing": .null,
+                "overrideDark": overrideDark.map(Value.bool) ?? .null,
+                "dark": .bool(overrideDark == true),
+            ])
         }
 
-        func update(tabs: [String], edge: Bool = true, appearance: String = "") {
-            stub.update?(Self.state(tabs: tabs, edge: edge, appearance: appearance))
+        func update(tabs: [String], edge: Bool = true, overrideDark: Bool? = nil) {
+            stub.update?(Self.state(tabs: tabs, edge: edge, overrideDark: overrideDark))
             _ = runtime.flush()
         }
 
-        func shell(_ material: String) {
-            stub.shell?(.string(material))
+        static func shellSettings(floating: Bool = true, liquidGlass: Bool = true, liteBlur: Bool = false) -> Value {
+            ["floating": .bool(floating), "liquidGlass": .bool(liquidGlass), "blurEnabled": true, "liteBlur": .bool(liteBlur)]
+        }
+
+        func shell(floating: Bool = true, liquidGlass: Bool = true, liteBlur: Bool = false) {
+            stub.shell?(Self.shellSettings(floating: floating, liquidGlass: liquidGlass, liteBlur: liteBlur))
             _ = runtime.flush()
         }
 
         func premium(effect: Bool) {
-            var fields: [String: Value] = [:]
-            fields["sticker"] = .string("premiumSticker:1")
-            fields["effect"] = .string("premiumEffect:1")
-            fields["stickerWidth"] = .double(150)
-            fields["stickerHeight"] = .double(150)
-            fields["effectWidth"] = .double(effect ? 225 : 0)
-            fields["effectHeight"] = .double(effect ? 225 : 0)
-            fields["dark"] = .bool(false)
-            stub.premium?(.record(fields))
+            stub.premium?([
+                "sticker": "premiumSticker:1",
+                "effect": "premiumEffect:1",
+                "width": .double(480),
+                "stickerDimensions": ["width": 512, "height": 256],
+                "effectDimensions": effect ? ["width": 100, "height": 300] : .null,
+                "dark": false,
+            ])
             _ = runtime.flush()
         }
 

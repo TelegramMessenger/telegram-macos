@@ -7,18 +7,32 @@ meta swipeBackUsesDistanceThreshold = true
 import proxy
 
 state showUseCalls = true
-state settings = ["enabled": false, "active": false, "hasServers": false, "calls": false, "callsAllowed": true] from proxy.settings()
+state settings = ["enabled": false, "selectedKind": nil, "serverCount": 0, "calls": false] from proxy.settings()
 state servers = [] from proxy.servers()
 
+func active() = settings.enabled && settings.selectedKind != nil
+func callsAllowed() = !active() || (settings.selectedKind != "mtp" && settings.selectedKind != "web")
 
 component ProxyRow(server, last) {
-    let status = lower(server.kind == "mtp" ? l10n("ProxySettings.MTP") : (server.kind == "web" ? l10n("ProxySettings.WEB") : l10n("ProxySettings.Socks5"))) + ": " + (server.current ? (server.connection == "connecting" ? l10n("ConnectingStatus.connecting") : (server.availability == "available" ? l10n("ProxySettings.Item.ConnectedPing", str(server.ping)) : l10n("ProxySettings.Item.Connected"))) : (server.availability == "available" ? l10n("ProxySettings.Item.Available", str(server.ping)) : (server.availability == "checking" ? l10n("ProxySettings.Item.Checking") : (server.kind == "web" ? l10n("ProxySettings.Web.NotTested") : l10n("ProxySettings.Item.NeverConnected")))))
+    let status = lower(server.kind == "mtp" ? l10n("ProxySettings.MTP") : (server.kind == "web" ? l10n("ProxySettings.WEB") : l10n("ProxySettings.Socks5"))) + ": " + (
+        server.active ? (
+            server.network == "connecting" || server.network == "waitingForNetwork" ? l10n("ConnectingStatus.connecting") : (
+                server.availability == "available" ? l10n("ProxySettings.Item.ConnectedPing", str(parseInt(server.seconds * 1000))) : l10n("ProxySettings.Item.Connected")
+            )
+        ) : (
+            server.availability == "available" ? l10n("ProxySettings.Item.Available", str(parseInt(server.seconds * 1000))) : (
+                server.availability == "checking" ? l10n("ProxySettings.Item.Checking") : (
+                    server.kind == "web" ? l10n("ProxySettings.Web.NotTested") : l10n("ProxySettings.Item.NeverConnected")
+                )
+            )
+        )
+    )
     HStack(spacing: 0) {
         ZStack(alignment: .leading) {
-            if server.current && server.connection == "connecting" {
+            if server.active && (server.network == "connecting" || server.network == "waitingForNetwork") {
                 Spinner().frame(width: 23, height: 22).padding(leading: 3, top: 2).color(.indicator).accessibility("", role: "none")
             } else {
-                if server.waiting { Image("icon.proxyNextWaitingListItem").padding(top: 2) } else { if server.current { Image("icon.proxyConnectedListItem").padding(top: 2) } }
+                if server.selected && !server.active { Image("icon.proxyNextWaitingListItem").padding(top: 2) } else { if server.active { Image("icon.proxyConnectedListItem").padding(top: 2) } }
             }
         }.frame(width: 33)
         VStack(spacing: 0, alignment: .leading) {
@@ -29,7 +43,7 @@ component ProxyRow(server, last) {
             }
             Spacer()
             Text(status)
-                .font(.body).color(server.current && server.connection == "online" ? "accent" : (!server.current && server.availability == "unavailable" ? "red" : "secondary")).lineLimit(1).accessibility("", role: "none")
+                .font(.body).color(server.active && (server.network == "online" || server.network == "updating") ? "accent" : (!server.active && server.availability == "unavailable" ? "red" : "secondary")).lineLimit(1).accessibility("", role: "none")
         }.padding(top: 7, bottom: 6).fillHeight()
         Spacer()
         ZStack(alignment: .leading) {
@@ -49,12 +63,12 @@ component ProxyRow(server, last) {
 SettingsScreen {
     SectionGap()
     Card {
-        HStack(spacing: 0) { RowTitle(text: l10n("ProxySettings.Enable"), enabled: settings.hasServers || settings.active); Spacer(); RowSwitch(on: settings.active, enabled: settings.hasServers || settings.active) }
-            .padding(h: 14).frame(height: 40).fillWidth().pressColor(.highlight).disabled(!(settings.hasServers || settings.active)).onTap { if settings.enabled { proxy.disable() } else { proxy.enable() } }.id("enable")
+        HStack(spacing: 0) { RowTitle(text: l10n("ProxySettings.Enable"), enabled: settings.serverCount > 0 || active()); Spacer(); RowSwitch(on: active(), enabled: settings.serverCount > 0 || active()) }
+            .padding(h: 14).frame(height: 40).fillWidth().pressColor(.highlight).disabled(!(settings.serverCount > 0 || active())).onTap { if settings.enabled { proxy.disable() } else { proxy.enable() } }.id("enable")
         if showUseCalls {
             RowSeparator()
-            HStack(spacing: 0) { RowTitle(text: l10n("ProxySettings.UseForCalls"), enabled: settings.callsAllowed); Spacer(); RowSwitch(on: settings.calls && settings.callsAllowed, enabled: settings.callsAllowed) }
-                .padding(h: 14).frame(height: 40).fillWidth().pressColor(.highlight).disabled(!settings.callsAllowed).onTap { if settings.callsAllowed { proxy.useForCalls(!settings.calls) } }.id("calls")
+            HStack(spacing: 0) { RowTitle(text: l10n("ProxySettings.UseForCalls"), enabled: callsAllowed()); Spacer(); RowSwitch(on: settings.calls && callsAllowed(), enabled: callsAllowed()) }
+                .padding(h: 14).frame(height: 40).fillWidth().pressColor(.highlight).disabled(!callsAllowed()).onTap { if callsAllowed() { proxy.useForCalls(!settings.calls) } }.id("calls")
         }
     }
     SectionGap()

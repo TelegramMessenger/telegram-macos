@@ -59,7 +59,7 @@ final class WebSessionsFlowTests: XCTestCase {
 
     private func runtime(_ h: Harness) throws -> LoomRuntime {
         let doc = try Document(data: LoomCompiler.compile(try source(), prelude: LoomPrelude.telegram, libraries: h.libraries, trust: .app).encoded())
-        let runtime = LoomRuntime(document: doc, initialState: [:], libraries: h.libraries, trust: .app)
+        let runtime = LoomRuntime(document: doc, environment: try englishFlowEnvironment(), initialState: [:], libraries: h.libraries, trust: .app)
         runtime.activateSources()
         _ = runtime.flush()
         return runtime
@@ -85,14 +85,17 @@ final class WebSessionsFlowTests: XCTestCase {
     func testListAndDisconnect() throws {
         let h = Harness()
         let runtime = try runtime(h)
+        XCTAssertEqual(runtime.renderedTexts(), [])
         h.push?(Self.state(["1", "2"]))
         XCTAssertEqual(ids(runtime), ["logoutAll", "session-1", "logout-1", "session-2", "logout-2"])
-        let texts = elements(runtime, { $0.kind == .text }).map { $0.style.text }
-        XCTAssertTrue(texts.contains("WebAuthorizations.LoggedIn.Descrpiption"))
-        XCTAssertTrue(texts.contains("Bot 2"))
+        XCTAssertEqual(runtime.renderedTexts(), [
+            "Disconnect All Websites", "You can log in on websites that support signing in with Telegram.", "CONNECTED WEBSITES",
+            "Bot 1", "12:00", "example.org, Safari, macOS\n1.2.3.4 ● NL", "Disconnect",
+            "Bot 2", "12:00", "example.org, Safari, macOS\n1.2.3.4 ● NL", "Disconnect",
+        ])
         try tap(runtime, "logout-2")
         pump(runtime)
-        XCTAssertEqual(h.calls, ["confirm WebAuthorizations.Confirm.Revoke"])
+        XCTAssertEqual(h.calls, ["confirm Do you want to disconnect this website?"])
         try XCTUnwrap(h.confirm)()
         pump(runtime)
         XCTAssertEqual(h.calls.last, "remove 2")
@@ -100,7 +103,7 @@ final class WebSessionsFlowTests: XCTestCase {
         pump(runtime)
         try XCTUnwrap(h.confirm)()
         pump(runtime)
-        XCTAssertEqual(h.calls.suffix(2), ["confirm WebAuthorizations.Confirm.RevokeAll", "removeAll"])
+        XCTAssertEqual(h.calls.suffix(2), ["confirm Are you sure you want to disconnect all websites?", "removeAll"])
     }
 
     func testRowsKeepTheirDisconnectActionsWithinTheLegacyCard() throws {

@@ -1,4 +1,5 @@
 import Foundation
+import IdentifiedEquatable
 import StoreKit
 import SwiftSignalKit
 import TelegramCore
@@ -20,7 +21,7 @@ private extension NSDecimalNumber {
     }
 }
 
-public final class InAppPurchaseProduct: Equatable {
+public final class InAppPurchaseProduct: ValueEquatable {
     private lazy var numberFormatter: NumberFormatter = {
         let numberFormatter = NumberFormatter()
         numberFormatter.numberStyle = .currency
@@ -86,7 +87,8 @@ public final class InAppPurchaseProduct: Equatable {
         }
     }
     
-    public static func ==(lhs: InAppPurchaseProduct, rhs: InAppPurchaseProduct) -> Bool {
+    public func isValueEqual(to rhs: InAppPurchaseProduct) -> Bool {
+        let lhs = self
         if lhs.id != rhs.id {
             return false
         }

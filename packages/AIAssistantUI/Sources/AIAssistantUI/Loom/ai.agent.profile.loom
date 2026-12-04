@@ -2,6 +2,9 @@ title "AIAgent.ProfileController.Title"
 meta ready = "data"
 meta priority = "medium"
 
+import "./ai.error.loom"
+import "./ai.agent.removal.loom"
+import "./ai.agent.routines.loom"
 import aiAgentProfile
 import ui
 
@@ -16,14 +19,15 @@ state data = [
     "animation": "",
     "instructionsPreview": "",
     "speed": "auto",
-    "access": "",
+    "accessLevel": "full",
+    "folderCount": 0,
     "chatList": false,
     "loaded": false,
     "routines": [],
     "groups": [],
     "loadError": "",
 ] from aiAgentProfile.state()
-state pickedRoutine = ["key": "", "title": "", "isHook": false, "paused": false]
+state pickedRoutine = ["key": "", "title": "", "isHook": false]
 state reportedLoadError = false
 
 func speedTitle(speed) = speed == "fast"
@@ -38,24 +42,19 @@ func speedMenu() = [
     ["title": l10n("AIAgent.ProfileController.SpeedDeep"), "id": "deep"],
 ]
 
-func removedItemsText(automations, hooks) =
-    automations > 0 && hooks > 0
-        ? l10n("AIAgent.ProfileController.RemovedItems", l10n("AIAgent.ProfileController.RemovedRoutines_other", automations) + l10n("AIAgent.ProfileController.And") + l10n("AIAgent.ProfileController.RemovedHooks_other", hooks))
-        : automations > 0
-            ? l10n("AIAgent.ProfileController.RemovedItems", l10n("AIAgent.ProfileController.RemovedRoutines_other", automations))
-            : hooks > 0
-                ? l10n("AIAgent.ProfileController.RemovedItems", l10n("AIAgent.ProfileController.RemovedHooks_other", hooks))
-                : ""
+func removalText() {
+    let hooks = count(filterEq(data.routines, "kind", "hook"))
+    let removed = removedItemsText(count(data.routines) - hooks, hooks)
+    let groups = data.groups
+    return l10n("AIAgent.ProfileController.RemovalConfirmation", data.name)
+        + (removed != "" ? " " + removed : "")
+        + (count(groups) > 0 ? " " + leaveGroupsText(count(groups), first(groups).name, count(filterEq(groups, "onlyMember", true))) : "")
+}
 
-func leaveGroupsText(groups, emptied) =
-    count(groups) == 0 ? ""
-        : (count(groups) == 1 ? l10n("AIAgent.ProfileController.LeaveGroup", groups[0].name) : l10n("AIAgent.ProfileController.LeaveGroups_other", count(groups)))
-            + (emptied > 0 ? l10n("AIAgent.ProfileController.EmptyGroupsDeleted_other", emptied) : "")
-
-func removalText() =
-    l10n("AIAgent.ProfileController.RemovalConfirmation", data.name)
-        + (removedItemsText(count(filterEq(data.routines, "isHook", false)), count(filterEq(data.routines, "isHook", true))) != "" ? " " + removedItemsText(count(filterEq(data.routines, "isHook", false)), count(filterEq(data.routines, "isHook", true))) : "")
-        + (count(data.groups) > 0 ? " " + leaveGroupsText(data.groups, count(filterEq(data.groups, "onlyMember", true))) : "")
+func accessSummary(level, folders) {
+    let scope = folders == 0 ? l10n("AIAssistant.SafetyController.AllChats") : l10n("AIAssistant.SafetyController.Folders_other", folders)
+    return level == "full" ? scope : l10n(level == "ask" ? "AIAssistant.SafetyController.AskBeforeEveryChange" : "AIAssistant.SafetyController.ReadOnly") + " · " + scope
+}
 
 component ProfileAction(title, symbol, color = "accent") {
     VStack(spacing: 4, alignment: .center) {
@@ -87,7 +86,7 @@ component PlainFooter(text) {
 component RoutineRow(routine) {
     Row(id: "routine." + routine.key, height: 48) {
         Image("symbol:" + routine.symbol + ":15:accent:row").offset(y: 1).padding(trailing: 10)
-        RowTitleDesc(title: routine.title, desc: routine.desc).padding(trailing: 8)
+        RowTitleDesc(title: routineTitle(routine), desc: routineDescription(routine)).padding(trailing: 8)
         Spacer()
         HStack(spacing: 0) { RowSwitch(on: !routine.paused) }.onTap { aiAgentProfile.toggleRoutine("actionFailed", routine.key) }.id("routine." + routine.key + ".switch")
     }
@@ -103,13 +102,14 @@ component GroupRow(group, detail) {
 }
 
 on change(name) {
-    if name == "data" && data.loadError != "" && !reportedLoadError {
-        reportedLoadError = true
-        ui.info(data.loadError)
+    if name == "data" && !reportedLoadError {
+        let message = assistantErrorText(data.loadError)
+        if message != "" { reportedLoadError = true; ui.info(message) }
     }
 }
 on actionFailed(error) {
-    if error != "" { ui.info(error) }
+    let message = assistantErrorText(error)
+    if message != "" { ui.info(message) }
 }
 on select(id) {
     if id == "speed" { ui.menu("speedPicked", speedMenu()) }
@@ -162,7 +162,7 @@ Screen {
         Card {
             for routine in data.routines key routine.key {
                 RoutineRow(routine: routine).onTap { aiAgentProfile.openRoutine(routine.key) }.onMenu {
-                    pickedRoutine = routine
+                    pickedRoutine = ["key": routine.key, "title": routineTitle(routine), "isHook": routine.kind == "hook"]
                     ui.menu("routineMenu", [
                         ["title": l10n("AIAgent.ProfileController.Edit"), "id": "edit", "icon": "menu_edit"],
                         ["title": routine.paused ? l10n("AIAgent.ProfileController.TurnOn") : l10n("AIAgent.ProfileController.TurnOff"), "id": "toggle", "icon": routine.paused ? "menu_play" : "menu_pause"],
@@ -193,7 +193,7 @@ Screen {
             Row(id: "access") {
                 RowTitle(text: l10n("AIAgent.ProfileController.Access"))
                 Spacer()
-                RowValue(text: data.access).lineLimit(1).padding(leading: 16)
+                RowValue(text: accessSummary(data.accessLevel, data.folderCount)).lineLimit(1).padding(leading: 16)
                 RowNext()
             }.onTap { aiAgentProfile.openAccess() }
             RowSeparator()

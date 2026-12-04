@@ -12,6 +12,10 @@ import channelReactions
 import navigate
 import ui
 
+state allowed = nil
+state paid = nil
+state configuredLimit = 11
+state available = nil from channelReactions.available()
 state enabled = true
 state text = ""
 state entities = []
@@ -28,6 +32,39 @@ func selected() = reduce(filter(entities, entity => entity.type == "customEmoji"
 func customCount() = count(selected(), id => id != paidId && !contains(builtinIds, id))
 func paidOn() = contains(selected(), paidId)
 func paidSetting() = enabled ? (supportsPaid ? paidOn() : nil) : false
+
+func draftEmoji(reaction, builtins) {
+    let id = reaction.customId ?? builtins[reaction.emoji][0].fileId
+    return ["fileId": id, "text": reaction.customId != nil ? "🤡" : (reaction.emoji ?? "")]
+}
+
+func initialEmojis() {
+    let builtins = groupBy(filter(available, entry => entry.reaction.emoji != nil), entry => entry.reaction.emoji)
+    let reactions = allowed == "all" || allowed == "empty" ? map(available, "reaction") : (allowed ?? [])
+    let matches = map(reactions, reaction => draftEmoji(reaction, builtins))
+    let star = paid == true ? [["fileId": paidId, "text": "⭐"]] : []
+    return star + filter(matches, item => item.fileId != nil && item.text != "")
+}
+
+on change(name) {
+    if name == "available" {
+        enabled = allowed != "empty"
+        supportsPaid = paid != nil
+        limit = max(1, configuredLimit)
+        builtinIds = map(available, "fileId")
+        paidPickerId = find(available, entry => entry.reaction == "stars").fileId
+        let emojis = initialEmojis()
+        text = join(map(emojis, "text"), "")
+        var runs = []
+        var offset = 0
+        for emoji in emojis {
+            let length = utf16(emoji.text)
+            runs += [["type": "customEmoji", "fileId": emoji.fileId, "text": emoji.text, "offset": offset, "length": length]]
+            offset += length
+        }
+        entities = runs
+    }
+}
 
 on toggle(id) {
     if canSave {

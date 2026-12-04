@@ -14,6 +14,9 @@ state hasAdMenu = false
 
 on primary() { ui.done() }
 
+func adInfoSpans(runs) = runs == nil ? nil : map(runs, run =>
+    run.link == nil ? run.text : ["text": run.text, "link": run.link, "size": 14, "weight": "medium"])
+
 FillScreen(bottom: 10) {
     SectionGap()
     VStack(spacing: 0, alignment: .center) {
@@ -43,7 +46,7 @@ FillScreen(bottom: 10) {
         SectionGap()
         VStack(spacing: 10, alignment: .center) {
             Text(l10n("Fragment.AdsInfo.Block.Title")).font(.title2).color(.text).textAlign(.center).padding(bottom: 1)
-            Text(spans: monetization.adInfoSpans(l10n("Fragment.AdsInfo.Block.Text")))
+            Text(spans: adInfoSpans(monetization.adInfoRuns(l10n("Fragment.AdsInfo.Block.Text"))))
                 .font(.body).color(.text).textAlign(.center).padding(bottom: 1).id("learn-more")
                 .onLink { navigate.link(url) }
         }.padding(h: 20, v: 10).fillWidth().background(.background).cornerRadius(10, curve: "continuous").margin(h: 20).pixelCenter("round").id("info-block")

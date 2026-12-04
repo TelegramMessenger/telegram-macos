@@ -1,0 +1,68 @@
+func selectedPeer(peerId, title) = ["peerId": peerId, "tokenId": parseInt(peerId), "title": title]
+
+func digitGroup(digits, end) = substring(digits, max(0, end - 3), end)
+
+func groupedMembers(n) {
+    let digits = str(n)
+    let length = count(digits)
+    let groups = ceil(length / 3)
+    return n < 1000 ? digits : join(map(range(groups), i => digitGroup(digits, length - 3 * (groups - i - 1))), " ")
+}
+
+func memberStatus(n) = replace(l10n("PrivacySettings.GroupMembersCount_other", n), str(n), groupedMembers(n))
+
+func botStatus(username) {
+    let label = lower(l10n("Presence.bot"))
+    return username == nil ? label : "@" + username + " (" + label + ")"
+}
+
+func fallbackStatus(item) = item.savedStatus != nil ? item.savedStatus
+    : item.ignoreStatus ? ""
+    : item.group ? (item.subscribers != nil ? memberStatus(item.subscribers) : "")
+    : item.channel ? ""
+    : item.bot ? botStatus(item.addressName)
+    : item.addressName != nil ? "@" + item.addressName : l10n("Peer.Status.longTimeAgo")
+
+func fallbackAccent(item, presenceAccent) = item.savedStatus != nil ? item.savedStatusAccent
+    : item.ignoreStatus || item.group || item.channel ? item.grayAccent
+    : item.addressName != nil ? true
+    : item.hasPresence ? presenceAccent : item.grayAccent
+
+func trustLabels() {
+    let verified = l10n("VoiceOver.Common.Verified")
+    let fake = l10n("VoiceOver.Common.Fake")
+    let scam = l10n("VoiceOver.Common.Scam")
+    return ["", verified, fake, fake, scam, scam, scam, scam]
+}
+
+component PickerRowContent(item, labels, status, statusColor, selectSide, picked, passLeft) {
+    PeerRow(
+        id: item.peerId,
+        avatar: item.avatar,
+        title: item.isSavedMessages ? l10n("Peer.SavedMessages") : item.title,
+        status: status,
+        statusColor: statusColor,
+        badge: item.badge,
+        mark: item.mark,
+        markWidth: item.markWidth,
+        leftMark: item.leftMark,
+        trust: labels[item.trustFlags] ?? "",
+        height: 42,
+        photo: 32,
+        enabled: item.enabled,
+        select: selectSide,
+        picked: picked,
+        passLeft: passLeft,
+        inset: 10
+    )
+}
+
+component PickerPeerRow(item, labels, selectSide, picked, passLeft = false) {
+    if item.presence != nil {
+        PickerRowContent(item: item, labels: labels, status: item.presence, statusColor: item.presenceAccent ? "accent" : "secondary",
+                         selectSide: selectSide, picked: picked, passLeft: passLeft)
+    } else {
+        PickerRowContent(item: item, labels: labels, status: fallbackStatus(item.details), statusColor: fallbackAccent(item.details, item.presenceAccent) ? "accent" : "secondary",
+                         selectSide: selectSide, picked: picked, passLeft: passLeft)
+    }
+}

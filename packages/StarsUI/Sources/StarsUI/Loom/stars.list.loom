@@ -9,7 +9,6 @@ import starsList
 import ui
 
 state data = [
-    "ready": false,
     "blurEnabled": false,
     "currency": "stars",
     "source": "account",
@@ -17,17 +16,15 @@ state data = [
     "requested": nil,
     "peerTitle": "",
     "giftAvatar": "",
-    "scene": "",
-    "balance": 0,
-    "balanceText": "0",
-    "balanceHeaderText": "0",
-    "balanceInfo": "",
-    "showTopUp": true,
+    "balance": nil,
+    "largeBalanceText": nil,
+    "tonBalance": nil,
+    "tonBalanceUsd": nil,
+    "tonTopUpAvailable": false,
     "canWithdraw": false,
     "walletWithdrawalAvailable": false,
-    "walletWithdrawalText": "",
+    "withdrawalAmount": nil,
     "affiliateEnabled": false,
-    "hasRevenueStats": false,
     "overviewAvailable": nil,
     "overviewTotal": nil,
     "options": nil,
@@ -41,10 +38,8 @@ state scrolled = false from starsList.scrolled()
 state revealed = false
 state transactionMode = 0
 
-func findAt(from, offset) = offset < 0 ? -1 : from + offset
-func indexOfStr(s, sub, from) = count(sub) == 0 || from + count(sub) > count(s) ? -1 : findAt(from, findIndex(range(count(s) - from - count(sub) + 1), k => substring(s, from + k, from + k + count(sub)) == sub))
 func replaceFirstAt(s, target, repl, idx) = idx < 0 ? s : substring(s, 0, idx) + repl + substring(s, idx + count(target))
-func replaceFirst(s, target, repl) = replaceFirstAt(s, target, repl, indexOfStr(s, target, 0))
+func replaceFirst(s, target, repl) = replaceFirstAt(s, target, repl, indexOf(s, target, 0))
 func starsNeededText(n) = replaceFirst(l10n("Star.List.StarsNeeded_other", n), str(n), format.number(n))
 func starsCountText(n) = replaceFirst(l10n("Star.List.Item.Count_other", n), str(n), format.number(n))
 func normalizedUrl(url) = substring(url, 0, 4) == "http" ? url : "https://" + url
@@ -54,8 +49,8 @@ func headerTitle() = data.source == "account"
     : data.source == "gift"
         ? l10n("Stars.Gift.Title")
         : data.source == "buy"
-            ? (data.requested != nil ? starsNeededText(data.requested - data.balance) : l10n("Star.List.GetStars"))
-            : starsNeededText((data.requested ?? 0) - data.balance)
+            ? (data.requested != nil ? starsNeededText(data.requested - (data.balance ?? 0)) : l10n("Star.List.GetStars"))
+            : starsNeededText((data.requested ?? 0) - (data.balance ?? 0))
 
 func floatingTitle() = data.source == "reactions" ? l10n("Star.List.TelegramStars") : headerTitle()
 
@@ -77,34 +72,43 @@ func headerInfo() = data.source == "account"
 
 func showHeaderBalance() = data.source != "account" && data.source != "gift"
 
-func balanceHeaderLines(raw) = indexOfStr(raw, "\n", 0)
+func scene() = data.currency == "ton" ? "starsList:scene:ton" : data.source == "gift" ? "starsList:scene:gift" : "starsList:scene:star"
+func groupedBalance() = data.largeBalanceText ?? format.number(data.balance ?? 0)
+
+func balanceHeaderLines(raw) = indexOf(raw, "\n", 0)
 func balanceHeaderTop(raw) = balanceHeaderLines(raw) < 0 ? "" : substring(raw, 0, balanceHeaderLines(raw))
 func balanceHeaderBottom(raw) = balanceHeaderLines(raw) < 0 ? raw : substring(raw, balanceHeaderLines(raw) + 1)
-func balanceHeaderBefore(line) = indexOfStr(line, "🤡", 0) < 0 ? line : substring(line, 0, indexOfStr(line, "🤡", 0))
-func balanceHeaderAfter(line) = indexOfStr(line, "🤡", 0) < 0 ? "" : substring(line, indexOfStr(line, "🤡", 0) + 1)
+func balanceHeaderBefore(line) = indexOf(line, "🤡", 0) < 0 ? line : substring(line, 0, indexOf(line, "🤡", 0))
+func balanceHeaderAfter(line) = indexOf(line, "🤡", 0) < 0 ? "" : substring(line, indexOf(line, "🤡", 0) + 1)
 
 func giftSpansAt(t, idx) = idx < 0
     ? [["text": t]]
     : (idx > 0 ? [["text": substring(t, 0, idx)]] : []) + [["text": "#", "image": "icon.giftStars"]] + [["text": "  " + substring(t, idx + 1)]]
-func giftSpans(t) = giftSpansAt(t, indexOfStr(t, "🤡", 0))
+func giftSpans(t) = giftSpansAt(t, indexOf(t, "🤡", 0))
 
-func overviewSpans(o) = [["text": o.whole, "size": 15, "weight": "medium", "color": "text"]]
-    + (o.decimal != "" ? [["text": o.decimal, "size": 10, "weight": "medium", "color": "text"]] : [])
-    + [["text": " ≈" + o.usdWhole, "size": 13, "weight": "regular", "color": "secondary"]]
-    + (o.usdDecimal != "" ? [["text": o.usdDecimal, "size": 8.67, "weight": "regular", "color": "secondary"]] : [])
+func overviewSpans(ton, usd) {
+    let dot = indexOf(ton, ".")
+    let usdDot = indexOf(usd, ".")
+    return [["text": dot < 0 ? ton : substring(ton, 0, dot), "size": 15, "weight": "medium", "color": "text"]]
+        + (dot < 0 ? [] : [["text": substring(ton, dot), "size": 10, "weight": "medium", "color": "text"]])
+        + [["text": " ≈$" + (usdDot < 0 ? usd : substring(usd, 0, usdDot)), "size": 13, "weight": "regular", "color": "secondary"]]
+        + (usdDot < 0 ? [] : [["text": substring(usd, usdDot), "size": 8.67, "weight": "regular", "color": "secondary"]])
+}
 
 func alwaysShowAmounts() = [15, 75, 250, 500, 1000, 2500]
 func filteredOptions() = data.options == nil
     ? []
     : data.source == "purchase"
-        ? filter(data.options, o => o.amount >= max(0, (data.requested ?? 0) - data.balance))
+        ? filter(data.options, o => o.amount >= max(0, (data.requested ?? 0) - (data.balance ?? 0)))
         : data.options
 func isOptionsRevealed(list) = count(list) < count(alwaysShowAmounts()) || revealed
 func visibleOptions(list) = isOptionsRevealed(list) ? list : filter(list, o => contains(alwaysShowAmounts(), o.amount))
 
 func visibleTransactions() = transactionMode == 0
     ? data.transactions
-    : filter(data.transactions, t => transactionMode == 1 ? t.incoming : !t.incoming)
+    : transactionMode == 1
+        ? filter(data.transactions, t => t.amount > 0)
+        : filter(data.transactions, t => t.amount <= 0)
 
 func subDateText(sub) = sub.status == "active"
     ? l10n("Star.Subscription.Status.Active.Info", sub.renewDate)
@@ -153,11 +157,6 @@ on purchased() {
 }
 
 component FloatingHeader() {
-    let rawBalance = l10n("Star.List.MyBalance", "🤡", data.balanceHeaderText)
-    let topLine = balanceHeaderTop(rawBalance)
-    let bottomLine = balanceHeaderBottom(rawBalance)
-    let beforeIcon = balanceHeaderBefore(bottomLine)
-    let afterIcon = balanceHeaderAfter(bottomLine)
     ZStack {
         ZStack {
             if data.blurEnabled {
@@ -179,6 +178,11 @@ component FloatingHeader() {
                 .id("dismiss")
             Spacer()
             if showHeaderBalance() {
+                let rawBalance = l10n("Star.List.MyBalance", "🤡", groupedBalance())
+                let topLine = balanceHeaderTop(rawBalance)
+                let bottomLine = balanceHeaderBottom(rawBalance)
+                let beforeIcon = balanceHeaderBefore(bottomLine)
+                let afterIcon = balanceHeaderAfter(bottomLine)
                 VStack(spacing: 0, alignment: .trailing) {
                     if topLine != "" {
                         Text(topLine).font(.body).color(.text).markdown("medium").lineLimit(1)
@@ -206,16 +210,17 @@ component OverviewRow(item, label, id) {
     ZStack(alignment: .topLeading) {
         Media("lottie:ton_logo:tint:loop").color(.accent).frame(width: 20, height: 20).margin(leading: 14, top: 9).accessibility(role: "none")
         VStack(spacing: 2, alignment: .leading) {
-            Text(spans: overviewSpans(item)).padding(leading: 22)
+            Text(spans: overviewSpans(item.ton, item.usd)).padding(leading: 22)
             Text(label).font(.body).color(.secondary)
         }.padding(leading: 14, trailing: 14, top: 12, bottom: 12).fillWidth()
-    }.fillWidth().accessibility(label, role: "staticText", value: item.spoken).id(id)
+    }.fillWidth().accessibility(label, role: "staticText", value: item.ton + " TON, ≈$" + item.usd).id(id)
 }
 
 component BalanceCard() {
     let isStars = data.currency == "stars"
-    let infoText = isStars ? l10n("Star.List.YourBalance") : data.balanceInfo
-    let hasActions = data.showTopUp || data.canWithdraw
+    let infoText = isStars ? l10n("Star.List.YourBalance") : "~" + data.tonBalanceUsd + "$"
+    let showTopUp = isStars || data.tonTopUpAvailable
+    let hasActions = showTopUp || data.canWithdraw
     let topUpTitle = l10n(data.currency == "ton" || data.canWithdraw ? "Star.List.TopUp" : "Star.List.BuyMoreStars")
     let withdrawTitle = l10n(data.currency == "ton" ? "Fragment.Star.Withdraw" : "Star.List.Withdraw")
     Card(trailing: 0) {
@@ -223,12 +228,12 @@ component BalanceCard() {
             HStack(spacing: 0) {
                 Media(isStars ? "lottie:star_currency_new" : "lottie:ton_logo:loop")
                     .frame(width: 44, height: 44).offsetY(-3).accessibility(role: "none")
-                Text(data.balanceText).font(size: 40, weight: .medium).color(.text).lineLimit(1)
+                Text(isStars ? groupedBalance() : data.tonBalance).font(size: 40, weight: .medium).color(.text).lineLimit(1)
             }.pixelCenter().padding(top: 10).id("balance-amount")
             Text(infoText).font(size: 15).color(.secondary).lineLimit(1).id("balance-info")
             if hasActions {
                 HStack(spacing: 10) {
-                    if data.showTopUp {
+                    if showTopUp {
                         TextButton(title: topUpTitle, size: 13, weight: "medium", color: "accentText", background: "accent", radius: 20, height: 40, scale: 1.03)
                             .grow().onTap { emit("buyMore") }.id("balance-action")
                     }
@@ -343,38 +348,87 @@ component TransactionTabs() {
     }.justify(.center).fillWidth()
 }
 
+component TransactionIcon(source) {
+    let icons = [
+        "appstore": "icon.starTxStars", "playmarket": "icon.starTxRowAndroid",
+        "premiumbot": "icon.starTxRowPremiumBot", "apiLimitExtension": "icon.starTxPaidBroadcast",
+        "peer": ""
+    ]
+    Image(icons[source] ?? "icon.starTxRowFragment").frame(width: 40, height: 40)
+}
+
+func outgoingTon(tx) = tx.currency == "ton" && (tx.amount < 0 || (tx.amount == 0 && tx.nanos < 0))
+
+func transactionTitle(tx) = tx.source == "peer" ? (tx.hasMedia ? l10n("Stars.Transaction.MediaPurchase") : tx.peerTitle ?? "")
+    : tx.source == "unknown" ? (tx.title != nil && tx.title != "" && outgoingTon(tx) ? tx.title : l10n("Star.List.Transaction.Unknown"))
+    : l10n(["appstore": "Star.List.Transaction.AppStore", "fragment": "Star.List.Transaction.Fragment",
+        "playmarket": "Star.List.Transaction.PlayMarket", "premiumbot": "Star.List.Transaction.PremiumBot",
+        "ads": "Star.List.Transaction.Ads", "apiLimitExtension": "Stars.Intro.Transaction.TelegramBotApi.Title"][tx.source])
+
+func transactionDate(tx) {
+    let date = tx.refund ? tx.date + " — " + l10n("Star.List.Refund") : tx.date
+    return (tx.failed || tx.pending) && outgoingTon(tx)
+        ? date + " — " + l10n(tx.failed ? "Monetization.Transaction.Failed" : "Monetization.Transaction.Pending")
+        : date
+}
+
+func transactionPeriod(period) = period == 2592000 ? l10n("Stars.Subscription.Period.Monthly")
+    : period == 604800 ? l10n("Stars.Subscription.Period.Weekly")
+    : period == 86400 ? l10n("Stars.Subscription.Period.Daily")
+    : l10n("Stars.Subscription.Period.Unknown")
+
+func transactionDescription(tx) = tx.resale ? l10n(tx.amount < 0 ? "Star.Transaction.GiftPurchase" : "Star.Transaction.GiftSale")
+    : tx.auction ? l10n("Stars.Transaction.GiftAuctionBid")
+    : tx.paidMessages != nil ? l10n("Star.Transaction.MessageFee_other", tx.paidMessages)
+    : tx.premiumMonths != nil ? l10n("Stars.Transaction.PremiumFor", tx.premiumMonths)
+    : tx.commissionPermille != nil ? l10n("Stars.Transaction.Commission", str(tx.commissionPermille / 10.0) + "%")
+    : tx.hasMedia ? (tx.peerTitle ?? "")
+    : tx.giveaway ? l10n("Stars.Transaction.ReceivedPrize")
+    : tx.starGift ? l10n("Stars.Transaction.Gift")
+    : tx.broadcastCount != nil ? replace(l10n("Star.Transaction.BroadcastMessages_other", tx.broadcastCount), str(tx.broadcastCount), format.number(tx.broadcastCount))
+    : tx.gift ? l10n("Stars.Transaction.ReceivedGift")
+    : tx.reaction ? l10n("Stars.Transaction.PaidReaction")
+    : tx.subscriptionPeriod != nil ? transactionPeriod(tx.subscriptionPeriod)
+    : tx.description ?? (tx.amount > 0 ? l10n(tx.refund ? "Star.List.Refund" : "Stars.Transaction.TopUp") : "")
+
 component TransactionRow(tx) {
-    let hasDesc = tx.desc != "" || tx.previewSticker != ""
-    let amountColor = tx.negative ? "red" : "green"
-    let amountStr = (tx.negative ? "" : "+") + tx.amountText
+    let negative = tx.amount < 0
+    let title = transactionTitle(tx)
+    let description = transactionDescription(tx)
+    let date = transactionDate(tx)
+    let amountColor = negative ? "red" : "green"
+    let amountStr = negative ? tx.amountText : "+" + tx.amountText
+    let spokenAmount = amountStr + " " + (tx.currency == "ton" ? "TON" : l10n("VoiceOver.Common.Stars"))
     HStack(spacing: 0) {
         ZStack(alignment: .leading) {
-            if tx.thumbKind == "media" {
+            if tx.thumbKind == "icon" {
+                TransactionIcon(source: tx.source)
+            } else if tx.thumbKind == "avatar" {
+                Image(tx.thumb).frame(width: 44, height: 44)
+            } else if tx.thumbKind == "media" {
                 Image(tx.thumb).frame(width: 44, height: 44).cornerRadius(10, curve: "continuous").clip().preventsCapture()
             } else if tx.thumbKind == "photo" {
                 Image(tx.thumb).frame(width: 44, height: 44).cornerRadius(22, curve: "continuous").clip()
-            } else if tx.thumbKind == "avatar" {
-                Image(tx.thumb).frame(width: 44, height: 44)
             } else {
-                Image(tx.thumb).frame(width: 40, height: 40)
+                TransactionIcon(source: tx.source)
             }
         }.frame(width: 44, height: 44).margin(leading: 10, trailing: 10).accessibility(role: "none")
         VStack(spacing: 0, alignment: .leading) {
-            Text(tx.title).font(size: 14, weight: .medium).color(.text).lineLimit(1)
-            if hasDesc {
+            Text(title).font(size: 14, weight: .medium).color(.text).lineLimit(1)
+            if description != "" || tx.previewFile != nil {
                 HStack(spacing: 4, alignment: .center) {
-                    if tx.previewSticker != "" {
-                        Media(tx.previewSticker).frame(width: 18, height: 18).accessibility(role: "none")
+                    if tx.previewFile != nil {
+                        Media("starsList:txPreview:" + tx.previewFile).frame(width: 18, height: 18).accessibility(role: "none")
                     }
-                    if tx.desc != "" {
-                        Text(tx.desc).font(.body).color(.text)
+                    if description != "" {
+                        Text(description).font(.body).color(.text)
                     }
                 }.padding(top: 4)
                 Spacer().frame(height: 2)
             } else {
                 Spacer().frame(height: 6)
             }
-            Text(tx.date).font(.body).color(.secondary)
+            Text(date).font(.body).color(.secondary)
         }.padding(top: 7, bottom: 7).grow()
         HStack(spacing: 3) {
             Text(amountStr).font(size: 13, weight: .medium).color(amountColor).lineLimit(1)
@@ -386,7 +440,7 @@ component TransactionRow(tx) {
         }.pixelCenter().padding(leading: 10, trailing: 10)
     }.frame(minHeight: 50).fillWidth().pixelCenter()
         .pressColor(.highlight).pressScale(1.03)
-        .accessibility(tx.title, role: "button", value: tx.spokenAmount + (tx.desc != "" ? ", " + tx.desc : "") + ", " + tx.date)
+        .accessibility(title, role: "button", value: spokenAmount + (description != "" ? ", " + description : "") + ", " + date)
         .onTap { starsList.openTransaction(tx.key, "tx." + tx.key) }
         .id("tx." + tx.key)
 }
@@ -404,7 +458,7 @@ component ShowMoreListRow(id, text) {
 ZStack(alignment: .top) {
     ScrollView {
         VStack(spacing: 0, alignment: .leading) {
-            if !data.ready {
+            if data.balance == nil {
                 HStack(spacing: 0) {
                     Spinner().padding(leading: 1, top: 1)
                 }.justify(.center).pixelCenter().frame(height: 200).fillWidth()
@@ -412,9 +466,7 @@ ZStack(alignment: .top) {
                     .id("loading")
             } else {
                 ZStack(alignment: .top) {
-                    if data.scene != "" {
-                        Media(data.scene).frame(height: 150).fillWidth().accessibility(role: "none")
-                    }
+                    Media(scene()).frame(height: 150).fillWidth().accessibility(role: "none")
                     if data.giftAvatar != "" {
                         Image(data.giftAvatar).frame(width: 80, height: 80).margin(top: 30).accessibility(role: "none").aboveNatives().id("gift-avatar")
                     }
@@ -428,7 +480,7 @@ ZStack(alignment: .top) {
                 }.fillWidth().id("header")
 
                 if data.source == "account" {
-                    if data.hasRevenueStats && data.currency == "ton" && data.overviewAvailable != nil && data.overviewTotal != nil {
+                    if data.currency == "ton" && data.overviewAvailable != nil && data.overviewTotal != nil {
                         Header(text: l10n("Monetization.OverviewTitle"))
                         Card(trailing: 0) {
                             OverviewRow(item: data.overviewAvailable, label: l10n("Monetization.Overview.Available"), id: "overview-available")
@@ -483,8 +535,8 @@ ZStack(alignment: .top) {
                         }
                     }
 
-                    if data.walletWithdrawalText != "" && transactionMode != 1 {
-                        Footer(text: l10n("Star.ListScreen.Withdrawing", data.walletWithdrawalText), bold: false).id("withdrawing-footer")
+                    if data.withdrawalAmount != nil && transactionMode != 1 {
+                        Footer(text: l10n("Star.ListScreen.Withdrawing", data.withdrawalAmount + " TON"), bold: false).id("withdrawing-footer")
                     }
 
                     if count(data.transactions) > 0 {

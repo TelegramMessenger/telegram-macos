@@ -2,7 +2,6 @@ import Foundation
 import CoreFoundation
 import SwiftSignalKit
 import TelegramContext
-import InlineStickers
 import TelegramCore
 import Postbox
 import TGUIKit
@@ -135,7 +134,7 @@ final class BrowserEmojiStatusAction {
             let pending = MetaDisposable()
             self.disposable.set(pending)
             var received = false
-            let signal = self.context.inlinePacksContext.load(fileId: self.parameters.fileId)
+            let signal = BrowserHooks.shared.loadInlineEmoji(self.context, self.parameters.fileId)
             |> take(1)
             |> deliverOnMainQueue
             |> afterDisposed { [weak self] in

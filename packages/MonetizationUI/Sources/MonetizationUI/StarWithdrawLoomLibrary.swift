@@ -7,25 +7,27 @@ import LoomCore
 import LoomTelegram
 
 public enum StarWithdrawLoomLibrary {
-    public static func record(balance: StarsAmount, min: Int64, max: Int64) -> Value {
+    private static func record(openingBalance: StarsAmount, availableBalance: StarsAmount?, minimum: Int64?, maximum: Int64?) -> Value {
         .record([
             "ready": .bool(true),
-            "balance": .int(Int(balance.value)),
-            "min": .int(Int(min)),
-            "max": .int(Int(max)),
+            "openingBalance": .int(Int(openingBalance.value)),
+            "availableBalance": availableBalance.map { .int(Int($0.value)) } ?? .null,
+            "configuredMinimum": minimum.map { .int(Int($0)) } ?? .null,
+            "configuredMaximum": maximum.map { .int(Int($0)) } ?? .null,
         ])
     }
 
     public static func make(context: any AccountContextProtocol, balance: StarsAmount, updates: Signal<StarsRevenueStatsContextState, NoError>, withdraw: @escaping (Int64) -> Void) -> LoomLibraries {
         let libraries = LoomLibraries([LoomTelegramLibraries.starWithdraw])
-        let min = context.appConfiguration.getGeneralValue64("stars_revenue_withdrawal_min", orElse: 1000)
-        let max = context.appConfiguration.getGeneralValue64("stars_revenue_withdrawal_max", orElse: 10_000_000)
+        let configuration = context.appConfiguration.data
+        let minimum = (configuration?["stars_revenue_withdrawal_min"] as? Double).map { Int64($0) }
+        let maximum = (configuration?["stars_revenue_withdrawal_max"] as? Double).map { Int64($0) }
         var done = false
 
         libraries.implementSource("starWithdraw.state") { _, _, update in
-            let balances = .single(balance) |> then(updates |> map { $0.stats?.balances.availableBalance.amount ?? balance })
+            let balances = .single(nil) |> then(updates |> map { $0.stats?.balances.availableBalance.amount })
             let disposable = (balances |> distinctUntilChanged |> deliverOnMainQueue).start(next: { value in
-                update(record(balance: value, min: min, max: max))
+                update(record(openingBalance: balance, availableBalance: value, minimum: minimum, maximum: maximum))
             })
             return { disposable.dispose() }
         }

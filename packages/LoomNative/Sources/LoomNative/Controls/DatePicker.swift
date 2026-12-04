@@ -1,8 +1,9 @@
 import Cocoa
 import AppKit
 import KeyboardKey
+import IdentifiedEquatable
 
-public final class DatePickerOption<T> : Equatable where T: Equatable {
+public final class DatePickerOption<T> : ValueEquatable where T: Equatable {
     public let name: String
     public let value:T
     public init(name: String, value: T) {
@@ -10,7 +11,9 @@ public final class DatePickerOption<T> : Equatable where T: Equatable {
         self.value = value
     }
     
-    public static func ==(lhs: DatePickerOption<T>, rhs: DatePickerOption<T>) -> Bool {
+    public func isValueEqual(to rhs: DatePickerOption<T>) -> Bool {
+    
+        let lhs = self
         return lhs.name == rhs.name && rhs.value == rhs.value
     }
     

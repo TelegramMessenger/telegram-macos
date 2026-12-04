@@ -75,7 +75,7 @@ final class LocationPickerSession {
 
     func venues(location: CLLocationCoordinate2D?, query: String, ready: Bool, update: @escaping (Value) -> Void) -> () -> Void {
         guard ready else {
-            update(LocationPickerLoomLibrary.venuesRecord(nil, loading: true, searching: false, session: self))
+            update(LocationPickerLoomLibrary.venuesRecord(nil, loading: true, query: "", session: self))
             return {}
         }
         let queryChanged = lastQuery != nil && lastQuery != query
@@ -84,30 +84,30 @@ final class LocationPickerSession {
         let isStory = self.isStory
         let context = self.context
         let peerId = self.peerId
-        let signal = bot.get() |> deliverOnMainQueue |> mapToSignal { [weak self] botId -> Signal<(ChatContextResultCollection?, Bool, Bool), NoError> in
+        let signal = bot.get() |> deliverOnMainQueue |> mapToSignal { [weak self] botId -> Signal<(ChatContextResultCollection?, Bool, String), NoError> in
             guard let self, let botId, let location else {
-                return .single((nil, botId == nil, false))
+                return .single((nil, botId == nil, ""))
             }
             let key = isStory ? "\(location.latitude),\(location.longitude):\(query)" : query
             let cached = self.cache[key]
-            let first = Signal<(ChatContextResultCollection?, Bool, Bool), NoError>.single((cached ?? (isStory ? nil : self.previous), cached == nil, !query.isEmpty))
+            let first = Signal<(ChatContextResultCollection?, Bool, String), NoError>.single((cached ?? (isStory ? nil : self.previous), cached == nil, query))
             guard cached == nil else { return first }
             let request = context.engine.messages.requestChatContextResults(botId: botId, peerId: peerId, query: query, location: .single((location.latitude, location.longitude)), offset: "")
                 |> `catch` { _ -> Signal<RequestChatContextResultsResult?, NoError> in .complete() }
                 |> deliverOnMainQueue
-                |> map { [weak self] result -> (ChatContextResultCollection?, Bool, Bool) in
+                |> map { [weak self] result -> (ChatContextResultCollection?, Bool, String) in
                     if let result, let self {
                         self.cache[key] = result.results
                     }
                     self?.previous = result?.results
-                    return (result?.results, false, !query.isEmpty)
+                    return (result?.results, false, query)
                 }
             return first |> then(request)
         } |> deliverOnMainQueue
-        let delayed: Signal<(ChatContextResultCollection?, Bool, Bool), NoError> = immediate ? signal : (signal |> delay(0.2, queue: Queue.mainQueue()))
-        let disposable = delayed.start(next: { [weak self] collection, loading, searching in
+        let delayed: Signal<(ChatContextResultCollection?, Bool, String), NoError> = immediate ? signal : (signal |> delay(0.2, queue: Queue.mainQueue()))
+        let disposable = delayed.start(next: { [weak self] collection, loading, answerQuery in
             guard let self else { return }
-            update(LocationPickerLoomLibrary.venuesRecord(collection, loading: loading, searching: searching, session: self))
+            update(LocationPickerLoomLibrary.venuesRecord(collection, loading: loading, query: answerQuery, session: self))
         })
         return { disposable.dispose() }
     }
@@ -283,7 +283,7 @@ enum LocationPickerLoomLibrary {
             guard let location = args.first.flatMap(coordinate) else { return {} }
             let disposable = (reverseGeocodeLocation(latitude: location.latitude, longitude: location.longitude) |> deliverOnMainQueue).start(next: { placemark in
                 if let placemark {
-                    update(.string(placemark.fullAddress))
+                    update(addressRecord(placemark))
                 }
             })
             return { disposable.dispose() }
@@ -327,7 +327,7 @@ enum LocationPickerLoomLibrary {
 
         let media: LoomNativeControlFactory = { element, changed in
             guard element.style.image.hasPrefix(LocationPickerMap.prefix) else { return nil }
-            let map = LocationPickerMap(session: session, changed: changed)
+            let map = LocationPickerMap(session: session, accessibilityLabel: element.style.accessibilityLabel, changed: changed)
             session.mapView = map
             return map
         }
@@ -340,18 +340,11 @@ enum LocationPickerLoomLibrary {
             return modal
         }
 
-        var state: [String: Value] = [
-            "destination": .string(destination.loomName),
-            "story": .bool(destination.isStory),
-        ]
+        var state: [String: Value] = ["destination": .string(destination.loomName)]
         switch destination {
         case let .story(coordinate?) where CLLocationCoordinate2DIsValid(coordinate):
-            state["pinRaised"] = .bool(true)
             state["initialFocus"] = record(coordinate)
-            state["pick"] = .record(["kind": .string("custom"), "location": record(coordinate, accuracy: 0)])
-            state["locateHidden"] = .bool(false)
         case let .business(coordinate?):
-            state["pinRaised"] = .bool(true)
             state["initialFocus"] = record(coordinate)
         default:
             break
@@ -382,9 +375,10 @@ enum LocationPickerLoomLibrary {
                     storySelection(result.venue, result.title, result.country)
                 }
             case "choice":
-                guard let storySelection, let choice = fields["id"].flatMap({ session.choice($0.text) }) else { return }
+                guard let storySelection, let choice = fields["id"].flatMap({ session.choice($0.text) }),
+                      let title = session.modal?.screen.loomView?.runtime.value(of: "selectedChoiceTitle")?.asString else { return }
                 DispatchQueue.main.async {
-                    storySelection(choice.venue, choice.title, choice.venue.address?.country)
+                    storySelection(choice.venue, title, choice.venue.address?.country)
                 }
             default:
                 break
@@ -413,70 +407,72 @@ enum LocationPickerLoomLibrary {
         return CLLocationCoordinate2DIsValid(coordinate) ? coordinate : nil
     }
 
-    static func record(_ coordinate: CLLocationCoordinate2D, accuracy: Double? = nil) -> Value {
-        var fields: [String: Value] = ["latitude": .double(coordinate.latitude), "longitude": .double(coordinate.longitude)]
-        if let accuracy {
-            fields["accuracy"] = .double(accuracy)
-        }
-        return .record(fields)
+    static func record(_ coordinate: CLLocationCoordinate2D) -> Value {
+        .record(["latitude": .double(coordinate.latitude), "longitude": .double(coordinate.longitude)])
+    }
+
+    private static func addressRecord(_ placemark: ReverseGeocodedPlacemark) -> Value {
+        .record([
+            "street": placemark.street.map(Value.string) ?? .null,
+            "city": placemark.city.map(Value.string) ?? .null,
+            "country": placemark.country.map(Value.string) ?? .null,
+        ])
     }
 
     static func choiceRecord(_ choice: StoryLocationChoice?, id: String) -> Value {
         guard let choice else { return .null }
         return .record([
             "id": .string(id),
-            "title": .string(choice.title),
-            "subtitle": .string(choice.subtitle),
+            "placemark": choice.placemark.map(addressRecord) ?? .null,
             "latitude": .double(choice.venue.latitude),
             "longitude": .double(choice.venue.longitude),
         ])
     }
 
-    static func venuesRecord(_ collection: ChatContextResultCollection?, loading: Bool, searching: Bool, session: LocationPickerSession) -> Value {
+    static func venuesRecord(_ collection: ChatContextResultCollection?, loading: Bool, query: String, session: LocationPickerSession) -> Value {
         var items: [Value] = []
         var venues: [String: LocationPickerSession.Venue] = [:]
         var images: [String: LoomMediaImages.Item] = [:]
+        var colors: [String: Value] = [:]
         for result in collection?.results ?? [] {
-            guard case .externalReference = result else { continue }
             let id = "\(result.queryId)_\(result.id)"
-            var title = ""
-            var address = ""
-            var icon = ""
-            var type = ""
-            var sendable = false
-            if case let .mapLocation(media, _) = result.message {
-                sendable = true
-                venues[id] = LocationPickerSession.Venue(media: media, queryId: result.queryId, resultId: result.id)
-                type = media.venue?.type ?? ""
-                if let venue = media.venue {
-                    title = venue.title
-                    address = venue.address ?? ""
-                    if let venueType = venue.type {
-                        let key = "venue:\(venueType)"
-                        let resource = HttpReferenceMediaResource(url: "https://ss3.4sqi.net/img/categories_v2/\(venueType)_88.png", size: nil)
-                        let representation = TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 60, height: 60), resource: resource, progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false)
-                        let image = TelegramMediaImage(imageId: MediaId(namespace: 0, id: MediaId.Id(resource.url.hashValue)), representations: [representation], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
-                        let account = session.context.account
-                        images[key] = LoomMediaImages.Item(media: image, dimensions: CGSize(width: 60, height: 60), signal: { scale in
-                            chatWebpageSnippetPhoto(account: account, imageReference: ImageMediaReference.standalone(media: image), scale: scale, small: true)
-                        })
-                        icon = LoomMediaImages.name(key)
-                    }
-                }
+            guard case .externalReference = result else {
+                items.append(.record(["reference": .string("internal"), "id": .string(id)]))
+                continue
             }
-            items.append(.record([
-                "id": .string(id),
-                "title": .string(title),
-                "address": .string(address),
-                "icon": .string(icon),
-                "color": .string(hex(venueIconColor(type: type))),
-                "sendable": .bool(sendable),
-            ]))
+            var item: [String: Value] = ["reference": .string("external"), "id": .string(id)]
+            let venue: MapVenue?
+            if case let .mapLocation(media, _) = result.message {
+                venues[id] = LocationPickerSession.Venue(media: media, queryId: result.queryId, resultId: result.id)
+                item["message"] = .string("mapLocation")
+                venue = media.venue
+            } else {
+                venue = nil
+            }
+            item["title"] = venue.map { .string($0.title) }
+            item["address"] = venue?.address.map(Value.string)
+            if let venueType = venue?.type {
+                let key = "venue:\(venueType)"
+                let resource = HttpReferenceMediaResource(url: "https://ss3.4sqi.net/img/categories_v2/\(venueType)_88.png", size: nil)
+                let representation = TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 60, height: 60), resource: resource, progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false)
+                let image = TelegramMediaImage(imageId: MediaId(namespace: 0, id: MediaId.Id(resource.url.hashValue)), representations: [representation], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+                let account = session.context.account
+                images[key] = LoomMediaImages.Item(media: image, dimensions: CGSize(width: 60, height: 60), signal: { scale in
+                    chatWebpageSnippetPhoto(account: account, imageReference: ImageMediaReference.standalone(media: image), scale: scale, small: true)
+                })
+                item["icon"] = .string(LoomMediaImages.name(key))
+            }
+            let type = venue?.type ?? ""
+            if colors[type] == nil {
+                colors[type] = .string(hex(venueIconColor(type: type)))
+            }
+            item["color"] = colors[type]
+            items.append(.record(item))
         }
         session.register(venues, images: images)
         return .record([
             "loading": .bool(loading),
-            "searching": .bool(searching),
+            "query": .string(query),
             "items": .list(items),
         ])
     }
@@ -519,7 +515,7 @@ final class LocationPickerMap: NSView, LoomNativeControl, MKMapViewDelegate {
 
     override var isFlipped: Bool { true }
 
-    init(session: LocationPickerSession, changed: @escaping (Value) -> Void) {
+    init(session: LocationPickerSession, accessibilityLabel: String, changed: @escaping (Value) -> Void) {
         self.session = session
         self.changed = changed
         super.init(frame: .zero)
@@ -539,7 +535,7 @@ final class LocationPickerMap: NSView, LoomNativeControl, MKMapViewDelegate {
         }
         map.wantsLayer = true
         map.delegate = self
-        map.setAccessibilityLabel(L.voiceOver.locationMap)
+        map.setAccessibilityLabel(accessibilityLabel)
         requestDisposable.set((requestUserLocation() |> deliverOnMainQueue).start(next: { [weak self] _ in
             self?.map.showsUserLocation = true
         }, error: { [weak self] _ in

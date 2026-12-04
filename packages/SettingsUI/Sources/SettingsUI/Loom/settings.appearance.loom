@@ -6,15 +6,67 @@ meta priority = "medium"
 import appearance
 import ui
 
-state data = ["ready": false, "preview": "", "bubbled": false, "backdrop": "", "previewBorder": false, "themes": [], "selectedTheme": "", "themeInfo": [:], "accents": [], "currentAccent": false, "currentAccentLabel": "", "ring": "", "dark": false, "nameColor": "", "nameColorWidth": 0, "autoNightActive": false, "monochrome": false, "monochromeContent": false, "sizes": [], "sizeIndex": 0, "fonts": [], "font": "", "autoNight": "disabled", "dock": [], "dockHeight": 0, "dockRows": 0, "isSystem": false, "hasCloud": false, "canReset": false] from appearance.state()
+state data = ["ready": false, "bubbled": false, "backdrop": "", "dark": false, "nameColor": ""] from appearance.state()
+state monochromeFirst = nil
 state focus = ""
 state more = ["image": "icon.chatActions", "label": "VoiceOver.Common.More", "hidden": false]
 state pendingTheme = ""
 state pendingRemove = ""
 
-func autoNightTitle(mode) = mode == "system" ? l10n("AutoNight.Settings.SystemBased") : (mode == "scheduled" ? l10n("AutoNight.Settings.Scheduled") : l10n("AutoNight.Settings.Disabled"))
-func cloudMenu(info, edit) = (edit && info.creator ? [["title": l10n("Appearance.Theme.Edit"), "id": "edit", "icon": "menu_edit"]] : []) + [["title": l10n("Appearance.Theme.Share"), "id": "share", "icon": "menu_share"], ["separator": true], ["title": l10n("Appearance.Theme.Remove"), "id": "remove", "destructive": true, "icon": "menu_delete"]]
-func moreMenu() = [["title": l10n("Appearance.NewTheme"), "id": "new", "icon": "menu_change_colors"], ["title": l10n("Appearance.ExportTheme"), "id": "export", "icon": "menu_save_as"]] + (data.hasCloud ? [["title": l10n("Appearance.Theme.Share"), "id": "share", "icon": "menu_share"]] : []) + (data.canReset ? [["title": l10n("Appearance.Reset"), "id": "reset", "icon": "menu_reset"]] : [])
+func isMonochrome(parent) = parent == "monochrome" || parent == "monochromeDark"
+func monochromePending() = !data.triedMonochrome && !isMonochrome(data.parent)
+func previewBorder() = data.background.kind == "plain" || (data.background.kind == "color" ? data.background.color == data.background.palette : !data.bubbled)
+func themeSelection() = data.presentationCloud != nil && !data.cloudHasSettings
+    ? (data.extraTheme.id == data.presentationCloud || any(data.cloudThemes, t => t.id == data.presentationCloud && !t.hasSettings) ? data.presentationCloud : "")
+    : first(data.localThemes, t => t.parent == data.parent).id ?? ""
+func themeCreator(id) {
+    let extra = data.extraTheme
+    let cloud = first(data.cloudThemes, t => t.id == id && !t.hasSettings)
+    return extra.id == id && !extra.hasSettings ? extra.creator : cloud.creator ?? first(data.localThemes, t => t.id == id).creator
+}
+func localTheme(t) = ["id": t.id, "title": l10n("AppearanceSettings.ColorTheme." + t.id),
+                      "image": t.image, "isNew": isMonochrome(t.parent) && monochromePending()]
+func themeCards() {
+    let locals = monochromeFirst ? filter(data.localThemes, t => isMonochrome(t.parent)) + filter(data.localThemes, t => !isMonochrome(t.parent)) : data.localThemes
+    let clouds = reverse(data.cloudThemes) + (data.extraTheme != nil ? [data.extraTheme] : [])
+    return map(locals, t => localTheme(t)) + filterEq(clouds, "hasSettings", nil)
+}
+func accentSelected(a) = a.color == data.currentAccent && a.cloud == data.activeCloud
+func accentLabel(hue) = l10n("VoiceOver.Common.Color") + ", " + l10n(hue)
+func innerColors(messages) = !data.accentBubbles ? [] : count(messages) == 1 ? messages + messages : messages
+func swatch(a) = ["id": a.id, "color": a.color, "inner": innerColors(a.messages), "selected": accentSelected(a),
+                  "cloud": a.cloud != nil, "label": a.title ?? accentLabel(a.hue)]
+func monochromeContent() = data.saturation == 0 && data.tint == nil
+func fontTitle(family) = family == "system" ? l10n("Appearance.Settings.Font.System")
+    : family == "rounded" ? l10n("Appearance.Settings.Font.Rounded")
+    : family == "serif" ? l10n("Appearance.Settings.Font.Serif")
+    : family == "monospaced" ? l10n("Appearance.Settings.Font.Monospaced")
+    : family == "helveticaNeue" ? "Helvetica Neue" : family == "avenirNext" ? "Avenir Next" : ""
+func fontMenu() = map(data.families, f => f == data.fontFamily ? ["id": f, "title": fontTitle(f), "icon": "menu_check_selected"] : ["id": f, "title": fontTitle(f)])
+func fontSizes() = [11, 12, 13, 14, 15, 16, 17, 18]
+func sizeIndex() {
+    let index = indexOf(fontSizes(), floor(data.fontSize))
+    return index >= 0 ? index : !data.ready && data.fontSize != nil ? 2 : 0
+}
+func autoNightTitle() = data.systemBased ? l10n("AutoNight.Settings.SystemBased") : data.scheduled ? l10n("AutoNight.Settings.Scheduled") : l10n("AutoNight.Settings.Disabled")
+func dockLabel(fileName) {
+    let name = replace(first(split(fileName ?? "", ".")), "_", " ")
+    return name == "" ? l10n("AppearanceSettings.DockIcon") : name
+}
+func dockSelected(fileName, locked) = !locked && (fileName == data.dockSelection || (fileName == "Default.icns" && data.dockSelection == nil))
+
+func dockIcon(d, i) {
+    let locked = !data.premium && contains(d.fileName ?? "", "Premium")
+    return ["id": d.id, "image": d.local ? "appearance.dock:" + d.id : "", "loading": !d.local, "locked": locked,
+            "selected": dockSelected(d.fileName, locked), "label": dockLabel(d.fileName), "x": 20 + (i % 4) * 60, "y": 20 + floor(i / 4) * 70]
+}
+
+on change(slot) {
+    if slot == "data" && data.ready && monochromeFirst == nil { monochromeFirst = monochromePending() }
+}
+
+func cloudMenu(canEdit) = (canEdit ? [["title": l10n("Appearance.Theme.Edit"), "id": "edit", "icon": "menu_edit"]] : []) + [["title": l10n("Appearance.Theme.Share"), "id": "share", "icon": "menu_share"], ["separator": true], ["title": l10n("Appearance.Theme.Remove"), "id": "remove", "destructive": true, "icon": "menu_delete"]]
+func moreMenu() = [["title": l10n("Appearance.NewTheme"), "id": "new", "icon": "menu_change_colors"], ["title": l10n("Appearance.ExportTheme"), "id": "export", "icon": "menu_save_as"]] + (data.activeCloud != nil ? [["title": l10n("Appearance.Theme.Share"), "id": "share", "icon": "menu_share"]] : []) + (data.activeCloud != nil || data.customAccent ? [["title": l10n("Appearance.Reset"), "id": "reset", "icon": "menu_reset"]] : [])
 
 on appear() { if focus != "" { ui.reveal(focus) } }
 
@@ -38,7 +90,7 @@ on toggle(id) {
         } else if id == "theme_chat_mode" {
             appearance.bubbles(!data.bubbled)
         } else if id == "theme_monochrome_content" {
-            appearance.monochrome(!data.monochromeContent)
+            appearance.monochrome(!monochromeContent())
         }
     }
 }
@@ -50,10 +102,13 @@ on darkConfirmed() { appearance.toggleDark(true) }
 on menu(id) {
     if data.ready {
         if id == "theme_font_family" {
-            ui.menu("pickFont", data.fonts)
-        } else if data.themeInfo[id] != nil {
-            pendingTheme = id
-            ui.menu("themeMenu", cloudMenu(data.themeInfo[id], true))
+            ui.menu("pickFont", fontMenu())
+        } else {
+            let creator = themeCreator(id)
+            if creator != nil {
+                pendingTheme = id
+                ui.menu("themeMenu", cloudMenu(creator))
+            }
         }
     }
 }
@@ -67,12 +122,12 @@ on removeConfirmed() { appearance.removeTheme(pendingRemove) }
 
 on select(id, index) {
     if data.ready {
-        if id == "theme_text_size" { appearance.fontSize(data.sizes[index]) } else if id == "theme_font_family" { ui.menu("pickFont", data.fonts) }
+        if id == "theme_text_size" { appearance.fontSize(fontSizes()[index]) } else if id == "theme_font_family" { ui.menu("pickFont", fontMenu()) }
     }
 }
 on pickFont(value) { appearance.fontFamily(value) }
 
-on rightButton() { if !data.isSystem { ui.menu("moreMenu", moreMenu()) } }
+on rightButton() { if data.activeParent != "system" { ui.menu("moreMenu", moreMenu()) } }
 on moreMenu(action) {
     if action == "new" { appearance.newTheme() } else if action == "export" { appearance.exportTheme() } else if action == "share" { appearance.shareCurrent() } else if action == "reset" { appearance.reset() }
 }
@@ -87,7 +142,7 @@ SettingsScreen {
         ZStack(alignment: .topLeading) {
             if data.bubbled { Wallpaper(phase: 0) } else { Rect().background(data.backdrop != "" ? data.backdrop : "card") }
             if data.ready {
-                Media("appearance.preview:" + data.preview).fillWidth()
+                Media("appearance.preview:" + str(data.preview)).fillWidth()
             } else {
                 VStack(spacing: 12, alignment: .leading) {
                     HStack(spacing: 0) {
@@ -104,29 +159,34 @@ SettingsScreen {
                     }.fillWidth()
                 }.padding(h: 16, v: 14).frame(height: 176).fillWidth()
             }
-            if data.previewBorder || !data.ready { VStack(spacing: 0) { Spacer(); Rect().background(.separator).frame(height: 1) }.fillWidth().fillHeight() }
+            if previewBorder() || !data.ready { VStack(spacing: 0) { Spacer(); Rect().background(.separator).frame(height: 1) }.fillWidth().fillHeight() }
         }.fillWidth().accessibility(l10n("AppearanceSettings.ChatPreview.Header")).id("theme_preview")
         if data.ready {
             ZStack(alignment: .bottomLeading) {
-                ThemeStrip(themes: data.themes, selected: data.selectedTheme)
+                let selectedTheme = themeSelection()
+                ThemeStrip(themes: themeCards(), selected: selectedTheme) {
+                    slot card(t) {
+                        ThemeCard(id: t.id, title: t.title, image: t.image, selected: t.id == selectedTheme, loading: t.cached == false, platform: t.hasFile == false, isNew: t.isNew == true)
+                    }
+                }
                 if count(data.accents) > 0 { RowSeparator() }
             }.fillWidth().id("theme_list")
             if count(data.accents) > 0 {
                 ScrollView(.horizontal) {
                     Spacer().frame(width: 20)
                     ZStack(alignment: .topLeading) { CustomDot(color: "#d33213", x: 12, y: 13.714) CustomDot(color: "#f08200", x: 12, y: 0) CustomDot(color: "#edb400", x: 24, y: 6.857) CustomDot(color: "#70bb23", x: 24, y: 20.571) CustomDot(color: "#5396fa", x: 12, y: 27.429) CustomDot(color: "#9472ee", x: 0, y: 20.571) CustomDot(color: "#eb6ca4", x: 0, y: 6.857) }.frame(width: 36, height: 36).margin(trailing: 20).pressOpacity(1).onTap { appearance.accent("custom") }.accessibility(l10n("VoiceOver.Common.CustomColor"), role: "button")
-                    if data.currentAccent {
+                    if !any(data.accents, a => accentSelected(a)) {
                         ZStack {
                             Rect().background(.accent).cornerRadius(18).frame(width: 36, height: 36)
                             SelectedRing(color: data.ring)
-                        }.padding(trailing: 20).pressOpacity(1).accessibility(data.currentAccentLabel, role: "button", value: l10n("VoiceOver.Common.Selected"))
+                        }.padding(trailing: 20).pressOpacity(1).accessibility(accentLabel(data.currentHue), role: "button", value: l10n("VoiceOver.Common.Selected"))
                     }
-                    for a in data.accents key a.id {
+                    for a in map(data.accents, a => swatch(a)) key a.id {
                         ZStack {
                             Rect().background(a.color).cornerRadius(18).frame(width: 36, height: 36)
                             if count(a.inner) > 0 { Rect().gradient(colors: a.inner, angle: 90).cornerRadius(6.857).frame(width: 13.714, height: 13.714) }
                             if a.selected { SelectedRing(color: data.ring) }
-                        }.padding(trailing: 20).pressOpacity(1).onTap { appearance.accent(a.id) }.onMenu { if a.cloud { pendingTheme = a.id; ui.menu("themeMenu", cloudMenu(["creator": false], false)) } }.accessibility(a.label, role: "button", value: a.selected ? l10n("VoiceOver.Common.Selected") : "")
+                        }.padding(trailing: 20).pressOpacity(1).onTap { appearance.accent(a.id) }.onMenu { if a.cloud { pendingTheme = a.id; ui.menu("themeMenu", cloudMenu(false)) } }.accessibility(a.label, role: "button", value: a.selected ? l10n("VoiceOver.Common.Selected") : "")
                     }
                 }.padding(v: 12).fillWidth().accessibility(l10n("VoiceOver.Common.Color"), role: "group").id("theme_accent_list")
             }
@@ -169,16 +229,16 @@ SettingsScreen {
                 ShimmerBlock(radius: 6).frame(width: 44, height: 20).margin(leading: 6)
             }
         }
-        if data.monochrome {
+        if isMonochrome(data.parent) {
             RowSeparator()
-            SwitchRow(title: l10n("Appearance.Settings.Monochrome"), on: data.monochromeContent, id: "theme_monochrome_content", enabled: data.ready)
+            SwitchRow(title: l10n("Appearance.Settings.Monochrome"), on: monochromeContent(), id: "theme_monochrome_content", enabled: data.ready)
         }
     }
-    if data.monochrome { Footer(text: l10n("Appearance.Settings.MonochromeInfo")) }
+    if isMonochrome(data.parent) { Footer(text: l10n("Appearance.Settings.MonochromeInfo")) }
     SectionGap()
     Header(text: l10n("AppearanceSettings.TextSize.Header"))
     Card {
-        StepSliderRow(value: data.sizeIndex, steps: map(count(data.sizes) > 0 ? data.sizes : [11, 12, 13, 14, 15, 16, 17, 18], s => ["label": str(s)]), id: "theme_text_size", markers: [11, 15]).id("theme_text_size")
+        StepSliderRow(value: sizeIndex(), steps: map(fontSizes(), s => ["label": str(s)]), id: "theme_text_size", markers: [11, 15]).id("theme_text_size")
         if !data.ready {
             Row(id: "theme_font_family", enabled: false) {
                 RowTitle(text: l10n("Appearance.Settings.Font"))
@@ -187,7 +247,7 @@ SettingsScreen {
                 RowNext()
             }
         } else {
-            SelectorRow(title: l10n("Appearance.Settings.Font"), value: data.font, id: "theme_font_family")
+            SelectorRow(title: l10n("Appearance.Settings.Font"), value: fontTitle(data.fontFamily), id: "theme_font_family")
         }
     }
     SectionGap()
@@ -199,19 +259,20 @@ SettingsScreen {
             if !data.ready {
                 ShimmerBlock(radius: 6).frame(width: 60, height: 13).margin(leading: 16)
             } else {
-                RowValue(text: autoNightTitle(data.autoNight)).lineLimit(1).padding(leading: 16)
+                RowValue(text: autoNightTitle()).lineLimit(1).padding(leading: 16)
             }
             RowNext()
         }
     }
-    if count(data.dock) > 0 {
+    if data.ready && count(data.dock) > 0 {
+        let dockHeight = 70 + ceil(count(data.dock) / 4) * 70
         SectionGap()
         Header(text: l10n("AppearanceSettings.DockIcon"))
         Card(trailing: 0) {
             ZStack {
                 Wallpaper()
                 ZStack(alignment: .topLeading) {
-                    for d in data.dock key d.id {
+                    for d in map(data.dock, (d, i) => dockIcon(d, i)) key d.id {
                         ZStack(alignment: .topLeading) {
                             Image(d.image).frame(width: 60, height: 60)
                             Rect().frame(width: 56, height: 56).cornerRadius(14).border(.accent, 2).scale(d.selected ? 1 : 0.94).opacity(d.selected ? 1 : 0).animation(duration: 0.2, curve: "easeOut").margin(leading: 2, top: 2)
@@ -220,8 +281,8 @@ SettingsScreen {
                             if d.loading { ZStack { Spinner().frame(width: 30, height: 30).color("#ffffff99") }.frame(width: 50, height: 50).background("#00000033").cornerRadius(10).margin(leading: 5, top: 5) }
                         }.frame(width: 60, height: 70).pressScale(1.03).disabled(d.loading).onTap { if !d.selected { appearance.dockIcon(d.id) } }.accessibility(d.label, role: "button", value: d.selected).margin(leading: d.x, top: d.y)
                     }
-                }.frame(width: 280, height: data.dockHeight - 40).backdrop(material: "light").cornerRadius(10).border("#ffffff33", 1)
-            }.frame(height: data.dockHeight).fillWidth().accessibility(l10n("AppearanceSettings.DockIcon"), role: "group").id("dock_icon")
+                }.frame(width: 280, height: dockHeight - 40).backdrop(material: "light").cornerRadius(10).border("#ffffff33", 1)
+            }.frame(height: dockHeight).fillWidth().accessibility(l10n("AppearanceSettings.DockIcon"), role: "group").id("dock_icon")
         }
     }
 }

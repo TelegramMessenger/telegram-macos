@@ -37,7 +37,7 @@ final class GalleryVideoFlowTests: XCTestCase {
         var data: [String: Value] = [
             "status": .string("paused"),
             "bufferingWhilePlaying": .bool(false),
-            "showBuffering": .bool(false),
+            "bufferingSample": .null,
             "timestamp": .double(45),
             "elapsedClock": GalleryVideoFlowTests.clock("00:45"),
             "durationClock": GalleryVideoFlowTests.clock("03:00"),
@@ -54,29 +54,20 @@ final class GalleryVideoFlowTests: XCTestCase {
             "isPip": .bool(false),
             "isPipMode": .bool(false),
             "isFullscreen": .bool(false),
-            "rateText": .string("1.0x"),
-            "hasQualities": .bool(false),
-            "qualityIcon": .string("auto"),
-            "optionsWidth": .int(34),
-            "optionsHeight": .int(20),
-            "previewVisible": .bool(false),
-            "previewImage": .string(""),
-            "previewWidth": .int(0),
-            "previewHeight": .int(0),
-            "previewFraction": .double(0),
-            "previewTime": .int(0),
-            "adVisible": .bool(false),
-            "adId": .int(0),
-            "adHeight": .int(54),
-            "adAvatar": .string(""),
-            "adTitle": .string(""),
-            "adSpans": .list([]),
+            "videoRate": 1,
+            "qualityCount": 0,
+            "preferredQuality": .null,
+            "qualityIconSizes": ["HD": ["width": 24, "height": 24]],
+            "rateSize": ["width": 34, "height": 20],
+            "previewFrame": .null,
+            "previewFraction": 0,
+            "previewDuration": 0,
+            "ad": .null,
+            "adTextHeights": ["title": 16, "body": 20],
             "adDeadline": .double(0),
             "adPausedAt": .null,
             "adClock": .double(0),
             "adMinDuration": .double(15),
-            "adSponsorInfo": .string(""),
-            "adAdditionalInfo": .string(""),
             "isPremium": .bool(false),
             "premiumIsBlocked": .bool(false),
         ]
@@ -318,18 +309,17 @@ final class GalleryVideoFlowTests: XCTestCase {
         XCTAssertEqual(h.calls[5].1, [.double(45)], Self.legacyBehaviors[6])
 
         h.send([
-            "previewVisible": .bool(true),
-            "previewImage": .string("galleryVideo:preview:1"),
-            "previewWidth": .int(150),
-            "previewHeight": .int(84),
-            "previewFraction": .double(0),
-            "previewTime": .int(90),
+            "previewFrame": ["sequence": 1, "width": 150, "height": 84],
+            "previewFraction": 0,
+            "previewDuration": 180,
         ])
         let previewFrame = try h.absoluteFrame("previewCard")
         let panelFrame = try h.absoluteFrame("controlsPanel")
         XCTAssertGreaterThanOrEqual(previewFrame.minX, 10, Self.legacyBehaviors[7])
         XCTAssertEqual(previewFrame.maxY, panelFrame.minY - 10, Self.legacyBehaviors[7])
         XCTAssertEqual(h.element("previewImage")?.style.image, "galleryVideo:preview:1", Self.legacyBehaviors[7])
+        XCTAssertEqual(h.element("previewTime")?.style.text, "00:00", Self.legacyBehaviors[7])
+        h.send(["previewFraction": 0.5])
         XCTAssertEqual(h.element("previewTime")?.style.text, "01:30", Self.legacyBehaviors[7])
     }
 
@@ -338,7 +328,7 @@ final class GalleryVideoFlowTests: XCTestCase {
         let darkMaterial: Value = .record(["material": .string("dark")])
         XCTAssertEqual(h.element("controlsPanel")?.style.backdrop, darkMaterial)
 
-        h.send(["adVisible": .bool(true)])
+        h.send(["ad": [:]])
         let ad = try XCTUnwrap(h.element("adCard"))
         XCTAssertEqual(ad.style.backdrop, darkMaterial)
         XCTAssertEqual(ad.style.background, ColorRef(string: "#e4e4e4@0.35"))
@@ -354,7 +344,7 @@ final class GalleryVideoFlowTests: XCTestCase {
         XCTAssertEqual(h.calls[0].1, [.string("options")], Self.legacyBehaviors[9])
 
         h.calls.removeAll()
-        h.send(["hasQualities": .bool(true), "qualityIcon": .string("hd"), "isFullscreen": .bool(true)])
+        h.send(["qualityCount": 2, "preferredQuality": 720, "isFullscreen": .bool(true)])
         XCTAssertEqual(h.element("options")?.children.first?.style.image, "icon.videoQualityHD", Self.legacyBehaviors[9])
         XCTAssertEqual(h.element("toggleFullscreen")?.style.accessibilityLabel, "VoiceOver.Common.ExitFullscreen", Self.legacyBehaviors[8])
 
@@ -377,7 +367,7 @@ final class GalleryVideoFlowTests: XCTestCase {
 
     func testPipModeAutoHideAndBuffering() throws {
         let h = try Harness(width: 260, height: 180)
-        h.send(["isPipMode": .bool(true), "showBuffering": .bool(true)])
+        h.send(["isPipMode": .bool(true), "bufferingSample": ["status": "buffering", "streamable": true]])
         XCTAssertNil(h.element("controlsPanel"), Self.legacyBehaviors[11])
         XCTAssertNotNil(h.element("pipOverlay"), Self.legacyBehaviors[11])
         XCTAssertNotNil(h.element("buffering"), Self.legacyBehaviors[12])
@@ -404,15 +394,14 @@ final class GalleryVideoFlowTests: XCTestCase {
     func testSponsorCardUsesMeasuredHeightAndNativeRounding() throws {
         let compact = try Harness(width: 265, height: 480)
         compact.send([
-            "adVisible": .bool(true),
-            "adHeight": .int(61),
-            "adSpans": .list([.record(["text": .string("Sponsored text")])]),
+            "ad": ["runs": [["attributes": ["text": "Sponsored text"]]]],
+            "adTextHeights": ["title": 16.25, "body": 26.5],
         ])
         XCTAssertEqual(try compact.absoluteFrame("adCard"), CGRect(x: 23, y: 399, width: 220, height: 61))
         XCTAssertEqual(try compact.absoluteFrame("adClose"), CGRect(x: 197, y: 410, width: 40, height: 40))
 
         let empty = try Harness(width: 490, height: 400)
-        empty.send(["adVisible": .bool(true), "adHeight": .int(34)])
+        empty.send(["ad": [:], "adTextHeights": ["title": 16, "body": 0]])
         XCTAssertEqual(try empty.absoluteFrame("adCard"), CGRect(x: 5, y: 346, width: 480, height: 34))
         XCTAssertNil(empty.element("adText"))
         XCTAssertEqual(try empty.absoluteFrame("controlsPanel").minY, 248)
@@ -424,7 +413,7 @@ final class GalleryVideoFlowTests: XCTestCase {
 
     func testSponsoredCountdownFreezesUntilTheMenuCloses() throws {
         let h = try Harness()
-        h.send(["adVisible": .bool(true), "adDeadline": .double(1015), "adMinDuration": .double(15)])
+        h.send(["ad": [:], "adDeadline": .double(1015), "adMinDuration": .double(15)])
         h.setNow(1000)
         XCTAssertEqual(h.element("adCounter")?.style.text, "14")
 
@@ -456,16 +445,16 @@ final class GalleryVideoFlowTests: XCTestCase {
         let h = try Harness(width: 640, height: 360)
         let baselinePanelY = try h.absoluteFrame("controlsPanel").minY
         h.send([
-            "adVisible": .bool(true),
-            "adId": .int(1),
-            "adHeight": .int(60),
-            "adAvatar": .string("peer:305"),
-            "adTitle": .string("Sponsored Channel"),
-            "adSpans": .list([.record(["text": .string("Try Telegram")])]),
+            "ad": [
+                "authorId": 305,
+                "title": "Sponsored Channel",
+                "runs": [["attributes": ["text": "Try Telegram"]]],
+                "sponsorInfo": "Sponsor LLC",
+                "additionalInfo": "Extra Info",
+            ],
+            "adTextHeights": ["title": 16, "body": 26],
             "adDeadline": .double(1015),
             "adMinDuration": .double(15),
-            "adSponsorInfo": .string("Sponsor LLC"),
-            "adAdditionalInfo": .string("Extra Info"),
             "isPremium": .bool(false),
             "premiumIsBlocked": .bool(false),
         ])
@@ -526,7 +515,7 @@ final class GalleryVideoFlowTests: XCTestCase {
         XCTAssertEqual(h.toasts, ["Context.Alert.Copied", "Context.Alert.Copied"], Self.legacyBehaviors[15])
 
         h.menus.removeAll()
-        h.send(["adSponsorInfo": .string(""), "premiumIsBlocked": .bool(true)])
+        h.send(["ad": ["sponsorInfo": ""], "premiumIsBlocked": .bool(true)])
         try h.tap("adPill")
         XCTAssertEqual(h.menus[0].items.asList?.count, 2, Self.legacyBehaviors[15])
     }

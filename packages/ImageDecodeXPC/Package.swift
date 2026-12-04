@@ -16,12 +16,13 @@ let package = Package(
     ],
     dependencies: [
         .package(name: "BoundedInflate", path: "../BoundedInflate"),
+        .package(name: "IdentifiedEquatable", path: "../IdentifiedEquatable"),
         .package(name: "libwebp", path: "../../submodules/libwebp"),
         .package(name: "Svg", path: "../Svg"),
     ],
     targets: [
         .target(name: "ImageDecodeTransport"),
-        .target(name: "ImageDecodeXPC", dependencies: ["ImageDecodeTransport"], swiftSettings: benchSettings),
+        .target(name: "ImageDecodeXPC", dependencies: ["ImageDecodeTransport", .product(name: "IdentifiedEquatable", package: "IdentifiedEquatable")], swiftSettings: benchSettings),
         .target(name: "ImageDecodeNative", cSettings: [
             .unsafeFlags(["-I" + root.appendingPathComponent("submodules/libwebp/SharedHeaders/libwebp/include").path]),
         ]),

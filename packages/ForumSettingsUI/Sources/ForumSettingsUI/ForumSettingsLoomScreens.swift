@@ -10,7 +10,7 @@ public enum ForumSettingsLoomScreens {
                 ?? arguments.state["peerId"]?.asString.flatMap(Int64.init).map({ PeerId($0) }) else {
                 return nil
             }
-            return ForumSettingsLoomLibrary.make(context: context, peerId: peerId)
+            return ForumSettingsLoomLibrary.make(context: context, peerId: peerId, upgraded: arguments.native("upgraded", as: ((PeerId) -> Void).self))
         }
     }
 }

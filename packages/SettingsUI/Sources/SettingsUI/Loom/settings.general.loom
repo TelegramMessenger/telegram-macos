@@ -6,7 +6,7 @@ meta swipeBackUsesDistanceThreshold = true
 
 import generalSettings
 
-state data = ["ready": false, "liteMode": false, "spellWhileTyping": false, "spellGrammar": false, "spellAuto": false, "emojiReplacements": false, "predictEmoji": true, "bigEmoji": false, "showAssistant": false, "contactsTab": false, "callsTab": false, "statusBar": false, "previewChats": false, "rtf": false, "largePhotos": false, "forceTouch": "", "sending": "enter", "profileId": false] from generalSettings.state()
+state data = ["ready": false, "liteMode": false, "spellWhileTyping": false, "spellGrammar": false, "spellAuto": false, "emojiReplacements": false, "predictEmoji": true, "bigEmoji": false, "showAssistant": false, "contactsTab": false, "callsTab": false, "statusBar": false, "previewChats": false, "rtf": false, "largePhotos": false, "forceTouch": "", "sending": "enter", "profileId": false, "plugins": false, "loomDeveloper": false] from generalSettings.state()
 
 on toggle(id) { generalSettings.toggle(id) }
 
@@ -108,11 +108,22 @@ SettingsScreen {
         Card { LinkRow(title: l10n("GeneralSettings.CallSettings.Text"), id: "calls").onTap { generalSettings.open("calls") } }
         SectionGap()
         Card { SwitchRow(title: l10n("GeneralSettings.ShowProfileId.Text"), on: data.profileId, id: "profileId") }
-        if data.plugins {
+        if data.plugins || data.loomDeveloper {
             SectionGap().frame(height: 16)
-            TableHeader(text: l10n("Plugins.Title"))
+            TableHeader(text: l10n("GeneralSettings.Customization"))
             Card {
-                LinkRow(title: l10n("Plugins.Manage"), id: "plugins").onTap { generalSettings.open("plugins") }
+                if data.plugins {
+                    LinkRow(title: l10n("Plugins.Manage"), id: "plugins").onTap { generalSettings.open("plugins") }
+                }
+                if data.plugins && data.loomDeveloper {
+                    RowSeparator()
+                }
+                if data.loomDeveloper {
+                    LinkRow(title: l10n("Developer.Settings.LoomDeveloper"), id: "loomDeveloper").onTap { generalSettings.open("loomDeveloper") }
+                }
+            }
+            if data.loomDeveloper {
+                TableFooter(text: l10n("GeneralSettings.LoomDeveloper.Info"))
             }
         }
     }

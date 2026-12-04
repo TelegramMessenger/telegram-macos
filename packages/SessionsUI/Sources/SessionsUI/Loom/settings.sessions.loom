@@ -6,7 +6,14 @@ import sessions
 import ui
 
 state focus = ""
-state data = ["loaded": false, "current": nil, "incomplete": [], "others": [], "hasOthers": false, "ttlText": "", "ttlOptions": []] from sessions.list()
+state data = ["loaded": false, "current": nil, "incomplete": [], "others": [], "hasOthers": false, "ttlDays": 0] from sessions.list()
+
+func ttlText(days) =
+    days >= 365 ? l10nPlural("Timer.Years", floor(days / 365)) :
+    days >= 28 ? l10nPlural("Timer.Months", floor(days / 28)) :
+    days >= 7 ? l10nPlural("Timer.Weeks", floor(days / 7)) :
+    days >= 1 ? l10nPlural("Timer.Days", days) :
+    l10nPlural("Timer.Seconds", days * 86400)
 
 on appear() { if focus != "" { ui.reveal(focus) } }
 
@@ -14,7 +21,11 @@ on loadMore(id) { sessions.loadMore() }
 
 on preview(id) { sessions.preview(id) }
 
-on select(id) { if data.loaded && id == "ttl" { ui.menu("ttlPicked", data.ttlOptions) } }
+on select(id) {
+    if data.loaded && id == "ttl" {
+        ui.menu("ttlPicked", map([7, 30, 90, 180, 365], days => ["title": ttlText(days), "id": days]))
+    }
+}
 
 on ttlPicked(days) { sessions.setTtl("ttlUpdated", days) }
 
@@ -33,6 +44,7 @@ on terminated(status) {
 }
 
 component SessionRow(s) {
+    let date = s.current ? l10n("Peer.Status.online") : s.date
     ZStack(alignment: .topTrailing) {
         HStack(spacing: 0, alignment: .top) {
             ZStack(alignment: .topLeading) { Image(s.icon).frame(width: 24, height: 24) }.frame(width: 38)
@@ -44,10 +56,10 @@ component SessionRow(s) {
                 }.padding(trailing: 12).offset(y: -2)
             }.fillWidth()
         }.fillWidth()
-        Text(s.date).font(.body).color(s.current ? "accent" : "secondary").lineLimit(1)
+        Text(date).font(.body).color(s.current ? "accent" : "secondary").lineLimit(1)
     }.padding(h: 14, top: 12, bottom: 11).frame(minHeight: 75).fillWidth().pressColor(.highlight).mask("row")
         .onTap { emit("preview", s.id) }
-        .accessibility(s.title, help: "\(s.app), \(s.location), \(s.date)").id(s.id)
+        .accessibility(s.title, help: "\(s.app), \(s.location), \(date)").id(s.id)
 }
 
 component SessionsCard(list) {
@@ -133,7 +145,7 @@ SettingsScreen {
         SectionGap()
         Header(text: l10n("RecentSessions.TTL.Header"), tight: true)
         Card {
-            SelectorRow(title: l10n("RecentSessions.TTL.Text"), value: data.ttlText, id: "ttl")
+            SelectorRow(title: l10n("RecentSessions.TTL.Text"), value: ttlText(data.ttlDays), id: "ttl")
         }
     }
 }

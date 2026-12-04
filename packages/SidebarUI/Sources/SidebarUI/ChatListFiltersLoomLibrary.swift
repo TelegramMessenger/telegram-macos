@@ -227,6 +227,7 @@ private final class ChatListFiltersStore {
         let visible = counted.filter { premium || !$0.0.isAllChats }
         let rows: [Value] = visible.map { filter, count in
             let icon = images.icon(FolderIcon(filter))
+            let title = filter.customTitle
             var tag: (name: String, width: Int, height: Int)? = nil
             if case let .filter(_, _, _, data) = filter {
                 tag = images.tag(color: showTags ? data.color.map { Int($0.rawValue) } : nil, shared: data.isShared)
@@ -234,8 +235,8 @@ private final class ChatListFiltersStore {
             return .record([
                 "id": .string("\(filter.sidebarId)"),
                 "all": .bool(filter.isAllChats),
-                "title": .string(filter.title),
-                "spans": ChatListFiltersLoomLibrary.spans(filter.title, filter.entities),
+                "title": title.map { .string($0.text) } ?? .null,
+                "spans": title.map { ChatListFiltersLoomLibrary.spans($0.text, $0.entities) } ?? .list([]),
                 "icon": .string(icon.name),
                 "iconWidth": .int(icon.width),
                 "count": .int(count),

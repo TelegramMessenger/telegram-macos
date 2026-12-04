@@ -1,5 +1,6 @@
 import os
 from pathlib import Path
+import plistlib
 import shutil
 import subprocess
 import tempfile
@@ -21,7 +22,8 @@ class ArchiveLinkRecordTests(unittest.TestCase):
         script = (BUILDBOX / "archive-release.sh").read_text().replace("$HOME", "$TEST_HOME")
         (self.project / "buildbox/archive-release.sh").write_text(script)
         shutil.copyfile(BUILDBOX / "cache-paths.sh", self.project / "buildbox/cache-paths.sh")
-        (self.project / "scripts/time-step.sh").write_text('printf "%s\\n" "$@" > "$TEST_ARCHIVE_ARGUMENTS"\nexit 77\n')
+        (self.project / "scripts/time-step.sh").write_text(
+            'printf "%s\\n" "$@" > "$TEST_ARCHIVE_ARGUMENTS"\n[ "$1" = archive ] && [ -n "${TEST_INSTALL_SUCCEEDS:-}" ] && exit 0\nexit 77\n')
         self.cache = self.root / "cache"
         self.default = self.cache / "Release/DerivedData"
         self.legacy = self.root / "home/Library/Developer/Xcode/DerivedData/Telegram-Mac-fixture"
@@ -50,7 +52,13 @@ class ArchiveLinkRecordTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertIn("Archiving (archive)", result.stdout)
         arguments = self.arguments.read_text().splitlines()
-        self.assertEqual(arguments[:3], ["archive", "xcodebuild", "archive"])
+        self.assertEqual(arguments[:2], ["archive", "env"])
+        arguments = arguments[:1] + arguments[arguments.index("xcodebuild"):]
+        self.assertEqual(arguments[:3], ["archive", "xcodebuild", "install"])
+        self.assertNotIn("-archivePath", arguments)
+        self.assertEqual(arguments[arguments.index("-destination") + 1], "generic/platform=macOS")
+        derived_data = arguments[arguments.index("-derivedDataPath") + 1]
+        self.assertIn("DSTROOT=" + derived_data + "/Build/Intermediates.noindex/ArchiveIntermediates/Release/InstallationBuildProductsLocation", arguments)
         return arguments
 
     def test_configured_cache_removes_only_missing_or_stale_records(self):
@@ -83,6 +91,80 @@ class ArchiveLinkRecordTests(unittest.TestCase):
 
     def test_empty_cache_and_unmatched_default_glob_do_not_block_archive(self):
         self.archive()
+
+    def test_job_variables_do_not_reach_xcodebuild(self):
+        self.archive(CI_JOB_ID="18586980969", GITLAB_USER_LOGIN="runner", BETA_NOTES_SINCE="7c8d0e0c55",
+                     BUILD_TIMING_LOG=str(self.root / "timings.tsv"), TELEGRAM_BUILD_LOCK_HELD="1")
+        arguments = self.arguments.read_text().splitlines()
+        prefix = arguments[2:arguments.index("xcodebuild")]
+        unset = {prefix[index + 1] for index in range(0, len(prefix), 2) if prefix[index] == "-u"}
+        self.assertEqual(len(prefix), 2 * len(unset))
+        self.assertTrue({"CI_JOB_ID", "GITLAB_USER_LOGIN", "BETA_NOTES_SINCE", "BUILD_TIMING_LOG"} <= unset, unset)
+        self.assertNotIn("CI", unset)
+        self.assertFalse(any(name.startswith("TELEGRAM_") for name in unset), unset)
+
+    def test_xcode_26_product_folder_is_checked_for_link_records(self):
+        configured = self.root / "selected cache"
+        binary = configured / str(SHAREDCORE).replace("SharedCore-product-t.build", "SharedCore product.build") / "arm64/Binary/SharedCore"
+        binary.parent.mkdir(parents=True)
+        binary.write_bytes(b"binary")
+        self.archive(TELEGRAM_DERIVED_DATA_PATH=str(configured))
+        self.assertFalse(binary.exists())
+
+    def test_incremental_install_recreates_stripped_dsym_inputs(self):
+        intermediates = self.default / "Build/Intermediates.noindex/ArchiveIntermediates/Release"
+        stripped = [
+            intermediates / "InstallationBuildProductsLocation/Applications/Telegram.app/Contents/MacOS/Telegram",
+            intermediates / "IntermediateBuildFilesPath/UninstalledProducts/macosx/TelegramShare.appex/Contents/MacOS/TelegramShare",
+        ]
+        linked = [
+            intermediates / "IntermediateBuildFilesPath/Telegram.build/Release" / f"{target}.build/Objects-normal/{arch}/Binary/{target}"
+            for target in ("Telegram", "TelegramShare")
+            for arch in ("arm64", "x86_64")
+        ]
+        for binary in stripped + linked:
+            binary.parent.mkdir(parents=True)
+            binary.write_bytes(b"binary")
+
+        self.archive()
+
+        for binary in stripped:
+            self.assertFalse(binary.exists(), str(binary))
+        for binary in linked:
+            self.assertEqual(binary.read_bytes(), b"binary")
+
+    def test_installed_products_and_their_symbols_form_the_archive(self):
+        configured = self.root / "selected cache"
+        intermediates = configured / "Build/Intermediates.noindex/ArchiveIntermediates/Release"
+        contents = intermediates / "InstallationBuildProductsLocation/Applications/Telegram.app/Contents"
+        (contents / "Frameworks/SharedCore.framework/Versions/A").mkdir(parents=True)
+        (contents / "Frameworks/SharedCore.framework/SharedCore").symlink_to("Versions/A/SharedCore")
+        (contents / "Info.plist").write_bytes(plistlib.dumps({"CFBundleIdentifier": "ru.keepcoder.Telegram",
+                                                               "CFBundleShortVersionString": "13.3", "CFBundleVersion": "283646"}))
+        for name in ["Telegram.app.dSYM", "SharedCore.framework.dSYM", "loom-screens.dSYM"]:
+            (intermediates / "BuildProductsPath/Release" / name / "Contents").mkdir(parents=True)
+        (intermediates / "BuildProductsPath/Release/Engine.xcframework-macos.signature").write_text("signature")
+        archive = self.root / "output/Telegram.xcarchive"
+        (archive / "dSYMs/Old.app.dSYM").mkdir(parents=True)
+        result = subprocess.run(
+            ["bash", "buildbox/archive-release.sh", str(self.root / "archive.log"), "BETA", str(archive), str(self.root / "exports")],
+            cwd=self.project, env=dict(self.env, TELEGRAM_DERIVED_DATA_PATH=str(configured), TEST_INSTALL_SUCCEEDS="1"),
+            text=True, capture_output=True,
+        )
+        self.assertEqual(result.returncode, 77, result.stdout + result.stderr)
+        self.assertEqual(self.arguments.read_text().splitlines()[0], "sharedcore-exports")
+        framework = archive / "Products/Applications/Telegram.app/Contents/Frameworks/SharedCore.framework"
+        self.assertTrue((framework / "SharedCore").is_symlink())
+        self.assertEqual(sorted(path.name for path in (archive / "dSYMs").iterdir()),
+                         ["SharedCore.framework.dSYM", "Telegram.app.dSYM", "loom-screens.dSYM"])
+        self.assertEqual((archive / "Signatures/Engine.xcframework-macos.signature").read_text(), "signature")
+        info = plistlib.loads((archive / "Info.plist").read_bytes())
+        self.assertEqual(info["ArchiveVersion"], 2)
+        self.assertEqual(info["SchemeName"], "Release")
+        self.assertEqual(info["ApplicationProperties"], {"ApplicationPath": "Applications/Telegram.app",
+                                                         "CFBundleIdentifier": "ru.keepcoder.Telegram",
+                                                         "CFBundleShortVersionString": "13.3", "CFBundleVersion": "283646"})
+        self.assertTrue((contents / "Info.plist").is_file())
 
 
 if __name__ == "__main__":

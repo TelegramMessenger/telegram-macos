@@ -19,7 +19,7 @@ final class PremiumShowStatusFlowTests: XCTestCase {
         XCTAssertEqual(document.meta["closeButton"], .bool(true))
         let runtime = LoomRuntime(document: document, environment: DefaultEnvironment(strings: strings), libraries: libraries, trust: .app)
         runtime.set("readTime", .bool(readTime))
-        runtime.set("peerName", .string("Ada"))
+        runtime.set("peer", .record(["kind": .string("user"), "firstName": .string("Ada")]))
         _ = runtime.flush()
         return runtime
     }

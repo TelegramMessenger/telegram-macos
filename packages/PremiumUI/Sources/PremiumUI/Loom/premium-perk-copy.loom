@@ -1,0 +1,85 @@
+func perkTitle(id) = l10n([
+    "double_limits": "Premium.Boarding.Double.Title",
+    "more_upload": "Premium.Boarding.FileSize.Title",
+    "faster_download": "Premium.Boarding.Download.Title",
+    "voice_to_text": "Premium.Boarding.Voice.Title",
+    "no_ads": "Premium.Boarding.NoAds.Title",
+    "infinite_reactions": "Premium.Boarding.ReactionsNew.Title",
+    "premium_stickers": "Premium.Boarding.Stickers.Title",
+    "emoji_status": "Premium.Boarding.Status.Title",
+    "animated_emoji": "Premium.Boarding.Emoji.Title",
+    "advanced_chat_management": "Premium.Boarding.Chats.Title",
+    "profile_badge": "Premium.Boarding.Badge.Title",
+    "animated_userpics": "Premium.Boarding.Avatar.Title",
+    "translations": "Premium.Boarding.Translate.Title",
+    "stories": "Premium.Boarding.Stories.Title",
+    "wallpapers": "Premium.Boarding.Wallpapers.Title",
+    "peer_colors": "Premium.Boarding.Colors.Title",
+    "saved_tags": "Premium.Boarding.SavedTags.Title",
+    "last_seen": "Premium.Boarding.LastSeen.Title",
+    "message_privacy": "Premium.Boarding.MessagePrivacy.Title",
+    "pm_noforwards": "PremiumBoarding.DisableSharing",
+    "business": "PremiumBoarding.Business.TelegramBusiness",
+    "business_location": "PremiumBoarding.Business.Location",
+    "business_hours": "PremiumBoarding.Business.OpeningHours",
+    "quick_replies": "PremiumBoarding.Business.QuickReplies",
+    "greeting_message": "PremiumBoarding.Business.GreetingMessages",
+    "away_message": "PremiumBoarding.Business.AwayMessages",
+    "business_bots": "PremiumBoarding.Business.ChatBots",
+    "business_intro": "PremiumBoarding.Business.Intro",
+    "business_links": "PremiumBoarding.Business.Links",
+    "folder_tags": "PremiumBoarding.TagFolders",
+    "todo": "PremiumBoarding.Todo",
+    "ai_compose": "PremiumBoarding.AIToolsTitle",
+    "rich_formatting": "PremiumBoarding.RichFormattingTitle"
+][id])
+
+func simplePerkInfo(id) = l10n([
+    "faster_download": "Premium.Boarding.Download.Info",
+    "voice_to_text": "Premium.Boarding.Voice.Info",
+    "no_ads": "Premium.Boarding.NoAds.Info",
+    "infinite_reactions": "Premium.Boarding.ReactionsNew.Info",
+    "premium_stickers": "Premium.Boarding.Stickers.Info",
+    "emoji_status": "Premium.Boarding.Status.Info",
+    "animated_emoji": "Premium.Boarding.Emoji.Info",
+    "advanced_chat_management": "Premium.Boarding.Chats.Info",
+    "profile_badge": "Premium.Boarding.Badge.Info",
+    "animated_userpics": "Premium.Boarding.Avatar.Info",
+    "translations": "Premium.Boarding.Translate.Info",
+    "stories": "Premium.Boarding.Stories.Info",
+    "wallpapers": "Premium.Boarding.Wallpapers.Info",
+    "peer_colors": "Premium.Boarding.Colors.Info",
+    "saved_tags": "Premium.Boarding.SavedTags.Info",
+    "last_seen": "Premium.Boarding.LastSeen.Info",
+    "message_privacy": "Premium.Boarding.MessagePrivacy.Info",
+    "pm_noforwards": "PremiumBoarding.DisableSharingInfo",
+    "business": "PremiumBoarding.Business.TelegramBusiness.Info",
+    "business_location": "PremiumBoarding.Business.Location.Info",
+    "business_hours": "PremiumBoarding.Business.OpeningHours.Info",
+    "quick_replies": "PremiumBoarding.Business.QuickReplies.Info",
+    "greeting_message": "PremiumBoarding.Business.GreetingMessages.Info",
+    "away_message": "PremiumBoarding.Business.AwayMessages.Info",
+    "business_bots": "PremiumBoarding.Business.ChatBots.Info",
+    "business_intro": "PremiumBoarding.Business.Intro.Info",
+    "business_links": "PremiumBoarding.Business.Links.Info",
+    "folder_tags": "PremiumBoarding.TagFolders.Info",
+    "todo": "PremiumBoarding.Todo.Info",
+    "ai_compose": "PremiumBoarding.AIToolsInfo",
+    "rich_formatting": "PremiumBoarding.RichFormattingInfo"
+][id])
+
+func uploadSize(bytes, unit) = bytes >= 1000 && unit < 4 ? uploadSize(bytes / 1000.0, unit + 1) :
+    fixed(bytes, 0) + " " + ["B", "KB", "MB", "GB", "TB"][unit]
+
+func perkInfo(id, limits) =
+    id == "double_limits" ? l10n("Premium.Boarding.Double.Info", str(limits.channels), str(limits.folders), str(limits.pins), str(limits.publicLinks)) :
+    id == "more_upload" ? l10n("Premium.Boarding.FileSize.Info", uploadSize(limits.uploadBytes, 0)) : simplePerkInfo(id)
+
+func paymentTitle(p, activate, canPay, renewal) =
+    p == nil ? "" :
+    activate ? l10n("PremiumBoarding.ActivateForFree") :
+    !canPay ? l10n("Premium.Boarding.Payment.NotAvailalbe") :
+    renewal ? l10n(p.months == 1 ? "Premium.Boarding.Renew.Month" : p.months == 6 ? "Premium.Boarding.Renew.SixMonth" :
+        p.months == 12 ? "Premium.Boarding.Renew.Year" : "Premium.Boarding.Renew.TwoYears", p.fullAmount) :
+    l10n(p.months == 1 ? "Premium.Boarding.Subscribe.Month" : p.months == 6 ? "Premium.Boarding.Subscribe.SixMonth" :
+        p.months == 12 ? "Premium.Boarding.Subscribe.Year" : "Premium.Boarding.Subscribe.TwoYears", p.fullAmount)

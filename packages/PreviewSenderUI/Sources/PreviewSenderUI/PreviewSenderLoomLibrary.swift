@@ -29,7 +29,6 @@ import Strings
 import SwiftSignalKit
 import HostedRows
 import TGUIKit
-import TGModernGrowingTextView
 import TelegramContext
 import DiceCache
 import InlineStickers

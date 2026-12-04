@@ -116,13 +116,26 @@ on removed() {
     selectColor.cancel()
 }
 
+func swatchName(hueKeys) {
+    let names = unique(map(hueKeys, hue => l10n(hue)))
+    let hues = reduce(slice(names, 1, count(names)), first(names), (name, hue) => l10n("VoiceOver.Color.And", name, hue))
+    let tone = count(hueKeys) == 2 ? ", " + l10n("VoiceOver.Color.TwoTone") : (count(hueKeys) == 3 ? ", " + l10n("VoiceOver.Color.ThreeTone") : "")
+    return l10n("VoiceOver.Common.Color") + ", " + hues + tone
+}
+
+func numberedSwatchName(name, positions, index) = count(positions) > 1 ? "\(name), \(indexOf(positions, index) + 1)" : name
+
+func labeledSwatches(colors) {
+    let names = map(colors, c => swatchName(c.hueKeys))
+    let positions = groupBy(range(count(colors)), i => names[i])
+    return map(colors, (c, i) => [...c, "label": numberedSwatchName(names[i], positions[names[i]], i)])
+}
+
 component ColorSwatches(colors, selected, scope, id) {
-    let perRow = swatchColumns()
-    let rows = count(colors) > 0 ? ceil(count(colors) / perRow) : 0
     VStack(spacing: 0, alignment: .leading) {
-        for r in range(0, rows) key r {
+        for row, r in chunk(labeledSwatches(colors), swatchColumns()) key r {
             HStack(spacing: 0, alignment: .center) {
-                for c in slice(colors, r * perRow, min(count(colors), (r + 1) * perRow)) key c.id {
+                for c in row key c.id {
                     let picked = c.id == selected
                     ZStack {
                         Image(c.ring).frame(width: 35, height: 35)
@@ -279,7 +292,7 @@ ZStack(alignment: .bottom) {
                     Card(trailing: 0) {
                         if data.hasCollections {
                             VStack(spacing: 0, alignment: .center) {
-                                Segments(titles: data.collections, selected: data.selectedCollection)
+                                Segments(titles: map(data.collections, c => c.title == nil ? [...c, "title": l10n("SelectColor.MyGifts")] : c), selected: data.selectedCollection)
                                     .onChange { if data.collections[newValue] != nil { selectColor.selectCollection(data.collections[newValue].tab) } }
                                     .id("collections")
                             }.padding(h: 12, top: 12, bottom: 11).fillWidth()

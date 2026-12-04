@@ -6,7 +6,6 @@ import InputView
 import ColorPalette
 import SwiftSignalKit
 import TelegramMedia
-import Translate
 import TelegramCore
 import Postbox
 import Localization
@@ -313,7 +312,7 @@ public final class UITextView : View, ChatInputTextViewDelegate {
 
         let inheritedAnalyticsExclusion = selectedDraft.hasExcludedAnalytics
 
-        let language = Translate.detectLanguage(for: selectedText)
+        let language = InputTextViewHooks.shared.detectLanguage(selectedText)
 
         InputTextViewAppActions.showTranslateObserved(context, window, language, selectedDraft, analyticsContext: analyticsContext, onUse: { [weak self] translated in
             guard let self else { return }

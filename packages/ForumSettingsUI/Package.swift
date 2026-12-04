@@ -12,8 +12,6 @@ let deps: [(String, String)] = [
     ("TelegramMedia", "../TelegramMedia"),
     ("InlineStickers", "../InlineStickers"),
     ("SceneEffects", "../SceneEffects"),
-    ("EntertainmentUI", "../EntertainmentUI"),
-    ("ChatListUI", "../ChatListUI"),
     ("InlineStickerLayer", "../InlineStickerLayer"),
 ]
 

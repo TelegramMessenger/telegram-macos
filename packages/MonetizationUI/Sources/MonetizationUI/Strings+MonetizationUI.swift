@@ -11,6 +11,10 @@ enum L {
         static func badgeLevel(_ p1: Int) -> String { Localization.translate(key: "Boost.Badge.Level", hash: 0x687525b6bba71a83, [p1]) }
     }
 
+    enum chatList {
+        static var authorHidden: String { Localization.translate(key: "ChatList.AuthorHidden", hash: 0x5ec9c8052bb4b61d) }
+    }
+
     enum collectibleItemInfo {
         static var buttonOpenInfo: String { Localization.translate(key: "CollectibleItemInfo.ButtonOpenInfo", hash: 0x763a2ae660149ed4) }
         static func phoneText(_ p1: String, _ p2: String, _ p3: String, _ p4: String, _ p5: String) -> String { Localization.translate(key: "CollectibleItemInfo.PhoneText", hash: 0x6f403d0d866093ad, [p1, p2, p3, p4, p5]) }
@@ -90,6 +94,10 @@ enum L {
         static var withdrawEnterPasswordText: String { Localization.translate(key: "Monetization.Withdraw.EnterPassword.Text", hash: 0x04eb5ae53eeca11c) }
         static var withdrawEnterPasswordTitle: String { Localization.translate(key: "Monetization.Withdraw.EnterPassword.Title", hash: 0xc50164f619dee3cc) }
         static var withdrawErrorText: String { Localization.translate(key: "Monetization.Withdraw.Error.Text", hash: 0x9d41ebd7395a37d9) }
+    }
+
+    enum peer {
+        static var deletedUser: String { Localization.translate(key: "Peer.DeletedUser", hash: 0x156478dca6a4dab2) }
     }
 
     enum search {

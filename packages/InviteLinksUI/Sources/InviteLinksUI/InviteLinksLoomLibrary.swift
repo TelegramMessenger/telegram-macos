@@ -1,6 +1,5 @@
 import Cocoa
 import InputDataUI
-import Localization
 import LoomCore
 import LoomTelegram
 import LoomUI
@@ -86,7 +85,18 @@ enum InviteLinksLoomLibrary {
             return latest.active?.first { $0.link == url } ?? latest.revoked.first { $0.link == url }
         }
 
-        bindPresentation(to: libraries)
+        libraries.implement("inviteLinks.shortNumber") { args in
+            .string((args[0].asInt ?? 0).prettyNumber)
+        }
+        libraries.implement("inviteLinks.expiryUnits") { args in
+            let days = Float(args[0].asInt ?? 0) / 60 / 60 / 24
+            return .int(Int(ceil(args[1].isTruthy ? days / 7 : days)))
+        }
+        libraries.implementAction("inviteLinks.navigationLabel") { args, call in
+            guard let view = call.origin as? NSView, let screen = LoomScreenController.owner(of: view) else { return }
+            screen.titleText = args[0].asString
+            screen.setCenterStatus(args[1].asString)
+        }
         libraries.implementAction("inviteLinks.loadMore") { _, _ in
             if latest?.canLoadMore == true { manager.loadNext() }
         }
@@ -173,18 +183,6 @@ enum InviteLinksLoomLibrary {
         return libraries
     }
 
-    static func bindPresentation(to libraries: LoomLibraries) {
-        libraries.implement("inviteLinks.usage") { args in
-            guard case let .record(link) = args[0], let now = args[1].asDouble else { return .string("") }
-            return .string(usage(link, now: Int(now)))
-        }
-        libraries.implementAction("inviteLinks.navigationLabel") { args, call in
-            guard let view = call.origin as? NSView, let screen = LoomScreenController.owner(of: view) else { return }
-            screen.titleText = args[0].asString
-            screen.setCenterStatus(args[1].asString)
-        }
-    }
-
     private static func run<T, E>(_ signal: Signal<T, E>, context: any AccountContextProtocol, call: LoomCall, event: String) {
         _ = showModalProgress(signal: signal, for: context.window).start(completed: { call.send(event, []) })
     }
@@ -238,47 +236,5 @@ enum InviteLinksLoomLibrary {
             "joined": link.count.map { .int(Int($0)) } ?? .null,
             "requested": link.requestedCount.map { .int(Int($0)) } ?? .null,
         ])
-    }
-
-    private static func usage(_ link: LoomRecord, now: Int) -> String {
-        let count = link["joined"]?.asInt
-        let limit = link["limit"]?.asInt
-        let expires = link["expires"]?.asInt
-        let revoked = link["revoked"]?.isTruthy == true
-        let expired = expires.map { $0 < now } ?? false
-        var text: String
-        if revoked && (count ?? 0) == 0 {
-            text = L.inviteLink.joinedRevoked
-        } else {
-            if let count {
-                text = L.inviteLink.joinedNew(count).replacingOccurrences(of: String(count), with: count.prettyNumber)
-            } else if let limit, !expired {
-                text = L.inviteLink.canJoin(limit)
-            } else if limit != nil {
-                text = L.inviteLink.joinedRevoked
-            } else {
-                text = L.inviteLink.joinedNew(0)
-            }
-            if link["approval"]?.isTruthy == true, let requested = link["requested"]?.asInt {
-                let requests = L.inviteLink.requested(requested).replacingOccurrences(of: String(requested), with: requested.prettyNumber)
-                text = text.isEmpty ? requests : text + ", " + requests
-            }
-        }
-        if revoked {
-            return text + " " + L.inviteLink.stickerRevoked
-        }
-        if let count, let limit {
-            text += " " + L.inviteLink.remaining(limit - count)
-        }
-        if expired {
-            text += " " + L.inviteLink.stickerExpired
-        } else if let expires {
-            let left = expires - now
-            let duration = left <= 86_400
-                ? String(format: "%02d:%02d:%02d", left / 3600, left / 60 % 60, left % 60)
-                : autoremoveLocalized(left, roundToCeil: true)
-            text += " • " + L.inviteLink.stickerTimeLeft(duration)
-        }
-        return text
     }
 }

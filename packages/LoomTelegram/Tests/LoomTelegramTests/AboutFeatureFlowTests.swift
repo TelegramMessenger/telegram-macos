@@ -8,8 +8,9 @@ final class AboutFeatureFlowTests: XCTestCase {
         "the header: a sticker (100 pt) or an icon, the title and the description with links; the feature rows (icon, title, description) whose links go to their callbacks",
         "the optional toggle row",
         "the primary button closes, then calls confirmCallback with the toggle's state",
-        "the optional cancel button closes without confirming; Return confirms",
+        "the optional cancel button and Return close without confirming",
         "links in the description and the footer run their link callbacks (closing when the callback asks)",
+        "the primary button's image and inset come from the document when it appears",
     ]
 
     private func document(_ libraries: LoomLibraries) throws -> Document {
@@ -30,28 +31,28 @@ final class AboutFeatureFlowTests: XCTestCase {
         .record(["name": .string(name), "width": .int(24), "height": .int(24)])
     }
 
-    private func about(sticker: String = "", headerColor: String = "", footer: String = "", toggle: Value = .null) -> Value {
+    private func about(sticker: Value = .null, tint: Value = .null, footer: Value = .null,
+                       toggle: Value = .null, buttonImage: Value = .null) -> Value {
         .record([
-            "header": sticker.isEmpty ? .record(["name": .string("about:header"), "width": .int(120), "height": .int(120)]) : image(""),
-            "sticker": .string(sticker),
-            "headerColor": .string(headerColor),
-            "headerLight": .bool(headerColor == "#ffffffff"),
+            "header": ["name": "about:header", "width": 120, "height": 120],
+            "sticker": sticker,
+            "headerTint": tint,
             "title": .string("Cocoon"),
             "description": .string("Decentralized [network](https://cocoon.org)"),
-            "footer": .string(footer),
+            "footer": footer,
             "features": .list((0..<3).map { i in
-                .record(["index": .int(i), "icon": image("about:feature:\(i)"), "title": .string("Title \(i)"), "text": .string("Text \(i)")])
+                .record(["icon": image("about:feature:\(i)"), "title": .string("Title \(i)"), "text": .string("[Link \(i)](https://example.com/\(i))")])
             }),
             "toggle": toggle,
+            "buttonImage": buttonImage,
         ])
     }
 
-    private func run(_ about: Value, toggleOn: Bool = false, calls: inout [String]) throws -> LoomRuntime {
+    private func run(_ about: Value) throws -> (LoomRuntime, Log) {
         let libraries = LoomTelegramLibraries.registry()
         let log = Log()
-        libraries.implementAction("aboutFeature.link") { args, call in
+        libraries.implementAction("aboutFeature.link") { args, _ in
             log.calls.append("link:\(args.map { $0.text }.joined(separator: ","))")
-            call.send("linked", [.bool(args[0].asString == "feature")])
         }
         libraries.implementAction("aboutFeature.accept") { _, _ in log.calls.append("accept") }
         libraries.implementAction("aboutFeature.confirm") { args, _ in log.calls.append("confirm:\(args.first?.isTruthy == true)") }
@@ -60,18 +61,13 @@ final class AboutFeatureFlowTests: XCTestCase {
         let doc = try document(libraries)
         let runtime = LoomRuntime(document: doc, libraries: libraries, trust: .app)
         runtime.set("about", about)
-        runtime.set("toggleOn", .bool(toggleOn))
         _ = runtime.flush()
-        logs.append(log)
-        calls = log.calls
-        return runtime
+        return (runtime, log)
     }
 
     private final class Log { var calls: [String] = [] }
-    private var logs: [Log] = []
 
     func testMetaAndHeaderVariants() throws {
-        var calls: [String] = []
         let libraries = LoomTelegramLibraries.registry()
         let doc = try document(libraries)
         XCTAssertEqual(doc.meta["presentation"], .string("modal"))
@@ -80,7 +76,7 @@ final class AboutFeatureFlowTests: XCTestCase {
         XCTAssertNil(doc.meta["closeButton"])
         XCTAssertNil(doc.meta["button"])
 
-        let image = try run(about(), calls: &calls)
+        let (image, _) = try run(about())
         XCTAssertEqual(element("header", in: image)?.style.image, "about:header")
         XCTAssertNil(element("sticker", in: image))
         XCTAssertNil(element("footer", in: image))
@@ -88,39 +84,52 @@ final class AboutFeatureFlowTests: XCTestCase {
         XCTAssertNotNil(element("feature-2", in: image))
 
         XCTAssertEqual(element("dismiss", in: image)?.descendantImage, "icon.glassClose")
-        let tinted = try run(about(headerColor: "#2481ccff"), calls: &calls)
+        let (tinted, _) = try run(about(tint: [0.8, 0.8, 0.8, 1]))
         XCTAssertEqual(element("dismiss", in: tinted)?.descendantImage, "icon.pipCloseWhite")
-        let light = try run(about(headerColor: "#ffffffff"), calls: &calls)
+        let (light, _) = try run(about(tint: [0.8001, 0.8001, 0.8001, 0.5]))
         XCTAssertEqual(element("dismiss", in: light)?.descendantImage, "icon.pipCloseBlack")
 
-        let sticker = try run(about(sticker: "lottie:diamond", footer: "Footer [link](x)"), calls: &calls)
+        let (sticker, _) = try run(about(sticker: "diamond", footer: "Footer [link](x)"))
         XCTAssertEqual(element("sticker", in: sticker)?.style.image, "lottie:diamond")
         XCTAssertNil(element("header", in: sticker))
         XCTAssertEqual(element("footer", in: sticker)?.style.text, "Footer [link](x)")
     }
 
+    func testButtonChromeUsesTheOptionalImageOnAppear() throws {
+        for (image, expected): (Value, Value) in [
+            (.null, ["image": "", "imageInset": 0]),
+            ("", ["image": "", "imageInset": -5]),
+            ("icon.premiumLock", ["image": "icon.premiumLock", "imageInset": -5]),
+            ("icon.unknownAboutFeature", ["image": "icon.unknownAboutFeature", "imageInset": -5]),
+        ] {
+            let (runtime, _) = try run(about(buttonImage: image))
+            XCTAssertTrue(runtime.handle("appear"))
+            _ = runtime.flush()
+            XCTAssertEqual(runtime.value(of: "button"), expected)
+        }
+    }
+
     func testPrimaryAcceptsClosesThenConfirmsWithTheToggle() throws {
-        var calls: [String] = []
-        let toggle: Value = .record(["icon": image("about:toggle"), "title": .string("Toggle"), "text": .string("")])
-        let runtime = try run(about(toggle: toggle), toggleOn: true, calls: &calls)
+        let toggle: Value = .record(["icon": image("about:toggle"), "title": .string("Toggle"), "text": .null, "isOn": .bool(true)])
+        let (initial, initialLog) = try run(about(toggle: toggle))
+        XCTAssertTrue(initial.handle("primary"))
+        XCTAssertEqual(initialLog.calls, ["accept", "done", "confirm:true"])
+
+        let (runtime, log) = try run(about(toggle: toggle))
         let row = try XCTUnwrap(element("toggle", in: runtime))
-        let log = logs.last!
         runtime.perform(action: try XCTUnwrap(row.style.onTap), on: row)
         _ = runtime.flush()
         XCTAssertEqual(runtime.value(of: "toggleOn"), .bool(false))
         XCTAssertTrue(runtime.handle("primary"))
         XCTAssertEqual(log.calls, ["accept", "done", "confirm:false"])
 
-        let plain = try run(about(), toggleOn: true, calls: &calls)
-        let plainLog = logs.last!
+        let (plain, plainLog) = try run(about())
         XCTAssertTrue(plain.handle("primary"))
         XCTAssertEqual(plainLog.calls, ["accept", "done", "confirm:false"])
     }
 
-    func testCancelReturnAndLinks() throws {
-        var calls: [String] = []
-        let runtime = try run(about(footer: "f"), calls: &calls)
-        let log = logs.last!
+    func testCancelReturnAndLinkReplies() throws {
+        let (runtime, log) = try run(about())
         XCTAssertTrue(runtime.handle("cancel"))
         XCTAssertTrue(runtime.handle("key", [.string("return")]))
         XCTAssertTrue(runtime.handle("key", [.string("delete")]))
@@ -130,6 +139,29 @@ final class AboutFeatureFlowTests: XCTestCase {
         XCTAssertEqual(log.calls, [])
         XCTAssertTrue(runtime.handle("linked", [.bool(true)]))
         XCTAssertEqual(log.calls, ["done"])
+    }
+
+    func testLinksPreserveTheOriginalFeaturePositions() throws {
+        let (runtime, log) = try run(about(footer: "[Footer](https://example.com/footer)"))
+        let description = try XCTUnwrap(element("description", in: runtime))
+        runtime.perform(action: try XCTUnwrap(description.style.onLink), on: description, arguments: ["https://cocoon.org"])
+        let footer = try XCTUnwrap(element("footer", in: runtime))
+        runtime.perform(action: try XCTUnwrap(footer.style.onLink), on: footer, arguments: ["https://example.com/footer"])
+        _ = runtime.flush()
+        XCTAssertEqual(log.calls, ["link:description,0,https://cocoon.org", "link:footer,0,https://example.com/footer"])
+
+        for index in 0..<3 {
+            log.calls = []
+            let row = try XCTUnwrap(element("feature-\(index)", in: runtime))
+            var link: Element?
+            row.forEachDescendant { if $0.style.onLink != nil { link = $0 } }
+            let text = try XCTUnwrap(link)
+            let url = "https://example.com/\(index)"
+            XCTAssertEqual(text.style.text, "[Link \(index)](\(url))")
+            runtime.perform(action: try XCTUnwrap(text.style.onLink), on: text, arguments: [.string(url)])
+            _ = runtime.flush()
+            XCTAssertEqual(log.calls, ["link:feature,\(index),\(url)"])
+        }
     }
 }
 

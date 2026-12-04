@@ -61,14 +61,15 @@ final class SelectivePrivacySettingsFlowTests: XCTestCase {
         var data: [String: Value]
         let libraries = LoomTelegramLibraries.registry()
 
-        init(kind: String, premium: Bool = true, setting: String = "everybody", p2p: Value = .null, discovery: Value = .null, hideReadTime: Value = .null, gifts: [String: Bool] = [:], hasBirthday: Bool = true, photo: Bool = false, uploading: Bool = false, disableEmpty: Bool = true) {
+        init(kind: String, premium: Bool = true, setting: String = "everybody", p2p: Value = .null, discovery: Value = .null, hideReadTime: Value = .null, gifts: [String: Bool] = [:], hasBirthday: Bool = true, photo: Bool = false, uploading: Bool = false, disablePeerCount: Int = 0) {
             let giftFlags = ["unlimited", "limited", "unique", "premium", "channel"].reduce(into: [String: Value]()) { $0[$1] = .bool(gifts[$1] ?? false) }
             data = [
                 "kind": .string(kind),
                 "premium": .bool(premium),
-                "texts": .record(["header": .string("HEADER"), "info": .string("INFO"), "disable": .string("Never"), "enable": .string("Always")]),
-                "counts": .record(["disable": .string("Add Users"), "enable": .string("2 users"), "p2pDisable": .string("1 users"), "p2pEnable": .string("Add Users")]),
-                "disableEmpty": .bool(disableEmpty),
+                "counts": .record(["disable": .int(0), "enable": .int(2), "p2pDisable": .int(1), "p2pEnable": .int(0)]),
+                "enableForPremium": .bool(false),
+                "enableForBots": .bool(false),
+                "disablePeerCount": .int(disablePeerCount),
                 "hasBirthday": .bool(hasBirthday),
                 "hasFallbackPhoto": .bool(photo),
                 "fallbackAvatar": photo ? .string("peer:42") : .null,
@@ -110,9 +111,9 @@ final class SelectivePrivacySettingsFlowTests: XCTestCase {
         }
     }
 
-    private func runtime(_ h: Harness) throws -> LoomRuntime {
+    private func runtime(_ h: Harness, environment: LoomEnvironment? = nil) throws -> LoomRuntime {
         let doc = try Document(data: LoomCompiler.compile(try source(), prelude: LoomPrelude.telegram, libraries: h.libraries, trust: .app).encoded())
-        let runtime = LoomRuntime(document: doc, initialState: [:], libraries: h.libraries, trust: .app)
+        let runtime = LoomRuntime(document: doc, environment: environment, initialState: [:], libraries: h.libraries, trust: .app)
         runtime.activateSources()
         _ = runtime.flush()
         return runtime
@@ -133,12 +134,12 @@ final class SelectivePrivacySettingsFlowTests: XCTestCase {
 
     func testRuleSelectsAndExceptionsFollowIt() throws {
         let h = Harness(kind: "presence", premium: false, hideReadTime: .bool(false))
-        let runtime = try runtime(h)
+        let runtime = try runtime(h, environment: EnglishFlowEnvironment())
         XCTAssertEqual(ids(runtime), ["everybody", "contacts", "nobody", "info", "disable", "hideReadTime", "premium"])
-        XCTAssertEqual(texts(runtime, "disable"), ["Never", "Add Users"])
+        XCTAssertEqual(texts(runtime, "disable"), ["Never Share With", "Add Users"])
         try tap(runtime, "contacts")
         XCTAssertEqual(ids(runtime), ["everybody", "contacts", "nobody", "info", "disable", "enable", "hideReadTime", "premium"])
-        XCTAssertEqual(texts(runtime, "enable"), ["Always", "2 users"])
+        XCTAssertEqual(texts(runtime, "enable"), ["Always Share With…", "2 users"])
         try tap(runtime, "nobody")
         XCTAssertEqual(ids(runtime), ["everybody", "contacts", "nobody", "info", "enable", "hideReadTime", "premium"])
         try tap(runtime, "enable")
@@ -151,6 +152,17 @@ final class SelectivePrivacySettingsFlowTests: XCTestCase {
         XCTAssertEqual(saved(h, "setting"), .string("nobody"))
         XCTAssertEqual(saved(h, "hideReadTime"), .bool(true))
         XCTAssertEqual(saved(h, "p2p"), .null)
+    }
+
+    func testExceptionUpdatesPreserveTheEditedRule() throws {
+        let h = Harness(kind: "groupInvitations")
+        let runtime = try runtime(h, environment: EnglishFlowEnvironment())
+        try tap(runtime, "nobody")
+        h.data["enableForPremium"] = .bool(true)
+        h.push?(.record(h.data))
+        XCTAssertEqual(texts(runtime, "enable"), ["Always Allow", "2 users, Premium"])
+        XCTAssertEqual(runtime.value(of: "setting"), .string("nobody"))
+        XCTAssertFalse(ids(runtime).contains("disable"))
     }
 
     func testVoiceMessagesWithoutPremiumIsLocked() throws {
@@ -178,9 +190,9 @@ final class SelectivePrivacySettingsFlowTests: XCTestCase {
 
     func testCallsPeerToPeer() throws {
         let h = Harness(kind: "voiceCalls", p2p: .string("contacts"))
-        let runtime = try runtime(h)
+        let runtime = try runtime(h, environment: EnglishFlowEnvironment())
         XCTAssertEqual(ids(runtime), ["everybody", "contacts", "nobody", "info", "disable", "p2p.everybody", "p2p.contacts", "p2p.nobody", "p2p.disable", "p2p.enable"])
-        XCTAssertEqual(texts(runtime, "p2p.disable"), ["Never", "1 users"])
+        XCTAssertEqual(texts(runtime, "p2p.disable"), ["Never Allow", "1 users"])
         try tap(runtime, "p2p.nobody")
         XCTAssertEqual(ids(runtime).suffix(4), ["p2p.everybody", "p2p.contacts", "p2p.nobody", "p2p.enable"])
         try tap(runtime, "p2p.enable")
@@ -213,7 +225,7 @@ final class SelectivePrivacySettingsFlowTests: XCTestCase {
         try tap(runtime, "removePhoto")
         XCTAssertEqual(h.calls, ["select contacts", "menu file:EditAvatar.PhotoOrVideo:menu_shared_media,customize:EditAvatar.Customize:menu_view_sticker_set", "photo file", "confirm Privacy.ResetPhoto.Confirm", "confirm Privacy.ResetPhoto.Confirm", "removePhoto"])
 
-        let uploading = Harness(kind: "profilePhoto", uploading: true, disableEmpty: false)
+        let uploading = Harness(kind: "profilePhoto", uploading: true, disablePeerCount: 1)
         runtime = try self.runtime(uploading)
         XCTAssertEqual(ids(runtime).suffix(1), ["publicPhoto"])
         XCTAssertEqual(texts(runtime, "publicPhoto"), ["PrivacySettingsController.SetPublicPhoto"])

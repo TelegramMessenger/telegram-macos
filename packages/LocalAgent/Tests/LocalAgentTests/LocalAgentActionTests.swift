@@ -666,7 +666,7 @@ final class LocalAgentServiceTests: LocalAgentTestCase {
             unlink(path)
         }
         let results = DispatchSemaphore(value: 0)
-        var posted: [String: Any] = [:]
+        var posted: [String: [String: Any]] = [:]
         var served = 0
         Thread.detachNewThread {
             while true {
@@ -678,19 +678,25 @@ final class LocalAgentServiceTests: LocalAgentTestCase {
                 let response: String
                 if request.hasPrefix("GET /v1/actions/next") {
                     served += 1
-                    if served == 1 {
-                        let body = "{\"id\":\"a1\",\"action\":\"unread_count\",\"params\":{}}"
+                    let requests = [
+                        #"{"id":"a1","action":"unread_count","params":{}}"#,
+                        #"{"id":"a2","action":"assistant_message","params":{"text":"Voice reply","file":{"name":"reply.ogg","data":"invalid"}}}"#
+                    ]
+                    if served <= requests.count {
+                        let body = requests[served - 1]
                         response = "HTTP/1.1 200 OK\r\nContent-Length: \(body.utf8.count)\r\n\r\n\(body)"
                     } else {
                         usleep(100_000)
                         response = "HTTP/1.1 204 No Content\r\nContent-Length: 0\r\n\r\n"
                     }
                 } else {
-                    if let range = request.range(of: "\r\n\r\n") {
-                        posted = (try? JSONSerialization.jsonObject(with: Data(request[range.upperBound...].utf8))) as? [String: Any] ?? [:]
+                    if request.hasPrefix("POST /v1/actions/result "), let range = request.range(of: "\r\n\r\n"),
+                       let body = try? JSONSerialization.jsonObject(with: Data(request[range.upperBound...].utf8)) as? [String: Any],
+                       let id = body["id"] as? String {
+                        posted[id] = body
+                        results.signal()
                     }
                     response = "HTTP/1.1 200 OK\r\nContent-Length: 11\r\n\r\n{\"ok\":true}"
-                    results.signal()
                 }
                 _ = response.withCString { write(client, $0, strlen($0)) }
                 close(client)
@@ -700,10 +706,12 @@ final class LocalAgentServiceTests: LocalAgentTestCase {
         service.client = LocalAgentClient(socketPath: path)
         service.start(environment: FakeEnvironment(), permissions: { LocalAgentPermissions() })
         XCTAssertEqual(results.wait(timeout: .now() + 5), .success)
+        XCTAssertEqual(results.wait(timeout: .now() + 5), .success)
         service.stop()
-        XCTAssertEqual(posted["id"] as? String, "a1")
-        XCTAssertEqual(posted["ok"] as? Bool, true)
-        XCTAssertEqual(posted["result"] as? [String: Int], ["messages": 9, "chats": 3])
+        XCTAssertEqual(posted["a1"]?["ok"] as? Bool, true)
+        XCTAssertEqual(posted["a1"]?["result"] as? [String: Int], ["messages": 9, "chats": 3])
+        XCTAssertEqual(posted["a2"]?["ok"] as? Bool, false)
+        XCTAssertTrue((posted["a2"]?["error"] as? String)?.contains("attachment") == true)
     }
 }
 

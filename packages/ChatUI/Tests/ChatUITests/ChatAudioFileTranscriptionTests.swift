@@ -7,9 +7,7 @@ import OpusBinding
 
 final class ChatAudioFileTranscriptionTests: XCTestCase {
     private func recording(seconds: Double) throws -> Data {
-        let url = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent(UUID().uuidString + ".ogg")
-        defer { try? FileManager.default.removeItem(at: url) }
-        let item = DataItem(path: url.path)
+        let item = TGDataItem()
         let writer = TGOggOpusWriter()
         XCTAssertTrue(writer.begin(with: item))
         var samples = [Int16](repeating: 0, count: 960)
@@ -20,7 +18,7 @@ final class ChatAudioFileTranscriptionTests: XCTestCase {
             XCTAssertTrue(written)
         }
         XCTAssertTrue(writer.writeFrame(nil, frameByteCount: 0))
-        return try Data(contentsOf: url)
+        return try XCTUnwrap(item.data())
     }
 
     func testPreparedClipKeepsAudioAndMeasuresDuration() throws {

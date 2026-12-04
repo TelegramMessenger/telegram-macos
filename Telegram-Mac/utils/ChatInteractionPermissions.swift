@@ -8,6 +8,7 @@ import LockdownMode
 import InstantPageUI
 import MessageTextUtils
 import MessageUtils
+import TGCurrencyFormatter
 
 func installMessagePermissionsHooks() {
     LockdownChatNavigationHooks.isOpen = { context, peerId in
@@ -28,6 +29,8 @@ func installMessagePermissionsHooks() {
 func installMessageTextUtilsHooks() {
     installMessageTextHooks(.init(currentContext: {
         return appDelegate?.currentContext
+    }, formatAmount: { amount, currency in
+        return TGCurrencyFormatter.shared().formatAmount(amount, currency: currency)
     }))
 }
 

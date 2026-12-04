@@ -130,31 +130,22 @@ public func fileExtenstion(_ file: TelegramMediaFile) -> String {
     return fileExt(file.mimeType) ?? file.fileName?.nsstring.pathExtension ?? ""
 }
 
+public protocol LocalMediaBoxResource: TelegramMediaResource {}
+
+private func isStoredLocally(_ resource: TelegramMediaResource) -> Bool {
+    resource is LocalFileMediaResource || resource is LocalFileReferenceMediaResource || resource is LocalMediaBoxResource
+}
+
 public extension TelegramMediaImage {
     var isLocalResource: Bool {
-        if let resource = representations.last?.resource {
-            if resource is LocalFileMediaResource {
-                return true
-            }
-            if resource is LocalFileReferenceMediaResource {
-                return true
-            }
-        }
-        return false
+        representations.last.map { isStoredLocally($0.resource) } ?? false
     }
 }
 
 public extension TelegramMediaFile {
     var isLocalResource: Bool {
-        if resource is LocalFileMediaResource {
-            return true
-        }
-        if resource is LocalFileReferenceMediaResource {
-            return true
-        }
-        return false
+        isStoredLocally(resource)
     }
-
 }
 
 public extension TelegramMediaImage {

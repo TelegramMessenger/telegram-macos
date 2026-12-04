@@ -571,6 +571,10 @@ public struct LocalAgentClient {
         return command("/v1/update/failed", ["build": build, "error": error], timeout: 5)
     }
 
+    public func reportAsset(_ progress: [String: Any]) -> Result<Void, LocalAgentError> {
+        return command("/v1/assets/progress", progress, timeout: 5)
+    }
+
     public static let signInTimeout = 330
 
     private func command(_ path: String, _ json: [String: Any], timeout: Int = 60) -> Result<Void, LocalAgentError> {

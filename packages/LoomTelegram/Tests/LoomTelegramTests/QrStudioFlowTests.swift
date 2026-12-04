@@ -35,7 +35,6 @@ final class QrStudioFlowTests: XCTestCase {
         canEdit: Bool = true,
         temporary: Bool = false,
         hasPaidPrice: Bool = false,
-        paidPrice: Int = 0,
         codeRemoveFee: Bool = false,
         codeExpires: Bool = false,
         themes: [Value] = [],
@@ -92,13 +91,9 @@ final class QrStudioFlowTests: XCTestCase {
             "usernameSmooth": .bool(false),
             "fillColors": .list(fillColors.map { Value.string($0) }),
             "fillKey": .string(fillColors.joined(separator: ",")),
-            "cardAccessibility": .string("QR Code, @telegram"),
             "hasPaidPrice": .bool(hasPaidPrice),
-            "paidPrice": .int(paidPrice),
             "codeRemoveFee": .bool(codeRemoveFee),
             "codeExpires": .bool(codeExpires),
-            "colorsTitle": .string("COLORS"),
-            "giftsTitle": .string("COLLECTIBLES"),
             "themeRows": .list(chunk(themes, 6)),
             "paletteRows": .list(chunk(palettes, 6)),
             "giftsLoaded": .bool(giftsLoaded),
@@ -141,7 +136,7 @@ final class QrStudioFlowTests: XCTestCase {
             fields["detailH"] = .double(0)
             fields["dotX"] = .double(0)
             fields["dotY"] = .double(0)
-            fields["accessibility"] = .string("Remove fee")
+            fields["price"] = .int(250)
             fields["bump"] = .int(0)
             fields["fade"] = .double(0.2)
             fields["smooth"] = .bool(false)
@@ -377,7 +372,7 @@ final class QrStudioFlowTests: XCTestCase {
 
     func testPaidCodePillAndMenusAcrossAllStates() throws {
         let harness = Harness()
-        let (_, runtime) = try makeScreen(initial: makeState(hasPaidPrice: true, paidPrice: 250, codeRemoveFee: false, codeExpires: false), harness: harness)
+        let (_, runtime) = try makeScreen(initial: makeState(hasPaidPrice: true, codeRemoveFee: false, codeExpires: false), harness: harness)
 
         let pillPaid = try XCTUnwrap(find("code-pill", in: runtime))
         runtime.perform(action: try XCTUnwrap(pillPaid.style.onMenu), on: pillPaid)
@@ -387,7 +382,7 @@ final class QrStudioFlowTests: XCTestCase {
         XCTAssertEqual(harness.calls, ["codeAction:expire:true"])
 
         harness.calls.removeAll()
-        harness.pushState?(makeState(temporary: false, hasPaidPrice: true, paidPrice: 250, codeRemoveFee: true, codeExpires: true))
+        harness.pushState?(makeState(temporary: false, hasPaidPrice: true, codeRemoveFee: true, codeExpires: true))
         _ = runtime.flush()
         try tap("code-pill", in: runtime)
         XCTAssertEqual(harness.lastMenuEvent, "codeMenuPicked")
@@ -414,7 +409,7 @@ final class QrStudioFlowTests: XCTestCase {
             "codeAction:restore:false",
         ])
 
-        harness.pushState?(makeState(temporary: false, hasPaidPrice: true, paidPrice: 250, codeRemoveFee: true, codeExpires: false))
+        harness.pushState?(makeState(temporary: false, hasPaidPrice: true, codeRemoveFee: true, codeExpires: false))
         _ = runtime.flush()
         try tap("code-pill", in: runtime)
         XCTAssertEqual(menuIds(harness.lastMenuItems), [
@@ -424,7 +419,7 @@ final class QrStudioFlowTests: XCTestCase {
             "restore:menu_paid",
         ])
 
-        harness.pushState?(makeState(temporary: true, hasPaidPrice: true, paidPrice: 250, codeRemoveFee: true, codeExpires: true))
+        harness.pushState?(makeState(temporary: true, hasPaidPrice: true, codeRemoveFee: true, codeExpires: true))
         _ = runtime.flush()
         try tap("code-pill", in: runtime)
         XCTAssertEqual(menuIds(harness.lastMenuItems), [
@@ -436,8 +431,8 @@ final class QrStudioFlowTests: XCTestCase {
 
     func testSheetTabsColorsEmojiAndGiftsFlows() throws {
         let harness = Harness()
-        let themeItem: Value = .record(["id": .string("🏠"), "image": .string("qrStudio:theme:🏠"), "ringColor": .string("#6ba587"), "selected": .bool(false), "label": .string("🏠")])
-        let paletteItem: Value = .record(["id": .string("b:1"), "image": .string("qrStudio:palette:b:1"), "ringColor": .string("#3b82f6"), "selected": .bool(true), "label": .string("Color")])
+        let themeItem: Value = .record(["id": .string("🏠"), "image": .string("qrStudio:theme:🏠"), "ringColor": .string("#6ba587"), "selected": .bool(false)])
+        let paletteItem: Value = .record(["id": .string("b:1"), "image": .string("qrStudio:palette:b:1"), "ringColor": .string("#3b82f6"), "selected": .bool(true)])
         let giftItem: Value = .record(["id": .string("9001"), "bgKey": .string("qrStudio.giftBg:9001"), "stickerKey": .string("qrStudio.giftSticker:9001"), "ringColor": .string("#ec4899"), "selected": .bool(false), "label": .string("Star")])
         let (_, runtime) = try makeScreen(
             initial: makeState(themes: [themeItem], palettes: [paletteItem], giftsLoaded: true, gifts: []),
@@ -495,9 +490,7 @@ final class QrStudioFlowTests: XCTestCase {
         let toast: Value = .record([
             "id": .int(1),
             "icon": .string("stars"),
-            "text": .string("Custom emoji require Premium."),
-            "actionTitle": .string("Subscribe"),
-            "action": .string("subscribe"),
+            "kind": .string("premiumEmoji"),
         ])
         let (_, runtime) = try makeScreen(initial: makeState(toast: toast), harness: harness)
         XCTAssertNotNil(find("toast", in: runtime))
@@ -508,9 +501,7 @@ final class QrStudioFlowTests: XCTestCase {
         let plainToast: Value = .record([
             "id": .int(2),
             "icon": .string("link"),
-            "text": .string("Link copied."),
-            "actionTitle": .string(""),
-            "action": .string(""),
+            "kind": .string("linkCopied"),
         ])
         harness.pushState?(makeState(toast: plainToast))
         _ = runtime.flush()

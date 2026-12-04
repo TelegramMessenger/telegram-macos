@@ -24,6 +24,8 @@ state pendingAuction = ""
 state activeGift = ""
 state closing = false
 
+func intro(markdown) = gifting.intro(markdown, catalog.peerName)
+
 func tabs() = ["all"] + (count(catalog.collectibles) > 0 && !catalog.noUnique ? ["mine"] : []) + (count(catalog.resale) > 0 ? ["resale"] : [])
 func gift(id) = find(catalog.gifts, g => g.key == id)
 func collectible(id) = find(catalog.collectibles, g => g.key == id)
@@ -180,14 +182,14 @@ FillScreen(bottom: 10) {
             if !selfGift && catalog.user && !catalog.noPremium {
                 SectionGap()
                 if count(catalog.products) > 0 {
-                    CatalogHeading(title: l10n("Gifting.Premium.Title"), text: catalog.premiumIntro).aboveNatives().id("premium-heading")
+                    CatalogHeading(title: l10n("Gifting.Premium.Title"), text: intro(l10n("Gifting.Premium.Info", catalog.introMarker))).aboveNatives().id("premium-heading")
                     SectionGap()
                     GiftRow(gifts: catalog.products, width: width, inset: 16, catalog: true)
                 }
             }
 
             SectionGap()
-            let info = filterId != "all" ? [["text": l10n("Gifting.StarGift.Info.Collectibles")]] : selfGift ? [["text": l10n("Gift.Options.GiftSelf.Text")]] : catalog.starsIntro
+            let info = filterId != "all" ? [["text": l10n("Gifting.StarGift.Info.Collectibles")]] : selfGift ? [["text": l10n("Gift.Options.GiftSelf.Text")]] : intro(l10n("Gifting.StarGift.Info", catalog.introMarker))
             CatalogHeading(title: l10n(selfGift ? "Gifting.StarGift.Title.Buy" : "Gifting.StarGift.Title.Send"), text: info).aboveNatives().id("stars-heading")
             SectionGap().frame(height: 10)
             FilterTabs()

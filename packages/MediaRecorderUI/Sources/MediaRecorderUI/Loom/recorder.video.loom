@@ -13,6 +13,8 @@ state status = nil from videoRecorder.status()
 state elapsed = nil from videoRecorder.duration(phase == "recording" && !limitPending && !closed)
 state trim = nil from videoRecorder.previewCommands()
 
+func trimBounds(range) = range == nil ? nil : [range.lowerBound, range.upperBound]
+
 ZStack {
     Image("videoRecorder:shadow").frame(width: 300, height: 300).accessibilityRole("none")
     Media("videoRecorder:preview").frame(width: 264, height: 264).id("preview")
@@ -37,13 +39,13 @@ on change(name) {
         } else if status.kind == "paused" {
             phase = "paused"
             videoRecorder.showPaused()
-        } else if status.kind == "finishing" {
+        } else if status.kind == "stoppingRecording" {
             phase = "finishing"
-        } else if status.kind == "finished" {
+        } else if status.kind == "finishRecording" {
             phase = "finished"
             videoRecorder.showFinished()
             videoRecorder.stopCapture()
-        } else if status.kind == "thumbnail" {
+        } else if status.kind == "madeThumbnail" {
             videoRecorder.saveThumbnail()
         } else if status.kind == "failed" {
             closed = true
@@ -57,7 +59,7 @@ on change(name) {
         }
     }
     if !closed && name == "trim" && phase == "paused" && trim != nil {
-        videoRecorder.seekPreview(trim.range, trim.seek, trim.play)
+        videoRecorder.seekPreview(trimBounds(trim.trimRange), trim.seekTo, trim.play)
     }
     if !closed && name == "elapsed" && phase == "recording" && !limitPending && elapsed >= limit {
         limitPending = true

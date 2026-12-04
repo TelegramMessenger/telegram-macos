@@ -4,14 +4,15 @@ meta returnKey = "primary"
 meta ready = "data"
 
 import walletTonConnect
+import "./wallet.tonconnect.text.loom"
 
-state data = ["ready": false, "preview": nil, "inputLocked": true, "processing": false] from walletTonConnect.state()
+state data = ["ready": false] from walletTonConnect.state()
 
 on primary() {
-    if data.inputLocked == false && data.processing == false { walletTonConnect.approve() }
+    if canApprove(data) { walletTonConnect.approve() }
 }
 
-component PreviewRow(id, icon, title, subtitle, failed = false, amount = "", amountColor = "text", comment = "", last = false) {
+component PreviewRow(id, icon, title, subtitle, failed = false, amount = nil, direction = nil, comment = "", last = false) {
     VStack(spacing: 0, alignment: .leading) {
         HStack(spacing: 0, alignment: .center) {
             Image(icon).frame(width: 40, height: 40).margin(trailing: 12)
@@ -19,8 +20,8 @@ component PreviewRow(id, icon, title, subtitle, failed = false, amount = "", amo
                 HStack(spacing: 0) {
                     Text(title).font(size: 14, weight: "medium").color(.text).lineLimit(1)
                     Spacer()
-                    if amount != "" {
-                        Text(amount).font(size: 13, weight: "semibold").color(amountColor).lineLimit(1).margin(leading: 8)
+                    if amount != nil && direction != nil {
+                        Text((direction == "incoming" ? "+" : "−") + amount).font(size: 13, weight: "semibold").color(direction == "incoming" ? "green" : "text").lineLimit(1).margin(leading: 8)
                         Image("walletHome:asset:Wallet_TransactionGram").frame(width: 18, height: 18).margin(leading: 2).accessibility(role: "none").id(id + ".amountIcon")
                     }
                 }.fillWidth()
@@ -37,22 +38,28 @@ component PreviewRow(id, icon, title, subtitle, failed = false, amount = "", amo
 
 Screen {
     if data.ready && data.preview != nil {
+        let messages = data.preview.messages
+        let items = data.preview.items
+        let messageCount = count(messages)
+        let itemCount = count(items)
         SectionGap()
-        Header(text: data.preview.transfersTitle)
-        if count(data.preview.messages) > 0 { Card {
-            for m, i in data.preview.messages key m.id {
-                PreviewRow(id: m.id, icon: "walletTC:preview:transfer", title: m.title, subtitle: m.subtitle, last: i == count(data.preview.messages) - 1)
+        Header(text: l10n(messageCount == 1 ? "Wallet.Controller.TransferHeader" : "Wallet.Controller.TransfersHeader"))
+        if messageCount > 0 { Card {
+            for m, i in messages key m.id {
+                PreviewRow(id: m.id, icon: "walletTC:preview:transfer", title: m.title, subtitle: l10n("Wallet.Controller.ToAddress", m.shortAddress), last: i == messageCount - 1)
             }
         } }
         SectionGap().frame(height: 12)
         Header(text: l10n("Wallet.Controller.PreviewHeader"))
-        if count(data.preview.items) > 0 { Card {
-            for item, i in data.preview.items key item.id {
-                PreviewRow(id: item.id, icon: item.icon, title: item.title, subtitle: item.subtitle, failed: item.failed, amount: item.amount, amountColor: item.amountColor, comment: item.comment, last: i == count(data.preview.items) - 1)
+        if itemCount > 0 { Card {
+            for item, i in items key item.id {
+                PreviewRow(id: item.id, icon: item.icon, title: item.title, subtitle: item.subtitle, failed: !item.succeeded, amount: item.amount,
+                    direction: item.direction, comment: trim(item.comment ?? ""), last: i == itemCount - 1)
             }
         } }
-        if data.preview.footer != "" {
-            Footer(text: data.preview.footer, bold: false)
+        let footer = footerText(data, "")
+        if footer != "" {
+            Footer(text: footer, bold: false)
         }
         SectionGap()
     }

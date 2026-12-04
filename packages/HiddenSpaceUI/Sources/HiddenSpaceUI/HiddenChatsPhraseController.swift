@@ -81,7 +81,7 @@ private func makeHiddenChatsPhraseController(context: any AccountContextProtocol
     }
 
     let save: (String) -> Void = { [weak controller] normalized in
-        guard let store = HiddenChatsEntry.shared.spaceStore else { return }
+        guard let store = HiddenChatsEntry.shared.spaceStore as? HiddenSpaceStore else { return }
         DispatchQueue.global(qos: .userInitiated).async {
             let succeeded: Bool
             var phraseInUse = false

@@ -89,13 +89,18 @@ enum LoomDebugEditor {
             let language = directory.deletingPathExtension().lastPathComponent
             let url = directory.appendingPathComponent("Localizable.strings")
             guard FileManager.default.fileExists(atPath: url.path) else { continue }
+            if language == "en" {
+                guard let changes = reloadEnglishCatalog(from: url) else { return nil }
+                if !changes.isEmpty { edited[language] = changes }
+                continue
+            }
             let changes: [String: String]? = autoreleasepool {
                 guard let table = try? LoomDirectoryHost.loadCheckoutStrings(url) else { return nil }
                 let baseline = Bundle.main.url(forResource: "Localizable", withExtension: "strings", subdirectory: nil, localization: language)
                     .map(LoomDirectoryHost.loadStrings) ?? [:]
                 return table.filter { baseline[$0.key] != $0.value }
             }
-            guard let changes else { return nil }
+            guard let changes else { continue }
             if !changes.isEmpty { edited[language] = changes }
         }
         return edited

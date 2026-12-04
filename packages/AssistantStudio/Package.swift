@@ -12,6 +12,7 @@ let package = Package(
     ],
     dependencies: [
         .package(path: "../Loom"),
+        .package(path: "../LoomDeveloperBridge"),
         .package(path: "../LoomPlugins"),
         .package(path: "../LoomCompilerXPC"),
         .package(path: "../LoomWidgets"),
@@ -21,6 +22,7 @@ let package = Package(
     ],
     targets: [
         .target(name: "AssistantStudio", dependencies: [
+            .product(name: "LoomDeveloperBridge", package: "LoomDeveloperBridge"),
             .product(name: "LoomCore", package: "Loom"),
             .product(name: "LoomCompiler", package: "Loom"),
             .product(name: "LoomUI", package: "Loom"),

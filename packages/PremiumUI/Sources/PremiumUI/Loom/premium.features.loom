@@ -2,9 +2,10 @@ meta analytics = "premium.feature"
 meta background = "clear"
 
 import premiumFeatures
+import perks from "./premium-perk-copy.loom"
 import ui
 
-state data = ["width": 380, "height": 530, "initial": "stories", "accept": 0, "text": "#000000", "background": "#ffffff", "dots": "#999999cc", "slides": [:], "limits": [], "surface": "#f4f4f4", "gray": "#999999", "border": "#eeeeee", "extras": [:], "acceptTitle": "", "acceptEnabled": true, "acceptShimmer": true, "demo": [:]]
+state data = ["width": 380, "height": 530, "initial": "stories", "text": "#000000", "background": "#ffffff", "dots": "#999999cc", "surface": "#f4f4f4", "gray": "#999999", "border": "#eeeeee"]
 state page = -1
 state dir = "pushFromRight"
 state position = 0.0
@@ -52,6 +53,54 @@ func current() = page >= 0 ? page : max(0, findIndex(slides(), s => s.id == data
 func listSlide() = slides()[current()].kind == "extra" || slides()[current()].kind == "double"
 func wrapUnit(p) = p - floor(p)
 func source(s) = "premiumFeatures:slide:" + s.id + ":" + s.kind + ":" + s.decoration + ":" + s.position
+
+func featureTitle(id) = data.limits == nil ? "" : perks.perkTitle(id)
+func featureInfo(id) = data.limits == nil ? "" : perks.perkInfo(id, data.limits)
+func acceptHeight() = data.accept.height ?? 0
+
+func limitRow(title, info, free, premium, color) = [
+    "title": title, "info": info, "free": str(free), "premium": str(premium), "color": color
+]
+
+func limitRows() = data.limits == nil ? [] : [
+    limitRow(l10n("Premium.Boarding.Double.GroupsAndChannels"), l10n("Premium.Boarding.Double.GroupsAndChannels.Info", str(data.limits.channels)), data.free.channels, data.limits.channels, data.limitColors.channels),
+    limitRow(l10n("Premium.Boarding.Double.PinnedChats"), l10n("Premium.Boarding.Double.PinnedChats.Info", str(data.limits.pins)), data.free.pins, data.limits.pins, data.limitColors.pinnedChats),
+    limitRow(l10n("Premium.Boarding.Double.PublicLinks"), l10n("Premium.Boarding.Double.PublicLinks.Info", str(data.limits.publicLinks)), data.free.publicLinks, data.limits.publicLinks, data.limitColors.publicLinks),
+    limitRow(l10n("Premium.Boarding.Double.SavedGifs"), l10n("Premium.Boarding.Double.SavedGifs.Info", str(data.limits.savedGifs)), data.free.savedGifs, data.limits.savedGifs, data.limitColors.savedGifs),
+    limitRow(l10n("Premium.Boarding.Double.FavedStickers"), l10n("Premium.Boarding.Double.FavedStickers.Info", str(data.limits.favoriteStickers)), data.free.favoriteStickers, data.limits.favoriteStickers, data.limitColors.favoriteStickers),
+    limitRow(l10n("Premium.Boarding.Double.Bio"), l10n("Premium.Boarding.Double.Bio.Info"), data.free.bio, data.limits.bio, data.limitColors.bio),
+    limitRow(l10n("Premium.Boarding.Double.Captions"), l10n("Premium.Boarding.Double.Captions.Info"), data.free.captions, data.limits.captions, data.limitColors.captions),
+    limitRow(l10n("Premium.Boarding.Double.Folders"), l10n("Premium.Boarding.Double.Folders.Info", str(data.limits.folders)), data.free.folders, data.limits.folders, data.limitColors.folders),
+    limitRow(l10n("Premium.Boarding.Double.ChatsPerFolder"), l10n("Premium.Boarding.Double.ChatsPerFolder.Info", str(data.limits.chatsInFolder)), data.free.chatsInFolder, data.limits.chatsInFolder, data.limitColors.chatsInFolder),
+    limitRow(l10n("Premium.Boarding.Double.Accounts"), l10n("Premium.Boarding.Double.Accounts.Info", "4"), data.free.accounts, data.free.accounts + 1, data.limitColors.accounts)
+]
+
+func extraRow(icon, title, info) = [
+    "title": title, "info": info, "icon": "premium-features:extra:" + icon
+]
+
+func storiesRows() = [
+    extraRow("priority", l10n("PremiumBoarding.Stories.PriorityOrder.Title"), l10n("PremiumBoarding.Stories.PriorityOrder.Info")),
+    extraRow("stealth", l10n("PremiumBoarding.Stories.StealthMode.Title"), l10n("PremiumBoarding.Stories.StealthMode.Info")),
+    extraRow("highQuality", l10n("PremiumBoarding.Stories.HighQuality.Title"), l10n("PremiumBoarding.Stories.HighQuality.Info")),
+    extraRow("permanentViews", l10n("PremiumBoarding.Stories.PermanentHistoryView.Title"), l10n("PremiumBoarding.Stories.PermanentHistoryView.Info")),
+    extraRow("expiratationDuration", l10n("PremiumBoarding.Stories.ExpirationDuration.Title"), l10n("PremiumBoarding.Stories.ExpirationDuration.Info")),
+    extraRow("saveToGallery", l10n("PremiumBoarding.Stories.SaveToGallery.Title"), l10n("PremiumBoarding.Stories.SaveToGallery.Info")),
+    extraRow("longerCaption", l10n("PremiumBoarding.Stories.LongerCaption.Title"), l10n("PremiumBoarding.Stories.LongerCaption.Info")),
+    extraRow("linksAndFormating", l10n("PremiumBoarding.Stories.LinkFormatting.Title"), l10n("PremiumBoarding.Stories.LinkFormatting.Info"))
+]
+
+func businessRows() = [
+    extraRow("business_location", l10n("PremiumBoarding.Business.Location"), l10n("PremiumBoarding.Business.Location.Info")),
+    extraRow("business_hours", l10n("PremiumBoarding.Business.OpeningHours"), l10n("PremiumBoarding.Business.OpeningHours.Info")),
+    extraRow("business_quick_replies", l10n("PremiumBoarding.Business.QuickReplies"), l10n("PremiumBoarding.Business.QuickReplies.Info")),
+    extraRow("business_greeting_messages", l10n("PremiumBoarding.Business.GreetingMessages"), l10n("PremiumBoarding.Business.GreetingMessages.Info")),
+    extraRow("business_away_messages", l10n("PremiumBoarding.Business.AwayMessages"), l10n("PremiumBoarding.Business.AwayMessages.Info")),
+    extraRow("business_intro", l10n("PremiumBoarding.Business.Intro"), l10n("PremiumBoarding.Business.Intro.Info")),
+    extraRow("business_links", l10n("PremiumBoarding.Business.Links"), l10n("PremiumBoarding.Business.Links.Info"))
+]
+
+func extraRows(id) = data.limits == nil ? [] : id == "stories" ? storiesRows() : businessRows()
 
 on next(id, p) {
     dir = "pushFromRight"
@@ -138,11 +187,12 @@ component LimitsList(width, height) {
         ScrollView {
             VStack(spacing: 0, alignment: .leading) {
                 Rect().frame(width: width, height: 15)
-                for r in data.limits key r.title {
+                for r in limitRows() key r.title {
+                    let infoSpans = premiumFeatures.limitInfoSpans(r.info)
                     VStack(spacing: 0, alignment: .leading) {
                         Text(r.title).font(size: 14, weight: .medium).color(data.text).frame(maxWidth: width - 50).margin(leading: 25)
-                        if r.infoSpans != nil {
-                            Text(spans: r.infoSpans).font(size: 13).color(data.gray).frame(maxWidth: width - 50).margin(leading: 25, top: 4)
+                        if infoSpans != nil {
+                            Text(spans: infoSpans).font(size: 13).color(data.gray).frame(maxWidth: width - 50).margin(leading: 25, top: 4)
                         } else {
                             Text(r.info).font(size: 13).color(data.gray).frame(maxWidth: width - 50).margin(leading: 25, top: 4)
                         }
@@ -161,7 +211,7 @@ component ExtraList(s, width, height) {
         ScrollView {
             VStack(spacing: 0, alignment: .leading) {
                 Rect().frame(width: width, height: 15)
-                for r in data.extras[s.id] ?? [] key r.title {
+                for r in extraRows(s.id) key r.title {
                     HStack(spacing: 10, alignment: .top) {
                         Image(r.icon).frame(width: 24, height: 24).accessibility(role: "none")
                         VStack(spacing: 4, alignment: .leading) {
@@ -173,15 +223,16 @@ component ExtraList(s, width, height) {
                 }
             }
         }.background(data.background).frame(width: width, height: height - 50).offset(y: 50).id("extra")
-        ListHeader(title: data.slides[s.id].title ?? "", width: width, height: height)
+        ListHeader(title: featureTitle(s.id), width: width, height: height)
     }.frame(width: width, height: height)
 }
 
 component DemoSlide(s, width, height) {
-    let g = data.demo[s.position]
+    let phone = data.phone
+    let y = phone == nil ? nil : (s.position == "bottom" ? height - phone.height - 20 : 20)
     ZStack(alignment: .topLeading) {
         Media(source(s)).frame(width: width, height: height).accessibility(role: "none")
-        Image("premium-features:phone").frame(width: g.pw, height: g.ph).offset(x: g.px, y: g.py).aboveNatives().accessibility(role: "none")
+        Image("premium-features:phone").frame(width: phone.width, height: phone.height).offset(x: phone.x, y: y).aboveNatives().accessibility(role: "none")
     }.frame(width: width, height: height).clip()
 }
 
@@ -193,17 +244,22 @@ component StickersCarousel(width, height) {
 }
 
 component AcceptButton() {
+    let offer = data.accept.offer
+    let title = offer == nil ? (data.accept.title ?? l10n("Modal.OK")) : perks.paymentTitle(offer, offer.activateForFree, offer.canPay, offer.renewal)
+    let enabled = offer == nil ? (data.accept.enabled ?? true) : offer.canPay || offer.activateForFree
+    let shimmer = data.accept.kind != "ok"
+    let height = acceptHeight()
     Button {
         ZStack {
-            Text(data.acceptTitle).font(size: 13, weight: .medium).color("white").lineLimit(1)
-            if data.acceptShimmer {
+            Text(title).font(size: 13, weight: .medium).color("white").lineLimit(1)
+            if shimmer {
                 Rect().frame(width: 320, height: 40).gradient(colors: ["#FFFFFF00", "#FFFFFF4D", "#FFFFFF00"], angle: 0)
                     .keyframes(x: [-((data.width - 40) / 2 + 160), (data.width - 40) / 2 + 160, (data.width - 40) / 2 + 160], times: [0, 0.35, 1], duration: 2, repeat: true, curves: ["easeOut", "linear"])
             }
-        }.frame(width: data.width - 40, height: data.accept).pixelCenter()
-    }.frame(width: data.width - 40, height: data.accept).gradient(colors: ["#6B93FF", "#976FFF", "#E46ACE"], start: [0, data.acceptShimmer ? 1 : 0], end: [1, 0])
-        .cornerRadius(20).clip().pressScale(1.03).pressOpacity(1).opacity(data.acceptEnabled ? 1 : 0.7)
-        .disabled(!data.acceptEnabled).accessibility(data.acceptTitle, role: "button").id("accept")
+        }.frame(width: data.width - 40, height: height).pixelCenter()
+    }.frame(width: data.width - 40, height: height).gradient(colors: ["#6B93FF", "#976FFF", "#E46ACE"], start: [0, shimmer ? 1 : 0], end: [1, 0])
+        .cornerRadius(20).clip().pressScale(1.03).pressOpacity(1).opacity(enabled ? 1 : 0.7)
+        .disabled(!enabled).accessibility(title, role: "button").id("accept")
         .onTap { premiumFeatures.accept() }
 }
 
@@ -219,8 +275,8 @@ component FeatureSlide(s, width, height, text) {
             StickersCarousel(width: width, height: height - 174)
         }
         VStack(spacing: 10, alignment: .center) {
-            Text(data.slides[s.id].title ?? "").font(size: 15, weight: "medium").color(text).textAlign(.center).frame(maxWidth: width - 40)
-            Text(data.slides[s.id].info ?? "").font(size: 13).color(text).textAlign(.center).frame(maxWidth: width - 40)
+            Text(featureTitle(s.id)).font(size: 15, weight: "medium").color(text).textAlign(.center).frame(maxWidth: width - 40)
+            Text(featureInfo(s.id)).font(size: 13).color(text).textAlign(.center).frame(maxWidth: width - 40)
             Spacer()
         }.padding(top: 20).frame(width: width, height: 114)
     }.frame(width: width, height: height - 60)
@@ -229,7 +285,7 @@ component FeatureSlide(s, width, height, text) {
 ZStack(alignment: .topLeading) {
     VStack(spacing: 0) {
         Rect().gradient(colors: ["#6B93FF", "#976FFF", "#E46ACE"], start: [0, 1], end: [1, 0]).frame(width: data.width, height: data.height - 174)
-        Rect().background(data.accept > 0 ? data.background : "clear").frame(width: data.width, height: 174)
+        Rect().background(acceptHeight() > 0 ? data.background : "clear").frame(width: data.width, height: 174)
     }
     Slideshow(page: current(), count: total(), dir: dir, width: data.width, height: data.height - 60, on: "#976FFF", off: data.dots, id: "slides") {
         for s, i in slides() key s.id {
@@ -237,7 +293,7 @@ ZStack(alignment: .topLeading) {
         }
     }
     ImageButton(image: listSlide() ? "premium-features:back:gray" : "premium-features:back:white", width: 28, height: 34, scale: 1.03, animated: false).aboveNatives().onTap { premiumFeatures.back() }.accessibility(l10n("VoiceOver.Common.Back"), role: "button").margin(leading: 10, top: 10)
-    if data.accept > 0 {
-        AcceptButton().margin(leading: 20, top: data.height - data.accept - 10)
+    if acceptHeight() > 0 {
+        AcceptButton().margin(leading: 20, top: data.height - acceptHeight() - 10)
     }
 }.frame(width: data.width, height: data.height)

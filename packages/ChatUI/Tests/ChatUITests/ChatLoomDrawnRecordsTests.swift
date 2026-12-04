@@ -364,10 +364,10 @@ final class ChatLoomDrawnRecordsTests: XCTestCase {
             text: badgeText,
             textOrigin: CGPoint(x: 24, y: 4),
             download: .init(image: icon, frame: CGRect(x: 4, y: 4, width: 14, height: 14)),
+            downloadFrame: CGRect(x: 4, y: 4, width: 14, height: 14),
             ring: CGRect(x: 4, y: 4, width: 14, height: 14),
             ringValue: 0.3,
-            buffering: CGRect(x: 6, y: 6, width: 10, height: 10),
-            compact: false
+            buffering: CGRect(x: 6, y: 6, width: 10, height: 10)
         )
         richCell.sensitive = .init(
             frame: CGRect(x: 16, y: 24, width: 68, height: 30),
@@ -407,7 +407,7 @@ final class ChatLoomDrawnRecordsTests: XCTestCase {
         scope.begin(visualToken, key: 21, revision: 1, palette: LoomTheme.light.identity, candidate: .visual(visual))
         let visualRegistered = try XCTUnwrap(scope.registration(for: 21))
         guard case let .record(visualRow) = visualRegistered.value else { return XCTFail("Expected visual row record") }
-        XCTAssertEqual(visualRow.shape.keys, ["bd", "boxes", "cells", "chrome", "kind", "marks", "mk", "mkt", "parts", "pill", "plates", "timers", "vm"])
+        XCTAssertEqual(visualRow.shape.keys, ["bd", "boxes", "cells", "chrome", "kind", "marks", "mk", "mkt", "parts", "pill", "plates", "timers", "vm", "widget"])
         XCTAssertEqual(visualRow["vm"], .bool(true))
         XCTAssertEqual(visualRow["kind"], .string("album"))
 
@@ -428,7 +428,7 @@ final class ChatLoomDrawnRecordsTests: XCTestCase {
         XCTAssertEqual(timer["d"], .double(15))
 
         guard case let .record(vPart) = visualRow["parts"]?.asList?.first else { return XCTFail("Expected visual part") }
-        XCTAssertEqual(vPart.shape.keys, ["k", "s", "x", "y"])
+        XCTAssertEqual(vPart.shape.keys, ["immediate", "k", "s", "x", "y"])
         XCTAssertEqual(vPart["k"], .string("cap"))
 
         let visualCells = try XCTUnwrap(visualRow["cells"]?.asList)
@@ -440,7 +440,7 @@ final class ChatLoomDrawnRecordsTests: XCTestCase {
         guard case let .record(richRec) = visualCells[1] else { return XCTFail("Expected rich cell") }
         XCTAssertEqual(richRec.shape.keys, ["acc", "bl", "br", "h", "ih", "img", "iw", "ix", "iy", "k", "live", "pb", "pc", "pd", "pi", "pin", "player", "pp", "ps", "px", "py", "sens", "sp", "tl", "tm", "tr", "w", "x", "y"])
         guard case let .record(accRec) = richRec["acc"] else { return XCTFail("Expected accessory record") }
-        XCTAssertEqual(accRec.shape.keys, ["bf", "blur", "bx", "by", "c", "cancel", "dh", "di", "dw", "dx", "dy", "h", "r", "ring", "rp", "rx", "ry", "w", "x", "y"])
+        XCTAssertEqual(accRec.shape.keys, ["bf", "blur", "bx", "by", "c", "dh", "di", "digits", "dw", "dx", "dy", "h", "r", "ring", "rp", "rx", "ry", "w", "x", "y"])
         guard case let .record(sensRec) = richRec["sens"] else { return XCTFail("Expected sensitive record") }
         XCTAssertEqual(sensRec.shape.keys, ["h", "ih", "iw", "ix", "iy", "n", "w", "x", "y"])
         scope.end(visualToken)

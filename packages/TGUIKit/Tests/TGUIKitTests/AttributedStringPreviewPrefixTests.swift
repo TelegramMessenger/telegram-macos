@@ -172,6 +172,152 @@ final class AttributedStringPreviewPrefixTests: XCTestCase {
         XCTAssertEqual(range, NSRange(location: 99, length: 6))
     }
 
+    private func isCountedMark(_ scalar: Unicode.Scalar) -> Bool {
+        let category = scalar.properties.generalCategory
+        let isVariationSelector = (scalar.value >= 0xFE00 && scalar.value <= 0xFE0F) || (scalar.value >= 0xE0100 && scalar.value <= 0xE01EF)
+        return (category == .nonspacingMark || category == .enclosingMark) && !isVariationSelector
+    }
+
+    private func arabicMarks(_ count: Int) -> String {
+        let marks: [UInt32] = (Array(0x064B ... 0x0652) + Array(0x06D6 ... 0x06ED)).filter { Unicode.Scalar($0)!.properties.generalCategory == .nonspacingMark }
+        var result = String.UnicodeScalarView()
+        for index in 0 ..< count {
+            result.append(Unicode.Scalar(marks[index % marks.count])!)
+        }
+        return String(result)
+    }
+
+    func testCombiningMarkPayloadIsBounded() {
+        var payload = ""
+        while (payload as NSString).length < 4000 {
+            payload += "\u{0628}" + arabicMarks(25) + " " + arabicMarks(20) + "\u{200F}" + arabicMarks(15)
+        }
+        let source = text(payload)
+        let cut = source.previewPrefix(lines: 2)
+        XCTAssertFalse(cut === source)
+        XCTAssertLessThan(cut.length, source.length)
+        var totalMarks = 0
+        var clusterMarks = 0
+        var baseIsInvisible = false
+        var isFirstScalar = true
+        let string = cut.string as NSString
+        var location = 0
+        while location < string.length {
+            let cluster = string.rangeOfComposedCharacterSequence(at: location)
+            clusterMarks = 0
+            isFirstScalar = true
+            baseIsInvisible = false
+            for scalar in string.substring(with: cluster).unicodeScalars {
+                if isFirstScalar {
+                    baseIsInvisible = scalar.properties.isWhitespace || scalar.properties.generalCategory == .control || scalar.properties.isDefaultIgnorableCodePoint
+                    isFirstScalar = false
+                }
+                if isCountedMark(scalar) {
+                    clusterMarks += 1
+                    XCTAssertFalse(baseIsInvisible)
+                }
+            }
+            XCTAssertLessThanOrEqual(clusterMarks, 4)
+            totalMarks += clusterMarks
+            location = NSMaxRange(cluster)
+        }
+        XCTAssertLessThanOrEqual(totalMarks, 2 * NSAttributedString.previewMarksPerLine)
+        XCTAssertGreaterThan(totalMarks, 0)
+    }
+
+    func testSingleHugeClusterIsReducedQuickly() {
+        let source = text("a" + String(repeating: "\u{0301}", count: 100000))
+        let started = Date()
+        let cut = source.previewPrefix(lines: 2)
+        XCTAssertLessThan(Date().timeIntervalSince(started), 5)
+        XCTAssertEqual(cut.string, "a" + String(repeating: "\u{0301}", count: 4))
+        XCTAssertEqual(NSDictionary(dictionary: cut.attributes(at: 0, effectiveRange: nil)), NSDictionary(dictionary: source.attributes(at: 0, effectiveRange: nil)))
+    }
+
+    func testInvisibleBaseLosesAllMarksAndDoesNotCount() {
+        let source = text(String(repeating: " " + arabicMarks(20), count: 300) + repeated("word ", length: 5000))
+        let cut = source.previewPrefix(visibleCharacters: 40)
+        XCTAssertFalse(cut.string.unicodeScalars.contains { isCountedMark($0) })
+        XCTAssertTrue(cut.string.hasPrefix(String(repeating: " ", count: 300) + "word"))
+        XCTAssertEqual(visibleCount(cut.string), 40)
+    }
+
+    func testEmojiSelectorsAndKeycapsAreUnchanged() {
+        let units = ["1\u{FE0F}\u{20E3}", "❤️‍🔥", "ก\u{E34}\u{E4C}"]
+        for unit in units {
+            let source = text(repeated(unit, length: 6000))
+            let cut = source.previewPrefix(visibleCharacters: 100)
+            XCTAssertEqual(cut.string, (source.string as NSString).substring(to: cut.length))
+            XCTAssertEqual(visibleCount(cut.string), 100)
+        }
+        let fourMarks = text(repeated("e\u{301}\u{302}\u{303}\u{304}", length: 6000))
+        let fourMarksCut = fourMarks.previewPrefix(visibleCharacters: 100)
+        XCTAssertEqual(fourMarksCut.string, (fourMarks.string as NSString).substring(to: fourMarksCut.length))
+        XCTAssertEqual(visibleCount(fourMarksCut.string), 50)
+        let keycap = text("1\u{FE0F}\u{20E3}" + repeated("x", length: 2000))
+        XCTAssertTrue(keycap.previewPrefix(visibleCharacters: 100).string.hasPrefix("1\u{FE0F}\u{20E3}x"))
+    }
+
+    func testAttributesSurviveMarkRemoval() {
+        let marks = String(repeating: "\u{0301}", count: 10)
+        let source = text("ab" + marks + "cd" + " " + marks + "ef" + repeated("g", length: 3000))
+        source.addAttribute(.foregroundColor, value: NSColor.red, range: NSRange(location: 1, length: 12))
+        source.addAttribute(.foregroundColor, value: NSColor.blue, range: NSRange(location: 14, length: 12))
+        let cut = source.previewPrefix(visibleCharacters: 100)
+        let expectedPrefix = "ab" + String(repeating: "\u{0301}", count: 4) + "cd" + " " + "ef"
+        XCTAssertTrue(cut.string.hasPrefix(expectedPrefix))
+        func color(_ index: Int) -> NSColor? {
+            return cut.attribute(.foregroundColor, at: index, effectiveRange: nil) as? NSColor
+        }
+        XCTAssertEqual(color(0), NSColor.gray)
+        for index in 1 ... 6 {
+            XCTAssertEqual(color(index), NSColor.red)
+        }
+        XCTAssertEqual(color(7), NSColor.gray)
+        XCTAssertEqual(color(8), NSColor.blue)
+        XCTAssertEqual(color(9), NSColor.blue)
+        XCTAssertEqual(color(10), NSColor.gray)
+    }
+
+    func testShortTextWithFewMarksKeepsIdentity() {
+        let source = text("e\u{0301}a\u{0301}\u{0302}")
+        XCTAssertTrue(source.previewPrefix(lines: 2) === source)
+    }
+
+    func testShortTextWithManyMarksIsBounded() {
+        let source = text("a" + String(repeating: "\u{0301}", count: 20) + " " + String(repeating: "\u{0301}", count: 20))
+        XCTAssertEqual(source.previewPrefix(lines: 2).string, "a" + String(repeating: "\u{0301}", count: 4) + " ")
+    }
+
+    func testLeadingMarksWithoutBaseAreRemoved() {
+        let source = text(String(repeating: "\u{064B}", count: 30) + "word")
+        XCTAssertEqual(source.previewPrefix(lines: 2).string, "word")
+    }
+
+    func testLineBudgetBoundsStackedMarks() {
+        let source = text(repeated("a" + String(repeating: "\u{0301}", count: 4), length: 4000))
+        let cut = source.previewPrefix(lines: 2)
+        let marks = cut.string.unicodeScalars.filter { $0.properties.generalCategory == .nonspacingMark }.count
+        XCTAssertLessThanOrEqual(marks, 2 * NSAttributedString.previewMarksPerLine)
+        XCTAssertGreaterThan(marks, 2 * NSAttributedString.previewMarksPerLine - 4)
+    }
+
+    func testMarksAfterEmbeddedItemAreCapped() {
+        let source = text("🤡" + String(repeating: "\u{0301}", count: 790) + " word")
+        source.addAttribute(TextInputAttributes.embedded, value: "item", range: NSRange(location: 0, length: 2))
+        let cut = source.previewPrefix(lines: 2)
+        XCTAssertEqual(cut.string, "🤡" + String(repeating: "\u{0301}", count: 4) + " word")
+        XCTAssertNotNil(cut.attribute(TextInputAttributes.embedded, at: 0, effectiveRange: nil))
+    }
+
+    func testEmbeddedItemMarksAreNotRemoved() {
+        let marks = String(repeating: "\u{0301}", count: 10)
+        let source = text("🤡" + marks + repeated("ab ", length: 3000))
+        source.addAttribute(TextInputAttributes.embedded, value: "item", range: NSRange(location: 0, length: 2 + marks.utf16.count))
+        let cut = source.previewPrefix(visibleCharacters: 50)
+        XCTAssertTrue(cut.string.hasPrefix("🤡" + marks + "ab"))
+    }
+
     private func previewSample(_ unit: String, emoji: Bool) -> NSAttributedString {
         let source = text(repeated(unit, length: 4000) + "end")
         let string = source.string as NSString

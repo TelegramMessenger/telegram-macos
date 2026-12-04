@@ -1,3 +1,4 @@
+import IdentifiedEquatable
 import Foundation
 import TelegramCore
 import Postbox
@@ -30,8 +31,9 @@ public extension ChatContextResultCollection {
     }
 }
 
-extension LocalFileReferenceMediaResource : @retroactive Equatable {
-    public static func ==(lhs: LocalFileReferenceMediaResource, rhs: LocalFileReferenceMediaResource) -> Bool {
+extension LocalFileReferenceMediaResource : @retroactive ValueEquatable {
+    public func isValueEqual(to rhs: LocalFileReferenceMediaResource) -> Bool {
+        let lhs = self
         return lhs.isEqual(to: rhs)
     }
 }

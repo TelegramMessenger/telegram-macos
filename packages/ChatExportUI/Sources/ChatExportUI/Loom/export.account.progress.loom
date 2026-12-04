@@ -7,19 +7,27 @@ meta headerContentInset = 56
 meta analytics = "export.account.progress"
 meta ready = "data"
 
+import "./export.progress.format.loom"
 import exportProgress
 import peers
 import ui
 
-state data = ["ready": false, "peerIds": []] from exportProgress.state()
-state chats = [] from peers.get(data.peerIds)
+state data = ["ready": false, "failed": []] from exportProgress.state()
+state chats = [] from peers.get((data.peerId == nil ? [] : [data.peerId]) + map(data.failed ?? [], "peerId"))
 state closed = false
 state button = ["title": "ChatExport.Cancel", "destructive": true]
-func chat(id) = first(filter(chats, c => c.id == id))
+func chat(id) = first(filterEq(chats, "id", id))
+
+func preparationLine(data) {
+    let stage = isEmpty(data.stage) ? l10n("ExportData.Preparing") : data.stage
+    return data.phase == "encrypting" ? encryptionLine(data) : (data.total > 0 ? "\(stage) — \(data.processed) of \(data.total)" : stage)
+}
+func preparationPercent(data) = data.phase == "encrypting" ? encryptionPercent(data, 99) : (data.total > 0 ? countPercent(data.processed, data.total, 100) : countPercent(data.chatIndex, data.chatCount, 100))
+func messageLine(data) = data.total > 0 ? messagesWithTotal(data) : (data.processed > 0 ? messagesWithoutTotal(data) : l10n("ChatExport.WaitingMedia"))
 
 on change(name) {
-    if name == "data" && data.finished { button = ["title": "Modal.OK", "destructive": false] }
-    if name == "data" && data.closed && !closed {
+    if name == "data" && (data.phase == "completed" || data.phase == "failed") { button = ["title": "Modal.OK", "destructive": false] }
+    if name == "data" && data.phase == "completed" && count(data.failed) == 0 && !closed {
         closed = true
         ui.done()
     }
@@ -70,24 +78,24 @@ Screen {
         Spacer().frame(height: 10)
         if data.password { PasswordSection() }
         Header(text: l10n("ExportData.OverallHeader"))
-        if data.failure != nil {
+        if data.phase == "failed" {
             Text(data.failure).font(.caption).color(.red).padding(leading: 34, top: 9, bottom: 2, trailing: 20).id("failure")
-        } else if data.result {
+        } else if data.phase == "completed" {
             Card(trailing: 0) { LinkRow(title: l10n("Context.ShowInFinder"), id: "result").color(.accent) }
         } else if data.peerId != nil {
             let current = chat(data.peerId)
-            Card(trailing: 0) { PeerRow(id: "current", avatar: current.avatar ?? "", title: current.title ?? "", status: data.chatStatus, height: 46, photo: 32) }
+            Card(trailing: 0) { PeerRow(id: "current", avatar: current.avatar ?? "", title: current.title ?? "", status: data.chatCount > 0 ? "\(data.chatIndex) / \(data.chatCount)" : "", height: 46, photo: 32) }
         } else {
-            Card(trailing: 0) { ProgressRow(id: "overall", progress: data.prepProgress, text: data.prepText) }
+            Card(trailing: 0) { ProgressRow(id: "overall", progress: percentBar(preparationPercent(data)), text: preparationLine(data)) }
         }
         if data.peerId != nil {
             SectionGap()
             Header(text: l10n(data.downloadsMedia ? "ChatExport.DownloadingFiles" : "ChatExport.Downloading"))
             Card(trailing: 0) {
-                ProgressRow(id: "messages", progress: data.messageProgress, text: data.messageLine)
+                ProgressRow(id: "messages", progress: percentBar(countPercent(data.processed, data.total, 100)), text: messageLine(data))
                 if data.downloadsMedia {
                     RowSeparator()
-                    ProgressRow(id: "media", progress: data.mediaProgress, text: data.mediaText)
+                    ProgressRow(id: "media", progress: mediaBar(data.media), text: mediaLine(data.media))
                 }
             }
         }

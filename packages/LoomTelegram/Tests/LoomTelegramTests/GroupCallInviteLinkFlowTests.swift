@@ -23,7 +23,7 @@ final class GroupCallInviteLinkFlowTests: XCTestCase {
             for name in ["menu", "toast", "done"] {
                 stub(libraries, "ui." + name, name, replies: name == "menu")
             }
-            runtime = LoomRuntime(document: document, libraries: libraries, trust: .app)
+            runtime = LoomRuntime(document: document, environment: try englishFlowEnvironment(), libraries: libraries, trust: .app)
             runtime.set("link", .string("https://t.me/call/original"))
             runtime.set("shareMode", .bool(shareMode))
             runtime.set("canRevoke", .bool(canRevoke))
@@ -89,13 +89,18 @@ final class GroupCallInviteLinkFlowTests: XCTestCase {
         try flow.tap("share")
         XCTAssertEqual(flow.calls["copy"], [["https://t.me/call/replacement"]])
         XCTAssertEqual(flow.calls["share"], [["https://t.me/call/replacement"]])
-        XCTAssertEqual(flow.calls["toast"], [["GroupCall.InviteLink.Revoked"], ["Share.Link.Copied"]])
+        XCTAssertEqual(flow.calls["toast"], [["The invite link has been revoked"], ["Copied to Clipboard"]])
         XCTAssertEqual(flow.runtime.value(of: "link"), .string("https://t.me/call/replacement"))
         XCTAssertEqual(flow.runtime.value(of: "pending"), .string(""))
     }
 
     func testGuestCanCopyFromMenuAndReturnAndDismiss() throws {
         let flow = try Flow()
+        XCTAssertEqual(flow.runtime.renderedTexts(), [
+            "Call Link", "Anyone on Telegram will be able to join your call by following this link.",
+            "https://t.me/call/original", "Copy Link", "Share Link", "or",
+            "Be first to join the call and add people from there.\n[Open Call >](open)",
+        ])
         try flow.tap("more")
         let menu = try XCTUnwrap(flow.calls["menu"]?.first)
         XCTAssertEqual(LoomMenuItem.parse(menu[1]).map(\.reply), [.string("copy")])
@@ -110,6 +115,10 @@ final class GroupCallInviteLinkFlowTests: XCTestCase {
 
     func testShareModeOffersSharingWithoutOpenCall() throws {
         let flow = try Flow(shareMode: true, canRevoke: true)
+        XCTAssertEqual(flow.runtime.renderedTexts(), [
+            "Call Link", "Anyone on Telegram can join your call by following the link below.",
+            "https://t.me/call/original", "Copy Link", "Share Link",
+        ])
         XCTAssertNil(flow.element("openCall"))
         XCTAssertTrue(flow.runtime.handle("link", ["open"]))
         try flow.tap("share")

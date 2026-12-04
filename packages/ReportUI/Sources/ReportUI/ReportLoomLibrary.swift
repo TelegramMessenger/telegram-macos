@@ -43,21 +43,21 @@ enum ReportLoomLibrary {
                 update(.null)
                 return {}
             }
-            let empty: Value = .record(["kind": .string("empty")])
+            let noReply: Value = .record(["received": .bool(false)])
             var cancelled = false
             guard let context, let origin = call.origin as? NSView, let screen = LoomScreenController.owner(of: origin),
                   screen.account === context, let selection = decodeOption(option) else {
                 DispatchQueue.main.async {
                     guard !cancelled else { return }
-                    update(empty)
+                    update(noReply)
                 }
                 return { cancelled = true }
             }
             let disposable = MetaDisposable()
             let reply = report(selection) |> map { page in
-                page.map(encodePage) ?? .record(["kind": .string("done")])
+                Value.record(["received": .bool(true), "page": page.map(encodePage) ?? .null])
             }
-            disposable.set((reply |> then(.single(empty)) |> take(1) |> deliverOnMainQueue).start(next: { [weak screen] value in
+            disposable.set((reply |> then(.single(noReply)) |> take(1) |> deliverOnMainQueue).start(next: { [weak screen] value in
                 DispatchQueue.main.async {
                     guard !cancelled, let screen, let modal = screen.hostModal, let window = screen.window,
                           activeModalControllers(for: window).contains(where: { $0 === modal }) else { return }

@@ -1,6 +1,5 @@
 import Cocoa
 import InputDataUI
-import Localization
 import LoomCore
 import LoomUI
 import Postbox
@@ -211,7 +210,7 @@ final class StoryMediaGrid {
         var empty: Empty = .none
         var top: CGFloat = 0
         var bottom: CGFloat = 0
-        var header = ""
+        var showArchiveHeader = false
 
         if let peerReference = input.peerReference, !items.isEmpty {
             let chunks = items.chunks(layout.columns)
@@ -236,7 +235,7 @@ final class StoryMediaGrid {
             }
             if input.standalone {
                 if input.archive, input.isMy {
-                    header = L.storyMedia.archiveText
+                    showArchiveHeader = true
                     bottom = 40
                 } else if input.isMy {
                     top = 20
@@ -281,7 +280,7 @@ final class StoryMediaGrid {
             "standalone": .bool(input.standalone),
             "transparent": .bool(input.transparent),
             "albums": .bool(input.albums),
-            "header": .string(header),
+            "showArchiveHeader": .bool(showArchiveHeader),
             "top": .double(Double(top)),
             "bottom": .double(Double(bottom)),
             "empty": .string(empty.rawValue),
@@ -376,32 +375,25 @@ final class StoryMediaGrid {
             "tr": .double(tr),
             "bl": .double(bl),
             "br": .double(br),
-            "label": .string(L.voiceOver.commonStory + ", " + stringForFullDate(timestamp: story.timestamp)),
-            "value": .string(StoryMediaGrid.accessibilityValue(story)),
+            "date": .string(stringForFullDate(timestamp: story.timestamp)),
+            "spokenDuration": StoryMediaGrid.accessibilityDuration(story).map(Value.string) ?? .null,
+            "seenCount": story.views.map { .int($0.seenCount) } ?? .null,
         ])
     }
 
-    static func accessibilityValue(_ story: EngineStoryItem) -> String {
-        var parts: [String] = []
+    static func accessibilityDuration(_ story: EngineStoryItem) -> String? {
         let duration = (story.media._asMedia() as? TelegramMediaFile)?.attributes.compactMap { attribute -> Double? in
             if case let .Video(duration, _, _, _, _, _) = attribute {
                 return duration
             }
             return nil
         }.first
-        if let duration, duration >= 1 {
-            let seconds = Int(duration)
-            let formatter = DateComponentsFormatter()
-            formatter.allowedUnits = seconds >= 3600 ? [.hour, .minute, .second] : [.minute, .second]
-            formatter.unitsStyle = .full
-            if let text = formatter.string(from: TimeInterval(seconds)) {
-                parts.append(text)
-            }
-        }
-        if let seen = story.views?.seenCount {
-            parts.append(L.story.myInputViews(seen))
-        }
-        return parts.joined(separator: ", ")
+        guard let duration, duration >= 1 else { return nil }
+        let seconds = Int(duration)
+        let formatter = DateComponentsFormatter()
+        formatter.allowedUnits = seconds >= 3600 ? [.hour, .minute, .second] : [.minute, .second]
+        formatter.unitsStyle = .full
+        return formatter.string(from: TimeInterval(seconds))
     }
 }
 

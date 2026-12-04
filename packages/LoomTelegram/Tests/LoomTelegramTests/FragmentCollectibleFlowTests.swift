@@ -73,27 +73,23 @@ final class FragmentCollectibleFlowTests: XCTestCase {
     private func collectibleValue(
         kind: String = "username",
         subject: String = "durov",
-        titleSubject: String = "@durov",
+        formattedPhone: String? = nil,
         date: String = "Oct 27, 2022",
         crypto: String = "1,000",
         fiat: String = "$1,500",
         url: String = "https://fragment.com/username/durov",
-        hasPeer: Bool = true,
-        peerTitle: String = "Pavel Durov",
-        peerAvatar: String = "collectible:avatar"
+        peerTitle: String? = "Pavel Durov"
     ) -> Value {
         .record([
             "ready": .bool(true),
             "kind": .string(kind),
             "subject": .string(subject),
-            "titleSubject": .string(titleSubject),
+            "formattedPhone": formattedPhone.map(Value.string) ?? .null,
             "date": .string(date),
             "crypto": .string(crypto),
             "fiat": .string(fiat),
             "url": .string(url),
-            "hasPeer": .bool(hasPeer),
-            "peerTitle": .string(peerTitle),
-            "peerAvatar": .string(peerAvatar),
+            "peer": peerTitle.map { .record(["title": .string($0), "avatar": .string("collectible:avatar")]) } ?? .null,
         ])
     }
 
@@ -171,8 +167,8 @@ final class FragmentCollectibleFlowTests: XCTestCase {
         let runtime = try makeRuntime(flow)
         try XCTUnwrap(flow.publish)(collectibleValue(
             kind: "phoneNumber",
-            subject: "+888 0123 4567",
-            titleSubject: "+888 0123 4567",
+            subject: "88801234567",
+            formattedPhone: "+888 0123 4567",
             date: "Dec 1, 2022",
             crypto: "50",
             fiat: "$75",
@@ -217,7 +213,7 @@ final class FragmentCollectibleFlowTests: XCTestCase {
         XCTAssertEqual(spans.first?.recordFields?["weight"], .string("medium"))
         XCTAssertTrue(spans.contains { $0.recordFields?["emoji"] == .string("brilliant_static") })
 
-        try XCTUnwrap(flow.publish)(collectibleValue(url: "", hasPeer: false, peerTitle: "", peerAvatar: ""))
+        try XCTUnwrap(flow.publish)(collectibleValue(url: "", peerTitle: nil))
         _ = runtime.flush()
         XCTAssertNil(find(runtime.root, id: "collectible"))
         XCTAssertTrue(runtime.handle("primary"))
@@ -226,6 +222,26 @@ final class FragmentCollectibleFlowTests: XCTestCase {
 
         runtime.stopSources()
         XCTAssertEqual(flow.calls.last, "unsubscribe")
+    }
+
+    func testCopyUsesThePhoneFallbackAndPreservesEmptyAndRTLSubjects() throws {
+        let flow = Flow()
+        let runtime = try makeRuntime(flow)
+        let publish = try XCTUnwrap(flow.publish)
+        let values = [
+            collectibleValue(kind: "phoneNumber", subject: "88801234567"),
+            collectibleValue(kind: "phoneNumber", subject: "88801234567", formattedPhone: ""),
+            collectibleValue(subject: "اسم_المستخدم", peerTitle: "اسم طويل لصاحب اسم المستخدم"),
+            collectibleValue(subject: ""),
+        ]
+        for value in values {
+            publish(value)
+            _ = runtime.flush()
+            let info = try XCTUnwrap(find(runtime.root, id: "info"))
+            runtime.perform(action: try XCTUnwrap(info.style.onLink), on: info, arguments: [.string("copy")])
+        }
+        XCTAssertEqual(flow.copied, ["88801234567", "@اسم_المستخدم", "@"])
+        XCTAssertEqual(flow.toasts, Array(repeating: "Copied to Clipboard", count: 3))
     }
 }
 

@@ -31,36 +31,33 @@ final class StarGift_ModelBuilderFlowTests: XCTestCase {
         includeCraftable: Bool = true
     ) -> Value {
         var models: [Value] = [
-            .record(["index": .int(0), "id": .string("0"), "name": .string("Emerald"), "rarity": .string("0.5%"), "badgeColor": .string(""), "crafted": .bool(false), "media": .string("giftTileSticker:m:0")]),
-            .record(["index": .int(1), "id": .string("1"), "name": .string("Cobalt"), "rarity": .string("1.5%"), "badgeColor": .string(""), "crafted": .bool(false), "media": .string("giftTileSticker:m:1")]),
-            .record(["index": .int(2), "id": .string("2"), "name": .string("Amber"), "rarity": .string("2.5%"), "badgeColor": .string(""), "crafted": .bool(false), "media": .string("giftTileSticker:m:2")]),
+            .record(["index": .int(0), "name": .string("Emerald"), "rarity": .int(5), "badgeColor": .string(""), "crafted": .bool(false)]),
+            .record(["index": .int(1), "name": .string("Cobalt"), "rarity": .int(15), "badgeColor": .string(""), "crafted": .bool(false)]),
+            .record(["index": .int(2), "name": .string("Amber"), "rarity": .int(25), "badgeColor": .string(""), "crafted": .bool(false)]),
         ]
         if includeCraftable {
-            models.append(.record(["index": .int(3), "id": .string("3"), "name": .string("Solar"), "rarity": .string("Rare"), "badgeColor": .string("#25A3B9"), "crafted": .bool(true), "media": .string("giftTileSticker:m:3")]))
-            models.append(.record(["index": .int(4), "id": .string("4"), "name": .string("Nebula"), "rarity": .string("Epic"), "badgeColor": .string("#AF52DE"), "crafted": .bool(true), "media": .string("giftTileSticker:m:4")]))
+            models.append(.record(["index": .int(3), "name": .string("Solar"), "rarity": .string("rare"), "badgeColor": .string("#25A3B9"), "crafted": .bool(true)]))
+            models.append(.record(["index": .int(4), "name": .string("Nebula"), "rarity": .string("epic"), "badgeColor": .string("#AF52DE"), "crafted": .bool(true)]))
         }
         let backdrops: [Value] = [
-            .record(["index": .int(0), "id": .string("0"), "name": .string("Sapphire"), "rarity": .string("1.5%"), "badgeColor": .string(""), "tint": .string("#3D7EB9"), "key": .string("0")]),
-            .record(["index": .int(1), "id": .string("1"), "name": .string("Crimson"), "rarity": .string("2%"), "badgeColor": .string(""), "tint": .string("#C74A5A"), "key": .string("1")]),
+            .record(["index": .int(0), "name": .string("Sapphire"), "rarity": .int(15), "badgeColor": .string(""), "tint": .string("#3D7EB9")]),
+            .record(["index": .int(1), "name": .string("Crimson"), "rarity": .int(20), "badgeColor": .string(""), "tint": .string("#C74A5A")]),
         ]
         let symbols: [Value] = [
-            .record(["index": .int(0), "id": .string("0"), "name": .string("Star"), "rarity": .string("0.4%"), "badgeColor": .string(""), "key": .string("0"), "media": .string("giftTileSticker:s:0")]),
-            .record(["index": .int(1), "id": .string("1"), "name": .string("Crown"), "rarity": .string("1%"), "badgeColor": .string(""), "key": .string("1"), "media": .string("giftTileSticker:s:1")]),
+            .record(["index": .int(0), "name": .string("Star"), "rarity": .int(4), "badgeColor": .string("")]),
+            .record(["index": .int(1), "name": .string("Crown"), "rarity": .int(10), "badgeColor": .string("")]),
         ]
         return .record([
             "ready": .bool(true),
             "isLoading": .bool(isLoading),
             "title": .string("Plush Pepe"),
-            "initialMode": .string(initialMode),
+            "modeOverride": .string(initialMode),
             "initialSection": .int(initialSection),
-            "initialFilter": .string(initialFilter),
+            "onlyCraftedModels": .bool(initialFilter == "craftable"),
             "initialModel": .int(initialModel),
             "initialBackdrop": .int(initialBackdrop),
             "initialSymbol": .int(initialSymbol),
             "seed": .int(42),
-            "hasCraftable": .bool(includeCraftable),
-            "primaryCount": .int(3),
-            "craftableCount": .int(includeCraftable ? 2 : 0),
             "models": .list(models),
             "backdrops": .list(backdrops),
             "symbols": .list(symbols),

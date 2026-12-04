@@ -31,8 +31,7 @@ final class WidgetAppIconFlowTests: XCTestCase {
         libraries.implementAction("widgetAppIcon.shuffle") { _, _ in calls.actions.append("shuffle") }
         libraries.implementAction("widgetAppIcon.openAppearance") { _, _ in calls.actions.append("appearance") }
         let document = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
-        let strings = ["EmptyChat.AppIcon": "Dock Icon", "EmptyChat.AppIcon.Shuffle": "Application Icons", "AppearanceSettings.DockIcon": "App Icon"]
-        let runtime = LoomRuntime(document: document, environment: DefaultEnvironment(strings: strings), initialState: [:], libraries: libraries, trust: .app)
+        let runtime = LoomRuntime(document: document, environment: try englishFlowEnvironment(), initialState: [:], libraries: libraries, trust: .app)
         runtime.activateSources()
         _ = runtime.flush()
         return (runtime, document)
@@ -51,15 +50,8 @@ final class WidgetAppIconFlowTests: XCTestCase {
         _ = runtime.flush()
     }
 
-    private func texts(in runtime: LoomRuntime) -> [String] {
-        _ = runtime.flush()
-        var result: [String] = []
-        runtime.root.forEachDescendant { if $0.kind == .text { result.append($0.style.text) } }
-        return result
-    }
-
-    private func icon(_ id: String, index: Int, selected: Bool = false, locked: Bool = false, loading: Bool = false) -> Value {
-        .record(["id": .string(id), "image": .string(loading ? "" : "appearance.dock:" + id), "selected": .bool(selected), "locked": .bool(locked), "loading": .bool(loading), "label": .string(id), "x": .int(20 + (index % 4) * 60), "y": .int(20 + (index / 4) * 70)])
+    private func icon(_ id: String, index: Int, name: String? = nil, selected: Bool = false, locked: Bool = false, loading: Bool = false) -> Value {
+        .record(["id": .string(id), "image": .string(loading ? "" : "appearance.dock:" + id), "selected": .bool(selected), "locked": .bool(locked), "loading": .bool(loading), "name": .string(name ?? id), "x": .int(20 + (index % 4) * 60), "y": .int(20 + (index / 4) * 70)])
     }
 
     private var sample: Value {
@@ -71,8 +63,7 @@ final class WidgetAppIconFlowTests: XCTestCase {
         let (runtime, document) = try screen(calls)
         XCTAssertEqual(document.meta["analytics"], .string("widget.app_icon"))
         XCTAssertEqual(document.meta["ready"], .string("data"))
-        XCTAssertTrue(texts(in: runtime).contains("Dock Icon"))
-        XCTAssertTrue(texts(in: runtime).contains("Application Icons"))
+        XCTAssertEqual(runtime.renderedTexts(), ["Dock Icon", "Application Icons", "Find more app icons and theme options in Settings > [Appearance](appearance)."])
         XCTAssertNil(element("dock", in: runtime))
         try tap("shuffle", in: runtime)
         XCTAssertEqual(calls.actions, ["shuffle"])
@@ -100,5 +91,14 @@ final class WidgetAppIconFlowTests: XCTestCase {
         var lockImages = 0
         runtime.root.forEachDescendant { if $0.style.image == "icon.premiumLock" { lockImages += 1 } }
         XCTAssertEqual(lockImages, 1)
+    }
+
+    func testIconNamesAndUnnamedFallback() throws {
+        let calls = Calls()
+        let (runtime, _) = try screen(calls)
+        calls.update?(.record(["icons": .list([icon("0", index: 0, name: "", loading: true), icon("Deep_Blue.icns", index: 1, name: "Deep Blue")]), "boxHeight": .int(100)]))
+        XCTAssertEqual(element("dock", in: runtime)?.style.accessibilityLabel, "APP ICON")
+        XCTAssertEqual(element("icon.0", in: runtime)?.style.accessibilityLabel, "APP ICON")
+        XCTAssertEqual(element("icon.Deep_Blue.icns", in: runtime)?.style.accessibilityLabel, "Deep Blue")
     }
 }

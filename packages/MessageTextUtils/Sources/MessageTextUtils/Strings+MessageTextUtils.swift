@@ -239,6 +239,22 @@ enum L {
         static var deletedUser: String { Localization.translate(key: "Peer.DeletedUser", hash: 0x156478dca6a4dab2) }
     }
 
+    enum secureId {
+        static var requestPermissionBankStatement: String { Localization.translate(key: "SecureId.Request.Permission.BankStatement", hash: 0x3d0f9b0fa56dd3c0) }
+        static var requestPermissionDriversLicense: String { Localization.translate(key: "SecureId.Request.Permission.DriversLicense", hash: 0x2a1dadc9f5abc581) }
+        static var requestPermissionEmail: String { Localization.translate(key: "SecureId.Request.Permission.Email", hash: 0x09f39b690a8b1720) }
+        static var requestPermissionIDCard: String { Localization.translate(key: "SecureId.Request.Permission.IDCard", hash: 0xf6c02a534489fe4c) }
+        static var requestPermissionInternalPassport: String { Localization.translate(key: "SecureId.Request.Permission.InternalPassport", hash: 0x23353c3ff1b49554) }
+        static var requestPermissionPassport: String { Localization.translate(key: "SecureId.Request.Permission.Passport", hash: 0xae1e44f2a006980c) }
+        static var requestPermissionPassportRegistration: String { Localization.translate(key: "SecureId.Request.Permission.PassportRegistration", hash: 0xc93f8173ed28b936) }
+        static var requestPermissionPersonalDetails: String { Localization.translate(key: "SecureId.Request.Permission.PersonalDetails", hash: 0x837c51e4c04b0e6e) }
+        static var requestPermissionPhone: String { Localization.translate(key: "SecureId.Request.Permission.Phone", hash: 0x5b342612539cf1b0) }
+        static var requestPermissionResidentialAddress: String { Localization.translate(key: "SecureId.Request.Permission.ResidentialAddress", hash: 0x10952dbc66245899) }
+        static var requestPermissionTemporaryRegistration: String { Localization.translate(key: "SecureId.Request.Permission.TemporaryRegistration", hash: 0x14556db0c5943586) }
+        static var requestPermissionTenancyAgreement: String { Localization.translate(key: "SecureId.Request.Permission.TenancyAgreement", hash: 0x498bebbb02589c60) }
+        static var requestPermissionUtilityBill: String { Localization.translate(key: "SecureId.Request.Permission.UtilityBill", hash: 0xfe99b24699c068f5) }
+    }
+
     enum serviceMessage {
         static var expiredPhoto: String { Localization.translate(key: "ServiceMessage.ExpiredPhoto", hash: 0xabc2f61ee7fa616f) }
         static var expiredVideo: String { Localization.translate(key: "ServiceMessage.ExpiredVideo", hash: 0x2eae4d17c50c864b) }

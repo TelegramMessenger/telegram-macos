@@ -11,7 +11,7 @@ protocol InstantPageStackArticle: AnyObject {
     var stackIdentifier: String { get }
     var stackWebPageId: MediaId { get }
     var stackWindowTitle: String { get }
-    var stackTitle: String { get }
+    var websiteName: String? { get }
     var stackURL: String? { get }
     var stackIsScrolled: Bool { get }
     var stackProgress: Signal<CGFloat, NoError> { get }
@@ -42,10 +42,6 @@ extension InstantPageArticle: InstantPageStackArticle {
 
     var stackWindowTitle: String {
         windowTitle
-    }
-
-    var stackTitle: String {
-        defaultBarTitle
     }
 
     var stackURL: String? {
@@ -483,8 +479,8 @@ final class InstantPageStack {
         onCurrentChanged?(page)
         update([
             "id": .string(page.stackIdentifier),
-            "title": .string(page.stackTitle),
-            "canBack": .bool(canBack),
+            "websiteName": page.websiteName.map(Value.string) ?? .null,
+            "stackDepth": .int(stack.count),
             "scrolled": .bool(page.stackIsScrolled),
             "progress": .int(0)
         ])

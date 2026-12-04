@@ -41,6 +41,37 @@ final class ChatLoomDrawnVisualTests: XCTestCase {
         XCTAssertNotEqual(ChatLoomVisualStore.phase(.Paused(progress: 0.2)), ChatLoomVisualStore.phase(.Fetching(isActive: true, progress: 0.2)))
     }
 
+    func testVideoProgressPublishesLatestValuesTogether() {
+        let owner = ChatLoomDrawnRows(textOffset: 0)
+        let firstRow = NSObject()
+        let secondRow = NSObject()
+        owner.begin(firstRow, key: 1, revision: 1, palette: 0, candidate: .hosted)
+        owner.begin(secondRow, key: 2, revision: 1, palette: 0, candidate: .hosted)
+        let store = owner.visual
+
+        func status(_ progress: Float) -> ChatLoomVisualBubble.Status {
+            .init(.Local, .Fetching(isActive: true, progress: progress))
+        }
+
+        let first = ValuePromise(status(0.1))
+        let second = ValuePromise(status(0.2))
+        XCTAssertEqual(store.watch("first", key: 1, updatesVideoProgress: true, status: first.get(), fetches: []), status(0.1))
+        XCTAssertEqual(store.watch("second", key: 2, updatesVideoProgress: true, status: second.get(), fetches: []), status(0.2))
+
+        let refreshed = expectation(description: "one refresh for both video rows")
+        store.attach { [weak store] keys in
+            XCTAssertEqual(keys, [1, 2])
+            XCTAssertEqual(store?.status("first"), status(0.4))
+            XCTAssertEqual(store?.status("second"), status(0.6))
+            refreshed.fulfill()
+        }
+        first.set(status(0.3))
+        first.set(status(0.4))
+        second.set(status(0.5))
+        second.set(status(0.6))
+        wait(for: [refreshed], timeout: 1)
+    }
+
     func testCountdownPieMatchesTimableProgressGeometry() {
         let live = ChatLoomVisualBubble.Countdown(frame: CGRect(x: 0, y: 0, width: 25, height: 25), background: .clear, foreground: .white,
                                                   border: 2, fraction: 0.5, duration: 1)

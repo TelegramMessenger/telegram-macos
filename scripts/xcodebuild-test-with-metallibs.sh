@@ -2,11 +2,15 @@
 set -euo pipefail
 arguments=("$@")
 plugin_flags=(-skipPackagePluginValidation)
+resolution_flags=(-disableAutomaticPackageResolution)
 derived_data=""
 workspace=""
 for index in "${!arguments[@]}"; do
     if [[ "${arguments[$index]}" = "-skipPackagePluginValidation" ]]; then
         plugin_flags=()
+    fi
+    if [[ "${arguments[$index]}" = "-disableAutomaticPackageResolution" ]]; then
+        resolution_flags=()
     fi
     (( index + 1 < ${#arguments[@]} )) || continue
     case "${arguments[$index]}" in
@@ -14,7 +18,7 @@ for index in "${!arguments[@]}"; do
         -workspace) workspace="${arguments[$((index + 1))]}" ;;
     esac
 done
-xcodebuild build-for-testing ${plugin_flags[@]+"${plugin_flags[@]}"} "$@"
+xcodebuild build-for-testing ${plugin_flags[@]+"${plugin_flags[@]}"} ${resolution_flags[@]+"${resolution_flags[@]}"} "$@"
 if [[ -z "$derived_data" && -n "$workspace" ]]; then
     [[ "$workspace" = /* ]] || workspace="$(pwd)/$workspace"
     root="$(defaults read com.apple.dt.Xcode IDECustomDerivedDataLocation 2>/dev/null || echo "$HOME/Library/Developer/Xcode/DerivedData")"
@@ -42,4 +46,4 @@ else
     done
     rm -rf "$scratch"
 fi
-exec xcodebuild test-without-building ${plugin_flags[@]+"${plugin_flags[@]}"} "$@"
+exec xcodebuild test-without-building ${plugin_flags[@]+"${plugin_flags[@]}"} ${resolution_flags[@]+"${resolution_flags[@]}"} "$@"

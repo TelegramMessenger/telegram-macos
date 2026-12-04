@@ -10,18 +10,26 @@ import TGUIKit
 
 enum FeaturedStickerPacksLoomLibrary {
     static func record(_ featured: [FeaturedStickerPackItem], installed: Set<ItemCollectionId>, files: LoomStickerFiles?) -> Value {
-        .record(["ready": .bool(true), "items": .list(featured.map { item in
-            let info = item.info._parse()
-            let pack = CustomEmojiLoomLibrary.Pack(info: info, topItem: item.topItems.first, count: info.count)
-            return .record([
-                "id": .string(String(info.id.id)),
-                "title": .string(info.title),
-                "shortName": .string(info.shortName),
-                "count": .int(Int(info.count)),
-                "installed": .bool(installed.contains(info.id)),
-                "thumbnail": .string(pack.thumbnail.flatMap { files?.register($0) } ?? ""),
-            ])
-        })])
+        .record([
+            "ready": .bool(true),
+            "installedIds": .record(Dictionary(uniqueKeysWithValues: installed.map { (collectionKey($0), .bool(true)) })),
+            "items": .list(featured.map { item in
+                let info = item.info._parse()
+                let pack = CustomEmojiLoomLibrary.Pack(info: info, topItem: item.topItems.first, count: info.count)
+                return .record([
+                    "id": .string(String(info.id.id)),
+                    "collectionKey": .string(collectionKey(info.id)),
+                    "title": .string(info.title),
+                    "shortName": .string(info.shortName),
+                    "count": .int(Int(info.count)),
+                    "thumbnail": .string(pack.thumbnail.flatMap { files?.register($0) } ?? ""),
+                ])
+            }),
+        ])
+    }
+
+    private static func collectionKey(_ id: ItemCollectionId) -> String {
+        "\(id.namespace):\(id.id)"
     }
 
     static func make(context: any AccountContextProtocol) -> LoomLibraries {

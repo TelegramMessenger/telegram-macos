@@ -2,7 +2,6 @@ import Cocoa
 import DateUtils
 import InputDataUI
 import LocalAnimations
-import Localization
 import LoomCore
 import LoomTelegram
 import LoomUI
@@ -92,8 +91,6 @@ enum RecentSessionsLoomLibrary {
         }
     }
 
-    static let ttlDays: [Int32] = [7, 30, 90, 180, 365]
-
     static func make(context: any AccountContextProtocol) -> LoomLibraries {
         let libraries = LoomLibraries([LoomTelegramLibraries.sessions])
         let images = RecentSessionsImages(fallback: (context as? LoomUIContextProviding)?.loomImages)
@@ -164,25 +161,13 @@ enum RecentSessionsLoomLibrary {
         return libraries
     }
 
-    static func ttlText(_ ttl: Int32) -> String {
-        if ttl >= 365 {
-            return L.timer.years(Int(ttl / 365))
-        }
-        return autoremoveLocalized(Int(ttl * 24 * 60 * 60))
-    }
-
-    static func ttlOptions() -> [Value] {
-        let titles = [L.timer.weeks(1), L.timer.months(1), L.timer.months(3), L.timer.months(6), L.timer.years(1)]
-        return zip(titles, ttlDays).map { title, days in .record(["title": .string(title), "id": .int(Int(days))]) }
-    }
-
     static func list(_ state: ActiveSessionsContextState, deviceModel: String?, images: RecentSessionsImages) -> (record: [String: Value], sessions: [String: RecentAccountSession]) {
         var sessions: [String: RecentAccountSession] = [:]
         func row(_ session: RecentAccountSession, title: String? = nil) -> Value {
             let id = "\(session.hash)"
             sessions[id] = session
             let app = (session.appName + " " + session.appVersion.prefixWithDots(30) + ", " + session.platform + " " + session.systemVersion).trimmed
-            let date = session.isCurrent ? L.peer.statusOnline : (DateUtils.string(forMessageListDate: session.activityDate) ?? "")
+            let date = session.isCurrent ? "" : (DateUtils.string(forMessageListDate: session.activityDate) ?? "")
             return .record([
                 "id": .string(id),
                 "icon": .string(images.name(for: session)),
@@ -204,8 +189,7 @@ enum RecentSessionsLoomLibrary {
             "incomplete": .list(incomplete.map { row($0) }),
             "others": .list(others.map { row($0) }),
             "hasOthers": .bool(state.sessions.count > 1),
-            "ttlText": .string(ttlText(state.ttlDays)),
-            "ttlOptions": .list(ttlOptions()),
+            "ttlDays": .int(Int(state.ttlDays)),
         ]
         return (record, sessions)
     }

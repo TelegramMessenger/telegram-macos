@@ -26,7 +26,6 @@ final class WebpageModalFlowTests: XCTestCase {
     private func makeState(
         standalone: Bool = false,
         title: String = "Mini App",
-        subtitle: String = "",
         isBackButton: Bool = false,
         hasVerification: Bool = false,
         hasStatus: Bool = false,
@@ -45,7 +44,6 @@ final class WebpageModalFlowTests: XCTestCase {
         .record([
             "standalone": .bool(standalone),
             "title": .string(title),
-            "subtitle": .string(subtitle),
             "backgroundColor": .string("card"),
             "headerBackground": .string("card"),
             "headerTextColor": .string("#000000"),
@@ -57,7 +55,7 @@ final class WebpageModalFlowTests: XCTestCase {
             "backButtonAnchor": .record(["x": .double(0.5), "y": .double(10.0 / 21.0)]),
             "backLabelWidth": .double(36),
             "backLabelHeight": .double(21),
-            "backTitleSpans": .list([.record(["text": .string("Back"), "host": .string("back"), "gen": .int(1)])]),
+            "backCaptionGeneration": .int(isBackButton ? 1 : 0),
             "hasVerification": .bool(hasVerification),
             "verificationMedia": .string(hasVerification ? "peerStatus:1:left" : ""),
             "verificationWidth": .double(hasVerification ? 16 : 0),
@@ -154,7 +152,7 @@ final class WebpageModalFlowTests: XCTestCase {
         XCTAssertEqual(document.meta["structuralAnimation"], .double(0.2))
         XCTAssertEqual(document.meta["background"], .string("clear"))
 
-        let runtime = LoomRuntime(document: document, libraries: libraries, trust: .app)
+        let runtime = LoomRuntime(document: document, environment: DefaultEnvironment(strings: ["Navigation.back": "Back"]), libraries: libraries, trust: .app)
         runtime.activateSources()
         _ = runtime.flush()
         XCTAssertEqual(sourceCount, 1)

@@ -8,7 +8,6 @@ import webpage
 state view = [
     "standalone": false,
     "title": "",
-    "subtitle": "",
     "backgroundColor": "card",
     "headerBackground": "card",
     "headerTextColor": "#000000",
@@ -19,7 +18,7 @@ state view = [
     "backButtonHeight": 18,
     "backLabelWidth": 0,
     "backLabelHeight": 0,
-    "backTitleSpans": [],
+    "backCaptionGeneration": 0,
     "hasVerification": false,
     "verificationMedia": "",
     "verificationWidth": 0,
@@ -274,7 +273,6 @@ component WebpageButtons(view, hasMain, hasSecondary) {
 component WebpageHeader(view) {
     let leftWidth = view.isBackButton ? view.backButtonWidth : 36
     let sidePadding = 20 + 36 + leftWidth
-    let subtitleText = view.subtitle != "" ? view.subtitle : l10n("Presence.miniapp")
     ZStack(alignment: .topLeading) {
         VStack(spacing: 2, alignment: .center) {
             VStack(spacing: 0, alignment: .center) {
@@ -299,7 +297,7 @@ component WebpageHeader(view) {
                 }.pixelCenter()
             }.justify(.end).frame(height: 24).fillWidth()
             VStack(spacing: 0, alignment: .center) {
-                Text(subtitleText)
+                Text(l10n("Presence.miniapp"))
                     .font(size: 13)
                     .color(view.headerSubtitleColor)
                     .lineLimit(1)
@@ -309,12 +307,13 @@ component WebpageHeader(view) {
 
         HStack(spacing: 0) {
             if view.isBackButton {
+                let backTitle = l10n("Navigation.back")
                 Button {
                     Image(view.backIcon)
                         .frame(width: view.backIconWidth, height: view.backIconHeight)
                         .hardEdges(true)
-                    if count(view.backTitleSpans) > 0 {
-                        Text(spans: view.backTitleSpans)
+                    if view.backCaptionGeneration > 0 {
+                        Text(spans: [["text": backTitle, "host": "back", "gen": view.backCaptionGeneration]])
                             .font(size: 14, weight: "regular")
                             .frame(width: view.backLabelWidth, height: view.backLabelHeight)
                             .accessibility(role: "none")
@@ -327,7 +326,7 @@ component WebpageHeader(view) {
                     .pixelCenter("round")
                     .pressScale(1.03)
                     .pressOpacity(1)
-                    .accessibility(l10n("Navigation.back"), role: "button")
+                    .accessibility(backTitle, role: "button")
                     .id("header-back")
                     .onTap { emit("leftAction") }
             } else {

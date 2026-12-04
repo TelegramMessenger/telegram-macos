@@ -1,5 +1,4 @@
 import ImageDecodeXPC
-import DocumentXPC
 import Cocoa
 import Foundation
 import WebKit
@@ -26,14 +25,7 @@ public func fetchFavicon(context: (any AccountContextProtocol), url: String, siz
     |> deliverOn(Queue(queue: ImageDecodeClient.synchronousQueue))
     |> mapToSignal { data -> Signal<NSImage?, NoError> in
         if let data {
-            return Signal { subscriber in
-                let importer = DocumentImageImport(faviconSize: size, scale: System.backingScale, allowSVG: url.lowercased().contains(".svg"), client: .fast)
-                importer.load(.data(data)) { image in
-                    subscriber.putNext(image)
-                    subscriber.putCompletion()
-                }
-                return ActionDisposable { importer.cancel() }
-            }
+            return BrowserHooks.shared.importFavicon(data, size, System.backingScale, url.lowercased().contains(".svg"))
         } else {
             return .single(nil)
         }

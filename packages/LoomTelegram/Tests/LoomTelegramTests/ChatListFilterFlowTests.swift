@@ -36,71 +36,73 @@ final class ChatListFilterFlowTests: XCTestCase {
         return try String(contentsOf: root.appendingPathComponent("SidebarUI/Sources/SidebarUI/Loom/settings.folders.folder.loom"), encoding: .utf8)
     }
 
-    private func peer(_ id: String, title: String? = nil, category: Bool = false) -> Value {
-        .record(["id": .string(id), "title": .string(title ?? "Peer \(id)"), "avatar": .string("peer:\(id)"), "category": .bool(category)])
+    private func peer(_ id: String, title: String? = nil, categoryName: String? = nil) -> Value {
+        if let categoryName {
+            return .record(["id": .string(id), "categoryName": .string(categoryName)])
+        }
+        return .record(["id": .string(id), "title": .string(title ?? "Peer \(id)")])
     }
 
     private func link(_ slug: String, title: String = "", count: Int = 2, revoked: Bool = false) -> Value {
-        .record(["slug": .string(slug), "url": .string("https://t.me/addlist/\(slug)"), "title": .string(title), "chatCount": .int(count), "revoked": .bool(revoked)])
+        .record(["url": .string("https://t.me/addlist/\(slug)"), "title": .string(title), "chatCount": .int(count), "revoked": .bool(revoked)])
     }
 
     private func swatches() -> Value {
-        let names = ["Red", "Orange", "Violet", "Green", "Cyan", "Blue", "Pink"]
-        return .list(names.enumerated().map { idx, name in
-            .record(["index": .int(idx), "name": .string(name), "fill": .string("folderEditor:fill:0:\(idx)"), "ring": .string("folderEditor:ring:0:\(idx)")])
+        .list((0..<7).map { idx in
+            .record(["index": .int(idx), "hex": "#ff5500", "fill": .string("folderEditor:fill:0:\(idx)"), "ring": .string("folderEditor:ring:0:\(idx)")])
         })
     }
 
     private func record(
         isNew: Bool = false,
+        isAllChats: Bool = false,
         isPremium: Bool = true,
         isShared: Bool = false,
-        isEmpty: Bool = false,
-        isFullfilled: Bool = false,
-        hasAddInclude: Bool = true,
-        hasAddExclude: Bool = true,
-        hasIncludePeers: Bool = true,
+        categoryMask: Int = 0,
+        categoryPeers: [String: Value] = [:],
+        limit: Int = 100,
         title: String = "Work",
         titleEntities: [Value] = [],
         titleRevision: Int = 0,
         nameAnimation: Bool = true,
         includePeers: [Value]? = nil,
         excludePeers: [Value] = [],
-        includeCategoryIds: [String] = [],
-        excludeAllIds: [String] = [],
         color: Int? = nil,
-        inviteLinksLoaded: Bool = true,
-        inviteLinks: [Value] = [],
+        inviteLinks: [Value]? = [],
         creatingLink: Bool = false,
-        linkSaving: String = ""
+        linkSaving: String? = nil
     ) -> Value {
-        .record([
+        let included = includePeers ?? [peer("101")]
+        let excludedIds = excludePeers.compactMap { peer -> Value? in
+            guard case let .record(fields) = peer else { return nil }
+            return fields["id"]
+        }
+        return .record([
             "ready": .bool(true),
             "isNew": .bool(isNew),
+            "isAllChats": .bool(isAllChats),
             "isPremium": .bool(isPremium),
             "isShared": .bool(isShared),
-            "isEmpty": .bool(isEmpty),
-            "isFullfilled": .bool(isFullfilled),
-            "hasAddInclude": .bool(hasAddInclude),
-            "hasAddExclude": .bool(hasAddExclude),
-            "hasIncludePeers": .bool(hasIncludePeers),
-            "title": .string(title),
+            "categoryMask": .int(categoryMask),
+            "allCategoryMask": .int(31),
+            "categoryPeers": .record(categoryPeers),
+            "includePeerCount": .int(included.count),
+            "excludePeerIds": .list(excludedIds),
+            "defaultLimit": .int(limit),
+            "premiumLimit": .int(limit),
+            "title": isAllChats ? .null : .string(title),
             "titleEntities": .list(titleEntities),
             "titleSpans": .list([.record(["text": .string(title)])]),
             "titleRevision": .int(titleRevision),
             "nameAnimation": .bool(nameAnimation),
             "icon": .string("folderEditor:icon:0:Icon_Sidebar_Folder"),
-            "includePeers": .list(includePeers ?? [peer("101")]),
+            "includePeers": .list(included),
             "excludePeers": .list(excludePeers),
-            "includeCategoryIds": .list(includeCategoryIds.map { .string($0) }),
-            "excludeAllIds": .list(excludeAllIds.map { .string($0) }),
             "color": color.map { .int($0) } ?? .null,
-            "colorHex": .string(color == nil ? "" : "#ff5500"),
             "colors": swatches(),
-            "inviteLinksLoaded": .bool(inviteLinksLoaded),
-            "inviteLinks": .list(inviteLinks),
+            "inviteLinks": inviteLinks.map(Value.list) ?? .null,
             "creatingLink": .bool(creatingLink),
-            "linkSaving": .string(linkSaving),
+            "linkSaving": linkSaving.map(Value.string) ?? .null,
         ])
     }
 
@@ -231,12 +233,12 @@ final class ChatListFilterFlowTests: XCTestCase {
         XCTAssertEqual(log, [["ui.shake", "name"]])
 
         log = []
-        (runtime, _) = try make(record(isFullfilled: true, title: "All"), calls: { name, args in log.append([name] + args.map(\.text)) })
+        (runtime, _) = try make(record(categoryMask: 31, categoryPeers: ["excludeArchived": peer("3", categoryName: "excludeArchived")], title: "All", includePeers: []), calls: { name, args in log.append([name] + args.map(\.text)) })
         XCTAssertTrue(runtime.handle("done"))
         XCTAssertEqual(log, [["ui.toast", "ChatList.Filter.Error.LikeChats"]])
 
         log = []
-        (runtime, _) = try make(record(isEmpty: true, title: "Empty"), calls: { name, args in log.append([name] + args.map(\.text)) })
+        (runtime, _) = try make(record(title: "Empty", includePeers: []), calls: { name, args in log.append([name] + args.map(\.text)) })
         XCTAssertTrue(runtime.handle("done"))
         XCTAssertEqual(log, [["ui.toast", "ChatList.Filter.Error.Empty"], ["ui.shake", "addInclude"]])
 
@@ -246,6 +248,20 @@ final class ChatListFilterFlowTests: XCTestCase {
         XCTAssertTrue(runtime.handle("saved", [.string("error")]))
         XCTAssertTrue(runtime.handle("saved", [.string("ok")]))
         XCTAssertEqual(log, [["folderEditor.save", "saved"], ["ui.info", "UnknownError"], ["ui.done"]])
+    }
+
+    func testBuiltInTitlesAndStoredNames() throws {
+        let (allChats, _) = try make(record(isAllChats: true, includePeers: []), calls: { _, _ in })
+        XCTAssertEqual(allChats.value(of: "title"), .string("ChatList.Filter.AllChats"))
+
+        let value = record(categoryMask: 2, categoryPeers: ["nonContacts": peer("1", categoryName: "nonContacts"), "excludeArchived": peer("3", categoryName: "excludeArchived")], title: "All Chats", includePeers: [peer("2", title: "Contacts")])
+        let (runtime, _) = try make(value, calls: { _, _ in })
+        XCTAssertEqual(runtime.value(of: "title"), .string("All Chats"))
+        for (id, text) in [("inc.1", "ChatList.Filter.NonContacts"), ("inc.2", "Contacts"), ("exc.3", "ChatList.Filter.Archive")] {
+            let row = try XCTUnwrap(elements(runtime.root).first { $0.style.id == id })
+            XCTAssertEqual(row.style.accessibilityLabel, text)
+            XCTAssertTrue(elements(row).contains { $0.kind == .text && $0.style.text == text })
+        }
     }
 
     func testIncludeExcludePeersPaginationAndSharedFolder() throws {
@@ -324,17 +340,17 @@ final class ChatListFilterFlowTests: XCTestCase {
         XCTAssertEqual(log, [["ui.shake", "name"]])
 
         log = []
-        (runtime, _) = try make(record(title: "Work", includeCategoryIds: ["1", "2"]), calls: { name, args in log.append([name] + args.map(\.text)) })
+        (runtime, _) = try make(record(categoryMask: 3, categoryPeers: ["contacts": peer("1", categoryName: "contacts"), "nonContacts": peer("2", categoryName: "nonContacts")], title: "Work"), calls: { name, args in log.append([name] + args.map(\.text)) })
         try tap(runtime, "shareInvite")
         XCTAssertEqual(log, [["ui.shake", "inc.1"], ["ui.shake", "inc.2"], ["ui.toast", "ChatList.Filter.InviteLink.IncludeExcludeError"]])
 
         log = []
-        (runtime, _) = try make(record(hasIncludePeers: false, title: "Work"), calls: { name, args in log.append([name] + args.map(\.text)) })
+        (runtime, _) = try make(record(title: "Work", includePeers: []), calls: { name, args in log.append([name] + args.map(\.text)) })
         try tap(runtime, "shareInvite")
         XCTAssertEqual(log, [["ui.toast", "ChatList.Filter.Error.Empty"], ["ui.shake", "addInclude"]])
 
         log = []
-        (runtime, _) = try make(record(title: "Work", excludePeers: [peer("50")], excludeAllIds: ["50"]), calls: { name, args in log.append([name] + args.map(\.text)) })
+        (runtime, _) = try make(record(title: "Work", excludePeers: [peer("50")]), calls: { name, args in log.append([name] + args.map(\.text)) })
         try tap(runtime, "shareInvite")
         XCTAssertEqual(log, [["ui.shake", "exc.50"], ["ui.toast", "ChatList.Filter.InviteLink.IncludeExcludeError"]])
 
@@ -371,7 +387,7 @@ final class ChatListFilterFlowTests: XCTestCase {
         try tap(runtime, "link.abc")
         XCTAssertEqual(log, [])
 
-        (runtime, _) = try make(record(hasAddInclude: false, hasAddExclude: false), calls: { name, args in log.append([name] + args.map(\.text)) })
+        (runtime, _) = try make(record(categoryMask: 31, categoryPeers: ["excludeMuted": peer("3"), "excludeRead": peer("4"), "excludeArchived": peer("5")], limit: 1, excludePeers: [peer("6")]), calls: { name, args in log.append([name] + args.map(\.text)) })
         XCTAssertFalse(elements(runtime.root).contains { $0.style.id == "addInclude" })
         XCTAssertFalse(elements(runtime.root).contains { $0.style.id == "addExclude" })
 
@@ -380,10 +396,12 @@ final class ChatListFilterFlowTests: XCTestCase {
         XCTAssertEqual(log, [["folderEditor.setColor", ""]])
 
         log = []
-        (runtime, _) = try make(record(title: "Work", includePeers: [peer("7")], excludePeers: [peer("8")], inviteLinks: [link("abc")]), calls: { name, args in log.append([name] + args.map(\.text)) })
+        let push: (Value) -> Void
+        (runtime, push) = try make(record(title: "Work", includePeers: [peer("7")], excludePeers: [peer("8")], inviteLinks: [link("abc")]), calls: { name, args in log.append([name] + args.map(\.text)) })
         try tap(runtime, "inc.7")
         try tap(runtime, "inc.7.remove")
         try tap(runtime, "exc.8.remove")
+        push(record(title: "Work", includePeers: [peer("7")], inviteLinks: [link("abc")]))
         try tap(runtime, "shareInvite")
         try tap(runtime, "link.abc")
         XCTAssertTrue(runtime.handle("linkMenu", [.list([.string("copy"), .string("https://t.me/addlist/abc")])]))

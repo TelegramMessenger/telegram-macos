@@ -13,7 +13,7 @@ final class PhoneNumberIntroFlowTests: XCTestCase {
         XCTAssertEqual(flow.runtime.value(of: "title"), .string(""))
         XCTAssertNotNil(flow.elements.first { $0.style.id == "next" }?.style.onTap)
 
-        flow.receive(ready: true, phone: "+1 415 555 0100", sticker: false)
+        flow.receive(peer: .record(["formattedPhone": "+1 415 555 0100"]))
         XCTAssertEqual(flow.runtime.value(of: "ready"), .bool(true))
         XCTAssertEqual(flow.runtime.value(of: "title"), .string("+1 415 555 0100"))
         XCTAssertTrue(flow.calls.infoArguments.isEmpty)
@@ -21,7 +21,7 @@ final class PhoneNumberIntroFlowTests: XCTestCase {
 
     func testLoadedPeerWithoutPhoneCompletesReadinessWithAnEmptyTitle() throws {
         let flow = try Flow()
-        flow.receive(ready: true, phone: nil, sticker: false)
+        flow.receive(peer: .record(["formattedPhone": .null]))
         XCTAssertEqual(flow.runtime.value(of: "ready"), .bool(true))
         XCTAssertEqual(flow.runtime.value(of: "title"), .string(""))
         XCTAssertTrue(flow.calls.infoArguments.isEmpty)
@@ -29,7 +29,7 @@ final class PhoneNumberIntroFlowTests: XCTestCase {
 
     func testNextShowsOnlyTheLocalizedMobileAlertAndKeepsThePageOpen() throws {
         let flow = try Flow()
-        flow.receive(ready: true, phone: "+1 415 555 0100", sticker: true)
+        flow.receive(peer: .record(["formattedPhone": "+1 415 555 0100"]), stickerAvailable: true)
         try flow.tapNext()
         try flow.tapNext()
 
@@ -47,11 +47,14 @@ final class PhoneNumberIntroFlowTests: XCTestCase {
         XCTAssertTrue(flow.elements.contains { $0.kind == .text && $0.style.text == "Localized Navigation.Next" })
         XCTAssertFalse(flow.elements.contains { $0.kind == .media })
 
-        flow.receive(ready: false, phone: nil, sticker: true)
+        flow.receive(peer: .null, showsSticker: false, stickerAvailable: true)
+        XCTAssertFalse(flow.elements.contains { $0.kind == .media })
+
+        flow.receive(peer: .null, stickerAvailable: true)
         XCTAssertEqual(flow.runtime.value(of: "ready"), .bool(false))
         XCTAssertEqual(flow.elements.filter { $0.kind == .media }.map(\.style.image), ["lottie:change_sim"])
 
-        flow.receive(ready: true, phone: "+1 415 555 0100", sticker: true)
+        flow.receive(peer: .record(["formattedPhone": "+1 415 555 0100"]), stickerAvailable: true)
         XCTAssertEqual(flow.elements.filter { $0.kind == .media }.map(\.style.image), ["lottie:change_sim"])
     }
 
@@ -103,8 +106,12 @@ final class PhoneNumberIntroFlowTests: XCTestCase {
             _ = runtime.flush()
         }
 
-        func receive(ready: Bool, phone: String?, sticker: Bool) {
-            calls.update?(.record(["ready": .bool(ready), "phone": phone.map(Value.string) ?? .null, "sticker": .bool(sticker)]))
+        func receive(peer: Value, showsSticker: Bool = true, stickerAvailable: Bool = false) {
+            calls.update?(.record([
+                "peer": peer,
+                "showsSticker": .bool(showsSticker),
+                "stickerAvailable": .bool(stickerAvailable)
+            ]))
             _ = runtime.flush()
         }
 

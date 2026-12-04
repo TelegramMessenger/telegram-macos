@@ -678,22 +678,33 @@ def modules_and_screens(sources, compiled):
     return screens, modules
 
 
-def update(arguments):
-    flavour = flavour_of(arguments.flavour)
-    state = state_root(arguments)
-    app_build = arguments.build or (load_json(os.path.join(state, flavour, "latest.json"), {}) or {}).get("appBuild")
+def compatible_update_baseline(repository, state, flavour, build):
+    app_build = build or (load_json(os.path.join(state, flavour, "latest.json"), {}) or {}).get("appBuild")
     if not app_build:
         raise PublishError("no %s build has a published Loom baseline on this machine; publish an app build first" % flavour)
     folder = os.path.join(state, flavour, str(app_build))
     base = load_json(os.path.join(folder, "baseline.json"))
     if not base:
         raise PublishError("%s %s has no Loom baseline in %s; it was not published from this machine" % (flavour, app_build, folder))
-    inputs = abi_inputs(arguments.repository)
+    inputs = abi_inputs(repository)
     abi = abi_of(inputs)
     if abi != base["abi"]:
         changed = abi_difference(base.get("abiInputs", {}), inputs)
         listed = ", ".join(changed[:8]) + (" and %d more" % (len(changed) - 8) if len(changed) > 8 else "")
         raise NeedsAppBuild("this change needs a new app build: the Loom host contract of %s %s (ABI %s) is not this commit's (ABI %s)%s" % (flavour, app_build, base["abi"][:12], abi[:12], "; changed: " + listed if listed else ""))
+    return app_build, folder, base
+
+
+def check_update_abi(arguments):
+    compatible_update_baseline(arguments.repository, state_root(arguments), flavour_of(arguments.flavour), arguments.build)
+    return 0
+
+
+def update(arguments):
+    flavour = flavour_of(arguments.flavour)
+    state = state_root(arguments)
+    app_build, folder, base = compatible_update_baseline(arguments.repository, state, flavour, arguments.build)
+    abi = base["abi"]
     compiled = compiled_screens(arguments.compiled)
     baseline_files = {entry["id"]: entry for entry in base["files"]}
     sources = loom_sources(arguments.repository)
@@ -834,6 +845,9 @@ def main(argv):
     baseline_parser.add_argument("--snapshot")
     baseline_parser.add_argument("--tag")
     baseline_parser.add_argument("--app")
+    check_update_parser = commands.add_parser("check-update-abi")
+    check_update_parser.add_argument("--flavour", required=True)
+    check_update_parser.add_argument("--build")
     update_parser = commands.add_parser("update")
     update_parser.add_argument("--flavour", required=True)
     update_parser.add_argument("--build")
@@ -845,7 +859,8 @@ def main(argv):
     pack_parser.add_argument("files", nargs="*")
     arguments = parser.parse_args(argv)
     arguments.repository = os.path.abspath(arguments.repository)
-    handlers = {"abi": abi_command, "stamp": stamp, "collect": collect, "baseline": baseline, "update": update, "pack": pack_command}
+    handlers = {"abi": abi_command, "stamp": stamp, "collect": collect, "baseline": baseline,
+                "check-update-abi": check_update_abi, "update": update, "pack": pack_command}
     try:
         return handlers[arguments.command](arguments)
     except NeedsAppBuild as error:

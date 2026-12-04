@@ -1,4 +1,5 @@
 import Cocoa
+import IdentifiedEquatable
 
 private var defaultFont: NSFont { .normal(.text) }
 
@@ -17,7 +18,7 @@ public enum TextNodeCutoutPosition {
     case TopRight
 }
 
-public struct TextNodeCutout: Equatable {
+public struct TextNodeCutout: ValueEquatable {
     public let position: TextNodeCutoutPosition
     public let size: NSSize
     public init(position: TextNodeCutoutPosition, size: NSSize) {
@@ -26,8 +27,11 @@ public struct TextNodeCutout: Equatable {
     }
 }
 
-public func ==(lhs: TextNodeCutout, rhs: TextNodeCutout) -> Bool {
-    return lhs.position == rhs.position && lhs.size == rhs.size
+extension TextNodeCutout {
+    public func isValueEqual(to rhs: TextNodeCutout) -> Bool {
+        let lhs = self
+        return lhs.position == rhs.position && lhs.size == rhs.size
+    }
 }
 
 public final class TextNodeLayout: NSObject {

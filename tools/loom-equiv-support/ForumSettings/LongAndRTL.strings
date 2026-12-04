@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>VoiceOver.Forum.Sidebar</key>
+    <string>&#1593;&#1585;&#1590; &#1575;&#1604;&#1605;&#1608;&#1575;&#1590;&#1610;&#1593; &#1601;&#1610; &#1575;&#1604;&#1588;&#1585;&#1610;&#1591; &#1575;&#1604;&#1580;&#1575;&#1606;&#1576;&#1610;</string>
+    <key>ChatList.Monoforum.TabBar.Tabs</key>
+    <string>Show all forum topics as tabs across the top of the conversation window</string>
+</dict>
+</plist>

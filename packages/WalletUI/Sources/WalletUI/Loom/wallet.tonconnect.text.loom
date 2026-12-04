@@ -1,0 +1,9 @@
+func feeText(data) {
+    let fiat = data.fiatFee == nil ? "" : " (" + data.fiatFee + ")"
+    return data.feeAmount == nil ? "" : l10n("Wallet.TransferPresentation.Fee") + ": " + data.feeAmount + fiat + "."
+}
+
+func submissionText(data) = data.signing.kind != "message" ? "" : data.submissionDate == nil ? l10n("Wallet.TransferPresentation.WillSubmit") : l10n("Wallet.TransferPresentation.SubmitUntil", data.submissionDate)
+
+func footerText(data, explanation) = join(filter([explanation, submissionText(data), feeText(data)], part => part != ""), "\n\n")
+func canApprove(data) = data.inputOpen == true && data.processing == false

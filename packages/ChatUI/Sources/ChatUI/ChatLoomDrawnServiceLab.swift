@@ -30,6 +30,7 @@ enum ChatLoomDrawnServiceLab {
         case 9: return TelegramMediaAction(action: .giftPremium(currency: "USD", amount: 1399, days: 90, cryptoCurrency: nil, cryptoAmount: nil, text: "Happy birthday from the service lab", entities: nil))
         case 15: return TelegramMediaAction(action: .giftStars(currency: "USD", amount: 499, count: 250, cryptoCurrency: nil, cryptoAmount: nil, transactionId: nil))
         case 21: return TelegramMediaAction(action: .gramTransfer(amount: 1_500_000_000, peerAddress: "UQBvW8Z5huBkMJYdnfAEM5JqTNkuWX3diqYENkWsIL0XggGG", transactionId: "lab-transfer", comment: "Thanks for lunch", commentEncrypted: false))
+        case 22: return TelegramMediaAction(action: .gramTransfer(amount: 100_000_000, peerAddress: "UQBvW8Z5huBkMJYdnfAEM5JqTNkuWX3diqYENkWsIL0XggGG", transactionId: "lab-sent-transfer", comment: nil, commentEncrypted: false))
         case 27: return TelegramMediaAction(action: .starGiftUnique(gift: .unique(uniqueGift), isUpgrade: false, isTransferred: false, savedToProfile: false, canExportDate: nil, transferStars: nil, isRefunded: false, isPrepaidUpgrade: false, peerId: nil, senderId: nil, savedId: nil, resaleAmount: nil, canTransferDate: nil, canResaleDate: nil, dropOriginalDetailsStars: nil, assigned: false, fromOffer: false, canCraftAt: nil, isCrafted: false, text: nil, entities: nil, nameHidden: false))
         case 33: return TelegramMediaAction(action: .starGiftPurchaseOffer(gift: .unique(uniqueGift), amount: CurrencyAmount(amount: StarsAmount(value: 500, nanos: 0), currency: .stars), expireDate: Int32(Date().timeIntervalSince1970) + 7200, isAccepted: false, isDeclined: false))
         case 34: return TelegramMediaAction(action: .starGiftPurchaseOffer(gift: .unique(uniqueGift), amount: CurrencyAmount(amount: StarsAmount(value: 750, nanos: 0), currency: .stars), expireDate: base, isAccepted: true, isDeclined: false))
@@ -71,7 +72,7 @@ enum ChatLoomDrawnServiceLab {
         transaction.updatePeersInternal(members + [ChatBubbleLoomBench.group(groupId.id._internalGetInt64Value(), title: "Service Lab")], update: { _, updated in updated })
         transaction.updatePeerChatListInclusion(groupId, inclusion: .ifHasMessagesOrOneOf(groupId: .root, pinningIndex: nil, minTimestamp: nil))
         let messages = (1 ... count).map { i -> StoreMessage in
-            let author = i % 4 == 0 ? selfId : memberIds[Int(i) % memberIds.count]
+            let author = i % 4 == 0 || i == 22 ? selfId : memberIds[Int(i) % memberIds.count]
             let media: [Media] = action(i).map { [$0] } ?? []
             let text = media.isEmpty ? "Plain message \(i) between service rows" : ""
             return StoreMessage(id: MessageId(peerId: groupId, namespace: Namespaces.Message.Cloud, id: i), customStableId: nil, globallyUniqueId: nil,

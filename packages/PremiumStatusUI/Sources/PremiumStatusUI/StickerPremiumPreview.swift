@@ -21,25 +21,49 @@ public final class StickerPremiumPreview {
         if let dimensions = file.dimensions?.size {
             size = Self.fitted(dimensions, in: size)
         }
-        let id = String(file.fileId.id)
-        let stickerName = "premiumSticker:" + id
-        let effectName = "premiumEffect:" + id
+        let media = register(file: file)
         var effectSize = NSZeroSize
-        files.removeAll()
-        files[stickerName] = file
         if let effect = file.premiumEffect {
             effectSize = Self.fitted(effect.dimensions.size, in: NSMakeSize(size.width * 1.5, size.height * 1.5))
-            files[effectName] = Self.effectFile(of: file, effect: effect)
         }
         var fields: [String: Value] = [:]
-        fields["sticker"] = .string(stickerName)
-        fields["effect"] = .string(effectName)
+        fields["sticker"] = .string(media.sticker)
+        fields["effect"] = .string(media.effect)
         fields["stickerWidth"] = .double(Double(size.width))
         fields["stickerHeight"] = .double(Double(size.height))
         fields["effectWidth"] = .double(Double(effectSize.width))
         fields["effectHeight"] = .double(Double(effectSize.height))
         fields["dark"] = .bool(dark)
         return .record(fields)
+    }
+
+    public func rawRecord(file: TelegramMediaFile, width: CGFloat, dark: Bool) -> Value {
+        let media = register(file: file)
+        return .record([
+            "sticker": .string(media.sticker),
+            "effect": .string(media.effect),
+            "width": .double(Double(width)),
+            "stickerDimensions": Self.dimensionsRecord(file.dimensions?.size),
+            "effectDimensions": Self.dimensionsRecord(file.premiumEffect?.dimensions.size),
+            "dark": .bool(dark),
+        ])
+    }
+
+    private static func dimensionsRecord(_ size: CGSize?) -> Value {
+        guard let size else { return .null }
+        return .record(["width": .double(Double(size.width)), "height": .double(Double(size.height))])
+    }
+
+    private func register(file: TelegramMediaFile) -> (sticker: String, effect: String) {
+        let id = String(file.fileId.id)
+        let sticker = "premiumSticker:" + id
+        let effect = "premiumEffect:" + id
+        files.removeAll()
+        files[sticker] = file
+        if let thumbnail = file.premiumEffect {
+            files[effect] = Self.effectFile(of: file, effect: thumbnail)
+        }
+        return (sticker, effect)
     }
 
     private static func effectFile(of file: TelegramMediaFile, effect: TelegramMediaFile.VideoThumbnail) -> TelegramMediaFile {

@@ -24,13 +24,13 @@ struct VideoAvatarLoomLibrary {
     static func present(context: any AccountContextProtocol, path: String, caption: String, quality: String, signal: (Signal<VideoAvatarGeneratorState, NoError>) -> Void, confirm: Confirmation?) {
         let asset = AVURLAsset(url: URL(fileURLWithPath: path))
         guard let prepared = prepareEditedAvatarVideo(asset),
-              let initial = initialAvatarVideoScrubberValues(duration: prepared.composition.duration.seconds),
+              canStartAvatarVideo(duration: prepared.composition.duration.seconds),
               let composition = editedAvatarVideoComposition(track: prepared.track, duration: prepared.composition.duration) else {
             signal(.single(.error))
             return
         }
         let session = VideoAvatarLoomSession(asset: prepared.composition, track: prepared.track, holder: asset, composition: composition, quality: quality, confirm: confirm)
-        guard let configuration = make(context: context, session: session, caption: caption, videoSize: composition.renderSize, initial: initial),
+        guard let configuration = make(context: context, session: session, caption: caption, videoSize: composition.renderSize, duration: prepared.composition.duration.seconds),
               let controller = videoAvatarLoomController(context: context, configuration: configuration) else {
             signal(.single(.error))
             return
@@ -39,7 +39,7 @@ struct VideoAvatarLoomLibrary {
         signal(session.result.get())
     }
 
-    private static func make(context: any AccountContextProtocol, session: VideoAvatarLoomSession, caption: String, videoSize: CGSize, initial: VideoScrubberValues) -> Configuration? {
+    private static func make(context: any AccountContextProtocol, session: VideoAvatarLoomSession, caption: String, videoSize: CGSize, duration: Double) -> Configuration? {
         guard let contentSize = context.window.contentView?.bounds.size else { return nil }
         let size = CGSize(width: max(1, contentSize.width - 20), height: max(1, contentSize.height - 20))
         let libraries = LoomLibraries([LoomTelegramLibraries.videoAvatar])
@@ -69,7 +69,7 @@ struct VideoAvatarLoomLibrary {
         }
         libraries.implementAction("videoAvatar.stop") { _, _ in session.stop() }
         return Configuration(
-            state: state(size: size, scale: context.window.backingScaleFactor, caption: caption, videoSize: videoSize, initial: initial),
+            state: state(size: size, scale: context.window.backingScaleFactor, caption: caption, videoSize: videoSize, duration: duration),
             meta: ["width": .double(size.width), "height": .double(size.height)],
             libraries: libraries,
             media: { element, changed in
@@ -90,14 +90,11 @@ struct VideoAvatarLoomLibrary {
         )
     }
 
-    static func state(size: CGSize, scale: CGFloat, caption: String, videoSize: CGSize, initial: VideoScrubberValues) -> [String: Value] {
+    static func state(size: CGSize, scale: CGFloat, caption: String, videoSize: CGSize, duration: Double) -> [String: Value] {
         [
-            "viewport": .record(["width": .double(size.width), "height": .double(size.height), "scale": .double(max(1, scale))]),
-            "video": .record(["width": .double(videoSize.width), "height": .double(videoSize.height), "minTrim": .double(initial.minDist), "maxTrim": .double(initial.maxDist)]),
-            "caption": .string(caption),
-            "rangeStart": .double(initial.leftTrim),
-            "rangeEnd": .double(initial.rightTrim),
-            "playhead": .double(initial.movePos)
+            "viewport": .record(["width": .double(size.width), "height": .double(size.height), "scale": .double(scale)]),
+            "video": .record(["width": .double(videoSize.width), "height": .double(videoSize.height), "duration": .double(duration)]),
+            "caption": .string(caption)
         ]
     }
 
@@ -245,16 +242,7 @@ private final class VideoAvatarLoomSession {
             self.images.cover = high
             self.images.coverSmall = low
             reply("previewReady", [.int(request), .bool(animated)])
-            if animated {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in
-                    guard self?.previewGeneration == generation else { return }
-                    reply("previewFly", [.int(request)])
-                }
-                DispatchQueue.main.asyncAfter(deadline: .now() + 1.1) { [weak self] in
-                    guard self?.previewGeneration == generation else { return }
-                    reply("previewDone", [.int(request), .bool(true)])
-                }
-            } else {
+            if !animated {
                 reply("previewDone", [.int(request), .bool(true)])
             }
         }, completed: { [weak self] in

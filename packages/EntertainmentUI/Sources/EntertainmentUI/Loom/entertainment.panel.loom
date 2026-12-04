@@ -3,11 +3,11 @@ import entertainmentPanel
 meta background = "clear"
 meta acceptsFocus = false
 
-state data = ["tabs": ["emoji", "stickers", "gifs"], "edge": true, "backing": "#ffffff", "appearance": "", "dark": false] from entertainmentPanel.state()
-state shell = "glass" from entertainmentPanel.shell()
+state data = ["tabs": ["emoji", "stickers", "gifs"], "edge": true, "backing": nil, "overrideDark": nil, "dark": false] from entertainmentPanel.state()
+state shell = ["floating": true, "liquidGlass": true, "blurEnabled": true, "liteBlur": false] from entertainmentPanel.shell()
 state premium = nil from entertainmentPanel.premium()
 state page = 0
-state swipe = 0
+state swipe = nil
 state picked = false
 
 on pick(index) {
@@ -17,22 +17,40 @@ on pick(index) {
 }
 
 func title(tab) = tab == "emoji" ? l10n("Entertainment.Emoji.New") : (tab == "stickers" ? l10n("Entertainment.Stickers.New") : l10n("Entertainment.GIF.New"))
-func radius() = shell == "off" ? 0 : 18
+func material() = !shell.floating ? "off" : shell.liteBlur ? "plain" : shell.liquidGlass ? "glass" : shell.blurEnabled ? "menu" : "plain"
+func radius() = shell.floating ? 18 : 0
+func appearance() = data.overrideDark == nil ? "" : data.overrideDark ? "dark" : "light"
+func hexByte(channel) = padStart(hex(clamp(round(channel * 255), 0, 255)), 2, "0")
+func backingHex() = data.backing == nil ? "#ffffff" : "#" + hexByte(data.backing.red) + hexByte(data.backing.green) + hexByte(data.backing.blue)
 func rimColor() = data.dark ? "#ffffff1a" : "#ffffff80"
+
+func fitted(size, width, height) {
+    let scale = min(width / max(1, size.width), height / max(1, size.height))
+    return ["width": floor(size.width * scale), "height": floor(size.height * scale)]
+}
+
+func stickerSize(card) {
+    let side = min(200, card.width / 2.2)
+    return card.stickerDimensions == nil ? ["width": side, "height": side] : fitted(card.stickerDimensions, side, side)
+}
+
+func effectSize(card, sticker) = card.effectDimensions == nil
+    ? ["width": 0, "height": 0]
+    : fitted(card.effectDimensions, sticker.width * 1.5, sticker.height * 1.5)
 
 component GlassShell() {
     ZStack {
-        Rect().fillWidth().fillHeight().glass(radius: 18, tintAlpha: 0, appearance: data.appearance, shadow: false, border: false).id("glass")
-        Rect().fillWidth().fillHeight().background(color(data.backing, opacity: 0.6)).cornerRadius(18, curve: "continuous").id("veil")
+        Rect().fillWidth().fillHeight().glass(radius: 18, tintAlpha: 0, appearance: appearance(), shadow: false, border: false).id("glass")
+        Rect().fillWidth().fillHeight().background(color(backingHex(), opacity: 0.6)).cornerRadius(18, curve: "continuous").id("veil")
     }.fillWidth().fillHeight()
 }
 
 component MenuShell() {
-    Rect().fillWidth().fillHeight().backdrop(material: "menu", tint: color(data.backing, opacity: 0.6), appearance: data.appearance).cornerRadius(18, curve: "continuous").id("menu")
+    Rect().fillWidth().fillHeight().backdrop(material: "menu", tint: color(backingHex(), opacity: 0.6), appearance: appearance()).cornerRadius(18, curve: "continuous").id("menu")
 }
 
 component PlainShell() {
-    Rect().fillWidth().fillHeight().glass(radius: 18, tint: color(data.backing, opacity: 0.55), appearance: data.appearance, shadow: false, border: true, forceBlur: true).id("plain")
+    Rect().fillWidth().fillHeight().glass(radius: 18, tint: color(backingHex(), opacity: 0.55), appearance: appearance(), shadow: false, border: true, forceBlur: true).id("plain")
 }
 
 component Rims() {
@@ -40,16 +58,17 @@ component Rims() {
 }
 
 component Tabs() {
+    let backing = backingHex()
     ZStack {
         if data.edge {
             Rect().fillWidth().fillHeight()
-                .gradient(colors: [color(data.backing, opacity: 0), color(data.backing, opacity: 0.6), color(data.backing, opacity: 0.6)], angle: 90, stops: [0, 0.7, 1])
+                .gradient(colors: [color(backing, opacity: 0), color(backing, opacity: 0.6), color(backing, opacity: 0.6)], angle: 90, stops: [0, 0.7, 1])
                 .cornerRadius(radius(), curve: "continuous")
                 .accessibility(role: "none").hitThrough().id("edge")
         }
         HStack(spacing: 0) {
-            Segments(titles: data.tabs.map(t => ["id": t, "title": title(t)]), selected: page, position: swipe, overlapping: true)
-                .glass(appearance: data.appearance)
+            Segments(titles: data.tabs.map(t => ["id": t, "title": title(t)]), selected: page, position: swipe ?? page, overlapping: true)
+                .glass(appearance: appearance())
                 .blocksPaging()
                 .id("tabs")
                 .onChange {
@@ -71,6 +90,8 @@ component Tabs() {
 }
 
 component PremiumPreview(card) {
+    let sticker = stickerSize(card)
+    let effect = effectSize(card, sticker)
     ZStack(alignment: .topLeading) {
         Rect().backdrop(material: card.dark ? "dark" : "light").fillWidth().fillHeight().cornerRadius(radius(), curve: "continuous").onTap {}.accessibility(role: "none").id("premiumMaterial")
         ImageButton(image: "icon.glassClose", width: 36, height: 36, scale: 1.03)
@@ -78,12 +99,12 @@ component PremiumPreview(card) {
             .accessibility(l10n("VoiceOver.Common.Close"), role: "button").onTap { entertainmentPanel.closePremium() }
         VStack(spacing: 0) {
             ZStack {
-                Media(card.sticker).frame(width: card.stickerWidth, height: card.stickerHeight).id("premiumSticker")
-                if card.effectHeight > 0 {
-                    Media(card.effect).frame(width: card.effectWidth, height: card.effectHeight)
-                        .offset(x: (card.effectWidth - card.stickerWidth) / 2 - 15, y: -1).id("premiumEffect")
+                Media(card.sticker).frame(width: sticker.width, height: sticker.height).id("premiumSticker")
+                if effect.height > 0 {
+                    Media(card.effect).frame(width: effect.width, height: effect.height)
+                        .offset(x: (effect.width - sticker.width) / 2 - 15, y: -1).id("premiumEffect")
                 }
-            }.frame(height: max(card.effectHeight, card.stickerHeight)).pixelCenter()
+            }.frame(height: max(effect.height, sticker.height)).pixelCenter()
             Spacer()
             Text(l10n("Stickers.Preview.Premium")).font(size: 13).color(.secondary).textAlign(.center)
                 .padding(h: 20, bottom: 10)
@@ -102,9 +123,10 @@ component PremiumPreview(card) {
 }
 
 ZStack(alignment: .bottom) {
-    if shell == "glass" { GlassShell() }
-    if shell == "menu" { MenuShell() }
-    if shell == "plain" { PlainShell() }
+    let material = material()
+    if material == "glass" { GlassShell() }
+    if material == "menu" { MenuShell() }
+    if material == "plain" { PlainShell() }
     ZStack {
         Pager(selection: page) {
             for tab in slice(data.tabs, 0, 3) key tab {
@@ -120,8 +142,8 @@ ZStack(alignment: .bottom) {
                 swipe = position
                 entertainmentPanel.paging(position, animated)
             }
-    }.fillWidth().fillHeight().cornerRadius(shell == "glass" ? 18 : 0, curve: "continuous").clip().id("sectionsClip")
-    if shell == "menu" { Rims() }
+    }.fillWidth().fillHeight().cornerRadius(material == "glass" ? 18 : 0, curve: "continuous").clip().id("sectionsClip")
+    if material == "menu" { Rims() }
     Tabs()
     if premium != nil { PremiumPreview(card: premium) }
 }.fillWidth().fillHeight()

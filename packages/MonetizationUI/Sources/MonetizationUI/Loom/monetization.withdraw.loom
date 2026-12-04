@@ -9,14 +9,23 @@ import starWithdraw
 import text
 import ui
 
-state data = ["ready": false, "balance": 0, "min": 1000, "max": 10000000] from starWithdraw.state()
+state data = [
+    "ready": false,
+    "openingBalance": 0,
+    "availableBalance": nil,
+    "configuredMinimum": nil,
+    "configuredMaximum": nil
+] from starWithdraw.state()
 state amountText = ""
 state filled = false
 state submitted = false
 
+func balance() = data.availableBalance ?? data.openingBalance
+func minimum() = data.configuredMinimum ?? 1000
+func maximum() = data.configuredMaximum ?? 10000000
 func amount() = text.number(amountText) ?? 0
-func inRange() = amount() >= data.min && amount() <= data.max
-func invalid() = !inRange() || amount() > data.balance
+func inRange() = amount() >= minimum() && amount() <= maximum()
+func invalid() = !inRange() || amount() > balance()
 
 func firstPrefixWithMarker(text, marker, low, high) =
     low == high ? low : narrowPrefix(text, marker, low, high, floor((low + high) / 2))
@@ -32,14 +41,14 @@ func markerIndex(text, marker) =
 on change(name) {
     if name == "data" && data.ready && !filled {
         filled = true
-        amountText = str(data.balance)
+        amountText = str(balance())
     }
 }
 
 on input(raw) {
     let digits = text.digits(raw)
-    if (text.number(digits) ?? 0) > data.balance {
-        amountText = str(data.balance)
+    if (text.number(digits) ?? 0) > balance() {
+        amountText = str(balance())
         ui.shake("amount")
     } else {
         amountText = digits
@@ -47,7 +56,7 @@ on input(raw) {
 }
 
 on primary() {
-    if !submitted && (!inRange() || amount() > data.balance) {
+    if !submitted && invalid() {
         ui.shake("amount")
     } else if !submitted {
         submitted = true
@@ -62,6 +71,7 @@ component StarLogo(size = 20) {
 
 FillScreen(bottom: 0) {
     if data.ready {
+        let balanceText = str(balance())
         ZStack {
             HStack(spacing: 0) {
                 ImageButton(image: "icon.glassClose", width: 36, height: 36, scale: 1.03).glass(radius: 999)
@@ -72,11 +82,11 @@ FillScreen(bottom: 0) {
                     ZStack(alignment: .leading) {
                         Text {
                             Span("🤡").emoji("slot")
-                            Span("  " + str(data.balance))
+                            Span("  " + balanceText)
                         }.font(size: 13).color(.text)
                         StarLogo().offset(x: 1, y: 0)
                     }.pixelCenter()
-                }.id("balance").accessibility(trim(l10n("Star.Purchase.Balance", "")), value: str(data.balance))
+                }.id("balance").accessibility(trim(l10n("Star.Purchase.Balance", "")), value: balanceText)
             }.padding(h: 20).fillWidth().frame(height: 50).pixelCenter()
             Text(l10n("Fragment.Star.Withdraw")).font(size: 13, weight: .medium).color(.text).lineLimit(1)
         }.fillWidth().frame(height: 50).pixelCenter().id("heading")
@@ -104,7 +114,7 @@ FillScreen(bottom: 0) {
             } else {
                 HStack(spacing: 10) {
                     StarLogo()
-                    Text(amount() < data.min ? l10n("Fragment.Stars.MinWithdraw", data.min) : l10n("Fragment.Stars.MaxWithdraw", data.max))
+                    Text(amount() < minimum() ? l10n("Fragment.Stars.MinWithdraw", minimum()) : l10n("Fragment.Stars.MaxWithdraw", maximum()))
                         .font(size: 13, weight: .medium).color(.text).lineLimit(1)
                     Spacer()
                 }.padding(h: 10).frame(height: 40).fillWidth().background(.card).cornerRadius(10).id("limit").transition(.opacity)

@@ -310,13 +310,15 @@ struct ChatLoomDrawnChrome {
     }
 
     @discardableResult
-    mutating func add(_ suffix: String, _ layout: ChatDrawnSelectableText, at origin: CGPoint, drawingSize: CGSize? = nil, smooth: Bool = false, morph: Bool = false) -> CGRect? {
+    mutating func add(_ suffix: String, _ layout: ChatDrawnSelectableText, at origin: CGPoint, drawingSize: CGSize? = nil,
+                      smooth: Bool = false, morph: Bool = false, updatesImmediately: Bool = false) -> CGRect? {
         guard let used = ChatLoomTextBubble.textFamilies(layout) else { return nil }
         let size = drawingSize ?? layout.layoutSize
         let rect = CGRect(origin: origin, size: size)
         guard Self.valid(rect) else { return nil }
         families.formUnion(used)
-        extras.parts.append(ChatLoomTextBubble.Part(suffix: suffix, text: ChatLoomTextBubble.Text(layout, drawingSize: size, origin: origin, smooth: smooth), morph: morph))
+        extras.parts.append(.init(suffix: suffix, text: .init(layout, drawingSize: size, origin: origin, smooth: smooth),
+                                  morph: morph, updatesImmediately: updatesImmediately))
         return rect
     }
 

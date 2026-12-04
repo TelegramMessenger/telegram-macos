@@ -3,14 +3,13 @@ import TGUIKit
 import SwiftSignalKit
 import TelegramCore
 import TelegramContext
-import PhoneNumberUtils
 import LoomCore
 import LoomTelegram
 import LoomUI
 
 public enum CancelResetAccountLoom {
     public static func state(phone: String) -> [String: Value] {
-        ["phone": .string(formatPhoneNumber(phone.hasPrefix("+") ? phone : "+\(phone)"))]
+        ["phone": .string(SettingsHooks.shared.formatPhoneNumber(phone.hasPrefix("+") ? phone : "+\(phone)"))]
     }
 
     public static func libraries(context: any AccountContextProtocol, phone: String, data: CancelAccountResetData) -> LoomLibraries {

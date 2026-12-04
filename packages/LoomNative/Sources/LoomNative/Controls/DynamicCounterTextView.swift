@@ -1,5 +1,6 @@
 import Foundation
 import AppKit
+import IdentifiedEquatable
 
 final class DynamicCounterDigitWidthCache {
     private struct Entry {
@@ -144,7 +145,7 @@ public final class DynamicCounterTextView : View {
     private static let duration: TimeInterval = 0.4
     private static let timingFunction: CAMediaTimingFunctionName = .spring
     
-    public struct Text : Hashable, Comparable {
+    public struct Text : Hashable, ValueComparable {
         public enum Animation : Equatable {
             case crossFade
             case numeric
@@ -159,7 +160,9 @@ public final class DynamicCounterTextView : View {
             self.index = index
         }
         
-        public static func <(lhs: Text, rhs: Text) -> Bool {
+        public func isValueLess(than rhs: Text) -> Bool {
+        
+            let lhs = self
             let lhsInt: Int? = Int(lhs.text.string)
             let rhsInt: Int? = Int(rhs.text.string)
             

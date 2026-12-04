@@ -44,7 +44,7 @@ enum ChannelEventLogLoomLibrary {
         var focusTargets: [Int: ChatFocusTarget] = [:]
         var audio: APController?
         var history: ChatEventLogHistory?
-        var hasEarlier = false
+        var olderCursor: Int?
         var scrollsToLatestOnNext = false
 
         init(rows: LoomChatRows) {
@@ -66,7 +66,7 @@ enum ChannelEventLogLoomLibrary {
         if ChatEventLogHistory.isEnabled(for: interaction) {
             state.history = ChatEventLogHistory(context: context, interaction: interaction, insets: NSEdgeInsets(top: 74, left: 0, bottom: 60, right: 0))
             state.history?.nearTop = { [weak state] in
-                if state?.hasEarlier == true { eventLog.loadMoreEntries() }
+                if state?.olderCursor != nil { eventLog.loadMoreEntries() }
             }
         }
         let drawn = state.history != nil
@@ -106,7 +106,8 @@ enum ChannelEventLogLoomLibrary {
                 presentation = appearance.presentation
                 let rows = makeRows(result.0, reveals: reveals, isGroup: isGroup, interaction: interaction, query: state.query, compact: state.history != nil)
                 let ids: [Value]
-                state.hasEarlier = result.1
+                let olderCursor = result.1 && result.3 ? result.0.first.map { Int($0.stableId) } : nil
+                state.olderCursor = olderCursor
                 if let history = state.history {
                     if state.scrollsToLatestOnNext, result.3 {
                         state.scrollsToLatestOnNext = false
@@ -124,12 +125,17 @@ enum ChannelEventLogLoomLibrary {
                 case .generic, .load:
                     status = ids.isEmpty ? "empty" : "history"
                 }
-                update(model(status: status, rows: ids, hasEarlier: result.1))
+                update(model(status: status, rows: ids, olderCursor: olderCursor))
             })
             return { disposable.dispose() }
         }
-        libraries.implementSource("recentActions.older") { args, _, _ in
-            if args.first?.isTruthy == true { eventLog.loadMoreEntries() }
+        libraries.implementSource("recentActions.older") { args, call, _ in
+            guard let cursor = args.first?.asInt, let view = call.origin as? LoomView else { return {} }
+            DispatchQueue.main.async { [weak view, weak state] in
+                guard state?.olderCursor == cursor, let scroll = view?.firstScroll(),
+                      scroll.scrollOffset.y - scroll.contentInsetTop < 40 else { return }
+                eventLog.loadMoreEntries()
+            }
             return {}
         }
         libraries.implementAction("recentActions.request") { args, _ in
@@ -262,8 +268,8 @@ enum ChannelEventLogLoomLibrary {
         ]
     }
 
-    static func model(status: String, rows: [Value], hasEarlier: Bool = false) -> Value {
-        .record(["status": .string(status), "rows": .list(rows), "hasEarlier": .bool(hasEarlier)])
+    static func model(status: String, rows: [Value], olderCursor: Int?) -> Value {
+        .record(["status": .string(status), "rows": .list(rows), "olderCursor": olderCursor.map(Value.int) ?? .null])
     }
 
     private static func navigation(_ call: LoomCall) -> NavigationViewController? {

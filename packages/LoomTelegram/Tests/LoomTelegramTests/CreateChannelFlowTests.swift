@@ -27,8 +27,9 @@ final class CreateChannelFlowTests: XCTestCase {
             var root = URL(fileURLWithPath: #filePath)
             for _ in 0..<4 { root.deleteLastPathComponent() }
             let url = root.appendingPathComponent("ComposeUI/Sources/ComposeUI/Loom/channel.create.loom")
-            let source = try String(contentsOf: url, encoding: .utf8)
-            let document = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
+            let prelude = try LoomCompiler.PreparedPrelude(LoomPrelude.telegram)
+            let binary = try XCTUnwrap(LoomScreenBuild.compile(file: url, prelude: prelude, libraries: libraries).binary)
+            let document = try Document(data: binary)
             runtime = LoomRuntime(document: document, libraries: libraries, trust: .app)
 
             libraries.implementSource("createChannel.options") { _, _, update in
@@ -104,7 +105,7 @@ final class CreateChannelFlowTests: XCTestCase {
 
         func validate(_ username: String, available: Bool) throws {
             let update = try XCTUnwrap(validation[username])
-            update(.record(["username": .string(username), "available": .bool(available), "text": "Status", "color": "listGray"]))
+            update(.record(["username": .string(username), "status": .string(available ? "available" : "taken")]))
             _ = runtime.flush()
         }
     }
@@ -147,7 +148,7 @@ final class CreateChannelFlowTests: XCTestCase {
         XCTAssertEqual(screen.actions.last, ["ui.shake", "username"])
 
         try screen.validate("new_address", available: false)
-        XCTAssertEqual(screen.runtime.value(of: "validation"), .record(["username": "new_address", "available": false, "text": "Status", "color": "listGray"]))
+        XCTAssertEqual(screen.runtime.value(of: "validation"), .record(["username": "new_address", "status": "taken"]))
         screen.event("link", ["fragment"])
         XCTAssertEqual(screen.actions.last, ["navigate.link", "https://fragment.com/username/new_address"])
         screen.event("done")
@@ -217,6 +218,10 @@ final class CreateChannelFlowTests: XCTestCase {
     func testErrorsCancellationAndLimitAllowRetry() throws {
         let screen = try Screen(requiresUsername: false)
         try screen.edit("name", "Lab")
+        screen.event("done")
+        try screen.reply("createChannel.create", [.null, .null, false])
+        XCTAssertEqual(screen.actions.last, ["ui.alert", "UnknownError"])
+
         screen.event("done")
         try screen.reply("createChannel.create", [.null, "Try again later", false])
         XCTAssertEqual(screen.actions.last, ["ui.alert", "Try again later"])

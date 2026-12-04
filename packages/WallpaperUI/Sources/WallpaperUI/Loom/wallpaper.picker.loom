@@ -14,6 +14,11 @@ import ui
 state gallery = ["ready": false, "items": [], "phase": 0] from wallpaperPicker.items()
 
 func canDelete(item) = item.cloud && !item.selected && item.kind != "default" && item.kind != "builtin"
+func kindLabel(item) = item.kind == "color" ? l10n(item.hueKey) :
+    item.kind == "gradient" ? l10n("VoiceOver.Wallpaper.Gradient") :
+    item.kind == "pattern" ? l10n("VoiceOver.Wallpaper.Pattern") :
+    item.kind == "photo" ? l10n("VoiceOver.Wallpaper.Photo") :
+    item.kind == "emoticon" ? item.emoticon : l10n("ChatWallpaper.Empty")
 
 on primary() { wallpaperPicker.importFile("imported") }
 on imported(status) {
@@ -40,7 +45,7 @@ on pickWallpaper(id) {
 
 component WallpaperTile(item, index, phase) {
     let deletable = canDelete(item)
-    let label = l10n("VoiceOver.Wallpaper.Item", index + 1, item.label)
+    let label = l10n("VoiceOver.Wallpaper.Item", index + 1, kindLabel(item))
     VStack(spacing: 0) {
         ZStack(alignment: .topTrailing) {
             if count(item.colors) > 0 {

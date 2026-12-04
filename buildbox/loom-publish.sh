@@ -31,14 +31,19 @@ fi
 
 flavour="$1"
 build="${2:-}"
-sh "$root/tools/loom/require-engine.sh" "$root" --init
+sh "$root/tools/loom/require-engine.sh" "$root" --init || exit 1
+set -- --repository "$root" check-update-abi --flavour "$flavour"
+if [ -n "$build" ]; then
+    set -- "$@" --build "$build"
+fi
+python3 -I "$here/loom-publish.py" "$@"
 work="$(mktemp -d "${TMPDIR:-/tmp}/loom-publish.XXXXXX")"
 trap 'rm -rf "$work"' EXIT
 
 if [ -z "${LOOM_SCREENS:-}" ]; then
     scratch="${LOOM_SCREENS_BUILD:-${TELEGRAM_BUILD_ROOT:-$HOME}/loom-screens-build}"
-    (cd "$root/packages/LoomTelegram" && swift build -q -c release --product loom-screens --scratch-path "$scratch")
-    LOOM_SCREENS="$(cd "$root/packages/LoomTelegram" && swift build -c release --scratch-path "$scratch" --show-bin-path)/loom-screens"
+    (cd "$root/packages/LoomTelegram" && swift build -q -c release --product loom-screens --scratch-path "$scratch") || exit 1
+    LOOM_SCREENS="$(cd "$root/packages/LoomTelegram" && swift build -c release --scratch-path "$scratch" --show-bin-path)/loom-screens" || exit 1
 fi
 export LOOM_SCREENS
 if ! bash "$root/tools/loom/compile-screens.sh" "$work/screens" > "$work/compile.log" 2>&1; then

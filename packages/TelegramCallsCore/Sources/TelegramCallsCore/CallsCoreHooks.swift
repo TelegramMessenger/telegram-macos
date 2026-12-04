@@ -5,10 +5,10 @@ import TelegramCore
 import SwiftSignalKit
 import TelegramContext
 import TelegramMediaUtils
+import TelegramVoip
 import TgVoipWebrtc
 import AVFoundation
 import SystemPermissions
-import ProxyUtils
 
 public extension AppAction where Input == (any SharedAccountContextProtocol, PresentationGroupCallImpl, Window), Output == Void {
     static var callsCorePresentUpgradedConferenceCall: Self { .init("callsCore.presentUpgradedConferenceCall") }
@@ -27,6 +27,9 @@ public struct CallsCoreHooks {
     public let devicesContext: (any SharedAccountContextProtocol) -> DevicesContext
     public let alert: (Window, String) -> Void
     public let verifyAlert: (Window, String, String, String, String?, @escaping (Bool) -> Void) -> Void
+    public let isCallVideoOptimized: () -> Bool
+    public let makeMetalVideoSource: (Signal<OngoingGroupCallContext.VideoFrameData, NoError>) -> AnyObject?
+    public let makeMetalVideoView: (AnyObject) -> PresentationCallVideoView?
 
     public init(presentScreenCapturePicker: @escaping (DevicesContext, Bool, (any AccountContextProtocol)?, @escaping (VideoSourceMac, Bool) -> Void) -> NSWindow?,
                 showCall: @escaping (PCallSession) -> Void,
@@ -35,7 +38,10 @@ public struct CallsCoreHooks {
                 activeWindow: @escaping () -> Window?,
                 devicesContext: @escaping (any SharedAccountContextProtocol) -> DevicesContext,
                 alert: @escaping (Window, String) -> Void,
-                verifyAlert: @escaping (Window, String, String, String, String?, @escaping (Bool) -> Void) -> Void) {
+                verifyAlert: @escaping (Window, String, String, String, String?, @escaping (Bool) -> Void) -> Void,
+                isCallVideoOptimized: @escaping () -> Bool = { true },
+                makeMetalVideoSource: @escaping (Signal<OngoingGroupCallContext.VideoFrameData, NoError>) -> AnyObject? = { _ in nil },
+                makeMetalVideoView: @escaping (AnyObject) -> PresentationCallVideoView? = { _ in nil }) {
         self.presentScreenCapturePicker = presentScreenCapturePicker
         self.showCall = showCall
         self.removeCall = removeCall
@@ -44,6 +50,9 @@ public struct CallsCoreHooks {
         self.devicesContext = devicesContext
         self.alert = alert
         self.verifyAlert = verifyAlert
+        self.isCallVideoOptimized = isCallVideoOptimized
+        self.makeMetalVideoSource = makeMetalVideoSource
+        self.makeMetalVideoView = makeMetalVideoView
     }
 
     private static var value: CallsCoreHooks?

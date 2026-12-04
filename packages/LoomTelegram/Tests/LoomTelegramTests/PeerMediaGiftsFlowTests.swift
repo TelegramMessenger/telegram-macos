@@ -27,7 +27,6 @@ final class PeerMediaGiftsFlowTests: XCTestCase {
         isUnique: Bool = true,
         pinnedToTop: Bool = false,
         savedToProfile: Bool = true,
-        weared: Bool = false,
         collectionIds: [Int] = [1]
     ) -> Value {
         .record([
@@ -62,9 +61,6 @@ final class PeerMediaGiftsFlowTests: XCTestCase {
             "payment": .bool(false),
             "hasReference": .bool(hasReference),
             "isUnique": .bool(isUnique),
-            "pinnedToTop": .bool(pinnedToTop),
-            "savedToProfile": .bool(savedToProfile),
-            "weared": .bool(weared),
             "collectionIds": .list(collectionIds.map { .int($0) }),
         ])
     }
@@ -75,44 +71,30 @@ final class PeerMediaGiftsFlowTests: XCTestCase {
         selectedCollection: Int = -1,
         count: Int = 2,
         collectionGiftsLimit: Int = 500,
-        hasCollections: Bool = true,
-        collections: [Value]? = nil,
-        allCollections: [Value]? = nil,
-        gifts: [Value]? = nil
+        gifts: [Value]? = nil,
+        wornGiftId: String? = nil
     ) -> Value {
-        let defaultCollections: [Value] = [
-            .record(["id": .int(-1), "kind": .string("all"), "title": .string(""), "emoji": .string("")]),
-            .record(["id": .int(1), "kind": .string("collection"), "title": .string("Favorites"), "emoji": .string("")]),
-            .record(["id": .int(2), "kind": .string("collection"), "title": .string("Rare"), "emoji": .string("giftColl.2")]),
-            .record(["id": .int(Int(Int32.max)), "kind": .string("add"), "title": .string(""), "emoji": .string("giftCollAdd.ffffffff")]),
-        ]
-        let defaultAll: [Value] = [
-            .record(["id": .int(1), "title": .string("Favorites")]),
-            .record(["id": .int(2), "title": .string("Rare")]),
-        ]
         let defaultGifts: [Value] = [
-            giftRecord(key: "u1", isUnique: true, pinnedToTop: false, savedToProfile: true, weared: false, collectionIds: [1]),
-            giftRecord(key: "g1", isUnique: false, pinnedToTop: false, savedToProfile: false, weared: false, collectionIds: []),
+            giftRecord(key: "u1", isUnique: true, pinnedToTop: false, savedToProfile: true, collectionIds: [1]),
+            giftRecord(key: "g1", isUnique: false, pinnedToTop: false, savedToProfile: false, collectionIds: []),
         ]
         return .record([
             "ready": .bool(true),
-            "access": .bool(access),
+            "ownProfile": .bool(access),
+            "creator": false,
             "hasAddressName": .bool(hasAddressName),
             "selectedCollection": .int(selectedCollection),
             "count": .int(count),
             "collectionGiftsLimit": .int(collectionGiftsLimit),
-            "liquidGlass": .bool(false),
-            "transparent": .bool(false),
-            "chipTextColor": .string("text"),
-            "chipSelectionFill": .string("listGray@0.15"),
-            "emptyTitleColor": .string("text"),
-            "emptyTextColor": .string("secondary"),
-            "panelTint": .string("accent"),
-            "panelInk": .string("#ffffffff"),
-            "hasCollections": .bool(hasCollections),
-            "collections": .list(collections ?? defaultCollections),
-            "allCollections": .list(allCollections ?? defaultAll),
+            "collectionsLimit": 10,
+            "allGiftCount": 2,
+            "themeTextColor": .record(["red": 1, "green": 1, "blue": 1, "alpha": 1]),
+            "collections": .list([
+                .record(["id": 1, "title": "Favorites", "hasIcon": false, "giftCount": 1]),
+                .record(["id": 2, "title": "Rare", "hasIcon": true, "giftCount": 1]),
+            ]),
             "gifts": .list(gifts ?? defaultGifts),
+            "wornGiftId": wornGiftId.map(Value.string) ?? .null,
         ])
     }
 
@@ -194,6 +176,7 @@ final class PeerMediaGiftsFlowTests: XCTestCase {
         runtime.perform(action: try XCTUnwrap(uniqueCard.style.onMenu), on: uniqueCard)
         drainMainQueue()
         XCTAssertEqual(lastMenu?.event, "giftMenuPicked")
+        XCTAssertEqual(lastMenu?.items.first(where: { $0.reply == "wear" })?.icon, "menu_wear")
         XCTAssertEqual(lastMenu?.items.first?.submenu.count, 4)
         XCTAssertEqual(lastMenu?.items.first?.submenu[2].checked, true)
         XCTAssertEqual(lastMenu?.items.first?.submenu[3].checked, false)
@@ -221,6 +204,12 @@ final class PeerMediaGiftsFlowTests: XCTestCase {
             "toggleInCol:2:u1",
             "toast:PeerMedia.Gifts.Collection.Alert.Added",
         ])
+
+        pushState?(stateRecord(wornGiftId: "u1"))
+        _ = runtime.flush()
+        XCTAssertTrue(runtime.handle("giftMenu", [.string("u1")]))
+        drainMainQueue()
+        XCTAssertEqual(lastMenu?.items.first(where: { $0.reply == "wear" })?.icon, "menu_wearoff")
 
         calls.removeAll()
         runtime.perform(action: try XCTUnwrap(favChip.style.onMenu), on: favChip)

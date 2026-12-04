@@ -128,6 +128,13 @@ struct ChatLoomDrawnAudio {
     var stampFrame: CGRect?
     var tracks: [Track] = []
     var textRuns: [ChatLoomDrawnTextRun] = []
+    var inlineKeyboard: InlineKeyboard? = nil
+
+    struct InlineKeyboard {
+        let buttons: [ChatLoomDrawnElement]
+        let textSuffixes: [String]
+        let anchors: [(id: String, frame: CGRect)]
+    }
 
     struct Track {
         let slot: String
@@ -195,6 +202,15 @@ struct ChatLoomDrawnAudio {
         guard Self.valid(rect) else { return nil }
         entries.append(Entry(suffix: slotPrefix + suffix, text: ChatLoomTextBubble.Text(layout, drawingSize: layout.layoutSize, origin: origin), placed: placed, isFileAction: isFileAction))
         return rect
+    }
+
+    mutating func addMarkup(_ markup: ChatCompactChrome.Markup, origin: CGPoint, outer: CGFloat) {
+        var extras = ChatLoomTextBubble.Extras()
+        var families = self.families
+        guard ChatCompactChrome.addMarkup(markup, origin: origin, outer: outer, families: &families, extras: &extras, pressable: true) else { return }
+        self.families = families
+        inlineKeyboard = InlineKeyboard(buttons: extras.rich, textSuffixes: extras.parts.map(\.suffix), anchors: extras.anchors)
+        entries += extras.parts.map { Entry(suffix: $0.suffix, text: $0.text, placed: false) }
     }
 
     mutating func mark(_ image: CGImage, at rect: CGRect) -> Bool {
@@ -528,6 +544,10 @@ struct ChatLoomDrawnAudio {
         }
         var audio: [String: Value] = ["k": .int(key), "id": .string("\(key)"), "g": .string(prefix)]
         for (name, item) in body.sorted(by: { $0.key < $1.key }) { audio[name] = value(item) }
+        if let inlineKeyboard {
+            audio["mk"] = ChatLoomDrawnElement.values(inlineKeyboard.buttons, names: [String]()[...], key: key)
+            audio["mkt"] = .list(inlineKeyboard.textSuffixes.map { spans[$0] ?? .null })
+        }
         if case let .list(slots)? = audio["slots"] {
             audio["slots"] = .list(slots.enumerated().map { index, slot in
                 guard case var .record(fields) = slot else { return slot }
@@ -580,9 +600,10 @@ struct ChatLoomDrawnAudio {
                 live?.track(key: key, slot: track.slot, prefix: prefix, kind: track.kind, item: item, parameters: track.parameters, message: track.message, file: track.file)
             }
         }
-        let registered = ChatLoomTextBubble.Registered(verificationSnapshot: nil, value: .record(rowRecord),
+        var registered = ChatLoomTextBubble.Registered(verificationSnapshot: nil, value: .record(rowRecord),
                                                        registrations: registrations, cost: cost + chromeCost, links: links,
                                                        regions: regions, families: families, textRuns: textRuns)
+        registered.anchors = inlineKeyboard?.anchors ?? []
         return .registered(Self.usesNativeInteractions ? withInteractiveTexts(registered) : registered)
     }
 }

@@ -121,6 +121,7 @@ public enum ChatBubbleCorpus {
         case effect
         case transcribe
         case ad
+        case rtl
 
         public static func from(tokens: Set<String>) -> Family {
             allCases.first { $0 != .text && tokens.contains($0.rawValue) } ?? .text
@@ -148,6 +149,7 @@ public enum ChatBubbleCorpus {
             case .markup, .webpage, .contact, .poll, .todo, .invoice, .giveaway, .richdoc: return ChatLoomDrawnRichCorpus.families[self] ?? []
             case .photo, .video, .gif, .album, .paid, .map, .captions, .sending, .psa, .via, .factcheck, .authorstatus: return ChatLoomDrawnVisualCorpus.families[self] ?? []
             case .ad: return ChatCompactAdCorpus.families
+            case .rtl: return ChatLoomDrawnRTLCorpus.families
             }
         }
     }
@@ -156,6 +158,7 @@ public enum ChatBubbleCorpus {
     public static let mentionName = "@bubblelab"
 
     public static func text(_ i: Int32, family: Family) -> String {
+        if family == .rtl { return ChatLoomDrawnRTLCorpus.text(i) }
         if let visual = ChatLoomDrawnVisualCorpus.text(i, family: family) { return visual }
         if family == .richtext { return richText(i) }
         if !audioMedia(i, family: family).isEmpty { return position(i) == 3 || (family == .file && [1, 7, 9].contains(position(i))) ? text(i) : "" }
@@ -186,6 +189,7 @@ public enum ChatBubbleCorpus {
 
     public static func entities(_ i: Int32, text: String, family: Family) -> [MessageTextEntity] {
         if family == .richtext { return richEntities(i, text: text) }
+        if family == .rtl { return ChatLoomDrawnRTLCorpus.entities(i) }
         var result = entities(text)
         guard family == .entities else { return result }
         func add(_ needle: String, _ type: MessageTextEntityType) {
@@ -217,6 +221,7 @@ public enum ChatBubbleCorpus {
 
     public static func replyTarget(_ i: Int32, family: Family) -> Int32? {
         if family == .stickers { return [4, 10].contains(position(i)) && i > 2 ? i - 2 : nil }
+        if family == .rtl { return ChatLoomDrawnRTLCorpus.replyTarget(i) }
         guard family == .reply, [1, 4, 7, 10].contains(position(i)), i > 2 else { return nil }
         return i - 2
     }
@@ -378,6 +383,7 @@ public enum ChatBubbleCorpus {
         if paidText, chat.namespace != Namespaces.Peer.CloudUser, i % 3 != 0 { attributes.append(PaidStarsMessageAttribute(stars: StarsAmount(value: Int64(i % 7) * 25 + 10, nanos: 0), postponeSending: false)) }
         attributes += ChatLoomDrawnRichCorpus.attributes(i, family: family)
         attributes += ChatLoomDrawnVisualCorpus.attributes(i, family: family)
+        if family == .rtl { attributes += ChatLoomDrawnRTLCorpus.attributes(i) }
         attributes += autoremove(i, family: family)
         return attributes
     }
@@ -670,7 +676,7 @@ public final class ChatBubbleLoomBench {
         if !attributes.contains(where: { $0 is ViewCountMessageAttribute }) {
             attributes.append(ViewCountMessageAttribute(count: Int(1_200 + i * 37)))
         }
-        if i % 3 == 0 {
+        if i % 3 == 0, corpus != .rtl {
             attributes.append(AuthorSignatureMessageAttribute(signature: ["Alice Bubble", "Bob", "Carol Lab"][Int(i / 3) % 3]))
         }
         if let channel = chat as? TelegramChannel, case let .broadcast(info) = channel.info, info.flags.contains(.hasDiscussionGroup) {
@@ -770,7 +776,7 @@ public final class ChatBubbleLoomBench {
             associated[replied.id] = replied
             associatedIds.append(replied.id)
         }
-        let forwardInfo = ChatBubbleCorpus.isForwarded(i, family: corpus)
+        let forwardInfo = corpus == .rtl ? ChatLoomDrawnRTLCorpus.forwardInfo(i) : ChatBubbleCorpus.isForwarded(i, family: corpus)
             ? MessageForwardInfo(author: nil, source: nil, sourceMessageId: nil, date: ChatBubbleCorpus.timestamp(i) - 86_400, authorSignature: ChatBubbleCorpus.forwardSignature, psaType: ChatLoomDrawnVisualCorpus.psaType(i, family: corpus), flags: [])
             : authorForward ?? hiddenForward
         let tags: MessageTags = ChatBubbleCorpus.isPinned(i, family: corpus) ? [.pinned] : []
@@ -964,6 +970,9 @@ public final class ChatBubbleLoomBench {
         if fullBuild, !checkedGolden, mode == .drawn, ChatCompactFrameGolden.isCheckEnabled {
             checkedGolden = true
             ChatCompactFrameGolden.check(items, width: width, scene: goldenScene(width: width))
+        } else if fullBuild, !checkedGolden, mode == .drawn, ChatCompactFrameGolden.isRecordEnabled {
+            checkedGolden = true
+            ChatCompactFrameGolden.recordMissing(items, width: width, scene: goldenScene(width: width))
         }
         return items
     }

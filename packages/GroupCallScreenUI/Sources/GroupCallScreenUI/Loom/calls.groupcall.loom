@@ -13,8 +13,7 @@ state height = 600
 state data = [
     "ready": false,
     "title": "",
-    "statusText": "",
-    "statusCount": "0",
+    "participantCount": nil,
     "speakingNames": "",
     "isRecording": false,
     "isStream": false,
@@ -27,7 +26,7 @@ state data = [
     "subscribedToScheduled": false,
     "noStream": false,
     "noStreamTimedOut": false,
-    "noStreamErrorText": "",
+    "streamPeerName": nil,
     "mode": "voice",
     "networkState": "connecting",
     "isMuted": true,
@@ -79,6 +78,11 @@ state controlsTooltipTop = nil
 state lastValidMessage = ""
 state messageEntities = []
 
+func callStatus() =
+    data.isScheduled ? l10n("VoiceChat.Title.Scheduled.Soon") :
+    data.participantCount == nil ? l10n("VoiceChat.Status.Loading") :
+    data.participantCount == 0 ? l10n("VoiceChat.Status.Stream") :
+    l10nPlural(data.isStream ? "VoiceChat.Status.Viewers" : "VoiceChat.Status.Members", data.participantCount)
 func isFullScreenView() = data.isStream || data.isFullScreen || width >= 500
 func showHidePeersButton() = data.mode == "video" && data.hasActiveVideos && isFullScreenView() && !data.isStream
 func isControlsFullscreen() = (data.isFullScreen || width >= 500) && data.hasMainVideo
@@ -315,7 +319,7 @@ component TitleBar() {
                         Text(data.speakingNames).font(size: 13).color("green").lineLimit(1).frame(maxWidth: 200).offset(x: -2).id("title-speaking-names")
                     }
                 } else {
-                    Text(data.statusText).font(size: 13).color("secondary").lineLimit(1).counter(count: data.statusCount).frame(maxWidth: width - 140).id("call-status")
+                    Text(callStatus()).font(size: 13).color("secondary").lineLimit(1).counter(count: data.isScheduled ? 0 : (data.participantCount ?? 0)).frame(maxWidth: width - 140).id("call-status")
                 }
             }.frame(height: 27).justify(.start)
         }.frame(height: 54).fillWidth()
@@ -343,16 +347,36 @@ component TitleBar() {
     }.frame(height: 54).fillWidth()
 }
 
+component ConferenceKeyEmoji(emojis, index, size, w, h) {
+    if count(emojis) >= 4 {
+        Text(emojis[index]).font(size: size).frame(width: w, height: h)
+    } else {
+        let reel = [
+            ["😎", "🐶", "🍀", "🚀", "😎", "🐶", "🍀"],
+            ["🔥", "🎈", "🐙", "💎", "🔥", "🎈", "🐙"],
+            ["🌈", "🎸", "🍕", "👻", "🌈", "🎸", "🍕"],
+            ["🔑", "🐼", "⚡️", "🎯", "🔑", "🐼", "⚡️"],
+        ][index]
+        ZStack(alignment: .top) {
+            VStack(spacing: 4, alignment: .center) {
+                for i in range(7) key i {
+                    Text(reel[i]).font(size: size).frame(width: w, height: h)
+                }
+            }.keyframes(y: [-5 * (h + 4), -(h + 4)], duration: 0.7, repeat: true, curve: "linear")
+        }.frame(width: w, height: h).clip()
+    }
+}
+
 component ConferenceKeyPill(compact = false) {
     let emojis = data.encryptionKeyEmoji
     let title = l10n(compact ? "GroupCall.EndToEnd.TitleShort" : "GroupCall.EndToEnd.Title")
     Button {
         HStack(spacing: 0, alignment: .center) {
-            Text(count(emojis) >= 4 ? emojis[0] : "").font(size: 16).frame(width: 21, height: 22)
-            Text(count(emojis) >= 4 ? emojis[1] : "").font(size: 16).frame(width: 21, height: 22)
+            ConferenceKeyEmoji(emojis: emojis, index: 0, size: 16, w: 21, h: 22)
+            ConferenceKeyEmoji(emojis: emojis, index: 1, size: 16, w: 21, h: 22)
             Text(title).font(size: 13).color("white").lineLimit(1).padding(h: 2)
-            Text(count(emojis) >= 4 ? emojis[2] : "").font(size: 16).frame(width: 21, height: 22)
-            Text(count(emojis) >= 4 ? emojis[3] : "").font(size: 16).frame(width: 21, height: 22)
+            ConferenceKeyEmoji(emojis: emojis, index: 2, size: 16, w: 21, h: 22)
+            ConferenceKeyEmoji(emojis: emojis, index: 3, size: 16, w: 21, h: 22)
         }.padding(h: 10).frame(height: 30)
     }.spacing(0).justify(.center).pixelCenter()
         .frame(width: compact ? 200 : nil, height: 30)
@@ -374,8 +398,8 @@ component ConferenceKeyOverlay() {
         VStack(spacing: 0, alignment: .center) {
             HStack(spacing: 0, alignment: .center) {
                 Spacer()
-                for e, i in emojis key i {
-                    Text(e).font(size: 30).frame(width: 34, height: 39)
+                for i in range(4) key i {
+                    ConferenceKeyEmoji(emojis: emojis, index: i, size: 30, w: 34, h: 39)
                     Spacer()
                 }
             }.padding(top: 10, bottom: 1).fillWidth()
@@ -425,14 +449,15 @@ component ScheduleView() {
 }
 
 component NoStreamView() {
+    let errorText = data.streamPeerName == nil ? l10n("VoiceChat.RTMP.Error") : l10n("VoiceChat.RTMP.ViewerError", data.streamPeerName)
     ZStack(alignment: .top) {
-        let didTimeOut = data.noStreamTimedOut && data.noStreamErrorText != ""
+        let didTimeOut = data.noStreamTimedOut && errorText != ""
         let centerY = round(height / 2)
         InfiniteProgress(nil, lineWidth: 2).color("white").frame(width: 30, height: 30)
             .margin(top: centerY - (didTimeOut ? 34 : 15)).animation(duration: 0.2, curve: "easeOut").id("no-stream-spinner")
-        if data.noStreamErrorText != "" {
+        if errorText != "" {
             ZStack(alignment: didTimeOut ? .top : .center) {
-                Text(data.noStreamErrorText).font(size: 13).color("white").textAlign(.center).smoothFonts().frame(maxWidth: 300)
+                Text(errorText).font(size: 13).color("white").textAlign(.center).smoothFonts().frame(maxWidth: 300)
                     .margin(top: didTimeOut ? centerY + 4 : 0)
                     .opacity(didTimeOut ? 1 : 0).animation(duration: 0.2, curve: "easeOut")
                     .accessibility(role: didTimeOut ? "staticText" : "none").id("no-stream-error")
@@ -482,7 +507,7 @@ component VideoTile(t) {
                     EdgeShadow(color: "#0000004d", edge: "bottom").frame(height: 50).fillWidth()
                     HStack(spacing: 5, alignment: .center) {
                         Image(t.isMuted ? "gc.videoBoxMuted" : "gc.videoBoxUnmuted").accessibility(role: "none")
-                        Text(t.name).font(size: 12, weight: "medium").color("white").lineLimit(1)
+                        Text(t.name ?? l10n("VoiceChat.Status.You")).font(size: 12, weight: "medium").color("white").lineLimit(1)
                     }.padding(leading: 5, bottom: 5, trailing: 5)
                 }.frame(height: 50).fillWidth()
             }.fillWidth().fillHeight().opacity(showControls ? 1 : 0).animation(duration: 0.2, curve: "easeOut")

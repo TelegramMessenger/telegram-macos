@@ -211,7 +211,7 @@ enum BusinessMessageLoomLibrary {
             "id": .string(id),
             "title": .string(peer.displayTitle),
             "avatar": .string(LoomPeerAvatars.name(peer.id)),
-            "status": .string(peer is TelegramFilterCategory ? "" : contacts.contains(peer.id) ? L.business.messageContact : L.business.messageNonContact),
+            "isContact": peer is TelegramFilterCategory ? .null : .bool(contacts.contains(peer.id)),
             "mark": .string(markSize == nil ? "" : "peerStatus:\(id)"),
             "markWidth": .int(Int(markSize?.width ?? 16)),
             "leftMark": .string(hasLeftMark ? "peerStatus:\(id):left" : ""),

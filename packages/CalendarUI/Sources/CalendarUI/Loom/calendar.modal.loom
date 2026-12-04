@@ -1,3 +1,4 @@
+import dates from "./calendar.month.loom"
 import calendarModal
 import ui
 
@@ -76,27 +77,29 @@ component CalendarWeek(week, width) {
 ScrollView {
     VStack(spacing: 0, alignment: .leading) {
         let grid = calendarModal.month(month)
+        let canStepBack = dates.previous(grid) != nil
+        let canStepForward = dates.next(grid) != nil
         let width = cellWidth()
         ZStack(alignment: .topLeading) {
             VStack(spacing: 0, alignment: .leading) {
                 HStack(spacing: 8) {
-                    TextButton(title: grid.title, size: 15, weight: "medium", color: "text", scale: 1.03, image: "icon.calendarYearChevron", imageRight: true)
-                        .id("year").onTap { ui.menu("yearPicked", grid.years) }.onMenu { ui.menu("yearPicked", grid.years) }
+                    TextButton(title: dates.monthTitle(grid), size: 15, weight: "medium", color: "text", scale: 1.03, image: "icon.calendarYearChevron", imageRight: true)
+                        .id("year").onTap { ui.menu("yearPicked", dates.years(grid)) }.onMenu { ui.menu("yearPicked", dates.years(grid)) }
                     Spacer()
-                    ImageButton(image: grid.previous != nil ? "icon.calendarBack" : "icon.calendarBackDisabled", width: 32, height: 32, scale: 1.03, enabled: grid.previous != nil)
+                    ImageButton(image: canStepBack ? "icon.calendarBack" : "icon.calendarBackDisabled", width: 32, height: 32, scale: 1.03, enabled: canStepBack)
                         .id("previous").accessibility(l10n("VoiceOver.Common.Back"), role: "button")
                         .onTap { emit("step", false) }
-                    ImageButton(image: grid.next != nil ? "icon.calendarNext" : "icon.calendarNextDisabled", width: 32, height: 32, scale: 1.03, enabled: grid.next != nil)
+                    ImageButton(image: canStepForward ? "icon.calendarNext" : "icon.calendarNextDisabled", width: 32, height: 32, scale: 1.03, enabled: canStepForward)
                         .id("next").accessibility(l10n("VoiceOver.Common.Next"), role: "button")
                         .onTap { emit("step", true) }
                 }.pixelCenter().padding(leading: 18, trailing: 12).frame(height: 56).fillWidth()
                 HStack(spacing: 0) {
-                    for weekday, index in grid.weekdays key index {
+                    for weekday, index in dates.weekdays(grid.symbols) key index {
                         ZStack { Text(weekday).font(.footnote).color(.secondary) }.pixelCenter().frame(width: width, height: 24)
                     }
                 }.padding(leading: 12)
                 VStack(spacing: 0, alignment: .leading) {
-                    for week, index in grid.weeks key index {
+                    for week, index in dates.weeks(grid, true) key index {
                         CalendarWeek(week: week, width: width).id("week." + str(index))
                     }
                 }.padding(leading: 12, top: 2, bottom: 10)
@@ -139,7 +142,7 @@ on rightButton() {
 
 on step(forward) {
     let grid = calendarModal.month(month)
-    let target = forward ? grid.next : grid.previous
+    let target = forward ? dates.next(grid) : dates.previous(grid)
     if target != nil {
         transitionDirection = forward ? "pushFromRight" : "pushFromLeft"
         month = target
@@ -153,7 +156,7 @@ on key(name) {
 }
 
 on yearPicked(year) {
-    let target = calendarModal.changeYear(month, selectedDay, year)
+    let target = dates.yearSelection(calendarModal.changeYear(month, selectedDay, year))
     if target != nil {
         transitionDirection = "pushFromRight"
         month = target.month
@@ -185,8 +188,10 @@ on clearPrepared(plan) {
         let label = clearTitle(plan.days)
         let textKey = plan.scope == "all" ? "MessageCalendar.DeleteForAllAlertText_other" : plan.scope == "own" ? "MessageCalendar.DeleteOwnAlertText_other" : "MessageCalendar.DeleteAlertText_other"
         let text = l10n(textKey, plan.days)
-        if plan.option != "" {
-            ui.confirmOption("clearConfirmed", text, l10n("Modal.Delete"), plan.option, label, false)
+        let option = plan.peerName != nil ? l10n("Chat.Message.DeleteForMeAndPerson", plan.peerName)
+            : plan.canDeleteForAllMembers ? l10n("DeleteChat.DeleteGroupForAll") : ""
+        if option != "" {
+            ui.confirmOption("clearConfirmed", text, l10n("Modal.Delete"), option, label, false)
         } else {
             ui.confirm("clearConfirmed", label, text, l10n("Modal.Delete"))
         }

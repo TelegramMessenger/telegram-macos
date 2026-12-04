@@ -13,12 +13,8 @@ import account
 import newPoll
 import ui
 
-state isAddOption = false
-state existingOptions = []
-state canBePublic = true
-state isChannel = false
-state hideMultiple = false
-state hideQuiz = false
+state preset = nil from newPoll.preset()
+state existingOptions = nil
 state optionsLimit = 10
 state isPremium = false from account.isPremium()
 state attachments = [:] from newPoll.attachments()
@@ -33,10 +29,8 @@ state descriptionEntities = []
 state explanation = ""
 state explanationEntities = []
 
-state options = [
-    ["id": "opt_1", "text": "", "entities": [], "selected": false],
-    ["id": "opt_2", "text": "", "entities": [], "selected": false]
-]
+func emptyOption(id) = ["id": id, "text": "", "entities": [], "selected": false]
+state options = [emptyOption("opt_1"), emptyOption("opt_2")]
 state nextOptionId = 3
 
 state mode = "normal"
@@ -57,19 +51,21 @@ func moved(list, from, to) = from < to
     ? slice(list, 0, from) + slice(list, from + 1, to + 1) + [list[from]] + slice(list, to + 1, count(list))
     : slice(list, 0, to) + [list[from]] + slice(list, to, from) + slice(list, from + 1, count(list))
 
+func isAddOption() = existingOptions != nil
 func isUploading() = any(attachments, entry => entry.value.uploading == true)
 func hasSelectedQuizOption() = any(options, o => o.selected == true)
 func selectedQuizOptionEmpty() = any(options, o => o.selected == true && trim(o.text) == "")
 func hasDraft() = question != "" || description != "" || any(options, o => o.text != "")
 
-func canSubmit() = isAddOption
+func canSubmit() = isAddOption()
     ? (count(options) > 0 && trim(options[count(options) - 1].text) != "")
     : (trim(question) != "" && count(filter(options, o => trim(o.text) != "")) >= 1 && (mode != "quiz" || !selectedQuizOptionEmpty()))
 
-func buttonFor() = ["title": isAddOption ? "NewPoll.Add" : "Modal.Send", "enabled": canSubmit()]
+func buttonTitle() = isAddOption() ? "NewPoll.Add" : "Modal.Send"
+func buttonFor() = ["title": buttonTitle(), "enabled": canSubmit()]
 
 func deadlineText() = deadlineDate != nil
-    ? newPoll.formatDeadline(deadlineDate)
+    ? newPoll.formatDeadline(deadlineDate, l10n("NewPoll.DateFormat"))
     : (deadlineTimeout == 3600 ? l10n("NewPoll.Duration.1Hour")
     : (deadlineTimeout == 10800 ? l10n("NewPoll.Duration.3Hours")
     : (deadlineTimeout == 28800 ? l10n("NewPoll.Duration.8Hours")
@@ -108,6 +104,28 @@ func pollDraft() = [
     "limitByCountry": limitByCountry,
     "countries": countries
 ]
+
+func previewType(media) = media.type == nil || (media.type == "file" && !media.hasFilePreview)
+    ? (media.hasThumbnail ? "thumb" : "icon")
+    : media.type
+
+func previewLabel(type) = l10n([
+    "thumb": "VoiceOver.Common.Location",
+    "video": "VoiceOver.Common.Video",
+    "file": "VoiceOver.Common.File"
+][type] ?? "VoiceOver.Common.Photo")
+
+on change(name) {
+    if name == "preset" {
+        if preset.isQuiz == true { mode = "quiz" }
+        if isAddOption() {
+            options = [emptyOption("opt_1")]
+            nextOptionId = 2
+        }
+        titleKey = isAddOption() ? "NewPoll.AddOptionTitle" : (preset.isQuiz == true ? "NewPoll.Title.Quiz" : "NewPoll.Title")
+        button.title = buttonTitle()
+    }
+}
 
 on fieldInput(id, raw, entities) {
     if id == "question" {
@@ -196,7 +214,7 @@ on addOption() {
     if count(options) < optionsLimit {
         let id = "opt_" + str(nextOptionId)
         nextOptionId += 1
-        options = options + [["id": id, "text": "", "entities": [], "selected": false]]
+        options = options + [emptyOption(id)]
         button = buttonFor()
         ui.reveal(id, false)
         ui.focus(id)
@@ -286,7 +304,7 @@ on shakeEmpty(ids) {
 }
 
 on submit(id) {
-    if isAddOption {
+    if isAddOption() {
         if canSubmit() {
             emit("primary")
         } else if count(options) > 0 {
@@ -316,7 +334,7 @@ on returnPressed() {
 on primary() {
     if isUploading() {
         ui.toast(l10n("NewPoll.MediaUploading"))
-    } else if isAddOption {
+    } else if isAddOption() {
         if canSubmit() {
             newPoll.addOption(options[0])
             ui.done()
@@ -337,7 +355,7 @@ on sent() {
 }
 
 on key(name) {
-    if name == "delete" && !isAddOption && count(options) > 1 {
+    if name == "delete" && !isAddOption() && count(options) > 1 {
         let emptyIds = map(filter(options, o => o.text == ""), "id")
         let target = count(emptyIds) > 0 ? newPoll.focusedOption(emptyIds) : ""
         if target != "" {
@@ -372,36 +390,37 @@ on discardConfirmed() {
     ui.done()
 }
 
-component PollAttachButton(slotKey, att) {
+component PollAttachButton(slotKey, att, type) {
     ZStack {
-        if att == nil || att.kind == "icon" {
+        if type == "icon" {
             Button { Image("icon.pollAttach").frame(width: 24, height: 24).contentMode("fill") }
                 .spacing(0).frame(width: 24, height: 24).pressOpacity(1)
                 .onTap { emit("openAttach", slotKey) }
                 .id("attach." + slotKey)
                 .accessibility(l10n("VoiceOver.Common.Options"), role: "button")
-        } else if att.kind == "sticker" {
+        } else if type == "sticker" {
             ZStack {
-                Media(att.image).frame(width: 24, height: 24)
+                Media(att.image == "" ? "" : att.image + ":inline").frame(width: 24, height: 24)
                 if att.uploading == true {
                     RadialProgress("impossible", progress: att.progress ?? 0, lineWidth: 1, twist: true).frame(width: 18, height: 18).background("#00000099").color(.white)
                 }
-            }.frame(width: 24, height: 24).pressOpacity(1).onTap { emit("openAttach", slotKey) }.id("attach." + slotKey).accessibility(l10n(att.a11y ?? "VoiceOver.Common.Sticker"), role: "button")
+            }.frame(width: 24, height: 24).pressOpacity(1).onTap { emit("openAttach", slotKey) }.id("attach." + slotKey).accessibility(l10n("VoiceOver.Common.Sticker"), role: "button")
         } else {
             ZStack {
-                Image(att.image).frame(width: 24, height: 24).contentMode("fill").cornerRadius(att.kind == "media" ? 6 : 0).clip()
+                Image(att.image).frame(width: 24, height: 24).contentMode("fill").cornerRadius(type == "thumb" ? 0 : 6).clip()
                 if att.uploading == true {
                     RadialProgress("impossible", progress: att.progress ?? 0, lineWidth: 1, twist: true).frame(width: 18, height: 18).background("#00000099").color(.white)
                 }
-            }.frame(width: 24, height: 24).pressOpacity(1).onTap { emit("openAttach", slotKey) }.id("attach." + slotKey).accessibility(l10n(att.a11y ?? "VoiceOver.Common.Photo"), role: "button")
+            }.frame(width: 24, height: 24).pressOpacity(1).onTap { emit("openAttach", slotKey) }.id("attach." + slotKey).accessibility(previewLabel(type), role: "button")
         }
     }.frame(width: 24, height: 24)
 }
 
 component PollInputRow(id, value, entities, placeholder, limit, counter = true, a11y = "", leftIcon = "", leftWidth = 0, leftSelectable = false, leftId = "", leftSelected = false, attachKey = "", att = nil) {
+    let type = att == nil ? "icon" : previewType(att)
     let hasAttach = attachKey != ""
     let leadingPad = 14 + (leftWidth > 0 ? leftWidth + 14 : 0)
-    let rightTextInset = !hasAttach ? 0 : (att == nil || att.kind == "icon" ? 35 : (att.kind == "thumb" ? 29 : 26))
+    let rightTextInset = !hasAttach ? 0 : (type == "icon" ? 35 : (type == "thumb" ? 29 : 26))
     let trailingPad = 18 + (isPremium ? 24 : 0) + rightTextInset
     ZStack(alignment: .topTrailing) {
         ZStack(alignment: .topLeading) {
@@ -441,7 +460,7 @@ component PollInputRow(id, value, entities, placeholder, limit, counter = true, 
         }
 
         if hasAttach {
-            PollAttachButton(slotKey: attachKey, att: att)
+            PollAttachButton(slotKey: attachKey, att: att, type: type)
                 .margin(top: 7, trailing: 14)
         }
     }.fillWidth().id("inputRow." + id)
@@ -457,7 +476,7 @@ component PollSettingRow(id, icon, title, desc, on) {
 }
 
 Screen {
-    if isAddOption {
+    if isAddOption() {
         Header(text: l10n("NewPoll.OptionsHeader"))
         Card(trailing: 0) {
             for text, i in existingOptions key str(i) {
@@ -555,16 +574,16 @@ Screen {
         SectionGap()
         Header(text: l10n("NewPoll.SettingsHeader"))
         Card {
-            if canBePublic {
+            if !preset.isChannel {
                 PollSettingRow(id: "showWhoVoted", icon: "icon.poll.eye", title: l10n("NewPoll.ShowWhoVoted"), desc: l10n("NewPoll.ShowWhoVotedDesc"), on: !isAnonymous)
                     .onTap { emit("toggleShowWhoVoted") }
             }
-            if !hideMultiple {
-                if canBePublic { RowSeparator(inset: 34) }
+            if preset.isQuiz != true {
+                if !preset.isChannel { RowSeparator(inset: 34) }
                 PollSettingRow(id: "multipleChoice", icon: "icon.poll.multiple", title: l10n("NewPoll.AllowMultipleAnswers"), desc: l10n("NewPoll.AllowMultipleDesc"), on: mode == "multiple")
                     .onTap { emit("toggleMultiple") }
             }
-            if canBePublic || !hideMultiple { RowSeparator(inset: 34) }
+            if !preset.isChannel || preset.isQuiz != true { RowSeparator(inset: 34) }
             PollSettingRow(id: "allowAddingOptions", icon: "icon.poll.plus", title: l10n("NewPoll.AllowAddingOptions"), desc: l10n("NewPoll.AllowAddingDesc"), on: allowAddingOptions)
                 .onTap { emit("toggleAllowAddingOptions") }
             RowSeparator(inset: 34)
@@ -573,7 +592,7 @@ Screen {
             RowSeparator(inset: 34)
             PollSettingRow(id: "shuffleOptions", icon: "icon.poll.shuffle", title: l10n("NewPoll.ShuffleOptions"), desc: l10n("NewPoll.ShuffleDesc"), on: shuffleOptions)
                 .onTap { shuffleOptions.toggle() }
-            if !hideQuiz {
+            if preset.isQuiz == nil {
                 RowSeparator(inset: 34)
                 PollSettingRow(
                     id: "quiz",
@@ -586,7 +605,7 @@ Screen {
             RowSeparator(inset: 34)
             PollSettingRow(id: "limitDuration", icon: "icon.poll.stopwatch", title: l10n("NewPoll.LimitDuration"), desc: l10n("NewPoll.LimitDurationDesc"), on: limitDuration)
                 .onTap { emit("toggleLimitDuration") }
-            if isChannel {
+            if preset.isChannel {
                 RowSeparator(inset: 34)
                 PollSettingRow(id: "restrictToSubscribers", icon: "icon.poll.subscribers", title: l10n("NewPoll.RestrictToSubscribers"), desc: l10n("NewPoll.RestrictToSubscribersDesc"), on: restrictToSubscribers)
                     .onTap { restrictToSubscribers.toggle() }

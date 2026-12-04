@@ -28,7 +28,7 @@ state data = [
     "usesGiftReceipt": false,
     "usesCollectibleModalHeader": false,
     "isKeyChange": false,
-    "headerTitle": "",
+    "headerOperation": nil,
     "modalBackground": "card",
     "contentWidth": 360,
     "showsTopGap": true,
@@ -44,12 +44,11 @@ state data = [
     "comment": "",
     "encryptComment": false,
     "lockEnabled": false,
-    "lockDescription": "",
     "footerGapHeight": 3,
     "showsWhatsGramLink": true,
     "explorerUrl": "",
     "showsWhatIsGramMenu": false,
-    "primaryButtonTitle": "Wallet.TransactionController.Ok",
+    "previewAmount": nil,
     "primaryButtonEnabled": true,
     "openWalletOnFinish": false
 ] from walletTransaction.state()
@@ -63,15 +62,40 @@ state primaryButton = ["title": "Wallet.TransactionController.Ok", "enabled": tr
 state intro = ["phase": "", "at": 0, "pace": 1] from walletIntro.state()
 state addressClock = 0 from time.frame(60, intro.at, intro.phase == "reveal" && walletDetails.scrambleIntro(addressClock, intro.pace).phase == "reveal")
 
+func transactionButtonTitle(d) {
+    let grams = l10n(d.previewAmount == "1" ? "TonAmountFormat.Gram" : "TonAmountFormat.Grams", d.previewAmount ?? "")
+    return d.isPreview && !d.isTerminal
+        ? (d.previewAmount == nil ? l10n("Wallet.TransactionController.SendCollectible") : l10n("Wallet.TransactionController.SendAmount", grams))
+        : l10n(!d.isPreview && d.openWalletOnFinish ? "Wallet.TransactionController.OpenMyMoney" : "Wallet.TransactionController.Ok")
+}
+
+func giftOperationTitle(operation, compact) {
+    let labels = [
+        "sold": "Wallet.TransactionRowItem.Sold", "purchased": "Wallet.TransactionRowItem.Purchased",
+        "listed": "Wallet.TransactionRowItem.PutOnSale", "delisted": "Wallet.TransactionRowItem.RemovedFromSale",
+        "offerSent": "Wallet.TransactionRowItem.OfferSent", "offerAccepted": "Wallet.TransactionRowItem.OfferAccepted",
+        "offerCancelled": "Wallet.TransactionRowItem.OfferCancelled", "offerDeclined": "Wallet.TransactionRowItem.OfferDeclined",
+        "offerExpired": "Wallet.TransactionRowItem.OfferExpired", "fromProfile": "Wallet.TransactionRowItem.MovedFromProfile",
+        "toProfile": "Wallet.TransactionRowItem.MovedToProfile"
+    ]
+    return operation.kind != "price" ? l10n(labels[operation.kind])
+        : compact ? (operation.old == nil ? l10n("Wallet.TransactionRowItem.PutOnSale") : "Repriced")
+        : operation.old == nil ? l10n("Wallet.TransactionRowItem.PutOnSaleFor", operation.new)
+        : l10n("Wallet.TransactionRowItem.Repriced", operation.old, operation.new)
+}
+
+func transactionHero(hero) = [...hero, "subtitle": hero.operation == nil ? hero.collectionName : giftOperationTitle(hero.operation, true)]
+
 on willAppear() {
     if !data.isPreview { walletIntro.begin() }
 }
 
 on change(name) {
     if name == "data" && data.ready {
-        headerTitle = data.headerTitle
+        headerTitle = data.usesCollectibleModalHeader ? "" : data.headerOperation != nil ? giftOperationTitle(data.headerOperation, false)
+            : l10n(data.isPreview ? "Wallet.TransactionController.Confirmation" : "Wallet.TransactionController.Transaction")
         moreButton = ["image": "icon.chatActionsActive", "label": "VoiceOver.Common.More", "hidden": data.isPreview]
-        primaryButton = ["title": data.primaryButtonTitle, "enabled": data.primaryButtonEnabled]
+        primaryButton = ["title": transactionButtonTitle(data), "enabled": data.primaryButtonEnabled]
         if !commentInitialized {
             commentInitialized = true
             commentInput = data.comment
@@ -203,7 +227,7 @@ component CommentBubble(c) {
         VStack(spacing: 4, alignment: .leading) {
             if c.isSpoiler {
                 Text {
-                    Span(c.text).spoiler()
+                    Span(l10n("Wallet.TransactionController.EncryptedComment")).spoiler()
                 }.font(size: 13).color(.text).opacity(c.isDecrypting ? 0.25 : 1)
             } else {
                 Text(c.text).font(size: 13).color(.text)
@@ -243,11 +267,48 @@ component PreviewCommentInput() {
             }.frame(width: 32, height: 32)
              .id("encrypt_comment")
              .disabled(!data.lockEnabled)
-             .accessibility(data.lockDescription, role: "button", value: data.encryptComment ? "1" : "0")
+             .accessibility(l10n(data.encryptComment ? "Wallet.TransactionController.CommentEncryptedPrivacy" : "Wallet.TransactionController.CommentPublicPrivacy"), role: "button", value: data.encryptComment ? "1" : "0")
              .onTap { if data.lockEnabled { walletTransaction.toggleEncryptComment() } }
              .margin(top: 4, trailing: 10)
         }
     }.frame(minHeight: 40).fillWidth().background(.surface).cornerRadius(20, curve: "path").clip()
+}
+
+func localizedDetail(row) {
+    let labels = [
+        "address": "Wallet.TransactionController.Address",
+        "sender": "Wallet.TransactionController.Sender",
+        "recipient": "Wallet.TransactionController.Recipient",
+        "price": "Wallet.TransactionController.Price",
+        "newPrice": "Wallet.TransactionController.NewPrice",
+        "buyer": "Wallet.TransactionController.Buyer",
+        "seller": "Wallet.TransactionController.Seller",
+        "networkFee": "Wallet.TransactionController.NetworkFee",
+        "fee": "Wallet.TransactionController.Fee",
+        "old_price": "Wallet.TransactionController.PreviousPrice",
+        "offer_price": "Wallet.TransactionController.Price",
+        "offer_funded": "Wallet.TransactionController.FundedAmount",
+        "offer_service_fee": "Wallet.TransactionController.ServiceFee",
+        "offer_refund": "Wallet.TransactionController.Refund",
+        "offer_fine": "Wallet.TransactionController.CancellationFine",
+        "offer_expires": "Wallet.TransactionController.Expires",
+        "offer_address": "Wallet.TransactionController.OfferAddress",
+        "date": "Wallet.TransactionController.Date"
+    ]
+    let kind = row.role != nil && row.role != "" ? row.role : row.id
+    let label = labels[kind] != nil ? l10n(labels[kind]) : row.label
+    let value = row.valueKind == "unknown" ? l10n("Wallet.TransactionController.UnknownAddress")
+        : row.valueKind == "telegram" ? l10n("Wallet.TransactionRowItem.Telegram")
+        : row.valueKind == "free" ? l10n("Wallet.TransactionController.FeeFree") : row.value
+    return [...row, "label": label, "value": value, "action": row.actionKind == "send" ? l10n("Wallet.TransactionController.Send") : row.action]
+}
+
+func spokenDetail(row) {
+    let title = row.label ?? ""
+    let value = row.value ?? ""
+    let parts = (row.loading ? [l10n("VoiceOver.Common.Loading")] : value == "" ? [] : [value])
+        + filter([row.secondary, row.badge], part => part != nil && part != "")
+    return count(parts) == 0 ? (title == "" ? nil : title) : (title == "" ? "" : title + ": ") + join(parts, " ")
 }
 
 func detailRow(id) = first(filter(data.detailsRows, row => row.id == id))
@@ -281,7 +342,7 @@ component TransactionBody() {
                 if data.isKeyChange {
                     KeyUpdateHeader()
                 } else if data.heroCollectible != nil {
-                    WalletCollectibleHero(hero: walletDetails.hero(data.heroCollectible, data.contentWidth), art: artwork, width: data.contentWidth).id("collectible_hero")
+                    WalletCollectibleHero(hero: walletDetails.hero(transactionHero(data.heroCollectible), data.contentWidth), art: artwork, width: data.contentWidth).id("collectible_hero")
                 }
                 if data.showsAmount && data.amount != nil {
                     WalletAmountHero(hero: walletAmount.hero(data.amount.fields, data.contentWidth, [l10n("Wallet.TransactionAmountRowItem.Gram"), l10n("Wallet.TransactionAmountRowItem.Usdt"), l10n("Wallet.TransactionAmountRowItem.Processing"), l10n("Wallet.TransactionAmountRowItem.Failed")]), width: data.contentWidth, intro: intro).id("amount")
@@ -295,8 +356,10 @@ component TransactionBody() {
                     }
                 }
                 SectionGap().frame(height: data.detailsGapHeight)
+                let table = walletDetails.table(map(data.detailsRows, row => localizedDetail(row)), data.contentWidth - 40, data.usesGiftReceipt)
                 WalletDetailsTable(
-                    table: walletDetails.table(data.detailsRows, data.contentWidth - 40, data.usesGiftReceipt),
+                    table: table,
+                    spoken: join(filter(map(table.rows, row => spokenDetail(row)), text => text != nil), ", "),
                     receipt: data.usesGiftReceipt,
                     label: l10n("VoiceOver.Wallet.Details"),
                     intro: intro.phase == "reveal" ? walletDetails.scrambleIntro(addressClock, intro.pace) : intro,

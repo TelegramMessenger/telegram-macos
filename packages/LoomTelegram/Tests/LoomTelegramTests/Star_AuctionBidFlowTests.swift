@@ -38,7 +38,7 @@ final class StarAuctionBidFlowTests: XCTestCase {
                 return ["id": "me", "name": "My Bid", "avatar": "peer:1", "amount": args[0], "place": 1, "outbid": false, "rankWidth": 24]
             }
             libraries.implement("auctionBid.countdown") { args in .string("timer \(args[0].text)") }
-            libraries.implement("auctionBid.starsLabel") { args in .string("\(args[0].text) Stars") }
+            libraries.implement("auctionBid.groupedAmount") { args in .string(args[0].text) }
             libraries.implementAction("auctionBid.submit") { args, call in
                 self.calls.append("submit \(args.map(\.text).joined(separator: " "))")
                 self.payment = call
@@ -68,7 +68,7 @@ final class StarAuctionBidFlowTests: XCTestCase {
         XCTAssertEqual(document.meta["analytics"], "gifts.auction.bid")
         XCTAssertEqual(document.meta["returnKey"], "primary")
         let state: [String: Value] = custom ? ["custom": true, "customText": "600", "customMaximum": 4_500, "customDropSize": 3] : [:]
-        let runtime = LoomRuntime(document: document, initialState: state, libraries: libraries, trust: .app)
+        let runtime = LoomRuntime(document: document, environment: try EnglishFlowEnvironment(), initialState: state, libraries: libraries, trust: .app)
         runtime.activateSources()
         _ = runtime.flush()
         _ = runtime.handle("appear")
@@ -200,8 +200,8 @@ final class StarAuctionBidFlowTests: XCTestCase {
         XCTAssertEqual(stub.clockArguments.first, 1000)
         XCTAssertEqual(stub.clockArguments.last?.isTruthy, true)
         XCTAssertTrue(texts(in: runtime).contains("timer 125"))
-        XCTAssertTrue(texts(in: runtime).contains("Star.Auction.ActiveList.UntilNextDrop"))
-        XCTAssertFalse(texts(in: runtime).contains("Star.Auction.Bid.PlaceEarlyBid"))
+        XCTAssertTrue(texts(in: runtime).contains("until next round"))
+        XCTAssertFalse(texts(in: runtime).contains("Place an Early Bid"))
         stub.clock?(.double(1_010))
         XCTAssertTrue(texts(in: runtime).contains("timer 115"))
         stub.clock?(.double(1_124.6))
@@ -214,16 +214,16 @@ final class StarAuctionBidFlowTests: XCTestCase {
         stub.data["start"] = 1_100
         stub.data["giftStart"] = 1_050
         let runtime = try screen(stub)
-        XCTAssertTrue(texts(in: runtime).contains("Star.Auction.Bid.PlaceEarlyBid"))
-        XCTAssertTrue(texts(in: runtime).contains("Star.Auction.ActiveList.BeforeStart"))
+        XCTAssertTrue(texts(in: runtime).contains("Place an Early Bid"))
+        XCTAssertTrue(texts(in: runtime).contains("before start"))
         XCTAssertTrue(texts(in: runtime).contains("timer 50"))
         stub.clock?(.double(1_060))
-        XCTAssertTrue(texts(in: runtime).contains("Star.Auction.Bid.PlaceEarlyBid"))
-        XCTAssertFalse(texts(in: runtime).contains("Star.Auction.ActiveList.BeforeStart"))
+        XCTAssertTrue(texts(in: runtime).contains("Place an Early Bid"))
+        XCTAssertFalse(texts(in: runtime).contains("before start"))
         XCTAssertTrue(texts(in: runtime).contains("timer 65"))
         stub.clock?(.double(1_100))
-        XCTAssertFalse(texts(in: runtime).contains("Star.Auction.Bid.PlaceEarlyBid"))
-        XCTAssertTrue(texts(in: runtime).contains("Star.Auction.PlaceBid"))
+        XCTAssertFalse(texts(in: runtime).contains("Place an Early Bid"))
+        XCTAssertTrue(texts(in: runtime).contains("Place a bid"))
     }
 
     func testCustomEditorDoesNotRunTheClockAndStopsItWithTheScreen() throws {

@@ -89,7 +89,7 @@ public enum CommunityViewLoomLibrary {
         libraries.implementAction("community.openMiniApp") { args, _ in
             guard let id = args.first.flatMap(peerId) else { return }
             _ = (context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: id)) |> deliverOnMainQueue).start(next: { peer in
-                if let peer, hasMiniApp(peer) {
+                if let peer, botHasWebApp(peer) == true {
                     AppActions.perform(.communityOpenMainApp, context, peer)
                 }
             })
@@ -131,9 +131,9 @@ public enum CommunityViewLoomLibrary {
         Int64(value.text).map { PeerId($0) }
     }
 
-    static func hasMiniApp(_ peer: EnginePeer) -> Bool {
-        if case let .user(user) = peer { return user.botInfo?.flags.contains(.hasWebApp) == true }
-        return false
+    static func botHasWebApp(_ peer: EnginePeer) -> Bool? {
+        guard case let .user(user) = peer else { return nil }
+        return user.botInfo?.flags.contains(.hasWebApp)
     }
 
     static func canAddChats(_ community: TelegramCommunity?) -> Bool {
@@ -196,38 +196,41 @@ public enum CommunityViewLoomLibrary {
     }
 
     static func value(_ snapshot: Snapshot, context: any AccountContextProtocol) -> Value {
-        let chats = (snapshot.cachedData?.linkedPeers ?? []).compactMap { link -> Value? in
-            guard let peer = snapshot.peers[link.peerId] else { return nil }
+        let chats = (snapshot.cachedData?.linkedPeers ?? []).map { link -> Value in
+            guard let peer = snapshot.peers[link.peerId] else { return .null }
             let preview = snapshot.previews[link.peerId]
             let messages = preview?.messages ?? []
             let timestamp = messages.first?.timestamp
-            let joined: Bool
-            if case let .channel(channel) = peer, case .member = channel.participationStatus { joined = true } else { joined = false }
-            let bot: Bool
-            if case let .user(user) = peer { bot = user.botInfo != nil } else { bot = false }
-            return .record([
+            let date = timestamp.flatMap { DateUtils.string(forMessageListDate: Int32(clamping: Int64(Double($0) - context.timeDifference))) }
+            let participation: Value
+            if case let .channel(channel) = peer {
+                participation = .int(Int(channel.participationStatus.rawValue))
+            } else {
+                participation = .null
+            }
+            let fields: [String: Value] = [
                 "id": .string(String(peer.id.toInt64())),
                 "title": .string(peer._asPeer().displayTitle),
-                "avatar": .string(LoomPeerAvatars.name(peer.id)),
-                "joined": .bool(joined),
-                "bot": .bool(bot),
-                "miniApp": .bool(hasMiniApp(peer)),
-                "readable": .bool(link.canViewHistory || peer.addressName != nil),
-                "hidden": .bool(link.visible == false),
-                "members": .int(Int(snapshot.memberCounts[peer.id] ?? 0)),
+                "participation": participation,
+                "botHasWebApp": botHasWebApp(peer).map(Value.bool) ?? .null,
+                "addressName": peer.addressName.map(Value.string) ?? .null,
+                "canViewHistory": .bool(link.canViewHistory),
+                "visible": link.visible.map(Value.bool) ?? .null,
+                "members": snapshot.memberCounts[peer.id].map { .int(Int($0)) } ?? .null,
                 "preview": previewSpans(messages, peer: peer, context: context),
                 "timestamp": timestamp.map { .int(Int($0)) } ?? .null,
-                "date": .string(timestamp.map { DateUtils.string(forMessageListDate: Int32(clamping: Int64(Double($0) - context.timeDifference))) } ?? ""),
-                "unread": .int(Int(preview?.readCounters.count ?? 0)),
-                "markedUnread": .bool(preview?.readCounters.markedUnread == true),
-                "muted": .bool(preview?.readCounters.isMuted == true),
-            ])
+                "date": date.map(Value.string) ?? .null,
+                "unread": preview.map { .int(Int($0.readCounters.count)) } ?? .null,
+                "markedUnread": preview.map { .bool($0.readCounters.markedUnread) } ?? .null,
+                "muted": preview.map { .bool($0.readCounters.isMuted) } ?? .null,
+            ]
+            return .record(fields)
         }
         return .record([
             "title": snapshot.community.map { .string($0.title) } ?? .null,
-            "admin": .bool(snapshot.community?.hasPermission(.manageLinkedPeers) == true),
-            "collapsed": .bool(snapshot.community?.collapsedInDialogs == true),
-            "pending": .int(Int(snapshot.cachedData?.pendingRequests ?? 0)),
+            "admin": snapshot.community.map { .bool($0.hasPermission(.manageLinkedPeers)) } ?? .null,
+            "collapsed": (snapshot.community?.collapsedInDialogs).map(Value.bool) ?? .null,
+            "pending": snapshot.cachedData?.pendingRequests.map { .int(Int($0)) } ?? .null,
             "chats": .list(chats),
         ])
     }

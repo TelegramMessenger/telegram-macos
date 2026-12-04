@@ -4,7 +4,6 @@ import PackageDescription
 
 let deps: [(String, String)] = [
     ("TelegramMediaUtils", "../TelegramMediaUtils"),
-    ("ShortPeerRow", "../ShortPeerRow"),
     ("SharedCore", "../SharedCore"),
     ("HiddenChats", "../HiddenChats"),
     ("TelegramTheme", "../TelegramTheme"),
@@ -14,7 +13,6 @@ let deps: [(String, String)] = [
     ("AlertsUI", "../AlertsUI"),
     ("FilePanels", "../FilePanels"),
     ("MessageTextUtils", "../MessageTextUtils"),
-    ("AppAnalytics", "../AppAnalytics"),
 ]
 
 let package = Package(

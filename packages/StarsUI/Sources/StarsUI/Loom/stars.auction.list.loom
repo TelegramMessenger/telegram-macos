@@ -15,6 +15,16 @@ state data = ["ready": false, "timeDifference": 0, "items": []] from auctionList
 func timestamp() = floor(now + data.timeDifference)
 func visible(t) = t > 0 ? filter(data.items, item => item.date > t) : []
 
+func bidPart(part, weight, color) = reduce(split(part, "🤡"), [], (spans, piece, i) =>
+    spans + (i > 0 ? [["text": "🤡", "emoji": "lottie:star_currency_new:once:plain"]] : [])
+        + (piece != "" ? [["text": piece, "weight": weight, "color": color]] : []))
+
+func bidSpans(item) {
+    let amount = "🤡  " + item.amountText
+    let text = item.outbid ? l10n("Star.Auction.ActiveList.Outbid", amount) : l10n("Star.Auction.ActiveList.Ranked", amount, item.place)
+    return reduce(split(text, "**"), [], (spans, part, i) => spans + bidPart(part, i % 2 == 1 ? "medium" : nil, item.outbid ? "red" : "text"))
+}
+
 on change(name) {
     if name == "now" || name == "data" {
         let t = timestamp()
@@ -37,7 +47,7 @@ component AuctionRow(item) {
             Media(item.sticker).frame(width: 30, height: 30)
             VStack(spacing: 2, alignment: .leading) {
                 Text(l10n("Star.Auction.ActiveList.RoundOf", item.round, item.totalRounds)).font(size: 14, weight: .medium).color(.text).lineLimit(1)
-                Text(spans: auctionList.info(item.amount, item.place, item.outbid)).font(size: 13).color(.text)
+                Text(spans: bidSpans(item)).font(size: 13).color(.text)
             }
         }.frame(height: 41, alignment: .topLeading)
         HStack(spacing: 0) {

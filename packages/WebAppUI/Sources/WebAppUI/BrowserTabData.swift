@@ -112,6 +112,10 @@ public struct BrowserTabData: Comparable, Identifiable {
     }
 
     public var titleText: String {
+        contentTitle ?? L.webBrowser.instantView
+    }
+
+    var contentTitle: String? {
         switch data {
         case let .mainapp(peer, _):
             return peer._asPeer().displayTitle
@@ -131,10 +135,7 @@ public struct BrowserTabData: Comparable, Identifiable {
                 return url
             }
         case .instantView:
-            if let title = external?.title {
-                return title
-            }
-            return L.webBrowser.instantView
+            return external?.title
         case .game:
             return external?.title ?? "Game"
         }

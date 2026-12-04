@@ -62,7 +62,7 @@ final class StorageUsageMediaListFlowTests: XCTestCase {
 
     private func item(_ id: String, picked: Bool = false, audio: Bool = false, video: Bool = false, spoiler: Bool = false) -> Value {
         .record([
-            "id": .string(id), "title": .string("Media \(id)"), "date": .string("11/21/26, 11:00 AM"),
+            "id": .string(id), "kind": .string(audio ? (video ? "videoMessage" : "voice") : "file"), "name": audio ? .null : .string("Media \(id)"), "date": .string("11/21/26, 11:00 AM"),
             "size": .string("1 MB"), "art": .string("media:\(id)"), "picked": .bool(picked),
             "audio": .bool(audio), "instantVideo": .bool(audio && video), "playable": .bool(video), "spoiler": .bool(spoiler),
         ])

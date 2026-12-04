@@ -5,7 +5,6 @@ import Postbox
 import Localization
 import MessageTextUtils
 import MessageUtils
-import SecureIdUtils
 import TelegramTheme
 import TelegramUtils
 

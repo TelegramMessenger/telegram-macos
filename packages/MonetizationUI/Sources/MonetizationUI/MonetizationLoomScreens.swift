@@ -28,6 +28,21 @@ public extension AppAction where Input == (Peer, ChannelBoostStatus, MyBoostStat
     static var monetizationShowAdBoosts: Self { .init("monetization.showAdBoosts") }
 }
 
+public enum MonetizationChartKind: Equatable {
+    case hourlyStep
+    case currency(String)
+}
+
+public protocol MonetizationChartBuilder: AnyObject {
+    func setSkeleton(_ id: String, seriesCount: Int) -> Value
+    func clear(_ id: String)
+    func update(_ id: String, graph: StatsGraph?, kind: MonetizationChartKind, seriesCount: Int, rate: Double, loadDetails: ((StatsGraph, Int64) -> Signal<StatsGraph?, NoError>)?) -> Value
+}
+
+public extension AppAction where Input == Void, Output == any MonetizationChartBuilder {
+    static var monetizationMakeChartBuilder: Self { .init("monetization.makeChartBuilder") }
+}
+
 public enum MonetizationLoomScreens {
     public static func register() {
         LoomScreenRegistry.register("monetization.withdraw", bundle: .module) { context, arguments in

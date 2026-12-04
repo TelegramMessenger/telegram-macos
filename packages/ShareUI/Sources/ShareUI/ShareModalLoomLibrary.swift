@@ -249,6 +249,15 @@ private final class ShareSearchControl: LoomNativeTextInput {
     }
 }
 
+private final class SharePopoverAnchor: Control {
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    override func mouseInside() -> Bool {
+        guard let window else { return false }
+        return bounds.contains(convert(window.mouseLocationOutsideOfEventStream, from: nil))
+    }
+}
+
 private struct TopicIconSpec {
     let fileId: Int64?
     let title: String
@@ -462,16 +471,21 @@ private final class ShareModalSession {
             self?.share.limitReached()
         }
         libraries.implementAction("share.sendToAI") { [weak self] args, call in
-            guard let self, let targetId = args[1].asInt else { return }
             let event = args[0].text
+            guard let self, !self.pickerClosed, let targetId = args[1].asInt, let content = shareAIContent(self.share), let send = ShareAITargets.send else {
+                call.send(event, [.string("failed")])
+                return
+            }
             let comment = args[2].text.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard let content = shareAIContent(self.share), let send = ShareAITargets.send else { return }
-            call.send(event, [])
+            call.send(event, [.string("done")])
             send(self.context, Int32(targetId), content, comment)
         }
         libraries.implementAction("share.selectRecipient") { [weak self] args, call in
-            guard let self, let raw = Int64(args[1].text) else { return }
             let event = args[0].text
+            guard let self, let raw = Int64(args[1].text) else {
+                call.send(event, [.string("failed")])
+                return
+            }
             let peerId = PeerId(raw)
             let threadId = args[2].text.isEmpty ? nil : Int64(args[2].text)
             let comment = LoomRichText.state(args[3].text, args[4])
@@ -481,8 +495,11 @@ private final class ShareModalSession {
             }
         }
         libraries.implementAction("share.submit") { [weak self] args, call in
-            guard let self else { return }
             let event = args[0].text
+            guard let self else {
+                call.send(event, [.record(["status": .string("failed")])])
+                return
+            }
             let peerIds = (args[1].asList ?? []).compactMap { Int64($0.text).map(PeerId.init) }
             var threadMap: [PeerId: Int64] = [:]
             if case let .record(fields) = args[2] {
@@ -562,7 +579,7 @@ private final class ShareModalSession {
     }
 
     private func anchorControl(in view: LoomView) -> Control {
-        let control = popoverAnchor ?? Control(frame: .zero)
+        let control = popoverAnchor ?? SharePopoverAnchor(frame: .zero)
         if control.superview !== view {
             control.removeFromSuperview()
             view.addSubview(control)
@@ -595,14 +612,12 @@ private final class ShareModalSession {
             let records: [Value] = tabs.map { tab in
                 let id = ShareUIHooks.shared.chatListFilterId(tab)
                 map[id] = tab
-                let title: String
                 switch tab {
                 case .allChats:
-                    title = L.chatList.filterAllChats
-                case let .filter(_, filterTitle, _, _):
-                    title = filterTitle.text
+                    return .record(["id": .int(Int(id))])
+                case let .filter(_, title, _, _):
+                    return .record(["id": .int(Int(id)), "title": .string(title.text)])
                 }
-                return .record(["id": .int(Int(id)), "title": .string(title)])
             }
             if map[0] == nil { map[0] = .allChats }
             self.filtersById = map
@@ -642,11 +657,11 @@ private final class ShareModalSession {
         } |> deliverOnMainQueue
         let disposable = signal.start(next: { peers in
             let list: [Value] = peers.map { peer in
-                let title = peer.id == selfPeerId ? L.peer.savedMessages : peer.compactDisplayTitle
                 let countsTowardLimit = peer.id.namespace._internalGetInt32Value() != ChatListFilterPeerCategories.Namespace
                 return .record([
                     "id": .string(String(peer.id.toInt64())),
-                    "title": .string(title),
+                    "isSelf": .bool(peer.id == selfPeerId),
+                    "title": .string(peer.compactDisplayTitle),
                     "countsTowardLimit": .bool(countsTowardLimit),
                 ])
             }
@@ -663,8 +678,17 @@ private final class ShareModalSession {
         destinationPeerId: PeerId?,
         destinationMonoforum: Bool,
         multiple: Bool,
-        update: @escaping (Value) -> Void
+        update deliver: @escaping (Value) -> Void
     ) -> () -> Void {
+        let scope = destinationPeerId.map { "\(destinationKind):\($0.toInt64())" } ?? ""
+        let update: (Value) -> Void = { payload in
+            guard case var .record(fields) = payload else {
+                deliver(payload)
+                return
+            }
+            fields["scope"] = .string(scope)
+            deliver(.record(fields))
+        }
         if destinationKind == "forum", let peerId = destinationPeerId {
             return subscribeForumTopics(peerId: peerId, isMonoforum: destinationMonoforum, query: query, update: update)
         }
@@ -786,17 +810,17 @@ private final class ShareModalSession {
                 top = []
             }
             var seen = Set<PeerId>()
-            var entries: [(kind: String, peer: Peer?, rendered: RenderedPeer?, title: String, separator: Bool)] = []
+            var entries: [(peer: Peer?, rendered: RenderedPeer?, section: String, separator: Bool)] = []
             var allPeers: [Peer] = [user]
-            entries.append(("peer", user, RenderedPeer(peer: user), "", top.isEmpty && recent.isEmpty))
+            entries.append((user, RenderedPeer(peer: user), "", top.isEmpty && recent.isEmpty))
             seen.insert(user.id)
 
             if !top.isEmpty {
-                entries.append(("sep", nil, nil, L.search.separatorPopular.uppercased(), false))
+                entries.append((nil, nil, "popular", false))
                 var count = 0
                 for peer in top {
                     if !seen.contains(peer.id), canDisplaySharePeer(peer, share: share) {
-                        entries.append(("peer", peer, RenderedPeer(peer: peer), "", count < 4))
+                        entries.append((peer, RenderedPeer(peer: peer), "", count < 4))
                         allPeers.append(peer)
                         seen.insert(peer.id)
                         count += 1
@@ -805,10 +829,10 @@ private final class ShareModalSession {
                 }
             }
             if !recent.isEmpty {
-                entries.append(("sep", nil, nil, L.search.separatorRecent.uppercased(), false))
+                entries.append((nil, nil, "recent", false))
                 for rendered in recent {
                     if let peer = rendered.peer.chatMainPeer, !seen.contains(peer.id), canDisplaySharePeer(peer, share: share) {
-                        entries.append(("peer", peer, rendered.peer, "", true))
+                        entries.append((peer, rendered.peer, "", true))
                         allPeers.append(peer)
                         seen.insert(peer.id)
                     }
@@ -817,13 +841,12 @@ private final class ShareModalSession {
             self.avatars.update(allPeers)
             let build: (Set<PeerId>) -> [Value] = { premiumIds in
                 var sepIndex = 0
-                return entries.compactMap { entry in
-                    if entry.kind == "sep" {
-                        sepIndex += 1
-                        return Self.makeRow(id: "sep:\(sepIndex)", kind: "separator", title: entry.title, selectable: false, separator: false)
+                return entries.map { entry in
+                    if let peer = entry.peer {
+                        return self.peerRow(peer: peer, renderedPeer: entry.rendered, presence: nil, autoDeletion: nil, drawSeparator: entry.separator, selectable: true, premiumRequired: premiumIds.contains(peer.id))
                     }
-                    guard let peer = entry.peer else { return nil }
-                    return self.peerRow(peer: peer, renderedPeer: entry.rendered, presence: nil, autoDeletion: nil, drawSeparator: entry.separator, selectable: true, premiumRequired: premiumIds.contains(peer.id))
+                    sepIndex += 1
+                    return Self.makeRow(id: "sep:\(sepIndex)", kind: "separator", section: entry.section, selectable: false, separator: false)
                 }
             }
             update(self.itemsPayload(rows: build([])))
@@ -1090,15 +1113,15 @@ private final class ShareModalSession {
 
     private func secretRow(peer: Peer, secretPeerId: PeerId, drawSeparator: Bool) -> Value {
         let idStr = String(secretPeerId.toInt64())
-        let tokenTitle = peer.id == context.peerId ? L.peer.savedMessages : peer.compactDisplayTitle
+        let isSelf = peer.id == context.peerId
         return Self.makeRow(
             id: "secret:\(idStr)",
             kind: "secret",
             peerId: idStr,
-            avatar: peer.id == context.peerId ? "share:savedMessages" : LoomPeerAvatars.name(peer.id),
+            avatar: isSelf ? "share:savedMessages" : LoomPeerAvatars.name(peer.id),
             title: peer.displayTitle,
-            tokenTitle: tokenTitle,
-            status: L.compose.selectSecretChat.lowercased(),
+            tokenTitle: peer.compactDisplayTitle,
+            isSelf: isSelf,
             selectable: true,
             separator: drawSeparator,
             countsTowardLimit: secretPeerId.namespace._internalGetInt32Value() != ChatListFilterPeerCategories.Namespace
@@ -1110,8 +1133,7 @@ private final class ShareModalSession {
         let isSelf = peer.id == context.peerId
         let idStr = String(peer.id.toInt64())
         let monoforumMain = renderedPeer?.chatOrMonoforumMainPeer
-        let displayTitle = isSelf ? L.peer.savedMessages : (peer.isMonoForum ? (monoforumMain?.displayTitle ?? peer.displayTitle) : peer.displayTitle)
-        let tokenTitle = isSelf ? L.peer.savedMessages : peer.compactDisplayTitle
+        let displayTitle = peer.isMonoForum ? (monoforumMain?.displayTitle ?? peer.displayTitle) : peer.displayTitle
         let status = share.statusString(peer, presence: presence, autoDeletion: autoDeletion) ?? ""
         let style = share.statusStyle(peer, presence: presence, autoDeletion: autoDeletion)
         let statusColor = style.foregroundColor == palette.colors.accent ? "accent" : "secondary"
@@ -1120,31 +1142,21 @@ private final class ShareModalSession {
         var mark = ""
         var markWidth = 16
         var leftMark = ""
-        var trust = ""
         if !isSelf {
             if peer.isScam {
                 badge = "icon.peerScam"
-                trust = L.voiceOver.commonScam
             } else if peer.isFake {
                 badge = "icon.peerFake"
-                trust = L.voiceOver.commonFake
             } else if peer.emojiStatus != nil {
                 mark = "peerStatus:\(idStr)"
                 markWidth = peer.isVerified ? 34 : 16
-                if peer.isVerified || peer.verificationIconFileId != nil {
-                    trust = L.voiceOver.commonVerified
-                }
             } else if peer.isVerified {
                 badge = "icon.peerVerified"
-                trust = L.voiceOver.commonVerified
             } else if peer.isPremium {
                 badge = "icon.peerPremium"
             }
             if peer.verificationIconFileId != nil {
                 leftMark = "peerStatus:\(idStr):left"
-                if trust.isEmpty {
-                    trust = L.voiceOver.commonVerified
-                }
             }
         }
         let paid = (share.messagesCount > 0 && !isSelf) ? peer.sendPaidMessageStars.map { LoomPeerAvatars.paidBadge($0.value.prettyNumber) } : nil
@@ -1157,14 +1169,15 @@ private final class ShareModalSession {
             peerId: idStr,
             avatar: isSelf ? "share:savedMessages" : LoomPeerAvatars.name(peer.id),
             title: displayTitle,
-            tokenTitle: tokenTitle,
+            tokenTitle: peer.compactDisplayTitle,
             status: status,
             statusColor: statusColor,
             badge: badge,
             mark: mark,
             markWidth: markWidth,
             leftMark: leftMark,
-            trust: trust,
+            isSelf: isSelf,
+            isVerified: !isSelf && peer.isVerified,
             paidBadge: paid?.name ?? "",
             paidWidth: paid?.width ?? 0,
             monoforum: peer.isMonoForum,
@@ -1179,10 +1192,10 @@ private final class ShareModalSession {
     }
 
     private static let rowShape = LoomShape.builder([
-        "aiId", "avatar", "badge", "countsTowardLimit", "id", "isCommunity", "isForum", "isMonoforum",
+        "aiId", "avatar", "badge", "countsTowardLimit", "id", "isCommunity", "isForum", "isMonoforum", "isSelf", "isVerified",
         "kind", "leftMark", "mark", "markWidth", "monoforum", "paidBadge", "paidWidth", "peerId",
-        "photoBadge", "premiumRequired", "selectable", "separator", "status", "statusColor",
-        "threadId", "title", "tokenTitle", "topicMedia", "trust",
+        "photoBadge", "premiumRequired", "section", "selectable", "separator", "status", "statusColor",
+        "threadId", "title", "tokenTitle", "topicMedia",
     ])
 
     private static func makeRow(
@@ -1201,11 +1214,13 @@ private final class ShareModalSession {
         mark: String = "",
         markWidth: Int = 16,
         leftMark: String = "",
-        trust: String = "",
+        isSelf: Bool = false,
+        isVerified: Bool = false,
         photoBadge: String = "",
         paidBadge: String = "",
         paidWidth: Int = 0,
         monoforum: Bool = false,
+        section: String = "",
         selectable: Bool = true,
         separator: Bool = true,
         isCommunity: Bool = false,
@@ -1215,10 +1230,10 @@ private final class ShareModalSession {
         countsTowardLimit: Bool = true
     ) -> Value {
         rowShape.make([
-            .int(aiId), .string(avatar), .string(badge), .bool(countsTowardLimit), .string(id), .bool(isCommunity), .bool(isForum), .bool(isMonoforum),
+            .int(aiId), .string(avatar), .string(badge), .bool(countsTowardLimit), .string(id), .bool(isCommunity), .bool(isForum), .bool(isMonoforum), .bool(isSelf), .bool(isVerified),
             .string(kind), .string(leftMark), .string(mark), .int(markWidth), .bool(monoforum), .string(paidBadge), .int(paidWidth), .string(peerId),
-            .string(photoBadge), .bool(premiumRequired), .bool(selectable), .bool(separator), .string(status), .string(statusColor),
-            .string(threadId), .string(title), .string(tokenTitle), .string(topicMedia), .string(trust),
+            .string(photoBadge), .bool(premiumRequired), .string(section), .bool(selectable), .bool(separator), .string(status), .string(statusColor),
+            .string(threadId), .string(title), .string(tokenTitle), .string(topicMedia),
         ])
     }
 
@@ -1260,11 +1275,22 @@ private final class ShareModalSession {
         }, error: { _ in }, completed: {})
     }
 
+    private static func unstartedStatus(_ start: SharePickerActionStart) -> String? {
+        switch start {
+        case .started: return nil
+        case .busy: return "busy"
+        case .closed, .cancelled: return "cancelled"
+        }
+    }
+
     private func selectRecipient(peerId: PeerId, threadId: Int64?, comment: ChatTextInputState, activation: AnalyticsForwardPickerJourney.Spec.Activation?, reply: @escaping (String) -> Void) {
-        guard !pickerClosed else { return }
+        guard !pickerClosed else {
+            reply("cancelled")
+            return
+        }
         let context = self.context
         let actionOrigin = actionAnalyticsContext(peerId: peerId)
-        recipientAction.start(context: actionOrigin, request: {
+        let start = recipientAction.start(context: actionOrigin, request: {
             let perform: ([PeerId: StarsAmount]) -> Signal<PerformOutcome, String> = { [weak self] paid in
                 guard let self, !self.pickerClosed else { return .single(.cancelled) }
                 return self.performShare(to: [peerId], threadId: threadId, comment: comment, sendPaidMessageStars: paid, analyticsContext: actionOrigin, activation: activation)
@@ -1287,7 +1313,7 @@ private final class ShareModalSession {
                 self.success = false
                 reply("incomplete")
             case .cancelled:
-                reply("failed")
+                reply("cancelled")
             }
         }, error: { [weak self] error in
             guard let self, !self.pickerClosed else { return }
@@ -1295,10 +1321,14 @@ private final class ShareModalSession {
             alert(for: context.window, info: error, onDeinit: {
                 withExtendedLifetime(lifetime) {}
             })
-            reply("failed")
-        }, completed: {
+            reply("error")
+        }, completed: { [weak self] in
+            guard let self, !self.pickerClosed else { return }
             reply("failed")
         })
+        if let status = Self.unstartedStatus(start) {
+            reply(status)
+        }
     }
 
     private func submit(
@@ -1310,7 +1340,10 @@ private final class ShareModalSession {
         activation: AnalyticsForwardPickerJourney.Spec.Activation?,
         reply: @escaping (Value) -> Void
     ) {
-        guard !pickerClosed else { return }
+        guard !pickerClosed else {
+            reply(.record(["status": .string("cancelled")]))
+            return
+        }
         if !threadIds.isEmpty {
             for (k, v) in threadIds { share.threadIds[k] = v }
         }
@@ -1322,7 +1355,7 @@ private final class ShareModalSession {
         var actionOrigin = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: origin)
         for id in peerIds { actionOrigin = actionOrigin.restricting(peerId: id) }
 
-        recipientAction.start(context: actionOrigin, request: { [weak self] in
+        let start = recipientAction.start(context: actionOrigin, request: { [weak self] in
             guard let self, !self.pickerClosed else { return Signal<SubmitOutcome, String>.complete() }
             self.analyticsShareJourney?.retryIfBlocked()
 
@@ -1363,7 +1396,7 @@ private final class ShareModalSession {
                 }
                 struct FailedReason {
                     let peerId: PeerId
-                    let reason: String
+                    var waitSeconds: Int32? = nil
                     let target: FailedTarget
                     let analyticsBlocker: AnalyticsShareJourney.Spec.LastBlocker?
                 }
@@ -1376,13 +1409,13 @@ private final class ShareModalSession {
                         if case let .group(info) = peer.info {
                             if info.flags.contains(.slowModeEnabled) && (peer.adminRights == nil && !peer.flags.contains(.isCreator)) {
                                 if let cachedData, let validUntil = cachedData.slowModeValidUntilTimestamp, validUntil > context.timestamp {
-                                    failed.append(FailedReason(peerId: peer.id, reason: slowModeTooltipText(validUntil - context.timestamp), target: .token, analyticsBlocker: .slowModeWait))
+                                    failed.append(FailedReason(peerId: peer.id, waitSeconds: validUntil - context.timestamp, target: .token, analyticsBlocker: .slowModeWait))
                                 }
                                 if !commentText.isEmpty {
-                                    failed.append(FailedReason(peerId: peer.id, reason: L.slowMode.forwardCommentError, target: .comment, analyticsBlocker: .slowModeComment))
+                                    failed.append(FailedReason(peerId: peer.id, target: .comment, analyticsBlocker: .slowModeComment))
                                 }
                                 if unsentIds.contains(peer.id) {
-                                    failed.append(FailedReason(peerId: peer.id, reason: L.slowMode.multipleError, target: .token, analyticsBlocker: .pendingMessages))
+                                    failed.append(FailedReason(peerId: peer.id, target: .token, analyticsBlocker: .pendingMessages))
                                 }
                             }
                         }
@@ -1400,7 +1433,7 @@ private final class ShareModalSession {
                         failedIds: failed.map { String($0.peerId.toInt64()) },
                         target: targetName,
                         targetId: String(last.peerId.toInt64()),
-                        reason: last.reason
+                        waitSeconds: last.waitSeconds
                     ))
                 }
 
@@ -1433,13 +1466,13 @@ private final class ShareModalSession {
                 reply(.record(["status": .string("incomplete")]))
             case .cancelled:
                 reply(.record(["status": .string("cancelled")]))
-            case let .blocked(failedIds, target, targetId, reason):
+            case let .blocked(failedIds, target, targetId, waitSeconds):
                 reply(.record([
                     "status": .string("blocked"),
                     "failedIds": .list(failedIds.map(Value.string)),
                     "target": .string(target),
                     "targetId": .string(targetId),
-                    "reason": .string(reason),
+                    "waitSeconds": waitSeconds.map { .int(Int($0)) } ?? .null,
                 ]))
             }
         }, error: { [weak self] error in
@@ -1449,9 +1482,13 @@ private final class ShareModalSession {
                 withExtendedLifetime(lifetime) {}
             })
             reply(.record(["status": .string("error")]))
-        }, completed: {
-            reply(.record(["status": .string("cancelled")]))
+        }, completed: { [weak self] in
+            guard let self, !self.pickerClosed else { return }
+            reply(.record(["status": .string("failed")]))
         })
+        if let status = Self.unstartedStatus(start) {
+            reply(.record(["status": .string(status)]))
+        }
     }
 
     private enum PerformOutcome {
@@ -1464,7 +1501,7 @@ private final class ShareModalSession {
         case done
         case incomplete
         case cancelled
-        case blocked(failedIds: [String], target: String, targetId: String, reason: String)
+        case blocked(failedIds: [String], target: String, targetId: String, waitSeconds: Int32?)
     }
 
     private func sharePaidMessageStars(_ ids: [PeerId]) -> Signal<[PeerId: StarsAmount], NoError> {

@@ -92,6 +92,37 @@ final class ControllerWindowTests: XCTestCase {
         XCTAssertEqual(invoked, ["menu", "modal", "popover", "screen"])
     }
 
+    func testPasteStaysInTheFocusedEditorUntilFocusIsCleared() {
+        let window = makeWindow()
+        defer { window.close() }
+        let composer = PasteProbeEditor(frame: NSRect(x: 0, y: 0, width: 100, height: 25))
+        let search = PasteProbeEditor(frame: NSRect(x: 0, y: 40, width: 100, height: 25))
+        window.contentView?.addSubview(composer)
+        window.contentView?.addSubview(search)
+        window.set(responder: { composer }, with: composer, priority: .medium)
+        XCTAssertTrue(window.makeFirstResponder(search))
+
+        let firstPaste = expectation(description: "First paste delivered")
+        search.onPaste = { firstPaste.fulfill() }
+        composer.onPaste = { firstPaste.fulfill() }
+        window.pasteToFirstResponder(window)
+        wait(for: [firstPaste], timeout: 1)
+        XCTAssertTrue(window.firstResponder === search)
+        XCTAssertEqual(search.pasteCount, 1)
+        XCTAssertEqual(composer.pasteCount, 0)
+
+        XCTAssertTrue(window.makeFirstResponder(nil))
+
+        let secondPaste = expectation(description: "Second paste delivered")
+        search.onPaste = { secondPaste.fulfill() }
+        composer.onPaste = { secondPaste.fulfill() }
+        window.pasteToFirstResponder(window)
+        wait(for: [secondPaste], timeout: 1)
+        XCTAssertTrue(window.firstResponder === composer)
+        XCTAssertEqual(search.pasteCount, 1)
+        XCTAssertEqual(composer.pasteCount, 1)
+    }
+
     func testReturnModifiersAndKeyEquivalentInterception() throws {
         let window = makeWindow()
         defer { window.close() }
@@ -223,6 +254,16 @@ final class ControllerWindowTests: XCTestCase {
 
 private final class KeyWindow: Window {
     override var isKeyWindow: Bool { true }
+}
+
+private final class PasteProbeEditor: NSTextView {
+    private(set) var pasteCount = 0
+    var onPaste: (() -> Void)?
+
+    override func paste(_ sender: Any?) {
+        pasteCount += 1
+        onPaste?()
+    }
 }
 
 private final class FocusController: LoomController {

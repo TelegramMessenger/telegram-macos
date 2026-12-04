@@ -193,15 +193,9 @@ public class ChatAudioContentView: ChatMediaContentView, APDelegate {
     
     public override func open() {
         if let parameters = parameters as? ChatMediaMusicLayoutParameters, let context = context, let parent = parent  {
-            if let controller = ChatMediaUIHooks.shared.getAudioPlayer(context), controller.playOrPause(parent.id) {
+            if parameters.toggleAudio(parent, resource: parameters.resource.id, context: context) {
             } else {
-                let controller:APController
-
-                if parameters.isWebpage {
-                    controller = APSingleResourceController(context: context, wrapper: APSingleWrapper(resource: parameters.resource, mimeType: parameters.file.mimeType, name: parameters.title, performer: parameters.performer, duration: parameters.file.duration, id: parent.chatStableId, file: parameters.file), streamable: true, volume: FastSettings.volumeRate)
-                } else {
-                    controller = APChatMusicController(context: context, chatLocationInput: parameters.chatLocationInput(parent), mode: parameters.chatMode, index: MessageIndex(parent), volume: FastSettings.volumeRate)
-                }
+                let controller = parameters.audioController(for: parent, file: parameters.file, context: context)
                 self.reportMediaOpen()
                 parameters.showPlayer(controller)
                 controller.start()

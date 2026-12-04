@@ -68,6 +68,13 @@ public struct DictatorInstallerState: Equatable {
 public final class DictatorInstaller {
     public static let shared = DictatorInstaller()
     public static var updatesSource = "qwekfojklhr"
+    public static var runsOnThisMac: Bool {
+        #if arch(arm64)
+        return ProcessInfo.processInfo.isOperatingSystemAtLeast(OperatingSystemVersion(majorVersion: 14, minorVersion: 0, patchVersion: 0))
+        #else
+        return false
+        #endif
+    }
     public static var managesApp: Bool {
         return !LocalAgentClient.isSandboxed
     }
@@ -196,6 +203,7 @@ public final class DictatorInstaller {
             }
             return self.download(release, account: account)
         } |> deliverOnMainQueue).start(next: { [weak self] release, path in
+            DictatorAssetFetcher.shared.prefetchSetupAssets(account: account, build: release.build)
             self?.downloaded(release, path: path, replacing: nil)
         }, error: { [weak self] error in
             self?.fail(DictatorInstaller.text(error))
@@ -251,6 +259,7 @@ public final class DictatorInstaller {
             }
             self.log("release page \(release.build): \(link)")
             open(link)
+            DictatorAssetFetcher.shared.prefetchSetupAssets(account: account, build: release.build)
         }, error: { [weak self] error in
             self?.fail(DictatorInstaller.text(error))
         }))
@@ -271,6 +280,7 @@ public final class DictatorInstaller {
         }
         armStall()
         disposable.set((download(release, account: account) |> deliverOnMainQueue).start(next: { [weak self] release, path in
+            DictatorAssetFetcher.shared.prefetchSetupAssets(account: account, build: release.build)
             self?.downloaded(release, path: path, replacing: app)
         }, error: { [weak self] error in
             self?.fail(DictatorInstaller.text(error))
@@ -317,8 +327,8 @@ public final class DictatorInstaller {
     }
 
     private func newest(account: Account) -> Signal<DictatorRelease, InternalUpdaterError> {
-        return requestUpdatesXml(account: account, source: DictatorInstaller.updatesSource)
-            |> timeout(30.0, queue: .concurrentDefaultQueue(), alternate: .fail(.xmlLoad))
+        return DictatorChannel.appcast(account: account, source: DictatorInstaller.updatesSource)
+            |> timeout(60.0, queue: .concurrentDefaultQueue(), alternate: .fail(.xmlLoad))
             |> mapToSignal { data -> Signal<DictatorRelease, InternalUpdaterError> in
                 guard let release = DictatorInstall.newest(DictatorInstall.parse(data)) else {
                     return .fail(.generic)

@@ -18,7 +18,7 @@ final class InstantPageStackTests: XCTestCase {
         var stackIdentifier: String { "0:\(number)" }
         var stackWebPageId: MediaId { MediaId(namespace: 0, id: number) }
         var stackWindowTitle: String { "Window \(number)" }
-        var stackTitle: String { "Site \(number)" }
+        var websiteName: String? { "Site \(number)" }
         var stackURL: String? { "https://example.com/\(number)" }
         var stackIsScrolled: Bool { false }
         var stackProgress: Signal<CGFloat, NoError> { .single(0) }

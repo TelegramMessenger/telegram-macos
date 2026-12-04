@@ -7,7 +7,7 @@ final class GroupCallSettingsFlowTests: XCTestCase {
     static let legacyBehaviour = [
         "the call title input (managers only) renames the call on every edit with updateTitle(force: false) and once more with force: true when the modal closes: groupcall.setTitle",
         "display as: the account and every displayAsPeers entry with subscriber counts, a check on the joined peer, a click reconnects as that peer: groupcall.joinAs; a loading row while the list is nil",
-        "the messages switch (canManageComments) toggles updateMessagesEnabled: groupcall.setComments",
+        "the messages switch (messagesEnabled.canChange) toggles updateMessagesEnabled: groupcall.setComments",
         "recording (managers of a peer call, not scheduled): name input, include video switch, portrait/landscape tiles (landscape first), start asks to confirm and records with the typed name (nil when empty) and the orientation only with video: groupcall.confirm + groupcall.record",
         "a running recording shows the live timer; stop asks to confirm, stops and shows VoiceChat.Toast.Stop",
         "speaking permissions: all members / only admins set updateDefaultParticipantsAreMuted: groupcall.setMuted",
@@ -55,15 +55,14 @@ final class GroupCallSettingsFlowTests: XCTestCase {
             "title": .string("Weekly Sync"),
             "canManage": .bool(true),
             "isStream": .bool(false),
-            "scheduled": .bool(false),
-            "hasPeer": .bool(true),
-            "creator": .bool(true),
-            "recordable": .bool(true),
-            "recordKind": .string("audio"),
+            "scheduledAt": .null,
+            "peer": ["isCreator": true],
+            "callPeer": ["isChannel": false, "isGigagroup": false],
+            "hasActiveVideo": .bool(false),
             "recordingStart": .null,
+            "timeOffset": 0,
             "mutedByDefault": .bool(false),
-            "canComments": .bool(true),
-            "comments": .bool(false),
+            "messagesEnabled": ["canChange": true, "isEnabled": false],
             "joinAs": .string("10"),
             "account": peer("10", "Alice"),
             "peers": .list([peer("20", "News", kind: "channel", subscribers: 420)]),
@@ -101,7 +100,6 @@ final class GroupCallSettingsFlowTests: XCTestCase {
             update(.double(1_700_000_065))
             return {}
         }
-        libraries.implement("calls.countdown") { args in .string("T\(Int(args[0].asDouble ?? 0))") }
         libraries.implement("groupcall.credential") { args in .string(args[0].text == "server-url" ? "rtmps://example" : "KEY12345\(Int(args[1].asDouble ?? 0))") }
         for name in ["setTitle", "joinAs", "setComments", "record", "setMuted", "setMode", "recordShortcut", "stopShortcut", "checkPermission", "openPermissions", "setNoise", "setCaptions", "resetLink", "revokeKey", "copy", "end"] {
             libraries.implementAction("groupcall." + name) { args, _ in calls.actions.append((name, args)) }
@@ -258,7 +256,7 @@ final class GroupCallSettingsFlowTests: XCTestCase {
         try pushDevices(calls, runtime)
 
         XCTAssertNil(element(runtime.root, id: "recordName"))
-        XCTAssertTrue(texts(try XCTUnwrap(element(runtime.root, id: "recording"))).contains("T65"))
+        XCTAssertTrue(texts(try XCTUnwrap(element(runtime.root, id: "recording"))).contains("01:05"))
         XCTAssertEqual(calls.nowRunning.last, true)
         try tap(runtime, "recording")
         XCTAssertEqual(calls.confirms.last?.event, "stopRecording")
@@ -330,7 +328,7 @@ final class GroupCallSettingsFlowTests: XCTestCase {
     func testLoadingJoinAsWithoutManagement() throws {
         let calls = Calls()
         let runtime = try make(calls)
-        try push(calls, runtime, ["canManage": .bool(false), "recordable": .bool(false), "canComments": .bool(false), "peers": .null, "creator": .bool(false)])
+        try push(calls, runtime, ["canManage": false, "messagesEnabled": .null, "peers": .null, "peer": ["isCreator": false]])
         XCTAssertNotNil(element(runtime.root, id: "loading"))
         XCTAssertNil(element(runtime.root, id: "title"))
         XCTAssertNil(element(runtime.root, id: "end"))
@@ -379,17 +377,17 @@ final class GroupCallSettingsFlowTests: XCTestCase {
         XCTAssertNil(element(runtime.root, id: "captions"))
 
         let captions = try XCTUnwrap(calls.pushCaptions)
-        captions(.bool(false))
+        captions(["available": true, "enabled": false])
         _ = runtime.flush()
         try tap(runtime, "captions")
         XCTAssertEqual(calls.names("setCaptions").last, [.bool(true)])
 
-        captions(.bool(true))
+        captions(["available": true, "enabled": true])
         _ = runtime.flush()
         try tap(runtime, "captions")
         XCTAssertEqual(calls.names("setCaptions").last, [.bool(false)])
 
-        captions(.null)
+        captions(["available": false, "enabled": true])
         _ = runtime.flush()
         XCTAssertNil(element(runtime.root, id: "captions"))
     }

@@ -84,7 +84,7 @@ ScrollView {
                 }
             }.pixelCenter("round").frame(height: 40).background(.card).cornerRadius(10, curve: "continuous").clip().fillWidth()
         }.padding(h: 20).fillWidth().id("inputCard")
-        Footer(text: quote.receiveText).id("commission")
+        Footer(text: l10n("Star.Nft.Sell.Info", quote.proceeds)).id("commission")
         if !restrictsTrading {
             SectionGap()
             Card {

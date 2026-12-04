@@ -102,6 +102,7 @@ public final class StudioPluginPanel {
     public private(set) var stage: StudioStageWindow?
     private let screen: StudioLoomScreen
     private var draft = StudioManifestDraft()
+    private var preparingManifest: Data?
     private var built: (title: String, detail: String) = ("", "")
 
     private static let events: [String: (StudioPluginPanel) -> (String) -> Void] = [
@@ -160,7 +161,17 @@ public final class StudioPluginPanel {
             project["files"] = .list(session.files.map { .record(["path": .string($0), "current": .bool($0 == session.currentPath)]) })
             project["tested"] = .bool(session.studio.isTested(id))
             project["installed"] = .bool(session.studio.origin(of: id) != nil)
-            if draft.load(session.studio.draftText(id, path: "plugin.json") ?? "") {
+            let manifest = session.studio.draftText(id, path: "plugin.json") ?? ""
+            let bytes = Data(manifest.utf8)
+            if (try? LoomPluginMetadata.require([bytes])) == nil, preparingManifest != bytes {
+                preparingManifest = bytes
+                LoomPluginMetadata.prepare([bytes]) { [weak self] error in
+                    guard let self, self.preparingManifest == bytes else { return }
+                    self.preparingManifest = nil
+                    if error == nil { self.refresh() }
+                }
+            }
+            if draft.load(manifest) {
                 runtime.set("formName", .string(draft.name))
                 runtime.set("formVersion", .string(draft.version))
             }

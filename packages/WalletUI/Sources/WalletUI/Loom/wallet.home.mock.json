@@ -3,16 +3,15 @@
   "state": {
     "home": {
       "ready": true,
-      "banners": [],
-      "actionsEnabled": true,
-      "sendEnabled": true,
-      "protect": false,
-      "settingUp": false,
-      "hasTabs": true,
+      "phase": "wallet",
+      "hasAddress": true,
+      "resolvingSigningAccess": false,
+      "accentLightness": 0.5,
+      "hasTwoStepAuth": true,
+      "canLoadMoreCollectibles": true,
+      "collectibles": [],
+      "hasCollectibles": false,
       "tab": "transactions",
-      "collectiblesGrid": false,
-      "collectiblesLoading": false,
-      "giftFooter": false,
       "transactions": [
         {
           "id": "payment-01",
@@ -30,9 +29,8 @@
       ],
       "canLoadMore": false,
       "loadingMore": false,
-      "smallFooter": "",
-      "zeroFees": "Transfers between Telegram contacts have no fees.",
-      "terms": "Read the wallet terms before making a transfer."
+      "minimumAmount": "0.01",
+      "freeTransfers": 3
     },
     "headerTitle": "Wallet",
     "headerSubtitle": "12.50 TON"
@@ -45,8 +43,8 @@
       "state": {
         "home": {
           "transactions": [],
-          "sendEnabled": false,
-          "hasTabs": false
+          "resolvingSigningAccess": true,
+          "canLoadMoreCollectibles": false
         }
       }
     },

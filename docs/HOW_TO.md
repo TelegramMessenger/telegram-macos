@@ -27,7 +27,7 @@ Prove: extend `packages/LoomTelegram/Tests/LoomTelegramTests/GeneralSettingsFlow
 ## Add a Loom library function
 
 1. Check that it doesn't exist: `tgdocs search "<what it does>"` ranks `library/<name>` sections, `loom docs libraries` lists every function.
-2. Declare it in `packages/LoomTelegram/Sources/LoomTelegram/TelegramLibraries.swift`: `LoomFunction("name", ["arg"], kind: .source|.action|.async, access: .app, summary: "…")` inside the library, and add a new library to `declarations`. Use the lowest access that works; `public` only for pure, data-free functions.
+2. Declare it in `packages/LoomTelegram/Sources/LoomTelegram/TelegramLibraries.swift`: `LoomFunction("name", ["arg"], kind: .source|.action|.async, access: .app, summary: "…")` inside the library, and add a new library, in its own `extension LoomTelegramLibraries { … }` block, to `declarations`. Use the lowest access that works; `public` only for pure, data-free functions.
 3. Implement it: app-wide functions (`ui.*`, `navigate.*`, `account.*`) in `telegramLoomLibraries` in `Telegram-Mac/packages-integration/hooks/LoomUIInstall.swift`; per-screen ones in the feature's `<Feature>LoomLibrary.swift` with `libraries.implementSource/implementAction/implement("lib.fn")`. A source returns its cancel closure; per-screen state lives in the closures `make` captures (no globals).
 4. Call it from the document after `import <library>`.
 

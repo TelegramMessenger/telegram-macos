@@ -9,45 +9,40 @@ import navigate
 import starTransaction
 import ui
 
-state tx = [
-    "ready": false,
-    "isGift": false,
-    "isUniqueGift": false,
-    "backdrop": "",
-    "showScene": false,
-    "artworkKind": "",
-    "artworkImage": "",
-    "showSubscriptionBadge": false,
-    "title": "",
-    "hasAuthor": false,
-    "authorText": "",
-    "hasInfo": false,
-    "infoSpans": [],
-    "infoSize": 15,
-    "infoBottomPad": 2,
-    "hasResale": false,
-    "resaleSpans": [],
-    "isRefund": false,
-    "hasDesc": false,
-    "descSpans": [],
-    "headerBottomPad": 0,
-    "afterHeaderGap": 10,
-    "tableWidth": 300,
-    "tableLeftWidth": 0,
-    "rows": [],
-    "showProfileFooter": false,
-    "savedToProfile": false,
-    "showTosFooter": false,
-    "buttonTitleKey": "Modal.Done",
-    "buttonAction": "done",
-    "prepaidUpgradeHash": "",
-    "hasReference": false,
-    "txId": "",
-    "nftLink": "",
-    "canDeleteGift": false,
-    "canTransferUnique": false,
-    "headerA11yValue": ""
-] from starTransaction.details()
+import "./stars.transaction.header.loom"
+import "./stars.transaction.rows.loom"
+
+state model = nil from starTransaction.details()
+state tx = ["ready": false]
+
+func presentation(m) {
+    let isGift = isGiftTransaction(m)
+    let unique = m.uniqueNumber != nil
+    let art = artwork(m, isGift)
+    let info = transactionInfo(m)
+    let desc = transactionDescription(m)
+    let button = transactionButton(m)
+    let hasDetail = info.hasInfo || m.refund
+    let speech = filter(map([info.speech, desc.speech, m.refund ? l10n("Star.List.Refund") : nil], part => starTransaction.speechPart(replace(part ?? "", "🤡", ""))), part => part != "")
+    let table = starTransaction.layoutTable(transactionRows(m))
+    return [...info, ...table, "ready": true, "isGift": isGift, "isUniqueGift": unique, "backdrop": m.backdrop,
+        "title": transactionTitle(m, isGift), "authorName": isGift && !unique && m.author != nil ? m.author.address ?? "" : nil,
+        "showScene": m.showAnimatedScene, "artworkKind": art.kind, "artworkImage": art.image, "showSubscriptionBadge": m.subscription != nil,
+        "isRefund": m.refund, "hasDesc": desc != nil, "descSpans": desc.spans, "headerA11yValue": join(speech, ", "),
+        "headerBottomPad": desc != nil ? (unique ? 10 : 0) : hasDetail ? (unique ? 8 : 0) : unique ? 15 : 5,
+        "afterHeaderGap": desc == nil && hasDetail && !unique ? 8 : 10,
+        "buttonTitleKey": button.key, "buttonAction": button.action,
+        "showProfileFooter": button.key != "Modal.Done" && (m.gift.hash ?? "") == "" && m.gift.canUpgrade,
+        "showTosFooter": button.key == "Modal.Done" && m.purpose != "tonGift" && !m.currencyTon,
+        "savedToProfile": m.gift.saved, "prepaidUpgradeHash": m.gift.hash ?? "", "hasReference": m.hasReference,
+        "canDeleteGift": deletableGift(m), "canTransferUnique": m.uniqueOwner == m.accountId, "nftLink": unique ? m.linkPrefix + "nft/" + replace(replace(m.uniqueTitle, " ", ""), "’", "") + "-" + str(m.uniqueNumber) : ""]
+}
+
+on change(slot) {
+    if slot == "model" && model != nil {
+        tx = presentation(model)
+    }
+}
 
 func uniqueActionsMenu() = [
     ["title": l10n("Context.Copy"), "id": "copyNft", "icon": "menu_copy_link"],
@@ -140,7 +135,7 @@ on badge(action, payload) {
 on convertStars() {
     let q = starTransaction.convertQuote()
     if q != nil {
-        if q.allowed {
+        if q.deadline > q.now {
             ui.confirm(
                 "convertConfirmed",
                 l10n("Star.Transaction.ConvertAlert.Header"),
@@ -194,7 +189,7 @@ component TransactionTableCaption(caption, x, y) {
 
 component TransactionRowText(row) {
     ZStack(alignment: .topLeading) {
-        Text(spans: row.rightSpans).font(.body).color(.text).lineLimit(row.rightLines)
+        Text(spans: row.rightSpans).font(.body).color(.text).lineLimit(row.rightLines ?? 0)
             .accessibility(row.rightA11y).onLink { emit("rowLink", row.id, url) }.id("rowText." + row.id)
         for header, index in row.rightCodeHeaders key index {
             Rect().background(.clear).frame(width: header.width, height: 22).offset(x: header.x, y: header.y)
@@ -212,8 +207,8 @@ component TransactionRowBadge(row, leading) {
         } else {
             Text(row.badgeText).font(size: 11).color(row.badgeColor).lineLimit(1).padding(h: 5, top: 2, bottom: 3)
         }
-    }.spacing(0).justify(.center).background(color(row.badgeColor, 0.2)).cornerRadius(999, curve: "continuous").clip().pressScale(1.03).pressOpacity(1).margin(leading: leading).priority(1).accessibility(row.badgeA11y, role: "button").onTap {
-        if row.badgeAction != "" { emit("badge", row.badgeAction, row.badgePayload) }
+    }.spacing(0).justify(.center).background(color(row.badgeColor, 0.2)).cornerRadius(999, curve: "continuous").clip().pressScale(1.03).pressOpacity(1).margin(leading: leading).priority(1).accessibility(row.left + ", " + row.badgeText, role: "button").onTap {
+        if row.badgeAction { emit("badge", row.badgeAction, row.badgePayload) }
     }.id("badge." + row.id)
 }
 
@@ -255,12 +250,14 @@ ScrollView {
                         Spacer().frame(height: 10)
                     }
 
-                    Text(tx.title).font(size: 18, weight: .medium).color(tx.isUniqueGift ? "white" : "text").textAlign(.center).padding(h: 20, bottom: 2).accessibility(tx.title, role: "staticText", value: tx.headerA11yValue).id("headerTitle")
+                    let title = tx.title
+                    Text(title).font(size: 18, weight: .medium).color(tx.isUniqueGift ? "white" : "text").textAlign(.center).padding(h: 20, bottom: 2).accessibility(title, role: "staticText", value: tx.headerA11yValue).id("headerTitle")
 
-                    if tx.hasAuthor {
+                    let author = tx.authorName == nil ? "" : l10n("Star.Transaction.Released.By", tx.authorName)
+                    if author != "" {
                         Spacer().frame(height: 5)
                         Button {
-                            Text(tx.authorText).font(.body).color(.secondary).lineLimit(1).lineBreak(.middle).padding(bottom: 1)
+                            Text(author).font(.body).color(.secondary).lineLimit(1).lineBreak(.middle).padding(bottom: 1)
                         }.spacing(0).pressScale(1.03).pressOpacity(1).tapOnPress().padding(h: 20).onTap { starTransaction.openAuthorMenu("authorPeerPicked") }.id("author")
                     }
 
@@ -315,7 +312,7 @@ ScrollView {
                 VStack(spacing: 0, alignment: .leading) {
                     for row, i in tx.rows key row.id {
                         ZStack(alignment: .leading) {
-                            if row.hasLeft {
+                            if row.left != nil {
                                 Rect().background(.separator, opacity: 0.3).border(.separator, trailing: 1).frame(width: tx.tableLeftWidth, height: row.height)
                                 if row.leftCaption != nil {
                                     ZStack(alignment: .topLeading) {
@@ -326,26 +323,26 @@ ScrollView {
                                 }
                             }
                             HStack(spacing: 0, alignment: .center) {
-                                if row.badgeText != "" && row.badgeWrapped {
+                                if row.badgeText && row.badgeWrapped {
                                     VStack(spacing: 5, alignment: .leading) {
                                         HStack(spacing: 0, alignment: .center) {
-                                        if row.icon != "" {
-                                            Image(row.icon).contentMode(row.iconFill ? "fill" : "fit").frame(width: row.iconSize, height: row.iconSize).margin(trailing: 5).priority(2).accessibility(role: "none")
-                                        }
+                                            if row.icon {
+                                                Image(row.icon).contentMode(row.iconFill ? "fill" : "fit").frame(width: row.iconSize, height: row.iconSize).margin(trailing: 5).priority(2).accessibility(role: "none")
+                                            }
                                             TransactionRowText(row: row)
                                         }
                                         TransactionRowBadge(row: row, leading: 0)
                                     }
                                 } else {
-                                    if row.icon != "" {
+                                    if row.icon {
                                         Image(row.icon).contentMode(row.iconFill ? "fill" : "fit").frame(width: row.iconSize, height: row.iconSize).margin(trailing: 5).priority(2).accessibility(role: "none")
                                     }
                                     TransactionRowText(row: row)
-                                    if row.badgeText != "" {
+                                    if row.badgeText {
                                         TransactionRowBadge(row: row, leading: 6)
                                     }
                                 }
-                            }.justify(.start).pixelCenter("round").frame(height: row.height).padding(leading: row.hasLeft ? tx.tableLeftWidth + 10 : 10, trailing: 10).fillWidth()
+                            }.justify(.start).pixelCenter("round").frame(height: row.height).padding(leading: row.left != nil ? tx.tableLeftWidth + 10 : 10, trailing: 10).fillWidth()
                         }.pixelCenter("round").frame(height: row.height).fillWidth().border(.separator, bottom: i < count(tx.rows) - 1 ? 1 : 0).id("row." + row.id)
                     }
                 }.frame(width: tx.tableWidth ?? 300).background(.card).cornerRadius(20, curve: "continuous").border(.separator, 1).clip().margin(h: 20).id("detailsTable")

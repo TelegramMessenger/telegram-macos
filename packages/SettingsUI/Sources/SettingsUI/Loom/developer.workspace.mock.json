@@ -2370,6 +2370,222 @@
           }
         }
       }
+    },
+    "aiTools": {
+      "libraries": {
+        "loomdev.state": {
+          "value": {
+            "templates": [
+              {
+                "kind": "empty",
+                "title": "Empty add-on",
+                "summary": "One floating panel with a title, ready to grow."
+              },
+              {
+                "kind": "panel",
+                "title": "Panel",
+                "summary": "A floating panel opened from the chat menu."
+              },
+              {
+                "kind": "overlay",
+                "title": "Overlay",
+                "summary": "A layer over the chat list."
+              },
+              {
+                "kind": "widget",
+                "title": "Widget",
+                "summary": "A card in the chat list widgets."
+              }
+            ],
+            "projects": [
+              {
+                "key": "/Users/me/Library/Application Support/Telegram/Loom Developer/Projects/unread",
+                "name": "Unread",
+                "pluginID": "dev.unread",
+                "linked": false,
+                "installed": true,
+                "running": true,
+                "access": "full"
+              },
+              {
+                "key": "/tmp/clock",
+                "name": "Clock Widget",
+                "pluginID": "dev.clock-widget",
+                "linked": true,
+                "installed": false,
+                "running": false,
+                "access": "full"
+              },
+              {
+                "key": "/tmp/mentions",
+                "name": "Mentions Overlay",
+                "pluginID": "dev.mentions-overlay",
+                "linked": false,
+                "installed": true,
+                "running": false,
+                "access": "user"
+              }
+            ],
+            "project": {},
+            "diagnostics": [],
+            "issues": [],
+            "log": [
+              {
+                "time": "12:01:07",
+                "text": "Reloaded after a change · Unread 1.0.0",
+                "error": false
+              },
+              {
+                "time": "12:00:41",
+                "text": "Opened panel",
+                "error": false
+              },
+              {
+                "time": "12:00:41",
+                "text": "Installed · Unread 1.0.0",
+                "error": false
+              }
+            ],
+            "journal": [
+              {
+                "time": "12:01:08",
+                "permission": "chats.read",
+                "operation": "telegram.chats.list",
+                "allowed": true
+              }
+            ],
+            "notice": "",
+            "runError": "",
+            "bridge": {
+              "available": true,
+              "pairing": "",
+              "allowReady": false,
+              "replacing": false,
+              "ticket": "",
+              "claudeDesktop": true,
+              "tools": [
+                {
+                  "name": "Claude Code",
+                  "date": "Dec 3, 2026 at 19:12"
+                }
+              ]
+            }
+          }
+        }
+      },
+      "state": {
+        "toolsOpen": true
+      },
+      "width": 1280
+    },
+    "aiToolsCopied": {
+      "libraries": {
+        "loomdev.state": {
+          "value": {
+            "templates": [
+              {
+                "kind": "empty",
+                "title": "Empty add-on",
+                "summary": "One floating panel with a title, ready to grow."
+              },
+              {
+                "kind": "panel",
+                "title": "Panel",
+                "summary": "A floating panel opened from the chat menu."
+              },
+              {
+                "kind": "overlay",
+                "title": "Overlay",
+                "summary": "A layer over the chat list."
+              },
+              {
+                "kind": "widget",
+                "title": "Widget",
+                "summary": "A card in the chat list widgets."
+              }
+            ],
+            "projects": [
+              {
+                "key": "/Users/me/Library/Application Support/Telegram/Loom Developer/Projects/unread",
+                "name": "Unread",
+                "pluginID": "dev.unread",
+                "linked": false,
+                "installed": true,
+                "running": true,
+                "access": "full"
+              },
+              {
+                "key": "/tmp/clock",
+                "name": "Clock Widget",
+                "pluginID": "dev.clock-widget",
+                "linked": true,
+                "installed": false,
+                "running": false,
+                "access": "full"
+              },
+              {
+                "key": "/tmp/mentions",
+                "name": "Mentions Overlay",
+                "pluginID": "dev.mentions-overlay",
+                "linked": false,
+                "installed": true,
+                "running": false,
+                "access": "user"
+              }
+            ],
+            "project": {},
+            "diagnostics": [],
+            "issues": [],
+            "log": [
+              {
+                "time": "12:01:07",
+                "text": "Reloaded after a change · Unread 1.0.0",
+                "error": false
+              },
+              {
+                "time": "12:00:41",
+                "text": "Opened panel",
+                "error": false
+              },
+              {
+                "time": "12:00:41",
+                "text": "Installed · Unread 1.0.0",
+                "error": false
+              }
+            ],
+            "journal": [
+              {
+                "time": "12:01:08",
+                "permission": "chats.read",
+                "operation": "telegram.chats.list",
+                "allowed": true
+              }
+            ],
+            "notice": "",
+            "runError": "",
+            "bridge": {
+              "available": true,
+              "pairing": "",
+              "allowReady": false,
+              "replacing": false,
+              "ticket": "",
+              "claudeDesktop": true,
+              "tools": [
+                {
+                  "name": "Claude Code",
+                  "date": "Dec 3, 2026 at 19:12"
+                }
+              ],
+              "claudeAdded": true
+            }
+          }
+        }
+      },
+      "state": {
+        "toolsOpen": true,
+        "copiedClient": "codex"
+      },
+      "width": 1280
     }
   }
 }

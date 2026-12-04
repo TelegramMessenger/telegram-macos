@@ -17,57 +17,48 @@ import LoomTelegram
 import LoomUI
 
 public enum ChannelReactionsLoomLibrary {
-    public static func initialState(context: any AccountContextProtocol, allowed: PeerAllowedReactions?, available: AvailableReactions, maximum: Int32?, paid: Bool?) -> [String: Value] {
-        initialState(allowed: allowed, available: available, maximum: maximum, limit: context.appConfiguration.getGeneralValue("reactions_uniq_max", orElse: 11), paid: paid)
+    public static func initialState(context: any AccountContextProtocol, allowed: PeerAllowedReactions?, maximum: Int32?, paid: Bool?) -> [String: Value] {
+        initialState(allowed: allowed, maximum: maximum, limit: context.appConfiguration.getGeneralValue("reactions_uniq_max", orElse: 11), paid: paid)
     }
 
-    static func initialState(allowed: PeerAllowedReactions?, available: AvailableReactions, maximum: Int32?, limit: Int32, paid: Bool?) -> [String: Value] {
-        let draft = initialDraft(allowed: allowed, available: available, paid: paid)
+    static func initialState(allowed: PeerAllowedReactions?, maximum: Int32?, limit: Int32, paid: Bool?) -> [String: Value] {
+        let selection: Value
+        switch allowed {
+        case .all?: selection = .string("all")
+        case .empty?: selection = .string("empty")
+        case let .limited(reactions)?: selection = .list(reactions.map(reactionValue))
+        case nil: selection = .null
+        }
         return [
-            "enabled": .bool(allowed != .empty),
-            "text": .string(draft.string),
-            "entities": LoomRichText.records(chatTextAttributes(from: draft)),
-            "builtinIds": .list(available.reactions.map { .string(String($0.activateAnimation.fileId.id)) }),
+            "allowed": selection,
+            "paid": paid.map(Value.bool) ?? .null,
             "paidId": .string(String(LocalAnimatedSticker.premium_reaction_6.file.fileId.id)),
-            "paidPickerId": available.reactions.first(where: { $0.value == .stars }).map { .string(String($0.activateAnimation.fileId.id)) } ?? .null,
-            "supportsPaid": .bool(paid != nil),
             "maximum": maximum.map { .int(Int($0)) } ?? .null,
-            "limit": .int(Int(max(1, limit))),
+            "configuredLimit": .int(Int(limit)),
         ]
     }
 
-    static func initialDraft(allowed: PeerAllowedReactions?, available: AvailableReactions, paid: Bool?) -> NSAttributedString {
-        let draft = NSMutableAttributedString(string: "")
-        if paid == true {
-            draft.append(.makeAnimated(LocalAnimatedSticker.premium_reaction_6.file, text: "⭐"))
+    private static func reactionValue(_ reaction: MessageReaction.Reaction) -> Value {
+        switch reaction {
+        case let .builtin(emoji): return .record(["emoji": .string(emoji)])
+        case let .custom(id): return .record(["customId": .string(String(id))])
+        case .stars: return .string("stars")
         }
-        let reactions: [MessageReaction.Reaction]
-        switch allowed {
-        case .all?, .empty?:
-            reactions = available.reactions.map(\.value)
-        case let .limited(values)?:
-            reactions = values
-        case nil:
-            reactions = []
-        }
-        for reaction in reactions {
-            switch reaction {
-            case .builtin:
-                if let entry = available.reactions.first(where: { $0.value == reaction }) {
-                    draft.append(.makeAnimated(entry.activateAnimation._parse(), text: reaction.string))
-                }
-            case let .custom(fileId):
-                draft.append(.makeAnimated(fileId, text: clown))
-            case .stars:
-                break
-            }
-        }
-        return draft
+    }
+
+    static func availableValue(_ available: AvailableReactions) -> Value {
+        .list(available.reactions.map {
+            .record(["reaction": reactionValue($0.value), "fileId": .string(String($0.activateAnimation.fileId.id))])
+        })
     }
 
     static func make(context: any AccountContextProtocol, peerId: PeerId, available: AvailableReactions) -> LoomLibraries {
         let libraries = LoomLibraries([LoomTelegramLibraries.channelReactions])
         let session = Session(context: context, peerId: peerId, available: available)
+        libraries.implementSource("channelReactions.available") { _, call, update in
+            if call.current.isNull { update(availableValue(available)) }
+            return {}
+        }
         libraries.implementSource("channelReactions.boostLevel") { _, _, update in
             let statuses = combineLatest(context.engine.peers.getChannelBoostStatus(peerId: peerId), context.engine.peers.getMyBoostStatus())
             let request = (statuses |> deliverOnMainQueue).start(next: { stats, myStatus in

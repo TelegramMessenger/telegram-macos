@@ -1,6 +1,7 @@
 import "./chat.history.drawn.interaction.loom"
 import "./chat.history.drawn.chrome.loom"
 import "./chat.history.drawn.dots.loom"
+import "./chat.history.drawn.markup.loom"
 component AudioBackdrop(b) {
     if b.direct {
         Image(b.fill).contentMode(b.fm).frame(width: b.w, height: b.h)
@@ -30,7 +31,7 @@ component AudioTranscribeGlyph(t) {
     if t.s != "" {
         Media(t.s).frame(width: t.w, height: t.h)
     } else {
-        Image(t.img).tint(t.pc).frame(width: t.w, height: t.h)
+        Image(t.img).frame(width: t.w, height: t.h)
     }
 }
 
@@ -269,5 +270,6 @@ component AudioRow(b, s, all = nil, x = nil, hovered = false, ins = 0) {
         if b.chrome {
             DrawnRowChrome(c: b.chrome, hovered: hovered, ins: ins)
         }
+        RichMarkupKeyboard(buttons: b.audio.mk, titles: b.audio.mkt)
     }
 }

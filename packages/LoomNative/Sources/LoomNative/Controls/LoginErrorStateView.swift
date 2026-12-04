@@ -1,22 +1,26 @@
 import Cocoa
 import SwiftSignalKit
-public enum LoginAuthErrorState : Equatable {
+import IdentifiedEquatable
+public enum LoginAuthErrorState : ValueEquatable {
     case normal
     case error(String)
 }
-public func ==(lhs:LoginAuthErrorState, rhs:LoginAuthErrorState) -> Bool {
-    switch lhs {
-    case .normal:
-        if case .normal = rhs {
-            return true
-        } else {
-            return false
-        }
-    case let .error(lhsError):
-        if case let .error(rhsError) = rhs {
-            return lhsError == rhsError
-        } else {
-            return false
+extension LoginAuthErrorState {
+    public func isValueEqual(to rhs: LoginAuthErrorState) -> Bool {
+        let lhs = self
+        switch lhs {
+        case .normal:
+            if case .normal = rhs {
+                return true
+            } else {
+                return false
+            }
+        case let .error(lhsError):
+            if case let .error(rhsError) = rhs {
+                return lhsError == rhsError
+            } else {
+                return false
+            }
         }
     }
 }

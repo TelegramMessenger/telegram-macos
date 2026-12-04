@@ -19,6 +19,13 @@ enum PeerInfoEditFieldId: String {
     case about
 }
 
+enum PeerInfoEditPeerKind: String {
+    case user
+    case bot
+    case group
+    case channel
+}
+
 enum PeerInfoEditDraft {
     case names(UserInfoEditingState)
     case info(title: String?, about: String)
@@ -32,37 +39,39 @@ enum PeerInfoEditDraft {
 struct PeerInfoEditField {
     let section: Int
     let id: PeerInfoEditFieldId
-    let placeholder: String
+    var peerKind: PeerInfoEditPeerKind? = nil
     let text: String
     let viewType: PeerInfoViewType
     var entities: [MessageTextEntity] = []
 
     func matchesLayout(of other: Self) -> Bool {
-        section == other.section && id == other.id && placeholder == other.placeholder && viewType == other.viewType
+        section == other.section && id == other.id && peerKind == other.peerKind && viewType == other.viewType
     }
 
-    private func text(in draft: PeerInfoEditDraft) -> String {
+    private func seedText(from draft: PeerInfoEditDraft?) -> String? {
         switch (id, draft) {
-        case let (.firstName, .names(draft)): return draft.editingFirstName ?? ""
-        case let (.lastName, .names(draft)): return draft.editingLastName ?? ""
-        case let (.note, .names(draft)): return draft.editingNotes?.text ?? ""
-        case let (.title, .info(title, _)): return title ?? text
+        case let (.firstName, .names(draft)): return draft.editingFirstName
+        case let (.lastName, .names(draft)): return draft.editingLastName
+        case let (.note, .names(draft)): return draft.editingNotes?.text
+        case let (.title, .info(title, _)): return title
         case let (.about, .info(_, about)): return about
         default: return text
         }
     }
 
     func matchesDraft(_ draft: PeerInfoEditDraft) -> Bool {
-        text == text(in: draft) && (id != .note || entities == draft.noteEntities)
+        let matchesText = seedText(from: draft).map { $0 == text } ?? (id == .title || text.isEmpty)
+        return matchesText && (id != .note || entities == draft.noteEntities)
     }
 
     func record(draft: PeerInfoEditDraft?) -> Value {
+        let seed = seedText(from: draft)
         var values: LoomRecord = [
-            "id": .string(id.rawValue), "placeholder": .string(placeholder),
-            "text": .string(draft.map(text(in:)) ?? text), "limit": .int(id == .note ? 128 : 255),
-            "separator": .bool(viewType.hasBorder),
+            "id": .string(id.rawValue), "text": seed.map(Value.string) ?? .null,
+            "position": .string(viewType == .legacy ? "legacy" : viewType.position.rawValue),
         ]
-        PeerInfoEditActionRecords.addBackground(&values, viewType: viewType)
+        if id == .title, seed == nil { values["peerTitle"] = .string(text) }
+        if let peerKind { values["peerKind"] = .string(peerKind.rawValue) }
         if id == .note {
             values["entities"] = LoomRichText.records(draft?.noteEntities ?? entities)
         }
@@ -72,15 +81,14 @@ struct PeerInfoEditField {
 
 struct PeerInfoEditCard {
     let section: Int
-    let kind: String
     let fields: [PeerInfoEditField]
-    var gapHeight: CGFloat = 0
-    var footer: String? = nil
+    var gapHeight: CGFloat? = nil
+    var peerKind: PeerInfoEditPeerKind? = nil
     var footerIndex: Int? = nil
     var rowRange: Range<Int>? = nil
 
     func matchesLayout(of other: Self) -> Bool {
-        section == other.section && kind == other.kind && gapHeight == other.gapHeight && footer == other.footer && footerIndex == other.footerIndex && rowRange == other.rowRange && fields.count == other.fields.count &&
+        section == other.section && gapHeight == other.gapHeight && peerKind == other.peerKind && footerIndex == other.footerIndex && rowRange == other.rowRange && fields.count == other.fields.count &&
             zip(fields, other.fields).allSatisfy { $0.matchesLayout(of: $1) }
     }
 }
@@ -88,18 +96,18 @@ struct PeerInfoEditCard {
 protocol PeerInfoEditFieldProviding {
     var editField: PeerInfoEditField? { get }
     var editSectionGap: (section: Int, height: CGFloat)? { get }
-    var editNotesFooter: (section: Int, text: String)? { get }
+    var editNotesFooterSection: Int? { get }
 }
 
 extension UserInfoEntry: PeerInfoEditFieldProviding {
     var editField: PeerInfoEditField? {
         switch self {
         case let .setFirstName(section, text, viewType):
-            return PeerInfoEditField(section: section, id: .firstName, placeholder: L.peerInfo.firstNamePlaceholder, text: text, viewType: viewType)
-        case let .setLastName(section, text, placeholder, viewType):
-            return PeerInfoEditField(section: section, id: .lastName, placeholder: placeholder, text: text, viewType: viewType)
-        case let .setNotes(section, note, placeholder, viewType):
-            return PeerInfoEditField(section: section, id: .note, placeholder: placeholder, text: note.text, viewType: viewType, entities: note.entities)
+            return PeerInfoEditField(section: section, id: .firstName, text: text, viewType: viewType)
+        case let .setLastName(section, text, isBot, viewType):
+            return PeerInfoEditField(section: section, id: .lastName, peerKind: isBot ? .bot : .user, text: text, viewType: viewType)
+        case let .setNotes(section, note, viewType):
+            return PeerInfoEditField(section: section, id: .note, text: note.text, viewType: viewType, entities: note.entities)
         default:
             return nil
         }
@@ -110,32 +118,32 @@ extension UserInfoEntry: PeerInfoEditFieldProviding {
         return (section, PeerInfoView<Context>.profileSectionSpacing)
     }
 
-    var editNotesFooter: (section: Int, text: String)? {
-        guard case let .setNotesInfo(section, text, _) = self else { return nil }
-        return (section, text)
+    var editNotesFooterSection: Int? {
+        guard case let .setNotesInfo(section, _) = self else { return nil }
+        return section
     }
 }
 
 protocol PeerInfoEditInfoRow {
     var editField: PeerInfoEditField? { get }
-    var editInfoFooter: (section: Int, text: String)? { get }
+    var editInfoFooter: (section: Int, peer: PeerInfoEditPeerKind)? { get }
 }
 
 extension GroupInfoEntry: PeerInfoEditInfoRow {
     var editField: PeerInfoEditField? {
         switch self {
         case let .setTitle(section, text, viewType):
-            return PeerInfoEditField(section: section, id: .title, placeholder: L.peerInfo.groupTitlePleceholder, text: text, viewType: viewType)
+            return PeerInfoEditField(section: section, id: .title, peerKind: .group, text: text, viewType: viewType)
         case let .groupDescriptionSetup(section, text, viewType):
-            return PeerInfoEditField(section: section, id: .about, placeholder: L.peerInfo.aboutPlaceholder, text: text, viewType: viewType)
+            return PeerInfoEditField(section: section, id: .about, text: text, viewType: viewType)
         default:
             return nil
         }
     }
 
-    var editInfoFooter: (section: Int, text: String)? {
+    var editInfoFooter: (section: Int, peer: PeerInfoEditPeerKind)? {
         guard case let .groupAboutDescription(section, _) = self else { return nil }
-        return (section, L.peerInfo.setAboutDescription)
+        return (section, .group)
     }
 }
 
@@ -143,17 +151,17 @@ extension ChannelInfoEntry: PeerInfoEditInfoRow {
     var editField: PeerInfoEditField? {
         switch self {
         case let .setTitle(section, text, viewType):
-            return PeerInfoEditField(section: section.rawValue, id: .title, placeholder: L.peerInfo.channelTitlePleceholder, text: text, viewType: viewType)
+            return PeerInfoEditField(section: section.rawValue, id: .title, peerKind: .channel, text: text, viewType: viewType)
         case let .aboutInput(section, text, viewType):
-            return PeerInfoEditField(section: section.rawValue, id: .about, placeholder: L.peerInfo.aboutPlaceholder, text: text, viewType: viewType)
+            return PeerInfoEditField(section: section.rawValue, id: .about, text: text, viewType: viewType)
         default:
             return nil
         }
     }
 
-    var editInfoFooter: (section: Int, text: String)? {
+    var editInfoFooter: (section: Int, peer: PeerInfoEditPeerKind)? {
         guard case let .aboutDesc(section, _) = self else { return nil }
-        return (section.rawValue, L.channel.descriptionHolderDescrpiton)
+        return (section.rawValue, .channel)
     }
 }
 
@@ -206,14 +214,14 @@ extension PeerInfoLoomEditEntry {
                   let last = (entries[index + 1] as? PeerInfoEditFieldProviding)?.editField, last.id == .lastName,
                   first.section == last.section else { continue }
             var end = index + 2
-            var cards = [PeerInfoEditCard(section: first.section, kind: "names", fields: [first, last])]
+            var cards = [PeerInfoEditCard(section: first.section, fields: [first, last])]
             if includesNotes, end + 2 < entries.count,
                let gap = (entries[end] as? PeerInfoEditFieldProviding)?.editSectionGap, gap.section == first.section,
                let note = (entries[end + 1] as? PeerInfoEditFieldProviding)?.editField, note.id == .note,
                note.section == gap.section + 1,
-               let footer = (entries[end + 2] as? PeerInfoEditFieldProviding)?.editNotesFooter, footer.section == note.section {
-                cards.append(PeerInfoEditCard(section: note.section, kind: "notes", fields: [note], gapHeight: gap.height,
-                                              footer: footer.text, footerIndex: end + 2 - index))
+               (entries[end + 2] as? PeerInfoEditFieldProviding)?.editNotesFooterSection == note.section {
+                cards.append(PeerInfoEditCard(section: note.section, fields: [note], gapHeight: gap.height,
+                                              footerIndex: end + 2 - index))
                 end += 3
             }
             let range = index ..< end
@@ -239,7 +247,7 @@ extension PeerInfoLoomEditEntry {
               fields.allSatisfy({ $0.section == footer.section }) else { return entries }
 
         let range = start...footerIndex
-        let card = PeerInfoEditCard(section: footer.section, kind: "info", fields: fields, footer: footer.text, footerIndex: fields.count)
+        let card = PeerInfoEditCard(section: footer.section, fields: fields, peerKind: footer.peer, footerIndex: fields.count)
         let block = PeerInfoLoomEditEntry(session: session, rows: Array(entries[range]), cards: [card],
                                          contactEditTheme: nil, environment: environment)
         var result = entries
@@ -381,9 +389,9 @@ enum PeerInfoEditLoomLibrary {
                     return PeerInfoEditFooterItem(initialSize, stableId: row.stableId.hashValue, kind: .botFooter,
                                                   text: L.peerInfo.botEditInfo, viewType: viewType,
                                                   linkAction: { _ in arguments.openBotfather() })
-                case let .setNotesInfo(_, text, viewType):
+                case let .setNotesInfo(_, viewType):
                     return PeerInfoEditFooterItem(initialSize, stableId: row.stableId.hashValue, kind: .notesFooter,
-                                                  text: text, viewType: viewType,
+                                                  text: L.peerInfo.notesDescription, viewType: viewType,
                                                   textColor: contactEditTheme?.grayTextColor ?? theme.colors.listGrayText,
                                                   linkAction: { _ in })
                 default:
@@ -400,35 +408,44 @@ enum PeerInfoEditLoomLibrary {
     static func record(session: Int, cards: [PeerInfoEditCard], draft: PeerInfoEditDraft?, presentation: TelegramPresentationTheme,
                        customTheme: PeerInfoRowTheme? = nil, actionRows: [Int: [Value]] = [:], fieldFooters: [Int: Value] = [:]) -> Value {
         let colors = presentation.colors
-        let grayText = customTheme?.grayTextColor ?? colors.grayText
-        let placeholder = grayText == colors.grayText ? "secondary" : PeerInfoLoomRowsItem.hex(grayText)
-        let counterOverflow = customTheme?.redColor ?? colors.redUI
-        let fill = customTheme?.backgroundColor ?? colors.background
+        let palette: Value = .record([
+            "text": .string(PeerInfoLoomRowsItem.hex(colors.text)),
+            "border": .string(PeerInfoLoomRowsItem.hex(colors.border)),
+            "grayIcon": .string(PeerInfoLoomRowsItem.hex(colors.grayIcon)),
+            "backgroundAlpha": .double(Double(colors.background.alphaComponent)),
+        ])
+        let customPalette = customTheme.map { custom in
+            Value.record([
+                "text": .string(PeerInfoLoomRowsItem.hex(custom.textColor)),
+                "border": .string(PeerInfoLoomRowsItem.hex(custom.borderColor)),
+                "grayText": .string(PeerInfoLoomRowsItem.hex(custom.grayTextColor)),
+                "matchesGrayText": .bool(custom.grayTextColor == colors.grayText),
+                "red": .string(PeerInfoLoomRowsItem.hex(custom.redColor)),
+                "matchesRedUI": .bool(custom.redColor == colors.redUI),
+                "backgroundAlpha": .double(Double(custom.backgroundColor.alphaComponent)),
+            ])
+        }
         return .record([
             "session": .int(session),
             "cards": .list(cards.enumerated().map { index, card in
-                var values: LoomRecord = ["id": .int(card.section), "kind": .string(card.kind), "fields": .list(card.fields.map { $0.record(draft: draft) })]
-                if let rows = actionRows[index] {
-                    values["rows"] = .list(rows)
+                var values: LoomRecord = ["id": .int(card.section), "fields": .list(card.fields.map { $0.record(draft: draft) })]
+                if let peer = card.peerKind {
+                    values["peerKind"] = .string(peer.rawValue)
                 }
-                if let footer = card.footer {
-                    values["gapHeight"] = .double(Double(card.gapHeight))
-                    values["footer"] = .string(footer)
+                if card.rowRange != nil {
+                    values["rows"] = .list(actionRows[index] ?? [])
+                }
+                if let gapHeight = card.gapHeight {
+                    values["gapHeight"] = .double(Double(gapHeight))
                 }
                 if let index = card.footerIndex, let footer = fieldFooters[index] {
                     values["footerRow"] = footer
                 }
                 return .record(values)
             }),
-            "shakeId": .string((cards.first?.kind == "info" ? PeerInfoEditFieldId.title : .firstName).rawValue),
-            "emojiTint": .string(PeerInfoLoomRowsItem.hex(customTheme?.grayTextColor ?? colors.grayIcon)),
-            "fill": .string(fill.alphaComponent == 0 ? "clear" : PeerInfoLoomRowsItem.hex(fill)),
-            "fieldBackground": .string(fill.alphaComponent == 0 ? "#00000000" : "card"),
-            "separator": .string(PeerInfoLoomRowsItem.hex(customTheme?.borderColor ?? colors.border)),
-            "text": .string(PeerInfoLoomRowsItem.hex(customTheme?.textColor ?? colors.text)),
-            "placeholder": .string(placeholder),
-            "footerColor": .string(customTheme == nil && cards.first?.kind == "info" ? "listGray" : placeholder),
-            "counterOverflow": .string(counterOverflow == colors.redUI ? "red" : PeerInfoLoomRowsItem.hex(counterOverflow)),
+            "palette": palette,
+            "customPalette": customPalette ?? .null,
+            "plainList": .bool(theme.colors.listBackground == theme.colors.background),
             "cornerRadius": .double(Double(PeerInfoCardAppearance.cardLayout.cornerRadius)),
         ])
     }

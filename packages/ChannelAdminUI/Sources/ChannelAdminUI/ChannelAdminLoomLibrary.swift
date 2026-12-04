@@ -163,25 +163,33 @@ public enum ChannelAdminLoomLibrary {
             return "userBlocked"
         case .adminsTooMuch, .generic:
             return "generic"
+        case .addMemberError(.bot):
+            return "generic"
         case let .addMemberError(error):
-            switch error {
-            case .notMutualContact:
-                return "notMutualContact"
-            case .limitExceeded:
-                return "limitExceeded"
-            case .botDoesntSupportGroups:
-                return "botDoesntSupportGroups"
-            case .tooMuchBots:
-                return "tooMuchBots"
-            case .tooMuchJoined:
-                return "tooMuchJoined"
-            case .restricted:
-                return "restricted"
-            case .kicked:
-                return "kicked"
-            case .bot, .generic:
-                return "generic"
-            }
+            return code(error)
+        }
+    }
+
+    static func code(_ error: AddChannelMemberError) -> String {
+        switch error {
+        case .notMutualContact:
+            return "notMutualContact"
+        case .limitExceeded:
+            return "limitExceeded"
+        case .botDoesntSupportGroups:
+            return "botDoesntSupportGroups"
+        case .tooMuchBots:
+            return "tooMuchBots"
+        case .tooMuchJoined:
+            return "tooMuchJoined"
+        case .restricted:
+            return "restricted"
+        case .kicked:
+            return "kicked"
+        case .bot:
+            return "bot"
+        case .generic:
+            return "generic"
         }
     }
 

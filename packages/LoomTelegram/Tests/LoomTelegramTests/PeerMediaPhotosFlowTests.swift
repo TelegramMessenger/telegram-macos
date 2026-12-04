@@ -31,7 +31,7 @@ final class PeerMediaPhotosFlowTests: XCTestCase {
         var sensitivity: Value = .record(["enabled": .bool(false), "canAdjust": .bool(true), "needVerification": .bool(false)])
         var stopped = false
 
-        func runtime(width: Int = 600) throws -> LoomRuntime {
+        func runtime(width: Int = 600, strings: [String: String] = [:]) throws -> LoomRuntime {
             var root = URL(fileURLWithPath: #filePath)
             for _ in 0..<4 { root.deleteLastPathComponent() }
             let file = root.appendingPathComponent("PeerMediaUI/Sources/PeerMediaUI/Loom/peermedia.photos.loom")
@@ -65,7 +65,7 @@ final class PeerMediaPhotosFlowTests: XCTestCase {
             }
             let document = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
             XCTAssertEqual(document.meta["widthState"], .string("width"))
-            let runtime = LoomRuntime(document: document, initialState: ["width": .int(width)], lazy: false, libraries: libraries, trust: .app)
+            let runtime = LoomRuntime(document: document, environment: DefaultEnvironment(strings: strings), initialState: ["width": .int(width)], lazy: false, libraries: libraries, trust: .app)
             runtime.activateSources()
             return runtime
         }
@@ -85,20 +85,18 @@ final class PeerMediaPhotosFlowTests: XCTestCase {
         }
     }
 
-    private func item(_ id: String, kind: String = "photo", native: Bool = false, spoiler: Bool = false, fullTileSpoiler: Bool = false, duration: String = "", live: Bool = false, sensitive: Bool = false, forward: Bool = true, save: String = "image", qualities: [Value] = [], delete: Bool = true) -> Value {
-        var fields: [String: Value] = [
-            "id": .string(id), "art": .string("media:\(id)"), "kind": .string(kind), "native": .bool(native),
-            "duration": .string(duration), "streamable": .bool(true), "live": .bool(live),
-            "title": .string("Photo"), "date": .string("November 21, 2026 at 11:00 AM"), "sensitive": .bool(sensitive),
-            "forward": .bool(forward), "save": .string(save), "qualities": .list(qualities), "delete": .bool(delete),
-        ]
-        if spoiler {
-            fields["spoiler"] = .bool(true)
-        }
-        if fullTileSpoiler {
-            fields["fullTileSpoiler"] = .bool(true)
-        }
-        return .record(LoomRecord(fields))
+    private func item(_ id: String, kind: String = "photo", animated: Bool = false, video: Bool? = nil, native: Bool = false, spoiler: Bool = false, fullTileSpoiler: Bool = false, seconds: Int = 0, live: Bool = false, sensitive: Bool = false, forward: Bool = true, save: String = "image", qualities: Value = .null, delete: Bool = true) -> Value {
+        .record([
+            "id": .string(id), "thumbnail": .bool(kind != "unsupported" && (!native || spoiler)),
+            "spoilerWidth": spoiler ? .int(fullTileSpoiler ? 160 : 90) : .null,
+            "spoilerHeight": spoiler ? .int(90) : .null,
+            "seconds": kind == "video" || kind == "gif" ? .int(seconds) : .null,
+            "streamable": .bool(true), "imageVideo": .bool(live), "secret": .bool(false),
+            "animated": .bool(animated || kind == "gif"), "video": .bool(video ?? (kind == "video" || kind == "gif")),
+            "date": .string("November 21, 2026 at 11:00 AM"), "sensitive": .bool(sensitive),
+            "forward": .bool(forward), "media": save.isEmpty ? .null : .string(save),
+            "qualities": qualities, "delete": .bool(delete),
+        ])
     }
 
     private func line(_ id: String, gap: Int = 0, _ items: [Value]) -> Value {
@@ -111,9 +109,9 @@ final class PeerMediaPhotosFlowTests: XCTestCase {
 
     private func snapshot(_ rows: [Value], loading: Bool = false, searching: Bool = false, external: Bool = false, selecting: Bool = false, selected: [String] = [], tile: Int = 87, transparent: Bool = false, dateColor: String = "") -> Value {
         .record([
-            "ready": .bool(true), "loading": .bool(loading), "searching": .bool(searching), "external": .bool(external),
-            "selecting": .bool(selecting), "selected": .record(LoomRecord(Dictionary(uniqueKeysWithValues: selected.map { ($0, Value.bool(true)) }))),
-            "tile": .int(tile), "transparent": .bool(transparent), "custom": .bool(!dateColor.isEmpty), "dateColor": .string(dateColor),
+            "ready": .bool(true), "loading": .bool(loading), "query": .string(searching ? "photos" : ""), "external": .bool(external),
+            "selected": selecting ? .record(LoomRecord(Dictionary(uniqueKeysWithValues: selected.map { ($0, Value.bool(true)) }))) : .null,
+            "tile": .int(tile), "embedded": .bool(transparent), "dateColor": dateColor.isEmpty ? .null : .string(dateColor),
             "rows": .list(rows),
         ])
     }
@@ -189,7 +187,7 @@ final class PeerMediaPhotosFlowTests: XCTestCase {
     func testTapOpensTheViewer() throws {
         let fixture = Fixture()
         let runtime = try fixture.runtime()
-        fixture.publish?(snapshot([line("1", [item("1"), item("2", kind: "video", duration: "0:12")])]))
+        fixture.publish?(snapshot([line("1", [item("1"), item("2", kind: "video", seconds: 12)])]))
         layout(runtime)
         XCTAssertFalse(try XCTUnwrap(descendant(runtime.root, id: "2")).style.tapOnPress)
         try perform(runtime, "2")
@@ -277,8 +275,11 @@ final class PeerMediaPhotosFlowTests: XCTestCase {
 
     func testContextMenuItemsAndActions() throws {
         let fixture = Fixture()
-        let runtime = try fixture.runtime()
-        let hls: [Value] = [.record(["index": .int(-1), "title": .string("Original (12 MB)")]), .record(["index": .int(0), "title": .string("720p (4 MB)")])]
+        let runtime = try fixture.runtime(strings: englishScreenStrings())
+        let hls: Value = .record([
+            "premium": .bool(true), "originalBytes": .int(12 * 1024 * 1024),
+            "variants": .list([.record(["height": .int(720), "standardHeight": .int(720), "bytes": .int(1025)])]),
+        ])
         fixture.publish?(snapshot([line("1", [
             item("1"),
             item("2", forward: false, save: "", delete: false),
@@ -288,7 +289,7 @@ final class PeerMediaPhotosFlowTests: XCTestCase {
 
         try perform(runtime, "1", menu: true)
         fixture.drainEvents()
-        XCTAssertEqual(fixture.menu.map(\.title), ["Message.Context.Forward", "Message.Context.Goto", "Context.SaveMedia", "", "Message.Context.Delete"])
+        XCTAssertEqual(fixture.menu.map(\.title), ["Forward", "Show Message", "Save As...", "", "Delete"])
         XCTAssertEqual(fixture.menu.map(\.icon), ["menu_forward", "menu_show_message", "menu_save_as", nil, "menu_delete"])
         XCTAssertEqual(fixture.menu.map(\.separator), [false, false, false, true, false])
         XCTAssertEqual(fixture.menu.map(\.destructive), [false, false, false, false, true])
@@ -307,26 +308,51 @@ final class PeerMediaPhotosFlowTests: XCTestCase {
 
         try perform(runtime, "2", menu: true)
         fixture.drainEvents()
-        XCTAssertEqual(fixture.menu.map(\.title), ["Message.Context.Goto"])
+        XCTAssertEqual(fixture.menu.map(\.title), ["Show Message"])
 
         fixture.calls.removeAll()
         try perform(runtime, "3", menu: true)
         fixture.drainEvents()
-        XCTAssertEqual(fixture.menu.map(\.title), ["Message.Context.Forward", "Message.Context.Goto", "Gallery.Context.SaveVideo", "", "Message.Context.Delete"])
+        XCTAssertEqual(fixture.menu.map(\.title), ["Forward", "Show Message", "Save Video", "", "Delete"])
         let save = fixture.menu[2]
         XCTAssertEqual(save.icon, "menu_save_as")
-        XCTAssertEqual(save.submenu.map(\.title), ["Original (12 MB)", "720p (4 MB)"])
+        XCTAssertEqual(save.submenu.map(\.title), ["Original (12 MB)", "720p (1.0 KB)"])
+        XCTAssertEqual(save.submenu[0].reply, .record(["action": .string("save"), "message": .string("3"), "quality": .int(-1)]))
         try XCTUnwrap(fixture.choose)(save.submenu[1].reply)
         fixture.drainEvents()
         XCTAssertEqual(fixture.calls.last?.0, "peerMediaPhotos.save")
         XCTAssertEqual(fixture.calls.last?.1, [.string("3"), .int(0)])
     }
 
+    func testTileAccessibilityLabelsFollowFileAttributes() throws {
+        let fixture = Fixture()
+        let runtime = try fixture.runtime(strings: englishScreenStrings())
+        let rows = [
+            line("1", [item("photo"), item("unsupported", kind: "unsupported"), item("file", kind: "video", video: false)]),
+            line("2", [
+                item("video", kind: "video"),
+                item("animation", kind: "video", animated: true, video: false),
+                item("gif", kind: "gif", native: true),
+            ]),
+        ]
+        for selecting in [false, true] {
+            fixture.publish?(snapshot(rows, selecting: selecting, selected: ["gif"]))
+            layout(runtime)
+            for id in ["photo", "unsupported", "file"] {
+                XCTAssertEqual(descendant(runtime.root, id: id)?.style.accessibilityLabel, "Photo", id)
+            }
+            XCTAssertEqual(descendant(runtime.root, id: "video")?.style.accessibilityLabel, "Video")
+            for id in ["animation", "gif"] {
+                XCTAssertEqual(descendant(runtime.root, id: id)?.style.accessibilityLabel, "GIF", id)
+            }
+        }
+    }
+
     func testTileBadgesNativeCellsAndSelection() throws {
         let fixture = Fixture()
         let runtime = try fixture.runtime()
         fixture.publish?(snapshot([line("1", [
-            item("v", kind: "video", duration: "1:05"),
+            item("v", kind: "video", seconds: 65),
             item("l", live: true),
             item("g", kind: "gif", native: true),
             item("u", kind: "unsupported", save: ""),
@@ -342,11 +368,11 @@ final class PeerMediaPhotosFlowTests: XCTestCase {
             if !element.style.text.isEmpty { texts.append(element.style.text) }
             if !element.style.image.isEmpty { images.append(element.style.image) }
         }
-        XCTAssertTrue(texts.contains("1:05"))
+        XCTAssertTrue(texts.contains("01:05"))
         let pill = try XCTUnwrap(descendant(runtime.root, id: "duration.v"), "the duration pill needs its own layer above the thumbnail")
-        XCTAssertEqual(pill.style.text, "1:05")
+        XCTAssertEqual(pill.style.text, "01:05")
         XCTAssertEqual(pill.style.zIndex, 1, "a drawn text sits under the thumbnail image layer unless it is raised")
-        XCTAssertEqual(pill.frame, CGRect(x: 5, y: 5, width: 40, height: 22))
+        XCTAssertEqual(pill.frame, CGRect(x: 5, y: 5, width: 47, height: 22))
         XCTAssertTrue(texts.contains("MediaCell.Unsupported"))
         XCTAssertTrue(images.contains("icon.storySearchLivePhoto"))
         XCTAssertFalse(images.contains("icon.chatGroupToggleUnselected"))

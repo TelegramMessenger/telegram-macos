@@ -4,7 +4,7 @@ import Foundation
 import LoomCompiler
 import LoomCompilerXPC
 import LoomCore
-import LoomPlugins
+@_spi(LoomPluginTools) import LoomPlugins
 import LoomStore
 import LoomTelegramAPI
 import LoomTools
@@ -49,7 +49,15 @@ public final class StudioLabEnvironment {
     public let presenter: StudioLabPresenter
     public let studio: AssistantStudio
 
+    public static func installFixtureMetadata() {
+        LoomPluginMetadata.installDeveloperFixtureParser { data in
+            guard let object = try JSONSerialization.jsonObject(with: data) as? [String: Any] else { throw LoomPluginError.invalid("Expected a fixture manifest") }
+            return object
+        }
+    }
+
     public init(root: URL) throws {
+        Self.installFixtureMetadata()
         self.root = root
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         let store = LoomStore(backend: LoomStoreMemoryBackend())

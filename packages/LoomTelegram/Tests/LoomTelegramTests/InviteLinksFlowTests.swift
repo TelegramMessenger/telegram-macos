@@ -61,7 +61,7 @@ final class InviteLinksFlowTests: XCTestCase {
         ])
     }
 
-    private func screen(_ data: Value, confirm: Bool = true) throws -> (LoomRuntime, Calls) {
+    private func screen(_ data: Value, confirm: Bool = true, environment: LoomEnvironment = DefaultEnvironment()) throws -> (LoomRuntime, Calls) {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0..<4 { root.deleteLastPathComponent() }
         let source = root.appendingPathComponent("InviteLinksUI/Sources/InviteLinksUI/Loom/invite.links.loom")
@@ -77,7 +77,6 @@ final class InviteLinksFlowTests: XCTestCase {
             update(call.previous == nil ? .int(100) : call.current)
             return {}
         }
-        libraries.implement("inviteLinks.usage") { args in .string("Usage at \(args[1].text)") }
         let actions = ["navigationLabel", "loadMore", "copy", "share", "showQR", "open", "openAdmin", "create", "edit", "revoke", "delete", "deleteAll"]
         for name in actions.map({ "inviteLinks." + $0 }) + ["ui.menu", "ui.confirm", "ui.toast", "ui.success"] {
             libraries.implementAction(name) { args, call in
@@ -91,7 +90,7 @@ final class InviteLinksFlowTests: XCTestCase {
         let document = try LoomCompiler.compile(String(contentsOf: source, encoding: .utf8), prelude: LoomPrelude.telegram, libraries: libraries, trust: .app)
         XCTAssertEqual(document.encoded(), try LoomScreenBuild.binary(at: source.deletingPathExtension().appendingPathExtension("loomb"), profile: .telegram))
         XCTAssertEqual(document.meta["analytics"], .string("peer_info.invite_links"))
-        let runtime = try LoomRuntime(document: Document(data: document.encoded()), lazy: false, libraries: libraries, trust: .app)
+        let runtime = try LoomRuntime(document: Document(data: document.encoded()), environment: environment, lazy: false, libraries: libraries, trust: .app)
         runtime.activateSources()
         _ = runtime.flush()
         return (runtime, calls)
@@ -192,6 +191,26 @@ final class InviteLinksFlowTests: XCTestCase {
         let ended = try timer("active:\(timed)", in: runtime)
         XCTAssertEqual(ended.deadline, 0)
         XCTAssertEqual(ended.colors, red)
+    }
+
+    func testUsageAtFractionalSecondsAroundExpiry() throws {
+        var root = URL(fileURLWithPath: #filePath)
+        for _ in 0..<5 { root.deleteLastPathComponent() }
+        let catalog = try Data(contentsOf: root.appendingPathComponent("Telegram-Mac/en.lproj/Localizable.strings"))
+        let strings = try XCTUnwrap(PropertyListSerialization.propertyList(from: catalog, format: nil) as? [String: String])
+        let link = invite(active, expires: 0, start: -86400, limit: 7, joined: 2)
+        let (runtime, calls) = try screen(snapshot(active: .list([link])), environment: DefaultEnvironment(strings: strings))
+        for (now, status) in [
+            (-86400.5, "2 joined • 5 remaining • expires in 24:00:00"),
+            (-1.5, "2 joined • 5 remaining • expires in 00:00:01"),
+            (0.75, "2 joined • 5 remaining • expires in 00:00:00"),
+            (1.0, "2 joined • 5 remaining  • expired"),
+        ] {
+            calls.setTime?(.double(now))
+            let row = try XCTUnwrap(find("active:\(active)", in: runtime))
+            XCTAssertEqual(row.style.accessibilityValue, .string(status))
+            XCTAssertTrue(descendants(of: row.style.id, kind: .text, in: runtime).contains { $0.style.text == status })
+        }
     }
 
     func testPrimaryBoxHeightsAndTheJoinedStack() throws {

@@ -5,8 +5,7 @@ scenario "default" {
     state(width: 380, height: 600, data: [
         "ready": true,
         "title": "Design Sync",
-        "statusText": "2 participants",
-        "statusCount": "2",
+        "participantCount": 2,
         "speakingNames": "",
         "mode": "voice",
         "networkState": "connected",
@@ -51,15 +50,16 @@ scenario "connecting" {
 }
 
 scenario "connection-publication" {
+    strings(["VoiceChat.Status.Loading": "Connecting"])
     library("groupCallScreen.state", [
         "value": ["ready": false],
         "publish": [
             ["delayMs": 10, "value": [
-                "ready": true, "title": "Design Sync", "statusText": "Connecting", "statusCount": "0", "speakingNames": "",
+                "ready": true, "title": "Design Sync", "participantCount": nil, "speakingNames": "",
                 "mode": "voice", "networkState": "connecting", "blobState": "connecting", "controlsTooltip": "",
             ]],
             ["delayMs": 25, "value": [
-                "ready": true, "title": "Design Sync", "statusText": "2 participants", "statusCount": "2", "speakingNames": "",
+                "ready": true, "title": "Design Sync", "participantCount": 2, "speakingNames": "",
                 "mode": "voice", "networkState": "connected", "isMuted": true, "canUnmute": true,
                 "blobState": "muted", "blobActive": true, "controlsTooltip": "",
             ]],
@@ -177,11 +177,12 @@ scenario "video-hidden-controls" {
 }
 
 scenario "video-reconnecting" {
+    strings(["VoiceChat.Status.Loading": "Connecting"])
     width(720)
     state(width: 720, data: [
         "mode": "video", "isFullScreen": true, "hasMainVideo": true, "hasActiveVideos": true,
         "hideParticipants": true, "controlsHidden": true, "networkState": "connecting",
-        "statusCount": "0", "statusText": "Connecting", "blobState": "connecting", "blobActive": false,
+        "participantCount": nil, "blobState": "connecting", "blobActive": false,
         "videoTiles": [[
             "key": "ada-camera", "endpoint": "ada-camera", "peerId": "101", "name": "Ada",
             "w": 710, "h": 541, "x": 0, "y": 0, "isPaused": true,
@@ -207,13 +208,15 @@ scenario "video-confirm-share" {
 }
 
 scenario "stream-loading" {
+    strings(["VoiceChat.RTMP.Error": "The stream has not started yet."])
     width(720)
-    state(width: 720, data: ["mode": "video", "isStream": true, "noStream": true, "noStreamErrorText": "The stream has not started yet.", "networkState": "connecting", "blobState": "connecting", "blobActive": false])
+    state(width: 720, data: ["mode": "video", "isStream": true, "noStream": true, "networkState": "connecting", "blobState": "connecting", "blobActive": false])
 }
 
 scenario "stream-timeout" {
+    strings(["VoiceChat.RTMP.Error": "The stream has not started yet."])
     width(720)
-    state(width: 720, data: ["mode": "video", "isStream": true, "noStream": true, "noStreamTimedOut": true, "noStreamErrorText": "The stream has not started yet."])
+    state(width: 720, data: ["mode": "video", "isStream": true, "noStream": true, "noStreamTimedOut": true])
 }
 
 scenario "stream-playing" {
@@ -266,6 +269,18 @@ scenario "conference" {
 
 scenario "conference-key" {
     state(data: ["isConference": true, "showConferenceKey": true, "encryptionKeyEmoji": ["🚀", "🎯", "🔥", "💎"]])
+}
+
+scenario "conference-pending" {
+    state(data: ["isConference": true])
+}
+
+scenario "conference-sidebar-pending" {
+    width(720)
+    state(width: 720, data: [
+        "mode": "video", "hasMainVideo": true, "hasActiveVideos": true, "isFullScreen": true,
+        "isConference": true,
+    ])
 }
 
 scenario "conference-sidebar" {

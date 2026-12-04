@@ -3,6 +3,37 @@ import Postbox
 import TelegramCore
 import SwiftSignalKit
 import LocalAgent
+import TelegramMediaUtils
+
+public final class AIAssistantMediaResource: LocalMediaBoxResource {
+    private let digest: String
+    public let size: Int64? = nil
+
+    init(digest: String) {
+        self.digest = digest
+    }
+
+    public init(decoder: PostboxDecoder) {
+        let digest = decoder.decodeStringForKey("d", orElse: "")
+        self.digest = digest.count == 64 && digest.utf8.allSatisfy { (48...57).contains($0) || (97...102).contains($0) } ? digest : AIAssistantHistory.mediaDigest(Data(UUID().uuidString.utf8))
+    }
+
+    public func encode(_ encoder: PostboxEncoder) {
+        encoder.encodeString(digest, forKey: "d")
+    }
+
+    var mediaId: MediaId {
+        MediaId(namespace: .min, id: Int64(bitPattern: UInt64(digest.prefix(16), radix: 16) ?? 0))
+    }
+
+    public var id: MediaResourceId {
+        MediaResourceId("assistant-" + digest)
+    }
+
+    public func isEqual(to other: MediaResource) -> Bool {
+        id == other.id
+    }
+}
 
 enum AIAssistantMediaCache {
     private final class Entry {
@@ -26,7 +57,11 @@ enum AIAssistantMediaCache {
         }
     ]
 
-    static func resource(_ name: String) -> LocalFileMediaResource {
+    static func resource(_ name: String) -> AIAssistantMediaResource {
+        AIAssistantMediaResource(digest: AIAssistantHistory.mediaDigest(Data(("assistant\u{0}" + name).utf8)))
+    }
+
+    private static func legacyResource(_ name: String) -> LocalFileMediaResource {
         var hash: UInt64 = 0xcbf2_9ce4_8422_2325
         for byte in name.utf8 {
             hash ^= UInt64(byte)
@@ -43,7 +78,7 @@ enum AIAssistantMediaCache {
         entries[key]?.resources.insert(id)
     }
 
-    static func store(_ data: Data, resource: LocalFileMediaResource, mediaBox: MediaBox, authorized: () -> Bool) {
+    static func store(_ data: Data, resource: AIAssistantMediaResource, mediaBox: MediaBox, authorized: () -> Bool) {
         lock.lock()
         defer { lock.unlock() }
         guard authorized(), !LocalAgentPasscodeGate.shared.isLocked else { return }
@@ -53,16 +88,24 @@ enum AIAssistantMediaCache {
         mediaBox.storeResourceData(resource.id, data: data, synchronous: true)
     }
 
-    static func removeLegacyCopies(directory: URL, mediaBox: MediaBox) {
+    static func removeLeftoverCopies(directory: URL, mediaBox: MediaBox) {
         guard let files = FileManager.default.enumerator(at: directory, includingPropertiesForKeys: [.isRegularFileKey], options: [.skipsHiddenFiles]) else { return }
         var ids = Set<MediaResourceId>()
         for case let file as URL in files {
             guard (try? file.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true else { continue }
             let name = file.lastPathComponent
-            if name.hasPrefix("file-") {
+            let stem = file.deletingPathExtension().lastPathComponent
+            if stem.hasPrefix("file-") {
                 ids.insert(resource("attachment:" + name).id)
-            } else if name.hasPrefix("voice-") {
+                ids.insert(resource("thumbnail:" + name).id)
+                if UUID(uuidString: String(stem.dropFirst(5))) != nil {
+                    ids.insert(legacyResource("attachment:" + name).id)
+                }
+            } else if stem.hasPrefix("voice-") {
                 ids.insert(resource(name).id)
+                if UUID(uuidString: String(stem.dropFirst(6))) != nil {
+                    ids.insert(legacyResource(name).id)
+                }
             }
         }
         guard !ids.isEmpty else { return }

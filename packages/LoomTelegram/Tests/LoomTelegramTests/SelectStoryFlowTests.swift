@@ -56,7 +56,7 @@ final class SelectStoryFlowTests: XCTestCase {
             libraries.implementAction("storySelect.loadMore") { [unowned recorder] _, _ in recorder.calls.append([.string("loadMore")]) }
             libraries.implementAction("ui.toast") { [unowned recorder] args, _ in recorder.calls.append([.string("toast")] + args) }
             libraries.implementAction("ui.done") { [unowned recorder] args, _ in recorder.calls.append([.string("done")] + args) }
-            runtime = LoomRuntime(document: document, lazy: false, libraries: libraries, trust: .app)
+            runtime = LoomRuntime(document: document, environment: DefaultEnvironment(strings: ["Story.MyInput.Views_other": "%d views"]), lazy: false, libraries: libraries, trust: .app)
             runtime.activateSources()
         }
 
@@ -77,10 +77,10 @@ final class SelectStoryFlowTests: XCTestCase {
         }
     }
 
-    private func story(_ id: String, selected: Bool, duration: Int? = nil, streamable: Bool = false, views: String = "", details: String = "", live: Bool = false) -> Value {
+    private func story(_ id: String, selected: Bool, duration: Int? = nil, streamable: Bool = false, views: String = "", spokenDuration: String? = nil, live: Bool = false) -> Value {
         .record([
             "id": .string(id), "thumbnail": .string("storyTile:\(id)"), "duration": duration.map(Value.int) ?? .null,
-            "date": .string("Nov 21"), "streamable": .bool(streamable), "views": .string(views), "accessibilityDetails": .string(details),
+            "date": .string("Nov 21"), "streamable": .bool(streamable), "views": .string(views), "spokenDuration": spokenDuration.map(Value.string) ?? .null, "seenCount": Int(views).map(Value.int) ?? .null,
             "live": .bool(live), "selected": .bool(selected),
         ])
     }
@@ -94,7 +94,7 @@ final class SelectStoryFlowTests: XCTestCase {
 
         for (selected, smoothText) in [(false, false), (true, false), (false, true)] {
             let items = [
-                story(videoId, selected: selected, duration: 62, streamable: true, views: "0", details: details),
+                story(videoId, selected: selected, duration: 62, streamable: true, views: "0", spokenDuration: "1 minute, 2 seconds"),
                 story(livePhotoId, selected: false, live: true),
                 story(photoId, selected: true),
                 story("1_0_4", selected: false, duration: 7, views: "12"),

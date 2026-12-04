@@ -2,6 +2,7 @@ import LoomAppKit
 import Cocoa
 import SwiftSignalKit
 import ColorPalette
+import IdentifiedEquatable
 
 private func combineIntersectingRectangles(_ rectangles: [TextViewBlockQuote]) -> [TextViewBlockQuote] {
     
@@ -826,9 +827,9 @@ public struct TextViewCutout: Equatable {
 
 private var defaultFont: NSFont { .normal(.text) }
 
-public final class TextViewLayout : Equatable {
+public final class TextViewLayout : ValueEquatable {
     
-    public final class EmbeddedItem: Equatable {
+    public final class EmbeddedItem: ValueEquatable {
             public let range: NSRange
             public let rect: CGRect
             public let value: AnyHashable
@@ -839,7 +840,9 @@ public final class TextViewLayout : Equatable {
                 self.value = value
             }
             
-            public static func ==(lhs: EmbeddedItem, rhs: EmbeddedItem) -> Bool {
+            public func isValueEqual(to rhs: EmbeddedItem) -> Bool {
+            
+                let lhs = self
                 if lhs.range != rhs.range {
                     return false
                 }
@@ -2585,8 +2588,11 @@ public final class TextViewLayout : Equatable {
 
 }
 
-public func ==(lhs:TextViewLayout, rhs:TextViewLayout) -> Bool {
-    return lhs.constrainedWidth == rhs.constrainedWidth && lhs.attributedString.isEqual(to: rhs.attributedString) && lhs.selectedRange == rhs.selectedRange && lhs.maximumNumberOfLines == rhs.maximumNumberOfLines && lhs.cutout == rhs.cutout && lhs.truncationType == rhs.truncationType && lhs.constrainedWidth == rhs.constrainedWidth
+extension TextViewLayout {
+    public func isValueEqual(to rhs: TextViewLayout) -> Bool {
+        let lhs = self
+        return lhs.constrainedWidth == rhs.constrainedWidth && lhs.attributedString.isEqual(to: rhs.attributedString) && lhs.selectedRange == rhs.selectedRange && lhs.maximumNumberOfLines == rhs.maximumNumberOfLines && lhs.cutout == rhs.cutout && lhs.truncationType == rhs.truncationType && lhs.constrainedWidth == rhs.constrainedWidth
+    }
 }
 
 public enum CursorSelectAlignment {
@@ -2594,7 +2600,7 @@ public enum CursorSelectAlignment {
     case max(Int)
 }
 
-public struct TextSelectedRange: Equatable {
+public struct TextSelectedRange: ValueEquatable {
     
     
     public var range:NSRange = NSMakeRange(NSNotFound, 0)
@@ -2616,8 +2622,11 @@ public struct TextSelectedRange: Equatable {
     }
 }
 
-public func ==(lhs:TextSelectedRange, rhs:TextSelectedRange) -> Bool {
-    return lhs.def == rhs.def && lhs.range.location == rhs.range.location && lhs.range.length == rhs.range.length && lhs.color.hexString == rhs.color.hexString
+extension TextSelectedRange {
+    public func isValueEqual(to rhs: TextSelectedRange) -> Bool {
+        let lhs = self
+        return lhs.def == rhs.def && lhs.range.location == rhs.range.location && lhs.range.length == rhs.range.length && lhs.color.hexString == rhs.color.hexString
+    }
 }
 
 //private extension TextView : NSMenuDelegate {
@@ -3768,6 +3777,12 @@ open class TextView: Control, NSViewToolTipOwner, ViewDisplayDelegate {
     
     
     
+    public func ownsClick(at point: NSPoint) -> Bool {
+        guard let layout = textLayout, userInteractionEnabled else { return false }
+        return blockHeaderRects.contains(where: { $0.0.contains(point) }) || layout.spoiler(at: point) != nil
+            || layout.color(at: point) != nil || layout.formattedDate(at: point) != nil || layout.link(at: point) != nil
+    }
+
     public override func mouseUp(with event: NSEvent) {
         
         self.locationInWindow = nil

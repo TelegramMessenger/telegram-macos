@@ -36,7 +36,7 @@ final class ChannelBotAdminFlowTests: XCTestCase {
     private func screen(_ calls: Calls, _ setup: Value) throws -> LoomRuntime {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0..<4 { root.deleteLastPathComponent() }
-        let source = try String(contentsOf: root.appendingPathComponent("ChannelAdminUI/Sources/ChannelAdminUI/Loom/channel.addbot.loom"), encoding: .utf8)
+        let url = root.appendingPathComponent("ChannelAdminUI/Sources/ChannelAdminUI/Loom/channel.addbot.loom")
         let libraries = LoomTelegramLibraries.registry()
         libraries.implementSource("botAdmin.setup") { _, _, update in update(setup); return {} }
         libraries.implementAction("botAdmin.add") { args, _ in calls.adds.append(args) }
@@ -51,7 +51,9 @@ final class ChannelBotAdminFlowTests: XCTestCase {
             calls.results.append(args.first ?? .null)
             calls.completionOrder.append("done")
         }
-        let document = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
+        let prelude = try LoomCompiler.PreparedPrelude(LoomPrelude.telegram)
+        let binary = try XCTUnwrap(LoomScreenBuild.compile(file: url, prelude: prelude, libraries: libraries).binary)
+        let document = try Document(data: binary)
         XCTAssertEqual(document.meta["presentation"], .string("modal"))
         XCTAssertEqual(document.meta["button"], .string("Channel.AddBot.Button.Admin"))
         XCTAssertEqual(document.meta["analytics"], .string("peer_info.admins.bot"))
@@ -143,7 +145,7 @@ final class ChannelBotAdminFlowTests: XCTestCase {
         XCTAssertEqual(calls.adds.first?[3], .null)
         try tap(runtime, "admin")
         XCTAssertEqual(runtime.value(of: "isAdmin"), .bool(false))
-        XCTAssertTrue(runtime.handle("added", [.record(["ok": .bool(false), "error": .string("Error")])]))
+        XCTAssertTrue(runtime.handle("added", [.record(["ok": .bool(false), "memberError": .string("generic")])]))
         try tap(runtime, "admin")
         XCTAssertEqual(runtime.value(of: "button"), .record(["title": .string("Channel.AddBot.Button.Admin")]))
     }
@@ -159,8 +161,8 @@ final class ChannelBotAdminFlowTests: XCTestCase {
 
         XCTAssertTrue(runtime.handle("primary"))
         XCTAssertTrue(runtime.handle("confirmed"))
-        XCTAssertTrue(runtime.handle("added", [.record(["ok": .bool(false), "error": .string("Too many bots")])]))
-        XCTAssertEqual(calls.alerts, [.string("Too many bots")])
+        XCTAssertTrue(runtime.handle("added", [.record(["ok": .bool(false), "rightsError": .string("tooMuchBots")])]))
+        XCTAssertEqual(calls.alerts, [.string("Channel.TooMuchBots")])
         XCTAssertEqual(runtime.value(of: "phase"), .string("idle"))
         XCTAssertTrue(calls.results.isEmpty)
         XCTAssertEqual(calls.inactiveChannels, 0)
@@ -171,6 +173,30 @@ final class ChannelBotAdminFlowTests: XCTestCase {
         XCTAssertEqual(calls.inactiveChannels, 1)
         XCTAssertEqual(calls.adds.count, 2)
         XCTAssertEqual(runtime.value(of: "phase"), .string("idle"))
+    }
+
+    func testMemberAndPromotionRepliesSelectTheirOriginalErrorKeys() throws {
+        for kind in ["channel", "supergroup"] {
+            let calls = Calls()
+            let runtime = try screen(calls, setup(kind: kind, creator: true))
+            let cases = [
+                ("memberError", "bot", "Channel.AddBotErrorHaveRights"),
+                ("memberError", "kicked", "Channel.AddUserKickedError"),
+                ("rightsError", "kicked", "Channel.AddAdminKickedError"),
+                ("memberError", "generic", "UnknownError"),
+                ("rightsError", "generic", "Channel.Admins.AddAdminError"),
+                ("memberError", "restricted", "Channel.ErrorAddBlocked"),
+                ("rightsError", "restricted", kind == "channel" ? "Channel.ErrorAddBlocked" : "Group.ErrorAddBlocked"),
+                ("memberError", "notMutualContact", "ChannelInfo.AddUserLeftError"),
+                ("rightsError", "notMutualContact", kind == "channel" ? "ChannelInfo.AddUserLeftError" : "GroupInfo.AddUserLeftError"),
+            ]
+            for (field, code, key) in cases {
+                XCTAssertTrue(runtime.handle("confirmed"))
+                XCTAssertTrue(runtime.handle("added", [.record(["ok": .bool(false), field: .string(code)])]))
+                XCTAssertEqual(calls.alerts.last, .string(key))
+            }
+            XCTAssertEqual(calls.alerts.count, cases.count)
+        }
     }
 
     func testCancelledProgressAllowsRetryWithTheEditedRightsAndRank() throws {

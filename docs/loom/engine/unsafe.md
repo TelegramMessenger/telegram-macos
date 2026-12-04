@@ -1,257 +1,160 @@
-# Unsafe Constructs, OS Availability, and Capability Audit in Loom
+# Unsafe code and memory safety
 
-> The engine parts of this page are mirrored to the engine repo as [docs/unsafe.md](https://github.com/TelegramMessenger/Loom/blob/main/docs/unsafe.md). Edit them there first, then copy the change here. The Telegram parts (§3, the capability review of the Telegram host and its libraries) live only here.
+**Rule: no new unsafe code, in any case.** Nothing in this inventory may grow: a change adds no `Unsafe*`, `withUnsafe*`, `unsafeBitCast`, `unsafeDowncast`, `Unmanaged`, memory rebinding, `loadUnaligned`/`copyMemory`, `@exclusivity(unchecked)` or `nonisolated(unsafe)`, whatever the speed gain or bounds checks. Pull requests that do are rejected or reverted.
 
-This document inventories every unsafe construct in `packages/Loom/Sources/`, records real Swift 6.4.2 OS-availability verification against deployment target macOS 10.13, tracks safe replacements and Release benchmark results, summarizes ASan/TSan fuzzing, and audits library capabilities reachable at `.user` and `.untrusted` trust levels.
 
-## 1. Unsafe Inventory (Baseline at `origin/loom`)
+Where Loom's Swift code still uses raw pointers or other unsafe APIs, why untrusted input cannot drive any of them out of bounds, which check makes that true, and how it is tested. Read it before you add unsafe code, change an admission check, or embed Loom in a host that runs documents, plugins or media it did not ship. What documents may do (trust levels, grants, runtime limits) is in [security.md](security.md).
 
-Summary counts across `packages/Loom/Sources/` (note `LoomCore/Binary.swift`, the `.loomb` decoder, is already 100% safe, and `LoomCompiler/SVG.swift` only has a helper named `scanUnsafe` that uses no unsafe Swift):
+## Threat model
 
-| Construct | LoomCore | LoomUI | Loom2D | Loom3D | Loom3DPhysics | Benches | Total |
-|---|---:|---:|---:|---:|---:|---:|---:|
-| `@exclusivity(unchecked)` | 132 | 302 | 0* | 0* | 0* | 0 | 434 |
-| `-enforce-exclusivity=unchecked` (`Package.swift`) | — | — | target | target | target | — | 3 targets |
-| `withUnsafeBufferPointer` / `UnsafeBufferPointer` | 61 | 3 | 8 | 4 | 8 | 0 | 84 |
-| `withUnsafeMutableBufferPointer` / `UnsafeMutableBufferPointer` | 9 | 4 | 1 | 0 | 1 | 0 | 15 |
-| `withUnsafeTemporaryAllocation` | 5 | 2 | 1 | 0 | 2 | 0 | 10 |
-| `UnsafeMutablePointer` / `withUnsafeMutablePointer` | 40 | 8 | 27 | 0 | 27 | 8 | 110 |
-| `UnsafePointer` / `withUnsafePointer` | 2 | 5 | 29 | 1 | 38 | 0 | 75 |
-| `UnsafeMutableRawPointer` / `UnsafeRawPointer` | 1 | 10 | 11 | 0 | 5 | 0 | 27 |
-| `withUnsafeBytes` / `withUnsafeMutableBytes` | 2 | 7 | 4 | 2 | 4 | 0 | 19 |
-| `Unmanaged` | 1 | 5 | 0 | 0 | 0 | 1 | 7 |
-| `unsafeBitCast` | 6 | 13 | 0 | 0 | 0 | 1 | 20 |
-| `unsafeDowncast` | 2 | 3 | 0 | 0 | 0 | 0 | 5 |
-| `withMemoryRebound` / `assumingMemoryBound` / `bindMemory` | 6 | 5 | 7 | 1 | 0 | 4 | 23 |
-| `unsafeAddress` / `withoutActuallyEscaping` | 0 | 0 | 3 | 0 | 3 | 0 | 6 |
-| C atomic headers (`LoomAtomic`, `Loom2DAtomics`) | 1 hdr | — | 1 hdr | — | shared | — | 2 headers |
+Untrusted input is anything the host did not build itself:
 
-*\*`Loom2D`, `Loom3D`, and `Loom3DPhysics` disable exclusivity checks globally via `swiftSettings: [.unsafeFlags(["-enforce-exclusivity=unchecked"])]` in `packages/Loom/Package.swift`.*
+- `.loom` source from plugins (compiled at `.user` trust), widgets and received files (`.untrusted`), and run-time overrides;
+- data that reaches a running document: state the host sets, `source` publications, async replies, tilemaps, sprite sheets and physics commands;
+- media and packages: models (glTF, GLB, model payloads), audio, images, plugin archives, plugin metadata and signatures.
 
-### Categorised Inventory Table
+The property this page is about is **memory safety**: untrusted input must not cause an out-of-bounds read or write, a use after free or a type confusion in the host process. Resource limits (time, memory, element counts) are in [security.md](security.md#runtime-limits). A Swift runtime trap (a failed precondition, an integer overflow, an invalid numeric conversion) ends the process. That is a crash, not memory corruption: the admission checks on this page reject most malformed input before it reaches a trap, but availability is not part of the guarantee.
 
-Reasons:
-- **Bounds** = bounds-check removal on hot loops
-- **CoW** = copy-on-write / uniqueness-check avoidance or concurrent disjoint writes
-- **ARC** = retain/release avoidance
-- **Scratch** = stack-allocated temporary scratch buffer
-- **Reinterpret** = raw memory reinterpretation / bit-level equality / type punning
-- **Exclusivity** = dynamic class-property exclusivity check (`swift_beginAccess`/`swift_endAccess`) removal
-- **Interop** = C, CoreGraphics, CoreText, Metal, Accelerate/vImage, CommonCrypto, Objective-C runtime, or Mach/Darwin syscall ABI
+Outside the engine's guarantee: the implementations of host library functions; Metal shader code (custom shaders need app trust, [shaders.md](shaders.md)); system frameworks that parse data themselves (Core Text, ImageIO, AVFoundation, the Security framework, Foundation's JSON and property-list parsers); and the C atomics in `LoomAtomic` and `Loom2DAtomics`, which operate only on engine-owned words.
 
-#### `LoomCore`
+## Guarantees
 
-| Site | Construct | Reason | Replacement | OS Requirement |
-|---|---|---|---|---|
-| `FastTree.swift:355-421` (`run`) | `withUnsafeBufferPointer`, `withUnsafeTemporaryAllocation`, `UnsafePointer` | Bounds, Scratch, ARC | `ContiguousArray` + `Span<ScalarOp>` / `Span<Value>` + `borrowing Value` (`read`); `InlineArray<64, Scalar>` scratch on 26.0+, audited fallback on older OS | `borrowing`: 10.13; `Span`: 10.14.4; `InlineArray`: 26.0 |
-| `FastTree.swift:425-544` (`eval`, `read`, `field`) | `withUnsafeBufferPointer`, `UnsafeBufferPointer`, `UnsafePointer` | Bounds, ARC | `borrowing Value` for `read` and `LoomFieldSite.read(local:)`; `Span<Node>`/`Span<Int32>`/`Span<Value>` via `ContiguousArray` behind `#available(macOS 10.14.4, *)`, fallback for 10.13 | `borrowing`: 10.13; `Span`: 10.14.4 |
-| `FastTree.swift:574-595` (`call`, `host`) | `UnsafeBufferPointer`, `withUnsafeTemporaryAllocation` | Scratch, Bounds | `Span<Value>` + `InlineArray<8, Value>` for `c <= 8` on 26.0+, audited fallback | `Span`: 10.14.4; `InlineArray`: 26.0 |
-| `Expr.swift:129-143` (`Operand.value`) | `UnsafeBufferPointer`, `withUnsafeBufferPointer` | Bounds, ARC | `Span<Value>` + `borrowing Value` in `LoomFieldSite.read(local:)` on 10.14.4+, fallback for 10.13 | `borrowing`: 10.13; `Span`: 10.14.4 |
-| `Expr.swift:315,356,388-585,818-986` (`VM`) | `withUnsafeBufferPointer`, `UnsafeBufferPointer` | Bounds, CoW | `Span<Value>` for `locals` and `args` (branching once at entry on `#available(macOS 10.14.4, *)`), fallback for 10.13 | 10.14.4 (fallback 10.13) |
-| `LocalScope.swift:1-106` | `ManagedBuffer`, `unsafeDowncast`, `withUnsafeMutablePointer*`, `UnsafeBufferPointer` | ARC, CoW, single alloc | Encapsulate `ManagedBuffer` behind audited API with `#if DEBUG` bounds checks; expose `withSpan` (`Span<Value>`) on 10.14.4+ and keep `withValues` fallback for 10.13 | `Span`: 10.14.4 |
-| `Record.swift:39-43` (`LoomShape.lock`) | `UnsafeMutablePointer<os_unfair_lock>` | Interop (lock) | Shared audited `LoomLock` (`OSAllocatedUnfairLock` on 13.0+, single audited `os_unfair_lock` fallback on <13.0) | 13.0 (fallback 10.13) |
-| `Record.swift:47` (`recentShapes`) | `@exclusivity(unchecked)` | Exclusivity | Protected by `LoomShape.lock`; drop `@exclusivity(unchecked)` | 10.13 |
-| `Record.swift:168-205` (`LoomFieldSite`) | `ManagedBuffer`, `unsafeDowncast`, `UnsafePointer<Value>`, C atomics | Interop (atomic IC), ARC | Replace `read(local p: UnsafePointer<Value>)` with `read(local value: borrowing Value)`; keep audited atomic inline cache (`LoomAtomic`) behind `LoomFieldSite` | `borrowing`: 10.13 |
-| `Record.swift:326-349` (`sameStorage`, `==`) | `unsafeBitCast([Value] -> UInt)`, `withUnsafeBufferPointer` | Reinterpret, O(1) identity | Keep behind audited helper or `Span.isIdentical` (`ContiguousArray` / `Array.span` on 26.0+) if ≤ base; benchmark | 26.0 / audited |
-| `LazyEdit.swift:23-38` (`identical`, `sameListStorage`) | `withUnsafeBytes` + `memcmp`, `unsafeBitCast`, `withUnsafeBufferPointer` | Reinterpret, O(1) identity | Audit/benchmark safe `Value` fast-identity vs `memcmp` (note padding-byte hazard under sanitizers); isolate in small audited helper if needed | 10.13 / audited |
-| `LazyEdit.swift:47-92` (`find`) | `withUnsafeBufferPointer` | Bounds, Reinterpret | `ArraySlice.span` (`old[...].span`, `new[...].span`) behind `#available(macOS 10.14.4, *)`, fallback for 10.13 | 10.14.4 (fallback 10.13) |
-| `LazyGrid.swift:127-128` (`fillGrid`) | `withUnsafeBufferPointer`, `withUnsafeMutableBufferPointer` | Bounds, CoW | `Span<CGFloat>` / `MutableSpan<CGFloat>` via `ArraySlice` / `ContiguousArray` behind `#available(macOS 10.14.4, *)`, fallback for 10.13 | 10.14.4 (fallback 10.13) |
-| `Limits.swift:71` (`fits`) | `withUnsafeBufferPointer` | Bounds, ARC | `Span<Value>` via `items[...].span` behind `#available(macOS 10.14.4, *)` (or direct `for` loop if ≤ base), fallback for 10.13 | 10.14.4 (fallback 10.13) |
-| `ListOps.swift:293,386,495` (`mergeSorted`, `mergeKeyed`, `ops`) | `withUnsafeBufferPointer` on `ArraySlice<T>` | Bounds | `left.span` / `right.span` directly on `ArraySlice<T>` behind `#available(macOS 10.14.4, *)`, fallback for 10.13 | 10.14.4 (fallback 10.13) |
-| `ListOps.swift:810-833` (`LoomUnfairLock`) | `UnsafeMutablePointer<os_unfair_lock>` | Interop (lock) | Shared `LoomLock` (`OSAllocatedUnfairLock` on 13.0+, single audited fallback <13.0) | 13.0 (fallback 10.13) |
-| `Layout.swift:18-24,965-966` (8 props) | `@exclusivity(unchecked)` | Exclusivity | Drop where static/zero-cost; group hot layout state if needed; verify with Release benches | 10.13 |
-| `Layout.swift:338,503,631-639` (`overlay`, `stack`) | `withUnsafeTemporaryAllocation`, `UnsafeMutableBufferPointer` | Scratch | `InlineArray<16, CGSize>` / `InlineArray<16, Int>` + `MutableSpan` on 26.0+ for `count <= 16`, `MutableSpan` on 10.14.4+, fallback for 10.13 | 26.0 / 10.14.4 (fallback 10.13) |
-| `Layout.swift:949-954,1114-1136,1154-1178` (`shift`, `refill`, `reflow`) | `withUnsafe[Mutable]BufferPointer`, `withMemoryRebound(to: Double.self)` | Interop (`vDSP`), Bounds | `Span`/`MutableSpan` for scalar loop in `reflow`; isolate `CGFloat`→`Double` `vDSP` bridge in a small audited helper with debug size/alignment assertion (`MemoryLayout<CGFloat>.stride == MemoryLayout<Double>.stride`) | 10.14.4 + audited `vDSP` bridge |
-| `Runtime.swift:74-84` (`Element.withEach`) | `withUnsafeBufferPointer`, `assumingMemoryBound(to: Unmanaged<Element>.self)`, `_withUnsafeGuaranteedRef` | ARC, Bounds | `Span<Element>` + `(borrowing Element) -> Void` on 10.14.4+ / 26.0+ (verify 0 retain/release in asm & Release bench), fallback for 10.13 | 10.14.4 / 26.0 (fallback 10.13) |
-| `Runtime.swift:21-69,95,405-511,579-1677` (115 props) | `@exclusivity(unchecked)` | Exclusivity | Drop where zero-regression; keep only measured hot properties that cannot be restructured without regressing `Element` ≤ 592 B or bench budgets | 10.13 |
-| `Runtime.swift:1686-1731` (`eval`) | `withUnsafeBufferPointer`, `UnsafeBufferPointer`, `unsafelyUnwrapped` | Bounds, ARC | `Span<Value>` + `Span<Expr>` on 10.14.4+, safe optional binding where zero-cost | 10.14.4 (fallback 10.13) |
-| `Runtime.swift:529,1970,1974,2012` | `unsafelyUnwrapped` | Nil-check removal | Replace with safe nil-coalescing / `if let` where zero-regression | 10.13 |
-| `Style.swift:842-1071` (8 `Rare*Box.v`) | `@exclusivity(unchecked)` | Exclusivity | Measure dropping `@exclusivity(unchecked)`; keep only if Release bench regresses | 10.13 |
+1. **External input is source.** Hosts compile `.loom` text; compiled `.loomb` bytes are loaded only when the host built them. The decoder validates every index, jump, size and depth it reads ([security.md](security.md#decoding)).
+2. **Document execution is bounds-checked Swift.** The compiler, the `.loomb` decoder, the interpreter, the kernel tier, actions, values, records, the standard library and the data parsers documents reach (JSON, regex, dates, rich text) use checked storage. The only pointer-shaped APIs on these paths are the four helpers listed under [Document execution](#document-execution), and none of them indexes memory with a document value.
+3. **No unchecked exclusivity or unchecked builds.** No module uses `@exclusivity(unchecked)`, `-enforce-exclusivity=unchecked`, `unsafeFlags` or `-Ounchecked`.
+4. **Raw pointers left in the engine address engine-owned storage.** Every index they use is produced by the engine; every value from a document, a payload or a public API is checked or clamped where it enters (the admission point), not inside the loop.
+5. **Untrusted file formats are read by checked Swift or in a sandboxed helper.** Payload decoders use checked byte readers; archives, metadata and signatures are parsed by service modules meant to run in an App Sandbox helper, and the host re-checks their bounded replies.
 
-#### `LoomUI`
+## Inventory
 
-| Site | Construct | Reason | Replacement | OS Requirement |
-|---|---|---|---|---|
-| `Checkbox.swift` (4), `Counter.swift` (10), `Effects.swift` (2), `FireTimer.swift` (17), `Flatten.swift` (2), `GlassSegments.swift` (14), `LinearProgress.swift` (2), `PieChart.swift` (20), `Progress.swift` (20), `VoiceBlob.swift` (8) | `@exclusivity(unchecked)` (99 props across 10 non-hot widget/effect classes) | Exclusivity | Drop `@exclusivity(unchecked)`; verify zero regression | 10.13 |
-| `Layers.swift` (99), `Renderer.swift` (82), `TextSystem.swift` (22) | `@exclusivity(unchecked)` (203 props on hot UI classes) | Exclusivity | Drop cold/non-hot properties and restructure where statically provable; measure hot classes against Release `screen-lab` + `ListBench` | 10.13 |
-| `ImageSource.swift:22,33`, `Layers.swift:1251` | `Unmanaged<ImageLayer>`, `unsafeBitCast(to: CGImage.self)` | ARC, CF cast | Plain `static var loading: ImageLayer?` (scoped save/restore with `defer`), safe `CFGetTypeID` + `contents as? CGImage` (or `as! CGImage`) | 10.13 |
-| `Flatten.swift:397,419`, `Layers.swift:416` | `UnsafeMutableBufferPointer<T?>.allocate` (3 duplicated sites) | CoW (concurrent disjoint writes) | Consolidate all 3 sites into ONE audited `LoomParallel.map` with `#if DEBUG` bounds checks | 10.13 (audited) |
-| `SwipeActions.swift:858` | `withUnsafeMutableBufferPointer` | CoW / Bounds | `ContiguousArray<Track>` + `MutableSpan` on 10.14.4+ (or direct index) | 10.14.4 (fallback 10.13) |
-| `TextSystem.swift:88-113` (`LoomGlyphInk.lock`, `tables`) | `UnsafeMutablePointer<os_unfair_lock>`, `UnsafeMutablePointer<Slot>.allocate` | Interop (lock), Bounds | Shared `LoomLock` + `ContiguousArray<Slot>` (eliminates manual `allocate`/`deallocate` and leak risk) + `MutableSpan` on 10.14.4+ | 13.0 / 10.14.4 |
-| `TextSystem.swift:117-157` (`LoomGlyphInk.bounds`) | `Unmanaged`, `unsafeBitCast`, `withUnsafeTemporaryAllocation`, `UnsafePointer` | Interop (CoreText CFArray/CFDictionary), Scratch | Safe `InlineArray<64, CGGlyph>` / `InlineArray<64, CGPoint>` on 26.0+ for `n <= 64`, `Span` for glyph loop on 10.14.4+; audit CF bridging cost vs `CFArrayGetValueAtIndex` | 26.0 / 10.14.4 (fallback 10.13) |
-| `ThemeImages.swift:9-10` | `UnsafeMutablePointer<os_unfair_lock>` (2 locks) | Interop (lock) | Shared `LoomLock` | 13.0 (fallback 10.13) |
-| `OverrideSigning.swift:49-53` | `withUnsafeBytes` (3× `CCHmac*`) | Interop (`CommonCrypto`) | `CryptoKit.HMAC<SHA256>` behind `#available(macOS 10.15, *)`, keeping `CommonCrypto` fallback for 10.13–10.14 | 10.15 (fallback 10.13) |
-| `WallpaperGradient.swift:149,153` | `withUnsafeBufferPointer`, `assumingMemoryBound`, `UnsafeMutablePointer<UInt8>`, `UnsafePointer<Float>` | Interop (`CGContext.data`), Bounds | `ContiguousArray<Float>` + `Span<Float>` and bounded `MutableSpan<UInt8>` on 10.14.4+ (plus `distanceSum > 0` guard against `NaN` trap) | 10.14.4 (fallback 10.13) |
-| `ImagePipeline.swift:362,380,386,391` | `assumingMemoryBound`, `UnsafeBufferPointer`, `withUnsafeBytes` | Interop (`CGContext.data`), Bounds | Bounded buffer / `Span<UInt32>` / `MutableSpan<UInt32>` on 10.14.4+ behind explicit byte-count check | 10.14.4 (fallback 10.13) |
-| `ModalMorph.swift:648` (`isMostlyBlank`) | `data.bindMemory(to: UInt8.self, ...)` | Interop (`CGContext.data`) | Bounded `UnsafeBufferPointer` / `Span<UInt8>` on 10.14.4+ | 10.14.4 (fallback 10.13) |
-| `ModalMorph.swift:568-572,586-590` | `dlsym`, `unsafeBitCast`, `Unmanaged<CGImage>` (duplicated twice) | Interop (runtime `CGWindowListCreateImage` lookup) | Deduplicate into one small audited `windowListCreateImage` helper | 10.13 (audited interop) |
-| `Bitmap.swift:26,60,68` | `UnsafeMutableRawPointer` (`calloc`/`free` + `CGDataProvider` release callback) | Interop (`CGContext` zero-copy backing) | Keep small audited `LoomBitmap` (required for `CGDataProvider` C release callback) | 10.13 (audited interop) |
-| `ColorPicker.swift:425-426` | `withUnsafeBytes`, `UnsafeMutableRawPointer(mutating:)` | Interop (`vImage_Buffer`) | Keep behind audited `vImage` call (check `src.count >= rowBytes * height`) | 10.13 (audited interop) |
-| `HostText.swift:271-273` | `UnsafeMutableRawPointer` callback signature | Interop (public API for BGRA bitmap draw) | Keep public ABI; audit callers for bounds | 10.13 (public API) |
-| `Lens.swift:329` | `withUnsafeBufferPointer` -> `NSValue(bytes:objCType:)` | Interop (private `CAColorMatrix` ObjC struct) | Keep audited `withUnsafeBytes` / `NSValue` call | 10.13 (audited interop) |
-| `RasterSpace.swift:37` | `withUnsafeMutableBytes` -> `CGContext(data:)` | Interop (`CGContext` pixel readback) | Keep audited `CGContext` call | 10.13 (audited interop) |
-| `Glass.swift:44`, `ScrollHost.swift:32,33,374`, `Spoilers.swift:25` | `unsafeBitCast(IMP -> @convention(c))` | Interop (private AppKit/CoreAnimation selectors & super IMP) | Keep audited ObjC IMP dispatch wrappers | 10.13 (audited interop) |
-| `Shaders.swift:102,692-711` | `withUnsafeBytes` (`DispatchData`), `unsafeBitCast(IMP)`, `unsafeDowncast` | Interop (`MTLDevice` library data, dynamic `CALayer` isa-swizzling) | Replace `unsafeDowncast` with safe `as? LoomLayer`; keep IMP/DispatchData interop | 10.13 (audited interop) |
-| `TokenizedInput.swift:420`, `Tooltips.swift:5` | `userData: UnsafeMutableRawPointer?` | Interop (`NSViewToolTipOwner` ObjC protocol signature) | Unavoidable AppKit protocol requirement (parameter unused) | 10.13 (SDK protocol) |
+Lines of Swift in `Sources/` that use an unsafe API or touch a raw base address, counted by `scripts/unsafe-inventory.sh` ([Reproducing the inventory](#reproducing-the-inventory)). A line is one use site; a site with separate Swift 6.2 and 6.4 forms counts twice. The counts are pinned in `docs/unsafe-inventory.json`, and `UnsafeInventoryTests` fails when a module grows, when a new module appears, or when a module shrinks without this table and the JSON being lowered too.
 
-#### `Loom3D`, `Loom2D`, `Loom3DPhysics`, and Benches
+| Module | Lines | What they are |
+|---|---:|---|
+| `Loom3DPhysics` | 81 | Solver, collision and broad-phase loops over engine buffers ([below](#physics-2d-game-and-3d)) |
+| `LoomUI` | 85 | System API interop and pixel loops over bitmaps the engine allocates ([below](#loomui)) |
+| `Loom2D` | 64 | Solver, collision and particle loops over engine buffers |
+| `LoomCore` | 46 | The field-access cache word, identity tests, layout scratch and `vDSP`, chart min/max, SHA-256 ([below](#document-execution)) |
+| `LoomGame` | 43 | Tile collider, blocked-grid and A* loops |
+| `Loom3D` | 24 | Metal buffer uploads and writes, frustum planes, the node walk, the glTF writer |
+| `LoomTools` | 12 | The live-reload file-event callback context and the developer inspector's Unix socket |
+| `LoomAssetServer`, `LoomTiledImport` | 5 + 5 | zlib inflate and CRC32 over `Data` buffers |
+| `LoomWireBytes` | 4 | Appending integers and word arrays to `Data` (writes only) |
+| `LoomAudio` | 2 | Copying checked sample arrays into `AVAudioPCMBuffer` channels ([below](#parsers-and-helper-processes)) |
+| `LoomCMSVerifierServer` | 2 | Passing signature bytes to the Security framework |
+| `LoomFuzz`, `LoomBenchSupport`, benches | 4 + 5 + 8 | Test and benchmark harnesses |
 
-| Site | Construct | Reason | Replacement | OS Requirement |
-|---|---|---|---|---|
-| `Package.swift:25-27` (`Loom2D`, `Loom3D`, `Loom3DPhysics`) | `-enforce-exclusivity=unchecked` | Exclusivity | Test removing flag per target; keep only if Release `loom2dbench`/`loom3dphysbench` regresses | 10.13 |
-| `Loom3D/Math3D.swift:78`, `Renderer3D.swift:371,392`, `Scene.swift:587` | `UnsafePointer<F4>`, `planes.withUnsafeBufferPointer` | Bounds, heap alloc avoidance | Value struct `FrustumPlanes` (6 inline `F4` fields) — eliminates heap `[F4]` allocation and all pointers! | 10.13 (faster + safe) |
-| `Loom3D/Scene.swift:467` | `nodes.withUnsafeBufferPointer` | Bounds | `ContiguousArray<Node3D>` + `Span` behind `#available(macOS 10.14.4, *)`, fallback for 10.13 | 10.14.4 (fallback 10.13) |
-| `Loom3D/Renderer3D.swift:13,14,390`, `Loom2D/Particles.swift:266` | `withUnsafeBytes`, `MTLBuffer.contents().bindMemory` | Interop (Metal GPU buffer upload) | Keep audited Metal buffer helpers with explicit capacity/length checks | 10.13 (audited interop) |
-| `Loom2D/Solver.swift:38-50`, `Loom3DPhysics/Solver.swift:49-61` | `withUnsafe[Mutable]Bytes` (`laneValue`, `setLane`) | Bounds on `SIMD4` | Replace with safe `SIMD4` subscript `v[i]` (benchmark `loom2dbench`/`loom3dphysbench`) | 10.13 |
-| `Loom2D/Tree.swift:263`, `Loom3DPhysics/Tree.swift:270,295` | `withUnsafeTemporaryAllocation(of: Int32.self, capacity: 256)` | Scratch | `InlineArray<256, Int32>` on `#available(macOS 26.0, *)`, fallback for older OS | 26.0 (fallback 10.13) |
-| `Loom3DPhysics/Queries.swift:132-167` | `UnsafeMutablePointer<V3>.allocate(capacity: 8)` | Scratch (heap alloc per query!) | Stack value struct (8 inline `V3`s) / `InlineArray<8, V3>` — eliminates heap alloc and unsafe! | 10.13 / 26.0 |
-| `Loom2D/Math.swift`, `Loom3DPhysics/Math.swift` (`P2Buffer`, `P3Buffer`, `P2PairMap`, `P3PairMap`) | `UnsafeMutablePointer`, `unsafeAddress` | CoW, Bounds, multi-worker disjoint writes | Add `#if DEBUG` bounds checks (`precondition(i >= 0 && i < count)`), keep audited container for lock-free parallel physics workers | 10.13 (audited) |
-| `Loom2D/Collision.swift`, `Loom2D/Solver.swift` (gather/scatter), `Loom2D/World.swift`, `Loom3DPhysics/Collide.swift`, `Distance.swift`, `Solver.swift`, `World.swift` | Raw `Unsafe[Mutable]Pointer` views into physics buffers & SIMD4 AoS↔SoA gather/scatter | Bounds, Reinterpret (SIMD4 transpose), parallel workers | Keep audited pointer views where required for SIMD4 gather/scatter and multi-worker disjoint buffer slices; replace non-SIMD temporary allocations/proxies where safe & ≤ base | 10.13 (audited) |
-| `Loom2D/Workers.swift`, `Loom3DPhysics/Workers.swift` | `UnsafeMutablePointer<Int32>` (`Loom2DAtomics`), `withoutActuallyEscaping` | Interop (C atomics), non-escaping job dispatch across persistent threads | Keep audited worker sync (`Synchronization.Atomic` requires 15.0; C11 atomics work on 10.13+) | 10.13 (audited interop) |
-| `loombench/main.swift`, `loom2dbench/main.swift`, `loom3dphysbench/main.swift` | `withUnsafeMutablePointer`, `withMemoryRebound`, `unsafeBitCast` | Interop (`task_info`, `proc_pid_rusage`, `CGWindowListCreateImage`) | Benchmark harness only (not shipped in app); unavoidable Darwin syscall ABI | 10.13 (bench only) |
+No unsafe API is used in `LoomCompiler`, `LoomGLTF`, `LoomModelPayload`, `LoomAudioPayload`, `LoomAssetClient`, `LoomAssetWire`, `LoomPayloadTransport`, `LoomServiceSandbox`, `LoomNavigation`, `LoomDeformables`, `LoomCommandLine` or `loomc`.
 
----
+## Document execution
 
-## 2. Verified OS Availability (Swift 6.4.2, Deployment Target macOS 10.13)
+The interpreter keeps its operand stack, frames and locals in `ContiguousArray` storage behind `SafeBuffer` and `VMValues` (`Sources/LoomCore/VMStack.swift`). Every access is range-checked, and an out-of-range stack, local or operand read yields `null` instead of touching memory. Calls are limited to depth 32 (96 for tail calls), and every evaluation has a step budget (100,000 steps; 4,000,000 in app documents) after which it returns `null`. The kernel tier compiles expressions to register code over `ContiguousArray` registers; `Kernel.build` returns nil for any expression it does not support, and that expression runs in the interpreter.
 
-Verified by compiling real probe sources with `swiftc -parse-as-library -O` (Apple Swift 6.4.2, `swiftlang-6.4.2.1.9`, MacOSX27.2.sdk) across `x86_64-apple-macosx10.13`, `arm64-apple-macosx10.13`, `x86_64-apple-macosx10.14.4`, `arm64-apple-macosx11.0`, `arm64-apple-macosx15.0`, and `arm64-apple-macosx26.0`, plus `swift build -c release -Xswiftc -target -Xswiftc arm64-apple-macosx10.13` and `nm -u` symbol inspection on the resulting object files:
+Four helpers on these paths use pointer-shaped APIs without indexing by document values:
 
-| Feature / API | Minimum macOS | Back-deploys below macOS 26? | Verified Notes (`nm -u` & compiler diagnostics) |
-|---|---:|---|---|
-| `~Copyable` structs | **10.13** | Yes (all targets) | Compiles cleanly at `x86_64-apple-macosx10.13` & `arm64-apple-macosx10.13`; no new runtime symbols. |
-| Noncopyable generics (`<T: ~Copyable>`) | **10.13** | Yes (all targets) | Compiles cleanly at `x86_64-apple-macosx10.13` & `arm64-apple-macosx10.13`. |
-| `borrowing` / `consuming` parameters | **10.13** | Yes (all targets) | Compile-time ownership convention; zero OS requirement. |
-| `Span<T>`, `MutableSpan<T>`, `RawSpan`, `MutableRawSpan`, `OutputSpan<T>` | **10.14.4** | **Yes** (`@_alwaysEmitIntoClient`) | Fails at 10.13 (`'Span' is only available in macOS 10.14.4 or newer`); compiles at `x86_64-apple-macosx10.14.4` and `arm64-apple-macosx11.0` with **zero** macOS 15/26 runtime symbols in `nm -u`. |
-| `ContiguousArray.span` / `.mutableSpan` | **10.14.4** | **Yes** | Back-deploys to 10.14.4! Always natively contiguous (no ObjC bridging). |
-| `ArraySlice.span` / `.mutableSpan` | **10.14.4** | **Yes** | Back-deploys to 10.14.4! Allows `array[...].span` on macOS 10.14.4+. |
-| `Data.bytes` (`RawSpan`), `Unsafe[Mutable]BufferPointer.span`/`.mutableSpan` | **10.14.4** | **Yes** | Back-deploys to 10.14.4! |
-| `Array.span` / `Array.mutableSpan` | **26.0** | **No** | Fails below 26.0 (`'span' is only available in macOS 26.0 or newer`) due to `NSArray` bridging runtime entry point. Prefer `ContiguousArray` or `ArraySlice` (`array[...].span`) to cover macOS 10.14.4+. |
-| `InlineArray<count, Element>` | **26.0** | **No** | Fails below 26.0 (`'InlineArray' is only available in macOS 26.0 or newer`). Use behind `#available(macOS 26.0, *)` with fallback. |
-| `CryptoKit.HMAC<SHA256>` / `Accelerate.vDSP` Swift overlay | **10.15** | Yes (since Catalina) | Compiles behind `#available(macOS 10.15, *)` at target 10.13. |
-| `os.OSAllocatedUnfairLock` | **13.0** | Yes (since Ventura) | Compiles behind `#available(macOS 13.0, *)` at target 10.13 (`withLockUnchecked` avoids `@Sendable` friction). |
-| `Synchronization.Atomic` / `Synchronization.Mutex` | **15.0** | Yes (since Sequoia) | Compiles behind `#available(macOS 15.0, *)` at target 10.13. |
+| Helper | Construct | Why it is safe |
+|---|---|---|
+| `LoomFieldSite`, the field inline cache (`Record.swift`) | `ManagedBuffer` element pointer, relaxed C atomics | The buffer holds exactly one initialised `UInt64`; the pointer never leaves the closure; the cached field index is used through a checked subscript (`i < values.count`) |
+| Record and list identity (`Record.swift`, `LazyEdit.swift`) | `unsafeBitCast` of an array to a word, base-address comparison, `memcmp` of two `Value`s | Bit patterns are compared and never dereferenced; `memcmp` reads exactly `MemoryLayout<Value>.size` bytes of two local copies |
+| The keyframe parse memo (`Motion.swift`) | `nonisolated(unsafe)` static | Every read and write holds `memoLock` |
+| `sha256` in the standard library | `withUTF8` and a mutable buffer pointer into `CC_SHA256` | The input length comes from the string's own UTF-8 buffer and the digest array has exactly `CC_SHA256_DIGEST_LENGTH` (32) bytes |
 
-Key engineering takeaway: **`ContiguousArray.span`/`.mutableSpan` and `ArraySlice.span`/`.mutableSpan` back-deploy all the way to macOS 10.14.4** (every Apple Silicon Mac and virtually every Intel Mac), leaving the unsafe fallback active only on macOS 10.13–10.14.3! Meanwhile `~Copyable` and `borrowing`/`consuming` work unconditionally on macOS 10.13+.
+The other `LoomCore` sites are outside the interpreter:
 
-Spans must never need their type metadata. Below macOS 26 the metadata of `Span`, `MutableSpan`, `RawSpan` and `OutputSpan` lives in `libswiftCompatibilitySpan.dylib`: one reference to it in any slice of any binary makes Xcode bundle that library, whose x86_64 slice needs macOS 10.14.4, and `buildbox/verify-x86_64-loading.py` fails the build because the app supports 10.13. Inlined, specialized span code needs no metadata. A heap box or a closure context holding a span does: Swift 6.2 boxed `let code = ka.mutableSpan` in the kernel's `dispatch` (a malloc per call plus a capture descriptor naming `MutableSpan<KI>`), while `let code = ka.span` and `var s = sa.mutableSpan` stay in registers. Check new span code with `nm -u <object> | grep SpanV` on a Release build for `x86_64-apple-macosx10.13` and `arm64-apple-macosx11.0`; it must print nothing.
+- layout scratch from `withUnsafeTemporaryAllocation` in the stack and overlay passes, sized to the child count. Sizes are indexed by child; the stack pass's index buffer holds flexible children from the front and shrinkable ones from the back, and the two counts together never exceed the child count. The shrink order is a checked array sorted once by priority, with a binary search per child, so the pass is O(n log n);
+- lazy-row offsets computed with `vDSP` over `CGFloat` storage rebound as `Double` (the same size and alignment), after checking that heights and offsets have the row count and that a reflow range lies inside it;
+- chart min/max and decimation loops whose windows are clamped to `0..<count` of the series.
 
----
+`VMSafetyTests` runs about 230,000 random programs per run through the interpreter, the kernel tier and loop actions, with random jumps, slots, locals, operand counts and frame sizes, and checks that each one finishes or is rejected.
 
-## 3. Capability Review & Release Isolation
+## Physics, 2D, game and 3D
 
-### Release Isolation Verification
+`Loom3DPhysics`, `Loom2D`, `LoomGame` and `Loom3D` keep raw-pointer inner loops: `P2Buffer`/`P3Buffer` storage addressed through `unsafeAddress`, SIMD gather and scatter in the contact solvers (the 2D solver gathers contact rows with `loadUnaligned` from its own buffer), polygon views into the shared geometry rows, fixed collision scratch, tree traversal stacks, tile collider and blocked-grid loops, the A* heap, and the Metal instance and bone buffers. Bounds-checked storage in these loops more than doubles the cost of the 2D solver and adds about 60% to the 3D solver, so the data is checked once where it enters.
 
-1. **Screen overrides (`Telegram-Mac/packages-integration/hooks/LoomUIInstall.swift`):**
-   - `loomScreenOverrides` (lines 54–63): returns `nil` outside `#if DEBUG`. No override directory is watched or loaded in Release.
-   - `loomRequiresSignedOverrides` (lines 65–71): returns `true` outside `#if DEBUG` (defense-in-depth).
-   - `loomOverrideTrust` (lines 73–79): returns `.user` outside `#if DEBUG` (defense-in-depth).
-   - `LoomUIEnvironment` is constructed exclusively with these three values (`LoomUIInstall.swift:506, 513`).
-2. **Chat Loom source preview:**
-   - `Telegram-Mac/packages-integration/hooks/LoomDebugPreview.swift` is wrapped entirely in `#if DEBUG ... #endif` (lines 1–220).
-   - `Telegram-Mac/packages-integration/hooks/ChatMediaUIHooksInstall.swift` (lines 31–36) gates `LoomDebugPreview.canOpen`/`open` inside `#if DEBUG ... #endif`.
-   - Debug previews accept only `.loom` source at untrusted trust and compile through XPC. In Release, attachments fall through to macOS QuickLook.
-3. **Message widgets and XPC isolation**
-   - `HTMLBubbleState` uses the remote Twidget renderer for message widgets. `TwidgetRemoteRendering.inProcess` returns `nil` in Release. If the remote renderer is unavailable, the app shows `TwidgetUnavailableRenderer`.
-   - The app connects to `WidgetService.xpc`; it hosts the widget JavaScript engine, validator and renderer. `WidgetEngineService` and `WidgetRenderService` default to `requiresSandbox = true` and check the app sandbox entitlement and `APP_SANDBOX_CONTAINER_ID`.
-   - The widget XPC protocol combines widget engine, render, validator and payload interfaces. It exposes no Loom registry or Loom storage broker. The separate `LoomStoreXPC` API binds a namespace when the host exports a session. The Telegram Loom store hook binds storage for screen controllers.
-   - The widget host has a separate capability surface. `HTMLWidgetContext` provides locale, chat type when available, and viewer fields when bot queries are enabled. `HTMLWidgetStorage` scopes local and session storage to the account and message or bot profile. The bridge in `HTMLBubbleState` delegates public data subscriptions, bot queries, wallet requests, copy and link actions to the app. The chat host checks the mini-app policy for bot and wallet requests and copy protection for clipboard writes. Opening links requires a live, visible slot and recent input.
-   - `packages/WidgetUI` renders bundled Telegram screens at `.app` trust. These include the empty chat and recent peers cards.
-4. **Trust enforcement in engine:**
-   - Checked at compile time (`LoomCompiler/Codegen.swift:132`), load time (`LoomCore/Library.swift:200`), and resolution/runtime (`LoomCore/Library.swift:208-213`), requiring `trust.allows(function.access)` (`access.rawValue <= trust.rawValue`). Default runtime/view trust is `.untrusted`.
+Untrusted values reach these loops only through admission points that check or clamp them, and the structures the loops read are built only by the engine:
 
-The Release entry points traced here keep external Loom attachments and message widget execution out of the Telegram process. This verification is based on the source and build guards.
+- **Ids.** Every public call that takes a body, shape or joint id checks it before touching storage: getters with one unsigned compare against the slot count (storage never shrinks and every slot below the count stays initialised), mutating calls with `isValid` (in range and alive), shapes with `isLiveShape`, joints in range and alive. Ids stored inside a world are written by the world from live objects, and destroying a body unlinks its joints, contacts and tree proxies first.
+- **Numbers.** Positions, rotations, velocities, impulses, forces, anchors, axes, shape sizes, densities, joint parameters, query shapes and transforms must be finite and within ±10¹² (`p2Valid`, `p3Valid` in `Admission.swift`). World settings are clamped (`P2WorldDef.validated`, `P3WorldDef.validated`, `P3Limits.validated`; workers 1…64). `step` takes `dt` in [10⁻⁷, 1] and 1…16 substeps. A rejected create returns -1 and sets `lastAdmissionError`; the 2D plugin reports it as a document diagnostic.
+- **Geometry.** 2D polygons take at most 256 points and are reduced to at most 8 hull vertices, the fixed per-shape storage the narrow phase uses. 3D hulls are verified in `addPoly` (3…64 vertices, at most 128 faces, every face, plane and edge index in range) before any row is appended. Meshes need `indices.count % 3 == 0` and every index inside the vertex list. Heightfields need exactly `rows × columns` samples (at most 2M), and heights that are not finite or exceed ±10¹² become 0. Shape, contact and geometry-row totals are capped (2²², 2²² and 2²⁴) so `Int32` ids cannot overflow.
+- **Collision scratch.** Clipping stops at 128 points, inside the 256-entry scratch; SAT reads at most 64 vertices and 128 faces; traversal stacks push only while two more entries fit in 256.
+- **Game data.** Tilemaps are used only with 1…4096 tiles per side, at most 1M cells, 16 layers and 32 tilesets, and only layers whose gid count equals `width × height`; regions are clipped to the map. `LoomGridPathfinder` requires `blocked.count == width × height` and range-checks both ends; its raw-pointer overload is `package`. Gid streams are decoded with plain `Data` indexing. Atlas rects are computed with overflow checks and checked against the image before cropping.
+- **Rendering.** Mesh uploads check every index against the vertex count and index counts against the buffer length (`MeshData.isValidForUpload`, `ModelPreviewPayload.validate`). Panel textures and drawables are limited to 1…16,384 pixels per side and the trust's texture cap before any conversion to `Int`. Each frame checks instance and bone counts against the actual `MTLBuffer` lengths before writing.
+- **No escaping pointers.** Contact-event lists are returned as arrays. `visitTouching` and `visitContactImpulses` re-read the contact count on every iteration, so a callback that destroys bodies cannot make the loop read past the end.
 
-### Library Functions Available to an Untrusted Loom Host
+`AdmissionFuzzTests` in `Loom3DPhysicsTests`, `Loom2DTests`, `LoomGameTests` and `Loom3DTests` generate about 1.67 million cases per run: random worlds, limits and geometry with malformed counts; extreme ids and numbers (`Int32.min`, ±0, subnormals, ±10¹²…10³⁸, ±∞, NaN); invalid queries; callbacks that destroy bodies mid-iteration; random tilemaps, Tiled documents, gid streams, sprite sheets, grids and navmeshes; and real documents driven with random state and `p2d.*`/`g3d.*` commands at every trust level.
 
-An external message widget has no Loom host and cannot invoke these functions. In a Loom host, `.untrusted` can call implemented `.public` capabilities. The registry adds 48 public standard functions to the Telegram declarations:
+## LoomUI
 
-- `format` and `text` expose ten formatting and parsing functions.
-- `time` exposes three clock sources. `motion.reduced` reads the system Reduce Motion preference.
-- `p2d` exposes 19 functions and `g3d` exposes 15. Their actions affect the calling document's simulation. Their sources and queries read its world. They require the host to install the corresponding plugin.
+`LoomUI` talks to AppKit, Core Animation, Core Text, Core Graphics, vImage, CommonCrypto and Metal. Its unsafe sites fall into these classes:
 
-Out of 2,448 declared functions in `packages/LoomTelegram/Sources/LoomTelegram/TelegramLibraries.swift`:
-- **2,277** are `.app` (unreachable by `.user` or `.untrusted`).
-- **88** are `.public` (60 explicit `.public` + 28 relying on `LoomFunction.init`'s default `access: LoomAccess = .public`).
-- **83** are `.user`.
+| Class | Sites | Invariant |
+|---|---|---|
+| Pixel loops on engine bitmaps | Rounded image corners (`ImagePipeline`), the wallpaper gradient, the modal blank test (`ModalMorph`), colour-picker `vImage` buffers, `RasterSpace` readback | The bitmap is allocated by the engine (`LoomBitmap`, `CGContext`); loops run over the context's own width, height and bytes per row, and document values (corner radii, sizes) only shrink those ranges through `min`/`max` against the bitmap |
+| Glyph buffers | `TextSystem` glyph ink, `PickerEmojiRaster` | Temporary buffers are sized by `CTRunGetGlyphCount` of the same run; the ink cache is 256 slots per font indexed by `glyph & 255`, created, read and purged under one lock |
+| Text comparison | `TextMorph` prefix and suffix | 256-unit scratch filled by `getCharacters` with ranges inside both strings |
+| Parallel rasterisation | `Flatten`, `Layers` | A buffer of exactly the job count, initialised before `concurrentPerform` writes each index once, then copied out and freed |
+| Colour formatting | `ColorHex` | `withUnsafeBytes(of:)` reads a local nine-byte tuple (`#` and eight hex digits) as UTF-8; each digit comes from a checked array lookup of a value in 0…15 |
+| Objective-C and CF interop | `Glass`, `Spoilers`, `Shaders`, `ImageSource`, `ModalMorph`, `LoomView` | `IMP`s are cast to their declared C signatures; the shader subclass's methods downcast to `LoomLayer` because only `LoomLayer` instances are given that subclass; CF values are cast after their type is known (`CFGetTypeID`, `CTRun` attributes); `sortSubviews` gets a pointer to a local that outlives the call |
+| Ownership and locks | `LoomBitmap`, `ThemeImages`, `HostText`, `SwipeActions` | `calloc` backing is released once, by the `CGDataProvider` callback; `os_unfair_lock` storage lives as long as its object; a swipe track index is checked against the track count |
+| Signatures required by AppKit | `Tooltips`, `TokenizedInput` | The `userData` pointer parameter is unused |
 
-All 88 `.public` functions reachable at `.untrusted` trust fall into two groups:
+## Parsers and helper processes
 
-1. **81 pure formatting / validation / layout helpers** (no side effects, no user data access):
-   - `ai.routineEvery`, `ai.routineIntervals`, `ai.appendShortcutStep`
-   - `calls.countdown`, `agentPicker.singleLine`, `tonFunding.amount`, `vcard.displayText`
-   - `inviteDetails.monthlyRevenue`, `starPurchase.inline`, `starReactions.{sliderPosition, amountAt, shortCount, colors, inlineStar, badgeLayout}`, `stars.promoAppSpans`
-   - `walletDetails.{table, scramble, scrambleIntro, hero}`, `walletAmount.hero`, `usernames.filter`, `inputURL.decode`, `loginEmail.isValid`
-   - `fragmentPrice.{limits, correct, valid}`, `giftOffer.{tonAmount, amountLabel, fiat, amountValue}`, `onchainOffer.filterInput`
-   - `monetization.adInfoSpans`, `suggestedPost.{starsLabel, usdEstimate, dateLabel}`, `checkout.{previewSpans, termsSpans, tipRows}`
-   - `newPoll.{filterText, formatDeadline}`, `suggestPost.usd`, `messagesPrivacy.{stars, usdAmount, priceInput}`, `chatExport.size`
-   - `auctionList.countdown`, `auctionBid.{countdown, starsLabel}`, `assistantSidebar.symbol`, `storyLink.url`
-   - `groupEmojiPack.shortName`, `groupStickerSet.mentionLinks`, `restricted.{isBanned, toggle, normalize, interval}`
-   - `giftLink.columnWidth`, `marketplace.{textWidth, remainingTime}`, `affiliateLink.{displayLink, linkText}`
-   - `starGiftNftValue.{labelWidth, listingSpans}`, `newTodo.pasteTasks`, `translate.languageMenu`, `createBot.suffix`
-   - `RequestJoinMemberList.noticeText`, `premiumStatus.duration`, `selectPeers.formatCount`
-   - `passport.{isValidEmail, filterLatin, clampDate}`, `starGiftSell.filterTonInput`, `walletTransaction.filterComment`, `walletSend.filterComment`
-   - `giftPreview.{filterMessage, appendEmoji, formatTimer}`, `emojies.{duration, skinVariants}`
-2. **7 `store.*` functions** (relying on default `.public` access, intentionally `.public` per `docs/loom/engine/storage.md`):
-   - `store.get`, `store.keys`, `store.usage` (pure), `store.watch` (source), `store.set`, `store.remove`, `store.clear` (actions).
-   - Scoped exclusively to the host-assigned namespace; no-ops returning `nil` if the host does not bind a `LoomStoreLibrary`. Quota- and rate-limited (`LoomStoreLimits`).
+| Input | Where it is parsed | What the host gets |
+|---|---|---|
+| `.loomb` from the host's compiler | `Document(data:)` in the host process, checked Swift | A validated document |
+| JSON, regex, dates and rich text in documents | `LoomJSON` (checked Swift: 64 KiB, 8,192 values and depth 24 by default; duplicate keys refused on request), a bounded regex automaton, fixed-width date fields | Values within the runtime limits |
+| Model, audio and GID payloads; asset replies | `ModelPreviewPayload.decode`, `LoomAudioPayload.decode`, `LoomAssetValuePayload.decode`, `LoomAssetArchivePayload`, all on `LoomWireBytes`: checked `Span` loads on macOS 10.14.4 and later, checked `Data` indexing on 10.13 | Typed payloads whose counts, ranges and lengths are verified (`validate(limits:)`) |
+| Plugin archives (ZIP, deflate, CRC), legacy plist packages, JSON and plist metadata, legacy store records, localization tables | `LoomAssetService` (`LoomAssetServer`), for an XPC helper | Files, or a flat value record |
+| CMS signatures | `LoomCMSVerifierServer`, for an XPC helper | Only the signer's signature, algorithm and signed attributes (`LoomCMSSignerRecord`, bounded); the host verifies the signature against its pinned leaf key itself |
+| glTF and GLB | `LoomGLTF`: a nesting-depth scan, Foundation JSON, then checked buffer reads; positions must be finite and within ±10⁹ (`ModelPreviewPayload.maxPositionMagnitude`, the bound Loom3D applies when it loads a payload) | A `ModelPreviewPayload` the host validates again |
+| Tiled maps in `tilemap(tiled:)` | The compiler: Foundation JSON, at most 8 MiB | Tilemap values, checked as in [Game data](#physics-2d-game-and-3d) |
 
-**Design finding:** `LoomFunction.init` defaults `access` to `.public`. The 48 standard declarations and 29 Telegram declarations rely on it, including the document-scoped actions and sources above. Requiring an explicit access level would make future capability reviews easier.
+The service refuses to answer unless it runs in an App Sandbox that cannot open the user's home directory (`LoomServiceSandbox.isActive`). Each operation has an input cap and a reply cap, at most two operations parse at a time, and a watchdog exits the helper when an operation overruns its deadline (2 s for values, 10 s for archives). `LoomAssetClient` refuses calls from the main thread, reserves the reply budget before sending, checks the reply's status, shape and size, every file path (at most 200 bytes, components of `A–Z a–z 0–9 - . _` that do not start with `.`, unique ignoring case), the file count (at most 128), per-file caps and the 8 MiB total, and every value limit, and drops the connection after a malformed reply. Compile third-party source in a sandboxed process too (install the compiler through `LoomCompilation.compile`): the compiler is where Tiled JSON is parsed.
 
-### Library Functions Reachable at `.user` Trust
+`LoomAudioClip(name:payload:)` accepts a payload built in code as well as one from `LoomAudioPayload.decode`: before it copies samples into the engine's buffers it checks 1 or 2 channels, a positive frame count that fits `AVAudioFrameCount`, a positive sample rate, and exactly `channels × frames` samples (the product checked for overflow), and throws `badFormat` otherwise. Clips loaded by name or from data also go through `decode`, which checks the payload's limits and every sample value.
 
-The registry declares 219 eligible functions at this tier (82 `.user`, 89 Telegram `.public`, 48 standard `.public`). Only implementations installed by the host are callable. On supported systems, `LoomView` also allows custom document shader compilation at `.user` and above. `.untrusted` gets only the curated shaders and their bounded arguments.
+## What a host still parses in its own process
 
-The host supplies the initial state, theme, localization, image sources and native control factories. A `.user` document can use factories that its host installs, subject to the native-view cap. Hosted text requires `.app`. Below `.app`, drag hover exposes data kinds and the explicit drop delivers the payload.
+A host has inputs of its own that never reach the engine's parsers: its own JSON and property lists, network responses, media files outside Loom documents. They are outside this page's guarantee. A host that runs documents, plugins or media it did not ship should, for each such input:
 
-Non-action `.user` functions (10 total):
-- Sources: `account.isPremium`, `device.systemName`, `lockdown.state`, `ui.after`, `vcard.details`, `walletIntro.state`, `walletHero.artwork`
-- Pure: `inviteDetails.dateTime`, `giveaway.fullDate`, `giveaway.prizeSubscriptions`
+- read structured data that came from outside with `LoomJSON` (checked Swift, bounded) or in a sandboxed helper, rather than with Foundation's parsers in the app process;
+- decode images, models and compressed audio for plugins in a sandboxed helper and accept only the bounded payloads the engine validates again (`ModelPreviewPayload.decode`, `LoomAudioPayload.decode`);
+- keep a list of what it still parses in its own process, with the size bound of each.
 
-UI-only `.user` actions (38 total, including local dialogs, focus, animation, haptics and VoiceOver):
-- Global `ui.*`: `ui.confirm`, `ui.choose`, `ui.confirmOption`, `ui.menu`, `ui.popover`, `ui.pickDate`, `ui.toast`, `ui.done`, `ui.closeModals`, `ui.reveal`, `ui.revealMinimal`, `ui.alert`, `ui.info`, `ui.shake`, `ui.shakeWhole`, `ui.focus`, `ui.unfocus`, `ui.pass`, `ui.success`, `ui.beep`
-- Per-screen UI/call chrome: `savedTag.showSuccess`, `starReactions.haptic`, `walletHero.replay`, `giftOffer.confirm`, `suggestedPost.pickDate`, `auctionBid.balanceHaptic`, `altTab.announce`, `terms.styleDecline`, `groupCallScreen.{zoomWindow, setWindowPinned, togglePeersHidden, focusVideo, pinVideo, unpinVideo, dismissTooltip, setShowConferenceKey, confirm, confirmOption}`
+## Testing
 
-#### Flagged `.user` Actions That Act on the User's Behalf Without Confirmation
+| Test | What it covers |
+|---|---|
+| `loomc fuzz` | Child-process fuzzing of `decoder`, `compiler`, `vm`, `runtime`, `json`, `regex`, `date`, `modelPayload`, `audioPayload` and `gltf`; the input and seed of every crash or hang are saved ([security.md](security.md#fuzzing)) |
+| `FuzzTests`; `ModelWireTests`, `GLTFImportTests`, `AudioPayloadTests` | Fixed slices of the decoder, compiler, VM, runtime, JSON, regex and date targets plus saved regressions; mutation fuzzing of the model, glTF and audio decoders |
+| `VMSafetyTests` | About 230,000 random programs per run through the interpreter, the kernel tier and loop actions |
+| `AdmissionFuzzTests` | About 1.67 million physics, 2D, game and 3D boundary cases per run |
+| `LoomAssetTests` | Archive, metadata, CMS record and flat-value round trips; mutation fuzzing of the archive reader, the JSON parser and the reply decoders; duplicate paths and keys; main-thread and missing-connection refusal; watchdog termination |
 
-No `.user` or `.public` function can send messages, initiate payments/transfers, mutate account/privacy settings, log out, or read/write arbitrary filesystem paths (all such actions are `.app`). However, the following `.user` actions perform external or user-visible side effects without an unconditional confirmation prompt:
+The test suites in this table and the list-stability fuzzer (`ListStabilityFuzzTests`) pass under AddressSanitizer without diagnostics. `loomc fuzz` runs on a Release build; a ten-minute run generates about 3.8 million cases across the ten targets.
 
-| Severity | Function | Scope | Behaviour | Flag / Recommendation |
-|---|---|---|---|---|
-| **High** | `navigate.link` | **Global** (`telegramLoomLibraries`) | Calls `confirmLockdownCategory(.links)` then `NSWorkspace.shared.open(url)` on arbitrary `args[0]` string. | **Unconfirmed arbitrary URL / scheme launch when Lockdown Mode is off** (including non-HTTP schemes like `file://` or app URL schemes). Restrict schemes to `https:`/`http:` and prompt outside Lockdown Mode, or raise to `.app`. |
-| **High** | `terms.openLink` | Per-screen (`TermsLoomLibrary`) | Calls `LinkHooks.shared.openExternalLink(args[0].text, false)` (`confirm = false`). | Opens arbitrary URL in browser without confirmation. Pass `confirm = true` or raise to `.app`. |
-| **High** | `usernames.fragment` | Per-screen (`UsernameLoomLibrary`) | Calls `LinkHooks.shared.openExternalLink("fragment.com/username/\(name)", false)`. | Opens browser URL without confirmation (`name` comes from document args, unescaped). Raise to `.app` or confirm. |
-| **Medium** | `ai.openHarness` | Per-screen (`AIAssistantSettingsLoomLibrary`) | Calls `AIAssistantService.openHarness(connect:)` — launches external Dictator app (optionally on its connect screen) without confirmation. | External app launch without confirmation. Raise to `.app`. |
-| **Medium** | `language.openPlatform` | Per-screen (`LocalizationPreviewLoomLibrary`) | Calls `LinkHooks.shared.openExternalLink(info.platformUrl, false)` when `args[0] == info.languageCode`. | Opens browser without confirmation (mitigated: URL fixed by host `info.platformUrl`). |
-| **Medium** | `paymentsReceipt.openLink` | Per-screen (`PaymentsReceiptLoomLibrary`) | Calls `LinkHooks.shared.globalLinkExecutor().processURL(link)` for key in host `links` dict. | Executes link without confirmation (mitigated: restricted to host-supplied `links` map). |
-| **Medium** | `navigate.faq`, `navigate.support`, `navigate.aiChat`, `navigate.createChannel`, `navigate.premium`, `navigate.passcode`, `navigate.storage`, `navigate.aiAgentAccess`, `navigate.back` | **Global** (`telegramLoomLibraries`) | Navigates the app window (FAQ/support chat, channel creation, Premium sheet, settings screens). `navigate.support` checks Lockdown chat policy; `navigate.faq` opens FAQ without confirmation. | `navigate.createChannel` and `navigate.faq` should be `.app` if `.user` overrides are ever enabled in Release. |
-| **Medium** | `quickSwitcher.{openChat, openTopic, switchAccount, addAccount, accountsLimit}`, `altTab.open` | Per-screen (`QuickSwitcherLoomLibrary`, `AltTabSwitcherLoomLibrary`) | Switches active account (`switchToAccount`), starts auth flow, or navigates to arbitrary `PeerId` without confirmation. | Account switching (`quickSwitcher.switchAccount`) and auth start (`quickSwitcher.addAccount`) act on account state; raise to `.app`. |
-| **Medium** | `giftLink.{share, openPeer, openMessage}`, `similarChannels.premium`, `storyStealthMode.openPremium` | Per-screen | Opens share sheet, peer info, message (`openMessage` checks Lockdown), or Premium sheet without confirmation (cannot send/pay without user completing the presented sheet). | Low direct risk because user must still confirm in the presented sheet, but raising `giftLink.share` to `.app` tightens least-privilege. |
-| **Low** | `vcard.copy` (**Global** via `VCardLoomLibrary.install`), `collectible.copy`, `businessLinks.copy`, `giftLink.copy`, `groupCallInviteLink.copy`, `walletCollectible.copy`, `folderEditor.copyLink`, `starTransaction.copy` | 1 Global + 7 Per-screen | Writes to the system clipboard (`NSPasteboard`) silently without confirmation. | Silent clipboard overwrite; `vcard.copy` is globally installed. Acceptable for explicit user taps, but a `.user` document could invoke it from `on appear`. |
+```sh
+swift test --sanitize=address --scratch-path .build-asan --filter 'FuzzTests|VMSafetyTests|LoomAssetTests|LoomGLTFTests|AudioPayloadTests'
+loomc fuzz --seconds 600 --seed 12345 --out /tmp/loom-fuzz
+```
 
----
+Fuzzing is evidence, not proof: the boundary is the Swift code of the checks on this page.
 
-## 4. Replacements and Release Benchmarks
+## Rules for new code
 
-- `LoomCore/Runtime.swift`: `Element.withEach` borrows each element from an `ArraySlice.span` on macOS 10.14.4 and later; older systems keep the unmanaged buffer traversal. The OS check runs once per call.
-- `LoomUI/SwipeActions.swift`: swipe simulation mutates one `MutableSpan` over a `ContiguousArray<Track>` on macOS 10.14.4 and later; older systems use the buffer path.
-- Both measured with `loom-bench` (Release, medians of 5 alternating runs, base -> change, M instructions): members10k open 93.80 -> 93.68, update 80.44 -> 80.69, scroll/step 1.598 -> 1.601; chatrows5000 open 137.63 -> 138.07, update 125.61 -> 125.39, scroll/step 0.854 -> 0.856; grid500 open 16.62 -> 16.22, update 6.059 -> 6.069; packs250 open 21.41 -> 21.11, update 8.884 -> 8.883, scroll/step 0.639 -> 0.639. Every phase is within 1%. An earlier whole-process screen-lab gifts500 run (+0.8%) was within noise.
-- `LoomUI/TextSystem.swift`: readers of layout, warm and eviction counts use the same lock as the shaping and cache code that updates them. The fix uses `NSLock` across the deployment range.
+- Keep document execution free of unsafe APIs: the compiler, the decoder, the interpreter, kernels, the runtime, the standard library and anything that indexes with a document value. Use arrays, `ContiguousArray`, `Span` and checked subscripts.
+- Use raw pointers only over storage the engine allocates and indexes, with an admission check at every public entry, a fuzz case that targets that entry, and an AddressSanitizer run.
+- Never add `@exclusivity(unchecked)`, `-enforce-exclusivity=unchecked`, `unsafeFlags` or `-Ounchecked`.
+- Parse a new untrusted format in a sandboxed helper that returns a bounded, flat record, and validate the record again in the host.
+- `Span`, `MutableSpan` and `RawSpan` back-deploy to macOS 10.14.4 (`ContiguousArray.span`, `ArraySlice.span`, `Data.span`); `Array.span` and `InlineArray` need macOS 26. Keep a checked fallback for 10.13.
+- A span must never need its type metadata. Below macOS 26 that metadata lives in `libswiftCompatibilitySpan.dylib`, whose x86_64 slice needs 10.14.4, so one reference makes a host that supports 10.13 fail to load there. Inlined, specialised span code needs no metadata; a span captured in a closure context or a heap box does. Check new span code with `nm -u <object> | grep SpanV` on Release builds for `x86_64-apple-macosx10.13` and `arm64-apple-macosx11.0`; it must print nothing.
 
-The recovered worktree edits for lock wrappers, image and bitmap processing, raster batching, glyph storage, signing and shader casts are saved in the local `tools/screen-lab/.build/unsafe-resume` directory. Their performance is unverified. The other sites in the inventory still need evaluation, including the Loom2D and physics buffers and their target-wide exclusivity settings.
+## Reproducing the inventory
 
-The Release comparison base was `origin/loom` at `4aab0a7a6d`. The fresh `screen-lab` build stopped when Xcode's Metal launcher failed to locate the installed toolchain. A prebuilt lab completed one `chatlistmain 100` run and returned instruction counts and physical footprint. Its provenance was insufficient for the Release comparison. The command environment also rejected `nice` and the linked worktree's Git index lock. No code change passed the commit gate.
+```sh
+scripts/unsafe-inventory.sh
+swift test --filter UnsafeInventoryTests
+```
 
-The isolated Release frustum test processed 4.8 million box checks per run across four alternating pairs at one-minute load 11.27. Both variants returned the same visibility count. The first safe implementation used six inline plane fields and increased instructions, so it was dropped. A SIMD prototype stayed in scratch because the load exceeded the cutoff during its measurement windows.
-
-| Frustum implementation | Million instructions, median | Physical footprint (KiB) | Peak RSS (KiB) |
-|---|---:|---:|---:|
-| Baseline | 433.681 | 1920.445 | 5808 |
-| Six inline fields | 488.537 | 1904.445 | 5808 |
-
-## 5. ASan / TSan Fuzzing Results
-
-The compiler fuzzer alternates generated token streams with byte mutations of valid `.loom` source. The standard sanitizer slices exercised 1,500 source cases, 1,500 binary mutations, 3,000 VM cases, 120 random runtime cases and the saved regression cases. List testing used six seeds per randomized mode and 16 recorded traces. The sanitizer builds used SwiftPM's native builder with the standalone Metal shader benchmark temporarily omitted from the manifest. The manifest was restored afterward.
-
-- **ASan** produced no memory diagnostics. The initial run completed 54 tests. All seven list-stability tests failed on layout or scroll assertions and the same seven failed on `origin/loom` under ASan. The Release isolation assertions passed.
-- **TSan** found an unlocked read of the text-layout count during background shaping. `TextCacheLRUTests.testCountersWhileWarmingTextOnAnotherThread` reproduced the race with the baseline source. After the fix, all 12 fuzz and text cache tests passed without sanitizer diagnostics with TSan's platform symbolizer disabled. The broad run with symbolization enabled reported a thread leak in Xcode's `DebugSymbolsDT` Spotlight query.
-- **Swipe assertions** for keyframe timing also reproduced on `origin/loom`, with four assertions failing in three tests. The follow-up passed all six text cache tests and reported no new Loom sanitizer issue.
+The script counts every line that matches `Unsafe*Pointer`, `withUnsafe`, `unsafeBitCast`, `unsafeDowncast`, `Unmanaged`, memory rebinding, `unsafeAddress`, `unsafelyUnwrapped`, `.allocate(`, `ManagedBuffer`, `nonisolated(unsafe)`, `@exclusivity(unchecked)`, `loadUnaligned`, `storeBytes`, `copyMemory`, `withContiguous(Mutable)StorageIfAvailable` and `.baseAddress`, then checks that no module uses unchecked exclusivity, `unsafeFlags` or `-Ounchecked`.

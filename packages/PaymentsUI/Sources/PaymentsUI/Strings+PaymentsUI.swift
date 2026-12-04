@@ -5,6 +5,9 @@ enum L {
     enum checkout {
         static var _2FAText: String { Localization.translate(key: "Checkout.2FA.Text", hash: 0x4c328f5ddbed749c) }
         static var errorGeneric: String { Localization.translate(key: "Checkout.ErrorGeneric", hash: 0xae83b39dabb06db7) }
+        static var errorInvoiceAlreadyPaid: String { Localization.translate(key: "Checkout.ErrorInvoiceAlreadyPaid", hash: 0xc58701b7c88a091c) }
+        static var errorPaymentFailed: String { Localization.translate(key: "Checkout.ErrorPaymentFailed", hash: 0x50a4238577427f0f) }
+        static var errorPrecheckoutFailed: String { Localization.translate(key: "Checkout.ErrorPrecheckoutFailed", hash: 0xcc78bec02ca2b541) }
         static var newCardCardholderNamePlaceholder: String { Localization.translate(key: "Checkout.NewCard.CardholderNamePlaceholder", hash: 0x1e112a0d96cb136a) }
         static var newCardCardholderNameTitle: String { Localization.translate(key: "Checkout.NewCard.CardholderNameTitle", hash: 0x9cd6e05203f2d85e) }
         static var newCardPaymentCard: String { Localization.translate(key: "Checkout.NewCard.PaymentCard", hash: 0xb552fec4506ab79f) }
@@ -47,6 +50,12 @@ enum L {
         static var shippingInfoStatePlaceholder: String { Localization.translate(key: "CheckoutInfo.ShippingInfoStatePlaceholder", hash: 0x5bb9f41cd683bf31) }
         static var shippingInfoTitle: String { Localization.translate(key: "CheckoutInfo.ShippingInfoTitle", hash: 0x202ca302089786a2) }
         static var title: String { Localization.translate(key: "CheckoutInfo.Title", hash: 0x164ac09ca1e94d1b) }
+    }
+
+    enum gift {
+        static var optionsGiftBuyLimitReached: String { Localization.translate(key: "Gift.Options.Gift.BuyLimitReached", hash: 0xad821925a9ad8fe7) }
+        static var sendDisallowError: String { Localization.translate(key: "Gift.Send.Disallow.Error", hash: 0x79a21fcec4a0ad55) }
+        static var soldOutError: String { Localization.translate(key: "Gift.SoldOut.Error", hash: 0x8fbba32b7282abd3) }
     }
 
     enum inApp {

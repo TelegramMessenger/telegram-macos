@@ -9,7 +9,7 @@ import storyMedia
 import ui
 
 state width = 600
-state data = ["standalone": false, "transparent": true, "albums": false, "header": "", "top": 0, "bottom": 0, "empty": "", "selecting": false, "selected": [:], "block": 600, "left": 0, "tileWidth": 100, "tileHeight": 136, "columns": 4, "loading": false, "radius": 20, "ink": "text", "gray": "secondary", "accent": "accent", "fill": "card", "accentText": "accentText", "rows": []] from storyMedia.grid()
+state data = ["standalone": false, "transparent": true, "albums": false, "showArchiveHeader": false, "top": 0, "bottom": 0, "empty": "", "selecting": false, "selected": [:], "block": 600, "left": 0, "tileWidth": 100, "tileHeight": 136, "columns": 4, "loading": false, "radius": 20, "ink": "text", "gray": "secondary", "accent": "accent", "fill": "card", "accentText": "accentText", "rows": []] from storyMedia.grid()
 
 func card() = min(600, width - 40)
 
@@ -48,6 +48,9 @@ on press(item) {
     }
 }
 
+func spokenValue(story) = story.seenCount == nil ? (story.spokenDuration ?? "")
+    : (story.spokenDuration == nil ? "" : story.spokenDuration + ", ") + l10n("Story.MyInput.Views_other", story.seenCount)
+
 component Duration(item) {
     Text(item.duration).font(size: 10).color(.white).lineLimit(1)
         .padding(leading: 6, trailing: 6, top: 3.5, bottom: 2.5).background(.black, opacity: 0.6)
@@ -84,7 +87,7 @@ component Tile(item) {
                 .alignSelf(.topTrailing).margin(top: 5, trailing: 5).transition("bounce")
         }
     }.frame(width: data.tileWidth, height: data.tileHeight).pressOpacity(1)
-        .accessibility(item.label, role: data.selecting ? "checkBox" : "button", value: data.selecting ? data.selected[item.id] == true : item.value)
+        .accessibility(l10n("VoiceOver.Common.Story") + ", " + item.date, role: data.selecting ? "checkBox" : "button", value: data.selecting ? data.selected[item.id] == true : spokenValue(item))
         .onTap { emit("press", item) }
         .onMenu { storyMedia.storyMenu(item.id) }
         .id(item.id)
@@ -170,8 +173,9 @@ ScrollView {
         Media("storyMedia:albums").frame(height: 40).fillWidth().id("albums")
         Spacer().frame(height: 12)
     }
-    if data.header != "" {
-        HeaderCard(text: data.header)
+    let header = data.showArchiveHeader ? l10n("StoryMedia.ArchiveText") : ""
+    if header != "" {
+        HeaderCard(text: header)
     }
     if data.top > 0 {
         Spacer().frame(height: data.top)

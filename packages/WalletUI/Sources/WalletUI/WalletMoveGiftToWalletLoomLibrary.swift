@@ -1,7 +1,6 @@
 import Cocoa
 import ColorPalette
 import InputDataUI
-import Localization
 import LoomCore
 import LoomTelegram
 import LoomUI
@@ -32,8 +31,7 @@ func walletMoveGiftEnvironment() -> LoomUIEnvironment? {
 }
 
 @available(macOS 10.15, *)
-func walletMoveGiftPath(width: CGFloat) -> (items: [Value], height: CGFloat, spoken: String) {
-    let titles = [L.accountViewController.title, L.wallet.controllerMoney, L.wallet.controllerCollectibles]
+private func walletMoveGiftPath(titles: [String], width: CGFloat) -> Value {
     let measured = titles.map { WalletDetailsLoomLibrary.measure(.initialize(string: $0, color: .black, font: .normal(12)), width: .greatestFiniteMagnitude).size }
     let chevron = WalletDetailsLoomLibrary.measure(.initialize(string: "›", color: .black, font: .normal(14)), width: .greatestFiniteMagnitude).size
     let available = max(0, width - 24 - walletMoveGiftPathIconSize * 3 - chevron.width * 2 - walletMoveGiftPathSpacing.reduce(0, +))
@@ -46,17 +44,22 @@ func walletMoveGiftPath(width: CGFloat) -> (items: [Value], height: CGFloat, spo
         .record(["kind": .string("icon"), "image": .string(icons[index]), "after": .double(Double(walletMoveGiftPathSpacing[after]))])
     }
     func text(_ index: Int, _ after: Int) -> Value {
-        .record(["kind": .string("text"), "text": .string(titles[index]), "size": .double(12), "width": .double(Double(widths[index])), "after": .double(Double(walletMoveGiftPathSpacing[after]))])
+        .record(["kind": .string("text"), "titleIndex": .int(index), "size": .double(12), "width": .double(Double(widths[index])), "after": .double(Double(walletMoveGiftPathSpacing[after]))])
     }
     func chevronItem(_ after: Int) -> Value {
-        .record(["kind": .string("text"), "text": .string("›"), "size": .double(14), "width": .double(Double(ceil(chevron.width))), "after": .double(Double(walletMoveGiftPathSpacing[after]))])
+        .record(["kind": .string("text"), "size": .double(14), "width": .double(Double(ceil(chevron.width))), "after": .double(Double(walletMoveGiftPathSpacing[after]))])
     }
     let items = [icon(0, 0), text(0, 1), chevronItem(2), icon(1, 3), text(1, 4), chevronItem(5), icon(2, 6), text(2, 7)]
-    return (items, height, titles.joined(separator: ", "))
+    return .record(["items": .list(items), "height": .double(Double(height))])
 }
 
+@available(macOS 10.15, *)
 func walletMoveGiftToWalletLoomLibrary(copyAddress: @escaping () -> Void) -> LoomLibraries {
     let libraries = LoomLibraries(LoomTelegramLibraries.declarations)
+    libraries.implement("walletMoveGift.path") { args in
+        guard args.count == 2, let labels = args[0].asList, labels.count == 3, let width = args[1].asDouble else { return .null }
+        return walletMoveGiftPath(titles: labels.map(\.text), width: CGFloat(width))
+    }
     libraries.implementAction("walletTransaction.copyAddress") { _, _ in
         copyAddress()
     }

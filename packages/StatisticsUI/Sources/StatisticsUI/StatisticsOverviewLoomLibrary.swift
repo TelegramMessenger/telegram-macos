@@ -16,17 +16,10 @@ enum StatisticsOverviewLoomLibrary {
                 "tiles": .list(Array(tiles[start..<min(start + 2, tiles.count)])),
             ])
         }
-        let spoken = items.map { item in
-            let name = TGUIKitAccessibility.spokenText(NSAttributedString(string: item.title))
-            let value = TGUIKitAccessibility.spokenText(item.value)
-            return "\(name): \(value)"
-        }.joined(separator: ", ")
         return .record([
             "id": .string(id),
             "state": .string(skeleton ? "skeleton" : "overview"),
             "rows": .list(rows),
-            "label": .string(skeleton ? L.voiceOver.commonLoading : L.channelStats.overview),
-            "spoken": .string(spoken),
         ])
     }
 
@@ -52,6 +45,7 @@ enum StatisticsOverviewLoomLibrary {
             "id": .int(index),
             "title": .string(item.title),
             "value": .string(value),
+            "spokenValue": .string(TGUIKitAccessibility.spokenText(item.value)),
             "detail": .string(detail),
             "tint": .string(tint),
         ])

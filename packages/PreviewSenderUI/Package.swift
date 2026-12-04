@@ -21,7 +21,6 @@ let deps: [(String, String)] = [
     ("ArchiveUtils", "../ArchiveUtils"),
     ("ImageCanvasUI", "../ImageCanvasUI"),
     ("AvatarEditorUI", "../AvatarEditorUI"),
-    ("TGModernGrowingTextView", "../TGModernGrowingTextView"),
     ("InputTextView", "../InputTextView"),
     ("ChatHistoryModel", "../ChatHistoryModel"),
     ("ChatUI", "../ChatUI"),

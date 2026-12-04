@@ -42,10 +42,9 @@ enum GiftTransferConfirmLoomLibrary {
 
     static func header(context: any AccountContextProtocol, gift: StarGift.UniqueGift, peer: EnginePeer, images: UniqueGiftLoomImages) -> Value {
         let withdraw = peer.id == context.peerId
-        let title = withdraw ? L.gift.withdrawTitle : L.gift.transferConfirmationTitle
         let backdrop = UniqueGiftBackgroundContent(gift: gift).map { images.backdrop($0, giftCenterY: 30, cornerRadius: 10) } ?? ""
         return .record([
-            "title": .string(title),
+            "withdraw": .bool(withdraw),
             "label": .string("\(gift.title) #\(gift.number), \(peer._asPeer().displayTitle)"),
             "backdrop": .string(backdrop),
             "sticker": .string(gift.file != nil ? stickerKey : ""),
@@ -54,13 +53,13 @@ enum GiftTransferConfirmLoomLibrary {
     }
 
     static func record(gift: StarGift.UniqueGift, peer: EnginePeer, transferStars: Int64?, header: Value = .null, modalWidth: CGFloat = 340) -> Value {
-        var attributes: [(id: String, left: String, value: String, rarity: StarGift.UniqueGift.Attribute.Rarity?, leftHeight: CGFloat)] = []
+        var attributes: [(id: String, value: String, rarity: StarGift.UniqueGift.Attribute.Rarity?, leftHeight: CGFloat)] = []
         var leftWidth: CGFloat = 0
         func row(_ id: String, _ left: String, _ value: String, rarity: StarGift.UniqueGift.Attribute.Rarity?) {
             let label = NSAttributedString.initialize(string: left, color: theme.colors.text, font: .normal(.text))
             let size = measure(label, width: modalWidth / 1.5 - 40)
             leftWidth = max(leftWidth, 10 + ceil(size.width) + 10)
-            attributes.append((id, left, value, rarity, size.height))
+            attributes.append((id, value, rarity, size.height))
         }
         for attribute in gift.attributes {
             switch attribute {
@@ -89,7 +88,6 @@ enum GiftTransferConfirmLoomLibrary {
             let size = measure(name, width: valueWidth)
             return .record([
                 "id": .string(attribute.id),
-                "left": .string(attribute.left),
                 "value": .string(attribute.value),
                 "badge": .string(badge),
                 "badgeColor": .string(badgeColor.map(StarGiftLoomFormat.hex) ?? (attribute.rarity == nil ? "" : "accent")),

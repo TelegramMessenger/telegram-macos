@@ -4,10 +4,22 @@ meta analytics = "peer_info.stats"
 meta ready = "data"
 
 import channelStatistics
+import format
 
 state data = ["ready": false, "loading": true, "overview": nil, "graphs": [], "posts": []] from channelStatistics.state()
 
 state chartDetails = [:]
+
+func metricTitles() = [
+    "followers": l10n("ChannelStats.Overview.Followers"),
+    "enabledNotifications": l10n("ChannelStats.Overview.EnabledNotifications"),
+    "viewsPerPost": l10n("ChannelStats.Overview.ViewsPerPost"),
+    "viewsPerStory": l10n("ChannelStats.Overview.ViewsPerStory"),
+    "sharesPerPost": l10n("ChannelStats.Overview.SharesPerPost"),
+    "sharesPerStory": l10n("ChannelStats.Overview.SharesPerStory"),
+    "reactionsPerPost": l10n("ChannelStats.Overview.ReactionsPerPost"),
+    "reactionsPerStory": l10n("ChannelStats.Overview.ReactionsPerStory")
+]
 
 on statsChartZoom(source, x) { channelStatistics.loadChartDetail(source, x) }
 on statsChartDetail(id, source, detail) { chartDetails[id] = ["source": source, "data": detail] }
@@ -39,23 +51,25 @@ component PostCounter(icon, value) {
 }
 
 component RecentPost(post, separated) {
+    let title = post.story ? l10n("Stats.Story.Title") : post.title
+    let views = replace(l10n("ChannelStats.ViewsCount_other", post.views), str(post.views), format.number(post.views))
     ZStack(alignment: .bottom) {
         Row(id: post.id, height: 46) {
             if post.image != "" { PostThumbnail(post: post) }
             VStack(spacing: 0, alignment: .leading) {
-                Text(post.title).font(size: 13, weight: "medium").lineLimit(1)
+                Text(title).font(size: 13, weight: "medium").lineLimit(1)
                 Spacer()
                 Text(post.date).font(.body).color(.secondary).lineLimit(1)
             }.frame(height: 36).grow().padding(trailing: 10)
             VStack(spacing: 0, alignment: .trailing) {
-                Text(post.views).font(size: 12).lineLimit(1)
+                Text(views).font(size: 12).lineLimit(1)
                 Spacer()
                 HStack(spacing: 4) {
                     if post.likes != "" { PostCounter(icon: "icon.channelStatsLikes", value: post.likes) }
                     if post.shares != "" { PostCounter(icon: "icon.channelStatsShares", value: post.shares) }
                 }
             }.frame(height: 36)
-        }.pixelCenter("round").accessibility(post.title, role: "button", value: join(filter([post.date, post.views, post.shares, post.likes], value => value != ""), ", "))
+        }.pixelCenter("round").accessibility(title, role: "button", value: join(filter([post.date, views, post.shares, post.likes], value => value != ""), ", "))
         if separated { RowSeparator() }
     }
 }
@@ -66,7 +80,7 @@ FillScreen(bottom: 0) {
             VStack(spacing: 0, alignment: .leading) {
                 SectionGap()
                 Header(text: l10n("ChannelStats.Overview"))
-                StatisticsOverview(overview: data.overview).id("overview")
+                StatisticsOverview(overview: data.overview, titles: metricTitles()).id("overview")
                 for graph in data.graphs key graph.id {
                     ChartSection(graph: graph)
                 }

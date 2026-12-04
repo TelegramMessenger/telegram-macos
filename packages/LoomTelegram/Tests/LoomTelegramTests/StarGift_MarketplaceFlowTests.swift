@@ -44,7 +44,10 @@ final class StarGift_MarketplaceFlowTests: XCTestCase {
                 update(1_000)
                 return {}
             }
-            libraries.implement("marketplace.remainingTime") { args in .string("\(args[0].text) seconds") }
+            libraries.implement("marketplace.remainingTime") { [weak self] args in
+                self?.calls.append(("marketplace.remainingTime", args))
+                return .string("\(args[0].text) seconds")
+            }
             libraries.implement("marketplace.textWidth") { args in .int(args[0].text.count * 7) }
             for name in ["ui.menu", "marketplace.attributeMenu", "marketplace.openListing", "marketplace.pickGift", "marketplace.loadMore", "marketplace.setSorting", "marketplace.setCurrencies", "marketplace.setAttributes", "marketplace.openBalance", "marketplace.balanceMenu", "marketplace.reloadOwnedGifts", "ui.alert", "ui.toast", "ui.done"] {
                 libraries.implementAction(name) { [weak self] args, _ in
@@ -97,7 +100,7 @@ final class StarGift_MarketplaceFlowTests: XCTestCase {
     private func data(selected: [Value] = [], currencies: [Value] = ["stars", "ton"], listings: [Value] = [], owned: [Value] = [], loading: Bool = false, more: Bool = false, glass: Bool = false, hasListingState: Bool = true, showSort: Bool = false, grams: Value = "12.34") -> Value {
         [
             "ready": true, "hasListingState": .bool(hasListingState), "loading": .bool(loading), "canLoadMore": .bool(more), "glass": .bool(glass), "blurEnabled": true,
-            "title": "Desk Calendar", "count": 12, "stars": "1,250", "balanceLabel": "Balance", "grams": grams, "sorting": "date", "showSortSelection": .bool(showSort),
+            "title": "Desk Calendar", "count": 12, "stars": "1,250", "grams": grams, "sorting": "date", "showSortSelection": .bool(showSort),
             "timeOffset": 10, "selected": .list(selected), "selectedCurrencies": .list(currencies), "initialCurrencies": ["stars", "ton"],
             "currencies": [["id": "stars", "title": "StarGift.MarketplaceController.ForStars"], ["id": "ton", "title": "StarGift.MarketplaceController.ForGrams"]],
             "attributes": [["id": "model:1", "name": "Calendar", "count": 3], ["id": "model:2", "name": "Crimson", "count": 7], ["id": "symbol:1", "name": "Star", "count": 3]],
@@ -198,8 +201,8 @@ final class StarGift_MarketplaceFlowTests: XCTestCase {
     }
 
     func testCraftSelectionRechecksUnlockAndWaitsForAcceptance() throws {
-        let locked: Value = ["id": "owned.locked", "label": "Calendar #12", "unlockAt": 1070, "chance": 10, "sticker": "sticker", "backdrop": "", "tint": ""]
-        let unlocked: Value = ["id": "owned.unlocked", "label": "Calendar #13", "unlockAt": 0, "chance": 8, "sticker": "sticker", "backdrop": "uniqueGiftBackdrop:1,2,3,0,,i,44.0,10.0,0", "tint": ""]
+        let locked: Value = ["id": "owned.locked", "title": "Calendar", "number": 12, "unlockAt": 1070, "chancePermille": 100, "backdrop": "", "tint": ""]
+        let unlocked: Value = ["id": "owned.unlocked", "title": "Calendar", "number": 13, "unlockAt": 0, "chancePermille": 80, "backdrop": "uniqueGiftBackdrop:1,2,3,0,,i,44.0,10.0,0", "tint": ""]
         let flow = try Flow(data: data(owned: [[locked, unlocked]]), craft: true)
         XCTAssertFalse(flow.has("close"))
         var backdrops: [NodeKind] = []
@@ -207,6 +210,12 @@ final class StarGift_MarketplaceFlowTests: XCTestCase {
         XCTAssertEqual(backdrops, [.image])
         try flow.tap("owned.locked")
         XCTAssertNotNil(flow.last("ui.toast"))
+        XCTAssertEqual(flow.last("marketplace.remainingTime"), [60])
+        flow.runtime.set("now", .double(1059.75))
+        try flow.tap("owned.locked")
+        XCTAssertEqual(flow.last("marketplace.remainingTime"), [60])
+        try flow.tap("owned.locked")
+        XCTAssertEqual(flow.last("marketplace.remainingTime"), [1])
         XCTAssertNil(flow.last("marketplace.pickGift"))
         try flow.tap("owned.unlocked")
         XCTAssertEqual(flow.last("marketplace.pickGift"), ["giftPicked", "owned.unlocked"])
@@ -238,7 +247,7 @@ final class StarGift_MarketplaceFlowTests: XCTestCase {
     }
 
     func testCraftAcceptedPickIgnoresFurtherTaps() throws {
-        let unlocked: Value = ["id": "owned.unlocked", "label": "Calendar #13", "unlockAt": 0, "chance": 8, "sticker": "sticker", "backdrop": "", "tint": ""]
+        let unlocked: Value = ["id": "owned.unlocked", "title": "Calendar", "number": 13, "unlockAt": 0, "chancePermille": 80, "backdrop": "", "tint": ""]
         let flow = try Flow(data: data(owned: [[unlocked]]), craft: true)
         XCTAssertTrue(flow.has("filter.sort"))
         flow.accepted = true

@@ -4,7 +4,7 @@ import TelegramTheme
 import Quartz
 import AppAnalytics
 
-fileprivate class PickerObserver {
+fileprivate class PickerObserver: NSObject {
     fileprivate var completion: ((NSImage?) -> Void)?
     
     @objc fileprivate func validated(_ picker:IKPictureTaker, _ code:Int, _ contextInfo:Any?) {

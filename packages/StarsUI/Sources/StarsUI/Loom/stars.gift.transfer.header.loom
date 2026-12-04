@@ -3,7 +3,7 @@ state header = [
     "artwork": 60, "stickerSize": 50, "radius": 10, "rowHeight": 70, "rowWidth": 165, "giftOnly": false,
     "backdrop": "", "sticker": "", "ribbon": false, "ribbonArt": "", "ribbonText": "", "ribbonGlass": false,
     "chevron": "", "avatar": "",
-    "onlyTon": "", "buy": false, "buyTon": "", "buyStars": "", "starsSelected": true,
+    "showsOnlyTon": false, "buy": false, "starsSelected": true,
     "close": false
 ]
 

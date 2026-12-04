@@ -195,8 +195,8 @@ final class StoryInputFlowTests: XCTestCase {
                 "shareCount": .string(shareCount),
                 "hasReaction": .bool(hasReaction),
                 "viewsIcon": icon("viewers", 16, 11),
-                "share": icon("share", 18, 18),
-                "repost": icon("repost", 18, 18),
+                "share": icon("share", 30, 30),
+                "repost": icon("repost", 30, 30),
                 "like": icon("like", 22, 20),
                 "likePressed": icon("likePressed", 22, 20),
             ]),
@@ -215,8 +215,10 @@ final class StoryInputFlowTests: XCTestCase {
     func testChannelBarFlushLikeWithShareAndRepost() throws {
         let (root, _) = try layoutChannel(channel())
         let like = frameInRoot(try XCTUnwrap(element("channel.like", in: root)))
-        let repost = frameInRoot(try XCTUnwrap(element("channel.repost", in: root)))
-        let share = frameInRoot(try XCTUnwrap(element("channel.share", in: root)))
+        let repostButton = try XCTUnwrap(element("channel.repost", in: root))
+        let shareButton = try XCTUnwrap(element("channel.share", in: root))
+        let repost = frameInRoot(repostButton)
+        let share = frameInRoot(shareButton)
         XCTAssertEqual(like.size, CGSize(width: 50, height: 30))
         XCTAssertEqual(like.maxX, 332)
         XCTAssertEqual(like.midY, 15)
@@ -226,7 +228,16 @@ final class StoryInputFlowTests: XCTestCase {
         XCTAssertEqual(repost.size, CGSize(width: 24, height: 24))
         XCTAssertEqual(repost.maxX, like.minX)
         XCTAssertEqual(repost.midY, 15)
+        XCTAssertEqual(share.size, CGSize(width: 24, height: 24))
         XCTAssertEqual(share.maxX, repost.minX - 10)
+        for button in [shareButton, repostButton] {
+            let icon = try XCTUnwrap(button.children.first { $0.kind == .image })
+            let image = frameInRoot(icon)
+            let hitTarget = frameInRoot(button)
+            XCTAssertEqual(image.size, CGSize(width: 30, height: 30))
+            XCTAssertEqual(image.midX, hitTarget.midX)
+            XCTAssertEqual(image.midY, hitTarget.midY)
+        }
         XCTAssertNil(element("channel.likeCount", in: root))
         XCTAssertNil(element("channel.shareCount", in: root))
     }

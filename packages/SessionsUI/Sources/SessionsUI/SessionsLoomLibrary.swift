@@ -9,10 +9,9 @@ let renamedDeviceModel = ValuePromise<String?>(nil, ignoreRepeated: true)
 
 public enum SessionsLoomLibrary {
     static func renameDeviceState() -> [String: Value] {
-        [
-            "name": .string(ApiEnvironment.customDeviceModel ?? ""),
-            "limit": .int(ApiEnvironment.deviceModelMaxLength),
-        ]
+        var state: [String: Value] = ["limit": .int(ApiEnvironment.deviceModelMaxLength)]
+        state["name"] = ApiEnvironment.customDeviceModel.map(Value.string)
+        return state
     }
 
     public static func install(_ libraries: LoomLibraries) {

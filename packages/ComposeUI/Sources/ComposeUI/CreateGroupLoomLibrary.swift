@@ -34,10 +34,6 @@ enum CreateGroupLoomLibrary {
         .list(peerIds.map { .string(String($0.toInt64())) })
     }
 
-    static func timerTitle(_ seconds: Int) -> String {
-        seconds == 0 ? L.privacySettings.globalTimerNever : timeIntervalString(seconds)
-    }
-
     static func suggestedTitle(me: String?, others: [String]) -> String {
         guard let me, !others.isEmpty else { return "" }
         return me + " & " + others.joined(separator: ", ")
@@ -89,7 +85,8 @@ enum CreateGroupLoomLibrary {
         }
 
         libraries.implement("groupCreate.timerTitle") { args in
-            .string(timerTitle(Int(args[0].asDouble ?? 0)))
+            let (unit, count) = TimeIntervalUnit.components(for: args[0].asInt ?? 0)
+            return .record(["unit": .string(unit.rawValue), "count": .int(count)])
         }
 
         libraries.implementAction("groupCreate.step") { args, _ in

@@ -12,6 +12,11 @@ final class AlertsLoomScreensTests: XCTestCase {
         "alerts.modal",
     ]
 
+    override func setUp() {
+        super.setUp()
+        AlertsTestTheme.installIfNeeded()
+    }
+
     override func tearDown() {
         screenIds.forEach(LoomScreenRegistry.unregister)
         super.tearDown()

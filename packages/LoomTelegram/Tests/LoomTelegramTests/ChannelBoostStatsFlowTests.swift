@@ -32,7 +32,7 @@ final class ChannelBoostStatsFlowTests: XCTestCase {
             var update: ((Value) -> Void)?
         }
 
-        init(group: Bool = false) throws {
+        init(group: Bool = false, environment: LoomEnvironment? = nil) throws {
             let capture = Capture()
             self.capture = capture
             let libraries = LoomTelegramLibraries.registry()
@@ -52,7 +52,7 @@ final class ChannelBoostStatsFlowTests: XCTestCase {
             let source = try String(contentsOf: file, encoding: .utf8)
             let document = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
             XCTAssertEqual(document.title, "Stats.Boosts")
-            runtime = LoomRuntime(document: document, lazy: false, libraries: libraries, trust: .app)
+            runtime = LoomRuntime(document: document, environment: environment, lazy: false, libraries: libraries, trust: .app)
             runtime.set("isGroup", .bool(group))
             runtime.activateSources()
             _ = runtime.flush()
@@ -93,7 +93,7 @@ final class ChannelBoostStatsFlowTests: XCTestCase {
                 "counterWidth": .int(74), "levelLabelWidth": .int(43),
             ]),
             "prepaid": .list(group ? [
-                .record(["id": .string("9007199254740993"), "title": .string("Premium"), "subtitle": .string("6 months"),
+                .record(["id": .string("9007199254740993"), "quantity": 3, "months": 6,
                          "art": .string("boostStats:premium:6"), "countArt": .string("boostStats:prepaidCount:3")]),
             ] : []),
             "boosters": .list(boosters), "boosterCount": .int(count), "canLoadMore": .bool(more), "loadingMore": .bool(loading),
@@ -103,8 +103,8 @@ final class ChannelBoostStatsFlowTests: XCTestCase {
 
     private func booster(_ id: String, peerId: Value, slug: Value) -> Value {
         .record([
-            "id": .string(id), "peerId": peerId, "slug": slug, "title": .string(id), "subtitle": .string("Expires May 20"),
-            "avatar": .string("peer:123"), "multiplier": .int(2), "reason": .string("Gift"),
+            "id": .string(id), "peerId": peerId, "slug": slug, "name": .string(id), "expires": "May 20", "months": peerId.isNull ? 6 : .null,
+            "avatar": .string("peer:123"), "multiplier": .int(2), "gift": true,
         ])
     }
 
@@ -156,7 +156,7 @@ final class ChannelBoostStatsFlowTests: XCTestCase {
     }
 
     func testBoosterRoutingAndPagination() throws {
-        let flow = try Flow()
+        let flow = try Flow(environment: EnglishFlowEnvironment())
         let boosters = [
             booster("gift", peerId: .string("123"), slug: .string("slug")),
             booster("peer", peerId: .string("456"), slug: .null),
@@ -164,6 +164,9 @@ final class ChannelBoostStatsFlowTests: XCTestCase {
         ]
         flow.update(data(boosters: boosters, count: 4, more: true))
         XCTAssertNil(flow.element("empty-boosters"))
+        let anonymous = try XCTUnwrap(flow.element("booster.anonymous"))
+        XCTAssertEqual(anonymous.style.accessibilityLabel, "Unknown")
+        XCTAssertEqual(anonymous.style.accessibilityValue, .string("x2, 🎁 Gift, 6m • May 20"))
         try flow.tap("booster.gift")
         try flow.tap("booster.peer")
         try flow.tap("booster.anonymous")

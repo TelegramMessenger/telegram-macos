@@ -47,13 +47,21 @@ state highlighted = ""
 
 state foldersData = ["ready": false, "folders": [], "defaultId": 0] from share.folders()
 state defaultsData = ["ready": false, "selected": []] from share.defaults()
-state items = ["ready": false, "rows": [], "communityChildren": [:]] from share.items(query, searchFocused, folderId, count(destinations) > 0 ? last(destinations).kind : "", count(destinations) > 0 ? last(destinations).peerId : "", count(destinations) > 0 ? last(destinations).monoforum : false, multipleSelection)
+state paneMotion = "forward"
+state items = ["ready": false, "rows": [], "communityChildren": [:], "scope": ""] from share.items(query, searchFocused, folderId, count(destinations) > 0 ? last(destinations).kind : "", count(destinations) > 0 ? last(destinations).peerId : "", count(destinations) > 0 ? last(destinations).monoforum : false, multipleSelection)
 
 func showCaption() = multipleSelection && !blockCaptionView
 func inDestination() = count(destinations) > 0
 func activeFolderIndex() = max(0, findIndex(foldersData.folders, f => f.id == folderId))
 func showFolders() = hasFolders && !inDestination() && query == "" && !(searchFocused && !multipleSelection) && any(foldersData.folders, folder => folder.id != 0)
 func isPicked(row) = row.isCommunity && selectTopics && !canSelectCommunity ? any(items.communityChildren[row.peerId] ?? [], cid => any(tokens, t => t.id == cid)) : any(tokens, t => t.id == row.peerId)
+func recipientTitle(peer, title) = peer.isSelf ? l10n("Peer.SavedMessages") : title
+func trustLabel(row) {
+    let label = row.badge == "icon.peerScam" ? l10n("VoiceOver.Common.Scam")
+        : row.badge == "icon.peerFake" ? l10n("VoiceOver.Common.Fake")
+        : row.isVerified ? l10n("VoiceOver.Common.Verified") : ""
+    return label == "" && row.leftMark != "" ? l10n("VoiceOver.Common.Verified") : label
+}
 func tokenItems() = map(tokens, t => ["id": t.id, "title": t.title])
 func headerHeight() = 50 + (showFolders() ? 30 : 0)
 func findRow(id) = first(items.rows, r => r.id == id)
@@ -61,12 +69,14 @@ func firstActionableRow() = first(items.rows, r => r.kind != "separator")
 func actionableIds() = map(filter(items.rows, r => r.kind != "separator"), r => r.id)
 func highlightedRow() = highlighted == "" ? nil : first(items.rows, r => r.id == highlighted)
 func countsForLimit(list) = count(filter(list, t => t.countsTowardLimit))
+func paneScope() = items.scope ?? ""
+func paneTransition() = paneMotion == "back" ? "slideLeftFade/0.3/spring|slideRightFade/0.3/spring" : "slideRightFade/0.3/spring|slideLeftFade/0.3/spring"
 
 on change(name) {
     if name == "defaultsData" && defaultsData.ready && !defaultsApplied {
         defaultsApplied = true
         if count(defaultsData.selected) > 0 {
-            tokens = defaultsData.selected
+            tokens = map(defaultsData.selected, t => ["id": t.id, "title": recipientTitle(t, t.title), "countsTowardLimit": t.countsTowardLimit])
         }
         canConfirm = count(tokens) > 0 || alwaysEnableDone
     }
@@ -91,9 +101,18 @@ on cancelPending() {
     share.resetPending()
 }
 
+on pushDest(kind, peerId, title, monoforum) {
+    emit("cancelPending")
+    paneMotion = "forward"
+    destinations.append(["kind": kind, "peerId": peerId, "title": title, "monoforum": monoforum])
+    share.navigated(kind)
+    emit("clearSearch")
+}
+
 on popDest() {
     if count(destinations) > 0 {
         emit("cancelPending")
+        paneMotion = "back"
         destinations = slice(destinations, 0, count(destinations) - 1)
         share.navigated("back")
         emit("clearSearch")
@@ -138,7 +157,9 @@ on tokenTextChanged(value) {
 
 on removeToken(removed) {
     let id = str(removed)
-    tokens = filter(tokens, t => t.id != id)
+    withAnimation(0.2) {
+        tokens = filter(tokens, t => t.id != id)
+    }
     failedTokenIds = filter(failedTokenIds, x => x != id)
     canConfirm = count(tokens) > 0 || alwaysEnableDone
     emit("cancelPending")
@@ -149,13 +170,17 @@ on removeToken(removed) {
 
 on togglePeer(peerId, title, countsTowardLimit, threadId) {
     if any(tokens, t => t.id == peerId) {
-        tokens = filter(tokens, t => t.id != peerId)
+        withAnimation(0.2) {
+            tokens = filter(tokens, t => t.id != peerId)
+        }
         failedTokenIds = filter(failedTokenIds, x => x != peerId)
     } else {
         if limit > 0 && countsTowardLimit && countsForLimit(tokens) >= limit {
             share.limitReached()
         } else {
-            tokens.append(["id": peerId, "title": title, "countsTowardLimit": countsTowardLimit])
+            withAnimation(0.2) {
+                tokens.append(["id": peerId, "title": title, "countsTowardLimit": countsTowardLimit])
+            }
             if threadId != "" {
                 threadIds[peerId] = threadId
             }
@@ -191,20 +216,15 @@ on activateRow(rowId, activation) {
                 }
             }
         } else if row.kind == "peer" || row.kind == "secret" {
+            let title = recipientTitle(row, row.tokenTitle)
             if row.isCommunity && selectTopics {
-                emit("cancelPending")
-                destinations.append(["kind": "community", "peerId": row.peerId, "title": row.tokenTitle, "monoforum": false])
-                share.navigated("community")
-                emit("clearSearch")
+                emit("pushDest", "community", row.peerId, title, false)
             } else if row.isForum && selectTopics && !(multipleSelection && isPicked(row)) {
-                emit("cancelPending")
-                destinations.append(["kind": "forum", "peerId": row.peerId, "title": row.tokenTitle, "monoforum": row.isMonoforum])
-                share.navigated("forum")
-                emit("clearSearch")
+                emit("pushDest", "forum", row.peerId, title, row.isMonoforum)
             } else if row.premiumRequired {
                 share.premiumRequired(row.peerId)
             } else if multipleSelection && row.selectable {
-                emit("togglePeer", row.peerId, row.tokenTitle, row.countsTowardLimit, "")
+                emit("togglePeer", row.peerId, title, row.countsTowardLimit, "")
             } else if !submitting {
                 submitting = true
                 share.selectRecipient("recipientDone", row.peerId, "", comment, commentEntities, activation)
@@ -231,16 +251,14 @@ on menu(id) {
 on rowMenu(rowId) {
     let row = findRow(rowId)
     if row != nil && mutableSelection {
+        let title = recipientTitle(row, row.tokenTitle)
         if row.isCommunity && selectTopics {
-            emit("cancelPending")
-            destinations.append(["kind": "community", "peerId": row.peerId, "title": row.tokenTitle, "monoforum": false])
-            share.navigated("community")
-            emit("clearSearch")
+            emit("pushDest", "community", row.peerId, title, false)
         } else if row.premiumRequired {
             share.premiumRequired(row.peerId)
         } else {
             multipleSelection = true
-            emit("togglePeer", row.peerId, row.tokenTitle, row.countsTowardLimit, "")
+            emit("togglePeer", row.peerId, title, row.countsTowardLimit, "")
         }
     }
 }
@@ -344,9 +362,18 @@ on returnPressed() {
     }
 }
 
-on aiSent() {
+on submitFailed() {
+    share.resetPending()
+    ui.toast(l10n("UnknownError"))
+}
+
+on aiSent(status) {
     submitting = false
-    ui.done(true)
+    if status == "failed" {
+        emit("submitFailed")
+    } else {
+        ui.done(true)
+    }
 }
 
 on recipientDone(status) {
@@ -355,6 +382,8 @@ on recipientDone(status) {
         ui.done(true)
     } else if status == "incomplete" {
         ui.done(false)
+    } else if status == "busy" || status == "failed" {
+        emit("submitFailed")
     }
 }
 
@@ -365,17 +394,24 @@ on submitDone(result) {
         ui.done(true)
     } else if status == "incomplete" {
         ui.done(false)
+    } else if status == "busy" || status == "failed" {
+        emit("submitFailed")
     } else if status == "blocked" {
         failedTokenIds = result.failedIds ?? []
         let target = result.target ?? ""
-        let reason = result.reason ?? ""
         if target == "comment" {
             ui.shake("comment")
+            let reason = l10n("SlowMode.ForwardComment.Error")
             if reason != "" {
                 share.tooltip("commentSeparator", reason)
             }
-        } else if target == "token" && reason != "" {
-            share.tooltip("tokenField", reason, result.targetId ?? "")
+        } else if target == "token" {
+            let seconds = result.waitSeconds
+            let reason = seconds == nil ? l10n("SlowMode.Multiple.Error")
+                : l10n("Channel.SlowMode.ToolTip", padStart(str(floor(seconds / 60)), 2, "0"), padStart(str(seconds % 60), 2, "0"))
+            if reason != "" {
+                share.tooltip("tokenField", reason, result.targetId ?? "")
+            }
         }
     }
 }
@@ -385,8 +421,9 @@ component SecretPeerRow(row, picked) {
         Image(row.avatar).frame(width: 36, height: 36)
         VStack(spacing: 1, alignment: .leading) {
             Text(row.title).font(size: 14, weight: .medium).color(.accent).lineLimit(1)
-            if row.status != "" {
-                Text(row.status).font(.body).color(.secondary).lineLimit(1)
+            let status = lower(l10n("Compose.Select.SecretChat"))
+            if status != "" {
+                Text(status).font(.body).color(.secondary).lineLimit(1)
             }
         }.padding(leading: 10)
         Spacer()
@@ -416,7 +453,9 @@ component TopicRow(row) {
 component ShareListRow(row) {
     if row.kind == "separator" {
         HStack(spacing: 0) {
-            Text(row.title).font(size: 12).color(.secondary).lineLimit(1)
+            let title = row.section == "popular" ? upper(l10n("Search.Separator.Popular"))
+                : row.section == "recent" ? upper(l10n("Search.Separator.Recent")) : row.title
+            Text(title).font(size: 12).color(.secondary).lineLimit(1)
             Spacer()
         }.pixelCenter().padding(h: 10).frame(height: 20).fillWidth().background(.surface).id(row.id)
     } else if row.kind == "topic" {
@@ -433,7 +472,7 @@ component ShareListRow(row) {
         }.fillWidth()
     } else {
         VStack(spacing: 0) {
-            PeerRow(id: row.id, avatar: row.avatar, title: row.title, status: row.status, statusColor: row.statusColor, badge: row.badge, mark: row.mark, markWidth: row.markWidth, leftMark: row.leftMark, trust: row.trust, height: 48, photo: 36, inset: 10, select: row.selectable && multipleSelection ? "right" : "", picked: isPicked(row), photoBadge: row.premiumRequired ? "icon.premiumRequiredForward" : row.photoBadge, paidBadge: row.paidBadge, paidWidth: row.paidWidth, monoforum: row.monoforum)
+            PeerRow(id: row.id, avatar: row.avatar, title: recipientTitle(row, row.title), status: row.status, statusColor: row.statusColor, badge: row.badge, mark: row.mark, markWidth: row.markWidth, leftMark: row.leftMark, trust: trustLabel(row), height: 48, photo: 36, inset: 10, select: row.selectable && multipleSelection ? "right" : "", picked: isPicked(row), photoBadge: row.premiumRequired ? "icon.premiumRequiredForward" : row.photoBadge, paidBadge: row.paidBadge, paidWidth: row.paidWidth, monoforum: row.monoforum)
             if row.separator { Divider().padding(leading: 56) } else { Spacer().frame(height: 1) }
         }.fillWidth()
     }
@@ -474,31 +513,35 @@ VStack(spacing: 0) {
         }.fillWidth()
 
         if showFolders() {
-            TabStrip(tabs: map(foldersData.folders, "title"), selected: activeFolderIndex(), height: 30, left: 10, right: 10, top: 0, bottom: 5, size: 13, weight: "regular", active: "text", inactive: "secondary", selector: "accent", border: "separator", id: "folders")
+            TabStrip(tabs: map(foldersData.folders, f => f.title ?? l10n("ChatList.Filter.AllChats")), selected: activeFolderIndex(), height: 30, left: 10, right: 10, top: 0, bottom: 5, size: 13, weight: "regular", active: "text", inactive: "secondary", selector: "accent", border: "separator", id: "folders")
         } else {
             Divider().fillWidth().id("topSeparator")
         }
     }.background(.card).fillWidth().id("topBar")
 
-    ScrollView {
-        if items.ready && count(items.rows) == 0 {
-            VStack(spacing: 8) {
-                Spacer()
-                Media("lottie:duck_empty:once").frame(width: 120, height: 120)
-                Text(l10n("RequestJoin.List.SearchEmpty.Header")).font(size: 15, weight: .medium).color(.text).textAlign(.center).padding(h: 24, top: 8)
-                if query != "" {
-                    Text(l10n("RequestJoin.List.SearchEmpty", substring(query, 0, 80))).font(size: 13).color(.secondary).textAlign(.center).padding(h: 24)
+    ZStack(alignment: .topLeading) {
+        for pane in [paneScope()] key pane {
+            ScrollView {
+                if items.ready && count(items.rows) == 0 {
+                    VStack(spacing: 8) {
+                        Spacer()
+                        Media("lottie:duck_empty:once").frame(width: 120, height: 120)
+                        Text(l10n("RequestJoin.List.SearchEmpty.Header")).font(size: 15, weight: .medium).color(.text).textAlign(.center).padding(h: 24, top: 8)
+                        if query != "" {
+                            Text(l10n("RequestJoin.List.SearchEmpty", substring(query, 0, 80))).font(size: 13).color(.secondary).textAlign(.center).padding(h: 24)
+                        }
+                        Spacer()
+                    }.fillWidth().frame(height: max(240, 400 - headerHeight() - (showCaption() ? 50 : 0))).id("empty")
+                } else {
+                    List(spacing: 0) {
+                        for row in items.rows key row.id {
+                            ZStack(alignment: .topLeading) { ShareListRow(row: row) }.fillWidth().background(row.id == highlighted && row.kind != "separator" ? "highlight" : "clear")
+                        }
+                    }.fillWidth()
                 }
-                Spacer()
-            }.fillWidth().frame(height: max(240, 400 - headerHeight() - (showCaption() ? 50 : 0))).id("empty")
-        } else {
-            List(spacing: 0) {
-                for row in items.rows key row.id {
-                    ShareListRow(row: row).background(row.id == highlighted && row.kind != "separator" ? "highlight" : "clear")
-                }
-            }.fillWidth()
+            }.fillWidth().fillHeight().transition(paneTransition()).id("listScroll")
         }
-    }.fillWidth().grow().id("listScroll")
+    }.fillWidth().grow().clip().id("listPane")
 
     if showCaption() {
         ZStack(alignment: .topLeading) {
