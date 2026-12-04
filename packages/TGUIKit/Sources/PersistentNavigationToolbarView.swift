@@ -83,6 +83,14 @@ private final class BackForwardSegmentContentView: View {
         needsDisplay = true
     }
 
+    override func setFrameSize(_ newSize: NSSize) {
+        let changed = frame.size != newSize
+        super.setFrameSize(newSize)
+        if changed {
+            needsDisplay = true
+        }
+    }
+
     override func draw(_ layer: CALayer, in ctx: CGContext) {
         let w = bounds.width
         let h = bounds.height
@@ -359,6 +367,14 @@ private final class PersistentTitleLabel: View {
         super.updateLocalizationAndTheme(theme: theme)
         backgroundColor = .clear
         needsDisplay = true
+    }
+
+    override func setFrameSize(_ newSize: NSSize) {
+        let changed = frame.size != newSize
+        super.setFrameSize(newSize)
+        if changed {
+            needsDisplay = true
+        }
     }
 
     override func draw(_ layer: CALayer, in ctx: CGContext) {
