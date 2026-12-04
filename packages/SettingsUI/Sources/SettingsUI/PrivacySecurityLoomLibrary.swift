@@ -512,27 +512,29 @@ let hiddenChatsSettingsIcon: CGImage = {
         ctx.setBlendMode(.overlay)
         ctx.draw(TelegramThemeHooks.shared.image(.iconSettingsTileBackdrop).precomposed(flipVertical: true), in: bounds)
         ctx.setBlendMode(.normal)
-        guard #available(macOS 11.0, *), let base = NSImage(systemSymbolName: "eye.slash.fill", accessibilityDescription: nil) else {
-            return
-        }
-        let symbol = base.withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: 12, weight: .semibold)) ?? base
-        let scale: CGFloat = 4
-        let glyphSide = size.width * scale
-        guard let glyphContext = CGContext(data: nil, width: Int(glyphSide), height: Int(glyphSide), bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
-            return
-        }
-        glyphContext.scaleBy(x: scale, y: scale)
-        let symbolSize = symbol.size
-        let rect = NSRect(x: (size.width - symbolSize.width) / 2, y: (size.height - symbolSize.height) / 2, width: symbolSize.width, height: symbolSize.height)
-        NSGraphicsContext.saveGraphicsState()
-        NSGraphicsContext.current = NSGraphicsContext(cgContext: glyphContext, flipped: false)
-        symbol.draw(in: rect)
-        NSGraphicsContext.restoreGraphicsState()
-        glyphContext.setBlendMode(.sourceIn)
-        glyphContext.setFillColor(NSColor.white.cgColor)
-        glyphContext.fill(bounds)
-        if let glyph = glyphContext.makeImage() {
-            ctx.draw(glyph, in: bounds)
+        if #available(macOS 11.0, *), let base = NSImage(systemSymbolName: "eye.slash.fill", accessibilityDescription: nil) {
+            let symbol = base.withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: 12, weight: .semibold)) ?? base
+            let scale: CGFloat = 4
+            let glyphSide = size.width * scale
+            guard let glyphContext = CGContext(data: nil, width: Int(glyphSide), height: Int(glyphSide), bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
+                return
+            }
+            glyphContext.scaleBy(x: scale, y: scale)
+            let symbolSize = symbol.size
+            let rect = NSRect(x: (size.width - symbolSize.width) / 2, y: (size.height - symbolSize.height) / 2, width: symbolSize.width, height: symbolSize.height)
+            NSGraphicsContext.saveGraphicsState()
+            NSGraphicsContext.current = NSGraphicsContext(cgContext: glyphContext, flipped: false)
+            symbol.draw(in: rect)
+            NSGraphicsContext.restoreGraphicsState()
+            glyphContext.setBlendMode(.sourceIn)
+            glyphContext.setFillColor(NSColor.white.cgColor)
+            glyphContext.fill(bounds)
+            if let glyph = glyphContext.makeImage() {
+                ctx.draw(glyph, in: bounds)
+            }
+        } else if let fallback = NSImage(named: "menu_eye_slash")?.precomposed(.white, flipVertical: true) {
+            let glyphRect = CGRect(x: (size.width - 16) / 2, y: (size.height - 16) / 2, width: 16, height: 16)
+            ctx.draw(fallback, in: glyphRect)
         }
     }, scale: System.backingScale)!
 }()
