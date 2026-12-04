@@ -13,7 +13,7 @@ component PageStyle() { SettingsStyle { slot use(s) { slot use(s) } } }
 state sounds = ["ready": false, "tone": "default", "listed": false, "canAdd": true, "cloud": [], "tones": []] from notifications.sounds()
 
 component ToneRow(title, on, id) {
-    Row(id: id) { RowTitle(text: title); Spacer(); RowCheck(on: on) }
+    Row(id: id) { RowCheck(on: on); RowTitle(text: title); Spacer() }
 }
 
 on open(id) { if id == "upload" { notifications.uploadTone("uploaded") } else { notifications.setTone(id) } }

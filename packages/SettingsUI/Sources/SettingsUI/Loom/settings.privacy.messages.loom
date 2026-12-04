@@ -86,9 +86,10 @@ on removed() {
 
 component PrivacyChoice(title, id, selected, locked = false) {
     Row(id: id) {
+        if !locked { RowCheck(on: selected) }
         RowTitle(text: title).lineLimit(1)
         Spacer()
-        if locked { Image("icon.premiumLockGray") } else { RowCheck(on: selected) }
+        if locked { Image("icon.premiumLockGray") }
     }
 }
 

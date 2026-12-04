@@ -295,6 +295,43 @@ public extension LoomView {
         AppMenu.show(menu: menu, event: presentation.event, for: presentation.view)
     }
 
+    private func findPopUpAnchor(in element: Element) -> Element? {
+        let id = element.style.id
+        if id == "popup.value" || id.hasSuffix(".popup") { return element }
+        for child in element.children {
+            if let found = findPopUpAnchor(in: child) { return found }
+        }
+        return nil
+    }
+
+    private func popUpMenuMetrics(entries: [LoomMenuEntry], screenHeight: CGFloat) -> (index: Int, rowCenterY: CGFloat, textInset: CGFloat) {
+        let purified = LoomMenuEntry.purify(entries)
+        let checkedIndex = purified.firstIndex(where: {
+            if case let .record(fields) = $0.data { return fields["checked"]?.isTruthy == true }
+            return false
+        }) ?? 0
+        var blockStart = checkedIndex
+        while blockStart > 0 && !purified[blockStart - 1].separator { blockStart -= 1 }
+        var blockEnd = checkedIndex
+        while blockEnd + 1 < purified.count && !purified[blockEnd + 1].separator { blockEnd += 1 }
+        var hasIcons = false
+        for i in blockStart ... blockEnd where i < purified.count {
+            if case let .record(fields) = purified[i].data {
+                if !(fields["lottie"]?.text ?? "").isEmpty || !(fields["image"]?.text ?? "").isEmpty || fields["drawable"] != nil {
+                    hasIcons = true
+                    break
+                }
+            }
+        }
+        var y: CGFloat = 5
+        for i in 0 ..< min(checkedIndex, purified.count) {
+            y += purified[i].separator ? 5 : 28
+        }
+        let limit = min(LoomMenuLayout.clickMaxHeight, max(100, screenHeight - 200))
+        let rowCenterY = min(y + 14, max(19, limit - 19))
+        return (checkedIndex, rowCenterY, hasIcons ? 38 : 14)
+    }
+
     @discardableResult
     func showMenu(_ items: [LoomMenuItem], context: LoomUIContext, media: LoomNativeControlFactory?, hasIcon: (String) -> Bool, event: NSEvent? = nil, hover: ((LoomMenuItem) -> Void)? = nil, pick: @escaping (LoomMenuItem) -> Void) -> LoomMenuPresenter? {
         guard !items.isEmpty, !menuIsShown, let presentation = event.map({ ($0, self as NSView) }) ?? menuPresentation, let document = LoomMenuDocument.document else { return nil }
@@ -324,6 +361,27 @@ public extension LoomView {
             presenter.blocksParentInput = options.blocksParentInput
             presenter.announceAccessibility = options.announceAccessibility
             presenter.betterInside = options.betterInside
+        }
+        var popUpPlacement: (anchor: NSRect, index: Int, textInset: CGFloat)?
+        var showEvent = presentation.event
+        if event == nil, menuEvent == nil, let window = self.window, let active = activeElement, let anchorElement = findPopUpAnchor(in: active) {
+            let localRect = self.rect(of: anchorElement)
+            if localRect.width > 0, localRect.height > 0 {
+                let popUpAnchor = window.convertToScreen(convert(localRect, to: nil))
+                let screenHeight = (window.screen ?? NSScreen.main)?.visibleFrame.height ?? 800
+                let metrics = popUpMenuMetrics(entries: entries, screenHeight: screenHeight)
+                let triggerScreen = NSPoint(x: popUpAnchor.minX - 2 - metrics.textInset, y: popUpAnchor.midY + metrics.rowCenterY)
+                let triggerWindow = window.convertPoint(fromScreen: triggerScreen)
+                let mouseType: NSEvent.EventType = [.leftMouseDown, .leftMouseUp, .rightMouseDown, .rightMouseUp, .otherMouseDown, .otherMouseUp].contains(presentation.event.type) ? presentation.event.type : .leftMouseDown
+                if let synthetic = NSEvent.mouseEvent(with: mouseType, location: triggerWindow, modifierFlags: presentation.event.modifierFlags, timestamp: presentation.event.timestamp, windowNumber: window.windowNumber, context: nil, eventNumber: presentation.event.eventNumber, clickCount: 1, pressure: 1) {
+                    showEvent = synthetic
+                }
+                popUpPlacement = (popUpAnchor, metrics.index, metrics.textInset)
+            }
+        }
+        weak var rootContent: LoomView?
+        presenter.onLevel = { content, _ in
+            if rootContent == nil { rootContent = content }
         }
         let anchor = presentation.view
         let shown = options?.onShow
@@ -356,12 +414,26 @@ public extension LoomView {
         NSCursor.arrow.set()
         ModalMorphContextSource.registerOwner(anchor)
         shownMenuPresenter = presenter
-        presenter.routeKeyboardThroughParent(presentation.event.window ?? anchor.window)
-        presenter.show(event: presentation.event, from: anchor)
+        presenter.routeKeyboardThroughParent(showEvent.window ?? anchor.window)
+        presenter.show(event: showEvent, from: anchor)
         if presenter.windows.isEmpty {
             shownMenuPresenter = nil
             ModalMorphContextSource.clearOwner(anchor)
             return nil
+        }
+        if let placement = popUpPlacement, let menuWindow = presenter.windows.first, let content = rootContent, let rowElement = content.element(id: "menu.\(placement.index)"), let ownerWindow = self.window {
+            let rowRect = menuWindow.convertToScreen(content.convert(content.rect(of: rowElement), to: nil))
+            var frame = menuWindow.frame
+            frame.origin.x += placement.anchor.minX - (rowRect.minX + placement.textInset)
+            frame.origin.y += placement.anchor.midY - rowRect.midY
+            let visible = (options?.betterInside == true || ownerWindow.styleMask.contains(.fullScreen)) ? ownerWindow.frame : (ownerWindow.screen?.visibleFrame ?? frame)
+            if frame.maxX > visible.maxX { frame.origin.x = visible.maxX - frame.width }
+            if frame.minX < visible.minX { frame.origin.x = visible.minX }
+            if frame.minY < visible.minY { frame.origin.y = visible.minY }
+            if frame.maxY > visible.maxY { frame.origin.y = visible.maxY - frame.height }
+            if abs(frame.origin.x - menuWindow.frame.origin.x) > 0.5 || abs(frame.origin.y - menuWindow.frame.origin.y) > 0.5 {
+                menuWindow.setFrameOrigin(frame.origin)
+            }
         }
         return presenter
     }

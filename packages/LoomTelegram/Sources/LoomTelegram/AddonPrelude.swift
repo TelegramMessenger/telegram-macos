@@ -16,6 +16,7 @@ public enum LoomAddonPrelude {
 
     public static let icons: Set<String> = [
         "next", "check", "icon.emptySearch", "icon.chatToggleSelected", "icon.chatToggleUnselected", "icon.peerCheck",
+        "icon.settingsPopUp", "icon.settingsCheckboxSelected", "icon.settingsCheckboxUnselected",
         "icon.deleteItem", "icon.deleteItemDisabled", "icon.glassClose", "icon.modalClose", "icon.navigationBack", "icon.menuMore",
         "icon.settingsAppearance", "icon.settingsAskQuestion", "icon.settingsFaq", "icon.settingsLanguage", "icon.settingsNotifications",
         "icon.settingsPrivacy", "icon.settingsProfile", "icon.settingsProxy", "icon.settingsQrCode", "icon.settingsStickers", "icon.settingsStorage"

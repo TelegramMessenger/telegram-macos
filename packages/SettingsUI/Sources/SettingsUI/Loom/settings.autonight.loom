@@ -36,11 +36,11 @@ SettingsScreen {
     if night.ready {
         SectionGap()
         Card {
-            Row(id: "disabled") { RowTitle(text: l10n("AutoNight.Settings.Disabled")); Spacer(); RowCheck(on: !night.scheduled && !night.system) }.onTap { autoNight.disable() }
+            Row(id: "disabled") { RowCheck(on: !night.scheduled && !night.system); RowTitle(text: l10n("AutoNight.Settings.Disabled")); Spacer() }.onTap { autoNight.disable() }
             RowSeparator()
-            Row(id: "scheduled") { RowTitle(text: l10n("AutoNight.Settings.Scheduled")); Spacer(); RowCheck(on: night.scheduled) }.onTap { autoNight.schedule() }
+            Row(id: "scheduled") { RowCheck(on: night.scheduled); RowTitle(text: l10n("AutoNight.Settings.Scheduled")); Spacer() }.onTap { autoNight.schedule() }
             RowSeparator()
-            Row(id: "system") { RowTitle(text: l10n("AutoNight.Settings.SystemBased")); Spacer(); RowCheck(on: night.system) }.onTap { autoNight.system() }
+            Row(id: "system") { RowCheck(on: night.system); RowTitle(text: l10n("AutoNight.Settings.SystemBased")); Spacer() }.onTap { autoNight.system() }
         }
         if night.system { Header(text: l10n("AutoNight.Settings.SystemBasedDesc")) }
         if night.scheduled {

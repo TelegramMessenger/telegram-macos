@@ -5,6 +5,7 @@ public final class SelectSizeControl: View {
     public enum Mode: Equatable {
         case legacy(NSEdgeInsets)
         case modern(NSEdgeInsets)
+        case native(NSEdgeInsets)
     }
 
     public struct Colors: Equatable {
@@ -54,8 +55,33 @@ public final class SelectSizeControl: View {
         let centerY: CGFloat
     }
 
+    private struct NativeGeometry {
+        let controlY: CGFloat
+        let trackRect: NSRect
+        let centers: [CGFloat]
+        let smallMarkerRect: NSRect?
+        let largeMarkerRect: NSRect?
+        let labelHeight: CGFloat
+    }
+
+    private struct NativeLabel {
+        let index: Int
+        let rect: NSRect
+        let node: (TextNodeLayout, TextNode)
+    }
+
     private static let thumbSize = NSMakeSize(32, 20)
     private static let liftedThumbSize = NSMakeSize(46, 28)
+    private static let nativeKnobSize = NSMakeSize(20, 16)
+    private static let nativeLiftedKnobSize = NSMakeSize(30, 22)
+    private static let nativeTrackHeight: CGFloat = 6
+    private static let nativeEndFillFraction: CGFloat = 0.05
+    private static let nativeTickSize: CGFloat = 2
+    private static let nativeTickOffset: CGFloat = 14
+    private static let nativeLabelOffset: CGFloat = 20
+    private static let nativeLabelSize: CGFloat = 11
+    private static let nativeLabelSpacing: CGFloat = 8
+    private static let nativeSnapDistance: CGFloat = 6
     private static let settleDuration: Double = 0.35
     private static let commitHold: CFTimeInterval = 1
     private static let applyDelay: Double = 0.42
@@ -69,6 +95,7 @@ public final class SelectSizeControl: View {
 
     private var availableRects: [NSRect] = []
     private let thumbView = View()
+    private let trackView = NativeSliderTrackView(frame: .zero)
     private var nativeLens: LiquidGlassLensView?
     private var dragPosition: CGFloat?
     private var tracking = false
@@ -78,6 +105,7 @@ public final class SelectSizeControl: View {
     private var pendingSelect: DispatchWorkItem?
     private var shownPosition: CGFloat?
     private var positionAnimator: DisplayLinkAnimator?
+    private var snappedIndex: Int?
 
     public required init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -92,6 +120,12 @@ public final class SelectSizeControl: View {
         thumbView.layer?.shadowOffset = NSMakeSize(0, 1)
         thumbView.layer?.shadowPath = CGPath(roundedRect: SelectSizeControl.thumbSize.bounds, cornerWidth: SelectSizeControl.thumbSize.height / 2, cornerHeight: SelectSizeControl.thumbSize.height / 2, transform: nil)
         addSubview(thumbView)
+        trackView.isEventLess = true
+        trackView.isHidden = true
+        trackView.render = { [weak self] ctx in
+            self?.drawNativeTrack(ctx)
+        }
+        addSubview(trackView, positioned: .below, relativeTo: thumbView)
     }
 
     public required init?(coder: NSCoder) {
@@ -104,7 +138,7 @@ public final class SelectSizeControl: View {
         }
         self.model = model
         needsLayout = true
-        needsDisplay = true
+        redrawContent()
     }
 
     public func update(_ model: Model, current index: Int) {
@@ -126,7 +160,129 @@ public final class SelectSizeControl: View {
         if changed || next != current {
             current = next
             needsLayout = true
-            needsDisplay = true
+            redrawContent()
+        }
+    }
+
+    private func redrawContent() {
+        needsDisplay = true
+        trackView.needsDisplay = true
+    }
+
+    private var isNative: Bool {
+        if case .native = model?.mode {
+            return true
+        }
+        return false
+    }
+
+    private func hasStopLabels(_ model: Model) -> Bool {
+        guard let titles = model.titles, titles.count == model.count, titles.count > 1 else {
+            return false
+        }
+        return titles.contains { !$0.isEmpty }
+    }
+
+    private func nativeGeometry(_ model: Model, insets: NSEdgeInsets) -> NativeGeometry {
+        let contentLeft = insets.left
+        let contentRight = max(contentLeft, frame.width - insets.right)
+        let labelHeight = ceil(NSAttributedString.initialize(string: "0", font: .semibold(SelectSizeControl.nativeLabelSize)).size().height)
+        let stopLabels = hasStopLabels(model)
+        let blockHeight = stopLabels ? SelectSizeControl.nativeLabelOffset + labelHeight : SelectSizeControl.nativeKnobSize.height
+        let controlY = stopLabels ? max(0, floor((frame.height - blockHeight) / 2)) : floor((frame.height - SelectSizeControl.nativeKnobSize.height) / 2)
+        var trackLeft = contentLeft
+        var trackRight = contentRight
+        var smallMarkerRect: NSRect?
+        var largeMarkerRect: NSRect?
+        if let markers = model.markers {
+            let small = NSAttributedString.initialize(string: "A", font: .normal(min(markers.min, 11))).size()
+            let large = NSAttributedString.initialize(string: "A", font: .normal(min(markers.max, 15))).size()
+            let midY = controlY + SelectSizeControl.nativeKnobSize.height / 2
+            smallMarkerRect = NSMakeRect(contentLeft, floor(midY - small.height / 2), ceil(small.width), ceil(small.height))
+            largeMarkerRect = NSMakeRect(contentRight - ceil(large.width), floor(midY - large.height / 2), ceil(large.width), ceil(large.height))
+            trackLeft += ceil(small.width) + 8
+            trackRight -= ceil(large.width) + 8
+        }
+        let trackRect = NSMakeRect(trackLeft, controlY + (SelectSizeControl.nativeKnobSize.height - SelectSizeControl.nativeTrackHeight) / 2, max(0, trackRight - trackLeft), SelectSizeControl.nativeTrackHeight)
+        let knobHalf = SelectSizeControl.nativeKnobSize.width / 2
+        let span = max(0, trackRect.width - knobHalf * 2)
+        let divisor = max(1, CGFloat(model.count - 1))
+        let centers = (0 ..< model.count).map { trackRect.minX + knobHalf + span * CGFloat($0) / divisor }
+        return NativeGeometry(controlY: controlY, trackRect: trackRect, centers: centers, smallMarkerRect: smallMarkerRect, largeMarkerRect: largeMarkerRect, labelHeight: labelHeight)
+    }
+
+    private func nativeVisibleLabels(_ model: Model, geometry: NativeGeometry, selected: Int) -> [NativeLabel] {
+        guard let titles = model.titles, hasStopLabels(model) else {
+            return []
+        }
+        var order = [0, model.count - 1, selected]
+        for i in 0 ..< model.count where !order.contains(i) {
+            order.append(i)
+        }
+        var placed: [NativeLabel] = []
+        let y = geometry.controlY + SelectSizeControl.nativeLabelOffset
+        for index in order where index >= 0 && index < model.count && !placed.contains(where: { $0.index == index }) {
+            let text = titles[index]
+            guard !text.isEmpty else {
+                continue
+            }
+            let font: NSFont = index == selected ? .semibold(SelectSizeControl.nativeLabelSize) : .normal(SelectSizeControl.nativeLabelSize)
+            let color = index == selected ? model.colors.text : model.colors.grayText
+            let node = TextNode.layoutText(.initialize(string: text, color: color, font: font), model.colors.background, 1, .end, NSMakeSize(.greatestFiniteMagnitude, .greatestFiniteMagnitude), nil, false, .left)
+            let imageWidth: CGFloat = (model.titlesImages.flatMap { index < $0.count ? $0[index] : nil }).map { $0.backingSize.width + 2 } ?? 0
+            let totalWidth = node.0.size.width + imageWidth
+            let center = geometry.centers[index]
+            let x: CGFloat
+            if index == 0 {
+                x = geometry.trackRect.minX
+            } else if index == model.count - 1 {
+                x = geometry.trackRect.maxX - totalWidth
+            } else {
+                x = min(max(center - totalWidth / 2, geometry.trackRect.minX), geometry.trackRect.maxX - totalWidth)
+            }
+            let rect = NSMakeRect(floorToScreenPixels(backingScaleFactor, x), y, totalWidth, geometry.labelHeight)
+            let spaced = rect.insetBy(dx: -SelectSizeControl.nativeLabelSpacing / 2, dy: 0)
+            if placed.contains(where: { $0.rect.insetBy(dx: -SelectSizeControl.nativeLabelSpacing / 2, dy: 0).intersects(spaced) }) {
+                continue
+            }
+            placed.append(NativeLabel(index: index, rect: rect, node: node))
+        }
+        return placed
+    }
+
+    private func trackSources(_ lensFrame: NSRect) -> [LiquidGlassLensContentSource] {
+        guard trackView.superview === nativeLens?.contentView else {
+            return []
+        }
+        return [LiquidGlassLensContentSource(view: trackView, lensedScale: 1, magnificationCenter: NSMakePoint(lensFrame.midX, lensFrame.midY))]
+    }
+
+    private func drawNativeTrack(_ ctx: CGContext) {
+        guard let model, case let .native(insets) = model.mode, model.count > 0 else {
+            return
+        }
+        let geometry = nativeGeometry(model, insets: insets)
+        let track = geometry.trackRect
+        let radius = track.height / 2
+        let current = renderedPosition
+        var fillX = geometry.centers.isEmpty ? track.minX : min(max(centerX(at: current, Metrics(centers: geometry.centers, centerY: 0)), track.minX), track.maxX)
+        if geometry.centers.count > 1, let last = geometry.centers.last {
+            let maxPosition = CGFloat(geometry.centers.count - 1)
+            let tail = maxPosition * SelectSizeControl.nativeEndFillFraction
+            let progress = min(1, max(0, (current - (maxPosition - tail)) / tail))
+            let eased = progress * progress * (3 - 2 * progress)
+            fillX = min(track.maxX, fillX + (track.maxX - last) * eased)
+        }
+        let trackColor = model.colors.text.withAlphaComponent(0.13)
+        ctx.setFillColor(trackColor.cgColor)
+        ctx.addPath(CGPath(roundedRect: track, cornerWidth: radius, cornerHeight: radius, transform: nil))
+        ctx.fillPath()
+        let fillWidth = max(0, fillX - track.minX)
+        if fillWidth > 0 {
+            ctx.setFillColor(model.colors.accent.cgColor)
+            let fillRect = NSMakeRect(track.minX, track.minY, fillWidth, track.height)
+            ctx.addPath(CGPath(roundedRect: fillRect, cornerWidth: min(radius, fillWidth / 2), cornerHeight: radius, transform: nil))
+            ctx.fillPath()
         }
     }
 
@@ -142,7 +298,7 @@ public final class SelectSizeControl: View {
         let changed = newSize != frame.size
         super.setFrameSize(newSize)
         if changed {
-            needsDisplay = true
+            redrawContent()
         }
     }
 
@@ -170,6 +326,10 @@ public final class SelectSizeControl: View {
         guard model.count > 0 else {
             return nil
         }
+        if case let .native(insets) = model.mode {
+            let geometry = nativeGeometry(model, insets: insets)
+            return Metrics(centers: geometry.centers, centerY: geometry.controlY + SelectSizeControl.nativeKnobSize.height / 2)
+        }
         let left: CGFloat
         let right: CGFloat
         let count: CGFloat
@@ -182,6 +342,8 @@ public final class SelectSizeControl: View {
             left = insets.left
             right = insets.right
             count = max(1, CGFloat(model.count) - 1)
+        case .native:
+            return nil
         }
         var minWidth: CGFloat = 0
         var maxWidth: CGFloat = 0
@@ -221,8 +383,12 @@ public final class SelectSizeControl: View {
         return shownPosition ?? targetPosition
     }
 
+    private var activeKnobSize: NSSize {
+        return isNative ? SelectSizeControl.nativeKnobSize : SelectSizeControl.thumbSize
+    }
+
     private func thumbRect(at position: CGFloat, _ metrics: Metrics) -> NSRect {
-        let size = SelectSizeControl.thumbSize
+        let size = activeKnobSize
         let center = NSMakePoint(centerX(at: position, metrics), metrics.centerY)
         return NSMakeRect(center.x - size.width / 2, center.y - size.height / 2, size.width, size.height)
     }
@@ -236,6 +402,9 @@ public final class SelectSizeControl: View {
         thumbView.isHidden = false
         thumbView.backgroundColor = .white
         thumbView.layer?.borderColor = model.colors.border.cgColor
+        let size = activeKnobSize
+        thumbView.layer?.cornerRadius = size.height / 2
+        thumbView.layer?.shadowPath = CGPath(roundedRect: size.bounds, cornerWidth: size.height / 2, cornerHeight: size.height / 2, transform: nil)
         let previous = thumbPlaced ? thumbView.frame : thumbRect(at: renderedPosition, metrics)
         let rect = thumbRect(at: renderedPosition, metrics)
         if thumbView.frame != rect {
@@ -261,13 +430,13 @@ public final class SelectSizeControl: View {
         positionAnimator = DisplayLinkAnimator(duration: SelectSizeControl.settleDuration, from: from, to: target, timingFunction: CAMediaTimingFunction(controlPoints: 0.5, 1.0 + 0.4 / 3.0, 1.0, 1.0), update: { [weak self] value in
             guard let self else { return }
             self.shownPosition = value
-            self.needsDisplay = true
+            self.redrawContent()
             self.updateThumb(lens: nil)
         }, completion: { [weak self] in
             guard let self else { return }
             self.positionAnimator = nil
             self.shownPosition = nil
-            self.needsDisplay = true
+            self.redrawContent()
             self.updateThumb(lens: nil)
         })
     }
@@ -284,24 +453,32 @@ public final class SelectSizeControl: View {
                 nativeLens.reset()
                 nativeLens.removeFromSuperview()
                 self.nativeLens = nil
+                if trackView.superview !== self {
+                    addSubview(trackView, positioned: .below, relativeTo: thumbView)
+                    trackView.frame = bounds
+                }
             }
             thumbView.layer?.opacity = 1
             return
         }
         if lifted, nativeLens == nil, let lens = LiquidGlassLensView.make() {
             lens.frame = bounds
-            addSubview(lens)
+            addSubview(lens, positioned: .below, relativeTo: thumbView)
             nativeLens = lens
-            lens.update(lensFrame: from, interactionProgress: 0, appearance: model.colors.appearance, backingScale: backingScaleFactor, animation: .immediate, contentSources: [])
+            if isNative {
+                lens.contentView.addSubview(trackView)
+                trackView.frame = bounds
+            }
+            lens.update(lensFrame: from, interactionProgress: 0, appearance: model.colors.appearance, backingScale: backingScaleFactor, animation: .immediate, contentSources: trackSources(from))
         }
         guard let nativeLens else {
             thumbView.layer?.opacity = 1
             return
         }
         nativeLens.frame = bounds
-        let size = SelectSizeControl.liftedThumbSize
+        let size = isNative ? SelectSizeControl.nativeLiftedKnobSize : SelectSizeControl.liftedThumbSize
         let frame = lifted ? NSMakeRect(rest.midX - size.width / 2, rest.midY - size.height / 2, size.width, size.height) : rest
-        nativeLens.update(lensFrame: frame, interactionProgress: lifted ? 1 : 0, appearance: model.colors.appearance, backingScale: backingScaleFactor, animation: animation, contentSources: [])
+        nativeLens.update(lensFrame: frame, interactionProgress: lifted ? 1 : 0, appearance: model.colors.appearance, backingScale: backingScaleFactor, animation: animation, contentSources: trackSources(frame))
         let opacity: Float = lifted && nativeLens.hasActiveSurface ? 0 : 1
         if thumbView.layer?.opacity != opacity {
             let previous = thumbView.layer?.presentation()?.opacity ?? thumbView.layer?.opacity ?? 1
@@ -311,7 +488,20 @@ public final class SelectSizeControl: View {
     }
 
     private func setDragPosition(at x: CGFloat, model: Model, metrics: Metrics) {
-        let position = self.position(at: x, metrics)
+        var position = self.position(at: x, metrics)
+        if case .native = model.mode {
+            let step = metrics.centers.count > 1 ? metrics.centers[1] - metrics.centers[0] : 0
+            let nearestIndex = Int(position.rounded())
+            if step > 0, abs(position - CGFloat(nearestIndex)) * step <= SelectSizeControl.nativeSnapDistance {
+                position = CGFloat(nearestIndex)
+                if snappedIndex != nearestIndex, tracking {
+                    NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
+                }
+                snappedIndex = nearestIndex
+            } else {
+                snappedIndex = nil
+            }
+        }
         dragPosition = position
         current = Int(position.rounded())
     }
@@ -330,7 +520,7 @@ public final class SelectSizeControl: View {
         }
         current = next
         select(next)
-        needsDisplay = true
+        redrawContent()
         needsLayout = true
         return true
     }
@@ -341,20 +531,28 @@ public final class SelectSizeControl: View {
             return
         }
         let point = convert(event.locationInWindow, from: nil)
-        let area = NSMakeRect(first - 20, metrics.centerY - 16, last - first + 40, 32)
+        let area: NSRect
+        if case let .native(insets) = model.mode {
+            let geometry = nativeGeometry(model, insets: insets)
+            let bottom = hasStopLabels(model) ? SelectSizeControl.nativeLabelOffset + geometry.labelHeight : SelectSizeControl.nativeKnobSize.height
+            area = NSMakeRect(geometry.trackRect.minX - 6, geometry.controlY - 6, geometry.trackRect.width + 12, bottom + 12)
+        } else {
+            area = NSMakeRect(first - 20, metrics.centerY - 16, last - first + 40, 32)
+        }
         guard area.contains(point) else {
             super.mouseDown(with: event)
             return
         }
         let from = renderedPosition
         tracking = true
+        snappedIndex = Int(renderedPosition.rounded())
         committed = nil
         pendingSelect?.cancel()
         pendingSelect = nil
         lifted = liftsOnPress
         setDragPosition(at: point.x, model: model, metrics: metrics)
         animatePosition(from: from)
-        needsDisplay = true
+        redrawContent()
         updateThumb(lens: .spring(duration: 0.4))
     }
 
@@ -365,7 +563,7 @@ public final class SelectSizeControl: View {
         }
         stopPositionAnimation()
         setDragPosition(at: convert(event.locationInWindow, from: nil).x, model: model, metrics: metrics)
-        needsDisplay = true
+        redrawContent()
         updateThumb(lens: .immediate)
     }
 
@@ -381,7 +579,7 @@ public final class SelectSizeControl: View {
         dragPosition = nil
         current = index
         animatePosition(from: from)
-        needsDisplay = true
+        redrawContent()
         updateThumb(lens: .spring(duration: 0.4))
         pendingSelect?.cancel()
         pendingSelect = nil
@@ -415,6 +613,8 @@ public final class SelectSizeControl: View {
                 focus.origin.y += 20
             case let .modern(insets):
                 focus.origin.y += (24 - insets.bottom)
+            case .native:
+                break
             }
         }
         return focus
@@ -428,6 +628,9 @@ public final class SelectSizeControl: View {
 
     public override func layout() {
         super.layout()
+        trackView.isHidden = !isNative
+        trackView.frame = bounds
+        nativeLens?.frame = bounds
         updateThumb(lens: .immediate)
     }
 
@@ -437,6 +640,39 @@ public final class SelectSizeControl: View {
         guard let model, model.count > 0 else { return }
 
         let colors = model.colors
+        if case let .native(insets) = model.mode {
+            let geometry = nativeGeometry(model, insets: insets)
+            let selected = min(max(Int(renderedPosition.rounded()), 0), model.count - 1)
+            if let small = geometry.smallMarkerRect, let markers = model.markers {
+                let node = TextNode.layoutText(.initialize(string: "A", color: colors.text, font: .normal(min(markers.min, 11))), colors.background, 1, .end, NSMakeSize(.greatestFiniteMagnitude, .greatestFiniteMagnitude), nil, false, .left)
+                node.1.draw(small, in: ctx, backingScaleFactor: backingScaleFactor, backgroundColor: colors.background)
+            }
+            if let large = geometry.largeMarkerRect, let markers = model.markers {
+                let node = TextNode.layoutText(.initialize(string: "A", color: colors.text, font: .normal(min(markers.max, 15))), colors.background, 1, .end, NSMakeSize(.greatestFiniteMagnitude, .greatestFiniteMagnitude), nil, false, .left)
+                node.1.draw(large, in: ctx, backingScaleFactor: backingScaleFactor, backgroundColor: colors.background)
+            }
+            ctx.setFillColor(colors.grayText.cgColor)
+            for center in geometry.centers {
+                ctx.fillEllipse(in: NSMakeRect(center - SelectSizeControl.nativeTickSize / 2, geometry.controlY + SelectSizeControl.nativeTickOffset, SelectSizeControl.nativeTickSize, SelectSizeControl.nativeTickSize))
+            }
+            for label in nativeVisibleLabels(model, geometry: geometry, selected: selected) {
+                var textX = label.rect.minX
+                if let images = model.titlesImages, label.index < images.count, let image = images[label.index] {
+                    ctx.draw(image, in: CGRect(origin: NSMakePoint(textX, label.rect.minY), size: image.backingSize))
+                    textX += image.backingSize.width + 2
+                }
+                label.node.1.draw(NSMakeRect(textX, label.rect.minY, label.node.0.size.width, label.node.0.size.height), in: ctx, backingScaleFactor: backingScaleFactor, backgroundColor: colors.background)
+            }
+            let bottom = hasStopLabels(model) ? SelectSizeControl.nativeLabelOffset + geometry.labelHeight : SelectSizeControl.nativeKnobSize.height
+            let rects = [NSMakeRect(geometry.trackRect.minX - 6, geometry.controlY - 6, geometry.trackRect.width + 12, bottom + 12)]
+            if rects != availableRects {
+                availableRects = rects
+                window?.invalidateCursorRects(for: self)
+            }
+            trackView.needsDisplay = true
+            updateThumb(lens: .immediate)
+            return
+        }
         let left: CGFloat
         let right: CGFloat
         let count: CGFloat
@@ -452,6 +688,8 @@ public final class SelectSizeControl: View {
             right = insets.right
             count = max(1, CGFloat(model.count) - 1)
             titleColor = colors.grayText
+        case .native:
+            return
         }
 
         let nodes = markerNodes(model)
@@ -516,6 +754,8 @@ public final class SelectSizeControl: View {
                     }
                     titleNode.1.draw(rect, in: ctx, backingScaleFactor: backingScaleFactor, backgroundColor: colors.background)
                 }
+            case .native:
+                break
             }
         }
 
@@ -527,6 +767,8 @@ public final class SelectSizeControl: View {
                 y = _focus(NSMakeSize(10, 10)).minY - 15 - titleNode.0.size.height
             case let .modern(insets):
                 y = insets.top
+            case .native:
+                return
             }
             titleNode.1.draw(NSMakeRect(_focus(titleNode.0.size).minX, y, titleNode.0.size.width, titleNode.0.size.height), in: ctx, backingScaleFactor: backingScaleFactor, backgroundColor: colors.background)
         }
@@ -566,5 +808,14 @@ public final class SelectSizeControl: View {
 
     public override func accessibilityPerformDecrement() -> Bool {
         return step(-1)
+    }
+}
+
+private final class NativeSliderTrackView: View {
+    var render: ((CGContext) -> Void)?
+
+    override func draw(_ layer: CALayer, in ctx: CGContext) {
+        super.draw(layer, in: ctx)
+        render?(ctx)
     }
 }

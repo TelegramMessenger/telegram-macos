@@ -131,18 +131,56 @@ component RowValue(text) {
     }
 }
 component RowNext(gap = 6) { Image("next").padding(leading: gap) }
-component RowCheck(on) { Image("check").hidden(!on).accessibility(role: "radioButton", value: true); Spacer().frame(width: 0).hidden(on).accessibility(role: "radioButton", value: false) }
-component RowSwitch(on, enabled = true, controlled = false) { Toggle(value: on).disabled(!enabled).controlled(controlled) }
-component Switch(on, enabled = true) { Toggle(value: on).disabled(!enabled) }
+component RowCheck(on) {
+    PageStyle {
+        slot use(s) {
+            if s.settings {
+                ZStack {
+                    Circle().fill(on ? "accent" : "text@0.06").border(on ? "clear" : "text@0.28", on ? 0 : 1).frame(width: 14, height: 14)
+                    Circle().fill(.white).frame(width: 6, height: 6).opacity(on ? 1 : 0)
+                }.frame(width: 14, height: 14).padding(trailing: 10).accessibility(role: "radioButton", value: on)
+            } else {
+                Image("check").hidden(!on).accessibility(role: "radioButton", value: true)
+                Spacer().frame(width: 0).hidden(on).accessibility(role: "radioButton", value: false)
+            }
+        }
+    }
+}
+component RowSwitch(on, enabled = true, controlled = false) {
+    PageStyle {
+        slot use(s) {
+            Toggle(value: on).frame(width: s.settings ? 36 : nil, height: s.settings ? 20 : nil).disabled(!enabled).controlled(controlled)
+        }
+    }
+}
+component Switch(on, enabled = true) {
+    PageStyle {
+        slot use(s) {
+            Toggle(value: on).frame(width: s.settings ? 36 : nil, height: s.settings ? 20 : nil).disabled(!enabled)
+        }
+    }
+}
 component Checkbox(selected, selectedImage = "icon.chatToggleSelected", unselectedImage = "icon.chatToggleUnselected", role = "checkBox") {
-    Image(unselectedImage).checkmark(selectedImage).selected(selected).accessibility(role: role)
+    PageStyle {
+        slot use(s) {
+            Image(s.settings && unselectedImage == "icon.chatToggleUnselected" ? "icon.settingsCheckboxUnselected" : unselectedImage)
+                .checkmark(s.settings && selectedImage == "icon.chatToggleSelected" ? "icon.settingsCheckboxSelected" : selectedImage)
+                .selected(selected)
+                .frame(width: s.settings ? 14 : nil, height: s.settings ? 14 : nil)
+                .accessibility(role: role)
+        }
+    }
 }
 component Radio(selected, selectedImage = "icon.chatToggleSelected", unselectedImage = "icon.chatToggleUnselected") {
     Checkbox(selected: selected, selectedImage: selectedImage, unselectedImage: unselectedImage, role: "radioButton")
 }
 component SwitchRow(title, on, id, enabled = true, controlled = false) {
-    HStack(spacing: 0) { RowTitle(text: title, enabled: enabled); Spacer(); RowSwitch(on: on, enabled: enabled, controlled: controlled) }
-        .padding(h: 14).frame(height: 40).fillWidth().pressColor(.highlight).disabled(!enabled).onTap { if enabled { emit("toggle", id) } else { emit("disabled", id) } }.onMenu { emit("menu", id) }.id(id)
+    PageStyle {
+        slot use(s) {
+            HStack(spacing: 0) { RowTitle(text: title, enabled: enabled); Spacer(); RowSwitch(on: on, enabled: enabled, controlled: controlled) }
+                .padding(h: s.inset, v: s.settings ? 9 : 0).frame(height: s.settings ? nil : 40, minHeight: s.settings ? 38 : nil).fillWidth().pressColor(.highlight).disabled(!enabled).onTap { if enabled { emit("toggle", id) } else { emit("disabled", id) } }.onMenu { emit("menu", id) }.id(id)
+        }
+    }
 }
 component SegmentText(title, subtitle) {
     PageStyle {
@@ -171,48 +209,80 @@ component SegmentRow(title, subtitle, titles, selected, id, enabled = true) {
     }
 }
 component StepSliderRow(value, steps, id, markers = []) {
-    StepSlider(value: value, steps: steps, markers: markers).padding(h: 14, v: 12).fillWidth().onChange { emit("select", id, newValue) }
+    PageStyle {
+        slot use(s) {
+            let hasLabels = any(steps, st => (st.label == nil ? st : (st.title ?? "")) != "")
+            StepSlider(value: value, steps: steps, markers: markers)
+                .lineWidth(s.settings ? 6 : nil)
+                .padding(h: s.settings ? 10 : 14, v: s.settings ? 10 : 12)
+                .frame(height: s.settings ? (hasLabels ? 54 : 38) : nil)
+                .fillWidth()
+                .onChange { emit("select", id, newValue) }
+        }
+    }
 }
 component PreciseSliderRow(value, id, markers = [], showValue = "", valueDetail = "", editable = false, label = "") {
-    let header = showValue != "" || count(markers) > 0
-    let pill = editable && showValue != ""
-    let height = editable ? 68 : (header ? 60 : 40)
-    let top = header ? height - 30 : (height - 20) / 2
-    let spoken = showValue != "" ? showValue : "\(round(value * 100))%"
-    ZStack(alignment: .topLeading) {
-        if count(markers) > 1 && pill {
-            HStack(spacing: 0) { Text(markers[0]).font(.body).color(.secondary); Spacer(); Text(markers[1]).font(.body).color(.secondary) }.pixelCenter().padding(h: 20).frame(height: top).fillWidth().accessibility(role: "none")
+    PageStyle {
+        slot use(s) {
+            let header = showValue != "" || count(markers) > 0
+            let pill = editable && showValue != ""
+            let height = editable ? (s.settings ? 64 : 68) : (header ? (s.settings ? 56 : 60) : (s.settings ? 38 : 40))
+            let top = header ? height - (s.settings ? 26 : 30) : (height - (s.settings ? 16 : 20)) / 2
+            let padH = s.settings ? 10 : 20
+            let spoken = showValue != "" ? showValue : "\(round(value * 100))%"
+            ZStack(alignment: .topLeading) {
+                if count(markers) > 1 && pill {
+                    HStack(spacing: 0) { Text(markers[0]).font(s.settings ? "footnote" : "body").color(.secondary).smoothFonts(s.settings); Spacer(); Text(markers[1]).font(s.settings ? "footnote" : "body").color(.secondary).smoothFonts(s.settings) }.pixelCenter().padding(h: padH).frame(height: top).fillWidth().accessibility(role: "none")
+                }
+                if count(markers) > 1 && !pill {
+                    HStack(spacing: 0, alignment: .bottom) { Text(markers[0]).font(s.settings ? "footnote" : "body").color(.secondary).smoothFonts(s.settings); Spacer(); Text(markers[1]).font(s.settings ? "footnote" : "body").color(.secondary).smoothFonts(s.settings) }.padding(h: padH).frame(height: top - 5).fillWidth().accessibility(role: "none")
+                }
+                if showValue != "" && !pill {
+                    VStack(spacing: 0) { Text(showValue).font(s.settings ? "body" : "row").color(.text).lineLimit(1).smoothFonts(s.settings) }.justify(.end).padding(trailing: -1).frame(height: top - 5).fillWidth().accessibility(role: "none")
+                }
+                if pill {
+                    VStack(spacing: 0) {
+                        Button { Text(spans: valueDetail != "" ? [["text": showValue, "size": s.settings ? 13 : 14, "color": "accent"], ["text": "  " + valueDetail, "size": s.settings ? 12 : 13, "color": color(.accent, 0.72)]] : [["text": showValue, "size": s.settings ? 13 : 14, "color": "accent"]]).lineLimit(1) }
+                            .spacing(0).justify(.center).padding(leading: 8, trailing: 8, bottom: -2).frame(height: 24)
+                            .background(color(.accent, 0.12)).hoverColor(color(.accent, 0.2)).pressColor(color(.accent, 0.12)).pressScale(1.03).pressOpacity(1).cornerRadius(8, curve: "continuous")
+                            .onTap { emit("edit", id) }.accessibility(role: "none")
+                    }.pixelCenter().padding(top: top / 2 - 12).fillWidth()
+                }
+                VStack(spacing: 0) {
+                    Slider(value, lineWidth: s.settings ? 6 : 3, step: 0.1).tint(.accent).background(s.settings ? "text@0.13" : "secondary").borderColor(.separator).foreground(s.settings || editable ? "white" : "card").frame(height: s.settings ? 16 : 20).fillWidth()
+                        .onChange { emit("update", id, newValue) }.onTap { if editable { emit("edit", id) } }
+                        .accessibility(label != "" ? label : (count(markers) > 1 ? markers[0] + " – " + markers[1] : spoken), value: spoken)
+                        .accessibilityAction(editable ? l10n("VoiceOver.Common.SetPrice") : "") { emit("edit", id) }
+                }.padding(leading: padH, trailing: padH, top: top).fillWidth()
+            }.frame(height: height).fillWidth()
         }
-        if count(markers) > 1 && !pill {
-            HStack(spacing: 0, alignment: .bottom) { Text(markers[0]).font(.body).color(.secondary); Spacer(); Text(markers[1]).font(.body).color(.secondary) }.padding(h: 20).frame(height: top - 5).fillWidth().accessibility(role: "none")
-        }
-        if showValue != "" && !pill {
-            VStack(spacing: 0) { Text(showValue).font(.row).color(.text).lineLimit(1) }.justify(.end).padding(trailing: -1).frame(height: top - 5).fillWidth().accessibility(role: "none")
-        }
-        if pill {
-            VStack(spacing: 0) {
-                Button { Text(spans: valueDetail != "" ? [["text": showValue, "size": 14, "color": "accent"], ["text": "  " + valueDetail, "size": 13, "color": color(.accent, 0.72)]] : [["text": showValue, "size": 14, "color": "accent"]]).lineLimit(1) }
-                    .spacing(0).justify(.center).padding(leading: 8, trailing: 8, bottom: -2).frame(height: 24)
-                    .background(color(.accent, 0.12)).hoverColor(color(.accent, 0.2)).pressColor(color(.accent, 0.12)).pressScale(1.03).pressOpacity(1).cornerRadius(8, curve: "continuous")
-                    .onTap { emit("edit", id) }.accessibility(role: "none")
-            }.pixelCenter().padding(top: top / 2 - 12).fillWidth()
-        }
-        VStack(spacing: 0) {
-            Slider(value, lineWidth: 3, step: 0.1).tint(.accent).background(.secondary).borderColor(.separator).foreground(editable ? "white" : "card").frame(height: 20).fillWidth()
-                .onChange { emit("update", id, newValue) }.onTap { if editable { emit("edit", id) } }
-                .accessibility(label != "" ? label : (count(markers) > 1 ? markers[0] + " – " + markers[1] : spoken), value: spoken)
-                .accessibilityAction(editable ? l10n("VoiceOver.Common.SetPrice") : "") { emit("edit", id) }
-        }.padding(leading: 20, trailing: 20, top: top).fillWidth()
-    }.frame(height: height).fillWidth()
+    }
 }
 component LinkRow(title, id, value = "") {
     Row(id: id) { RowTitle(text: title); Spacer(); RowValue(text: value); RowNext() }
 }
+component PopUpValue(text, id = "", enabled = true) {
+    HStack(spacing: 6) {
+        Text(text).font(size: 13).color(enabled ? "text" : "secondary").lineLimit(1).smoothFonts().id(id != "" ? id + ".popup" : "popup.value")
+        Image("icon.settingsPopUp").frame(width: 20, height: 20).opacity(enabled ? 1 : 0.5)
+    }.accessibility(role: "none")
+}
 component SelectorRow(title, value, id, arrow = true, enabled = true) {
-    HStack(spacing: 0) {
-        RowTitle(text: title, enabled: enabled); Spacer()
-        if arrow { RowValue(text: value); Image("next").padding(leading: 6).opacity(enabled ? 1 : 0.7) } else { Text(value).font(.row).color(.secondary).padding(top: 1) }
-    }.padding(h: 14).frame(minHeight: 40).fillWidth().pressColor(.highlight).disabled(!enabled).tapOnPress().onTap { if enabled { emit("select", id) } else { emit("disabled", id) } }.onMenu { if enabled { emit("menu", id) } }.id(id)
+    PageStyle {
+        slot use(s) {
+            HStack(spacing: 0) {
+                RowTitle(text: title, enabled: enabled); Spacer()
+                if s.settings {
+                    Text(value).font(size: 13).color(enabled ? "text" : "secondary").lineLimit(1).smoothFonts().id(id + ".popup")
+                    Image("icon.settingsPopUp").frame(width: 20, height: 20).padding(leading: 6).opacity(enabled ? 1 : 0.5)
+                } else if arrow {
+                    RowValue(text: value); Image("next").padding(leading: 6).opacity(enabled ? 1 : 0.7)
+                } else {
+                    Text(value).font(.row).color(.secondary).padding(top: 1)
+                }
+            }.padding(h: s.inset, v: s.settings ? 9 : 0).frame(minHeight: s.settings ? 38 : 40).fillWidth().pressColor(.highlight).disabled(!enabled).tapOnPress().onTap { if enabled { emit("select", id) } else { emit("disabled", id) } }.onMenu { if enabled { emit("menu", id) } }.id(id)
+        }
+    }
 }
 component ActionRow(title, id, color = "accent") {
     Row(id: id) { RowTitle(text: title, color: color); Spacer() }

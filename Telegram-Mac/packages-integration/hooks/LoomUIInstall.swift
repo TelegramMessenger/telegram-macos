@@ -1251,10 +1251,67 @@ func telegramLoomTheme(_ presentation: TelegramPresentationTheme) -> LoomTheme {
     named["icon.modalShare"] = { icons.modalShare }
     named["icon.chatSendMessage"] = { icons.chatSendMessage }
     named["icon.groupBlockBoost"] = { TelegramThemeHooks.shared.image(.iconGroupBlockBoost).precomposed(colors.accent) }
+    named["icon.settingsPopUp"] = {
+        generateImage(NSMakeSize(20, 20), contextGenerator: { size, ctx in
+            ctx.clear(CGRect(origin: .zero, size: size))
+            ctx.setFillColor(colors.text.withAlphaComponent(0.1).cgColor)
+            ctx.fillEllipse(in: CGRect(origin: .zero, size: size))
+            ctx.setStrokeColor(colors.text.withAlphaComponent(0.75).cgColor)
+            ctx.setLineWidth(1.4)
+            ctx.setLineCap(.round)
+            ctx.setLineJoin(.round)
+            ctx.move(to: CGPoint(x: 7, y: 11.5))
+            ctx.addLine(to: CGPoint(x: 10, y: 14.5))
+            ctx.addLine(to: CGPoint(x: 13, y: 11.5))
+            ctx.move(to: CGPoint(x: 7, y: 8.5))
+            ctx.addLine(to: CGPoint(x: 10, y: 5.5))
+            ctx.addLine(to: CGPoint(x: 13, y: 8.5))
+            ctx.strokePath()
+        })
+    }
+    func settingsCheckboxSelected(_ fill: NSColor) -> CGImage? {
+        generateImage(NSMakeSize(14, 14), contextGenerator: { size, ctx in
+            let rect = CGRect(origin: .zero, size: size)
+            ctx.clear(rect)
+            ctx.addPath(CGPath(roundedRect: rect, cornerWidth: 4, cornerHeight: 4, transform: nil))
+            ctx.setFillColor(fill.cgColor)
+            ctx.fillPath()
+            ctx.setStrokeColor(NSColor.white.cgColor)
+            ctx.setLineWidth(1.75)
+            ctx.setLineCap(.round)
+            ctx.setLineJoin(.round)
+            ctx.move(to: CGPoint(x: 3.6, y: 6.7))
+            ctx.addLine(to: CGPoint(x: 6.0, y: 4.3))
+            ctx.addLine(to: CGPoint(x: 10.5, y: 9.6))
+            ctx.strokePath()
+        })
+    }
+    named["icon.settingsCheckboxSelected"] = { settingsCheckboxSelected(colors.accent) }
+    named["icon.settingsCheckboxUnselected"] = {
+        generateImage(NSMakeSize(14, 14), contextGenerator: { size, ctx in
+            let rect = CGRect(origin: .zero, size: size).insetBy(dx: 0.5, dy: 0.5)
+            ctx.clear(CGRect(origin: .zero, size: size))
+            let path = CGPath(roundedRect: rect, cornerWidth: 3.5, cornerHeight: 3.5, transform: nil)
+            ctx.addPath(path)
+            ctx.setFillColor(colors.text.withAlphaComponent(0.06).cgColor)
+            ctx.fillPath()
+            ctx.addPath(path)
+            ctx.setStrokeColor(colors.text.withAlphaComponent(0.28).cgColor)
+            ctx.setLineWidth(1)
+            ctx.strokePath()
+        })
+    }
     let images = LoomThemeImages { name in
         let boostPrefix = "icon.fragmentBoostLevel."
         if name.hasPrefix(boostPrefix), let level = Int(name.dropFirst(boostPrefix.count)) {
             return generateDisclosureActionBoostLevelBadgeImage(text: L.boost.badgeLevel(level))
+        }
+        let checkboxPrefix = "icon.settingsCheckboxSelected:"
+        if name.hasPrefix(checkboxPrefix) {
+            let token = String(name.dropFirst(checkboxPrefix.count))
+            let hex = token.hasPrefix("#") ? String(token.dropFirst()) : token
+            let fill = UInt32(hex, radix: 16).map { NSColor($0) } ?? colors.accent
+            return settingsCheckboxSelected(fill)
         }
         return named[name]?() ?? loomSymbolImage(name, colors: colors)
     }
@@ -1730,7 +1787,8 @@ private final class LoomStepSliderControl: LoomNativeControl {
         let colors = SelectSizeControl.Colors(accent: color("accent"), grayText: color("secondary"), text: color("text"), background: color("card"), border: color("separator"), appearance: appearance)
         let padding = style.padding
         let insets = NSEdgeInsets(top: padding.top, left: padding.leading, bottom: padding.bottom, right: padding.trailing)
-        let model = SelectSizeControl.Model(count: titles.count, titles: titled ? titles : nil, titlesImages: images.contains { $0 != nil } ? images : nil, markers: markers, mode: .modern(insets), colors: colors)
+        let mode: SelectSizeControl.Mode = style.lineWidth == 6 ? .native(insets) : .modern(insets)
+        let model = SelectSizeControl.Model(count: titles.count, titles: titled ? titles : nil, titlesImages: images.contains { $0 != nil } ? images : nil, markers: markers, mode: mode, colors: colors)
         control.accessibilityValues = values
         control.setAccessibilityLabel(style.accessibilityLabel.isEmpty ? [values.first, values.last].compactMap { $0 }.joined(separator: " \u{2013} ") : style.accessibilityLabel)
         control.update(model, current: Int(style.value.rounded()))

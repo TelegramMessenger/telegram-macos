@@ -73,7 +73,7 @@ on saveWeb() { proxy.save(kind, host, port, username, hasPassword) }
 on saved() { navigate.back() }
 
 component KindRow(id, title, selected) {
-    Row(id: id) { RowTitle(text: title); Spacer(); RowCheck(on: selected) }.onTap {
+    Row(id: id) { RowCheck(on: selected); RowTitle(text: title); Spacer() }.onTap {
         if kind != id {
             kind = id
             if id == "web" { port = "443" }
