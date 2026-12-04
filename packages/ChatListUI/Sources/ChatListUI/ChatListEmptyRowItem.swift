@@ -55,7 +55,7 @@ public class ChatListEmptyRowItem: ChatListRow {
         let text = ChatListChromeLoomLibrary.emptyText(filter: filter, mode: mode, hiddenByFocus: hiddenByFocus)
         return parseMarkdownIntoAttributedString(text, attributes: MarkdownAttributes(body: MarkdownAttributeSet(font: .normal(.title), textColor: theme.colors.text), bold: MarkdownAttributeSet(font: .medium(.title), textColor: theme.colors.text), link: MarkdownAttributeSet(font: .normal(.title), textColor: theme.colors.link), linkAttribute: { _ in
             return nil
-        })).string
+        })).detectBold(with: .medium(.title)).string
     }
 }
 
