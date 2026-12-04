@@ -326,10 +326,12 @@ private enum Tests {
             ("ru", "В этой папке пока нет подходящих чатов.\n\nИзменить папку", "Все чаты в этой папке скрыты настройками фокусирования")
         ] {
             appCurrentLanguage = TelegramLocalization(primaryLanguage: Language(languageCode: code, strings: [:]), secondaryLanguage: nil)
-            precondition(row(empty).accessibilityLabel == ordinary)
-            precondition(row(hidden).accessibilityLabel == filtered)
-            precondition(row(hidden, hideContent: true).accessibilityLabel == nil)
-            precondition(row(empty, layout: .minimisize).accessibilityLabel == nil)
+            let ordinaryLabel = row(empty).accessibilityLabel
+            precondition(ordinaryLabel == ordinary, "Ordinary folder (\(code)): expected \(String(reflecting: ordinary)), got \(String(reflecting: ordinaryLabel))")
+            let filteredLabel = row(hidden).accessibilityLabel
+            precondition(filteredLabel == filtered, "Focus folder (\(code)): expected \(String(reflecting: filtered)), got \(String(reflecting: filteredLabel))")
+            precondition(row(hidden, hideContent: true).accessibilityLabel == nil, "Hidden content exposed an accessibility label (\(code))")
+            precondition(row(empty, layout: .minimisize).accessibilityLabel == nil, "Minimized layout exposed an accessibility label (\(code))")
         }
         print("PASS: actual empty-row accessibility labels in English and Russian distinguish ordinary emptiness and Focus, strip Markdown and respect hidden content")
     }
