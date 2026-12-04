@@ -159,7 +159,7 @@ public extension AppAction where Input == (Bool, StoryInitialIndex?, Bool, Analy
     static var settingsShowStories: Self { .init("settings.showStories") }
 }
 
-public extension AppAction where Input == (Date) -> Void, Output == ModalViewController? {
+public extension AppAction where Input == (Date, (Date) -> Void), Output == ModalViewController? {
     static var settingsMakeBirthdayCalendarController: Self { .init("settings.makeBirthdayCalendarController") }
 }
 

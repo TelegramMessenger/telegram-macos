@@ -126,10 +126,11 @@ enum EditAccountInfoLoomLibrary {
         }
         libraries.implementAction("editAccountInfo.birthdayPicker") { _, call in
             guard let (window, canPresent) = model.presentation(call), canPresent() else { return }
-            guard let calendar = AppActions.perform(.settingsMakeBirthdayCalendarController, context, { date in
+            let current = model.birthday?.dateForPicker ?? Date()
+            guard let calendar = AppActions.perform(.settingsMakeBirthdayCalendarController, context, (current, { date in
                 guard canPresent() else { return }
                 call.send("birthdayPicked", [.int(Int(date.timeIntervalSince1970))])
-            }) ?? nil else { return }
+            })) ?? nil else { return }
             let view = call.origin as? LoomView
             let event = Control.currentInteractionEvent
             let pointerEditor = event?.type == .leftMouseUp && event?.window === window ? model.birthdayPointerEditor : nil
@@ -257,6 +258,7 @@ private final class EditAccountInfoLoomModel {
     private var uploadImage: CGImage?
     private var nameColor: CGImage?
     private(set) var peer: TelegramUser?
+    private(set) var birthday: TelegramBirthday?
     private(set) var birthdayPrivacy: SelectivePrivacySettings?
     weak var birthdayPointerEditor: NSTextView?
 
@@ -297,6 +299,7 @@ private final class EditAccountInfoLoomModel {
             self.birthdayPrivacy = privacy?.birthday
             self.avatars.update([peer])
             let cache = view.cachedData as? CachedUserData
+            self.birthday = cache?.birthday
             if updateColors || self.nameColor == nil || self.nameColorIsDark != appearance.presentation.colors.isDark {
                 self.images.set("editAccountInfo:nameColor:\(self.nameColorVersion)", image: nil)
                 self.nameColorVersion += 1
