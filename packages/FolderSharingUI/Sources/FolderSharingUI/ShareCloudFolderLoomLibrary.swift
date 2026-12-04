@@ -37,7 +37,8 @@ enum ShareCloudFolderLoomLibrary {
             let disposable = (peers |> deliverOnMainQueue).start(next: { peers in
                 let visible = peers.compactMap { $0 }.filter { ($0 as? TelegramGroup)?.migrationReference == nil }
                 avatars.update(visible)
-                request.eligibleIds = visible.filter { peerCanBeSharedInFolder($0) }.map(\.id)
+                request.eligibleIds.formUnion(visible.filter { peerCanBeSharedInFolder($0) }.map(\.id))
+                request.peerNames = Dictionary(uniqueKeysWithValues: visible.map { ($0.id, $0.displayTitle) })
                 update(peerData(visible, included: includedIds))
             })
             return { disposable.dispose() }
@@ -57,15 +58,23 @@ enum ShareCloudFolderLoomLibrary {
         libraries.implementAction("shareCloudFolder.save") { args, call in
             let event = args[0].text
             let selected = Set(args[2].asList?.map(\.text) ?? [])
-            let visibleIds = request.eligibleIds.filter { selected.contains(String($0.toInt64())) }
-            guard let link, !visibleIds.isEmpty else {
+            let allowed = request.eligibleIds.union(linkIds)
+            let visibleIds = allowed.filter { !hiddenLinkIds.contains($0) && selected.contains(String($0.toInt64())) }
+            guard let link, !visibleIds.isEmpty, Set(visibleIds.map { String($0.toInt64()) }) == selected else {
                 call.send(event, [.string("failed")])
                 return
             }
-            let peerIds = visibleIds + linkIds.filter { hiddenLinkIds.contains($0) }
-            let edit = context.engine.peers.editChatFolderLink(filterId: filter.folderSharingId, link: link, title: args[1].text, peerIds: peerIds, revoke: false)
+            let peerIds = visibleIds.union(hiddenLinkIds)
+            let edit = folderSharingEditLink(context: context, filterId: filter.folderSharingId, link: link, title: args[1].text, selected: peerIds)
                 |> map { ShareCloudFolderLinkResult.saved($0) }
-                |> `catch` { _ -> Signal<ShareCloudFolderLinkResult, NoError> in .single(.failed) }
+                |> `catch` { error -> Signal<ShareCloudFolderLinkResult, NoError> in
+                    switch error {
+                    case let .unresolvedPeers(ids):
+                        return .single(.unresolved(ids))
+                    case .generic:
+                        return .single(.failed)
+                    }
+                }
             request.start(edit, window: context.window, event: event, call: call)
         }
         libraries.implementAction("shareCloudFolder.delete") { args, call in
@@ -126,12 +135,14 @@ private enum ShareCloudFolderLinkResult {
     case saved(ExportedChatFolderLink)
     case deleted
     case failed
+    case unresolved([PeerId])
 
     var status: String {
         switch self {
         case .saved: return "saved"
         case .deleted: return "deleted"
         case .failed: return "failed"
+        case .unresolved: return "unresolved"
         }
     }
 }
@@ -139,7 +150,8 @@ private enum ShareCloudFolderLinkResult {
 private final class ShareCloudFolderLinkRequest {
     private let disposable = MetaDisposable()
     private var result: ShareCloudFolderLinkResult?
-    var eligibleIds: [PeerId] = []
+    var eligibleIds: Set<PeerId> = []
+    var peerNames: [PeerId: String] = [:]
 
     func start(_ signal: Signal<ShareCloudFolderLinkResult, NoError>, window: Window, event: String, call: LoomCall) {
         result = nil
@@ -153,6 +165,15 @@ private final class ShareCloudFolderLinkRequest {
             delivered = true
             self?.result = result
             call.send(event, [.string(result.status)])
+            if case let .unresolved(ids) = result {
+                let names = ids.map { id in
+                    if let name = self?.peerNames[id], !name.isEmpty {
+                        return name
+                    }
+                    return L.shareFolder.unresolvedPeerId("\(id.toInt64())")
+                }
+                call.send("unresolvedPeers", [.string(L.shareFolder.unresolvedPeers(names.joined(separator: ", ")))])
+            }
         }))
     }
 
@@ -162,7 +183,7 @@ private final class ShareCloudFolderLinkRequest {
         switch result {
         case let .saved(link): updated(original, link)
         case .deleted: updated(original, nil)
-        case .failed: break
+        case .failed, .unresolved: break
         }
     }
 

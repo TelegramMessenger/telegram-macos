@@ -275,9 +275,9 @@ final class ShareCloudFolderFlowTests: XCTestCase {
         XCTAssertEqual(calls.actionArgs["ui.done"], [[.string("deleted")]])
     }
 
-    func testEmptyFolderWithLinkStillAllowsDeletingIt() throws {
+    func testEmptyLinkStillAllowsDeletingIt() throws {
         let calls = Calls()
-        let runtime = try screen(calls, peers: [])
+        let runtime = try screen(calls, peers: [], linkIds: [])
         XCTAssertNotNil(element(runtime, "link"))
         for text in ["ShareFolder.Title.Text.Empty", "ShareFolder.Header.Empty.Title", "ShareFolder.Header.Empty.Info"] {
             XCTAssertTrue(texts(runtime).contains(text), text)
@@ -313,6 +313,71 @@ final class ShareCloudFolderFlowTests: XCTestCase {
         XCTAssertEqual(calls.actionArgs["ui.shake"]?.count, 5)
         XCTAssertEqual(runtime.value(of: "selectionOverrides"), .list([]))
         button(runtime, destructive: false)
+    }
+
+    func testUnresolvedOriginalPeersDoNotTurnDoneIntoDelete() throws {
+        let calls = Calls()
+        let runtime = try screen(calls, peers: [])
+        button(runtime, destructive: false)
+        XCTAssertTrue(runtime.handle("primary"))
+        XCTAssertEqual(calls.actionArgs["ui.done"]?.count, 1)
+        XCTAssertNil(calls.actionArgs["shareCloudFolder.delete"])
+        XCTAssertNil(calls.actionArgs["ui.confirm"])
+    }
+
+    func testOriginalIneligiblePeerCanBeDeselectedButNotReselected() throws {
+        let calls = Calls()
+        let runtime = try screen(calls, peers: [peer("1", eligible: false), peer("2")])
+        button(runtime, destructive: false)
+        try tap(runtime, "1")
+        button(runtime, destructive: true)
+        XCTAssertEqual(runtime.value(of: "selectionOverrides"), .list([.string("1")]))
+        try tap(runtime, "1")
+        XCTAssertEqual(runtime.value(of: "selectionOverrides"), .list([.string("1")]))
+        XCTAssertEqual(calls.actionArgs["ui.shake"]?.count, 1)
+    }
+
+    func testMissingOriginalPeerIsPreservedInEditedRequest() throws {
+        let calls = Calls()
+        let runtime = try screen(calls, peers: [peer("2")])
+        try tap(runtime, "2")
+        XCTAssertTrue(runtime.handle("primary"))
+        XCTAssertEqual(calls.actionArgs["shareCloudFolder.save"], [[.string("requestFinished"), .string(""), .list([.string("1"), .string("2")])]])
+        try calls.reply("shareCloudFolder.save", event: "requestFinished", [.string("unresolved")])
+        try calls.reply("shareCloudFolder.save", event: "unresolvedPeers", [.string("Unavailable chat")])
+        XCTAssertNil(calls.actionArgs["ui.done"])
+        XCTAssertEqual(runtime.value(of: "selectionOverrides"), .list([.string("2")]))
+        XCTAssertEqual(calls.actionArgs["ui.info"], [[.string("Unavailable chat")]])
+        button(runtime, destructive: false)
+    }
+
+    func testSelectedNewPeerSurvivesTemporaryDisappearanceAndPermissionLoss() throws {
+        let calls = Calls()
+        let runtime = try screen(calls, peers: [peer("1"), peer("2")])
+        try tap(runtime, "2")
+        calls.updatePeers?(peerData([peer("1")]))
+        RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+        XCTAssertTrue(runtime.handle("close"))
+        XCTAssertEqual(calls.actionArgs["ui.confirm"]?.last?.first, .string("discarded"))
+        XCTAssertTrue(runtime.handle("primary"))
+        XCTAssertEqual(calls.actionArgs["shareCloudFolder.save"]?.last?.last, .list([.string("1"), .string("2")]))
+        try calls.reply("shareCloudFolder.save", event: "requestFinished", [.string("failed")])
+        calls.updatePeers?(peerData([peer("1"), peer("2", eligible: false)]))
+        RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+        try tap(runtime, "2")
+        XCTAssertEqual(runtime.value(of: "selectionOverrides"), .list([]))
+        try tap(runtime, "2")
+        XCTAssertEqual(runtime.value(of: "selectionOverrides"), .list([]))
+    }
+
+    func testDeselectAllPreservesUnresolvedOriginalSelection() throws {
+        let calls = Calls()
+        let runtime = try screen(calls, peers: [peer("2"), peer("3")], linkIds: [.string("1"), .string("2"), .string("3")])
+        try tap(runtime, "selectAll")
+        button(runtime, destructive: false)
+        XCTAssertTrue(runtime.handle("primary"))
+        XCTAssertEqual(calls.actionArgs["shareCloudFolder.save"]?.last?.last, .list([.string("1")]))
+        XCTAssertNil(calls.actionArgs["shareCloudFolder.delete"])
     }
 
     func testRenameAloneAsksToDiscardAndSavesTheNewTitle() throws {

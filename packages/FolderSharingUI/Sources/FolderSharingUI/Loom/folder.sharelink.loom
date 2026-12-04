@@ -15,6 +15,7 @@ state folderName = ""
 state link = nil
 state data = ["ready": false, "peers": []] from shareCloudFolder.peers()
 state selectionOverrides = []
+state seenEligible = []
 state draftTitle = ""
 state modalTitle = ""
 state button = ["enabled": false]
@@ -22,8 +23,10 @@ state pending = false
 
 func eligibleIds() = map(filter(data.peers, p => p.eligible), "id")
 func initiallySelected(id) = link == nil || contains(link.peers, id)
-func selectedIds() = filter(eligibleIds(), id => initiallySelected(id) != contains(selectionOverrides, id))
-func allSelected() = count(selectedIds()) == count(eligibleIds())
+func candidateIds() = link == nil ? seenEligible : link.peers + filter(seenEligible, id => !contains(link.peers, id))
+func selectedIds() = filter(candidateIds(), id => initiallySelected(id) != contains(selectionOverrides, id))
+func editableIds() = eligibleIds() + map(filter(data.peers, p => !p.eligible && contains(selectedIds(), p.id)), "id")
+func allSelected() = all(editableIds(), id => contains(selectedIds(), id))
 func linkLabel(url) = substring(url, 0, 8) == "https://" ? substring(url, 8) : url
 func status(p) = l10n(p.eligible ? "ShareFolder.Status.Allowed" :
     !p.included ? "ShareFolder.Status.Disallowed.NoLonger" :
@@ -41,7 +44,10 @@ on appear() {
 }
 
 on change(slot) {
-    if slot == "data" { emit("refreshButton") }
+    if slot == "data" {
+        seenEligible = seenEligible + filter(eligibleIds(), id => !contains(seenEligible, id))
+        emit("refreshButton")
+    }
 }
 
 on refreshButton() {
@@ -54,7 +60,7 @@ on refreshButton() {
 }
 
 on pick(id) {
-    if !pending && contains(eligibleIds(), id) {
+    if !pending && contains(editableIds(), id) {
         if contains(selectionOverrides, id) {
             selectionOverrides = filter(selectionOverrides, other => other != id)
         } else {
@@ -66,8 +72,9 @@ on pick(id) {
 
 on toggleAll() {
     if !pending {
+        let editable = editableIds()
         let deselect = allSelected()
-        selectionOverrides = filter(eligibleIds(), id => initiallySelected(id) == deselect)
+        selectionOverrides = filter(selectionOverrides, id => !contains(editable, id)) + filter(editable, id => initiallySelected(id) == deselect)
         emit("refreshButton")
     }
 }
@@ -134,7 +141,7 @@ on primary() {
 
 on close() {
     if !pending {
-        if link != nil && (draftTitle != link.title || any(eligibleIds(), id => contains(selectionOverrides, id))) {
+        if link != nil && (draftTitle != link.title || count(selectionOverrides) > 0) {
             ui.confirm("discarded", nil, l10n("ShareFolder.Discard.Text"), l10n("ShareFolder.Discard.Ok"))
         } else {
             ui.done()
@@ -158,6 +165,10 @@ on deleteConfirmed() {
         emit("refreshButton")
         shareCloudFolder.delete("requestFinished")
     }
+}
+
+on unresolvedPeers(message) {
+    ui.info(message)
 }
 
 on requestFinished(status) {
@@ -215,7 +226,7 @@ Screen {
             SectionGap()
         }
 
-        if hasEligible && count(data.peers) > 1 {
+        if count(editableIds()) > 0 && count(data.peers) > 1 {
             HStack(spacing: 20, alignment: .bottom) {
                 Text(caption).font(.caption).color(.listGray).fillWidth()
                 TextButton(title: l10n(allSelected() ? "ShareFolder.DeselectAll" : "ShareFolder.SelectAll"), size: 12, height: 14, scale: 1.03)
@@ -232,7 +243,7 @@ Screen {
                         ZStack(alignment: .bottom) {
                             VStack(spacing: 0) {
                                 PeerRow(id: peer.id, title: peer.title, avatar: peer.avatar, status: status(peer),
-                                    enabled: peer.eligible, select: "left", picked: contains(selected, peer.id), passLeft: true)
+                                    enabled: peer.eligible || contains(selected, peer.id), select: "left", picked: contains(selected, peer.id), passLeft: true)
                                 Spacer().frame(height: 1)
                             }
                             if index < count(data.peers) - 1 { RowSeparator(inset: 80) }
