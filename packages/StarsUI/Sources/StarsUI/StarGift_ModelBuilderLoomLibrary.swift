@@ -238,19 +238,6 @@ private final class StarGiftModelBuilderSession {
             "ready": .bool(true),
             "isLoading": .bool(true),
             "title": .string(gift.title),
-            "initialMode": .string(initialModeOverride ?? "random"),
-            "initialSection": .int(defaultMode.rawValue),
-            "initialFilter": .string(onlyCraftedModels ? "craftable" : "primary"),
-            "initialModel": .int(-1),
-            "initialBackdrop": .int(-1),
-            "initialSymbol": .int(-1),
-            "seed": .int(1),
-            "hasCraftable": .bool(false),
-            "primaryCount": .int(0),
-            "craftableCount": .int(0),
-            "models": .list([]),
-            "backdrops": .list([]),
-            "symbols": .list([]),
         ])
     }
 
@@ -271,25 +258,17 @@ private final class StarGiftModelBuilderSession {
             }
         }
 
-        var initialMode = initialModeOverride ?? "random"
-        var initialModel = -1
-        var initialBackdrop = -1
-        var initialSymbol = -1
+        var hasUniquePreset = false
+        var initialModel: Int?
+        var initialBackdrop: Int?
+        var initialSymbol: Int?
 
         if selectedModelOverride != nil || selectedBackdropOverride != nil || selectedSymbolOverride != nil {
-            if let m = selectedModelOverride, let idx = parsedModels.firstIndex(of: m) {
-                initialModel = idx
-            }
-            if let b = selectedBackdropOverride, let idx = parsedBackdrops.firstIndex(of: b) {
-                initialBackdrop = idx
-            }
-            if let s = selectedSymbolOverride, let idx = parsedSymbols.firstIndex(of: s) {
-                initialSymbol = idx
-            }
+            initialModel = selectedModelOverride.flatMap { parsedModels.firstIndex(of: $0) }
+            initialBackdrop = selectedBackdropOverride.flatMap { parsedBackdrops.firstIndex(of: $0) }
+            initialSymbol = selectedSymbolOverride.flatMap { parsedSymbols.firstIndex(of: $0) }
         } else if case let .unique(uniqueGift) = gift {
-            if initialModeOverride == nil {
-                initialMode = "custom"
-            }
+            hasUniquePreset = true
             for attribute in uniqueGift.attributes {
                 switch attribute {
                 case .model:
@@ -320,78 +299,50 @@ private final class StarGiftModelBuilderSession {
         self.backdrops = parsedBackdrops
         self.symbols = parsedSymbols
 
-        var primaryCount = 0
-        var craftableCount = 0
-        var modelValues: [Value] = []
-        modelValues.reserveCapacity(parsedModels.count)
-        for (i, attr) in parsedModels.enumerated() {
-            var crafted = false
-            if case let .model(_, _, _, isCrafted) = attr {
-                crafted = isCrafted
-            }
-            if crafted { craftableCount += 1 } else { primaryCount += 1 }
-            modelValues.append(.record([
-                "index": .int(i),
-                "id": .string("\(i)"),
-                "name": .string(attr.name),
-                "rarity": .string(attr.rarity.badgeText),
-                "badgeColor": .string(attr.rarity.badgeColor.map(Self.hex) ?? ""),
-                "crafted": .bool(crafted),
-                "media": .string("giftTileSticker:m:\(i)"),
-            ]))
-        }
-
-        var backdropValues: [Value] = []
-        backdropValues.reserveCapacity(parsedBackdrops.count)
-        for (i, attr) in parsedBackdrops.enumerated() {
-            var tintHex = "#5288C1"
-            if case let .backdrop(_, _, inner, outer, patternColor, _, _) = attr {
-                let filtered = UniqueGiftBackgroundContent(colors: UniqueGiftColors(center: inner, edge: outer, pattern: patternColor), pattern: nil)
-                tintHex = Self.hex(NSColor(filtered.colors.center))
-            }
-            backdropValues.append(.record([
-                "index": .int(i),
-                "id": .string("\(i)"),
-                "name": .string(attr.name),
-                "rarity": .string(attr.rarity.badgeText),
-                "badgeColor": .string(attr.rarity.badgeColor.map(Self.hex) ?? ""),
-                "tint": .string(tintHex),
-                "key": .string("\(i)"),
-            ]))
-        }
-
-        var symbolValues: [Value] = []
-        symbolValues.reserveCapacity(parsedSymbols.count)
-        for (i, attr) in parsedSymbols.enumerated() {
-            symbolValues.append(.record([
-                "index": .int(i),
-                "id": .string("\(i)"),
-                "name": .string(attr.name),
-                "rarity": .string(attr.rarity.badgeText),
-                "badgeColor": .string(attr.rarity.badgeColor.map(Self.hex) ?? ""),
-                "key": .string("\(i)"),
-                "media": .string("giftTileSticker:s:\(i)"),
-            ]))
-        }
-
         return .record([
             "ready": .bool(true),
             "isLoading": .bool(false),
             "title": .string(gift.title),
-            "initialMode": .string(initialMode),
+            "modeOverride": initialModeOverride.map(Value.string) ?? .null,
+            "hasUniquePreset": .bool(hasUniquePreset),
             "initialSection": .int(defaultMode.rawValue),
-            "initialFilter": .string(onlyCraftedModels ? "craftable" : "primary"),
-            "initialModel": .int(initialModel),
-            "initialBackdrop": .int(initialBackdrop),
-            "initialSymbol": .int(initialSymbol),
+            "onlyCraftedModels": .bool(onlyCraftedModels),
+            "initialModel": initialModel.map(Value.int) ?? .null,
+            "initialBackdrop": initialBackdrop.map(Value.int) ?? .null,
+            "initialSymbol": initialSymbol.map(Value.int) ?? .null,
             "seed": .int(seed),
-            "hasCraftable": .bool(craftableCount > 0),
-            "primaryCount": .int(primaryCount),
-            "craftableCount": .int(craftableCount),
-            "models": .list(modelValues),
-            "backdrops": .list(backdropValues),
-            "symbols": .list(symbolValues),
+            "models": .list(parsedModels.enumerated().map(Self.attributeRecord)),
+            "backdrops": .list(parsedBackdrops.enumerated().map(Self.attributeRecord)),
+            "symbols": .list(parsedSymbols.enumerated().map(Self.attributeRecord)),
         ])
+    }
+
+    private static let attributeShape = LoomShape.of(sorted: ["badgeColor", "crafted", "index", "name", "rarity", "tint"])
+
+    private static func attributeRecord(index: Int, attribute: StarGift.UniqueGift.Attribute) -> Value {
+        let rarity: Value
+        switch attribute.rarity {
+        case let .permille(value): rarity = .int(Int(value))
+        case .rare: rarity = .string("rare")
+        case .epic: rarity = .string("epic")
+        case .legendary: rarity = .string("legendary")
+        case .uncommon: rarity = .string("uncommon")
+        }
+
+        var crafted: Value = .null
+        var tint: Value = .null
+        switch attribute {
+        case let .model(_, _, _, isCrafted):
+            crafted = .bool(isCrafted)
+        case let .backdrop(_, _, inner, outer, pattern, _, _):
+            let content = UniqueGiftBackgroundContent(colors: UniqueGiftColors(center: inner, edge: outer, pattern: pattern), pattern: nil)
+            tint = .string(hex(NSColor(content.colors.center)))
+        case .pattern, .originalInfo:
+            break
+        }
+        return .record(LoomRecord(shape: attributeShape, values: [
+            .string(attribute.rarity.badgeColor.map(hex) ?? ""), crafted, .int(index), .string(attribute.name), rarity, tint,
+        ]))
     }
 
     private static func hex(_ color: NSColor) -> String {

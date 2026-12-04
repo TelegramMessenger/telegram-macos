@@ -18,7 +18,6 @@ import InputDataUI
 import LoomCore
 import AlertsUI
 import LocalAnimations
-import ProxyUtils
 import ChatModeTypes
 import CurrencyFormat
 import HiddenChats
@@ -73,7 +72,7 @@ struct SettingsRootSource {
     var showsWallet: Bool
     var walletBalance: Int64?
     var bots: [AccountAttachBot]
-    var proxyStatus: String?
+    var proxyStatus: (enabled: Bool, online: Bool)?
     var notificationsDenied: Bool
     var privacy: AccountPrivacySettings?
     var lockdown: Bool
@@ -93,6 +92,14 @@ struct SettingsRootSource {
     func account(id: Int64) -> AccountWithInfo? {
         accounts.first(where: { $0.account.id.int64 == id })
     }
+}
+
+private func settingsRootProxyStatus(_ proxySettings: (ProxySettings, ConnectionStatus)) -> (enabled: Bool, online: Bool)? {
+    guard !proxySettings.0.servers.isEmpty else { return nil }
+    if case .online = proxySettings.1 {
+        return (proxySettings.0.enabled, true)
+    }
+    return (proxySettings.0.enabled, false)
 }
 
 private func settingsRootSource<Context: AccountContextProtocol>(peerView:PeerView, context: Context, accounts: [AccountWithInfo], language: TelegramLocalization, privacySettings: AccountPrivacySettings?, proxySettings: (ProxySettings, ConnectionStatus), passportVisible: Bool, appUpdateState: Any?, sessionsCount: Int, unAuthStatus: NotificationAuthorizationStatus, has2fa: Bool, twoStepConfiguration: TwoStepVeriticationAccessConfiguration?, storyStats: EngineStorySubscriptions?, attachMenuBots: [AccountAttachBot], stars: StarsContext.State?, ton: StarsContext.State?, walletBalance: Int64?, dictatorStatus: String?, hiddenChatsPrivate: Bool = false) -> SettingsRootSource {
@@ -145,16 +152,6 @@ private func settingsRootSource<Context: AccountContextProtocol>(peerView:PeerVi
         }
     }
 
-    var proxyStatus: String?
-    if !proxySettings.0.servers.isEmpty {
-        switch proxySettings.1 {
-        case .online:
-            proxyStatus = proxySettings.0.enabled ? L.accountSettings.proxyConnected : L.accountSettings.proxyDisabled
-        default:
-            proxyStatus = proxySettings.0.enabled ? L.accountSettings.proxyConnecting : L.accountSettings.proxyDisabled
-        }
-    }
-
     var updateText: String?
     if let state = appUpdateState, !context.isSupport {
         updateText = SettingsHooks.shared.appUpdateStateText(state)
@@ -185,7 +182,7 @@ private func settingsRootSource<Context: AccountContextProtocol>(peerView:PeerVi
         showsWallet: showsWallet,
         walletBalance: walletBalance,
         bots: bots,
-        proxyStatus: proxyStatus,
+        proxyStatus: settingsRootProxyStatus(proxySettings),
         notificationsDenied: unAuthStatus == .denied,
         privacy: privacySettings,
         lockdown: LockdownMode.isEnabled,
@@ -331,7 +328,10 @@ final class SettingsRootData<Context: AccountContextProtocol> {
     private func requestSettings() {
         let context = self.context
         let privacySettings = context.engine.privacy.requestAccountPrivacySettings() |> map(Optional.init)
-        settings.set(combineLatest(Signal<AccountPrivacySettings?, NoError>.single(nil) |> then(privacySettings), proxySettings(accountManager: context.sharedContext.accountManager) |> mapToSignal { settings in
+        let proxySignal = context.sharedContext.accountManager.sharedData(keys: [SharedDataKeys.proxySettings]) |> map { view in
+            view.entries[SharedDataKeys.proxySettings]?.get(ProxySettings.self) ?? ProxySettings.defaultSettings
+        }
+        settings.set(combineLatest(Signal<AccountPrivacySettings?, NoError>.single(nil) |> then(privacySettings), proxySignal |> mapToSignal { settings in
             return context.account.network.connectionStatus |> map {(settings, $0)}
         }, passportPromise.get()))
     }

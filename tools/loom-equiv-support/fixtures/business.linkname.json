@@ -1,0 +1,4 @@
+[
+  {"name": "Empty name", "events": {"primary": []}},
+  {"name": "Existing name", "state": {"name": "Opening times"}, "events": {"submit": ["name"]}}
+]

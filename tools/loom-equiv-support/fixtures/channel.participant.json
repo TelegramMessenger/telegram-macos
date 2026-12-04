@@ -1,0 +1,5 @@
+[
+  {"name":"loading","functions":{"channelParticipant.ready":false},"events":{"primary":[]}},
+  {"name":"self","state":{"isSelf":true},"functions":{"channelParticipant.ready":true,"text.withoutEmoji":"Guide"},"events":{"input":["tag_input","Guide"],"primary":[],"tagSaved":["success"]}},
+  {"name":"other","state":{"memberName":"Anya","initialTag":"Guide","tagInput":"Guide"},"functions":{"channelParticipant.ready":true,"text.withoutEmoji":""},"events":{"input":["tag_input",""],"primary":[],"tagSaved":["error"]}}
+]

@@ -1,6 +1,23 @@
 meta sections = "tabs"
 
+import statsSections
+
+state available = nil from statsSections.available()
 state tabs = ["titles": ["Stats.Statistics"], "selected": 0, "label": "VoiceOver.Stats.Sections"]
+
+func sectionTitles(ids) {
+    let sections = [
+        ["id": "statistics", "title": "Stats.Statistics"],
+        ["id": "boosts", "title": "Stats.Boosts"],
+        ["id": "monetization", "title": "Stats.Monetization"],
+        ["id": "stars", "title": "Stats.Stars"]
+    ]
+    return map(filter(sections, section => contains(ids, section.id)), "title")
+}
+
+on change(slot) {
+    if slot == "available" { tabs.titles = sectionTitles(available) }
+}
 
 Screen {
     Spacer().frame(height: 0)

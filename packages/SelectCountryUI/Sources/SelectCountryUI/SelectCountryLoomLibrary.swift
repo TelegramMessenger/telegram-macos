@@ -16,13 +16,13 @@ public enum SelectCountryLoomLibrary {
                 context.engine.localization.getCountriesList(accountManager: context.sharedContext.accountManager, langCode: appearance.language.baseLanguageCode)
             }
             let disposable = (countries |> deliverOnMainQueue).start(next: { countries in
-                update(.list(countries.filter { !$0.hidden }.map(record)))
+                update(.list(countries.map(record)))
             })
             return { disposable.dispose() }
         }
     }
 
-    private static let countryShape = LoomShape.builder(["countryCodes", "hidden", "id", "localizedName", "name", "title"])
+    private static let countryShape = LoomShape.builder(["countryCodes", "flag", "hidden", "id", "localizedName", "name"])
     private static let codeShape = LoomShape.builder(["code", "patterns", "prefixes"])
 
     static func record(_ country: Country) -> Value {
@@ -30,11 +30,11 @@ public enum SelectCountryLoomLibrary {
             .list(country.countryCodes.map { code in
                 codeShape.make(.string(code.code), .list(code.patterns.map(Value.string)), .list(code.prefixes.map(Value.string)))
             }),
+            .string(country.hidden ? "" : emojiFlagForISOCountryCode(country.id)),
             .bool(country.hidden),
             .string(country.id),
             country.localizedName.map(Value.string) ?? .null,
-            .string(country.name),
-            .string(country.emojiName)
+            .string(country.name)
         )
     }
 }

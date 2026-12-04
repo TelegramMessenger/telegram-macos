@@ -15,12 +15,12 @@ public extension LocalAgentAddonEnvironment {
 extension LocalAgentActionDispatcher {
     static let addonActions: Set<String> = [
         "addon_capabilities", "addon_list", "addon_new", "addon_read", "addon_write", "addon_check", "addon_test", "addon_preview",
-        "addon_inspect", "addon_apply", "addon_rollback", "addon_history", "addon_set_enabled", "addon_remove", "addon_request_permission"
+        "addon_inspect", "addon_apply", "addon_rollback", "addon_history", "addon_set_enabled", "addon_remove", "addon_request_permission", "addon_edit_installed"
     ]
 
     static let addonBuildActions: Set<String> = ["addon_new", "addon_write", "addon_check", "addon_test", "addon_preview"]
-    static let addonConfirmActions: Set<String> = ["addon_apply", "addon_rollback", "addon_set_enabled", "addon_remove", "addon_request_permission"]
-    static let addonWaits: [String: TimeInterval] = ["addon_apply": 175, "addon_rollback": 175, "addon_set_enabled": 175, "addon_remove": 175, "addon_request_permission": 175]
+    static let addonConfirmActions: Set<String> = ["addon_apply", "addon_rollback", "addon_set_enabled", "addon_remove", "addon_request_permission", "addon_edit_installed"]
+    static let addonWaits: [String: TimeInterval] = ["addon_apply": 175, "addon_rollback": 175, "addon_set_enabled": 175, "addon_remove": 175, "addon_request_permission": 175, "addon_edit_installed": 175]
 
     func performAddons(action: String, params: [String: Any], rule: LocalAgentRule, permissions: LocalAgentPermissions) -> Result<Any, LocalAgentActionError>? {
         guard LocalAgentActionDispatcher.addonActions.contains(action) else {

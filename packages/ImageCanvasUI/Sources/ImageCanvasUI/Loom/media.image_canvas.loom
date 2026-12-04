@@ -31,7 +31,7 @@ state data = [
     "currentColor": "#FF453A",
     "currentColorAlpha": 1,
     "currentColorIsPreset": true,
-    "currentColorName": "",
+    "currentColorKey": "",
     "hasSizeSlider": true,
     "sizeSliderValue": 0.23,
     "sizePreviewDiameter": 0,
@@ -558,7 +558,7 @@ ZStack(alignment: .topLeading) {
             .pixelCenter()
             .frame(width: 44, height: 44)
             .id("color-picker-btn")
-            .accessibility(l10n("VoiceOver.Common.Color"), role: "button", value: data.currentColorName)
+            .accessibility(l10n("VoiceOver.Common.Color"), role: "button", value: data.currentColorKey != "" ? l10n(data.currentColorKey) : "")
             .onTap { emit("showColorPicker") }
             .onLongPress { emit("showColorPicker") }
 

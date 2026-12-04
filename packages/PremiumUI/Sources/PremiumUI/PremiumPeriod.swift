@@ -19,8 +19,9 @@ import SceneEffects
 import InAppPurchaseManager
 import InlineStickers
 import ObjcUtils
+import IdentifiedEquatable
 
-public struct PremiumPeriod : Equatable {
+public struct PremiumPeriod : IdentifiedEquatable {
     public enum Period : Int32 {
         case month = 1
         case sixMonth = 6
@@ -33,34 +34,10 @@ public struct PremiumPeriod : Equatable {
     public var storeProduct: InAppPurchaseManager.Product?
     public var option: PremiumPromoConfiguration.PremiumProductOption
     
-    public static func ==(lhs: PremiumPeriod, rhs: PremiumPeriod) -> Bool {
-        return lhs.period == rhs.period
+    public var equalityId: AnyHashable {
+        return period
     }
     
-    public var titleString: String {
-        switch period {
-        case .month:
-            return L.premium.periodMonthly
-        case .year:
-            return L.premium.periodAnnual
-        case .sixMonth:
-            return L.premium.periodSixMonth
-        case .twoYears:
-            return L.premium.periodTwoYears
-        }
-    }
-    public var priceString: String {
-        switch period {
-        case .month:
-            return L.premium.periodPrice(amountString)
-        case .sixMonth:
-            return L.premium.periodPrice(amountString)
-        case .year:
-            return L.premium.periodPriceYear(fullAmount)
-        case .twoYears:
-            return L.premium.periodPriceTwoYear(fullAmount)
-        }
-    }
     public var buyString: String {
         switch period {
         case .month:

@@ -446,6 +446,8 @@ final class DeveloperStageTests: StudioTestCase {
 }
 
 final class DeveloperUnitTests: XCTestCase {
+    override func setUp() { StudioLabEnvironment.installFixtureMetadata() }
+
     func testLineDiffProducesMinimalHunks() {
         let old = "a\nb\nc\nd\n"
         let new = "a\nB\nc\nd\ne\n"

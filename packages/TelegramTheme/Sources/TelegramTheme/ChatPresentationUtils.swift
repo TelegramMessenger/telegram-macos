@@ -1,3 +1,4 @@
+import IdentifiedEquatable
 import Cocoa
 import TGUIKit
 import TelegramCore
@@ -8,7 +9,7 @@ import TelegramIconsTheme
 
 
 
-public final class ChatMediaPresentation : Equatable {
+public final class ChatMediaPresentation : ValueEquatable {
     
     public let isIncoming: Bool
     public let isBubble: Bool
@@ -101,7 +102,9 @@ public final class ChatMediaPresentation : Equatable {
         return ChatMediaPresentation(presentation: theme, isIncoming: false, isBubble: false, activityBackground: theme.colors.accent, activityForeground: theme.colors.underSelectedColor, text: theme.colors.text, grayText: theme.colors.grayText, link: theme.colors.link, waveformBackground: theme.colors.waveformBackground, waveformForeground: theme.colors.waveformForeground)
     }
     
-    public static func ==(lhs: ChatMediaPresentation, rhs: ChatMediaPresentation) -> Bool {
+    public func isValueEqual(to rhs: ChatMediaPresentation) -> Bool {
+    
+        let lhs = self
         return lhs === rhs
     }
 }

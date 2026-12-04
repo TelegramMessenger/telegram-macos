@@ -203,11 +203,10 @@ enum EditVideoToolsLoomLibrary {
     }
 
     static func swatches(_ colors: [UInt32]) -> Value {
-        .list([.record(["id": .string("none"), "color": .string("#00000000"), "label": .string(L.voiceOver.commonClear)])] + colors.map { color in
+        .list([.record(["id": .string("none"), "color": .string("#00000000")])] + colors.map { color in
             .record([
                 "id": .string(hex(color)),
                 "color": .string("#" + hex(color)),
-                "label": .string("\(L.voiceOver.commonColor) #\(String(format: "%06X", color))"),
             ])
         })
     }
@@ -223,7 +222,7 @@ enum EditVideoToolsLoomLibrary {
         let libraries = LoomLibraries([LoomTelegramLibraries.videoTools])
         libraries.implement("videoTools.tools") { _ in
             .list(EditVideoTool.allCases.map { tool in
-                .record(["id": .string(tool.rawValue), "title": .string(tool.title), "min": .int(tool.minimum), "max": .int(tool.maximum)])
+                .record(["id": .string(tool.rawValue), "min": .int(tool.minimum), "max": .int(tool.maximum)])
             })
         }
         libraries.implement("videoTools.swatches") { args in

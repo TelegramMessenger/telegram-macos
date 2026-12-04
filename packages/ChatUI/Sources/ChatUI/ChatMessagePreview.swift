@@ -143,6 +143,18 @@ final class ChatPreviewTextRowView: HostedRowView {
         updateFrames(size: size, item: item, animated: false)
     }
 
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        let hit = super.hitTest(point)
+        guard (item as? ChatCompactTextItem)?.chatInteraction.disableSelectAbility == true else { return hit }
+        if hit === body {
+            return body.ownsClick(at: body.convert(point, from: superview)) ? body : nil
+        }
+        if hit === self || (hit === row && row.hitNode(at: row.convert(point, from: superview)) == nil) {
+            return nil
+        }
+        return hit
+    }
+
     override func viewDidChangeBackingProperties() {
         super.viewDidChangeBackingProperties()
         if let window {

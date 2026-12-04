@@ -2,6 +2,7 @@ title "Telegram.ChannelPermissionsController"
 meta analytics = "peer_info.permissions"
 meta ready = "data"
 
+import "./peer.permission_titles.loom"
 import permissions
 import ui
 
@@ -13,6 +14,34 @@ state seeded = false
 
 func slowSteps() = [l10n("Channel.Permissions.SlowMode.Timeout.Off"), l10n("Channel.Permissions.SlowMode.Timeout.10s"), l10n("Channel.Permissions.SlowMode.Timeout.30s"), l10n("Channel.Permissions.SlowMode.Timeout.1m"), l10n("Channel.Permissions.SlowMode.Timeout.5m"), l10n("Channel.Permissions.SlowMode.Timeout.15m"), l10n("Channel.Permissions.SlowMode.Timeout.1h")]
 func slowValues() = [0, 10, 30, 60, 300, 900, 3600]
+func wholeUnits(seconds, unit) = (seconds - seconds % unit) / unit
+func slowInterval(seconds) = seconds < 60 ? l10n("Timer.Seconds_other", seconds)
+    : seconds < 3600 ? l10n("Timer.Minutes_other", wholeUnits(seconds, 60))
+    : seconds < 86400 ? l10n("Timer.Hours_other", wholeUnits(seconds, 3600))
+    : seconds < 604800 ? l10n("Timer.Days_other", wholeUnits(seconds, 86400))
+    : seconds < 2419200 ? l10n("Timer.Weeks_other", wholeUnits(seconds, 604800))
+    : l10n("Timer.Months_other", wholeUnits(seconds, 2419200))
+func slowDescription(seconds) = seconds > 0 ? l10n("Channel.Permissions.SlowMode.Text.Selected", slowInterval(seconds)) : l10n("Channel.Permissions.SlowMode.Text.Off")
+func restrictionTitle(kind) = l10n([
+    "text": "GroupPermission.NoSendMessages",
+    "media": "GroupPermission.NoSendMedia",
+    "photos": "GroupPermission.NoPhotos",
+    "videos": "GroupPermission.NoVideos",
+    "music": "GroupPermission.NoMusic",
+    "files": "GroupPermission.NoFiles",
+    "voice": "GroupPermission.NoVoiceMessages",
+    "videoMessages": "GroupPermission.NoVideoMessages",
+    "gifs": "GroupPermission.NoSendGifs",
+    "links": "GroupPermission.NoSendLinks",
+    "polls": "GroupPermission.NoSendPolls",
+    "reactions": "ChannelPermissions.NoReactions",
+    "changeInfo": "GroupPermission.NoChangeInfo",
+    "addMembers": "GroupPermission.NoAddMembers",
+    "pinMessages": "GroupPermission.NoPinMessages",
+    "editRank": "ChannelPermissions.NoEditTags",
+    "topics": "GroupPermission.NoTopics"
+][kind] ?? "")
+func restrictionText(rights) = reduce(rights, "", (text, kind) => (text == "" ? "" : text + ", ") + restrictionTitle(kind))
 func exception(id) = find(data.exceptions ?? [], e => e.id == id)
 
 on change(name) {
@@ -75,14 +104,15 @@ on open(id) {
 }
 
 component PermissionRow(p) {
+    let title = permissionTitle(p.kind)
     HStack(spacing: 0) {
         if p.reveal {
             Text {
-                Span(p.title)
+                Span(title)
                 Span(" " + p.count).weight("bold").size(11)
             }.font(.row).color(.text).padding(bottom: 1)
         } else {
-            RowTitle(text: p.title)
+            RowTitle(text: title)
         }
         Spacer()
         Toggle(value: p.selected).controlled().id(p.id + ".switch")
@@ -92,7 +122,7 @@ component PermissionRow(p) {
         .onTap {
             if p.reveal { emit("reveal", p.id) } else { emit("requestPermission", p.id, p.enabled) }
         }
-        .accessibility(p.reveal ? p.title + " " + p.count : p.title, role: "button",
+        .accessibility(p.reveal ? title + " " + p.count : title, role: "button",
                        value: l10n(p.selected ? "VoiceOver.Common.Checked" : "VoiceOver.Common.Unchecked"))
         .accessibilityAction(l10n("VoiceOver.Common.Toggle")) { emit("requestPermission", p.id, p.enabled) }
 }
@@ -111,7 +141,7 @@ Screen {
                         Row(id: s.id) {
                             Checkbox(selected: s.selected).frame(width: 22, height: 22)
                             Spacer().frame(width: 12)
-                            RowTitle(text: s.title)
+                            RowTitle(text: permissionTitle(s.kind))
                             Spacer()
                         }.onTap { emit("toggle", s.id) }
                     }
@@ -140,7 +170,7 @@ Screen {
             if !data.gigagroup {
                 Header(text: l10n("Channel.Permissions.SlowMode.Header"))
                 Card { StepSliderRow(value: max(0, findIndex(slowValues(), v => v == data.slowMode)), steps: slowSteps(), id: "slowMode") }
-                Footer(text: data.slowModeText)
+                Footer(text: slowDescription(data.slowMode))
                 SectionGap()
             }
         }
@@ -176,7 +206,7 @@ Screen {
                 List(spacing: 0) {
                     for e in data.exceptions ?? [] key e.id {
                         RowSeparator(inset: 62)
-                        PeerRow(id: e.id, avatar: e.avatar, title: e.title, status: e.status, height: 50, photo: 36, enabled: !e.removing)
+                        PeerRow(id: e.id, avatar: e.avatar, title: e.title, status: restrictionText(e.restrictions), height: 50, photo: 36, enabled: !e.removing)
                     }
                 }
             }

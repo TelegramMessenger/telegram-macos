@@ -7,12 +7,32 @@ import ui
 import webBrowser
 
 state width = 400
-state data = ["fullscreen": false, "selectedId": "", "shakeId": "", "shakeSeq": 0, "tabs": []] from webBrowser.state()
+state data = ["fullscreen": false, "shakeId": "", "shakeSeq": 0, "tabs": []] from webBrowser.state()
 state pendingCloseId = ""
 state morePulse = 0
 
-func selectedTab() = first(data.tabs, t => t.id == data.selectedId)
+func selectedTab() = first(data.tabs, t => t.selected)
 func tabById(id) = id == "" ? selectedTab() : first(data.tabs, t => t.id == id)
+
+func peerBadge(peer) = peer.verified ? "icon.peerVerified" : peer.scam ? "icon.peerScam"
+    : peer.fake ? "icon.peerFake" : peer.premium ? "icon.peerPremium" : ""
+
+func reservedWidth(peer) = ceil((peer.verificationWidth != nil ? peer.verificationWidth + 4 : 0)
+    + (peer.statusWidth != nil ? peer.statusWidth + 3 : 0))
+
+func colorByte(component) = padStart(hex(round(clamp(component, 0, 1) * 255)), 2, "0")
+
+func pageColor(rgba) {
+    let alpha = colorByte(rgba[3])
+    return "#" + colorByte(rgba[0]) + colorByte(rgba[1]) + colorByte(rgba[2]) + (alpha == "ff" ? "" : alpha)
+}
+
+func urlSpans(url) {
+    let prefix = url.prefix == "" ? [] : [["text": url.prefix, "color": "secondary"]]
+    let suffix = url.suffix == "" ? [] : [["text": url.suffix, "color": "secondary"]]
+    return url.text != nil ? [["text": url.text, "color": "secondary"]]
+        : prefix + [["text": url.host, "color": "text"]] + suffix
+}
 
 on closeButton() {
     let tab = selectedTab()
@@ -75,59 +95,63 @@ on key(name) {
 
 component TabIcon(tab) {
     ZStack {
-        if tab.avatar != "" {
-            Image(tab.avatar).frame(width: 20, height: 20)
+        if tab.peer != nil {
+            Image("peer:" + tab.peer.id).frame(width: 20, height: 20)
         } else if tab.siteIcon != "" {
             Image(tab.siteIcon).frame(width: 20, height: 20).cornerRadius(4).clip()
         }
-        if tab.spinnerOverlay {
+        if tab.loadingState == "loading" {
             ZStack {
                 InfiniteProgress(nil, lineWidth: 1.5, inset: 3).color("white").frame(width: 20, height: 20)
-            }.frame(width: 20, height: 20).background("#000000", opacity: 0.6).cornerRadius(tab.isPeer ? 10 : 4).clip()
+            }.frame(width: 20, height: 20).background("#000000", opacity: 0.6).cornerRadius(tab.peer != nil ? 10 : 4).clip()
         }
     }.frame(width: 20, height: 20)
 }
 
-component TabTitleRow(tab, maxTitleWidth) {
+component TabTitleRow(peer, title, maxTitleWidth) {
+    let badge = peerBadge(peer)
     HStack(spacing: 0, alignment: .center) {
-        if tab.leftMark != "" {
-            Media(tab.leftMark).frame(width: 16, height: 16).margin(trailing: 4)
+        if peer.verificationWidth != nil {
+            Media("peerStatus:" + peer.id + ":left").frame(width: 16, height: 16).margin(trailing: 4)
         }
-        Text(tab.title).font(size: 13).color(light: "#000000", dark: "#ffffff").lineLimit(1).frame(maxWidth: maxTitleWidth)
-        if tab.mark != "" {
-            Media(tab.mark).frame(width: tab.markWidth, height: 16).margin(leading: 3)
-        } else if tab.badge != "" {
-            Image(tab.badge).margin(leading: 3)
+        Text(title).font(size: 13).color(light: "#000000", dark: "#ffffff").lineLimit(1).frame(maxWidth: maxTitleWidth)
+        if peer.emojiStatus && !peer.scam && !peer.fake {
+            Media("peerStatus:" + peer.id).frame(width: peer.statusWidth ?? 16, height: 16).margin(leading: 3)
+        } else if badge != "" {
+            Image(badge).margin(leading: 3)
         }
     }
 }
 
-component BrowserTabItem(tab, isSelected) {
+component BrowserTabItem(tab) {
+    let title = tab.origin.title ?? tab.pageTitle ?? tab.origin.host ?? tab.origin.url
+        ?? (tab.origin.kind == "game" ? "Game" : l10n("WebBrowser.InstantView"))
     let shaking = data.shakeId == tab.id && data.shakeSeq > 0
-    let maxTextWidth = max(1, width - 280)
-    let maxTitleWidth = max(1, maxTextWidth - (tab.badgeWidth ?? 0))
-    let hasDetail = tab.subtitle != "" || tab.urlSpans != nil
-    if isSelected {
+    if tab.selected {
+        let maxTextWidth = max(1, width - 280)
+        let maxTitleWidth = max(1, maxTextWidth - reservedWidth(tab.peer))
+        let hasSubtitle = (tab.subtitle ?? "") != ""
+        let hasURL = tab.pageURL != nil && tab.pageTitle != tab.pageURL.host
         Button {
             HStack(spacing: 10, alignment: .center) {
                 TabIcon(tab: tab)
-                if hasDetail {
+                if hasSubtitle || hasURL {
                     VStack(spacing: 0, alignment: .leading) {
-                        TabTitleRow(tab: tab, maxTitleWidth: maxTitleWidth)
+                        TabTitleRow(peer: tab.peer, title: title, maxTitleWidth: maxTitleWidth)
                         Spacer()
-                        if tab.subtitle != "" {
+                        if hasSubtitle {
                             Text(tab.subtitle).font(size: 11).color(.secondary).lineLimit(1).frame(maxWidth: maxTextWidth)
                         } else {
-                            Text(spans: tab.urlSpans).font(size: 11).lineLimit(1).disabled(true).frame(maxWidth: maxTextWidth)
+                            Text(spans: urlSpans(tab.pageURL)).font(size: 11).lineLimit(1).disabled(true).frame(maxWidth: maxTextWidth)
                         }
                     }.padding(top: 4, bottom: 4).frame(height: 38)
                 } else {
-                    TabTitleRow(tab: tab, maxTitleWidth: maxTitleWidth)
+                    TabTitleRow(peer: tab.peer, title: title, maxTitleWidth: maxTitleWidth)
                 }
             }.padding(h: 10).frame(height: 38).background(.card).cornerRadius(10)
         }.spacing(0).padding(h: 10).frame(height: 38).margin(top: 6).pressScale(1.03).pressOpacity(1)
             .id("tab:" + tab.id)
-            .accessibility(tab.title, role: "radioButton", value: true)
+            .accessibility(title, role: "radioButton", value: true)
             .onTap { webBrowser.selectTab(tab.id) }
             .onMenu { webBrowser.tabMenu(tab.id) }
             .keyframes(x: shaking ? [-3, 3] : [], duration: 0.04, repeat: 4, autoreverse: true, curve: "linear", restart: shaking ? data.shakeSeq : 0)
@@ -136,7 +160,7 @@ component BrowserTabItem(tab, isSelected) {
             TabIcon(tab: tab)
         }.spacing(0).justify(.center).pixelCenter().frame(width: 40, height: 38).margin(top: 6).pressScale(1.03).pressOpacity(1)
             .id("tab:" + tab.id)
-            .accessibility(tab.title, role: "radioButton", value: false)
+            .accessibility(title, role: "radioButton", value: false)
             .onTap { webBrowser.selectTab(tab.id) }
             .onMenu { webBrowser.tabMenu(tab.id) }
             .keyframes(x: shaking ? [-3, 3] : [], duration: 0.04, repeat: 4, autoreverse: true, curve: "linear", restart: shaking ? data.shakeSeq : 0)
@@ -153,9 +177,9 @@ ZStack(alignment: .topLeading) {
             if !data.fullscreen {
                 ZStack(alignment: .topLeading) {
                     HStack(spacing: 0) {
-                        ScrollView(.horizontal, reveal: "tab:" + data.selectedId) {
+                        ScrollView(.horizontal, reveal: "tab:" + (current.id ?? "")) {
                             for tab in data.tabs key tab.id {
-                                BrowserTabItem(tab: tab, isSelected: tab.id == data.selectedId)
+                                BrowserTabItem(tab: tab)
                             }
                         }.frame(height: 50).fillWidth()
                     }.padding(leading: 40, trailing: 40).frame(height: 50).fillWidth().accessibility(role: "tabGroup")
@@ -176,7 +200,7 @@ ZStack(alignment: .topLeading) {
             }
             ZStack {
                 if current != nil {
-                    if current.hasError {
+                    if current.loadingState == "error" || current.pageError {
                         VStack(spacing: 10, alignment: .center) {
                             Media("lottie:duck_webapp_error").frame(width: 150, height: 150).accessibility(role: "none")
                             Text(l10n("WebBrowser.Error")).font(.row).color(.secondary).markdown("medium").textAlign(.center).padding(h: 20).fillWidth()
@@ -185,12 +209,12 @@ ZStack(alignment: .topLeading) {
                         if current.pageReady {
                             Media("webBrowser:content:" + current.id).fillWidth().fillHeight().id("content")
                         }
-                        if current.isLoading {
+                        if current.loadingState == "loading" || current.pageLoading {
                             Spinner().color(.secondary).frame(width: 40, height: 40).aboveNatives().id("loading")
                         }
                     }
                 }
-            }.fillWidth().fillHeight().background(current != nil ? current.bgColor : "card").cornerRadius(10).clip().id("page-container")
+            }.fillWidth().fillHeight().background(current.backgroundColor != nil ? pageColor(current.backgroundColor) : "card").cornerRadius(10).clip().id("page-container")
         }.fillWidth().fillHeight()
         if data.fullscreen {
             HStack(spacing: 0) {

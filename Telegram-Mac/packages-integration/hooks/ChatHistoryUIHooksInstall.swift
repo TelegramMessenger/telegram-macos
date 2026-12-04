@@ -109,6 +109,11 @@ private func makeChatHistoryWalletHooks() -> Any? {
             (context as! AccountContext).withWalletAvailability(completion)
         }, walletContext: { context in
             return (context as! AccountContext).walletContext
+        }, makeWalletTransactionController: { context, walletContext, data, timestamp, decryptComment in
+            guard let context = context as? AccountContext, let walletContext = walletContext as? WalletContext else { return nil }
+            let transaction = chatWalletTransaction(walletContext, data: data, timestamp: timestamp)
+            return WalletTransactionController(context: context, walletContext: walletContext, subject: .transaction(transaction),
+                                               origin: .chat, decryptCommentOnOpen: decryptComment)
         }, makeCardView: { frame in
             return WalletChatCardView(frame: frame)
         }, resolveTonAddress: { context, walletContext, address in
@@ -120,6 +125,61 @@ private func makeChatHistoryWalletHooks() -> Any? {
     } else {
         return nil
     }
+}
+
+@available(macOS 10.15, *)
+private func chatWalletTransaction(_ walletContext: WalletContext, data: ChatServicePayloads.WalletTransferData, timestamp: Int32) -> WalletContext.Transaction {
+    let isLogicalTimeId = !data.transactionId.isEmpty && data.transactionId.allSatisfy(\.isNumber)
+    let pendingPresentationId = data.operationId.map { "pending:\($0)" }
+    let pendingTransactionId = data.pendingTransactionId.flatMap { $0.isEmpty ? nil : $0 }
+    if let current = walletContext.stateValue.transactions.items.first(where: { candidate in
+        if let pendingPresentationId, candidate.presentationId == pendingPresentationId {
+            return true
+        }
+        if let pendingTransactionId, walletTransactionHashMatches(candidate.transactionHash, pendingTransactionId) {
+            return true
+        }
+        guard !data.transactionId.isEmpty else {
+            return false
+        }
+        return candidate.id == data.transactionId || walletTransactionHashMatches(candidate.transactionHash, data.transactionId) || (isLogicalTimeId && candidate.logicalTime == data.transactionId)
+    }) {
+        return current
+    }
+    let peer: WalletContext.Transaction.Peer
+    if let enginePeer = data.peer, enginePeer.id.namespace == Namespaces.Peer.CloudUser, !enginePeer.id.isTelegramNotifications {
+        peer = .user(enginePeer, address: data.peerAddress, domain: nil)
+    } else if !data.peerAddress.isEmpty {
+        peer = .address(data.peerAddress, domain: nil)
+    } else {
+        peer = .unsupported
+    }
+    if let operationId = data.operationId, !data.isIncoming {
+        return WalletContext.Transaction(
+            id: "pending:\(operationId)",
+            logicalTime: "0",
+            timestamp: timestamp,
+            direction: .outgoing,
+            amount: -data.amount,
+            fee: 0,
+            peer: peer,
+            comment: data.comment,
+            commentEncrypted: data.commentEncrypted,
+            status: .pending
+        )
+    }
+    let logicalTime = data.transactionId.split(separator: ":", maxSplits: 1).first.map(String.init) ?? data.transactionId
+    return WalletContext.Transaction(
+        id: data.transactionId,
+        logicalTime: logicalTime,
+        timestamp: timestamp,
+        direction: data.isIncoming ? .incoming : .outgoing,
+        amount: data.amount,
+        fee: 0,
+        peer: peer,
+        comment: data.comment,
+        commentEncrypted: data.commentEncrypted
+    )
 }
 
 @available(macOS 10.15, *)

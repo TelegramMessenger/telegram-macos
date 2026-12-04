@@ -7,6 +7,7 @@ import TelegramContext
 import TelegramUtils
 import TelegramMediaUtils
 import InputView
+import LoomCore
 
 public struct NewPollSchedule {
     public var date: Date
@@ -34,11 +35,17 @@ public extension AppAction where Input == (PeerId, any NewPollChatInteraction, (
     static var pollResultsMakeStickersPicker: Self { .init("pollResults.makeStickersPicker") }
 }
 
+public protocol PollStatsChartBuilder: AnyObject {
+    func setSkeleton(_ id: String, seriesCount: Int) -> Value
+    func updateLines(_ id: String, graph: StatsGraph?, seriesCount: Int) -> Value
+}
+
 public struct PollResultsHooks {
     public let generateMedia: (MediaSenderContainer, Account, Bool) -> Signal<(Media, String), NoError>
     public var agentRewrite: ((PeerId, String) -> Signal<String, NoError>?)? = nil
     public var agentGlow: ((CALayer, NSRect, CGFloat) -> () -> Void)? = nil
     public var makeLocationPickerModal: ((any NewPollChatInteraction, @escaping (TelegramMediaMap) -> Void) -> ModalViewController?)? = nil
+    public var makeStatsChartBuilder: (() -> any PollStatsChartBuilder)? = nil
 
     public init(generateMedia: @escaping (MediaSenderContainer, Account, Bool) -> Signal<(Media, String), NoError>) {
         self.generateMedia = generateMedia

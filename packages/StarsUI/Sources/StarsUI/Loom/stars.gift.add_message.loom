@@ -12,7 +12,7 @@ import ui
 state isPublic = false
 state draft = [
     "backdrop": "",
-    "fromText": "",
+    "senderName": nil,
     "fromCaption": nil,
     "fromAccessibility": nil,
     "titleText": "",
@@ -38,6 +38,8 @@ state draft = [
     "ribbonGlass": false
 ] from starGiftAddMessage.draft()
 state submitted = false
+
+func senderText() = draft.senderName == nil ? "" : l10n("Chat.Service.StarGift.From", draft.senderName)
 
 on send() {
     if !submitted {
@@ -83,7 +85,7 @@ ZStack(alignment: .topLeading) {
                                 Text(spans: draft.fromCaption.spans).frame(width: draft.fromCaption.width, height: draft.fromCaption.height).accessibility(role: "none").id("previewFrom")
                             }.pixelCenter("round").frame(width: 220)
                         } else {
-                            Text(draft.fromText).font(size: 15, weight: .medium).color(.white).textAlign(.center).padding(h: 10).fillWidth().accessibility(role: "none").id("previewFrom")
+                            Text(senderText()).font(size: 15, weight: .medium).color(.white).textAlign(.center).padding(h: 10).fillWidth().accessibility(role: "none").id("previewFrom")
                         }
                         Spacer().frame(height: 4)
                         if draft.titleCaption != nil {
@@ -130,7 +132,7 @@ ZStack(alignment: .topLeading) {
                         Image("starGiftAddMessage:ribbonText").frame(width: 58, height: 58).contentMode("stretch")
                     }.frame(width: 58, height: 58).padding(leading: 162).offsetX(2).offsetY(-2)
                 }.frame(width: 220).background("#ffffff33").cornerRadius(24, curve: "continuous").id("previewCard")
-            }.fillWidth().accessibility(draft.titleAccessibility ?? draft.titleText, role: "groupWithChildren", value: draft.fromAccessibility ?? draft.fromText)
+            }.fillWidth().accessibility(draft.titleAccessibility ?? draft.titleText, role: "groupWithChildren", value: draft.fromAccessibility ?? senderText())
                 .id("previewRow")
             Spacer().frame(height: 10)
             Button {

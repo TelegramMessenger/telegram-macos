@@ -13,7 +13,6 @@ let deps: [(String, String)] = [
     ("TelegramMediaUtils", "../TelegramMediaUtils"),
     ("ChatHistoryModel", "../ChatHistoryModel"),
     ("FilePanels", "../FilePanels"),
-    ("DiceCache", "../DiceCache"),
 ]
 
 let package = Package(

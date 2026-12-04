@@ -29,10 +29,12 @@ final class ChatHistoryDrawnVisualFlowTests: XCTestCase {
     }
 
     private func cell(_ name: String, x: Int, progress: String = "", spoiler: Bool = false, pin: Bool = false,
-                      width: Int = 120, height: Int = 90, radius: Int = 0, key: String? = nil) -> Value {
+                      width: Int = 120, height: Int = 90, radius: Int = 0, key: String? = nil,
+                      copyProtected: Bool = false, protectedSource: String? = nil) -> Value {
         .record([
             "x": .int(x), "y": .int(4), "w": .int(width), "h": .int(height), "img": .string(name), "k": key.map(Value.string) ?? .null,
-            "ix": .int(0), "iy": .int(0), "iw": .int(width), "ih": .int(height), "pc": .bool(false), "sp": .bool(spoiler),
+            "ix": .int(0), "iy": .int(0), "iw": .int(width), "ih": .int(height), "pc": .bool(copyProtected), "sp": .bool(spoiler),
+            "protectedImage": protectedSource.map(Value.string) ?? .null,
             "pin": pin ? .record(["n": .string("pin"), "w": .int(20), "h": .int(30), "x": .int(50), "y": .int(30)]) : .null,
             "ps": .string(progress), "pp": .double(0.4), "pd": .int(40), "px": .int(40), "py": .int(25), "pb": .string("#00000099"),
             "tl": .int(radius), "tr": .int(radius), "bl": .int(radius), "br": .int(radius)
@@ -88,6 +90,23 @@ final class ChatHistoryDrawnVisualFlowTests: XCTestCase {
         XCTAssertEqual(all.filter { $0.style.backdrop != .null }.count, 1)
         XCTAssertEqual(all.filter { $0.kind == .text }.count, 1)
         XCTAssertTrue(all.contains { $0.kind == .image && $0.style.image == "fill" })
+    }
+
+    func testProtectedVisualUsesOnlyTheDirectDisplaySurface() throws {
+        let photo = "chatvisual:s/protected"
+        let source = "chatprotectedimage:" + photo
+        let plain = "chatvisual:s/plain"
+        let legacy = "chatvisual:s/older-system"
+        let row = try realized([1: visual(cells: [
+            cell(photo, x: 12, copyProtected: true, protectedSource: source),
+            cell(plain, x: 140),
+            cell(legacy, x: 268, copyProtected: true)
+        ], pill: false)], revision: 1)
+        let all = descendants(row)
+        XCTAssertEqual(all.filter { $0.kind == .media && $0.style.image == source && !$0.style.preventsCapture }.count, 1)
+        XCTAssertFalse(all.contains { $0.style.image == photo })
+        XCTAssertTrue(all.contains { $0.kind == .image && $0.style.image == plain && !$0.style.preventsCapture })
+        XCTAssertTrue(all.contains { $0.kind == .image && $0.style.image == legacy && $0.style.preventsCapture })
     }
 
     func testKeyedPortraitUpdateKeepsItsClipAndTheUnreadLabel() throws {

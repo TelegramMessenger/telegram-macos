@@ -13,12 +13,12 @@ import ui
 import videoAvatar
 
 state viewport = ["width": 720, "height": 580, "scale": 2]
-state video = ["width": 640, "height": 360, "minTrim": 0.1, "maxTrim": 1]
+state video = ["width": 640, "height": 360, "duration": nil]
 state caption = ""
 state crop = nil
-state rangeStart = 0
+state rangeStart = 0.0
 state rangeEnd = nil
-state playhead = 0 from videoAvatar.position()
+state playhead = 0.0 from videoAvatar.position()
 state still = nil
 state paused = false
 state seeking = false
@@ -36,7 +36,13 @@ func bound(v, lo, hi) = min(max(v, lo), hi)
 func videoFactor() = min(viewport.width / video.width, max(1, viewport.height - 200) / video.height)
 func videoWidth() = max(1, floor(video.width * videoFactor()))
 func videoHeight() = max(1, floor(video.height * videoFactor()))
-func playerTop() = max(0, floor((viewport.height - 184 - videoHeight()) * viewport.scale) / viewport.scale / 2)
+func playerTop() {
+    let scale = max(1.0, viewport.scale)
+    return max(0, floor((viewport.height - 184 - videoHeight()) * scale) / scale / 2)
+}
+func minimumTrim() = min(1.0, 1.0 / (video.duration ?? 10.0))
+func maximumTrim() = min(1.0, 10.0 / (video.duration ?? 10.0))
+func currentRangeEnd() = rangeEnd ?? (video.duration != nil ? maximumTrim() : nil)
 func defaultCrop() = square(round((videoWidth() - cropLimit()) / 2), round((videoHeight() - cropLimit()) / 2), cropLimit())
 func cropLimit() = min(videoWidth(), videoHeight())
 func cropSize() = ["width": videoWidth(), "height": videoHeight()]
@@ -54,12 +60,12 @@ func handleWidth() = min(8, stripWidth() / 2)
 func stripInner() = max(1, stripWidth() - 2 * handleWidth())
 func timeline(t) = handleWidth() + bound(t, 0, 1) * stripInner()
 func stripTop() = viewport.height - 144
-func frameAt(x) = bound((x - handleWidth()) / stripInner(), rangeStart, rangeEnd)
-func trimKind(x) = x < timeline(rangeStart) ? (x >= timeline(rangeStart) - handleWidth() ? "left" : "none") : (x < timeline(rangeEnd) ? "range" : (x <= timeline(rangeEnd) + handleWidth() ? "right" : "none"))
+func frameAt(x) = bound((x - handleWidth()) / stripInner(), rangeStart, currentRangeEnd())
+func trimKind(x) = x < timeline(rangeStart) ? (x >= timeline(rangeStart) - handleWidth() ? "left" : "none") : (x < timeline(currentRangeEnd()) ? "range" : (x <= timeline(currentRangeEnd()) + handleWidth() ? "right" : "none"))
 func keptFrame(left, right) = still != nil && still >= left && still <= right ? still : nil
 
 on appear() {
-    if rangeEnd == nil { rangeEnd = video.maxTrim }
+    if rangeEnd == nil { rangeEnd = maximumTrim() }
     videoAvatar.thumbnails(selection(), cropSize(), ceil(stripWidth() / 44))
     emit("startPlayback")
 }
@@ -80,12 +86,12 @@ on play(position) {
     paused = false
     seeking = false
     resumeAfterPreview = false
-    videoAvatar.playback(rangeStart, rangeEnd, position, true)
+    videoAvatar.playback(rangeStart, currentRangeEnd(), position, true)
 }
 
 on seek(position) {
     paused = true
-    videoAvatar.playback(rangeStart, rangeEnd, position, false)
+    videoAvatar.playback(rangeStart, currentRangeEnd(), position, false)
 }
 
 on refreshCrop() {
@@ -139,7 +145,7 @@ on cropPointer(pointer) {
 on timelinePointer(pointer) {
     if !closed {
         if pointer.phase == "activate" {
-            let middle = timeline((rangeStart + rangeEnd) / 2)
+            let middle = timeline((rangeStart + currentRangeEnd()) / 2)
             emit("timelinePointer", ["phase": "down", "x": middle])
             emit("timelinePointer", ["phase": "up", "x": middle])
         } else if pointer.phase == "down" {
@@ -155,20 +161,21 @@ on timelinePointer(pointer) {
                 if kind == "range" && trimDrag.holding {
                     emit("seek", frameAt(pointer.x))
                 } else if kind != "none" {
+                    let currentEnd = currentRangeEnd()
                     var left = rangeStart
-                    var right = rangeEnd
+                    var right = currentEnd
                     if kind == "left" {
                         let proposed = rangeStart + delta
-                        if proposed >= 0 && proposed <= 1 && rangeEnd - proposed >= video.minTrim && rangeEnd - proposed <= video.maxTrim { left = proposed }
+                        if proposed >= 0 && proposed <= 1 && currentEnd - proposed >= minimumTrim() && currentEnd - proposed <= maximumTrim() { left = proposed }
                     } else if kind == "right" {
-                        let proposed = bound(rangeEnd + delta, 0, 1)
-                        if proposed - rangeStart >= video.minTrim && proposed - rangeStart <= video.maxTrim { right = proposed }
+                        let proposed = bound(currentEnd + delta, 0, 1)
+                        if proposed - rangeStart >= minimumTrim() && proposed - rangeStart <= maximumTrim() { right = proposed }
                     } else {
-                        let distance = rangeEnd - rangeStart
+                        let distance = currentEnd - rangeStart
                         left = bound(rangeStart + delta, 0, 1 - distance)
                         right = left + distance
                     }
-                    if left != rangeStart || right != rangeEnd {
+                    if left != rangeStart || right != currentEnd {
                         rangeStart = left
                         rangeEnd = right
                         trimDrag["x"] = pointer.x
@@ -203,19 +210,23 @@ on clearStill() {
     preview = "none"
     resumeAfterPreview = false
     previewRequest += 1
-    videoAvatar.preview(previewRequest, nil, selection(), cropSize(), rangeStart, rangeEnd, false)
+    videoAvatar.preview(previewRequest, nil, selection(), cropSize(), rangeStart, currentRangeEnd(), false)
 }
 
 on requestPreview(animated) {
     previewRequest += 1
     preview = animated ? "loading" : "none"
-    videoAvatar.preview(previewRequest, still, selection(), cropSize(), rangeStart, rangeEnd, animated)
+    videoAvatar.preview(previewRequest, still, selection(), cropSize(), rangeStart, currentRangeEnd(), animated)
 }
 
 on previewReady(request, animated) {
     if !closed && request == previewRequest {
         previewRevision = request
         preview = animated ? "flash" : "settled"
+        if animated {
+            debounce("coverFly", 0.8) { emit("previewFly", request) }
+            debounce("coverDone", 1.1) { emit("previewDone", request, true) }
+        }
     }
 }
 
@@ -245,7 +256,7 @@ on jumpToStill() {
 on submit() {
     if !closed {
         exportRequest += 1
-        videoAvatar.export(exportRequest, selection(), cropSize(), rangeStart, rangeEnd, still)
+        videoAvatar.export(exportRequest, selection(), cropSize(), rangeStart, currentRangeEnd(), still)
     }
 }
 
@@ -336,7 +347,7 @@ component Cover(c, marker, y) {
 
 ZStack(alignment: .topLeading) {
     Player(videoWidth(), videoHeight(), selection()).offset(x: round((viewport.width - videoWidth()) / 2), y: playerTop())
-    Timeline(stripWidth(), timeline(rangeStart), timeline(rangeEnd), timeline(bound(playhead, rangeStart, rangeEnd)))
+    Timeline(stripWidth(), timeline(rangeStart), timeline(currentRangeEnd()), timeline(bound(playhead, rangeStart, currentRangeEnd())))
         .offset(x: round((viewport.width - stripWidth()) / 2), y: stripTop())
     Cover(selection(), round((viewport.width - stripWidth()) / 2) + timeline(still ?? 0), stripTop())
     Text(caption).font(.body).color("#ffffff").lineLimit(1).frame(width: viewport.width).textAlign(.center).offset(y: stripTop() + 59)

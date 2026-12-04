@@ -12,7 +12,6 @@ import LoomCore
 import LoomTelegram
 import LoomUI
 import Postbox
-import SelectPeersUI
 import ShortPeerRow
 import SwiftSignalKit
 import TelegramContext
@@ -59,7 +58,7 @@ enum StoryPrivacyLoomLibrary {
             "period": .int(periodHours),
             "caption": .string(caption?.inputText ?? text ?? ""),
             "entities": LoomRichText.records(caption?.attributes ?? []),
-            "otherCaptions": .list(session.otherCaptions.map(Value.string)),
+            "batchCaptions": .list(session.batchCaptions.map { $0.map(Value.string) ?? .null }),
             "previewAuthor": preview.map { .record(peerRecord($0.peer)) } ?? .null,
             "previewImage": .string(preview?.item == nil ? "" : LoomMediaImages.name("storyPrivacy")),
             "repostIcon": .string(session.repostIcon),
@@ -130,8 +129,7 @@ enum StoryPrivacyLoomLibrary {
             }))
         }
         libraries.implementAction("storyPrivacy.pick") { args, call in
-            let behavior = SelectContactsBehavior(settings: [.contacts, .remote, .excludeBots], customTheme: { .initialize(presentation) })
-            let pick = selectModalPeers(window: session.window(call), context: context, title: args[1].text, behavior: behavior, selectedPeerIds: Set(peerIds(args[2])))
+            let pick = StoriesHooks.shared.selectStoryPrivacyPeers(session.window(call), context, args[1].text, presentation, Set(peerIds(args[2])))
             session.run(pick |> map { [idList($0)] }, call: call, event: args[0].text, fallback: [.null])
         }
         libraries.implementAction("storyPrivacy.loadBlocked") { args, call in
@@ -213,7 +211,7 @@ enum StoryPrivacyLoomLibrary {
                 "friends": idList(privacy.privacyFriends.additionallyIncludePeers),
                 "selected": idList(privacy.privacyNobody.additionallyIncludePeers),
             ]),
-            "screenshots": .bool(!privacy.isForwardingDisabled),
+            "forwardingDisabled": .bool(privacy.isForwardingDisabled),
             "pin": .bool(privacy.pin),
         ])
     }
@@ -292,9 +290,9 @@ enum StoryPrivacyLoomLibrary {
             }
         }
 
-        var otherCaptions: [String] {
+        var batchCaptions: [String?] {
             guard case let .create(submission) = reason else { return [] }
-            return submission.captions.dropFirst().map { $0 ?? "" }
+            return submission.captions
         }
 
         func window(_ call: LoomCall) -> Window {
@@ -344,22 +342,13 @@ enum StoryPrivacyLoomLibrary {
         }
 
         func saved(_ saved: StoryPosterResultPrivacy?) -> Value {
-            var privacy = saved ?? .init(sendAsPeerId: context.peerId, privacyEveryone: .init(base: .everyone, additionallyIncludePeers: []),
-                                         privacyContacts: .init(base: .contacts, additionallyIncludePeers: []), privacyFriends: .init(base: .closeFriends, additionallyIncludePeers: []),
-                                         privacyNobody: .init(base: .nobody, additionallyIncludePeers: []), selectedPrivacy: .everyone, isForwardingDisabled: false, pin: true)
-            if case let .settings(story) = reason {
-                privacy.sendAsPeerId = nil
-                if let rule = story.storyItem.privacy {
-                    privacy.selectedPrivacy = rule.base
-                    switch rule.base {
-                    case .everyone: privacy.privacyEveryone = rule
-                    case .contacts: privacy.privacyContacts = rule
-                    case .closeFriends: privacy.privacyFriends = rule
-                    case .nobody: privacy.privacyNobody = rule
-                    }
-                }
+            let rule: Value
+            if case let .settings(story) = reason, let privacy = story.storyItem.privacy {
+                rule = .record(["base": .string(key(privacy.base)), "peers": idList(privacy.additionallyIncludePeers)])
+            } else {
+                rule = .null
             }
-            return encodePrivacy(privacy)
+            return .record(["preferences": saved.map(encodePrivacy) ?? .null, "storyAudience": rule])
         }
 
         func watchAccount(avatars: LoomPeerAvatars, update: @escaping (Value) -> Void) -> () -> Void {
@@ -379,15 +368,15 @@ enum StoryPrivacyLoomLibrary {
                 let own = ownPeer.map { [SendAsPeer(peer: $0, subscribers: nil, isPremiumRequired: false)] } ?? []
                 self.senders = own + channels.filter { visibility.isVisible($0.peer.id) && $0.peer.id != ownPeer?.id }
                 avatars.update(self.senders.map { $0.peer._asPeer() })
-                let visibleFriends = friends.filter { visibility.allowsActivity(from: $0.id) }
                 let hidden = visibility.hiddenPeerIds.subtracting(visibility.privatePeerIds ?? [])
                 update(.record([
                     "self": .string(peerKey(self.context.peerId)),
                     "senders": .list(self.senders.map { .record(peerRecord($0.peer)) }),
-                    "friends": idList(friends.map(\.id)),
-                    "friendNames": .list(visibleFriends.map { .string($0._asPeer().compactDisplayTitle) }),
+                    "friends": .list(friends.map { peer in
+                        .record(["id": .string(peerKey(peer.id)), "name": visibility.allowsActivity(from: peer.id) ? .string(peer._asPeer().compactDisplayTitle) : .null])
+                    }),
                     "hidden": .record(hidden.reduce(into: [:]) { $0[peerKey($1)] = .bool(true) }),
-                    "blockedCount": .int(blocked.peers.filter { visibility.allowsActivity(from: $0.peerId) }.count),
+                    "blocked": idList(blocked.peers.map(\.peerId)),
                     "captionLimit": .int(Int(limits.maxStoryCaptionLength)),
                 ]))
             })

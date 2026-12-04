@@ -22,21 +22,6 @@ struct StoryCreationColorSettings: Codable {
         static func visible(isVideo: Bool) -> [Self] {
             allCases.filter { !isVideo || $0 != .grain }
         }
-
-        var title: String {
-            switch self {
-            case .enhance: return L.story.creationRenderingEnhance
-            case .brightness: return L.story.creationRenderingBrightness
-            case .contrast: return L.story.creationRenderingContrast
-            case .saturation: return L.story.creationRenderingSaturation
-            case .warmth: return L.story.creationRenderingWarmth
-            case .fade: return L.story.creationRenderingFade
-            case .highlights: return L.story.creationRenderingHighlights
-            case .shadows: return L.story.creationRenderingShadows
-            case .grain: return L.story.creationRenderingGrain
-            case .vignette: return L.story.creationRenderingVignette
-            }
-        }
     }
 
     enum Channel: String, CaseIterable {

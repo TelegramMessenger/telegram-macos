@@ -44,7 +44,7 @@ final class RecentCallsFlowTests: XCTestCase {
         libraries.implementAction("ui.info") { args, _ in calls.infos.append(args[0].text) }
         let document = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
         XCTAssertEqual(document.meta["analytics"], .string("call.history"))
-        let environment = DefaultEnvironment(strings: ["RecentCalls.Empty": "Your recent calls will appear here"])
+        let environment = try englishFlowEnvironment()
         let runtime = LoomRuntime(document: document, environment: environment, initialState: [:], lazy: false, libraries: libraries, trust: .app)
         runtime.activateSources()
         _ = runtime.flush()
@@ -60,9 +60,9 @@ final class RecentCallsFlowTests: XCTestCase {
         return find(runtime.root)
     }
 
-    private func call(_ id: String, title: String, failed: Bool = false, conference: Bool = false, ended: Bool = false, messageIds: [String] = [], date: String = "12:00") -> Value {
+    private func call(_ id: String, title: String, failed: Bool = false, conference: Bool = false, ended: Bool = false, messageIds: [String] = [], date: String = "12:00", outgoing: Bool = true, duration: Int = 0) -> Value {
         .record([
-            "id": .string(id), "messageIds": .list(messageIds.map(Value.string)), "title": .string(title), "avatar": .string("peer:\(id)"), "status": .string(failed ? "Missed" : "Outgoing"),
+            "id": .string(id), "messageIds": .list(messageIds.map(Value.string)), "title": .string(title), "avatar": .string("peer:\(id)"), "outgoing": .bool(outgoing), "durationSeconds": .int(duration),
             "failed": .bool(failed), "date": .string(date), "conference": .bool(conference), "ended": .bool(ended), "peerName": .string(title),
             "mark": .string(""), "markWidth": .int(16), "leftMark": .string(""), "trust": .string(""),
         ])
@@ -95,13 +95,37 @@ final class RecentCallsFlowTests: XCTestCase {
         XCTAssertNil(element(runtime, "newCall"))
         XCTAssertNil(element(runtime, "emptyTitle"))
         XCTAssertNil(element(runtime, "emptyNewCall"))
+        XCTAssertEqual(runtime.renderedTexts(), ["Recent Calls"])
         XCTAssertTrue(runtime.handle("newCall"))
         XCTAssertEqual(calls.newCalls, 0)
         update(.record(["ready": .bool(true), "calls": .list([])]))
         _ = runtime.flush()
         XCTAssertNil(element(runtime, "newCall"))
+        XCTAssertEqual(runtime.renderedTexts(), ["Recent Calls", "Your recent calls will appear here", "Create New Call"])
         try tap(runtime, "emptyNewCall")
         XCTAssertEqual(calls.newCalls, 1)
+    }
+
+    func testRenderedCallStatuses() throws {
+        let (runtime, update) = try screen(Calls())
+        let cases: [(Value, String)] = [
+            (call("1", title: "Team", failed: true, conference: true), "Group Call"),
+            (call("2", title: "Team", conference: true, ended: true), "Group Call"),
+            (call("3", title: "Ada", failed: true, outgoing: false), "Missed"),
+            (call("4", title: "Ada", outgoing: false), "Incoming"),
+            (call("5", title: "Ada (2)", messageIds: ["a", "b"]), "Outgoing"),
+            (call("6", title: "Ada", outgoing: false, duration: 1), "Incoming (1 sec)"),
+            (call("7", title: "Ada", duration: 59), "Outgoing (59 sec)"),
+            (call("8", title: "Ada", outgoing: false, duration: 60), "Incoming (1 min)"),
+            (call("9", title: "Ada", duration: 179), "Outgoing (2 min)"),
+        ]
+        update(.record(["ready": .bool(true), "calls": .list(cases.map { $0.0 })]))
+        for (index, item) in cases.enumerated() {
+            let row = try XCTUnwrap(element(runtime, String(index + 1)))
+            var texts: [String] = []
+            row.forEachDescendant { if $0.kind == .text { texts.append($0.style.text) } }
+            XCTAssertEqual(Array(texts.dropFirst()), [item.1, "12:00"])
+        }
     }
 
     func testRowsAndCalls() throws {
@@ -204,7 +228,7 @@ final class RecentCallsFlowTests: XCTestCase {
         XCTAssertTrue(runtime.handle("deleteGroup", [item.reply]))
         let confirmation = try XCTUnwrap(calls.confirmations.first)
         XCTAssertEqual(confirmation[0], .list(original.map(Value.string)))
-        XCTAssertEqual(confirmation[4], .string("Modal.Cancel"))
+        XCTAssertEqual(confirmation[4], .string("Cancel"))
         XCTAssertEqual(calls.confirmations.count, 1)
 
         XCTAssertTrue(runtime.handle("menu", [.string("missing")]))

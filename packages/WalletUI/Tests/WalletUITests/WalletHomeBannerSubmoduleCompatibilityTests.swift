@@ -44,7 +44,7 @@ final class WalletHomeBannerSubmoduleCompatibilityTests: WalletUITestCase {
         }
 
         let layout = try block(from: "let additionalBalancesOriginY = headerOriginY + headerSize.height + 10.0", to: "let cardOriginY = additionalBalancesOriginY + self.cardTransitionStart", in: screen)
-        XCTAssertTrue(layout.contains("let contentLayoutTransition = compensateAdditionalBalancesOffset ? transition.withAnimation(.none) : transition"))
+        XCTAssertTrue(layout.contains("contentLayoutTransition = compensateAdditionalBalancesOffset ? transition.withAnimation(.none) : transition"))
         XCTAssertTrue(screen.contains("self.updateScrolling(transition: contentLayoutTransition)"))
     }
 
@@ -59,8 +59,8 @@ final class WalletHomeBannerSubmoduleCompatibilityTests: WalletUITestCase {
 
     func testBannersNeverRenumberTheCardAndTheRowsBelow() throws {
         let document = try source(documentPath)
-        let banners = normalized(try block(from: "if count(home.banners) > 0", to: "Media(\"wallet.card\").value(offset).fillWidth().id(\"card\")", in: document))
-        XCTAssertTrue(banners.contains("for banner, i in home.banners key banner.id"))
+        let banners = normalized(try block(from: "if count(banners()) > 0", to: ".id(\"card\")", in: document))
+        XCTAssertTrue(banners.contains("for banner, i in visibleBanners key banner.id"))
         XCTAssertTrue(banners.contains("SectionGap().frame(height: 10) } VStack(spacing: 0) { Media(\"wallet.card\")"))
     }
 }

@@ -48,7 +48,11 @@ final class RecentSessionsFlowTests: XCTestCase {
             XCTAssertEqual(document.meta["analytics"], .string("settings.devices"))
             XCTAssertNil(document.meta["presentation"])
 
-            runtime = LoomRuntime(document: document, initialState: ["focus": .string(focus)], libraries: libraries, trust: .app)
+            let environment = try englishFlowEnvironment()
+            for unit in ["Day", "Week", "Month", "Year"] {
+                environment.strings["Timer." + unit + "s_one"] = "%d " + unit.lowercased()
+            }
+            runtime = LoomRuntime(document: document, environment: environment, initialState: ["focus": .string(focus)], libraries: libraries, trust: .app)
             libraries.implementSource("sessions.list") { [weak self] args, _, update in
                 self?.calls.append(Call("sessions.list", args: args))
                 self?.push = update
@@ -68,15 +72,17 @@ final class RecentSessionsFlowTests: XCTestCase {
         }
 
         static func session(_ id: String, current: Bool = false, title: String = "Device", displayTitle: String? = nil) -> Value {
-            .record(["id": .string(id), "icon": .string("sessionIcon:\(id):c"), "title": .string(title), "displayTitle": displayTitle.map(Value.string) ?? .null, "app": .string("Telegram 12.1, macOS 26.1"), "location": .string("192.0.2.1 Canada"), "date": .string(current ? "online" : "Nov 20"), "current": .bool(current)])
+            .record(["id": .string(id), "icon": .string("sessionIcon:\(id):c"), "title": .string(title), "displayTitle": displayTitle.map(Value.string) ?? .null, "app": .string("Telegram 12.1, macOS 26.1"), "location": .string("192.0.2.1 Canada"), "date": .string(current ? "" : "Nov 20"), "current": .bool(current)])
         }
 
-        static let options: Value = .list([7, 30, 90, 180, 365].map { .record(["title": .string("\($0)"), "id": .int($0)]) })
+        static let options: Value = .list(zip([7, 30, 90, 180, 365], ["1 week", "1 month", "3 months", "6 months", "1 year"]).map {
+            .record(["title": .string($0.1), "id": .int($0.0)])
+        })
 
-        func publish(current: Value = Flow.session("0", current: true, title: "MacBook Pro"), incomplete: [Value] = [], others: [Value] = [], hasOthers: Bool = true) throws {
+        func publish(current: Value = Flow.session("0", current: true, title: "MacBook Pro"), incomplete: [Value] = [], others: [Value] = [], hasOthers: Bool = true, ttlDays: Int = 180) throws {
             try XCTUnwrap(push)(.record([
                 "loaded": .bool(true), "current": current, "incomplete": .list(incomplete), "others": .list(others),
-                "hasOthers": .bool(hasOthers), "ttlText": .string("6 months"), "ttlOptions": Flow.options,
+                "hasOthers": .bool(hasOthers), "ttlDays": .int(ttlDays),
             ]))
             _ = runtime.flush()
         }
@@ -120,8 +126,8 @@ final class RecentSessionsFlowTests: XCTestCase {
         XCTAssertEqual(flow.element("currentTitle")?.style.text, "MacBook Pro")
         XCTAssertNotNil(flow.element("terminateOthers"))
         XCTAssertNil(flow.element("ttl"))
-        XCTAssertFalse(flow.texts().contains("Sessions.ActiveSessionsHeader"))
-        XCTAssertTrue(flow.texts().contains("Sessions.TerminateDescription"))
+        XCTAssertFalse(flow.texts().contains("ACTIVE SESSIONS"))
+        XCTAssertTrue(flow.texts().contains("Logs out all devices except for this one."))
         XCTAssertEqual(flow.calls, [Call("sessions.list")])
     }
 
@@ -129,10 +135,10 @@ final class RecentSessionsFlowTests: XCTestCase {
         let flow = try Flow()
         try flow.publish(incomplete: [Flow.session("11")], others: [Flow.session("21"), Flow.session("22")])
         let texts = flow.texts()
-        XCTAssertTrue(texts.contains("RecentSessions.IncompleteAttemptHeader"))
-        XCTAssertTrue(texts.contains("RecentSessions.IncompleteAttemptDesc"))
-        XCTAssertTrue(texts.contains("Sessions.ActiveSessionsHeader"))
-        XCTAssertTrue(texts.contains("RecentSessions.TTL.Header"))
+        XCTAssertTrue(texts.contains("INCOMPLETE LOGIN ATTEMPTS"))
+        XCTAssertTrue(texts.contains("These devices have no access to your account. The code was entered correctly, but no correct password was given."))
+        XCTAssertTrue(texts.contains("ACTIVE SESSIONS"))
+        XCTAssertTrue(texts.contains("AUTOMATICALLY TERMINATE OLD SESSIONS"))
         XCTAssertTrue(texts.contains("6 months"))
         XCTAssertNotNil(flow.element("11"))
         try flow.tap("0")
@@ -142,7 +148,7 @@ final class RecentSessionsFlowTests: XCTestCase {
         try flow.publish(current: Flow.session("0", current: true, title: "Studio Mac"), others: [Flow.session("21")])
         XCTAssertEqual(flow.element("currentTitle")?.style.text, "Studio Mac")
         XCTAssertNil(flow.element("11"))
-        XCTAssertFalse(flow.texts().contains("RecentSessions.IncompleteAttemptHeader"))
+        XCTAssertFalse(flow.texts().contains("INCOMPLETE LOGIN ATTEMPTS"))
         XCTAssertEqual(flow.calls, [
             Call("sessions.list"),
             Call("sessions.preview", .string("0")),
@@ -150,6 +156,29 @@ final class RecentSessionsFlowTests: XCTestCase {
             Call("sessions.preview", .string("22")),
             Call("sessions.rename", .string("currentTitle")),
         ])
+    }
+
+    func testSessionDatesAndAutoTerminationPeriods() throws {
+        let flow = try Flow()
+        let periods = [
+            (0, "0 seconds"), (1, "1 day"), (6, "6 days"), (7, "1 week"), (27, "3 weeks"),
+            (28, "1 month"), (30, "1 month"), (90, "3 months"), (180, "6 months"),
+            (364, "13 months"), (365, "1 year"), (729, "1 year"), (730, "2 years"),
+        ]
+        for (days, expected) in periods {
+            try flow.publish(others: [Flow.session("1")], ttlDays: days)
+            let row = try XCTUnwrap(flow.element("ttl"))
+            var texts: [String] = []
+            row.forEachDescendant { if $0.kind == .text { texts.append($0.style.text) } }
+            XCTAssertEqual(texts.last, expected, "TTL in days: \(days)")
+        }
+        for (id, date) in [("0", "online"), ("1", "Nov 20")] {
+            let row = try XCTUnwrap(flow.element(id))
+            var texts: [String] = []
+            row.forEachDescendant { if $0.kind == .text { texts.append($0.style.text) } }
+            XCTAssertEqual(texts.last, date)
+            XCTAssertEqual(row.style.accessibilityHelp, "Telegram 12.1, macOS 26.1, 192.0.2.1 Canada, " + date)
+        }
     }
 
     func testRenamedDeviceShowsTheAnimatedFrameAndSpeaksTheNewName() throws {
@@ -164,7 +193,7 @@ final class RecentSessionsFlowTests: XCTestCase {
         try flow.publish(others: [Flow.session("21")])
         try flow.tap("terminateOthers")
         XCTAssertEqual(flow.calls.last?.name, "ui.confirm")
-        XCTAssertEqual(Array(flow.calls.last?.args.prefix(3) ?? []), [.string("terminateOthersConfirmed"), .null, .string("RecentSessions.Confirm.TerminateOthers")])
+        XCTAssertEqual(Array(flow.calls.last?.args.prefix(3) ?? []), [.string("terminateOthersConfirmed"), .null, .string("Are you sure you want to terminate all other sessions?")])
         XCTAssertFalse(flow.calls.contains { $0.name == "sessions.terminateOthers" })
         flow.event("terminateOthersConfirmed")
         flow.event("terminated", .string("success"))
@@ -175,9 +204,9 @@ final class RecentSessionsFlowTests: XCTestCase {
         XCTAssertEqual(Array(flow.calls.dropFirst(2)), [
             Call("sessions.terminateOthers", .string("terminated")),
             Call("sessions.terminateOthers", .string("terminated")),
-            Call("ui.info", .string("RecentSessions.Error.FreshReset")),
+            Call("ui.info", .string("For security reasons, you can't terminate older sessions from a device that you've just connected. Please use an earlier connection or wait for a few hours.")),
             Call("sessions.terminateOthers", .string("terminated")),
-            Call("ui.info", .string("UnknownError")),
+            Call("ui.info", .string("An error occurred, please try again later.")),
         ])
     }
 
@@ -194,7 +223,7 @@ final class RecentSessionsFlowTests: XCTestCase {
             Call("ui.menu", .string("ttlPicked"), Flow.options),
             Call("sessions.setTtl", .string("ttlUpdated"), .int(180)),
             Call("sessions.setTtl", .string("ttlUpdated"), .int(7)),
-            Call("ui.info", .string("UnknownError")),
+            Call("ui.info", .string("An error occurred, please try again later.")),
         ])
     }
 

@@ -1,9 +1,11 @@
 import AppKit
+import AudioPlayerCore
 import XCTest
 import Postbox
 import TelegramCore
 import SwiftSignalKit
 import ChatModeTypes
+import TGUIKit
 @testable import ChatUI
 
 private final class AssistantContents: ChatCustomContentsProtocol {
@@ -94,5 +96,74 @@ final class ChatAssistantRowsTests: XCTestCase {
         XCTAssertNil(ChatCompactChrome.historyPeer(message(5, outgoing: false), chatPeerId: me.id, chatPeer: me, mode: history))
         let own = message(6, namespace: Namespaces.Message.Cloud, outgoing: false, peerId: me.id)
         XCTAssertEqual(ChatCompactChrome.historyPeer(own, chatPeerId: me.id, chatPeer: me, mode: history)?.id, me.id)
+    }
+}
+
+extension ChatHistoryMediaModeTests {
+    func testAssistantAudioSelectsTheDeliveredResourceWithSavedMessagesAsTheHost() throws {
+        let shared = try sharedCardAccount()
+        let context = MediaModeTestContext(account: shared.account, accountManager: shared.accountManager)
+        context.playbackWindow = Window(contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: true)
+        let assistant = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(9_990_777_001))
+        let mode = ChatMode.customChatContents(contents: AssistantContents(.aiAssistant(title: "Assistant", status: "")))
+        for voice in [true, false] {
+            let file = TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: 42), partialReference: nil,
+                                         resource: LocalFileMediaResource(fileId: 42), previewRepresentations: [], videoThumbnails: [],
+                                         immediateThumbnailData: nil, mimeType: "audio/ogg", size: 100,
+                                         attributes: [.Audio(isVoice: voice, duration: 12, title: nil, performer: nil, waveform: nil)], alternativeRepresentations: [])
+            let message = Message(stableId: 7, stableVersion: 0, id: MessageId(peerId: assistant, namespace: Namespaces.Message.Local, id: 7),
+                                  globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 100,
+                                  flags: [.Incoming], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil,
+                                  author: nil, text: "", attributes: [], media: [file], peers: SimpleDictionary(),
+                                  associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+            let parameters = ChatMediaLayoutParameters.layout(for: file, isWebpage: false, showPlayer: { _ in }, isLogInteraction: false,
+                                                               presentation: .Empty, automaticDownload: false, isIncoming: true, autoplayMedia: .defaultSettings)
+            parameters.chatMode = mode
+            parameters.chatLocationInput = { _ in
+                XCTFail("Assistant playback requested the host account playlist")
+                return .peer(peerId: context.peerId, threadId: nil)
+            }
+            let savedFile = file.withUpdatedResource(LocalFileMediaResource(fileId: 43))
+            let saved = message.withUpdatedId(id: MessageId(peerId: context.peerId, namespace: Namespaces.Message.Cloud, id: 81)).withUpdatedMedia([savedFile])
+            if voice {
+                let savedVoice = StoreMessage(id: .Id(saved.id), customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: nil,
+                                             timestamp: saved.timestamp, flags: [.Incoming], tags: [.voiceOrInstantVideo], globalTags: [], localTags: [],
+                                             forwardInfo: nil, authorId: context.peerId, text: "", attributes: [], media: [savedFile])
+                let host = user(context.peerId, name: "Fixture")
+                let playlist = context.account.postbox.transaction { transaction in
+                    transaction.updatePeersInternal([host], update: { _, peer in peer })
+                    transaction.addMessages([savedVoice], location: .UpperHistoryBlock)
+                    transaction.removeHole(peerId: host.id, threadId: nil, namespace: Namespaces.Message.Cloud, space: .tag(.voiceOrInstantVideo), range: 1 ... Int32.max - 1)
+                } |> mapToSignal { _ in
+                    context.account.viewTracker.aroundMessageHistoryViewForLocation(.peer(peerId: host.id, threadId: nil), index: .message(message.index),
+                        anchorIndex: .message(message.index), count: 100, fixedCombinedReadStates: nil, tag: .tag(.voiceOrInstantVideo))
+                }
+                let loaded = expectation(description: "Saved Messages playlist for the assistant index")
+                let read = (playlist |> take(1)).start(next: { view in
+                    XCTAssertEqual(view.0.entries.first?.message.id, saved.id)
+                    XCTAssertEqual((view.0.entries.first?.message.media.first as? TelegramMediaFile)?.resource.id, savedFile.resource.id)
+                    loaded.fulfill()
+                })
+                wait(for: [loaded], timeout: 5)
+                read.dispose()
+            }
+            let controller = parameters.audioController(for: message, file: file, context: context)
+            let started = expectation(description: "Player selected the assistant resource")
+            let ready = (controller.ready.get() |> filter { $0 } |> take(1)).start(next: { _ in
+                XCTAssertEqual(controller.currentSong?.resource.id, file.resource.id)
+                started.fulfill()
+            })
+            controller.start()
+            wait(for: [started], timeout: 5)
+            ready.dispose()
+            controller.stop()
+            if voice {
+                _ = context.account.postbox.transaction { $0.deleteMessages([saved.id], forEachMedia: nil) }.start()
+            }
+            XCTAssertEqual((controller as? APSingleResourceController)?.wrapper.file?.resource.id, file.resource.id)
+            let savedSong = APSongItem(.song(saved), context.account)
+            XCTAssertEqual(saved.stableId, message.stableId)
+            XCTAssertFalse(ChatLoomDrawnRichPlayback.matches(savedSong, stableId: message.chatStableId, resource: file.resource.id))
+        }
     }
 }

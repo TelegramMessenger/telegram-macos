@@ -269,7 +269,8 @@ enum SelectStoryLoomLibrary {
                 "date": .string(stringForFullDate(timestamp: story.timestamp)),
                 "live": .bool(image?.video != nil),
                 "views": .string(story.views.map { $0.seenCount.prettyNumber } ?? ""),
-                "accessibilityDetails": .string(StoryMediaGrid.accessibilityValue(story)),
+                "spokenDuration": StoryMediaGrid.accessibilityDuration(story).map(Value.string) ?? .null,
+                "seenCount": story.views.map { .int($0.seenCount) } ?? .null,
                 "selected": .bool(state.selected(story)),
             ])
         }

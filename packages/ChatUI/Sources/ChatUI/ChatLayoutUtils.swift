@@ -8,13 +8,10 @@ import TGUIKit
 
 extension TelegramMediaFile {
     var isChatStaticSticker: Bool {
-        if isStaticSticker {
-            return true
+        guard mimeType == "image/webp", isSticker, !isAnimated, !isVideo, !isVoice, !isMusic else {
+            return isStaticSticker
         }
-        guard isSticker, mimeType == "image/webp", !isAnimated, !isVideo, !isVoice, !isMusic, let size else {
-            return false
-        }
-        return size >= 300 * 1024 && size <= 512 * 1024
+        return elapsedSize <= 512 * 1024
     }
 }
 

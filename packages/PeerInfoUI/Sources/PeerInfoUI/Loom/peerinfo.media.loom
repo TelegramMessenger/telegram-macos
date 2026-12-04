@@ -9,7 +9,8 @@ meta search = "searching"
 meta sectionsBottom = "bottom"
 meta widthState = "width"
 
-state data = ["ids": [], "loaded": false, "bot": false, "channel": false, "initial": nil, "profile": false, "myStoriesOnly": false, "fallback": nil, "canSearch": false, "searching": false, "selecting": false, "panel": false, "selected": 0, "canDelete": false, "canForward": false, "selectionIcons": nil] from peerMedia.tabs()
+state model = nil from peerMedia.tabs()
+state data = ["ids": [], "loaded": false, "bot": false, "channel": false, "initial": nil, "profile": false, "myStoriesOnly": false, "fallback": nil, "canSearch": false, "searching": false, "selecting": false, "panel": false, "selected": 0, "canDelete": false, "canForward": false, "selectionIcons": nil, "surface": nil]
 state tabs = ["titles": [], "ids": [], "selected": 0, "label": "PeerMedia.SharedMedia"]
 state tabInputs = nil
 state picked = false
@@ -18,6 +19,25 @@ state searching = false
 state bottom = 0
 state width = 600
 state bar = [["id": "search", "image": "icon.chatSearch", "label": "VoiceOver.Common.Search", "hidden": true], ["id": "more", "image": "icon.chatActions", "label": "VoiceOver.Common.More", "menu": true, "hidden": true]]
+
+func presentation(model) {
+    let stories = model.myStoriesOnly
+    let mode = model.mode
+    let count = model.selected ?? 0
+    return [
+        "ids": stories ? [mode] : model.ids, "loaded": stories || model.loaded,
+        "initial": stories ? mode : model.initial, "fallback": model.fallback,
+        "bot": model.bot, "channel": model.channel, "profile": model.profile, "myStoriesOnly": stories,
+        "canSearch": mode == -3 || model.hasSearchablePage, "searching": model.searching,
+        "selecting": stories ? model.storySelecting : model.selected != nil,
+        "panel": model.hasMessageSelection && mode != -3 && mode != -6 && mode != -2,
+        "selected": count, "canDelete": model.reporting || model.canDelete,
+        "canForward": model.reporting ? count > 0 : model.canForward,
+        "surface": model.surface, "selectionIcons": model.selectionIcons
+    ]
+}
+
+func selectionText(count) = count == 0 ? l10n("Message.ActionsPanel.EmptySelected") : l10n("Message.ActionsPanel.SelectedCount_other", count)
 
 func tabTitle(id) = (
     id == -6 ? (data.bot ? "PeerMedia.Preview" : data.channel ? "PeerMedia.Posts" : "PeerMedia.Stories") :
@@ -39,39 +59,47 @@ func tabTitle(id) = (
 func initialIndex() = picked || data.initial == nil ? -1 : findIndex(data.ids, x => x == data.initial)
 func selectedIndex() = count(tabs.ids) == 0 ? -1 : findIndex(data.ids, x => "\(x)" == tabs.ids[tabs.selected])
 
-on change(name) {
-    if name == "data" {
-        bar = [
-            ["id": "search", "image": "icon.chatSearch", "label": "VoiceOver.Common.Search", "hidden": !data.canSearch],
-            data.selecting ? ["id": "select", "title": "Navigation.Done", "hidden": count(data.ids) == 0] : ["id": "more", "image": "icon.chatActions", "label": "VoiceOver.Common.More", "menu": true, "hidden": count(data.ids) == 0]
-        ]
-        bottom = data.panel ? 70 : 0
-        if searching != data.searching {
-            searching = data.searching
-        }
-        if data.loaded {
-            loaded = true
-            if count(data.ids) == 0 {
-                tabInputs = nil
-                tabs = ["titles": [], "ids": [], "selected": 0, "label": "PeerMedia.SharedMedia"]
-            } else {
-                let inputs = [data.ids, data.bot, data.channel, data.initial, data.fallback, data.profile]
-                if inputs != tabInputs {
-                    tabInputs = inputs
-                    let wanted = initialIndex()
-                    let kept = selectedIndex()
-                    let fallback = findIndex(data.ids, x => x == data.fallback)
-                    tabs = [
-                        "titles": map(data.ids, x => tabTitle(x)),
-                        "ids": map(data.ids, x => "\(x)"),
-                        "selected": wanted >= 0 ? wanted : kept >= 0 ? kept : fallback >= 0 ? fallback : (count(tabs.ids) == 0 ? 0 : min(tabs.selected, count(data.ids) - 1)),
-                        "label": "PeerMedia.SharedMedia"
-                    ]
-                    if !data.profile {
-                        peerMedia.select(data.ids[tabs.selected])
-                    }
+func updateChrome() {
+    bar = [
+        ["id": "search", "image": "icon.chatSearch", "label": "VoiceOver.Common.Search", "hidden": !data.canSearch],
+        data.selecting ? ["id": "select", "title": "Navigation.Done", "hidden": count(data.ids) == 0] : ["id": "more", "image": "icon.chatActions", "label": "VoiceOver.Common.More", "menu": true, "hidden": count(data.ids) == 0]
+    ]
+    bottom = data.panel ? 70 : 0
+    if searching != data.searching {
+        searching = data.searching
+    }
+    if data.loaded {
+        loaded = true
+        if count(data.ids) == 0 {
+            tabInputs = nil
+            tabs = ["titles": [], "ids": [], "selected": 0, "label": "PeerMedia.SharedMedia"]
+        } else {
+            let inputs = [data.ids, data.bot, data.channel, data.initial, data.fallback, data.profile]
+            if inputs != tabInputs {
+                tabInputs = inputs
+                let wanted = initialIndex()
+                let kept = selectedIndex()
+                let fallback = findIndex(data.ids, x => x == data.fallback)
+                tabs = [
+                    "titles": map(data.ids, x => tabTitle(x)),
+                    "ids": map(data.ids, x => "\(x)"),
+                    "selected": wanted >= 0 ? wanted : kept >= 0 ? kept : fallback >= 0 ? fallback : (count(tabs.ids) == 0 ? 0 : min(tabs.selected, count(data.ids) - 1)),
+                    "label": "PeerMedia.SharedMedia"
+                ]
+                if !data.profile {
+                    peerMedia.select(data.ids[tabs.selected])
                 }
             }
+        }
+    }
+}
+
+on change(name) {
+    if name == "model" {
+        let next = presentation(model)
+        if next != data {
+            data = next
+            updateChrome()
         }
     }
 }
@@ -171,7 +199,7 @@ ZStack(alignment: .bottom) {
                     .onTap { peerMedia.forwardSelected() }.id("forwardSelected")
             }.padding(h: 12).fillWidth()
             HStack(spacing: 0) {
-                Text(peerMedia.selectedText(data.selected)).font(size: 14, weight: .medium)
+                Text(selectionText(data.selected)).font(size: 14, weight: .medium)
                     .color(data.selected == 0 || (!data.canDelete && !data.canForward) ? (data.surface.secondary ?? "secondary") : (data.surface.foreground ?? "text"))
                     .lineLimit(1).lineBreak(.middle)
                     .frame(maxWidth: width - 144).padding(h: 10).frame(height: 40)

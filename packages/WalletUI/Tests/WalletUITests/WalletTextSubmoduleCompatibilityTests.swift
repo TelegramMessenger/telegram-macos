@@ -1,8 +1,14 @@
 import XCTest
 import Cocoa
+import LoomCompiler
+import LoomCore
+import LoomTelegram
 import WalletContext
 import TelegramCore
 import Localization
+import LoomCompiler
+import LoomCore
+import LoomTelegram
 @testable import WalletUI
 
 private func repositoryRoot() -> URL {
@@ -216,9 +222,28 @@ final class WalletTextSubmoduleCompatibilityTests: WalletUITestCase {
 
     func testSigningExplanationsMatchSubmodule() throws {
         let strings = try submoduleStrings()
-        XCTAssertEqual(WalletTransferPresentation.SigningContent.text("hello").explanation, strings["Wallet.Sign.TextExplanation"])
-        XCTAssertEqual(WalletTransferPresentation.SigningContent.message([]).explanation, strings["Wallet.Sign.MessageExplanation"])
-        XCTAssertNil(WalletTransferPresentation.SigningContent.binary.explanation)
+        let url = repositoryRoot().appendingPathComponent("packages/WalletUI/Sources/WalletUI/Loom/wallet.tonconnect.loom")
+        let libraries = LoomTelegramLibraries.registry()
+        let prelude = try LoomCompiler.PreparedPrelude(LoomPrelude.telegram)
+        let build = try LoomScreenBuild.compile(file: url, prelude: prelude, libraries: libraries)
+        let document = try Document(data: XCTUnwrap(build.binary))
+        let runtime = LoomRuntime(document: document, environment: DefaultEnvironment(strings: try nativeEnglishStrings()), libraries: libraries, trust: .app)
+        func paragraphs(_ content: WalletTransferPresentation.SigningContent) -> [String] {
+            runtime.set("data", ["ready": true, "kind": "operation", "signing": WalletTonConnectLoomSession.signingRecord(content)])
+            _ = runtime.flush()
+            var paragraphs: [String] = []
+            runtime.root.forEachDescendant { element in
+                if element.kind == .text { paragraphs += element.style.text.components(separatedBy: "\n\n") }
+            }
+            return paragraphs
+        }
+        let text = try XCTUnwrap(strings["Wallet.Sign.TextExplanation"])
+        let message = try XCTUnwrap(strings["Wallet.Sign.MessageExplanation"])
+        XCTAssertTrue(paragraphs(.text("hello")).contains(text))
+        XCTAssertTrue(paragraphs(.message([])).contains(message))
+        let binary = paragraphs(.binary)
+        XCTAssertFalse(binary.contains(text))
+        XCTAssertFalse(binary.contains(message))
     }
 
     func testTransferPreviewRowsMatchSubmodule() throws {
@@ -243,23 +268,28 @@ final class WalletTextSubmoduleCompatibilityTests: WalletUITestCase {
         }
     }
 
-    func testEarningsBannerNeedsTenGramsLikeSubmodule() {
+    func testEarningsBannerNeedsTenGramsLikeSubmodule() throws {
+        let home = try source("packages/WalletUI/Sources/WalletUI/Loom/wallet.home.loom")
+        let libraries = LoomTelegramLibraries.registry()
+        let document = try LoomCompiler.compile(home, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app)
+        let runtime = LoomRuntime(document: document, lazy: false, libraries: libraries, trust: .app)
         for earnings: Int64? in [nil, 0, 1, 9_999_999_999, 10_000_000_000, 25_000_000_000] {
-            var state = WalletHomeState()
-            state.availableEarnings = earnings
-            XCTAssertEqual(walletHomeBanners(state).contains(.earnings), submoduleShowsEarningsBanner(availableEarnings: earnings), "\(String(describing: earnings))")
+            runtime.set("home", .record(["ready": true, "earnings": earnings.map { .int(Int($0)) } ?? .null]))
+            _ = runtime.flush()
+            var visible = false
+            runtime.root.forEachDescendant { if $0.style.id == "banner_earnings" { visible = true } }
+            XCTAssertEqual(visible, submoduleShowsEarningsBanner(availableEarnings: earnings), String(describing: earnings))
         }
     }
 
     func testPastedPhraseLengthsMatchSubmoduleInEveryImportMode() {
         for count in [2, 11, 12, 13, 18, 23, 24, 25] {
-            var state = WalletImportState(words: Array(repeating: "", count: 12), displayNumbers: Array(1 ... 12))
+            var state = WalletImportState(words: Array(repeating: "", count: 12))
             let words = (0 ..< count).map { "word\($0)" }
             let result = walletDistributeRecoveryWords(&state, index: 3, words: words, verification: false)
             if submoduleAcceptsPastedPhrase(wordCount: count) {
                 XCTAssertEqual(result, .inserted(0 ..< count), "\(count)")
                 XCTAssertEqual(state.words, words, "\(count)")
-                XCTAssertEqual(state.displayNumbers, Array(1 ... count), "\(count)")
             } else {
                 XCTAssertEqual(result, .invalidCount, "\(count)")
                 XCTAssertEqual(state.words.count, 12, "\(count)")
@@ -350,11 +380,15 @@ final class WalletTextSubmoduleCompatibilityTests: WalletUITestCase {
 
     func testRecipientNoResultsTextsMatchSubmodule() throws {
         let strings = try submoduleStrings()
+        let english = try nativeEnglishStrings()
+        func texts(_ query: String) throws -> [String] {
+            try WalletRecipientTestTree(WalletRecipientState(address: query, resolveFailed: true), strings: english).texts
+        }
         for query in ["alice", "@bob", "Alice Example"] {
-            XCTAssertEqual(walletRecipientNoResultsText(query: query), submoduleFormat(try XCTUnwrap(strings["Wallet.Recipient.NoResultsText"]), query))
+            XCTAssertTrue(try texts(query).contains(submoduleFormat(XCTUnwrap(strings["Wallet.Recipient.NoResultsText"]), query)), query)
         }
         for query in ["UQ" + String(repeating: "x", count: 40), "0:abc", "ton://transfer/x", String(repeating: "a", count: 48)] {
-            XCTAssertEqual(walletRecipientNoResultsText(query: query), try XCTUnwrap(strings["Wallet.Recipient.InvalidAddressText"]))
+            XCTAssertTrue(try texts(query).contains(XCTUnwrap(strings["Wallet.Recipient.InvalidAddressText"])), query)
         }
     }
 
@@ -365,6 +399,6 @@ final class WalletTextSubmoduleCompatibilityTests: WalletUITestCase {
         XCTAssertEqual(text.components(separatedBy: "]()").count, 2)
         let template = try XCTUnwrap(try nativeEnglishStrings()["Wallet.Controller.TermsAgreement"])
         XCTAssertEqual(template.replacingOccurrences(of: "%1$@", with: url), text.replacingOccurrences(of: "]()", with: "](\(url))"))
-        XCTAssertTrue(try source("packages/WalletUI/Sources/WalletUI/WalletControllerSupport.swift").contains("let walletTermsText = L.wallet.controllerTermsAgreement(walletTermsOfServiceUrl)"))
+        XCTAssertTrue(try source("packages/WalletUI/Sources/WalletUI/Loom/wallet.home.loom").contains("l10n(\"Wallet.Controller.TermsAgreement\", \"\(url)\")"))
     }
 }

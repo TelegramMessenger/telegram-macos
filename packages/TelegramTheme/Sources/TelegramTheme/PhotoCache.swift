@@ -1,3 +1,4 @@
+import IdentifiedEquatable
 import Cocoa
 import CoreMedia
 import SwiftSignalKit
@@ -63,7 +64,7 @@ public enum AppearanceThumbSource : Int32 {
     case widget
 }
 
-public enum PhotoCacheKeyEntry : Hashable {
+public enum PhotoCacheKeyEntry : Hashable, ValueEquatable {
     case avatar(PeerId, TelegramMediaImageRepresentation, PeerNameColor?, NSSize, CGFloat, Bool, Bool)
     case emptyAvatar(PeerId, String, NSColor, NSSize, CGFloat, Bool, Bool)
     case media(Media, TransformImageArguments, CGFloat, LayoutPositionFlags?)
@@ -228,7 +229,8 @@ public enum PhotoCacheKeyEntry : Hashable {
         }
     }
     
-    public static func ==(lhs:PhotoCacheKeyEntry, rhs: PhotoCacheKeyEntry) -> Bool {
+    public func isValueEqual(to rhs: PhotoCacheKeyEntry) -> Bool {
+        let lhs = self
         switch lhs {
         case let .avatar(lhsPeerId, lhsRepresentation, lhsNameColor, lhsSize, lhsScale, lhsIsForum, lhsIsMonoforum):
             if case let .avatar(rhsPeerId, rhsRepresentation, rhsNameColor, rhsSize, rhsScale, rhsIsForum, rhsIsMonoforum) = rhs {

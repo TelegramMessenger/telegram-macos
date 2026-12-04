@@ -45,10 +45,6 @@ public class DashLayer : SimpleLayer {
 
 public extension NSColor {
     
-    static func ==(lhs: NSColor, rhs: NSColor) -> Bool {
-        return lhs === rhs || lhs.argb == rhs.argb
-    }
-    
     static func colorFromRGB(rgbValue:UInt32) ->NSColor {
          return NSColor.init(srgbRed: ((CGFloat)((rgbValue & 0xFF0000) >> 16))/255.0, green: ((CGFloat)((rgbValue & 0xFF00) >> 8))/255.0, blue: ((CGFloat)(rgbValue & 0xFF))/255.0, alpha: 1.0)
     }

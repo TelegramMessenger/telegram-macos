@@ -59,7 +59,7 @@ public enum DictatorArtwork {
 }
 
 public func DictatorModalController(context: any AccountContextProtocol) -> ModalViewController? {
-    guard let environment = (context as? LoomUIContextProviding)?.loomUI,
+    guard DictatorInstaller.runsOnThisMac, let environment = (context as? LoomUIContextProviding)?.loomUI,
           let controller = LoomScreens.make(
             .bundled(id: "ai.dictator", bundle: .module),
             environment: environment,

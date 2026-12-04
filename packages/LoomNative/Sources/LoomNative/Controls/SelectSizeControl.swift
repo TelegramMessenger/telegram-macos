@@ -1,4 +1,5 @@
 import Cocoa
+import IdentifiedEquatable
 
 public final class SelectSizeControl: View {
     public enum Mode: Equatable {
@@ -24,7 +25,7 @@ public final class SelectSizeControl: View {
         }
     }
 
-    public struct Model: Equatable {
+    public struct Model: ValueEquatable {
         public var count: Int
         public var titles: [String]?
         public var titlesImages: [CGImage?]?
@@ -41,7 +42,9 @@ public final class SelectSizeControl: View {
             self.colors = colors
         }
 
-        public static func == (lhs: Model, rhs: Model) -> Bool {
+        public func isValueEqual(to rhs: Model) -> Bool {
+
+            let lhs = self
             return lhs.count == rhs.count && lhs.titles == rhs.titles && lhs.titlesImages == rhs.titlesImages && lhs.markers?.min == rhs.markers?.min && lhs.markers?.max == rhs.markers?.max && lhs.mode == rhs.mode && lhs.colors == rhs.colors
         }
     }

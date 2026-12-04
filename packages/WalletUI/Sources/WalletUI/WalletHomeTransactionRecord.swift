@@ -389,7 +389,7 @@ func walletHomeTransactionRecord(_ transaction: WalletContext.Transaction, eleme
         #else
         let moves = animation.isCollectible
         #endif
-        fields["fx"] = .record([
+        let fxFields: [String: Value] = [
             "phase": .string(animation.completion == nil ? "pending" : "finishing"),
             "since": .double(animation.since),
             "doneAt": .double(animation.completion ?? 0),
@@ -407,7 +407,8 @@ func walletHomeTransactionRecord(_ transaction: WalletContext.Transaction, eleme
             "pendingY": .double(Double(pending.y)),
             "clockX": .double(Double(walletHomeLeftInset + 40 - 5.5 - 8.5)),
             "clockY": .double(Double(avatarY + 40 - 5.5 - 8.5)),
-        ])
+        ]
+        fields["fx"] = .record(fxFields)
     }
     return .record(fields)
 }

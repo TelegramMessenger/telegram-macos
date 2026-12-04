@@ -60,6 +60,9 @@ public enum GiftingLoomLibrary {
         libraries.implementSource("gifting.catalog") { _, _, update in
             catalog.subscribe(update)
         }
+        libraries.implement("gifting.intro") { args in
+            Catalog.intro(args[0].text, name: args[1].text)
+        }
         libraries.implementAction("gifting.checkLock") { args, call in
             catalog.checkLock(args[0].text, call: call)
         }
@@ -228,8 +231,7 @@ public enum GiftingLoomLibrary {
                 "resale": .list(resaleRows),
                 "collectibles": .list(ownedRows),
                 "products": .list(productRows),
-                "premiumIntro": Self.intro(peerName, template: L.gifting.premiumInfo),
-                "starsIntro": Self.intro(peerName, template: L.gifting.starGiftInfo),
+                "introMarker": .string(Self.introMarker),
             ])
         }
 
@@ -250,11 +252,14 @@ public enum GiftingLoomLibrary {
             return .record(record)
         }
 
-        private static func intro(_ name: String, template: (String) -> String) -> Value {
+        static let introMarker = UUID().uuidString.replacingOccurrences(of: "-", with: "")
+
+        static func intro(_ markdown: String, name: String) -> Value {
             let values = MarkdownTemplateValues()
             let body = MarkdownAttributeSet(font: .normal(.text), textColor: theme.colors.text)
             let bold = MarkdownAttributeSet(font: .bold(.text), textColor: theme.colors.text)
-            let text = values.render(template(values.insert(name)), attributes: MarkdownAttributes(body: body, bold: bold, link: body, linkAttribute: { (NSAttributedString.Key.link.rawValue, $0) }))
+            let template = markdown.replacingOccurrences(of: introMarker, with: values.insert(name))
+            let text = values.render(template, attributes: MarkdownAttributes(body: body, bold: bold, link: body, linkAttribute: { (NSAttributedString.Key.link.rawValue, $0) }))
             var spans: [Value] = []
             text.enumerateAttributes(in: NSRange(location: 0, length: text.length)) { attributes, range, _ in
                 spans.append(.record([
@@ -453,7 +458,6 @@ public enum GiftingLoomLibrary {
                 "ink": .string(GiftCardsLoom.hex(presentation.colors.darkGrayText)),
                 "background": background,
                 "confirmTitle": .string(button),
-                "cancelTitle": .string(cancel),
             ]
             state.merge(giftingConfirmationFooter(confirm: button, cancel: cancel, presentation: presentation, registry: captions, paletteIdentity: environment.context.theme.identity)) { _, footer in footer }
             let meta: [String: Value] = [

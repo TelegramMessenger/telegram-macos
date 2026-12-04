@@ -20,8 +20,8 @@ final class LazyReorderScreenTests: XCTestCase {
         return try String(contentsOf: root.appendingPathComponent("StickerSettingsUI/Sources/StickerSettingsUI/Loom/\(name).loom"), encoding: .utf8)
     }
 
-    private func pack(_ id: Int) -> Value {
-        .record(["id": .string("\(id)"), "title": .string("Pack \(id)"), "shortName": .string("s\(id)"), "count": .int(10), "thumbnail": .string("")])
+    private func pack(_ id: Int, count: Int = 10) -> Value {
+        .record(["id": .string("\(id)"), "title": .string("Pack \(id)"), "shortName": .string("s\(id)"), "count": .int(count), "thumbnail": .string("")])
     }
 
     private func screen(_ name: String, source: String, value: Value, actions: [String], calls: @escaping (String) -> Void) throws -> LoomView {
@@ -61,7 +61,7 @@ final class LazyReorderScreenTests: XCTestCase {
 
     func testInstalledStickerPacksReorderByDragOnTheLazyList() throws {
         var calls: [String] = []
-        let state: Value = .record(["ready": .bool(true), "suggest": .string("installed"), "loop": .bool(true), "dynamicOrder": .bool(false), "featuredCount": .int(0), "featuredUnread": .int(0), "hasEmoji": .bool(false), "quick": .string(""), "quickLabel": .string(""), "packs": .list((1...200).map(pack))])
+        let state: Value = .record(["ready": .bool(true), "suggest": .string("installed"), "loop": .bool(true), "dynamicOrder": .bool(false), "featuredCount": .int(0), "featuredUnread": .int(0), "hasEmoji": .bool(false), "quick": .string(""), "quickLabel": .string(""), "packs": .list((1...200).map { pack($0) })])
         let view = try screen("stickers.installed", source: "installedStickers.state", value: state, actions: ["installedStickers.movePack"], calls: { calls.append($0) })
         XCTAssertTrue(view.runtime.lazyForEaches.contains { $0.isLazy && $0.style.onMove != nil })
         try drag(view, from: "pack-2", to: "pack-4")
@@ -70,7 +70,8 @@ final class LazyReorderScreenTests: XCTestCase {
 
     func testCustomEmojiPacksReorderByDragOnTheLazyList() throws {
         var calls: [String] = []
-        let state: Value = .record(["ready": .bool(true), "items": .list((1...200).map(pack))])
+        let items = [pack(1), pack(2), pack(201, count: 0)] + (3...200).map { pack($0) }
+        let state: Value = .record(["ready": .bool(true), "items": .list(items)])
         let view = try screen("stickers.customEmoji", source: "customEmoji.packs", value: state, actions: ["customEmoji.movePack"], calls: { calls.append($0) })
         XCTAssertTrue(view.runtime.lazyForEaches.contains { $0.isLazy && $0.style.onMove != nil })
         try drag(view, from: "pack-2", to: "pack-4")

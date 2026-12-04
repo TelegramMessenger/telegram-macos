@@ -4,6 +4,8 @@ meta widthState = "width"
 meta acceptsFocus = false
 meta priority = "medium"
 
+import "./ai.agent.removal.loom"
+import "./ai.sidebar.rows.loom"
 import ui
 import assistantSidebar
 import assistantTab
@@ -18,7 +20,8 @@ state collapsed = []
 state expanded = []
 state order = ["pinned", "projects", "groups", "recents", "agents", "automations", "tasks", "hooks"]
 state limit = 10
-state data = nil from assistantSidebar.state()
+state model = nil from assistantSidebar.state()
+state data = nil
 state hovered = ""
 state animating = [:] from assistantSidebar.animating()
 state drag = nil
@@ -45,13 +48,19 @@ func projectMenu(row) = [menuItem(text("NewChatInProject"), "projectChat", row.i
 func taskMenu(row) = row.status == "running" ? [actionItem(text("Stop"), "stopTask", row.id, nil, "menu_stop_poll", true)] : [menuItem(text("Retry"), "retryTask", row.id, nil, "menu_reload"), separator(), deleteItem("Remove", "removeTask", row.id, nil)]
 func automationMenu(row) = [menuItem(text(row.paused ? "Resume" : "Pause"), "pauseAutomation", row.id, !row.paused, row.paused ? "menu_play" : "menu_pause"), separator(), deleteItem("Delete", "removeAutomation", row.id, nil)]
 func hookMenu(row) = [menuItem(text("Edit"), "showHook", row.id, nil, "menu_edit"), menuItem(text(row.paused ? "TurnOn" : "TurnOff"), "pauseHook", row.id, !row.paused, row.paused ? "menu_play" : "menu_pause"), separator(), deleteItem("Delete", "removeHook", row.id, row.title)]
-func rowMenu(row) = row.kind == "chat" ? chatMenu(row) : row.kind == "group" ? groupMenu(row) : row.kind == "agent" ? agentMenu(row) : row.kind == "project" ? projectMenu(row) : row.kind == "task" ? taskMenu(row) : row.kind == "automation" ? automationMenu(row) : hookMenu(row)
+func rowMenu(row, kind) = kind == "chat" ? chatMenu(row) : kind == "group" ? groupMenu(row) : kind == "agent" ? agentMenu(row) : kind == "project" ? projectMenu(row) : kind == "task" ? taskMenu(row) : kind == "automation" ? automationMenu(row) : hookMenu(row)
 func duration(seconds) = seconds < 60 ? l10n("AIAssistant.SidebarController.DurationSeconds_other", seconds) : l10n("AIAssistant.SidebarController.DurationMinutes_other", floor(seconds / 60))
 func taskDetail(row) = row.status == "finished" ? l10n("AIAssistant.SidebarController.DoneDuration", duration(row.seconds)) : row.status == "running" ? l10n("AIAssistant.SidebarController.RunningDuration", duration(row.seconds)) : text(row.status == "failed" ? "Failed" : "Stopped")
-func rowSymbol(row, section) = row.kind == "project" ? (closed(row.id) ? "folder" : "folder.fill") : row.kind == "agent" ? "person.crop.circle" : row.kind == "task" ? (row.status == "running" ? "gearshape.2" : row.status == "finished" ? "checkmark.circle" : "xmark.circle") : row.kind == "automation" ? (row.watch ? "bell" : "clock") : row.kind == "hook" ? row.symbol : section == "groups" ? "person.3" : row.main ? "sparkles" : "bubble.left"
+func rowSymbol(row, section, kind) =
+    kind == "chat" || kind == "group" ? (section == "groups" ? "person.3" : row.main ? "sparkles" : "bubble.left")
+    : kind == "project" ? (closed(row.id) ? "folder" : "folder.fill")
+    : kind == "agent" ? "person.crop.circle"
+    : kind == "task" ? (row.status == "running" ? "gearshape.2" : row.status == "finished" ? "checkmark.circle" : "xmark.circle")
+    : kind == "automation" ? (row.watch ? "bell" : "clock")
+    : "bolt"
 func rowTitle(row) = row.watch ? l10n("AIAssistant.SidebarController.Watch", row.title) : row.title
-func rowSelected(row) = row.kind == "agent" ? row.id == data.currentAgent : (row.kind == "chat" || row.kind == "group") && row.id == data.current
-func primaryOperation(row) = row.kind == "agent" ? "openAgent" : row.kind == "task" ? "showTask" : row.kind == "automation" ? "showAutomation" : row.kind == "hook" ? "showHook" : "openChat"
+func rowSelected(row, kind) = kind == "agent" ? row.id == data.currentAgent : (kind == "chat" || kind == "group") && row.id == data.current
+func primaryOperation(kind) = kind == "agent" ? "openAgent" : kind == "task" ? "showTask" : kind == "automation" ? "showAutomation" : kind == "hook" ? "showHook" : "openChat"
 
 func tabComposeItem(key, operation, icon) = ["title": l10n(key), "id": operation, "icon": icon]
 func tabComposeItems() = [
@@ -77,6 +86,7 @@ on tabComposePicked(operation) {
 }
 
 on change(slot) {
+    if slot == "model" { data = model == nil ? nil : sidebarData(model) }
     if slot == "tabOnStage" { assistantTab.setTabShown(tabOnStage) }
 }
 
@@ -96,9 +106,23 @@ on toggle(key) {
     assistantSidebar.saveLayout(collapsed, order)
 }
 
-on sectionDrag(value) { drag = value }
+func sectionInsertion(sample) {
+    let pointer = sample.startY + sample.dy
+    let headers = sample.headers
+    let i = findIndex(headers, header => pointer < header.middle)
+    let before = i >= 0 && headers[i].key != sample.section && (i == 0 || headers[i - 1].key != sample.section)
+    let afterLast = i < 0 && last(headers).key != sample.section && sample.endY != nil
+    return ["target": before ? headers[i].key : afterLast ? nil : sample.section,
+            "line": before ? headers[i].top + 4 : afterLast ? sample.endY : nil]
+}
 
-on sectionDrop(key, target) {
+on sectionDrag(sample) {
+    drag = ["section": sample.section, "y": sample.top + sample.dy, "width": sample.width, "height": sample.height,
+            "line": sectionInsertion(sample).line]
+}
+
+on sectionDrop(key, sample) {
+    let target = sectionInsertion(sample).target
     drag = nil
     if key != target {
         let rest = filter(order, value => value != key)
@@ -157,7 +181,15 @@ on confirmed() {
     if intent != nil { assistantSidebar.request(intent.operation, intent.item) }
 }
 
-on removalInfo(item, message) {
+on removalInfo(item, info) {
+    let hooks = count(info.routineKinds, kind => kind == "hook")
+    let automations = count(info.routineKinds) - hooks
+    let groupCount = count(info.groups)
+    let removed = removedItemsText(automations, hooks)
+    let groups = leaveGroupsText(groupCount, first(info.groups).name, count(info.groups, group => count(group.members) <= 1))
+    let message = l10n("AIAgent.ProfileController.RemovalConfirmation", info.name)
+        + (automations > 0 || hooks > 0 ? " " + removed : "")
+        + (groupCount > 0 ? " " + groups : "")
     emit("confirm", "deleteAgent", item, text("DeleteAgent"), message, text("Delete"))
 }
 
@@ -184,25 +216,23 @@ on menuPicked(choice) {
     }
 }
 
-component Symbol(name, size, color = "grayIcon", maximum = 0, angle = 0) {
-    let glyph = assistantSidebar.symbol(name, size, maximum, color)
-    Image(glyph.image).frame(width: glyph.w, height: glyph.h).rotation(angle).animation(duration: 0.2, curve: "easeOut")
+component Symbol(name, size) {
+    let glyph = assistantSidebar.symbol(name, size, 0, "grayIcon")
+    Image(glyph.image).frame(width: glyph.w, height: glyph.h).rotation(0).animation(duration: 0.2, curve: "easeOut")
 }
 
 component Chevron(open) {
     let glyph = assistantSidebar.symbol("chevron.right", 10, 0, "grayIcon")
     HStack(spacing: 0) {
-        Symbol("chevron.right", 10, angle: open ? 90 : 0)
+        Image(glyph.image).frame(width: glyph.w, height: glyph.h).rotation(open ? 90 : 0).animation(duration: 0.2, curve: "easeOut")
     }.frame(width: max(glyph.w, glyph.h), height: max(glyph.w, glyph.h)).justify(.center).pixelCenter()
 }
 
+func titleGap(detail, busy, unread) = detail != "" ? (unread > 0 ? 0 : 2) : busy && unread > 0 ? 12 : busy || unread > 0 ? 14 : 8
+
 component SidebarRow(id, title, symbol, color = "text", selected = false, unread = 0, detail = "", busy = false, image = nil, avatar = nil, indent = 0, project = nil, removable = false, task = nil) {
+    let glyph = image == nil ? assistantSidebar.symbol(symbol, 14, 20, color == "accent" ? "accent" : selected ? "text" : "grayIcon") : nil
     let isHovered = hovered == id
-    let showRemove = removable && isHovered
-    let glyph = assistantSidebar.symbol(symbol, 14, 20, color == "accent" ? "accent" : selected ? "text" : "grayIcon")
-    let chev = assistantSidebar.symbol("chevron.right", 10, 0, "grayIcon")
-    let chevSide = max(chev.w, chev.h)
-    let titleGap = detail != "" ? (unread > 0 ? 0 : 2) : busy && unread > 0 ? 12 : busy || unread > 0 ? 14 : 8
     ZStack(alignment: .trailing) {
         HStack(spacing: 0) {
             if image != nil {
@@ -219,11 +249,11 @@ component SidebarRow(id, title, symbol, color = "text", selected = false, unread
             }
             Spacer().frame(width: 6)
             Text(title).font(size: 13, weight: selected || unread > 0 ? "medium" : "regular").color(color).lineLimit(1)
-            Spacer().frame(width: titleGap)
+            Spacer().frame(width: titleGap(detail, busy, unread))
             Spacer()
             if project != nil { Spacer().frame(width: 48) }
             if detail != "" {
-                Text(detail).font(size: 11).color(.secondary).lineLimit(1).frame(maxWidth: 90).priority(1).opacity(showRemove ? 0 : 1).margin(leading: 14, trailing: busy ? 8 : unread > 0 ? 10 : 2)
+                Text(detail).font(size: 11).color(.secondary).lineLimit(1).frame(maxWidth: 90).priority(1).opacity(removable && isHovered ? 0 : 1).margin(leading: 14, trailing: busy ? 8 : unread > 0 ? 10 : 2)
             }
             if busy {
                 Media("sidebar:busy").color(.secondary).frame(width: 18, height: 18).margin(trailing: unread > 0 ? 8 : 0)
@@ -240,10 +270,10 @@ component SidebarRow(id, title, symbol, color = "text", selected = false, unread
                     Symbol("square.and.pencil", 13)
                 }.frame(width: 24, height: 24).justify(.center).pixelCenter().pressScale(1.03).pressOpacity(1).onTap { emit("newChat", project) }.id("compose:" + project).accessibility(l10n("AIAssistant.SidebarRows.NewChatIn", project))
                 Spacer().frame(width: 6)
-                Chevron(!closed(project)).frame(width: chevSide)
+                Chevron(!closed(project))
             }.margin(trailing: 14)
         }
-        if showRemove {
+        if removable && isHovered {
             HStack(spacing: 0) {
                 Symbol("xmark.circle.fill", 14)
             }.frame(width: 24, height: 24).justify(.center).pixelCenter().margin(trailing: 8).pressScale(1.03).pressOpacity(1).onTap { assistantSidebar.request("removeTask", task, true) }.id("remove:" + str(task)).accessibility(l10n("AIAssistant.SidebarRows.Clear"))
@@ -259,18 +289,25 @@ component SidebarRow(id, title, symbol, color = "text", selected = false, unread
         }.id(id).accessibility(title).margin(h: 8, v: 1)
 }
 
-component SidebarItem(row, section, indent = 0) {
+component SidebarItem(row, section, projectChat = false) {
     let id = section + ":" + str(row.id)
+    let kind = row.kind ?? (row.group == nil ? "chat" : "group")
+    let selected = rowSelected(row, kind)
+    let image = section == "groups" ? row.groupImage : row.image ?? row.peerImage ?? (projectChat ? nil : row.agentImage ?? row.groupImage)
     VStack(spacing: 0) {
-        SidebarRow(id, rowTitle(row), rowSymbol(row, section), row.paused ? "secondary" : "text", rowSelected(row), row.unread ?? 0, row.kind == "task" ? taskDetail(row) : row.detail ?? "", row.busy ?? false, row.image, row.avatar, indent, row.kind == "project" ? row.id : nil, row.kind == "task" && row.status != "running", row.id)
+        SidebarRow(id, rowTitle(row), rowSymbol(row, section, kind), row.paused ? "secondary" : "text",
+            selected: selected, unread: row.unread ?? 0, detail: kind == "task" ? taskDetail(row) : (section == "groups" ? row.preview : row.detail) ?? "",
+            busy: !projectChat && row.busy, image: image, avatar: section == "groups" ? row.groupAvatar : row.avatar,
+            indent: projectChat ? 20 : 0, project: kind == "project" ? row.id : nil,
+            removable: kind == "task" && row.status != "running", task: row.id)
             .onTap {
-                if row.kind == "project" {
+                if kind == "project" {
                     emit("toggle", row.id)
                 } else {
-                    if !inTab && (row.kind == "chat" || row.kind == "group" || row.kind == "agent") { ui.done() }
-                    assistantSidebar.request(primaryOperation(row), row.id)
+                    if !inTab && (kind == "chat" || kind == "group" || kind == "agent") { ui.done() }
+                    assistantSidebar.request(primaryOperation(kind), row.id)
                 }
-            }.onMenu { ui.menu("menuPicked", rowMenu(row)) }
+            }.onMenu { ui.menu("menuPicked", rowMenu(row, kind)) }
     }.fillWidth().id("row:" + id)
 }
 
@@ -389,7 +426,7 @@ component SidebarContent() {
                                 SidebarItem(row, section)
                                 if section == "projects" && !closed(row.id) {
                                     let key = "project:" + row.id
-                                    for chat in visibleRows(row.chats, key) key chat.id { SidebarItem(chat, key, indent: 20) }
+                                    for chat in visibleRows(row.chats, key) key chat.id { SidebarItem(chat, key, projectChat: true) }
                                     ShowMore(row.chats, key)
                                 }
                             }

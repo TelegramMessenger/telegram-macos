@@ -53,10 +53,9 @@ enum StarAuctionBidLoomLibrary {
             auction.badgeText.record(args[0].text)
         }
         libraries.implement("auctionBid.countdown") { args in .string(timerText(args.first?.asInt ?? 0)) }
-        libraries.implement("auctionBid.starsLabel") { args in
+        libraries.implement("auctionBid.groupedAmount") { args in
             guard let amount = args.first?.asInt else { return .null }
-            let label = L.star.listItemCount(amount)
-            return .string(args.last?.isTruthy == true ? label.replacingOccurrences(of: String(amount), with: amount.formattedWithSeparator) : label)
+            return .string(amount.formattedWithSeparator)
         }
         libraries.implementAction("auctionBid.balanceHaptic") { _, _ in
             NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .default)

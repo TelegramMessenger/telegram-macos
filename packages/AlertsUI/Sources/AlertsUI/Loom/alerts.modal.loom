@@ -14,15 +14,30 @@ state finished = false
 state fieldRevision = -1
 state fieldText = ""
 state fieldEntities = []
-state data = ["ready": false, "bgColor": "background"] from modalAlert.state()
+state data = ["ready": false] from modalAlert.state()
 
 func actionEnabled() = all(data.options, (option, index) => !option.mandatory || selected[index])
+
+func alertBackground() = data.backgroundColor ?? (data.monochrome ? (data.dark ? "surface" : "card") : "background")
+func textAlignment(name) = name == "left" ? "leading" : (name == "right" ? "trailing" : "center")
+func glassAppearance() = data.usesFullHeaderInset ? (data.dark ? "dark" : "light") : nil
+func richFooterField() = data.supportsRichField && data.footerKey != "" ? data.richField : nil
+func visibleField() = data.plainField ?? richFooterField()
+func fieldId() = data.plainField != nil ? "footerField" : "footer1Field"
+func buttonFit(textWidth) = textWidth != nil ? textWidth + 20 : 0
 
 component AlertButton(title, color, tint = "", enabled = true, buttonWidth = nil, locksWidth = false) {
     ModalWideButton(title: title, color: color, enabled: enabled)
         .frame(width: buttonWidth, maxWidth: locksWidth ? buttonWidth : "infinity")
-        .glass(radius: 999, tint: tint != "" ? tint : nil, appearance: data.glassAppearance)
+        .glass(radius: 999, tint: tint != "" ? tint : nil, appearance: glassAppearance())
         .opacity(enabled ? 1 : 0.8)
+}
+
+component PrimaryAlertButton(enabled, buttonWidth = nil, locksWidth = false) {
+    let destructive = data.destructive && data.monochrome
+    AlertButton(title: data.ok, color: destructive ? "#ffffff" : "accentText", tint: destructive ? data.destructiveTint : "accent",
+                enabled: enabled, buttonWidth: buttonWidth, locksWidth: locksWidth)
+        .onTap { emit("primary") }.id("primary")
 }
 
 on change(name) {
@@ -30,15 +45,18 @@ on change(name) {
         appliedRevision = data.revision
         selected = map(data.options, "selected")
     }
-    if name == "data" && data.field != nil && data.field.revision != fieldRevision {
-        fieldRevision = data.field.revision
-        fieldText = data.field.text
-        fieldEntities = data.field.entities
+    if name == "data" && data.fieldRevision != fieldRevision {
+        let current = visibleField()
+        if current != nil {
+            fieldRevision = data.fieldRevision
+            fieldText = current.text
+            fieldEntities = current.entities
+        }
     }
 }
 
 on input(id, raw, list) {
-    if data.field != nil && id == data.field.id {
+    if visibleField() != nil && id == fieldId() {
         fieldEntities = list
     }
 }
@@ -66,11 +84,11 @@ on key(name) {
 
 on primary() {
     if data.ready && !finished {
-        if data.field.plain && fieldText == "" {
-            ui.shake(data.field.id)
+        if data.plainField != nil && fieldText == "" {
+            ui.shake("footerField")
         } else if actionEnabled() {
             finished = true
-            if data.field != nil {
+            if visibleField() != nil {
                 ui.done(["action": "confirm", "selected": selected, "fieldText": fieldText, "fieldEntities": fieldEntities])
             } else {
                 ui.done(["action": "confirm", "selected": selected])
@@ -82,9 +100,9 @@ on primary() {
 }
 
 on secondary() {
-    if data.ready && data.hasSecond && !finished {
+    if data.ready && data.confirm != nil && !finished {
         finished = true
-        if data.isThird {
+        if data.confirm.isThird {
             ui.done(["action": "third"])
         } else {
             ui.done(["action": "cancel"])
@@ -101,7 +119,7 @@ ScrollView {
             let hasInfo = count(data.infoSpans) > 0
             let hasOptions = count(data.options) > 0
             let hasDesc = count(data.descSpans) > 0 && (!data.descOnlyWhenEnabled || enabled)
-            let hasDisclaimer = data.disclaimer != ""
+            let hasDisclaimer = (data.disclaimer ?? "") != ""
             let hasRowContent = hasInfo || hasOptions || hasDesc || hasDisclaimer
 
             if data.ownershipTransfer {
@@ -112,26 +130,26 @@ ScrollView {
                         Image("icon.affiliateChevron").accessibility(role: "none")
                         Image(peers.to).frame(width: 45, height: 45).accessibility(role: "none")
                     }.frame(height: 55).pixelCenter("round").offsetY(-5)
-                }.justify(.center).fillWidth().accessibility(peers.label).id("header")
+                }.justify(.center).fillWidth().accessibility(peers.fromTitle + " → " + peers.toTitle).id("header")
             } else if data.headerKey != "" {
                 Media(data.headerKey).fillWidth().id("header")
             }
 
             if hasInfo {
-                VStack(spacing: 0, alignment: data.alignment == "leading" ? .leading : .center) {
+                VStack(spacing: 0, alignment: data.alignment == "left" ? .leading : .center) {
                     Text(spans: data.infoSpans)
                         .font(.body)
-                        .color(data.infoColor)
-                        .textAlign(data.alignment)
+                        .color(data.darkGrayText)
+                        .textAlign(textAlignment(data.alignment))
                         .selectable()
                         .onLink {
                             modalAlert.openLink(url)
-                            if data.closeOnInfoLink {
+                            if !data.hasAttributedInfo {
                                 ui.closeModals()
                             }
                         }
                         .id("info")
-                }.pixelCenter(data.infoCentering ?? "floor").padding(h: 20).fillWidth()
+                }.pixelCenter(data.usesFullHeaderInset ? "round" : "floor").padding(h: 20).fillWidth()
                 Spacer().frame(height: 20)
             }
 
@@ -187,61 +205,61 @@ ScrollView {
                 Spacer().frame(height: 1)
             }
 
-            if data.footerKey != "" || data.field.plain || data.footerNote != nil {
+            if data.footerKey != "" || data.plainField != nil || data.footerNote != nil {
                 if data.footerKey != "" {
                     Media(data.footerKey).fillWidth().id("footer")
                 }
-                if data.footer1Key != "" {
+                if data.footerKey != "" && data.footer1Key != "" && richFooterField() == nil {
                     Media(data.footer1Key).fillWidth().id("footer1")
                 }
-                if data.field.plain {
-                    TextField(data.field.placeholder, text: $fieldText)
-                        .id(data.field.id)
-                        .limit(data.field.limit)
-                        .onTap { emit("submit", data.field.id) }
+                if data.plainField != nil {
+                    TextField(data.plainField.placeholder, text: $fieldText)
+                        .id("footerField")
+                        .limit(data.plainField.limit)
+                        .onTap { emit("submit", "footerField") }
                         .fillWidth()
                         .padding(leading: 9, trailing: 17, top: 12, bottom: 12)
                         .background(.card)
                         .cornerRadius(20)
                         .padding(h: 20)
-                } else if data.field != nil {
+                } else if richFooterField() != nil {
                     Card(trailing: 0) {
-                        RichInputRow(text: $fieldText, id: data.field.id, entities: fieldEntities, placeholder: data.field.placeholder, limit: data.field.limit, counter: data.field.limit > 5, transforms: data.field.transforms, emoji: data.field.emoji)
+                        RichInputRow(text: $fieldText, id: "footer1Field", entities: fieldEntities, placeholder: data.richField.placeholder, limit: data.richField.limit, counter: data.richField.limit > 5, transforms: data.richField.transforms, emoji: data.richField.emoji)
                     }
                 }
                 if data.footerNote != nil {
-                    Text(spans: data.footerNote.spans).textAlign(data.footerNote.alignment).fillWidth()
+                    Text(spans: data.footerNote.spans).textAlign(textAlignment(data.footerNote.alignment)).fillWidth()
                         .padding(leading: 20, trailing: 20, top: data.footerNote.top, bottom: data.footerNote.bottom)
                         .id("footerNote")
                 }
                 Spacer().frame(height: data.footerBottomInset)
             }
 
-            if data.hasSecond && data.stacksButtons {
+            if data.confirm != nil && data.stacksButtons {
                 VStack(spacing: 10) {
-                    AlertButton(title: data.ok, color: data.okColor, tint: data.okTint, enabled: enabled).onTap { emit("primary") }.id("primary")
-                    AlertButton(title: data.second, color: data.secondColor, enabled: true).onTap { emit("secondary") }.id("secondary")
+                    PrimaryAlertButton(enabled: enabled)
+                    AlertButton(title: data.confirm.text, color: data.darkGrayText, enabled: true).onTap { emit("secondary") }.id("secondary")
                 }.padding(leading: 20, trailing: 20, bottom: 20).fillWidth()
-            } else if data.hasSecond {
+            } else if data.confirm != nil {
                 let available = width - 50
                 let half = floor(available / 2)
                 let maxButtonWidth = available - 40
-                let okFit = min(data.okFitWidth, maxButtonWidth)
-                let secondFit = min(data.secondFitWidth, maxButtonWidth)
+                let okFit = min(buttonFit(data.okTextWidth), maxButtonWidth)
+                let secondFit = min(buttonFit(data.confirm.textWidth), maxButtonWidth)
                 let widePrimary = okFit > half
                 let locksWidths = data.exactWidePrimaryActionWidth && widePrimary
                 let fitsHalves = !widePrimary && secondFit <= half
                 let okWidth = fitsHalves ? nil : (widePrimary ? okFit : available - secondFit)
                 let secondWidth = fitsHalves ? nil : (widePrimary ? available - okFit : secondFit)
                 HStack(spacing: 10) {
-                    AlertButton(title: data.second, color: data.secondColor, buttonWidth: secondWidth, locksWidth: locksWidths).onTap { emit("secondary") }.id("secondary")
-                    AlertButton(title: data.ok, color: data.okColor, tint: data.okTint, enabled: enabled, buttonWidth: okWidth, locksWidth: locksWidths).onTap { emit("primary") }.id("primary")
+                    AlertButton(title: data.confirm.text, color: data.darkGrayText, buttonWidth: secondWidth, locksWidth: locksWidths).onTap { emit("secondary") }.id("secondary")
+                    PrimaryAlertButton(enabled: enabled, buttonWidth: okWidth, locksWidth: locksWidths)
                 }.justify(.start).padding(leading: 20, trailing: 20, bottom: 20).fillWidth()
             } else {
                 VStack(spacing: 0) {
-                    AlertButton(title: data.ok, color: data.okColor, tint: data.okTint, enabled: enabled).onTap { emit("primary") }.id("primary")
+                    PrimaryAlertButton(enabled: enabled)
                 }.padding(leading: 20, trailing: 20, bottom: 20).fillWidth()
             }
         }
     }.fillWidth()
-}.background(data.bgColor).fillHeight()
+}.background(alertBackground()).fillHeight()

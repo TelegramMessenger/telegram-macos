@@ -1,6 +1,7 @@
 import Cocoa
+import IdentifiedEquatable
 
-public struct ControlStyle: Equatable {
+public struct ControlStyle: ValueEquatable {
     public var font: NSFont = .normal(.text)
     public var foregroundColor: NSColor = .text
     public var backgroundColor: NSColor = .clear
@@ -56,6 +57,9 @@ public struct ControlStyle: Equatable {
 
 
 
-public func ==(lhs:ControlStyle, rhs:ControlStyle) -> Bool {
-    return lhs.font == rhs.font && lhs.foregroundColor == rhs.foregroundColor && rhs.backgroundColor == lhs.backgroundColor
+extension ControlStyle {
+    public func isValueEqual(to rhs: ControlStyle) -> Bool {
+        let lhs = self
+        return lhs.font == rhs.font && lhs.foregroundColor == rhs.foregroundColor && rhs.backgroundColor == lhs.backgroundColor
+    }
 }

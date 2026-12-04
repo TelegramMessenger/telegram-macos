@@ -36,9 +36,9 @@ final class FragmentAdsInfoFlowTests: XCTestCase {
         let source = try String(contentsOf: root.appendingPathComponent("MonetizationUI/Sources/MonetizationUI/Loom/monetization.fragment_ads_info.loom"), encoding: .utf8)
         let libraries = LoomTelegramLibraries.registry()
         if implementLibrary {
-            libraries.implement("monetization.adInfoSpans") { args in
+            libraries.implement("monetization.adInfoRuns") { args in
                 calls.markdown.append(args[0].text)
-                return .list([.string("Build an ad. "), .record(["text": .string("Learn More >"), "link": .string(self.adPlatform), "size": .int(14), "weight": .string("medium")])])
+                return .list([.record(["text": .string("Build an ad. ")]), .record(["text": .string("Learn More >"), "link": .string(self.adPlatform)])])
             }
             libraries.implementAction("monetization.showAdMenu") { _, _ in calls.actions.append("menu") }
         }
@@ -110,6 +110,10 @@ final class FragmentAdsInfoFlowTests: XCTestCase {
         XCTAssertEqual(firstOption.style.accessibilityLabel, "Fragment.AdsInfo.Option1.Title")
         XCTAssertEqual(firstOption.style.accessibilityValue, .string("Fragment.AdsInfo.Option1.Info"))
         XCTAssertEqual(calls.markdown, [blockText])
+        XCTAssertEqual(element("learn-more", in: runtime)?.style.spans.asList, [
+            .string("Build an ad. "),
+            .record(["text": .string("Learn More >"), "link": .string(adPlatform), "size": .int(14), "weight": .string("medium")]),
+        ])
         XCTAssertTrue(calls.actions.isEmpty)
         runtime.perform(action: try XCTUnwrap(button.style.onTap), on: button)
         try followLearnMore(in: runtime)

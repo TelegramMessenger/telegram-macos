@@ -97,6 +97,7 @@ public struct ChatNavigationHooks {
     public var onchainGiftOfferFiatEstimate: (Int64, any AccountContextProtocol) -> String? = { _, _ in nil }
 
     public var widgetWalletAvailable: (any AccountContextProtocol) -> Bool = { _ in false }
+    public var openWidgetWallet: (any AccountContextProtocol, Message, WalletCall, @escaping (Result<WidgetRequestAnswer, WidgetRequestFailure>) -> Void) -> Void = { _, _, _, complete in complete(.failure(.notAllowed)) }
     public var openProfileWidgetWallet: (any AccountContextProtocol, TelegramUser, WalletCall, @escaping (Result<WidgetRequestAnswer, WidgetRequestFailure>) -> Void) -> Void = { _, _, _, complete in complete(.failure(.notAllowed)) }
     public var makeCalendarModal: (any AccountContextProtocol, PeerId, Int64?, Date, @escaping (Date) -> Void) -> ModalViewController? = { _, _, _, _, _ in nil }
     public var makeDateSelector: (any AccountContextProtocol, Date?, Int32?, ChatDateSelectorMode, @escaping (Date, Int32?) -> Void, String?) -> ModalViewController? = { _, _, _, _, _, _ in nil }

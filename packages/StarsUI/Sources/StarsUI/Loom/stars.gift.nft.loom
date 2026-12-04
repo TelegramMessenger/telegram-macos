@@ -66,9 +66,6 @@ state data = [
     "showProfileVisibility": false,
     "profileSaved": false,
     "table": ["leftWidth": 80, "rows": []],
-    "wearTitle": "",
-    "wearInfo": "",
-    "options": []
 ] from starGiftNft.state()
 state craft = [
     "width": 340,
@@ -110,6 +107,18 @@ func buttonFor(d) = [
     "destructive": false,
     "hidden": d.okHidden,
     "collapsed": d.okHidden
+]
+
+func giftOption(image, title, info) = ["image": image, "title": title, "text": info]
+func wearOptions() = [
+    giftOption("starGiftNftIcon:wearBadge", l10n("Gift.Wear.Badge.Title"), l10n("Gift.Wear.Badge.Text")),
+    giftOption("starGiftNftIcon:wearDesign", l10n("Gift.Wear.Design.Title"), l10n("Gift.Wear.Design.Text")),
+    giftOption("starGiftNftIcon:wearProof", l10n("Gift.Wear.Proof.Title"), l10n("Gift.Wear.Proof.Text"))
+]
+func upgradeOptions(preview) = [
+    giftOption("icon.giftUnique", l10n("Gift.Upgrade.Unique.Title"), l10n(preview ? "Gift.Upgrade.Unique.IncludeDescription" : "Gift.Upgrade.Unique.Description")),
+    giftOption("icon.giftTransferable", l10n("Gift.Upgrade.Transferable.Title"), l10n(preview ? "Gift.Upgrade.Transferable.IncludeDescription" : "Gift.Upgrade.Transferable.Description")),
+    giftOption("icon.giftTradable", l10n("Gift.Upgrade.Tradable.Title"), l10n(preview ? "Gift.Upgrade.Unique.IncludeDescription" : "Gift.Upgrade.Unique.Description"))
 ]
 
 on appear() {
@@ -565,15 +574,17 @@ ZStack(alignment: .topLeading) {
                         }
                     } else {
                         VStack(spacing: 0, alignment: .center) {
-                            if data.wearTitle != "" {
-                                Text(data.wearTitle).font(size: 18, weight: .medium).color(.text).textAlign(.center)
+                            let wearing = data.mode == "previewWear"
+                            let wearTitle = wearing ? l10n("Star.Nft.Wear.Title", h.wearTooltip) : ""
+                            if wearTitle != "" {
+                                Text(wearTitle).font(size: 18, weight: .medium).color(.text).textAlign(.center)
                                     .padding(h: 20).fillWidth().id("wearTitle")
                                 Spacer().frame(height: 5)
-                                Text(data.wearInfo).font(.body).color(.text).textAlign(.center)
+                                Text(l10n("Star.Nft.Wear.Info")).font(.body).color(.text).textAlign(.center)
                                     .padding(h: 20).fillWidth().id("wearInfo")
                                 Spacer().frame(height: 20)
                             }
-                            OptionsList(options: data.options, spacing: 20).padding(h: 20).id("options")
+                            OptionsList(options: wearing ? wearOptions() : upgradeOptions(contains(["preview", "quickLook", "craftSuccess"], data.mode)), spacing: 20).padding(h: 20).id("options")
                             if data.hasToggle {
                                 Spacer().frame(height: 23)
                                 Button {

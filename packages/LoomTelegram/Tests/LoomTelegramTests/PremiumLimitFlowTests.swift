@@ -21,10 +21,10 @@ final class PremiumLimitFlowTests: XCTestCase {
         let libraries = LoomTelegramLibraries.registry()
         libraries.implementSource("premiumLimit.state") { _, _, update in
             update(.record([
-                "ready": .bool(true), "blocked": .bool(blocked), "title": .string("Limit Reached"), "desc": .string("You can have up to **10** folders."),
-                "percent": .double(0.5), "freeTitle": .string("Free"), "free": .string("10"), "premiumTitle": .string("Premium"), "premium": .string("20"),
-                "lineLabel": .string("Free 10, Premium 20"), "badge": .string("premiumLimit:badge:10"), "badgeWidth": .double(90), "badgeHeight": .double(50),
-                "accept": .string("Increase Limit"), "acceptWidth": .double(230), "lottie": .string(lottie),
+                "ready": .bool(true), "blocked": .bool(blocked), "kind": .string("dialog_filters"), "locked": .bool(blocked),
+                "percent": .double(0.5), "free": .string("10"), "premium": .string("20"),
+                "badge": .string("premiumLimit:badge:10"), "badgeWidth": .double(90), "badgeHeight": .double(50),
+                "acceptWidth": .double(230), "lottie": .string(lottie),
             ]))
             return {}
         }
@@ -33,7 +33,7 @@ final class PremiumLimitFlowTests: XCTestCase {
         let doc = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
         XCTAssertEqual(doc.meta["analytics"], .string("premium.limit"))
         XCTAssertEqual(doc.meta["header"], .bool(false))
-        let runtime = LoomRuntime(document: doc, libraries: libraries, trust: .app)
+        let runtime = LoomRuntime(document: doc, environment: try EnglishFlowEnvironment(), libraries: libraries, trust: .app)
         runtime.activateSources()
         _ = runtime.flush()
         return runtime
@@ -76,6 +76,21 @@ final class PremiumLimitFlowTests: XCTestCase {
         let blocked = try makeRuntime(blocked: true)
         XCTAssertNotNil(image(blocked, "premiumLimit:badge:10"))
         XCTAssertNil(image(blocked, "lottie:premium_double:tint"))
+    }
+
+    func testFolderLimitTextAndSpokenComparison() throws {
+        let open = try makeRuntime(blocked: false)
+        let texts = renderedFlowTexts(open)
+        XCTAssertTrue(texts.contains("Limit Reached"))
+        XCTAssertTrue(texts.contains("You have reached the limit of **10** folders. You can double the limit to **20** folders by subscribing to **Telegram Premium**."))
+        XCTAssertTrue(texts.contains("Increase Limit"))
+        var labels: [String] = []
+        open.root.forEachDescendant { labels.append($0.style.accessibilityLabel) }
+        XCTAssertTrue(labels.contains("Free 10, Premium 20"))
+
+        let blocked = renderedFlowTexts(try makeRuntime(blocked: true))
+        XCTAssertTrue(blocked.contains("You have reached the limit of **10** folders. We are working to let you increase this limit in the future."))
+        XCTAssertTrue(blocked.contains("OK"))
     }
 
     func testIncreaseOpensPremiumAndCloses() throws {

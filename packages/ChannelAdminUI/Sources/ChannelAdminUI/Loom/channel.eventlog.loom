@@ -18,8 +18,8 @@ state expanded = []
 state unhidden = []
 state pendingMedia = ""
 state offset = 1000000
-state data = ["status": "loading", "rows": [], "hasEarlier": false] from recentActions.history()
-state older = nil from recentActions.older(data.status == "history" && data.hasEarlier && offset < 40)
+state data = ["status": "loading", "rows": [], "olderCursor": nil] from recentActions.history()
+state older = nil from recentActions.older(!drawn && data.status == "history" && offset < 40 ? data.olderCursor : nil)
 
 func toggled(values, id) = contains(values, id) ? filter(values, value => value != id) : values + [id]
 

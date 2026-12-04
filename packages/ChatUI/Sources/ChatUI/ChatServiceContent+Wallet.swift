@@ -116,3 +116,20 @@ extension ChatServiceContent {
         }
     }
 }
+
+extension ChatLoomHistoryServiceItem {
+    @available(macOS 10.15, *)
+    func openWalletTransfer(decryptComment: Bool, morphSource: @escaping () -> NSView?) {
+        guard let data = walletTransferData, let message else { return }
+        let context = self.context
+        let hooks = ChatHistoryUIHooks.shared.walletHooks
+        guard let wallet = hooks.walletContext(context) else { return }
+        guard context.appConfiguration.getBoolValue("wallet_available", orElse: false) else {
+            showModalText(for: context.window, text: L.chat.serviceItemWalletUnavailable)
+            return
+        }
+        if let controller = hooks.makeWalletTransactionController(context, wallet, data, message.timestamp, decryptComment) {
+            showModal(with: controller, for: context.window, morphSource: morphSource)
+        }
+    }
+}

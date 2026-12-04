@@ -1,0 +1,40 @@
+let alertTones = [
+    ["id": "default", "key": "PeerInfo.NotificationsDefaultSound"],
+    ["id": "none", "key": "NotificationsSound.None"],
+    ["id": "modern.0", "key": "NotificationsSound.Note"],
+    ["id": "modern.1", "key": "NotificationsSound.Aurora"],
+    ["id": "modern.2", "key": "NotificationsSound.Bamboo"],
+    ["id": "modern.3", "key": "NotificationsSound.Chord"],
+    ["id": "modern.4", "key": "NotificationsSound.Circles"],
+    ["id": "modern.5", "key": "NotificationsSound.Complete"],
+    ["id": "modern.6", "key": "NotificationsSound.Hello"],
+    ["id": "modern.7", "key": "NotificationsSound.Input"],
+    ["id": "modern.8", "key": "NotificationsSound.Keys"],
+    ["id": "modern.9", "key": "NotificationsSound.Popcorn"],
+    ["id": "modern.10", "key": "NotificationsSound.Pulse"],
+    ["id": "modern.11", "key": "NotificationsSound.Synth"]
+]
+let classicTones = [
+    ["id": "classic.0", "key": "NotificationsSound.Tritone"],
+    ["id": "classic.1", "key": "NotificationsSound.Tremolo"],
+    ["id": "classic.2", "key": "NotificationsSound.Alert"],
+    ["id": "classic.3", "key": "NotificationsSound.Bell"],
+    ["id": "classic.4", "key": "NotificationsSound.Calypso"],
+    ["id": "classic.5", "key": "NotificationsSound.Chime"],
+    ["id": "classic.6", "key": "NotificationsSound.Glass"],
+    ["id": "classic.7", "key": "NotificationsSound.Telegraph"]
+]
+
+func name(id) {
+    let entries = substring(id, 0, 8) == "classic." ? classicTones : alertTones
+    let tone = find(entries, t => t.id == id)
+    return id == "default" ? "" : tone != nil ? l10n(tone.key) : "Sound " + substring(id, indexOf(id, ".") + 1)
+}
+
+func defaultTitle(id) {
+    let label = name(id)
+    return l10n("PeerInfo.NotificationsDefaultSound", label == "" ? l10n("NotificationsSound.Note") : label)
+}
+
+func cloudTitle(file) = file.stem ?? (file.voice ? l10n("NotificationSound.Tone.Voice") : file.fileName ?? "#")
+func categoryTitle(id, appTone, defaultCloud, file) = id == "default" || id == defaultCloud ? defaultTitle(appTone) : substring(id, 0, 6) == "cloud." ? (file == nil ? l10n("PeerInfo.NotificationsDefault") : cloudTitle(file)) : name(id)

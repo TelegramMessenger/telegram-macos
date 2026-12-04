@@ -7,7 +7,28 @@ meta ready = "info"
 
 import wallet
 
-state info = ["ready": false, "phase": "wallet", "reveal": false, "enter": false, "canEnableBackup": false, "backupEnabled": false, "previous": []] from wallet.settings()
+state info = ["ready": false, "phase": "wallet", "canSign": false, "canExportPhrase": false, "canEnableBackup": false, "backupEnabled": false, "todayStart": 0, "previous": []] from wallet.settings()
+
+func firstWallets(addresses, groups) = map(addresses, address => first(groups[address]))
+
+func previousWallets(wallets) {
+    let ordered = sortBy(wallets, w => -w.lastUsedAt)
+    let addresses = unique(map(ordered, "address"))
+    return count(addresses) == count(ordered) ? ordered : firstWallets(addresses, groupBy(ordered, "address"))
+}
+
+func walletBalance(amount) = amount == "1" ? l10n("TonAmountFormat.Gram", amount) : l10n("TonAmountFormat.Grams", amount ?? "—")
+
+func previousRows(wallets) {
+    let today = l10n("Wallet.SettingsController.LastUsedToday")
+    let yesterday = l10n("Wallet.SettingsController.LastUsedYesterday")
+    return map(previousWallets(wallets), item => [
+        "id": item.id,
+        "address": join(map(chunk(item.groups, 6), line => join(line, " ")), "\n"),
+        "balance": walletBalance(item.amount),
+        "lastUsed": item.date ?? (item.lastUsedAt >= info.todayStart ? today : yesterday)
+    ])
+}
 
 on deleteConfirmed() { wallet.delete() }
 
@@ -25,12 +46,12 @@ component PreviousWalletRow(address, spoken, subtitle, id) {
 Screen {
     SectionGap().frame(height: 10)
     if info.phase == "wallet" {
-        if info.reveal {
+        if info.canSign || info.canExportPhrase {
             Header(text: l10n("Wallet.SettingsController.SecretPhraseHeader"))
             Card { ActionRow(title: l10n("Wallet.SettingsController.ShowSecretPhrase"), id: "show_phrase").onTap { wallet.showPhrase() } }
             Footer(text: l10n("Wallet.SettingsController.ShowSecretPhraseInfo"))
             SectionGap()
-        } else if info.enter {
+        } else if info.ready {
             Header(text: l10n("Wallet.SettingsController.SecretPhraseHeader"))
             Card { ActionRow(title: l10n("Wallet.SettingsController.EnterSecretPhrase"), id: "enter_phrase").onTap { wallet.enterPhrase() } }
             Footer(text: l10n("Wallet.SettingsController.EnterSecretPhraseInfo"))
@@ -60,9 +81,9 @@ Screen {
         Header(text: l10n("Wallet.SettingsController.PreviousWalletsHeader"))
         Card {
             List(spacing: 0) {
-                for item, i in info.previous key item.id {
+                for item, i in previousRows(info.previous) key item.id {
                     if i > 0 { RowSeparator() }
-                    PreviousWalletRow(address: item.address, spoken: item.spoken, subtitle: l10n("Wallet.SettingsController.PreviousWalletSubtitle", item.balance, item.when == "today" ? l10n("Wallet.SettingsController.LastUsedToday") : item.when == "yesterday" ? l10n("Wallet.SettingsController.LastUsedYesterday") : item.date), id: item.id)
+                    PreviousWalletRow(address: item.address, spoken: replace(item.address, "\n", " "), subtitle: l10n("Wallet.SettingsController.PreviousWalletSubtitle", item.balance, item.lastUsed), id: item.id)
                 }
             }
         }

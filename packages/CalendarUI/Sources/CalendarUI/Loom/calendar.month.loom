@@ -1,0 +1,45 @@
+func hiddenYear(year, noYear) = year == 1 || year == noYear
+
+func monthTitle(data) = data == nil ? nil : data.monthName + " " + (hiddenYear(data.year, data.noYear) ? "—" : data.yearName)
+
+func weekdays(symbols) = map(slice(symbols, 1, count(symbols)) + slice(symbols, 0, 1), symbol => upper(symbol))
+
+func years(data) {
+    let none = data.canBeNoYear ? [["title": "—", "id": data.noYear]] : []
+    let choices = data.onlyFuture ? [] : none + map(reverse(range(data.lowYear, data.currentYear + 1)), year => ["title": str(year), "id": year])
+    return data == nil ? nil : choices
+}
+
+func previous(data) {
+    let afterFirst = hiddenYear(data.year, data.noYear) ? data.monthNumber > 1 : data.year > data.lowYear || (data.year == data.lowYear && data.monthNumber > 1)
+    return (data.onlyFuture ? data.start > data.currentMonth : afterFirst) ? data.previousMonth : nil
+}
+
+func next(data) {
+    let beforeLast = hiddenYear(data.year, data.noYear) ? data.monthNumber < 12 : data.start < data.currentMonth
+    return (data.onlyFuture ? data.start < data.nextYearMonth : beforeLast) ? data.nextMonth : nil
+}
+
+func dayCell(day, number, maximum, today, onlyFuture) = day == nil ? nil : [
+    "number": number, "date": day.date, "title": day.title,
+    "enabled": day.date <= maximum && (!onlyFuture || day.date >= today), "today": day.date == today
+]
+
+func weeks(data, fit) {
+    let days = data.days
+    let today = data.today
+    let future = data.onlyFuture
+    let offset = (data.weekday + 5) % 7
+    let end = future ? data.nextYearDay : today
+    let maximum = min(data.limit ?? end, end)
+    let cells = fit ? 7 * ceil((offset + count(days)) / 7) : 42
+    return data == nil ? [] : chunk(map(range(cells), i => dayCell(days[i - offset], i - offset + 1, maximum, today, future)), 7)
+}
+
+func yearSelection(data) {
+    let hidden = hiddenYear(data.year, data.noYear)
+    let allowed = hidden ? data.canBeNoYear : data.year >= data.lowYear && data.year <= data.currentYear
+    let selected = data.dayNumber > data.lastDayNumber ? data.lastDay : data.candidate
+    let limit = data.limit != nil && data.limit.day < data.today.day ? data.limit : data.today
+    return data == nil || data.onlyFuture || !allowed ? nil : (!hidden && selected.day > limit.day ? limit : selected)
+}

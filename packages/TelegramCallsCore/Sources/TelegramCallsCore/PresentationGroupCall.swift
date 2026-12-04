@@ -7,7 +7,6 @@ import SwiftSignalKit
 import AVFoundation
 import TelegramVoip
 import LoomNative
-import CallVideoLayer
 import TgVoipWebrtc
 import TdBinding
 import Localization
@@ -16,7 +15,6 @@ import TelegramContext
 import TelegramUtils
 import TelegramMediaUtils
 import SystemPermissions
-import ProxyUtils
 
 
 
@@ -3181,7 +3179,7 @@ public final class PresentationGroupCallImpl: PresentationGroupCall {
     private var suspendVideoChannelRequests: Bool = false
     
     public func setSuspendVideoChannelRequests(_ value: Bool) {
-        if CallVideoTuning.isOptimized, self.suspendVideoChannelRequests != value {
+        if CallsCoreHooks.shared.isCallVideoOptimized(), self.suspendVideoChannelRequests != value {
             self.suspendVideoChannelRequests = value
             self.genericCallContext?.setRequestedVideoChannels(value ? [] : self.requestedVideoChannels)
         }
@@ -3571,22 +3569,24 @@ public final class PresentationGroupCallImpl: PresentationGroupCall {
     
    
     private final class SharedVideoSource {
-        weak var value: VideoSource?
+        weak var value: AnyObject?
         weak var context: OngoingGroupCallContext?
-        init(_ value: VideoSource, context: OngoingGroupCallContext) {
+        init(_ value: AnyObject, context: OngoingGroupCallContext) {
             self.value = value
             self.context = context
         }
     }
     private var sharedVideoSources: [String: SharedVideoSource] = [:]
     
-    private func sharedVideoSource(context: OngoingGroupCallContext, endpointId: String, videoMode: GroupCallVideoMode) -> VideoSource {
+    private func sharedVideoSource(context: OngoingGroupCallContext, endpointId: String, videoMode: GroupCallVideoMode) -> AnyObject? {
         self.sharedVideoSources = self.sharedVideoSources.filter { $0.value.value != nil && $0.value.context != nil }
         let key = "\(videoMode)-\(endpointId)"
-        if CallVideoTuning.isOptimized, let current = self.sharedVideoSources[key], current.context === context, let value = current.value {
+        if CallsCoreHooks.shared.isCallVideoOptimized(), let current = self.sharedVideoSources[key], current.context === context, let value = current.value {
             return value
         }
-        let source = MetalVideoMakeSource(videoStreamSignal: context.video(endpointId: endpointId))
+        guard let source = CallsCoreHooks.shared.makeMetalVideoSource(context.video(endpointId: endpointId)) else {
+            return nil
+        }
         self.sharedVideoSources[key] = SharedVideoSource(source, context: context)
         return source
     }
@@ -3614,26 +3614,8 @@ public final class PresentationGroupCallImpl: PresentationGroupCall {
 #else
         let useMetal = self.supportsMetalVideo && !self.isConference && context === self.genericCallContext
 #endif
-        if useMetal {
-            let videoView = MetalVideoMakeView(videoSource: self.sharedVideoSource(context: context, endpointId: endpointId, videoMode: videoMode))
-
-            completion(PresentationCallVideoView(holder: videoView, view: videoView, setOnFirstFrameReceived: { [weak videoView] f in
-                videoView?.firstFrameRendered = {
-                    f?(0)
-                }
-            }, getOrientation: {
-                .rotation0
-            }, getAspect: {
-                return 0
-            }, setVideoContentMode: { [weak videoView] gravity in
-                videoView?.setGravity(gravity)
-            }, setOnOrientationUpdated: { _ in
-            }, setOnIsMirroredUpdated: { _ in
-            }, setIsPaused: { [weak videoView] paused in
-                videoView?.isPaused = paused
-            }, renderToSize: { [weak videoView] size, animated in
-                videoView?.updateLayout(size: size, transition: animated ? .animated(duration: 0.3, curve: .easeOut) : .immediate)
-            }))
+        if useMetal, let source = self.sharedVideoSource(context: context, endpointId: endpointId, videoMode: videoMode), let videoView = CallsCoreHooks.shared.makeMetalVideoView(source) {
+            completion(videoView)
             return
         }
         context.makeIncomingVideoView(endpointId: endpointId, requestClone: false, completion: { view, _ in

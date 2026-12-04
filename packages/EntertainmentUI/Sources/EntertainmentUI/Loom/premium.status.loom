@@ -170,7 +170,7 @@ component PickerTile(section, item) {
             Image("icon.premiumLockGray").frame(width: 12, height: 12).offset(x: 12, y: 9)
         }
     }.frame(width: 40, height: 34).pixelCenter().id(tile)
-        .accessibility(item.label, role: item.selected ? "radioButton" : "button", value: item.selected ? "1" : "")
+        .accessibility(item.clear ? l10n("VoiceOver.Common.Clear") : (item.label ?? l10n("VoiceOver.Common.Emoji")), role: item.selected ? "radioButton" : "button", value: item.selected ? "1" : "")
         .pressScale(0.85)
         .onTap { emit("choose", item, tile, nil) }
         .onMenu { emit("showMenu", item, tile) }

@@ -122,8 +122,7 @@ final class PremiumBoardingSession {
     let analyticsContext: AnalyticsContext
     private let presented: AnalyticsPresentation?
 
-    private var values: [PremiumValue]
-    private var businessValues: [PremiumValue]
+    private let perkOrder: Value
     private var isPremium: Bool
     private var premiumConfiguration = PremiumPromoConfiguration.defaultValue
     private var stickers: [TelegramMediaFile] = []
@@ -164,12 +163,9 @@ final class PremiumBoardingSession {
         self.canMakePayment = canMakePayment
         self.isPremium = context.isPremium
         self.newPerks = FastSettings.premiumPerks
-        self.businessValues = context.premiumOrder.premiumValues.filter { $0.isBusiness }.uniqueElements
-        var rest = context.premiumOrder.premiumValues.filter { !$0.isBusiness }.uniqueElements
-        if source != .business && source != .business_standalone {
-            rest.insert(.business, at: min(1, rest.count))
-        }
-        self.values = rest
+        self.perkOrder = .list(context.premiumOrder.premiumValues.uniqueElements.map {
+            .record(["id": .string($0.rawValue), "business": .bool($0.isBusiness)])
+        })
     }
 
     deinit {
@@ -328,6 +324,9 @@ final class PremiumBoardingSession {
         switch source {
         case .business: return "business"
         case .business_standalone: return "business_standalone"
+        case .grace_period: return "grace_period"
+        case .gift: return "gift"
+        case .limitedGift: return "limited_gift"
         default: return "other"
         }
     }
@@ -344,58 +343,65 @@ final class PremiumBoardingSession {
         return false
     }
 
-    private func buttonTitle(_ period: PremiumPeriod) -> String {
-        if activateForFree {
-            return L.premiumBoarding.activateForFree
+    private var giftRecord: Value {
+        guard case let .gift(from, to, _, slug, unclaimed) = source else { return .null }
+        var gift: [String: Value] = [
+            "sent": .bool(from == context.peerId),
+            "recipient": .bool(to == context.peerId),
+            "unclaimed": .bool(unclaimed),
+            "hasCode": .bool(slug != nil),
+        ]
+        if from != context.peerId, unclaimed, let slug {
+            let prefix = context.meUrlDisplayPrefix
+            let sample = slug.prefix(20)
+            if prefix.utf16.count + "giftcode/".utf16.count + sample.utf16.count <= 16_384 {
+                gift["prefix"] = .string(prefix)
+                gift["slug"] = .string(String(sample))
+                gift["longSlug"] = .bool(sample.endIndex != slug.endIndex)
+            } else {
+                let link = prefix + "giftcode/" + slug.prefixWithDots(20)
+                gift["boundedLink"] = .string(String(decoding: link.utf16.prefix(16_384), as: UTF16.self))
+            }
         }
-        if !canMakePayment {
-            return L.premium.boardingPaymentNotAvailalbe
-        }
-        return source == .grace_period ? period.renewString : period.buyString
+        return .record(gift)
     }
 
     private func record() -> Value {
         links = []
         let limits = context.premiumLimits
         let theme = presentation
-        let perk: (PremiumValue, Int) -> Value = { value, index in
-            .record([
-                "id": .string(value.rawValue),
-                "title": .string(value.title(limits)),
-                "detail": .string(value.info(limits)),
-                "icon": .string("premium-boarding-perk:\(self.palette):\(index):\(value.rawValue)"),
-                "isNew": .bool(self.newPerks.contains(value.rawValue)),
-            ])
-        }
-        var giftLink: Value = .null
-        if case let .gift(fromId, _, _, slug, unclaimed) = source, fromId != context.peerId, let slug, unclaimed {
-            giftLink = .string(String(decoding: (context.meUrlDisplayPrefix + "giftcode/\(slug.prefixWithDots(20))").utf16.prefix(16_384), as: UTF16.self))
-        }
         let status = AppActions.perform(.premiumApplyMessageEntities, context, (premiumConfiguration.statusEntities, premiumConfiguration.status, 11.5, { [weak self] peerId, _, _, action in
             self?.openInfo(peerId, action)
         }, theme.colors.listGrayText, theme.colors.isDark, theme.bubbled)) ?? NSAttributedString()
         return .record([
-            "ready": .bool(!periods.isEmpty),
             "revision": .int(revision),
             "source": .string(sourceKind),
             "isPremium": .bool(isPremium),
-            "activateForFree": .bool(activateForFree),
             "canPay": .bool(canMakePayment),
             "premiumColor": .string(hex(theme.colors.premium)),
             "header": header(),
-            "giftLink": giftLink,
+            "gift": giftRecord,
             "periods": .list(periods.map { period in
-                .record([
+                var fields: [String: Value] = [
                     "months": .int(Int(period.period.rawValue)),
-                    "title": .string(period.titleString),
-                    "price": .string(period.priceString),
+                    "fullAmount": .string(period.fullAmount),
                     "discount": .int(period.discountString),
-                    "button": .string(buttonTitle(period)),
-                ])
+                ]
+                if period.period == .month || period.period == .sixMonth {
+                    fields["monthlyAmount"] = .string(period.amountString)
+                }
+                return .record(fields)
             }),
-            "business": .list(businessValues.enumerated().map { perk($0.element, $0.offset) }),
-            "perks": .list(values.uniqueElements.enumerated().map { perk($0.element, $0.offset) }),
-            "moreBusiness": .string(L.premiumBoarding.moreBusinessHeader(values.count)),
+            "perkOrder": perkOrder,
+            "newPerks": .list(newPerks.map(Value.string)),
+            "palette": .int(palette),
+            "limits": .record([
+                "channels": .int(limits.channels_limit_premium),
+                "folders": .int(limits.dialog_filters_limit_premium),
+                "pins": .int(limits.dialog_pinned_limit_premium),
+                "publicLinks": .int(limits.channels_public_limit_premium),
+                "uploadBytes": .int(limits.upload_max_fileparts_default),
+            ]),
             "status": spans(status, defaultColor: theme.colors.listGrayText),
             "adsEnabled": .bool(adsEnabled),
             "page": pageRecord,
@@ -408,118 +414,77 @@ final class PremiumBoardingSession {
         return .record(["id": .string(value.rawValue), "animated": .bool(pageAnimated)])
     }
 
-    private enum SceneKind {
-        case coin
-        case star
-        case gift(StarGift.Gift)
-    }
-
-    private var sceneKind: SceneKind {
-        if case let .limitedGift(gift) = source {
-            return .gift(gift)
-        } else if source == .business_standalone || source == .business {
-            return .coin
+    private func linkedPeerTitle(_ peer: Peer) -> NSAttributedString? {
+        let theme = presentation
+        let markdownValues = MarkdownTemplateValues()
+        let context = self.context
+        let analyticsContext = self.analyticsContext
+        let attributes = MarkdownAttributes(
+            body: MarkdownAttributeSet(font: .medium(.header), textColor: theme.colors.text),
+            bold: MarkdownAttributeSet(font: .bold(.text), textColor: theme.colors.text),
+            link: MarkdownAttributeSet(font: .medium(.header), textColor: theme.colors.peerAvatarVioletBottom),
+            linkAttribute: { (NSAttributedString.Key.link.rawValue, $0) }
+        )
+        if case let .gift(from, _, days, _, _) = source {
+            let name = markdownValues.insert(peer.displayTitle)
+            let duration = timeIntervalString(Int(days) * 60 * 60 * 24)
+            let text = from == context.peerId
+                ? L.premium.boardingPeerGiftYouTitleUpdated(name, duration)
+                : L.premium.boardingPeerGiftTitleUpdated(name, duration)
+            return markdownValues.render(text, attributes: attributes)
         }
-        return .star
+        if let status {
+            guard let info = status.info else { return nil }
+            let packFile: TelegramMediaFile = status.items.first?.file._parse() ?? status.file
+            let packAttributes = MarkdownAttributes(body: attributes.body, bold: attributes.bold, link: attributes.link, linkAttribute: { _ in
+                (NSAttributedString.Key.link.rawValue, LinkHooks.shared.callbackLink("", { _ in
+                    PremiumAppActions.showStickerPackPreviewObserved(context, info.shortName, analyticsContext: analyticsContext)
+                }))
+            })
+            let text = L.premium.boardingPeerStatusCustomTitle(markdownValues.insert(peer.displayTitle), markdownValues.insert(info.title))
+            let title = NSMutableAttributedString(attributedString: markdownValues.render(text, attributes: packAttributes))
+            let range = title.string.nsstring.range(of: clown)
+            if range.location != NSNotFound {
+                title.addAttribute(TextInputAttributes.embedded, value: "\(packFile.fileId.id)", range: range)
+            }
+            return title
+        }
+        return markdownValues.render(L.premium.boardingPeerTitle(markdownValues.insert(peer.displayTitle)), attributes: attributes)
     }
 
     private func header() -> Value {
         let theme = presentation
-        let markdownValues = MarkdownTemplateValues()
-        let title: NSAttributedString
-        let info = NSMutableAttributedString()
-        let context = self.context
-        let analyticsContext = self.analyticsContext
-        let attributes = MarkdownAttributes(body: MarkdownAttributeSet(font: .medium(.header), textColor: theme.colors.text), bold: MarkdownAttributeSet(font: .bold(.text), textColor: theme.colors.text), link: MarkdownAttributeSet(font: .medium(.header), textColor: theme.colors.peerAvatarVioletBottom), linkAttribute: { contents in
-            return (NSAttributedString.Key.link.rawValue, contents)
-        })
-        switch sceneKind {
-        case let .gift(gift):
-            title = .initialize(string: L.premium.starGiftTitle, color: theme.colors.text, font: .medium(.header))
-            _ = info.append(string: L.premium.starGiftInfo(Int(gift.perUserLimit?.total ?? 0)), color: theme.colors.text, font: .normal(.text))
-            info.detectBoldColorInString(with: .medium(.text))
-        case .coin:
-            title = .initialize(string: L.premiumBoarding.businessTelegramBusiness, color: theme.colors.text, font: .medium(.header))
-            _ = info.append(string: isPremium ? L.premiumBoarding.businessTelegramBusinessHeaderInfo1 : L.premiumBoarding.businessTelegramBusinessHeaderInfo2, color: theme.colors.text, font: .normal(.text))
-        case .star where source == .grace_period:
-            title = .initialize(string: L.premium.boardingGraceTitle, color: theme.colors.text, font: .medium(.header))
-            _ = info.append(string: L.premium.boardingGraceText, color: theme.colors.text, font: .normal(.text))
-            info.detectBoldColorInString(with: .medium(.text))
-        case .star:
+        let bodyFont = NSFont.normal(.text)
+        let emphasisFont = NSFont.medium(.text)
+        var fields: [String: Value] = [
+            "hasEmojiStatus": .bool(peer?.emojiStatus != nil),
+            "titleWeight": .string(weight(.medium(.header))),
+            "bodyWeight": .string(weight(bodyFont)),
+            "emphasisWeight": .string(weight(emphasisFont)),
+            "sameBodyFont": .bool(bodyFont == emphasisFont),
+        ]
+        switch source {
+        case let .limitedGift(gift):
+            if let limit = gift.perUserLimit { fields["giftLimit"] = .int(Int(limit.total)) }
+        case .business, .business_standalone, .grace_period:
+            break
+        default:
             if let peer {
-                if case let .gift(from, _, days, _, _) = source {
-                    let text = from == context.peerId
-                        ? L.premium.boardingPeerGiftYouTitleUpdated(markdownValues.insert(peer.displayTitle), "\(timeIntervalString(Int(days) * 60 * 60 * 24))")
-                        : L.premium.boardingPeerGiftTitleUpdated(markdownValues.insert(peer.displayTitle), "\(timeIntervalString(Int(days) * 60 * 60 * 24))")
-                    title = markdownValues.render(text, attributes: attributes)
-                } else if let status {
-                    if let info = status.info {
-                        let packFile: TelegramMediaFile = status.items.first?.file._parse() ?? status.file
-                        let attr = markdownValues.render(L.premium.boardingPeerStatusCustomTitle(markdownValues.insert(peer.displayTitle), markdownValues.insert(info.title)), attributes: MarkdownAttributes(body: MarkdownAttributeSet(font: .medium(.header), textColor: theme.colors.text), bold: MarkdownAttributeSet(font: .bold(.text), textColor: theme.colors.text), link: MarkdownAttributeSet(font: .medium(.header), textColor: theme.colors.peerAvatarVioletBottom), linkAttribute: { _ in
-                            return (NSAttributedString.Key.link.rawValue, LinkHooks.shared.callbackLink("", { _ in
-                                PremiumAppActions.showStickerPackPreviewObserved(context, info.shortName, analyticsContext: analyticsContext)
-                            }))
-                        })).mutableCopy() as! NSMutableAttributedString
-                        let range = attr.string.nsstring.range(of: clown)
-                        if range.location != NSNotFound {
-                            attr.addAttribute(TextInputAttributes.embedded, value: "\(packFile.fileId.id)", range: range)
-                        }
-                        title = attr
-                    } else {
-                        title = .initialize(string: L.premium.boardingPeerStatusDefaultTitle(peer.displayTitle), color: theme.colors.text, font: .medium(.header))
-                    }
+                if let title = linkedPeerTitle(peer) {
+                    fields["linkedTitle"] = spans(title, defaultColor: theme.colors.text)
+                    fields["label"] = .string(TGUIKitAccessibility.spokenText(title))
                 } else {
-                    title = markdownValues.render(L.premium.boardingPeerTitle(markdownValues.insert(peer.displayTitle)), attributes: attributes)
+                    fields["statusName"] = .string(peer.displayTitle)
                 }
-                let text: String
-                if case let .gift(from, _, _, slug, _) = source {
-                    text = from == context.peerId ? L.premium.boardingPeerGiftYouInfo : (slug != nil ? L.premium.boardingPeerGiftLinkInfo : L.premium.boardingPeerGiftInfo)
-                } else if peer.emojiStatus != nil {
-                    text = L.premium.boardingPeerStatusInfo
-                } else {
-                    text = L.premium.boardingPeerInfo
-                }
-                _ = info.append(string: text, color: theme.colors.text, font: .normal(.text))
-                info.detectBoldColorInString(with: .medium(.text))
-            } else {
-                title = .initialize(string: isPremium ? L.premium.boardingGotTitle : L.premium.boardingTitle, color: theme.colors.text, font: .medium(.header))
-                if isPremium {
-                    info.append(AppActions.perform(.premiumApplyMessageEntities, context, (premiumConfiguration.statusEntities, premiumConfiguration.status, 13, { [weak self] peerId, _, _, action in
-                        self?.openInfo(peerId, action)
-                    }, nil, theme.colors.isDark, theme.bubbled)) ?? NSAttributedString())
-                } else {
-                    _ = info.append(string: L.premium.boardingInfo, color: theme.colors.text, font: .normal(.text))
-                    info.detectBoldColorInString(with: .medium(.text))
-                }
+            } else if isPremium {
+                let info = AppActions.perform(.premiumApplyMessageEntities, context, (premiumConfiguration.statusEntities, premiumConfiguration.status, 13, { [weak self] peerId, _, _, action in
+                    self?.openInfo(peerId, action)
+                }, nil, theme.colors.isDark, theme.bubbled)) ?? NSAttributedString()
+                fields["statusInfo"] = spans(info, defaultColor: theme.colors.text)
+                fields["detail"] = .string(TGUIKitAccessibility.spokenText(info))
             }
         }
-        let media: String
-        let sticker: Bool
-        switch sceneKind {
-        case .gift:
-            media = "premiumBoarding:gift"
-            sticker = true
-        case .coin:
-            media = "premiumBoarding:scene:coin"
-            sticker = false
-        case .star:
-            if peer?.emojiStatus != nil {
-                media = "premiumBoarding:status"
-                sticker = true
-            } else {
-                media = "premiumBoarding:scene:star"
-                sticker = false
-            }
-        }
-        return .record([
-            "media": .string(media),
-            "sticker": .bool(sticker),
-            "lift": .bool(peer?.emojiStatus != nil),
-            "title": spans(title, defaultColor: theme.colors.text),
-            "info": spans(info, defaultColor: theme.colors.text),
-            "label": .string(TGUIKitAccessibility.spokenText(title)),
-            "detail": .string(TGUIKitAccessibility.spokenText(info)),
-        ])
+        return .record(fields)
     }
 
     private func spans(_ text: NSAttributedString, defaultColor: NSColor) -> Value {
@@ -648,11 +613,16 @@ final class PremiumBoardingSession {
 
     private func makeAcceptView() -> PremiumFeaturesAccept? {
         if !isPremium, let period = periods.first(where: { Int($0.period.rawValue) == selectedMonths }) ?? periods.first {
-            return PremiumFeaturesAccept(title: buttonTitle(period), enabled: canMakePayment || activateForFree, kind: .subscribe, perform: { [weak self] window in
+            let canPay = canMakePayment
+            let activate = activateForFree
+            let offer = PremiumFeaturesAccept.Offer(months: Int(period.period.rawValue),
+                fullAmount: canPay && !activate ? period.fullAmount : "", renewal: source == .grace_period,
+                canPay: canPay, activateForFree: activate)
+            return PremiumFeaturesAccept(offer: offer, perform: { [weak self] window in
                 self?.accept(months: nil, window: window, close: { [weak self] in self?.close?() })
             })
         }
-        return PremiumFeaturesAccept(title: L.modal.ok, enabled: true, kind: .ok, perform: { [weak self] _ in
+        return PremiumFeaturesAccept(perform: { [weak self] _ in
             _ = self?.stackBack(animated: true)
         })
     }

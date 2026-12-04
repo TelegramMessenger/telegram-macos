@@ -1,3 +1,5 @@
+import AlertsUI
+import InputDataUI
 import LoomCore
 import LoomTelegram
 import Postbox
@@ -6,41 +8,29 @@ import TelegramContext
 import TelegramCore
 import TGUIKit
 
-enum ForumDisplayMode: Equatable {
-    case sidebar
-    case tabs
-    case list
-}
-
 enum ForumSettingsLoomLibrary {
-    static func record(isForum: Bool, mode: ForumDisplayMode) -> Value {
-        let display: String
-        switch mode {
-        case .sidebar: display = "sidebar"
-        case .tabs: display = "tabs"
-        case .list: display = "list"
+    static func make(context: any AccountContextProtocol, peerId: PeerId, upgraded: ((PeerId) -> Void)?) -> LoomLibraries {
+        let activePeerId = ValuePromise(peerId, ignoreRepeated: true)
+        let peer = activePeerId.get()
+        |> mapToSignal { id in
+            context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: id))
         }
-        return .record(["ready": .bool(true), "isForum": .bool(isForum), "mode": .string(display)])
-    }
-
-    static func make(context: any AccountContextProtocol, peerId: PeerId) -> LoomLibraries {
         let libraries = LoomLibraries([LoomTelegramLibraries.forumSettings])
         libraries.implementSource("forumSettings.state") { _, _, update in
-            let state = context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId))
+            let state = peer
             |> map { peer -> Value in
                 guard case let .channel(channel)? = peer else {
-                    return record(isForum: false, mode: .tabs)
+                    return .record(["ready": .bool(true), "channel": .null])
                 }
                 let flags = channel.flags
-                let mode: ForumDisplayMode
-                if flags.contains(.displayForumAsSidebar) {
-                    mode = .sidebar
-                } else if flags.contains(.displayForumAsTabs) {
-                    mode = .tabs
-                } else {
-                    mode = .list
-                }
-                return record(isForum: flags.contains(.isForum), mode: mode)
+                return .record([
+                    "ready": .bool(true),
+                    "channel": .record([
+                        "isForum": .bool(flags.contains(.isForum)),
+                        "displayForumAsSidebar": .bool(flags.contains(.displayForumAsSidebar)),
+                        "displayForumAsTabs": .bool(flags.contains(.displayForumAsTabs)),
+                    ]),
+                ])
             }
             |> distinctUntilChanged
             |> deliverOnMainQueue
@@ -51,16 +41,51 @@ enum ForumSettingsLoomLibrary {
             guard args.count == 3, let mode = args[2].asString, ["sidebar", "tabs", "list"].contains(mode) else { return }
             let event = args[0].text
             let isForum = args[1].isTruthy
-            let request = context.engine.peers.setChannelForumMode(
-                id: peerId,
-                isForum: isForum,
-                displayForumAsTabs: mode != "list",
-                displayForumAsSidebar: isForum && mode == "sidebar"
-            )
+            let request = peer |> take(1) |> castError(ConvertGroupToSupergroupError.self)
+            |> mapToSignal { peer -> Signal<PeerId?, ConvertGroupToSupergroupError> in
+                guard let peer else { return .fail(.generic) }
+                let target: Signal<PeerId, ConvertGroupToSupergroupError>
+                switch peer {
+                case let .legacyGroup(group):
+                    guard isForum else { return .fail(.generic) }
+                    if let migrated = group.migrationReference {
+                        target = .single(migrated.peerId)
+                    } else {
+                        target = context.engine.peers.convertGroupToSupergroup(peerId: group.id)
+                    }
+                case let .channel(channel):
+                    target = .single(channel.id)
+                default:
+                    return .fail(.generic)
+                }
+                return target |> mapToSignal { id in
+                    activePeerId.set(id)
+                    return context.engine.peers.setChannelForumMode(
+                        id: id,
+                        isForum: isForum,
+                        displayForumAsTabs: isForum && mode != "list",
+                        displayForumAsSidebar: isForum && mode == "sidebar"
+                    )
+                    |> map { _ -> PeerId? in }
+                    |> then(.single(id == peer.id ? nil : id))
+                    |> castError(ConvertGroupToSupergroupError.self)
+                }
+            }
             let tracked = request |> afterDisposed {
                 call.send(event, [])
             }
-            _ = showModalProgress(signal: tracked, for: context.window).startStandalone()
+            _ = showModalProgress(signal: tracked, for: context.window).startStandalone(next: { id in
+                if let id {
+                    upgraded?(id)
+                }
+            }, error: { error in
+                switch error {
+                case .tooManyChannels:
+                    AppActions.perform(.featureShowInactiveChannels, context, (.upgrade, nil))
+                case .generic:
+                    alert(for: context.window, info: L.unscoped.unknownError)
+                }
+            })
         }
         return libraries
     }

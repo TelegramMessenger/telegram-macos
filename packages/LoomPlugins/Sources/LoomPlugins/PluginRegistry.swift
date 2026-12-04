@@ -53,6 +53,7 @@ public struct LoomPluginRecord: Codable, Equatable {
     public var scheduledMutePolicy: LoomPluginScheduledMutePolicy?
     public var crashStrikes: Int?
     public var appTrust: Bool? = nil
+    public var origin: LoomPluginOrigin? = nil
 
     public static var allowsAppTrust: Bool {
         #if DEBUG
@@ -90,6 +91,8 @@ public struct LoomPluginInstall {
     let studioRegistry: LoomPluginRegistry?
     let retainsGrants: Bool
     let replaceGrants: Bool
+    public let keepsEdits: Bool
+    fileprivate var isCurrent: () -> Bool = { true }
 }
 
 public final class LoomPluginRegistry {
@@ -121,8 +124,7 @@ public final class LoomPluginRegistry {
                   index.records.allSatisfy({ id, record in
                       id == record.manifest.id && (try? record.manifest.validate()) != nil &&
                       record.grants.isSubset(of: record.manifest.requestedGrants) &&
-                      record.digest.utf8.count == 64 &&
-                      record.digest.utf8.allSatisfy { (48...57).contains($0) || (97...102).contains($0) }
+                      Self.validDigest(record.digest) && (record.origin.map { Self.validOrigin($0, of: record) } ?? true)
                   }), index.removeData.allSatisfy({ id in
                       id.utf8.count <= 100 && id.split(separator: ".", omittingEmptySubsequences: false).allSatisfy { LoomPluginManifest.identifier(String($0)) }
                   }) else { throw LoomPluginError.invalid("Plugin index is invalid") }
@@ -161,6 +163,7 @@ public final class LoomPluginRegistry {
     private var loadedJournals = Set<String>()
     private var journalSave: DispatchWorkItem?
     private var running: [String: Int] = [:]
+    private var copying = Set<String>()
     var didInvalidate: ((String) -> Void)?
     public var didChange: (() -> Void)?
 
@@ -245,8 +248,10 @@ public final class LoomPluginRegistry {
         record.enabled && packages[record.manifest.id]?.digest == record.digest
     }
 
-    public func prepare(_ package: LoomPluginPackage, developmentFolder: URL? = nil, replaceGrants: Bool = false) throws -> LoomPluginInstall {
-        try prepare(package, developmentFolder: developmentFolder, replaceGrants: replaceGrants, fromStudio: false)
+    public func prepare(_ package: LoomPluginPackage, developmentFolder: URL? = nil, replaceGrants: Bool = false, isCurrent: @escaping () -> Bool = { true }) throws -> LoomPluginInstall {
+        var plan = try prepare(package, developmentFolder: developmentFolder, replaceGrants: replaceGrants, fromStudio: false)
+        plan.isCurrent = isCurrent
+        return plan
     }
 
     @_spi(AssistantStudio) public func prepareStudioInstall(_ package: LoomPluginPackage) throws -> LoomPluginInstall {
@@ -270,6 +275,18 @@ public final class LoomPluginRegistry {
         guard !index.removeData.contains(manifest.id) else {
             throw LoomPluginError.unavailable("Plugin data is still being removed")
         }
+        if let developmentFolder, let copy = editedCopy(inFolder: developmentFolder), copy.manifest.id != manifest.id {
+            throw LoomPluginError.denied("This folder holds the edited copy of \(copy.manifest.id); its id can't change")
+        }
+        if let previous, let origin = previous.origin {
+            guard !fromStudio else { throw LoomPluginError.denied("An edited copy of this plugin is installed") }
+            if developmentFolder == nil {
+                return try prepareKeptUpdate(package, copy: previous, origin: origin, replaceGrants: replaceGrants)
+            }
+            guard developmentFolder?.standardizedFileURL.path == previous.developmentFolder?.standardizedFileURL.path else {
+                throw LoomPluginError.denied("An edited copy of this plugin is installed from another folder")
+            }
+        }
         if let previous {
             let developmentReload = developmentFolder != nil && developmentFolder == previous.developmentFolder
             guard previous.signer == package.signer, developmentReload || manifest.version > previous.manifest.version,
@@ -279,18 +296,37 @@ public final class LoomPluginRegistry {
         } else if index.records.count >= Self.maxPlugins {
             throw LoomPluginError.budget("At most \(Self.maxPlugins) plugins may be installed")
         }
-        if index.records.values.contains(where: { record in
-            record.manifest.id != manifest.id && record.manifest.extensions.contains { other in
-                other.point == .command && manifest.extensions.contains { $0.point == .command && $0.trigger == other.trigger }
-            }
-        }) { throw LoomPluginError.invalid("Another plugin has already registered this command") }
+        try checkCommands(manifest)
         let retainsGrants = !replaceGrants && (package.signer != nil || developmentFolder != nil)
         let granted = retainsGrants ? previous?.grants ?? [] : []
         let existing = retainsGrants ? previous?.manifest.requestedGrants ?? [] : []
         let added = manifest.requestedGrants.subtracting(existing).union(manifest.requiredGrants.subtracting(granted))
         return LoomPluginInstall(package: package, previous: previous, added: added,
                                  developmentFolder: developmentFolder, studioRegistry: fromStudio ? self : nil,
-                                 retainsGrants: retainsGrants, replaceGrants: replaceGrants)
+                                 retainsGrants: retainsGrants, replaceGrants: replaceGrants, keepsEdits: false)
+    }
+
+    private func checkCommands(_ manifest: LoomPluginManifest) throws {
+        if index.records.values.contains(where: { record in
+            record.manifest.id != manifest.id && record.manifest.extensions.contains { other in
+                other.point == .command && manifest.extensions.contains { $0.point == .command && $0.trigger == other.trigger }
+            }
+        }) { throw LoomPluginError.invalid("Another plugin has already registered this command") }
+    }
+
+    private func prepareKeptUpdate(_ package: LoomPluginPackage, copy: LoomPluginRecord, origin: LoomPluginOrigin,
+                                   replaceGrants: Bool) throws -> LoomPluginInstall {
+        let manifest = package.manifest
+        guard package.signer == origin.signer, manifest.version > max(origin.version, origin.update?.version ?? origin.version) else {
+            throw LoomPluginError.denied("Updates require the same publisher and a higher version")
+        }
+        try checkCommands(manifest)
+        let retainsGrants = !replaceGrants && package.signer != nil
+        let granted = retainsGrants ? origin.grants : []
+        let existing = retainsGrants ? origin.requested : []
+        let added = manifest.requestedGrants.subtracting(existing).union(manifest.requiredGrants.subtracting(granted))
+        return LoomPluginInstall(package: package, previous: copy, added: added, developmentFolder: nil, studioRegistry: nil,
+                                 retainsGrants: retainsGrants, replaceGrants: replaceGrants, keepsEdits: true)
     }
 
     public func install(_ plan: LoomPluginInstall, consent: Set<String>) throws {
@@ -298,6 +334,7 @@ public final class LoomPluginRegistry {
     }
 
     private func install(_ plan: LoomPluginInstall, consent: Set<String>, appTrust: Bool) throws {
+        guard plan.isCurrent() else { throw LoomPluginError.denied("The development run ended while the installation was pending") }
         let package = plan.package
         guard package.trust == (appTrust ? .app : .user) else {
             throw LoomPluginError.denied("App access is only for Loom Developer projects in Debug builds")
@@ -308,8 +345,12 @@ public final class LoomPluginRegistry {
         }
         let checked = try prepare(package, developmentFolder: plan.developmentFolder, replaceGrants: plan.replaceGrants,
                                   fromStudio: plan.studioRegistry != nil)
-        guard checked.previous == plan.previous, consent.isSubset(of: checked.added) else {
+        guard checked.previous == plan.previous, checked.keepsEdits == plan.keepsEdits, consent.isSubset(of: checked.added) else {
             throw LoomPluginError.denied("The plugin changed while consent was open")
+        }
+        if checked.keepsEdits {
+            try keepUpdate(package, plan: checked, consent: consent)
+            return
         }
         let retained = checked.retainsGrants ? checked.previous?.grants ?? [] : []
         let grants = retained.intersection(package.manifest.requestedGrants).union(consent)
@@ -324,7 +365,8 @@ public final class LoomPluginRegistry {
                                       enabled: checked.previous?.enabled ?? true, notice: checked.previous?.notice,
                                       developmentFolder: plan.developmentFolder, badges: checked.previous?.badges,
                                       scheduledNotifications: retainedNotifications,
-                                      scheduledMutePolicy: retainedMutePolicy, appTrust: appTrust ? true : nil)
+                                      scheduledMutePolicy: retainedMutePolicy, appTrust: appTrust ? true : nil,
+                                      origin: plan.developmentFolder == nil ? nil : checked.previous?.origin)
         let url = packageURL(record)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         try archive.write(to: url, options: .atomic)
@@ -337,7 +379,7 @@ public final class LoomPluginRegistry {
             throw error
         }
         packages[id] = package
-        if let previous = checked.previous, previous.digest != package.digest {
+        if let previous = checked.previous, packageURL(previous) != packageURL(record) {
             try? FileManager.default.removeItem(at: packageURL(previous))
         }
         didInvalidate?(id)
@@ -346,6 +388,9 @@ public final class LoomPluginRegistry {
 
     public func installDevelopment(_ plan: LoomPluginInstall, trust: LoomTrust = .user) throws -> Set<String> {
         guard plan.developmentFolder != nil, plan.studioRegistry == nil else { throw LoomPluginError.denied("Expected a development project") }
+        guard index.records[plan.package.manifest.id]?.origin == nil else {
+            throw LoomPluginError.denied("An edited copy keeps the original's permissions; new ones need review")
+        }
         guard trust == plan.package.trust, trust == .user || LoomPluginRecord.allowsAppTrust else {
             throw LoomPluginError.denied("App access is only for Loom Developer projects in Debug builds")
         }
@@ -370,6 +415,8 @@ public final class LoomPluginRegistry {
     public func revoke(_ permission: String, plugin id: String) throws {
         try change(id, invalidate: true) {
             $0.grants.remove(permission)
+            $0.origin?.grants.remove(permission)
+            $0.origin?.update?.grants.remove(permission)
             if $0.manifest.requiredGrants.contains(permission) { $0.enabled = false }
             if permission == "notifications" { $0.scheduledNotifications = nil }
             if permission == "chats.mute.scheduled" { $0.scheduledMutePolicy = nil }
@@ -567,18 +614,9 @@ public final class LoomPluginRegistry {
         }
     }
 
-    private static func readPackage(at url: URL, record: LoomPluginRecord, verifier: LoomPluginPackage.VerifySignature?,
-                                    compile: @escaping LoomPluginPackage.Compile, importModel: LoomPluginPackage.ImportModel?) throws -> LoomPluginPackage {
-        let descriptor = open(url.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
-        guard descriptor >= 0 else { throw LoomPluginError.invalid("Cannot open installed package") }
-        defer { close(descriptor) }
-        var statBuffer = stat()
-        guard fstat(descriptor, &statBuffer) == 0, statBuffer.st_mode & S_IFMT == S_IFREG,
-              statBuffer.st_size > 0, statBuffer.st_size <= 16 * 1024 * 1024 else {
-            throw LoomPluginError.invalid("Invalid installed package file")
-        }
-        let data = try LoomPluginPackage.readFile(descriptor, size: Int(statBuffer.st_size))
-        let files = try LoomPluginArchive.installedFiles(data)
+    static func readPackage(at url: URL, record: LoomPluginRecord, verifier: LoomPluginPackage.VerifySignature?,
+                            compile: @escaping LoomPluginPackage.Compile, importModel: LoomPluginPackage.ImportModel?) throws -> LoomPluginPackage {
+        let files = try readArchiveFiles(at: url)
         guard LoomPluginPackage.hash(files) == record.digest else {
             throw LoomPluginError.invalid("Installed package integrity check failed")
         }
@@ -590,6 +628,19 @@ public final class LoomPluginRegistry {
             throw LoomPluginError.invalid("Installed package identity changed")
         }
         return package
+    }
+
+    static func readArchiveFiles(at url: URL) throws -> [String: Data] {
+        let descriptor = open(url.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+        guard descriptor >= 0 else { throw LoomPluginError.invalid("Cannot open installed package") }
+        defer { close(descriptor) }
+        var statBuffer = stat()
+        guard fstat(descriptor, &statBuffer) == 0, statBuffer.st_mode & S_IFMT == S_IFREG,
+              statBuffer.st_size > 0, statBuffer.st_size <= 16 * 1024 * 1024 else {
+            throw LoomPluginError.invalid("Invalid installed package file")
+        }
+        let data = try LoomPluginPackage.readFile(descriptor, size: Int(statBuffer.st_size))
+        return try LoomPluginArchive.installedFiles(data)
     }
 
     func namespace(_ id: String) -> LoomStoreNamespace {
@@ -671,7 +722,7 @@ public final class LoomPluginRegistry {
     }
 
     private func packageURL(_ record: LoomPluginRecord) -> URL {
-        root.appendingPathComponent(record.manifest.id + "-" + record.digest + ".package")
+        packageURL(id: record.manifest.id, digest: record.digest, edited: record.origin != nil)
     }
 
     private func journalURL(_ id: String) -> URL { root.appendingPathComponent(id + ".journal") }
@@ -694,8 +745,9 @@ public final class LoomPluginRegistry {
                 guard let self, self.index.removeData.contains(id) else { return }
                 do {
                     for file in try FileManager.default.contentsOfDirectory(at: self.root, includingPropertiesForKeys: nil) {
+                        let stem = file.deletingPathExtension().lastPathComponent
                         if file.lastPathComponent.hasPrefix(id + "-"), file.pathExtension == "package",
-                           file.deletingPathExtension().lastPathComponent.dropFirst(id.count + 1).count == 64 {
+                           (stem.hasSuffix(Self.editedSuffix) ? stem.dropLast(Self.editedSuffix.count) : Substring(stem)).dropFirst(id.count + 1).count == 64 {
                             try FileManager.default.removeItem(at: file)
                         }
                     }
@@ -712,4 +764,318 @@ public final class LoomPluginRegistry {
             }
         }
     }
+}
+
+public struct LoomPluginOrigin: Codable, Equatable {
+    public let version: LoomPluginVersion
+    public let digest: String
+    public let signer: String?
+    public let author: String
+    public var grants: Set<String>
+    public let requested: Set<String>
+    public var update: LoomPluginOriginUpdate?
+}
+
+public struct LoomPluginOriginUpdate: Codable, Equatable {
+    public let version: LoomPluginVersion
+    public let digest: String
+    public var grants: Set<String>
+    public let requested: Set<String>
+    public var dismissed: Bool?
+}
+
+public struct LoomPluginEditableSource {
+    public let record: LoomPluginRecord
+    public let files: [String: Data]
+}
+
+extension LoomPluginRegistry {
+    static let unsignedMembers: Set<String> = ["signature.json", "integrity.sha256"]
+    private static let maxOriginGrants = 128
+
+    static func validDigest(_ digest: String) -> Bool {
+        digest.utf8.count == 64 && digest.utf8.allSatisfy { (48...57).contains($0) || (97...102).contains($0) }
+    }
+
+    static func validOrigin(_ origin: LoomPluginOrigin, of record: LoomPluginRecord) -> Bool {
+        guard record.developmentFolder != nil, record.signer == nil, record.appTrust != true, validDigest(origin.digest),
+              origin.requested.count <= maxOriginGrants, origin.grants.isSubset(of: origin.requested),
+              origin.signer.map({ LoomPluginManifest.display($0, limit: 200) }) ?? true,
+              LoomPluginManifest.display(origin.author, limit: 200) else { return false }
+        guard let update = origin.update else { return true }
+        return validDigest(update.digest) && update.version > origin.version &&
+            update.requested.count <= maxOriginGrants && update.grants.isSubset(of: update.requested)
+    }
+
+    public func isEditedCopy(_ id: String) -> Bool { record(id)?.origin != nil }
+
+    public func editedCopy(inFolder folder: URL) -> LoomPluginRecord? {
+        let path = folder.standardizedFileURL.path
+        return index.records.values.first { $0.origin != nil && $0.developmentFolder?.standardizedFileURL.path == path }
+    }
+
+    public func editableSource(_ id: String, completion: @escaping (Result<LoomPluginEditableSource, Error>) -> Void) {
+        guard LoomPlatform.supportsUntrustedContent else {
+            completion(.failure(LoomPluginError.unavailable(LoomPlatform.untrustedContentUnavailable)))
+            return
+        }
+        guard let record = record(id), !isRemoving(id) else {
+            completion(.failure(LoomPluginError.unavailable("Plugin is not installed")))
+            return
+        }
+        guard record.origin == nil, record.developmentFolder == nil, record.trust == .user else {
+            completion(.failure(LoomPluginError.denied("This plugin is already a Loom Developer project")))
+            return
+        }
+        readVerified(packageURL(record), record: record) { [weak self] result in
+            guard let self else { return }
+            completion(result.flatMap { package in
+                guard let current = self.record(id), current.sameIdentity(as: record) else {
+                    return .failure(LoomPluginError.denied("The plugin changed while it was being copied"))
+                }
+                return .success(LoomPluginEditableSource(record: current, files: package.files.filter { !Self.unsignedMembers.contains($0.key) }))
+            })
+        }
+    }
+
+    public func installEditedCopy(_ package: LoomPluginPackage, folder: URL, of original: LoomPluginRecord,
+                                  completion: @escaping (Result<Void, Error>) -> Void) {
+        let id = original.manifest.id
+        let url: URL
+        do {
+            url = packageURL(try editedCopyRecord(package, folder: folder, of: original))
+        } catch {
+            completion(.failure(error))
+            return
+        }
+        guard copying.insert(id).inserted else {
+            completion(.failure(LoomPluginError.unavailable("The plugin is already being copied")))
+            return
+        }
+        packageQueue.async { [weak self] in
+            let written = Result { try LoomPluginArchive.installedPayload(package.files).write(to: url, options: .atomic) }
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.copying.remove(id)
+                do {
+                    try written.get()
+                    try self.commitEditedCopy(package, record: self.editedCopyRecord(package, folder: folder, of: original), written: url)
+                    completion(.success(()))
+                } catch {
+                    if case .success = written, self.record(id).map(self.packageURL) != url {
+                        try? FileManager.default.removeItem(at: url)
+                    }
+                    completion(.failure(error))
+                }
+            }
+        }
+    }
+
+    func installEditedCopy(_ package: LoomPluginPackage, folder: URL, of original: LoomPluginRecord) throws {
+        let copy = try editedCopyRecord(package, folder: folder, of: original)
+        guard !copying.contains(original.manifest.id) else { throw LoomPluginError.unavailable("The plugin is already being copied") }
+        let url = packageURL(copy)
+        try LoomPluginArchive.installedPayload(package.files).write(to: url, options: .atomic)
+        try commitEditedCopy(package, record: copy, written: url)
+    }
+
+    private func editedCopyRecord(_ package: LoomPluginPackage, folder: URL, of original: LoomPluginRecord) throws -> LoomPluginRecord {
+        guard LoomPlatform.supportsUntrustedContent else { throw LoomPluginError.unavailable(LoomPlatform.untrustedContentUnavailable) }
+        let id = original.manifest.id
+        guard let current = record(id), current.sameIdentity(as: original), current.origin == nil, current.developmentFolder == nil,
+              current.trust == .user, !isRemoving(id) else {
+            throw LoomPluginError.denied("The plugin changed while it was being copied")
+        }
+        guard editedCopy(inFolder: folder) == nil else { throw LoomPluginError.denied("This folder already holds an edited copy") }
+        guard package.manifest.id == id, package.signer == nil, package.trust == .user,
+              package.files["signature.json"] == nil else {
+            throw LoomPluginError.denied("An edited copy must be an unsigned project of the same plugin")
+        }
+        let added = package.manifest.requestedGrants.subtracting(current.manifest.requestedGrants)
+            .union(package.manifest.requiredGrants.subtracting(current.grants))
+        guard added.isEmpty else { throw LoomPluginError.denied("The copy asks for permissions the original doesn't have") }
+        try checkCommands(package.manifest)
+        let grants = current.grants.intersection(package.manifest.requestedGrants)
+        let origin = LoomPluginOrigin(version: current.manifest.version, digest: current.digest, signer: current.signer,
+                                      author: current.manifest.author, grants: current.grants,
+                                      requested: current.manifest.requestedGrants, update: nil)
+        let copy = LoomPluginRecord(manifest: package.manifest, digest: package.digest, signer: nil, grants: grants,
+                                    enabled: current.enabled, notice: nil, developmentFolder: folder.standardizedFileURL,
+                                    badges: current.badges,
+                                    scheduledNotifications: grants.contains("notifications") ? current.scheduledNotifications : nil,
+                                    scheduledMutePolicy: grants.contains("chats.mute.scheduled") ? current.scheduledMutePolicy : nil,
+                                    crashStrikes: nil, appTrust: nil, origin: origin)
+        guard Self.validOrigin(origin, of: copy) else { throw LoomPluginError.invalid("The plugin's publisher identity can't be recorded") }
+        return copy
+    }
+
+    private func commitEditedCopy(_ package: LoomPluginPackage, record copy: LoomPluginRecord, written url: URL) throws {
+        let id = copy.manifest.id
+        try replace(id, with: copy, written: url)
+        packages[id] = package
+        didInvalidate?(id)
+        didChange?()
+    }
+
+    public func keptSources(_ id: String, completion: @escaping (Result<(original: [String: Data], update: [String: Data]), Error>) -> Void) {
+        guard let copy = record(id), let origin = copy.origin, let update = origin.update else {
+            completion(.failure(LoomPluginError.unavailable("No update is waiting for this plugin")))
+            return
+        }
+        let strip: (LoomPluginPackage) -> [String: Data] = { $0.files.filter { !Self.unsignedMembers.contains($0.key) } }
+        let original = LoomPluginExpectedPackage(id: id, digest: origin.digest, signer: origin.signer, version: origin.version)
+        let next = LoomPluginExpectedPackage(id: id, digest: update.digest, signer: origin.signer, version: update.version)
+        readVerified(packageURL(id: id, digest: origin.digest), expected: original) { [weak self] first in
+            guard let self else { return }
+            switch first {
+            case let .failure(error):
+                completion(.failure(error))
+            case let .success(originalPackage):
+                self.readVerified(self.packageURL(id: id, digest: update.digest), expected: next) { second in
+                    completion(second.map { (strip(originalPackage), strip($0)) })
+                }
+            }
+        }
+    }
+
+    public func dismissUpdate(_ id: String) throws {
+        guard record(id)?.origin?.update != nil else { return }
+        try change(id, invalidate: false) { $0.origin?.update?.dismissed = true }
+    }
+
+    public func restoreOriginal(_ id: String, useUpdate: Bool, completion: @escaping (Result<URL?, Error>) -> Void) {
+        guard let copy = record(id), let origin = copy.origin, !isRemoving(id) else {
+            completion(.failure(LoomPluginError.unavailable("No edited copy of this plugin is installed")))
+            return
+        }
+        let target: (digest: String, version: LoomPluginVersion)
+        if useUpdate {
+            guard let update = origin.update else {
+                completion(.failure(LoomPluginError.unavailable("No update is waiting for this plugin")))
+                return
+            }
+            target = (update.digest, update.version)
+        } else {
+            target = (origin.digest, origin.version)
+        }
+        let expected = LoomPluginExpectedPackage(id: id, digest: target.digest, signer: origin.signer, version: target.version)
+        readVerified(packageURL(id: id, digest: target.digest), expected: expected) { [weak self] result in
+            guard let self else { return }
+            do {
+                let package = try result.get()
+                guard let current = self.record(id), current.sameIdentity(as: copy), let kept = current.origin,
+                      let granted = useUpdate ? kept.update?.grants : kept.grants else {
+                    throw LoomPluginError.denied("The plugin changed while it was being restored")
+                }
+                let grants = granted.intersection(package.manifest.requestedGrants)
+                let complete = package.manifest.requiredGrants.isSubset(of: grants)
+                let restored = LoomPluginRecord(manifest: package.manifest, digest: package.digest, signer: package.signer, grants: grants,
+                                                enabled: current.enabled && complete, notice: nil, developmentFolder: nil,
+                                                badges: current.badges,
+                                                scheduledNotifications: grants.contains("notifications") ? current.scheduledNotifications : nil,
+                                                scheduledMutePolicy: grants.contains("chats.mute.scheduled") ? current.scheduledMutePolicy : nil,
+                                                crashStrikes: nil, appTrust: nil, origin: nil)
+                try self.replace(id, with: restored, written: nil)
+                try? FileManager.default.removeItem(at: self.packageURL(copy))
+                for digest in Set([origin.digest, origin.update?.digest].compactMap { $0 }) where digest != package.digest {
+                    try? FileManager.default.removeItem(at: self.packageURL(id: id, digest: digest))
+                }
+                self.packages[id] = package
+                self.didInvalidate?(id)
+                self.didChange?()
+                completion(.success(copy.developmentFolder))
+            } catch {
+                completion(.failure(error))
+            }
+        }
+    }
+
+    func keepUpdate(_ package: LoomPluginPackage, plan: LoomPluginInstall, consent: Set<String>) throws {
+        let id = package.manifest.id
+        guard let planned = plan.previous, let copy = record(id), copy.sameIdentity(as: planned), var origin = copy.origin else {
+            throw LoomPluginError.denied("The plugin changed while consent was open")
+        }
+        let retained = plan.retainsGrants ? origin.grants : []
+        let grants = retained.intersection(package.manifest.requestedGrants).union(consent)
+        guard package.manifest.requiredGrants.isSubset(of: grants) else {
+            throw LoomPluginError.denied("The plugin needs all required permissions to work")
+        }
+        let replaced = origin.update?.digest
+        origin.update = LoomPluginOriginUpdate(version: package.manifest.version, digest: package.digest, grants: grants,
+                                               requested: package.manifest.requestedGrants, dismissed: nil)
+        var next = copy
+        next.origin = origin
+        guard Self.validOrigin(origin, of: next) else { throw LoomPluginError.invalid("The update can't be recorded") }
+        let url = packageURL(id: id, digest: package.digest)
+        try LoomPluginArchive.installedPayload(package.files).write(to: url, options: .atomic)
+        try replace(id, with: next, written: url)
+        if let replaced, ![origin.digest, package.digest].contains(replaced) {
+            try? FileManager.default.removeItem(at: packageURL(id: id, digest: replaced))
+        }
+        didChange?()
+    }
+
+    private func replace(_ id: String, with record: LoomPluginRecord, written: URL?) throws {
+        var next = index
+        next.records[id] = record
+        do {
+            try save(next)
+        } catch {
+            if let written { try? FileManager.default.removeItem(at: written) }
+            throw error
+        }
+    }
+
+    private func isRemoving(_ id: String) -> Bool { index.removeData.contains(id) }
+
+    private static let editedSuffix = ".edited"
+
+    private func packageURL(id: String, digest: String, edited: Bool = false) -> URL {
+        root.appendingPathComponent(id + "-" + digest + (edited ? Self.editedSuffix : "") + ".package")
+    }
+
+    private func readVerified(_ url: URL, record: LoomPluginRecord, completion: @escaping (Result<LoomPluginPackage, Error>) -> Void) {
+        packageQueue.async { [weak self, verifier, compile, importModel] in
+            guard self != nil else { return }
+            let result = Result { try Self.readPackage(at: url, record: record, verifier: verifier, compile: compile, importModel: importModel) }
+            DispatchQueue.main.async { completion(result) }
+        }
+    }
+
+    private func readVerified(_ url: URL, expected: LoomPluginExpectedPackage, completion: @escaping (Result<LoomPluginPackage, Error>) -> Void) {
+        packageQueue.async { [weak self, verifier, compile, importModel] in
+            guard self != nil else { return }
+            let result = Result { () throws -> LoomPluginPackage in
+                let files = try Self.readArchiveFiles(at: url)
+                guard LoomPluginPackage.hash(files) == expected.digest else {
+                    throw LoomPluginError.invalid("The kept original failed its integrity check")
+                }
+                let package = try LoomPluginPackage(files: files, development: false, verifier: verifier, compile: compile,
+                                                    importModel: importModel, installed: true, trust: .user)
+                guard package.manifest.id == expected.id, package.signer == expected.signer,
+                      package.manifest.version == expected.version else {
+                    throw LoomPluginError.invalid("The kept original's identity changed")
+                }
+                return package
+            }
+            DispatchQueue.main.async { completion(result) }
+        }
+    }
+}
+
+extension LoomPluginRecord {
+    public func sameIdentity(as other: LoomPluginRecord) -> Bool {
+        manifest.id == other.manifest.id && digest == other.digest && grants == other.grants &&
+            manifest.version == other.manifest.version && signer == other.signer &&
+            developmentFolder?.standardizedFileURL.path == other.developmentFolder?.standardizedFileURL.path &&
+            origin?.digest == other.origin?.digest && origin?.grants == other.origin?.grants &&
+            origin?.update?.digest == other.origin?.update?.digest
+    }
+}
+
+private struct LoomPluginExpectedPackage {
+    let id: String
+    let digest: String
+    let signer: String?
+    let version: LoomPluginVersion
 }

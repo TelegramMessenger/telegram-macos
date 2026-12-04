@@ -46,19 +46,15 @@ enum ColdStartLockLoomLibrary {
     }
 
     static func appearance(_ theme: TelegramPresentationTheme) -> Value {
-        return appearance(bubbled: theme.bubbled, serviceLink: serviceLink(theme))
-    }
-
-    static func appearance(bubbled: Bool, serviceLink: Bool = true) -> Value {
-        return .record(["bubbled": .bool(bubbled), "serviceLink": .bool(serviceLink)])
-    }
-
-    static func serviceLink(_ theme: TelegramPresentationTheme) -> Bool {
+        var look: [String: Value] = ["bubbled": .bool(theme.bubbled)]
         switch theme.controllerBackgroundMode {
-        case .gradient, .background:
-            return true
+        case .gradient:
+            look["backgroundMode"] = .string("gradient")
+        case .background:
+            look["backgroundMode"] = .string("background")
         default:
-            return theme.chatBackground != theme.chatServiceItemColor
+            look["sameColors"] = .bool(theme.chatBackground == theme.chatServiceItemColor)
         }
+        return .record(look)
     }
 }

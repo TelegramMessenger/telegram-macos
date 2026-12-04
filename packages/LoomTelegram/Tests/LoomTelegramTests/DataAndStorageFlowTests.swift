@@ -28,7 +28,10 @@ final class DataAndStorageFlowTests: XCTestCase {
     }
 
     private static func state(autoDownload: Bool = true, reset: Bool = true, sensitive: Bool? = nil) -> Value {
-        .record(["ready": .bool(true), "storage": .string("2 GB"), "network": .string(""), "autoDownload": .bool(autoDownload), "photo": .string("On for all chats"), "video": .string("Up to 10 MB for all chats"), "file": .string("Off for all chats"), "resetEnabled": .bool(reset), "folder": .string("~/Downloads"), "autoplayGifs": .bool(true), "autoplayVideos": .bool(false), "proxy": .string("Disabled"), "canSensitive": .bool(sensitive != nil), "sensitive": .bool(sensitive ?? false), "exportTitle": .string("Export"), "exportInfo": .string("Info")])
+        func category(_ enabled: Bool, size: String = "") -> Value {
+            .record(["privateChats": .bool(enabled), "groups": .bool(enabled), "channels": .bool(enabled), "size": .string(size)])
+        }
+        return .record(["ready": .bool(true), "storage": .string("2 GB"), "network": .string(""), "autoDownload": .bool(autoDownload), "photo": category(true), "video": category(true, size: "10 MB"), "file": category(false), "resetEnabled": .bool(reset), "folder": .string("~/Downloads"), "autoplayGifs": .bool(true), "autoplayVideos": .bool(false), "proxy": .string("disabled"), "canSensitive": .bool(sensitive != nil), "sensitive": .bool(sensitive ?? false), "exportTitle": .string("Export"), "exportInfo": .string("Info")])
     }
 
     private final class Harness {
@@ -68,7 +71,7 @@ final class DataAndStorageFlowTests: XCTestCase {
         let doc = try Document(data: LoomCompiler.compile(try source(), prelude: LoomPrelude.telegram, libraries: h.libraries, trust: .app).encoded())
         XCTAssertEqual(doc.meta["commandBackKeyPassThrough"], .bool(true))
         XCTAssertEqual(doc.meta["swipeBackUsesDistanceThreshold"], .bool(true))
-        let runtime = LoomRuntime(document: doc, initialState: ["focus": .string(focus)], libraries: h.libraries, trust: .app)
+        let runtime = LoomRuntime(document: doc, environment: try EnglishFlowEnvironment(), initialState: ["focus": .string(focus)], libraries: h.libraries, trust: .app)
         runtime.activateSources()
         _ = runtime.flush()
         return runtime
@@ -124,7 +127,7 @@ final class DataAndStorageFlowTests: XCTestCase {
         pump(runtime)
         try XCTUnwrap(h.confirm)()
         pump(runtime)
-        XCTAssertEqual(h.calls, ["confirm DataAndStorage.Confirm.ResetSettings", "reset"])
+        XCTAssertEqual(h.calls, ["confirm Undo all custom auto-download settings.", "reset"])
     }
 
     func testDisabledCategoriesAndSensitive() throws {
@@ -162,11 +165,11 @@ final class DataAndStorageFlowTests: XCTestCase {
 
         let english: Value = .record([
             "id": .string("speechLanguage.en"), "language": .string("en"), "name": .string("English"),
-            "status": .string("Download available"), "selected": .bool(true), "downloadable": .bool(true),
+            "size": .string(""), "selected": .bool(true), "installed": .bool(false),
         ])
         let polish: Value = .record([
             "id": .string("speechLanguage.pl"), "language": .string("pl"), "name": .string("Polish"),
-            "status": .string("Downloaded"), "selected": .bool(false), "downloadable": .bool(false),
+            "size": .string(""), "selected": .bool(false), "installed": .bool(true),
         ])
         let download: Value = .record([
             "id": .string("speechDownload.en"), "language": .string("en"), "name": .string("English"), "download": .bool(true),

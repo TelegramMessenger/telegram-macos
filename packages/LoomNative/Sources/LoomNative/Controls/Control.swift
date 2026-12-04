@@ -2,6 +2,7 @@ import LoomAppKit
 import Cocoa
 import SwiftSignalKit
 import AppKit
+import IdentifiedEquatable
 
 public enum ControlState {
     case Normal
@@ -27,8 +28,9 @@ public enum ControlEvent {
 private let longHandleDisposable = MetaDisposable()
 
 
-internal struct ControlEventHandler : Hashable {
-    static func == (lhs: ControlEventHandler, rhs: ControlEventHandler) -> Bool {
+internal struct ControlEventHandler : Hashable, ValueEquatable {
+    func isValueEqual(to rhs: ControlEventHandler) -> Bool {
+        let lhs = self
         return lhs.identifier == rhs.identifier
     }
     
@@ -41,8 +43,9 @@ internal struct ControlEventHandler : Hashable {
         hasher.combine(identifier)
     }
 }
-internal struct ControlStateHandler : Hashable {
-    static func == (lhs: ControlStateHandler, rhs: ControlStateHandler) -> Bool {
+internal struct ControlStateHandler : Hashable, ValueEquatable {
+    func isValueEqual(to rhs: ControlStateHandler) -> Bool {
+        let lhs = self
         return lhs.identifier == rhs.identifier
     }
     let identifier: UInt32

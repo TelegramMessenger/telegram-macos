@@ -60,6 +60,11 @@ component PluginCard(plugin) {
             Spacer()
             RowNext()
         }.onTap { emit("details", plugin.id) }
+        if plugin.pendingUpdate != "" && !plugin.updateDismissed {
+            RowSeparator()
+            PluginCopyUpdate(plugin: plugin)
+        }
+        PluginEditRows(plugin: plugin)
         RowSeparator()
         ActionRow(title: l10n("Plugins.Uninstall"), id: "remove:\(plugin.id)", color: "red").onTap { emit("remove", plugin.id) }
     }

@@ -42,10 +42,13 @@ final class EntertainmentPanelSlideTests: XCTestCase {
         let source = try String(contentsOf: root.appendingPathComponent("EntertainmentUI/Sources/EntertainmentUI/Loom/entertainment.panel.loom"), encoding: .utf8)
         let libraries = LoomTelegramLibraries.registry()
         libraries.implementSource("entertainmentPanel.state") { _, _, update in
-            update(.record(["tabs": .list(["emoji", "stickers", "gifs"].map { .string($0) }), "edge": .bool(true), "backing": .string("#ffffff"), "appearance": .string(""), "dark": .bool(false)]))
+            update(["tabs": ["emoji", "stickers", "gifs"], "edge": true, "backing": .null, "overrideDark": .null, "dark": false])
             return {}
         }
-        libraries.implementSource("entertainmentPanel.shell") { _, _, update in update(.string("glass")); return {} }
+        libraries.implementSource("entertainmentPanel.shell") { _, _, update in
+            update(["floating": true, "liquidGlass": true, "blurEnabled": true, "liteBlur": false])
+            return {}
+        }
         libraries.implementSource("entertainmentPanel.premium") { _, _, _ in {} }
         libraries.implementAction("entertainmentPanel.show") { [weak self] args, _ in
             self?.shown?(["emoji", "stickers", "gifs"].firstIndex(of: args[0].text) ?? 0)
@@ -59,7 +62,7 @@ final class EntertainmentPanelSlideTests: XCTestCase {
         let media: LoomNativeControlFactory = { element, _ in
             element.style.image.hasPrefix("entertainment.page:") ? PageControl() : nil
         }
-        let view = LoomView(document: try Document(data: compiled.encoded()), context: c, initialState: ["page": .int(initialPage), "swipe": .int(initialPage)], frame: NSRect(x: 0, y: 0, width: 350, height: 420), media: media, trust: .app)
+        let view = LoomView(document: try Document(data: compiled.encoded()), context: c, initialState: ["page": .int(initialPage)], frame: NSRect(x: 0, y: 0, width: 350, height: 420), media: media, trust: .app)
         view.hostedViewsFollowScroll = true
         let window = NSWindow(contentRect: view.frame, styleMask: [.borderless], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false

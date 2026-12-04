@@ -43,10 +43,15 @@ final class BusinessIntroFlowTests: XCTestCase {
             _ = runtime.flush()
         }
 
-        func pushData(title: String = "", message: String = "", sticker: String = "", random: String = "") {
+        func pushData(title: String? = nil, message: String? = nil, sticker: String? = nil, random: String? = nil) {
+            let intro: Value = if title == nil && message == nil && sticker == nil {
+                .null
+            } else {
+                .record(["title": .string(title ?? ""), "text": .string(message ?? ""), "sticker": sticker.map(Value.string) ?? .null])
+            }
             log.updateData?(.record([
-                "ready": .bool(true), "title": .string(title), "message": .string(message),
-                "sticker": .string(sticker), "random": .string(random), "titleLimit": .int(32), "messageLimit": .int(70),
+                "ready": .bool(true), "intro": intro,
+                "random": random.map(Value.string) ?? .null, "titleLimit": .int(32), "messageLimit": .int(70),
             ]))
             _ = runtime.flush()
         }

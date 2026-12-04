@@ -1,0 +1,39 @@
+[
+  {
+    "name": "Waiting for links and account",
+    "functions": {
+      "businessLinks.list": {"ready": false, "limit": 5, "items": []},
+      "businessLinks.me": {"ready": false, "prefix": "", "displayPrefix": "", "phone": "", "username": ""}
+    }
+  },
+  {
+    "name": "Phone link without a username",
+    "functions": {
+      "businessLinks.list": {"ready": true, "limit": 5, "items": []},
+      "businessLinks.me": {"ready": true, "prefix": "https://t.me/", "displayPrefix": "t.me/", "phone": "12025550100", "username": ""}
+    },
+    "events": {"created": ["", "limit"]}
+  },
+  {
+    "name": "Full link list with profile links, messages and click counts",
+    "functions": {
+      "businessLinks.list": {
+        "ready": true, "limit": 3,
+        "items": [
+          {"link": "https://t.me/m/first", "name": "", "text": "", "spans": [], "clicks": 0},
+          {"link": "https://t.me/m/second", "name": "Hours", "text": "When are you open?", "spans": [{"text": "When are you open?"}], "clicks": 1},
+          {"link": "https://t.me/m/third", "name": "Pricing", "text": "", "spans": [], "clicks": 23}
+        ]
+      },
+      "businessLinks.me": {"ready": true, "prefix": "https://t.me/", "displayPrefix": "t.me/", "phone": "12025550100", "username": "shop"}
+    },
+    "events": {"menu": ["https://t.me/m/second"], "linkAction": [{"action": "delete", "link": "https://t.me/m/third"}]}
+  },
+  {
+    "name": "Username without a phone number",
+    "functions": {
+      "businessLinks.list": {"ready": true, "limit": 5, "items": []},
+      "businessLinks.me": {"ready": true, "prefix": "https://t.me/", "displayPrefix": "t.me/", "phone": "", "username": "shop"}
+    }
+  }
+]

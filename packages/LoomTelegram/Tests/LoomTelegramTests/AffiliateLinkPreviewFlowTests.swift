@@ -87,6 +87,15 @@ final class AffiliateLinkPreviewFlowTests: XCTestCase {
         XCTAssertEqual(flow.runtime.value(of: "link"), .null)
     }
 
+    func testCustomTranslationPreservesComposedPlaceholderBoundaries() throws {
+        let subtitle = "{commission} in {bot}\u{0301} and {bot}"
+        let flow = try Flow(subtitle: subtitle)
+        flow.load(choices: [])
+        var texts: [String] = []
+        flow.runtime.root.forEachDescendant { texts.append($0.style.text) }
+        XCTAssertTrue(texts.contains("25.0% in {bot}\u{0301} and Example Bot"))
+    }
+
     private final class Flow: LoomEnvironment {
         static let original = "https://t.me/example?start=account"
         private(set) var document: Document!
@@ -96,8 +105,10 @@ final class AffiliateLinkPreviewFlowTests: XCTestCase {
         private var sourceUpdate: ((Value) -> Void)?
         private var menuEvent: String?
         private var connectEvent: String?
+        private let subtitle: String
 
-        init(url: String? = Flow.original) throws {
+        init(url: String? = Flow.original, subtitle: String = "{commission} in {bot} for %d months") throws {
+            self.subtitle = subtitle
             var root = URL(fileURLWithPath: #filePath)
             for _ in 0..<4 { root.deleteLastPathComponent() }
             let file = root.appendingPathComponent("AffiliateUI/Sources/AffiliateUI/Loom/affiliate.link.loom")
@@ -125,8 +136,8 @@ final class AffiliateLinkPreviewFlowTests: XCTestCase {
             }
             libraries.implementAction("navigate.link") { [weak self] args, _ in self?.calls.append("open:" + args[0].text) }
             libraries.implement("affiliateLink.displayLink") { .string(String($0[0].text.prefix(16_384))) }
-            libraries.implement("affiliateLink.linkText") { args in
-                .string(args[0].text.replacingOccurrences(of: "{commission}", with: args[1].text).replacingOccurrences(of: "{bot}", with: args[2].text))
+            libraries.implement("affiliateLink.replacePlaceholder") { args in
+                .string(args[0].text.replacingOccurrences(of: args[1].text, with: args[2].text))
             }
             document = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
             runtime = LoomRuntime(
@@ -146,7 +157,7 @@ final class AffiliateLinkPreviewFlowTests: XCTestCase {
             case "AffiliateProgram.ToastLinkCopied.Text": return "Share to earn **%1$@** in **%2$@**"
             case "AffiliateProgram.UserCountFooter_ZeroValueHolder": return "Nobody opened %@"
             case "AffiliateProgram.UserCountFooter_other": return "%d users opened %@"
-            case "AffiliateProgram.LinkSubtitleMonths_any": return "{commission} in {bot} for %d months"
+            case "AffiliateProgram.LinkSubtitleMonths_any": return subtitle
             case "UnknownError": return "Try again"
             default: return key
             }

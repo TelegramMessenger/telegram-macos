@@ -71,7 +71,7 @@ final class PasscodeLock: PasscodeLockSession {
             guard let self, self.passcodeCheckGeneration == generation else { return }
             self.checkDeviceKey(retrying: true, completion)
         }, waiting: { [weak self] in
-            self?.lockModel.showRecovery(text: L.deviceKeyRecovery.waiting + "\n\n" + L.deviceKeyRecovery.automaticContinuation, retryTitle: L.passcode.lockControllerTryAgain, retry: { [weak self] in
+            self?.lockModel.showRecovery(.waiting, retry: { [weak self] in
                 self?.deviceKeyRecovery.retryNow()
             })
         }) {
@@ -85,13 +85,13 @@ final class PasscodeLock: PasscodeLockSession {
         case .deviceKeyUnavailable:
             break
         case .deviceKeyMissing:
-            self.lockModel.showRecovery(text: L.passcode.lockControllerKeyMissing, retryTitle: nil, retry: nil)
+            self.lockModel.showRecovery(.deviceKeyMissing)
         case .deviceKeyMismatch:
-            self.lockModel.showRecovery(text: L.passcode.lockControllerKeyMismatch, retryTitle: nil, retry: nil)
+            self.lockModel.showRecovery(.deviceKeyMismatch)
         case .deviceKeyDamaged:
-            self.lockModel.showRecovery(text: L.passcode.lockControllerKeyDamaged, retryTitle: nil, retry: nil)
+            self.lockModel.showRecovery(.deviceKeyDamaged)
         case .damaged:
-            self.lockModel.showRecovery(text: L.passcode.lockControllerEncryptionKeyDamaged, retryTitle: L.passcode.lockControllerTryAgain, retry: { [weak self] in
+            self.lockModel.showRecovery(.damaged, retry: { [weak self] in
                 guard let self, self.passcodeCheckGeneration == generation else { return }
                 self.checkDeviceKey(retrying: true, completion)
             })

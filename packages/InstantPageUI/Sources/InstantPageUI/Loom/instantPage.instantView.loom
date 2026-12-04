@@ -9,7 +9,7 @@ meta structuralAnimation = 0
 state width = 720
 state height = 600
 state windowed = true
-state reader = ["id": "", "title": "", "canBack": false, "scrolled": false, "progress": 0, "fullScreen": false, "spaceScroll": true] from instantView.reader()
+state reader = ["id": "", "websiteName": nil, "stackDepth": 0, "scrolled": false, "progress": 0, "fullScreen": false, "spaceScroll": true] from instantView.reader()
 state pages = [] from instantView.pages()
 state serif = false from instantView.serif()
 state closing = false
@@ -18,6 +18,7 @@ func contentWidth() = windowed ? min(width, 720) : width
 func contentHeight() = windowed ? max(0, height - 50) : height
 func gutter() = floor((width - contentWidth()) / 2)
 func pageX(side) = side == 2 ? contentWidth() : (side == 1 ? -round(contentWidth() / 3) : 0)
+func canGoBack() = reader.stackDepth > 1
 
 on fontPicked(id) {
     if id == "sanFrancisco" { instantView.setSerif(false) }
@@ -49,7 +50,7 @@ on key(name) {
     if name == "up" || name == "down" {
         instantView.scroll(name)
     } else if name == "escape" && !windowed {
-        if reader.canBack { instantView.back() }
+        if canGoBack() { instantView.back() }
         else { ui.done() }
     } else if name == "escape" || (!reader.spaceScroll && (name == "space" || name == "shiftSpace")) {
         if !closing {
@@ -65,7 +66,7 @@ on key(name) {
 
 on browserOpened(id) {
     if !closing && id == reader.id {
-        if reader.canBack { instantView.back() }
+        if canGoBack() { instantView.back() }
         else { ui.done() }
     }
 }
@@ -91,12 +92,12 @@ ZStack(alignment: .topLeading) {
     if windowed {
         ZStack(alignment: .topLeading) {
             ZStack {
-                Text(reader.title).font(.row).color(.text).textAlign(.center)
+                Text(reader.websiteName ?? "").font(.row).color(.text).textAlign(.center)
                     .lineLimit(2).frame(maxWidth: width - 280).offset(y: -1)
                     .contentTransition("fade").id("title")
 
                 HStack(spacing: 0) {
-                    if reader.canBack {
+                    if canGoBack() {
                         Image("icon.instantViewBack").frame(width: 30, height: 30)
                             .id("back").accessibility(l10n("VoiceOver.Common.Back"), role: "button")
                             .onTap { instantView.back() }

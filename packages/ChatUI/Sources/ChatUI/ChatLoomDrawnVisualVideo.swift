@@ -1,4 +1,5 @@
 import Cocoa
+import CoreText
 import InAppSettings
 import InlineStickerLayer
 import InputView
@@ -21,6 +22,13 @@ extension ChatLoomVisualBubble {
     static let accessoryCompactControlSize: CGFloat = 10
     static let accessoryRingSize: CGFloat = 24
     static let accessoryBufferingSize: CGFloat = 10
+    private static let downloadDigitShape = LoomShape.of(sorted: ["k", "t", "x", "y"])
+    private static let downloadDigitMetrics: (advance: CGFloat, baseline: CGFloat) = {
+        let font = NSFont.monospacedDigitSystemFont(ofSize: accessoryFont, weight: .regular)
+        let line = CTLineCreateWithAttributedString(NSAttributedString(string: "0", attributes: [.font: font]))
+        let height = floor(CTFontGetAscent(font) + CTFontGetDescent(font))
+        return (CTLineGetTypographicBounds(line, nil, nil, nil), height - 2 * floor(height * 0.12))
+    }()
 
     static let sensitiveIcon: CGImage = TelegramThemeHooks.shared.image(.iconMediaSensitiveContent).precomposed(.white)
 
@@ -64,52 +72,90 @@ extension ChatLoomVisualBubble {
                           isBuffering: Bool, scale: CGFloat) -> Accessory {
         let multiline = isStreamable && !isCompact
         let string = multiline ? text.components(separatedBy: ", ").joined(separator: "\n") : text
-        let layout = TextViewLayout(.initialize(string: string, color: .white, font: .normal(accessoryFont)),
+        let font = NSFont.normal(accessoryFont)
+        let layout = TextViewLayout(.initialize(string: string, color: .white, font: font),
                                     maximumNumberOfLines: multiline ? 2 : 1, truncationType: .end, alwaysStaticItems: true)
-        layout.measure(width: maxWidth)
 
-        var downloadVisible = false
-        var ringVisible = false
-        var ringValue: CGFloat = 0
         var downloadImage: CGImage?
+        var ringValue: CGFloat?
         if let status, isStreamable {
             switch status {
             case .Remote:
-                downloadVisible = true
                 downloadImage = isCompact ? theme.icons.videoCompactFetching : theme.icons.streamingVideoDownload
             case .Local:
                 break
             case let .Fetching(_, progress), let .Paused(progress):
-                ringVisible = !isCompact
-                ringValue = CGFloat(progress)
-                downloadVisible = isCompact
-                downloadImage = isCompact ? theme.icons.compactStreamingFetchingCancel : theme.icons.streamingVideoDownload
+                if isCompact {
+                    downloadImage = theme.icons.compactStreamingFetchingCancel
+                } else {
+                    ringValue = CGFloat(progress)
+                }
             }
         }
         let control = isCompact ? accessoryCompactControlSize : accessoryControlSize
-        let hasControls = downloadVisible || ringVisible
+        let hasControls = downloadImage != nil || ringValue != nil
+        let leading = 6 + (hasControls ? control + 6 : 0)
+        let trailing = 6 + (isBuffering ? accessoryBufferingSize + 4 : 0)
+        let textWidth = max(1, maxWidth - leading - trailing)
+        layout.measure(width: textWidth)
         let textSize = layout.layoutSize
-        let width = min(textSize.width + 12 + (hasControls ? control + 6 : 0) + (isBuffering ? accessoryBufferingSize + 4 : 0), maxWidth)
+        let width = min(leading + textSize.width + trailing, maxWidth)
         let height = hasControls && !isCompact ? 36 : textSize.height + 6
-        let textOrigin = CGPoint(x: 6 + (hasControls ? control + 6 : 0),
-                                 y: round((height - textSize.height) / 2) + (scale == 2 ? 0.5 : 1))
+        let textOrigin = CGPoint(x: leading, y: round((height - textSize.height) / 2) + (scale == 2 ? 0.5 : 1))
 
-        var download: ChatLoomTextBubble.Check?
-        if downloadVisible, let image = downloadImage {
+        let downloadBox = CGRect(x: 6, y: round((height - control) / 2), width: control, height: control)
+        let download = downloadImage.map { image in
             let size = image.backingSize
-            let box = CGRect(x: 6, y: round((height - control) / 2), width: control, height: control)
-            download = ChatLoomTextBubble.Check(image: image, frame: CGRect(x: box.minX + round((box.width - size.width) / 2),
-                                                                            y: box.minY + round((box.height - size.height) / 2),
-                                                                            width: size.width, height: size.height))
+            return ChatLoomTextBubble.Check(image: image, frame: CGRect(x: downloadBox.midX - size.width / 2,
+                                                                       y: downloadBox.midY - size.height / 2,
+                                                                       width: size.width, height: size.height))
         }
-        let ring = ringVisible ? CGRect(x: 6, y: round((height - accessoryRingSize) / 2), width: accessoryRingSize, height: accessoryRingSize) : nil
+        let ring = ringValue.map { _ in CGRect(x: 6, y: round((height - accessoryRingSize) / 2), width: accessoryRingSize, height: accessoryRingSize) }
         let buffering = isBuffering ? CGRect(x: width - accessoryBufferingSize - 7, y: round((height - accessoryBufferingSize) / 2),
                                              width: accessoryBufferingSize, height: accessoryBufferingSize) : nil
         let blur = theme.shouldBlurService && !TelegramUtilsHooks.shared.isLite(.blur)
+        let caption: (layout: TextViewLayout, digits: [Value])
+        switch status {
+        case .Fetching?, .Paused?:
+            caption = downloadCounter(layout: layout, width: textWidth, origin: textOrigin, multiline: multiline)
+        default:
+            caption = (layout, [])
+        }
         return Accessory(frame: CGRect(origin: accessoryOrigin, size: CGSize(width: width, height: height)),
                          radius: isStreamable ? 8 : height / 2, blur: blur, color: blur ? theme.blurServiceColor : .blackTransparent,
-                         text: layout, textOrigin: textOrigin, download: download, ring: ring, ringValue: ringValue, buffering: buffering,
-                         compact: isCompact)
+                         text: caption.layout, textOrigin: textOrigin, download: download, downloadFrame: download == nil ? nil : downloadBox,
+                         ring: ring, ringValue: ringValue ?? 0, buffering: buffering, digits: caption.digits)
+    }
+
+    private static func downloadCounter(layout: TextViewLayout, width: CGFloat, origin: CGPoint,
+                                        multiline: Bool) -> (layout: TextViewLayout, digits: [Value]) {
+        let string = layout.attributedString.string
+        let start = string.range(of: multiline ? "\n" : ", ")?.upperBound ?? string.startIndex
+        let amount = string[start...].prefix { $0.isASCII && ($0.isNumber || $0 == "." || $0 == ",") }
+        guard !amount.isEmpty else { return (layout, []) }
+        let wholeDigits = amount.prefix { $0.isNumber }.count
+        let lines = Array(zip(layout.lines, ChatLoomDrawnHostText.origins(layout, drawingSize: layout.layoutSize)))
+        let masked = NSMutableAttributedString(attributedString: layout.attributedString)
+        let number = ChatLoomDrawnRecord.number
+        var digits: [Value] = []
+        for (index, character) in zip(amount.indices, amount) where character.isNumber {
+            let range = NSRange(index ..< string.index(after: index), in: string)
+            guard let (line, point) = lines.first(where: { NSLocationInRange(range.location, $0.0.range) }) else { continue }
+            let left = CTLineGetOffsetForStringIndex(line.line, range.location, nil)
+            let right = CTLineGetOffsetForStringIndex(line.line, NSMaxRange(range), nil)
+            guard right > left, point.x + right <= layout.layoutSize.width else { continue }
+            let position = amount.distance(from: amount.startIndex, to: index) - wholeDigits
+            let x = origin.x + point.x + (left + right - downloadDigitMetrics.advance) / 2
+            let y = origin.y + point.y - downloadDigitMetrics.baseline
+            digits.append(.record(LoomRecord(shape: downloadDigitShape, values: [
+                .int(position), .string(String(character)), number(x), number(y)
+            ])))
+            masked.addAttribute(.foregroundColor, value: NSColor.clear, range: range)
+        }
+        guard !digits.isEmpty else { return (layout, []) }
+        let staticText = TextViewLayout(masked, maximumNumberOfLines: multiline ? 2 : 1, truncationType: .end, alwaysStaticItems: true)
+        staticText.measure(width: width)
+        return (staticText, digits)
     }
 
     static func sensitive(in size: CGSize) -> Sensitive {

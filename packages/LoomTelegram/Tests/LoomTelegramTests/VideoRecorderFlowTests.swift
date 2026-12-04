@@ -42,7 +42,7 @@ final class VideoRecorderFlowTests: XCTestCase {
         LayoutEngine(measurer: FixedMeasurer()).layout(flow.runtime.root, in: CGSize(width: 300, height: 300))
         XCTAssertEqual(flow.element("preview")?.frame, CGRect(x: 18, y: 18, width: 264, height: 264))
         XCTAssertEqual(flow.element("progress")?.frame, CGRect(x: 10, y: 10, width: 281, height: 281))
-        flow.status("starting")
+        flow.status("startingRecording")
         XCTAssertEqual(flow.calls, [.init("start")])
 
         flow.status("recording")
@@ -52,11 +52,11 @@ final class VideoRecorderFlowTests: XCTestCase {
         flow.elapsed(15)
         XCTAssertEqual(flow.progress, 0.25)
 
-        flow.status("thumbnail")
+        flow.status("madeThumbnail")
         XCTAssertEqual(flow.calls.last, .init("saveThumbnail"))
         XCTAssertEqual(flow.phase, "recording")
         XCTAssertEqual(flow.progress, 0.25)
-        flow.trim(range: .null, seek: 3, play: false)
+        flow.trim(range: nil, seek: 3, play: false)
         XCTAssertEqual(flow.calls.last, .init("saveThumbnail"))
 
         flow.status("paused")
@@ -64,15 +64,15 @@ final class VideoRecorderFlowTests: XCTestCase {
         XCTAssertEqual(flow.calls.last, .init("showPaused"))
         XCTAssertEqual(flow.durationSubscriptions, [false, true, false])
         XCTAssertEqual(flow.progress, 0.25)
-        let range: Value = .list([.double(2), .double(10)])
-        flow.trim(range: .null, seek: 10, play: false)
-        flow.trim(range: range, seek: 2, play: true)
-        flow.trim(range: range, seek: 2, play: true)
+        let bounds: Value = .list([.double(2), .double(10)])
+        flow.trim(range: nil, seek: 10, play: false)
+        flow.trim(range: 2..<10, seek: 2, play: true)
+        flow.trim(range: 2..<10, seek: 2, play: true)
         flow.status("paused")
         XCTAssertEqual(Array(flow.calls.suffix(4)), [
             .init("seekPreview", [.null, .double(10), .bool(false)]),
-            .init("seekPreview", [range, .double(2), .bool(true)]),
-            .init("seekPreview", [range, .double(2), .bool(true)]),
+            .init("seekPreview", [bounds, .double(2), .bool(true)]),
+            .init("seekPreview", [bounds, .double(2), .bool(true)]),
             .init("showPaused")
         ])
 
@@ -87,13 +87,13 @@ final class VideoRecorderFlowTests: XCTestCase {
     func testFinishingIgnoresDurationAndFinishedKeepsThePreview() throws {
         let flow = try Flow()
         flow.status("recording")
-        flow.status("finishing")
+        flow.status("stoppingRecording")
         flow.elapsed(60)
         XCTAssertEqual(flow.phase, "finishing")
         XCTAssertEqual(flow.durationSubscriptions, [false, true, false])
         XCTAssertEqual(flow.calls, [.init("start"), .init("showLive")])
 
-        flow.status("finished")
+        flow.status("finishRecording")
         XCTAssertEqual(flow.phase, "finished")
         XCTAssertEqual(Array(flow.calls.suffix(2)), [.init("showFinished"), .init("stopCapture")])
         XCTAssertNotNil(flow.element("preview"))
@@ -150,7 +150,7 @@ final class VideoRecorderFlowTests: XCTestCase {
         XCTAssertEqual(flow.calls.last?.name, "submitAtLimit")
 
         try flow.replyToLimit(accepted: true)
-        flow.status("finished")
+        flow.status("finishRecording")
         XCTAssertEqual(Array(flow.calls.suffix(2)), [.init("stopCapture"), .init("done", [.string("submitted")])])
         XCTAssertEqual(flow.runtime.value(of: "closed"), .bool(true))
         XCTAssertEqual(flow.durationSubscriptions.last, false)
@@ -174,7 +174,7 @@ final class VideoRecorderFlowTests: XCTestCase {
     func testEscapeAfterFinishedStillDiscardsAndResetsComposer() throws {
         let flow = try Flow()
         flow.status("recording")
-        flow.status("finished")
+        flow.status("finishRecording")
         XCTAssertTrue(flow.runtime.handle("escape"))
         _ = flow.runtime.flush()
         XCTAssertEqual(Array(flow.calls.suffix(3)), [.init("cancel"), .init("stopCapture"), .init("done", [.string("cancelled")])])
@@ -260,9 +260,17 @@ final class VideoRecorderFlowTests: XCTestCase {
             _ = runtime.flush()
         }
 
-        func trim(range: Value, seek: Double, play: Bool) {
+        func trim(range: Range<Double>?, seek: Double, play: Bool) {
             trimRevision += 1
-            updateTrim?(.record(["range": range, "seek": .double(seek), "play": .bool(play), "revision": .int(trimRevision)]))
+            let trimRange = range.map {
+                Value.record(["lowerBound": .double($0.lowerBound), "upperBound": .double($0.upperBound)])
+            }
+            updateTrim?(.record([
+                "trimRange": trimRange ?? .null,
+                "seekTo": .double(seek),
+                "play": .bool(play),
+                "revision": .int(trimRevision)
+            ]))
             _ = runtime.flush()
         }
 

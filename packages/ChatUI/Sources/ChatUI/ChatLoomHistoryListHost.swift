@@ -638,6 +638,17 @@ final class ChatLoomHistoryListHost: ChatLoomHistorySurface {
 }
 
 extension ChatLoomHistoryListHost: ChatSelectTextSource {
+    func selectionScroller(for event: NSEvent) -> LoomView? {
+        guard !event.modifierFlags.contains(.control),
+              let view = list.loomView, let window = view.window, event.window === window,
+              let hit = window.contentView?.hitTest(event.locationInWindow), hit === view || hit.isDescendant(of: view),
+              let scroll = list.scrollElement else { return nil }
+        let point = view.convert(event.locationInWindow, from: nil)
+        let frame = view.rect(of: scroll)
+        return ChatHistoryScrollerGesture.contains(point, frame: frame, contentHeight: scroll.contentSize.height,
+                                                  showsIndicator: scroll.style.scrollIndicators) ? view : nil
+    }
+
     var selectionItems: [HostedRowItem] { model.list }
     var selectionDocumentView: NSView? {
         if let document = model.documentContainer {

@@ -28,6 +28,6 @@ component HostTextBlock(s, x, y, f, m = null, fade = false, ins = 0) {
             Text(spans: s).smoothFonts().offset(x: x, y: y).animation(m).contentTransition("textMorph")
         }
     } else {
-        Text(spans: s).offset(x: x, y: y).animation(m).contentTransition("textMorph").id(f.block).transition(textFade)
+        Text(spans: s).offset(x: x, y: y).animation(m).contentTransition(f.immediate ? "" : "textMorph").id(f.block).transition(textFade)
     }
 }

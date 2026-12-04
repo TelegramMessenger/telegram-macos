@@ -1,4 +1,3 @@
-import Cocoa
 import InAppSettings
 import LoomCore
 import LoomTelegram
@@ -6,7 +5,6 @@ import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
-import TGUIKit
 
 enum DownloadSettingsLoomLibrary {
     static let sizes: [Int32] = [1, 5, 10, 50, 100, 300, 500, 2000].map { Int32($0 * 1024 * 1024) }
@@ -49,28 +47,15 @@ enum DownloadSettingsLoomLibrary {
     }
 
     static func record(_ category: AutomaticMediaDownloadCategoryPeers, isVideo: Bool, preload: Bool) -> Value {
-        var fields: [String: Value] = [
+        .record([
             "ready": .bool(true),
             "privateChats": .bool(category.privateChats),
             "groupChats": .bool(category.groupChats),
             "channels": .bool(category.channels),
             "isVideo": .bool(isVideo),
             "preload": .bool(preload),
-            "steps": .list(sizes.map { .string(String.prettySized(with: Int($0))) }),
-        ]
-        if let limit = category.fileSize {
-            fields["hasLimit"] = .bool(true)
-            fields["sizeIndex"] = .int(sizes.firstIndex(of: limit) ?? 0)
-            fields["sizeLabel"] = .string(String.prettySized(with: Int(limit)))
-            fields["limitMB"] = .string("\(limit / 1024 / 1024)")
-            fields["preloadEnabled"] = .bool(limit >= 5 * 1024 * 1024)
-        } else {
-            fields["hasLimit"] = .bool(false)
-            fields["sizeIndex"] = .int(0)
-            fields["sizeLabel"] = .string("")
-            fields["limitMB"] = .string("")
-            fields["preloadEnabled"] = .bool(false)
-        }
-        return .record(fields)
+            "sizeLimits": .list(sizes.map { .int(Int($0)) }),
+            "fileSize": category.fileSize.map { .int(Int($0)) } ?? .null,
+        ])
     }
 }

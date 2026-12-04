@@ -10,14 +10,12 @@ let package = Package(
     ],
     dependencies: [
         .package(name: "SharedCore", path: "../SharedCore"),
-        .package(name: "TGPassportMRZ", path: "../TGPassportMRZ"),
     ],
     targets: [
         .target(
             name: "SecureIdUtils",
             dependencies: [
                 .product(name: "SharedCore", package: "SharedCore"),
-                .product(name: "TGPassportMRZ", package: "TGPassportMRZ", condition: nil),
             ],
             path: "Sources/SecureIdUtils"),
     ]

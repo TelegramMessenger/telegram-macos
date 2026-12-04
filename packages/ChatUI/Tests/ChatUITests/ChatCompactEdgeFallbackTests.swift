@@ -10,6 +10,43 @@ import XCTest
 @testable import ChatUI
 
 extension ChatHistoryMediaModeTests {
+    func testWebPDocumentsAndStickersUseTheirMediaRows() throws {
+        try cardContext { _, peer, interaction in
+            let limit: Int64 = 512 * 1024
+            let sticker = TelegramMediaFileAttribute.Sticker(displayText: "", packReference: nil, maskData: nil)
+            let dimensions = TelegramMediaFileAttribute.ImageSize(size: PixelDimensions(width: 512, height: 256))
+
+            func check(_ bytes: Int64, _ attributes: [TelegramMediaFileAttribute], pending: Bool = false, expectsSticker: Bool) throws {
+                let filename = "picture.webp"
+                let file = TelegramMediaFile(fileId: MediaId(namespace: pending ? Namespaces.Media.LocalFile : Namespaces.Media.CloudFile, id: 7),
+                                             partialReference: nil, resource: LocalFileReferenceMediaResource(localFilePath: filename, randomId: 7, size: bytes),
+                                             previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "image/webp",
+                                             size: pending ? nil : bytes, attributes: attributes + [.FileName(fileName: filename)], alternativeRepresentations: [])
+                let message = bubbleMessage(namespace: pending ? Namespaces.Message.Local : Namespaces.Message.Cloud,
+                                            flags: pending ? [.Unsent] : [], peer: peer, author: peer, media: [file])
+                for render in [ChatItemRenderType.bubble, .list] {
+                    let entry = ChatHistoryEntry.MessageEntry(message, message.index, true, render, .Full(rank: nil, rankType: .none, header: .normal), nil, .init())
+                    let row = try XCTUnwrap(prepareRows([entry], interaction: interaction, width: 460).first)
+                    if expectsSticker {
+                        let stickerRow = try XCTUnwrap(row as? ChatCompactStickerItem, "\(render) returned \(type(of: row))")
+                        XCTAssertEqual(stickerRow.staticSticker?.fileId, file.fileId)
+                    } else {
+                        let attachment = try XCTUnwrap(row as? ChatCompactAttachmentItem, "\(render) returned \(type(of: row))")
+                        XCTAssertEqual(attachment.audioRow(width: 460, live: nil)?.kind, .file)
+                        XCTAssertEqual(attachment.accessibilityLabel, filename)
+                        XCTAssertEqual(attachment.file.fileId, file.fileId)
+                    }
+                }
+            }
+
+            try check(limit + 1, [dimensions, sticker], expectsSticker: false)
+            try check(limit + 1, [dimensions, sticker], pending: true, expectsSticker: false)
+            try check(limit, [dimensions, sticker], expectsSticker: true)
+            try check(2048, [sticker], expectsSticker: true)
+            try check(2048, [], expectsSticker: false)
+        }
+    }
+
     func testSearchHighlightKeepsCaptionedMediaRowsAndMarksTheFoundText() throws {
         let context = try sharedCardAccount()
         let peer = user(PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2)), name: "Friend")

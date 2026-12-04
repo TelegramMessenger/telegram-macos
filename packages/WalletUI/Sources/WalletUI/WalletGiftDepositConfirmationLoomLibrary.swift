@@ -1,7 +1,6 @@
 import Cocoa
 import CurrencyFormat
 import InputDataUI
-import Localization
 import LoomCore
 import LoomTelegram
 import LoomUI
@@ -43,7 +42,7 @@ func walletGiftDepositLoomLibrary(networkFee: Signal<Int64?, NoError>) -> LoomLi
     libraries.implementSource("walletGiftDeposit.fee") { _, _, update in
         let disposable = (networkFee |> take(1) |> deliverOnMainQueue).start(next: { fee in
             guard let fee else { return }
-            update(.string(L.wallet.sendControllerNetworkFee + " " + formatGramsText(fee, maxDecimalPositions: 5)))
+            update(.string(formatTonAmountText(fee, maxDecimalPositions: 5)))
         })
         return { disposable.dispose() }
     }

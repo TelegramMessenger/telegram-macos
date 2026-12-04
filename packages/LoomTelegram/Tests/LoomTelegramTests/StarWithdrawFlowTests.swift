@@ -29,7 +29,7 @@ final class StarWithdrawFlowTests: XCTestCase {
     }
 
     private func state(_ balance: Int) -> Value {
-        .record(["ready": .bool(true), "balance": .int(balance), "min": .int(1000), "max": .int(10000)])
+        .record(["ready": .bool(true), "openingBalance": .int(balance), "configuredMaximum": .int(10000)])
     }
 
     private func make(_ calls: Calls) throws -> LoomRuntime {

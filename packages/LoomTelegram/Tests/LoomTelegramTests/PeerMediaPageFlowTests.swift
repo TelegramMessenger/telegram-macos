@@ -16,7 +16,7 @@ final class PeerMediaPageFlowTests: XCTestCase {
         "9. Escape (legacy escapeKeyAction): with the tab's search open it closes the search first; otherwise it ends selecting; otherwise the key passes on (the page pops)",
         "10. The selection panel (legacy changeState(selectState:)) shows while selecting on every tab but Members and Stories: there the bar still shows Done, but no panel and no 70 pt inset; on Members, Edit switches the member rows to editing (legacy editing promise after scrolling the page to the top) and on Stories it toggles the story selection (legacy stories.toggleSelection)",
         "11. Appearing applies the screen-capture exclusion for secret and copy-protected chats (legacy didMoveToWindow / viewWillAppear updateCaptureExclusion), and disappearing closes the shown tab's search (legacy viewDidDisappear setSearchValue(.None) / savedEditSearch)",
-        "12. The Swift decisions are shared pure functions covered by PeerMediaLoomRulesTests in PeerInfoUITests: which tabs search (peerMediaSearchKind, incl. the Saved tab through savedToggleSearch/savedEditSearch), the selection panel tabs (peerMediaShowsSelectionPanel), delete/forward allowed only when every selected message allows it (peerMediaBasicActions, legacy notify canDeleteMessage/canForwardMessage), Set as main (peerMediaMainTab: not the first tab, own profile or canEditGroupInfo), the 3 s initial tab (peerMediaInitialTab) and the counter subtitle (peerMediaCounterText)",
+        "12. The Swift decisions are shared pure functions covered by PeerMediaLoomRulesTests in PeerInfoUITests: which tabs search (peerMediaSearchKind, incl. the Saved tab through savedToggleSearch/savedEditSearch), delete/forward allowed only when every selected message allows it (peerMediaBasicActions, legacy notify canDeleteMessage/canForwardMessage), Set as main (peerMediaMainTab: not the first tab, own profile or canEditGroupInfo), the 3 s initial tab (peerMediaInitialTab) and the counter subtitle (peerMediaCounterText)",
         "13. The Loom environment builds the in-profile block. Own-peer profiles without a thread can show archived stories and omit the Saved Messages peers list. Availability and order use the shared tab signals. Set as main checks the tab and permissions, then starts the server call independently of the view lifetime. Tests cover archive eligibility, rendered tabs, and Set as main eligibility. not asserted: controller construction, live tab signals, and dispatch of the server call require an account",
         "14. Tabs publish collections and loaded separately from readiness, which waits for the first peer view and selected child data when a child exists, and can emit false while unloaded. A loaded empty pane disappears without an empty illustration. Reorders keep the chosen tab. A removed tab falls back in legacy order. setMode uses the available request or a fallback and keeps missing requests pending. Reselect arguments distinguish a tab click from setMode. not asserted: live peer/child signal bindings, native section changes, empty-row detachment, and outer-table pinning require the profile view",
         "15. Profile chrome uses the profile card width, clear background, tinted tabs and stacked buttons; the bar keeps the profile tint when More and Done replace each other. The tabs show up to three gifts and the profile palette reaches child pages, including regular and archived stories and gifts. The selection panel uses the media row background at 0.4 for all three glasses and recolours the delete and forward glyphs with the surface foreground, including when dimmed. The count uses the foreground, or secondary ink when empty or when both actions are unavailable. Standalone and plain profiles use the registered theme icons, and clearing the palette restores them. Tests cover the More and Done specs, plus the panel glass, count, icon tint and opacity. Native geometry, gift icons, and child palette rendering require AppKit. Engine gap: the search band card fill, separator and media ink",
@@ -98,9 +98,6 @@ final class PeerMediaPageFlowTests: XCTestCase {
                     box?.actions.append(name)
                 }
             }
-            libraries.implement("peerMedia.selectedText") { args in
-                .string("\(args.first?.asInt ?? 0) selected")
-            }
             libraries.implementAction("peerMedia.toggleSearch") { _, _ in
                 box?.toggles += 1
             }
@@ -116,7 +113,7 @@ final class PeerMediaPageFlowTests: XCTestCase {
             let compiled = try LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app)
             document = try Document(data: compiled.encoded())
             XCTAssertEqual(document.meta["sections"]?.asString, "tabs")
-            runtime = LoomRuntime(document: document, initialState: [:], libraries: libraries, trust: .app)
+            runtime = LoomRuntime(document: document, environment: try EnglishFlowEnvironment(), initialState: [:], libraries: libraries, trust: .app)
             box = self
             runtime.delegate = self
             runtime.activateSources()
@@ -132,8 +129,16 @@ final class PeerMediaPageFlowTests: XCTestCase {
 
         func loomRuntimeNeedsFlush(_ runtime: LoomRuntime) {}
 
-        func send(ids: [Int], loaded: Bool = true, bot: Bool = false, channel: Bool = false, initial: Int? = nil, canSearch: Bool = false, searching: Bool = false, selecting: Bool = false, panel: Bool? = nil, selected: Int = 0, canDelete: Bool = false, canForward: Bool = false, profile: Bool = false, fallback: Int? = nil, myStoriesOnly: Bool = false, surface: Value = .null, selectionIcons: Value = .null) {
-            push?(.record(["ids": .list(ids.map { .int($0) }), "loaded": .bool(loaded), "bot": .bool(bot), "channel": .bool(channel), "initial": initial.map { .int($0) } ?? .null, "canSearch": .bool(canSearch), "searching": .bool(searching), "selecting": .bool(selecting), "panel": .bool(panel ?? selecting), "selected": .int(selected), "canDelete": .bool(canDelete), "canForward": .bool(canForward), "profile": .bool(profile), "fallback": fallback.map { .int($0) } ?? .null, "myStoriesOnly": .bool(myStoriesOnly), "surface": surface, "selectionIcons": selectionIcons]))
+        func send(ids: [Int], loaded: Bool = true, bot: Bool = false, channel: Bool = false, initial: Int? = nil, mode: Int? = nil, hasSearchablePage: Bool = false, searching: Bool = false, selecting: Bool = false, selected: Int = 0, reporting: Bool = false, canDelete: Bool = false, canForward: Bool = false, profile: Bool = false, fallback: Int? = nil, myStoriesOnly: Bool = false, surface: Value = .null, selectionIcons: Value = .null) {
+            push?(.record([
+                "ids": .list(ids.map(Value.int)), "loaded": .bool(loaded), "bot": .bool(bot), "channel": .bool(channel),
+                "initial": initial.map(Value.int) ?? .null, "fallback": fallback.map(Value.int) ?? .null,
+                "mode": mode.map(Value.int) ?? .null, "hasSearchablePage": .bool(hasSearchablePage), "searching": .bool(searching),
+                "storySelecting": .bool(myStoriesOnly && selecting), "hasMessageSelection": .bool(!myStoriesOnly && selecting),
+                "selected": !myStoriesOnly && selecting ? .int(selected) : .null,
+                "canDelete": .bool(canDelete), "canForward": .bool(canForward), "reporting": .bool(reporting),
+                "profile": .bool(profile), "myStoriesOnly": .bool(myStoriesOnly), "surface": surface, "selectionIcons": selectionIcons,
+            ]))
             _ = runtime.flush()
         }
 
@@ -171,7 +176,7 @@ final class PeerMediaPageFlowTests: XCTestCase {
 
     func testMyStoriesHostsOnlyTheStorySectionWithNoSearchOrMediaEmptyState() throws {
         let h = try Harness()
-        h.send(ids: [-6], initial: -6, myStoriesOnly: true)
+        h.send(ids: [], loaded: false, mode: -6, myStoriesOnly: true)
         XCTAssertEqual(h.spec?.ids, ["-6"], Self.legacyBehaviors[21])
         XCTAssertEqual(h.spec?.selected, 0)
         XCTAssertEqual(h.runtime.value(of: "loaded"), .bool(true))
@@ -195,13 +200,13 @@ final class PeerMediaPageFlowTests: XCTestCase {
 
     func testStandaloneTabRoutesToTheLibraryWithoutChangingSections() throws {
         let h = try Harness()
-        h.send(ids: [-1, 1], canSearch: true)
+        h.send(ids: [-1, 1], hasSearchablePage: true)
         h.pick(1)
         _ = h.runtime.handle("key", [.string("tab")])
         XCTAssertEqual(h.tabSearchStates, [.bool(false)], Self.legacyBehaviors[21])
         XCTAssertEqual(h.passedKeys, 0, Self.legacyBehaviors[21])
         XCTAssertEqual(h.spec?.selected, 1)
-        h.send(ids: [-1, 1], canSearch: true, searching: true)
+        h.send(ids: [-1, 1], hasSearchablePage: true, searching: true)
         let selected = h.selected
         _ = h.runtime.handle("key", [.string("tab")])
         XCTAssertEqual(h.tabSearchStates, [.bool(false), .bool(true)], Self.legacyBehaviors[21])
@@ -217,7 +222,7 @@ final class PeerMediaPageFlowTests: XCTestCase {
 
     func testMyStoriesMoreDoneAndEscapeFollowStorySelection() throws {
         let h = try Harness()
-        h.send(ids: [-6], initial: -6, myStoriesOnly: true)
+        h.send(ids: [], loaded: false, mode: -6, myStoriesOnly: true)
         let more = LoomBarButtonSpec(id: "more", kind: .image("icon.chatActions"), label: "VoiceOver.Common.More", menu: true)
         XCTAssertEqual(LoomBarButtonSpec.parse(h.runtime.value(of: "bar")).last, more, Self.legacyBehaviors[23])
         _ = h.runtime.handle("barButton", [.string("more")])
@@ -225,7 +230,7 @@ final class PeerMediaPageFlowTests: XCTestCase {
         XCTAssertEqual(h.actions, ["more"])
         XCTAssertEqual(h.emitted, ["myStoriesEscape"], Self.legacyBehaviors[24])
 
-        h.send(ids: [-6], selecting: true, panel: false, myStoriesOnly: true)
+        h.send(ids: [], loaded: false, mode: -6, selecting: true, myStoriesOnly: true)
         let done = LoomBarButtonSpec.parse(h.runtime.value(of: "bar")).last
         XCTAssertEqual(done, LoomBarButtonSpec(id: "select", kind: .text("Navigation.Done")), Self.legacyBehaviors[24])
         XCTAssertEqual(done?.menu, false, "Done uses the click route while the native button supplies its context menu")
@@ -236,7 +241,7 @@ final class PeerMediaPageFlowTests: XCTestCase {
         XCTAssertEqual(h.actions, ["more", "toggleSelection"])
         XCTAssertEqual(h.emitted, ["myStoriesEscape", "myStoriesEscape"])
 
-        h.send(ids: [-6], myStoriesOnly: true)
+        h.send(ids: [], loaded: false, mode: -6, myStoriesOnly: true)
         XCTAssertEqual(LoomBarButtonSpec.parse(h.runtime.value(of: "bar")).last, more)
         XCTAssertEqual(h.spec?.ids, ["-6"])
     }
@@ -315,14 +320,14 @@ final class PeerMediaPageFlowTests: XCTestCase {
 
     func testProfileLifecycleAndActionsUseSharedHandlers() throws {
         let h = try Harness()
-        h.send(ids: [-1], canSearch: true, profile: true)
+        h.send(ids: [-1], hasSearchablePage: true, profile: true)
         let more = LoomBarButtonSpec.parse(h.runtime.value(of: "bar")).last
         XCTAssertEqual(more?.id, "more")
         XCTAssertEqual(more?.menu, true)
         _ = h.runtime.handle("willAppear")
         _ = h.runtime.handle("barButton", [.string("more")])
         _ = h.runtime.handle("barButton", [.string("search")])
-        h.send(ids: [-1], canSearch: true, searching: true, profile: true)
+        h.send(ids: [-1], hasSearchablePage: true, searching: true, profile: true)
         _ = h.runtime.handle("search", [.string("profile query")])
         _ = h.runtime.handle("key", [.string("escape")])
         h.send(ids: [-1], selecting: true, profile: true)
@@ -378,7 +383,7 @@ final class PeerMediaPageFlowTests: XCTestCase {
         h.pick(1)
         XCTAssertEqual(h.selected.last, 1)
         let selectCalls = h.selected
-        h.send(ids: [-1, 1, 2], canSearch: true, searching: true)
+        h.send(ids: [-1, 1, 2], hasSearchablePage: true, searching: true)
         XCTAssertEqual(h.selected, selectCalls)
         h.send(ids: [2, -1, 1])
         XCTAssertEqual(h.spec?.selected, 2)
@@ -420,13 +425,13 @@ final class PeerMediaPageFlowTests: XCTestCase {
         _ = h.runtime.handle("barButton", [.string("search")])
         XCTAssertEqual(h.toggles, 0, Self.legacyBehaviors[5])
 
-        h.send(ids: [-3, -1], canSearch: true)
+        h.send(ids: [-3, -1], mode: -3)
         XCTAssertEqual(LoomBarButtonSpec.parse(h.runtime.value(of: "bar")).first?.hidden, false, Self.legacyBehaviors[5])
         _ = h.runtime.handle("barButton", [.string("search")])
         _ = h.runtime.handle("key", [.string("search")])
         XCTAssertEqual(h.toggles, 2, Self.legacyBehaviors[5])
 
-        h.send(ids: [-3, -1], canSearch: true, searching: true)
+        h.send(ids: [-3, -1], mode: -3, searching: true)
         XCTAssertEqual(h.runtime.value(of: "searching"), .bool(true), Self.legacyBehaviors[5])
         _ = h.runtime.handle("search", [.string("cat")])
         _ = h.runtime.flush()
@@ -436,10 +441,20 @@ final class PeerMediaPageFlowTests: XCTestCase {
         _ = h.runtime.handle("search", [.string("")])
         _ = h.runtime.flush()
         XCTAssertEqual(h.toggles, 3, Self.legacyBehaviors[5])
-        h.send(ids: [-3, -1], canSearch: true, searching: false)
+        h.send(ids: [-3, -1], mode: -3, searching: false)
         _ = h.runtime.handle("search", [.string("dog")])
         _ = h.runtime.flush()
         XCTAssertEqual(h.queries, ["cat"], Self.legacyBehaviors[5])
+    }
+
+    func testEquivalentPermissionUpdatePreservesLocalSearchDismissal() throws {
+        let h = try Harness()
+        h.send(ids: [1], mode: 1, hasSearchablePage: true, searching: true, selecting: true, selected: 1, canDelete: true, canForward: true)
+        h.runtime.set("searching", .bool(false))
+        h.send(ids: [1], mode: 1, hasSearchablePage: true, searching: true, selecting: true, selected: 1, reporting: true)
+        XCTAssertEqual(h.runtime.value(of: "searching"), .bool(false))
+        h.send(ids: [1], mode: 1, hasSearchablePage: true, searching: true, selecting: true, selected: 1)
+        XCTAssertEqual(h.runtime.value(of: "searching"), .bool(true))
     }
 
     private func element(_ h: Harness, _ id: String) -> Element? {
@@ -473,7 +488,7 @@ final class PeerMediaPageFlowTests: XCTestCase {
     private func assertSelectionPanel(profile: Bool) throws {
         let h = try Harness()
         XCTAssertEqual(h.document.meta["sectionsBottom"]?.asString, "bottom", Self.legacyBehaviors[6])
-        h.send(ids: [-1, 1], canSearch: true, profile: profile)
+        h.send(ids: [-1, 1], hasSearchablePage: true, profile: profile)
         let bar = LoomBarButtonSpec.parse(h.runtime.value(of: "bar"))
         XCTAssertEqual(bar.map(\.id), ["search", "more"], Self.legacyBehaviors[6])
         XCTAssertEqual(bar.last?.hidden, false, Self.legacyBehaviors[6])
@@ -483,7 +498,7 @@ final class PeerMediaPageFlowTests: XCTestCase {
         XCTAssertEqual(h.actions, ["more"], Self.legacyBehaviors[6])
         h.actions.removeAll()
 
-        h.send(ids: [-1, 1], canSearch: true, selecting: true, selected: 0, profile: profile)
+        h.send(ids: [-1, 1], hasSearchablePage: true, selecting: true, selected: 0, profile: profile)
         XCTAssertEqual(LoomBarButtonSpec.parse(h.runtime.value(of: "bar")).map(\.id), ["search", "select"], Self.legacyBehaviors[6])
         _ = h.runtime.handle("barButton", [.string("select")])
         XCTAssertEqual(h.actions, ["toggleSelection"], Self.legacyBehaviors[6])
@@ -491,22 +506,22 @@ final class PeerMediaPageFlowTests: XCTestCase {
         XCTAssertEqual(h.runtime.value(of: "bottom")?.asInt, 70, Self.legacyBehaviors[6])
         XCTAssertEqual(LoomBarButtonSpec.parse(h.runtime.value(of: "bar")).first?.hidden, false, Self.legacyBehaviors[6])
         XCTAssertNotNil(element(h, "selectionPanel"), Self.legacyBehaviors[6])
-        XCTAssertEqual(element(h, "selectedCount")?.style.text, "0 selected", Self.legacyBehaviors[6])
+        XCTAssertEqual(element(h, "selectedCount")?.style.text, "Select messages", Self.legacyBehaviors[6])
         h.actions.removeAll()
         try tap(h, "deleteSelected")
         try tap(h, "forwardSelected")
         XCTAssertEqual(h.actions, [], Self.legacyBehaviors[6])
 
-        h.send(ids: [-1, 1], canSearch: true, selecting: true, selected: 3, canDelete: true, canForward: false, profile: profile)
+        h.send(ids: [-1, 1], hasSearchablePage: true, selecting: true, selected: 3, canDelete: true, canForward: false, profile: profile)
         XCTAssertEqual(element(h, "forwardSelected")?.style.opacity, 0.3, Self.legacyBehaviors[6])
         XCTAssertEqual(element(h, "deleteSelected")?.style.opacity, 1, Self.legacyBehaviors[6])
-        XCTAssertEqual(element(h, "selectedCount")?.style.text, "3 selected", Self.legacyBehaviors[6])
+        XCTAssertEqual(element(h, "selectedCount")?.style.text, "3 messages selected", Self.legacyBehaviors[6])
         XCTAssertEqual(element(h, "selectionPanel")?.style.glassGroup, 0, Self.legacyBehaviors[6])
         try tap(h, "deleteSelected")
         try tap(h, "forwardSelected")
         XCTAssertEqual(h.actions, ["deleteSelected", "forwardSelected"], Self.legacyBehaviors[6])
 
-        h.send(ids: [-1, 1], canSearch: true, selecting: true, selected: 3, canDelete: true, canForward: true, profile: profile)
+        h.send(ids: [-1, 1], hasSearchablePage: true, selecting: true, selected: 3, canDelete: true, canForward: true, profile: profile)
         XCTAssertEqual(element(h, "forwardSelected")?.style.opacity, 1, Self.legacyBehaviors[6])
         try tap(h, "forwardSelected")
         XCTAssertEqual(h.actions, ["deleteSelected", "forwardSelected", "forwardSelected"], Self.legacyBehaviors[6])
@@ -528,7 +543,7 @@ final class PeerMediaPageFlowTests: XCTestCase {
         h.actions.removeAll()
         _ = h.runtime.handle("key", [.string("escape")])
         XCTAssertEqual(h.actions, ["toggleSelection"], Self.legacyBehaviors[6])
-        h.send(ids: [-1, 1], canSearch: true, profile: profile)
+        h.send(ids: [-1, 1], hasSearchablePage: true, profile: profile)
         XCTAssertEqual(h.runtime.value(of: "bottom")?.asInt, 0, Self.legacyBehaviors[6])
         XCTAssertNil(element(h, "selectionPanel"), Self.legacyBehaviors[30])
     }
@@ -599,15 +614,15 @@ final class PeerMediaPageFlowTests: XCTestCase {
 
     func testEscapeClosesSearchBeforeSelection() throws {
         let h = try Harness()
-        h.send(ids: [-1, 1], canSearch: true, searching: true, selecting: true)
+        h.send(ids: [-1, 1], hasSearchablePage: true, searching: true, selecting: true)
         _ = h.runtime.handle("key", [.string("escape")])
         XCTAssertEqual(h.toggles, 1, Self.legacyBehaviors[8])
         XCTAssertEqual(h.actions, [], Self.legacyBehaviors[8])
-        h.send(ids: [-1, 1], canSearch: true, searching: false, selecting: true)
+        h.send(ids: [-1, 1], hasSearchablePage: true, searching: false, selecting: true)
         _ = h.runtime.handle("key", [.string("escape")])
         XCTAssertEqual(h.toggles, 1, Self.legacyBehaviors[8])
         XCTAssertEqual(h.actions, ["toggleSelection"], Self.legacyBehaviors[8])
-        h.send(ids: [-1, 1], canSearch: true)
+        h.send(ids: [-1, 1], hasSearchablePage: true)
         h.actions.removeAll()
         _ = h.runtime.handle("key", [.string("escape")])
         XCTAssertEqual(h.toggles, 1, Self.legacyBehaviors[8])
@@ -616,18 +631,20 @@ final class PeerMediaPageFlowTests: XCTestCase {
 
     func testNoSelectionPanelOnMembersAndStories() throws {
         let h = try Harness()
-        h.send(ids: [-3, -1], selecting: true, panel: false, selected: 2, canDelete: true, canForward: true)
-        XCTAssertNil(element(h, "selectionPanel"), Self.legacyBehaviors[9])
-        XCTAssertEqual(h.runtime.value(of: "bottom")?.asInt, 0, Self.legacyBehaviors[9])
-        XCTAssertEqual(LoomBarButtonSpec.parse(h.runtime.value(of: "bar")).last?.id, "select", Self.legacyBehaviors[9])
-        h.send(ids: [-3, -1], selecting: true, panel: true, selected: 2, canDelete: true, canForward: true)
+        for mode in [-3, -6, -2] {
+            h.send(ids: [mode, -1], mode: mode, selecting: true, selected: 2, canDelete: true, canForward: true)
+            XCTAssertNil(element(h, "selectionPanel"), Self.legacyBehaviors[9])
+            XCTAssertEqual(h.runtime.value(of: "bottom")?.asInt, 0, Self.legacyBehaviors[9])
+            XCTAssertEqual(LoomBarButtonSpec.parse(h.runtime.value(of: "bar")).last?.id, "select", Self.legacyBehaviors[9])
+        }
+        h.send(ids: [-3, -1], mode: -1, selecting: true, selected: 2, canDelete: true, canForward: true)
         XCTAssertNotNil(element(h, "selectionPanel"), Self.legacyBehaviors[9])
         XCTAssertEqual(h.runtime.value(of: "bottom")?.asInt, 70, Self.legacyBehaviors[9])
     }
 
     func testVisibilityReachesTheLibrary() throws {
         let h = try Harness()
-        h.send(ids: [-1, 1], canSearch: true)
+        h.send(ids: [-1, 1], hasSearchablePage: true)
         _ = h.runtime.handle("willAppear", [])
         _ = h.runtime.flush()
         XCTAssertEqual(h.visibility, [true], Self.legacyBehaviors[10])

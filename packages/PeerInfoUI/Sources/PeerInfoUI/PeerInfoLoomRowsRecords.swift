@@ -403,7 +403,7 @@ extension PeerInfoLoomRowsItem {
         let layout = row.caption(colored: colored)
         let insets = row.viewType.innerInset
         let iconFrame = layout.flatMap(UnofficialWarningItem.iconFrame)
-        return .record([
+        let fields: [String: Value] = [
             "id": .string(rowId(at: index)), "kind": "unofficialWarning",
             "height": .double(Double(row.height)),
             "spans": layout.flatMap { text?.warningSpans(row, layout: $0, colored: colored) } ?? .list([]),
@@ -416,7 +416,8 @@ extension PeerInfoLoomRowsItem {
                 "width": .double(Double(frame.width)),
                 "height": .double(Double(frame.height)),
             ]) } ?? .null,
-        ])
+        ]
+        return .record(fields)
     }
 
     func resizePersonalChannelMetadata(in record: Value, text: PeerInfoProfileRowText) -> Value? {

@@ -97,69 +97,25 @@ final class PreviewStarGiftFlowTests: XCTestCase {
     private func defaultLive(_ overrides: [String: Value] = [:]) -> Value {
         var r: [String: Value] = [
             "kind": .string("starGift"),
-            "isSelf": .bool(false),
-            "isChannel": .bool(false),
-            "peerTitle": .string("Alex Mercer"),
-            "peerCompactTitle": .string("Alex"),
-            "myName": .string("Sam"),
-            "myAvatar": .string("peer:100"),
-            "giftStars": .int(100),
-            "convertStars": .int(85),
-            "upgradeStars": .int(25),
-            "limited": .bool(false),
-            "remains": .int(0),
-            "total": .int(0),
-            "limitedLabels": .null,
-            "availabilityValue": .string(""),
-            "remainingBadge": .null,
-            "hasResale": .bool(false),
-            "resaleCount": .int(0),
-            "canMultiBuy": .bool(false),
-            "perUserRemains": .null,
-            "hasRibbon": .bool(false),
-            "ribbonArt": .string(""),
-            "ribbonText": .string(""),
-            "ribbonGlass": .bool(false),
-            "ribbonSpoken": .string(""),
-            "canComment": .bool(true),
-            "maxTextLength": .int(200),
-            "hasAuthor": .bool(false),
-            "authorUsername": .string(""),
-            "isAuction": .bool(false),
-            "auctionFinished": .bool(false),
-            "auctionOngoing": .bool(false),
-            "auctionGiftsLeft": .int(0),
-            "auctionTotalGifts": .int(0),
-            "auctionDropSize": .int(0),
-            "auctionDropsLeft": .int(0),
-            "auctionNextDropDate": .int(0),
-            "timeDifference": .int(0),
-            "premiumPeriod": .string(""),
-            "premiumPrice": .string(""),
-            "premiumStarAmount": .null,
-            "premiumStarOptionAmount": .null,
-            "hasBalance": .bool(true),
-            "starsBalance": .int(500),
-            "starsBalanceText": .string("500"),
-            "showButtonStars": .bool(false),
-            "viewButton": .record([
-                "width": .double(69),
-                "height": .double(16),
-                "spans": .list([.record(["text": .string("View")])])
-            ]),
-            "upgradeButton": .record([
-                "width": .double(92),
-                "height": .double(16),
-                "spans": .list([.record(["text": .string("Upgrade")])])
-            ]),
+            "peerId": "101",
+            "myPeerId": "100",
+            "peerTitle": "Alex Mercer",
+            "peerCompactTitle": "Alex",
+            "myName": "Sam",
+            "giftStars": 100,
+            "convertStars": 85,
+            "upgradeStars": 25,
+            "upgradeMarker": "NAME",
+            "decimalSeparator": ".",
+            "timeDifference": 0,
+            "starsBalance": 500,
+            "balanceTotal": 500,
             "reduceMotion": .bool(true),
             "isDark": .bool(false),
             "serviceTextColor": .string("#ffffffff"),
             "serviceBlurTint": .string("#00000040"),
-            "buttonTint": .string("#0000001f"),
             "barTrackColor": .string("#e4e4e4ff"),
             "appearanceRev": .int(1),
-            "emojiIcon": .string("giftPreviewEmojiIcon:1"),
         ]
         for (k, v) in overrides { r[k] = v }
         return .record(r)
@@ -175,6 +131,9 @@ final class PreviewStarGiftFlowTests: XCTestCase {
         var premStarsReply: (String, String)? = ("done", "")
         var premReply: (String, String)? = ("done", "")
         var initialLive: Value
+        var upgradeWidth = 92.0
+        var badgeWidth = 59.0
+        var ribbonTitle: String?
         var initialNow: Int
 
         init(live: Value, now: Int = 1000) {
@@ -207,27 +166,8 @@ final class PreviewStarGiftFlowTests: XCTestCase {
                 }
                 return .record(["text": .string(text), "entities": args[1]])
             }
-            libs.implement("giftPreview.appendEmoji") { [weak self] args in
-                self?.calls.append("appendEmoji:limit=\(args[4].asInt ?? -1)")
-                let text = args[0].text
-                let emoji = args[2].text
-                let fileId = args[3].asString
-                let limit = args[4].asInt ?? 0
-                if limit > 0, text.utf16.count + emoji.utf16.count > limit {
-                    return .record(["text": .string(text), "entities": args[1]])
-                }
-                var list: [Value] = []
-                if case let .list(existing) = args[1] { list = existing }
-                if let fileId, !fileId.isEmpty {
-                    list.append(.record([
-                        "type": .string("customEmoji"),
-                        "offset": .int(text.utf16.count),
-                        "length": .int(emoji.utf16.count),
-                        "text": .string(emoji),
-                        "fileId": .string(fileId),
-                    ]))
-                }
-                return .record(["text": .string(text + emoji), "entities": .list(list)])
+            libs.implement("giftPreview.isEmojiFileId") { args in
+                .bool(args.first?.asString.flatMap(Int64.init) != nil)
             }
             libs.implement("giftPreview.wishPreview") { args in
                 let shown = args[0].text.isEmpty ? args[2].text : args[0].text
@@ -245,19 +185,19 @@ final class PreviewStarGiftFlowTests: XCTestCase {
             }
             libs.implement("giftPreview.upgradeInfoSpans") { args in
                 .list([
-                    .record(["text": .string("Upgrade for \(args[0].text) "), "size": .double(11.5), "weight": .string("regular"), "color": .string("#888888ff")]),
+                    .record(["text": .string("\(args[0].text.replacingOccurrences(of: "NAME", with: args[1].text)) "), "size": .double(11.5), "weight": .string("regular"), "color": .string("#888888ff")]),
                     .record(["text": .string("Learn More >"), "size": .double(11.5), "weight": .string("regular"), "color": .string("#007affff"), "link": .string("previewUpgrade")]),
                 ])
             }
             libs.implement("giftPreview.auctionDroppedSpans") { args in
                 .list([
-                    .record(["text": .string("\(args[0].asInt ?? 0) dropped to top \(args[1].asInt ?? 0) "), "size": .double(11.5), "weight": .string("regular"), "color": .string("#888888ff")]),
+                    .record(["text": .string(args[0].text), "size": .double(11.5), "weight": .string("regular"), "color": .string("#888888ff")]),
                     .record(["text": .string("Learn more >"), "size": .double(11.5), "weight": .string("regular"), "color": .string("#007affff"), "link": .string("auctionInfo")]),
                 ])
             }
             libs.implement("giftPreview.balanceSpans") { args in
                 .list([
-                    .record(["text": .string("Balance \(args[0].text) "), "size": .double(13), "weight": .string("regular"), "color": .string("#888888ff")]),
+                    .record(["text": .string(args[0].text), "size": .double(13), "weight": .string("regular"), "color": .string("#888888ff")]),
                     .record(["text": .string("Get More Stars >"), "size": .double(13), "weight": .string("regular"), "color": .string("#007affff"), "link": .string("buyStars")]),
                 ])
             }
@@ -270,9 +210,19 @@ final class PreviewStarGiftFlowTests: XCTestCase {
                     "height": .double(41),
                 ])
             }
-            libs.implement("giftPreview.formatTimer") { args in
-                let s = max(0, args[0].asInt ?? 0)
-                return .string(String(format: "%02d:%02d", s / 60, s % 60))
+            libs.implement("giftPreview.captions") { [weak self] args in
+                func label(_ text: Value, width: Double, height: Double) -> Value {
+                    ["width": .double(width), "height": .double(height), "spans": [["text": text]]]
+                }
+                self?.ribbonTitle = args[5].asString
+                var result = ["view": label(args[0], width: 69, height: 16),
+                              "upgrade": label(args[1], width: self?.upgradeWidth ?? 92, height: 16)]
+                if args[3].asString != nil {
+                    result["badge"] = label(args[3], width: self?.badgeWidth ?? 59, height: 19)
+                    result["labels"] = ["left": label(args[2], width: 45, height: 19),
+                                        "right": label(args[4], width: 35, height: 19)]
+                }
+                return .record(result)
             }
             libs.implementAction("giftPreview.openMarketplace") { [weak self] _, _ in
                 self?.calls.append("openMarketplace")
@@ -433,7 +383,8 @@ final class PreviewStarGiftFlowTests: XCTestCase {
         try tap(rt, "emojiButton")
         XCTAssertTrue(h.calls.contains("pickEmoji:emojiButton"))
         XCTAssertTrue(rt.handle("emojiPicked", [.string("🎉"), .string("987654")]))
-        XCTAssertTrue(h.calls.contains("appendEmoji:limit=200"))
+        XCTAssertEqual(rt.value(of: "messageEntities")?.asList?.last?.asRecord?["offset"], .int(12))
+        XCTAssertEqual(rt.value(of: "messageEntities")?.asList?.last?.asRecord?["length"], .int(2))
         XCTAssertEqual(rt.value(of: "messageText")?.asString, "Hello\n\nWorld🎉")
         if case let .list(ents)? = rt.value(of: "messageEntities") {
             XCTAssertEqual(ents.count, 1)
@@ -468,24 +419,11 @@ final class PreviewStarGiftFlowTests: XCTestCase {
 
     func testLimitedGiftBadgePublishesOnePassiveAvailabilityGroup() throws {
         let doc = try compiled()
-        func inventory(remains: Int, width: Double) -> Value {
-            defaultLive([
-                "limited": .bool(true),
-                "remains": .int(remains),
-                "total": .int(1000),
-                "limitedLabels": .record([
-                    "left": .record(["width": .double(45), "height": .double(19), "spans": .list([.record(["text": .string("Limited")])])]),
-                    "right": .record(["width": .double(35), "height": .double(19), "spans": .list([.record(["text": .string("1 000")])])])
-                ]),
-                "availabilityValue": .string("\(remains) of 1K"),
-                "remainingBadge": .record([
-                    "width": .double(width),
-                    "spans": .list([.record(["text": .string(String(remains))])])
-                ])
-            ])
+        func inventory(remains: Int) -> Value {
+            defaultLive(["availability": ["remains": .int(remains), "total": 1000]])
         }
 
-        let h = Harness(live: inventory(remains: 420, width: 59))
+        let h = Harness(live: inventory(remains: 420))
         let rt = h.makeRuntime(document: doc)
         let initialCalls = h.calls
         func elements(in element: Element, where match: (Element) -> Bool) -> [Element] {
@@ -496,10 +434,12 @@ final class PreviewStarGiftFlowTests: XCTestCase {
         }
 
         for (remaining, width) in [(420, 59.0), (999, 61.0), (1, 41.0), (0, 42.0)] {
-            h.publishLive?(inventory(remains: remaining, width: width))
+            h.badgeWidth = width
+            h.publishLive?(inventory(remains: remaining))
             let row = try XCTUnwrap(find(rt, "limit"))
             XCTAssertEqual(row.style.accessibilityRole, "group")
             XCTAssertEqual(row.style.accessibilityLabel, "Limited")
+            XCTAssertEqual(h.ribbonTitle, "1 of 1K")
             XCTAssertEqual(row.style.accessibilityValue.asString, "\(remaining) of 1K")
             XCTAssertEqual(row.style.width, 340)
             XCTAssertNil(row.style.onTap)
@@ -523,8 +463,8 @@ final class PreviewStarGiftFlowTests: XCTestCase {
         let resized = try XCTUnwrap(find(rt, "limit"))
         XCTAssertTrue(widths(30, in: resized).contains(301))
         h.publishLive?(defaultLive([
-            "isAuction": .bool(true), "auctionOngoing": .bool(true), "auctionDropSize": .int(25),
-            "auctionDropsLeft": .int(3), "auctionGiftsLeft": .int(75), "auctionTotalGifts": .int(100)
+            "isAuction": true, "auctionDropSize": 25,
+            "auction": ["phase": "ongoing", "giftsLeft": 75, "currentRound": 1, "totalRounds": 4, "nextDropDate": 0]
         ]))
         XCTAssertNil(find(rt, "limit"))
         _ = try XCTUnwrap(find(rt, "auctionLimit"))
@@ -536,28 +476,12 @@ final class PreviewStarGiftFlowTests: XCTestCase {
     func testLimitedGiftResaleMultiBuyAuthorAndSelfBuy() throws {
         let doc = try compiled()
         let h = Harness(live: defaultLive([
-            "isSelf": .bool(true),
-            "upgradeStars": .null,
-            "limited": .bool(true),
-            "remains": .int(420),
-            "total": .int(1000),
-            "totalText": .string("1 000"),
-            "availabilityValue": .string("420 of 1K"),
-            "remainingBadge": .record([
-                "width": .double(59),
-                "spans": .list([.record(["text": .string("420")])])
-            ]),
-            "hasResale": .bool(true),
-            "resaleCount": .int(12),
-            "canMultiBuy": .bool(true),
-            "perUserRemains": .int(3),
-            "hasRibbon": .bool(true),
-            "ribbonArt": .string("giftPreviewRibbon:light:0"),
-            "ribbonText": .string("giftPreviewLettering:1000"),
-            "hasAuthor": .bool(true),
+            "peerId": "100",
+            "availability": ["remains": 420, "total": 1000, "minResaleStars": 0, "resale": 12],
+            "perUserRemains": 3,
             "authorUsername": .string("durov"),
         ]))
-        let rt = h.makeRuntime(document: doc, state: ["anonymous": .bool(true)])
+        let rt = h.makeRuntime(document: doc, state: ["recipientIsAccount": true])
 
         XCTAssertEqual(rt.value(of: "titleKey")?.asString, "StarGift.Preview.Title.Buy")
         XCTAssertEqual(rt.value(of: "button")?.asRecord?["title"]?.asString, "Buy a Gift for 100 Stars")
@@ -582,13 +506,13 @@ final class PreviewStarGiftFlowTests: XCTestCase {
         XCTAssertTrue(rt.handle("countPicked", [.int(7)]))
         XCTAssertEqual(rt.value(of: "count")?.asInt, 5)
 
-        h.publishLive?(defaultLive(["isSelf": .bool(true), "giftStars": .int(100), "upgradeStars": .null, "canMultiBuy": .bool(true), "starsBalance": .int(300)]))
+        h.publishLive?(defaultLive(["peerId": "100", "availability": ["remains": 420, "total": 1000], "starsBalance": .int(300)]))
         _ = rt.flush()
         XCTAssertTrue(rt.handle("primary"))
         XCTAssertTrue(h.calls.contains("buyStars:100"))
         XCTAssertFalse(h.calls.contains { $0.hasPrefix("sendStarGift") })
 
-        h.publishLive?(defaultLive(["isSelf": .bool(true), "giftStars": .int(100), "upgradeStars": .null, "canMultiBuy": .bool(true), "starsBalance": .int(600)]))
+        h.publishLive?(defaultLive(["peerId": "100", "availability": ["remains": 420, "total": 1000], "starsBalance": .int(600)]))
         _ = rt.flush()
         XCTAssertTrue(rt.handle("primary"))
         drain()
@@ -598,7 +522,7 @@ final class PreviewStarGiftFlowTests: XCTestCase {
 
     func testPaidMessagesHideWishInput() throws {
         let doc = try compiled()
-        let h = Harness(live: defaultLive(["canComment": .bool(false)]))
+        let h = Harness(live: defaultLive(["paidMessageStars": 0]))
         let rt = h.makeRuntime(document: doc)
         XCTAssertNil(find(rt, "message"))
         XCTAssertNil(find(rt, "emojiButton"))
@@ -608,12 +532,8 @@ final class PreviewStarGiftFlowTests: XCTestCase {
         let doc = try compiled()
         let h = Harness(live: defaultLive([
             "isAuction": .bool(true),
-            "auctionOngoing": .bool(true),
-            "auctionGiftsLeft": .int(75),
-            "auctionTotalGifts": .int(100),
-            "auctionDropSize": .int(25),
-            "auctionDropsLeft": .int(3),
-            "auctionNextDropDate": .int(1125),
+            "auctionDropSize": 25,
+            "auction": ["phase": "ongoing", "giftsLeft": 75, "currentRound": 1, "totalRounds": 4, "nextDropDate": 1125],
             "timeDifference": .int(0),
         ]), now: 1000)
         let rt = h.makeRuntime(document: doc)
@@ -638,7 +558,7 @@ final class PreviewStarGiftFlowTests: XCTestCase {
         XCTAssertTrue(h.calls.contains("ui.done"))
 
         h.calls.removeAll()
-        h.publishLive?(defaultLive(["isAuction": .bool(true), "auctionFinished": .bool(true)]))
+        h.publishLive?(defaultLive(["isAuction": .bool(true), "auction": ["phase": "finished"]]))
         _ = rt.flush()
         XCTAssertTrue(h.calls.contains("ui.done"))
     }
@@ -647,13 +567,12 @@ final class PreviewStarGiftFlowTests: XCTestCase {
         let doc = try compiled()
         let h = Harness(live: defaultLive([
             "kind": .string("premium"),
-            "premiumPeriod": .string("3 months"),
+            "premiumMonths": 3,
             "premiumPrice": .string("$11.99"),
             "premiumStarAmount": .int(1000),
             "premiumStarOptionAmount": .int(1000),
             "starsBalance": .int(1500),
-            "starsBalanceText": .string("1500"),
-            "maxTextLength": .int(256),
+            "balanceTotal": 1500,
         ]))
         let rt = h.makeRuntime(document: doc)
 
@@ -719,12 +638,12 @@ final class PreviewStarGiftFlowTests: XCTestCase {
         h.calls.removeAll()
         h.publishLive?(defaultLive([
             "kind": .string("premium"),
-            "premiumPeriod": .string("3 months"),
+            "premiumMonths": 3,
             "premiumPrice": .string("$11.99"),
             "premiumStarAmount": .int(1000),
             "premiumStarOptionAmount": .int(1000),
             "starsBalance": .int(200),
-            "starsBalanceText": .string("200"),
+            "balanceTotal": 200,
         ]))
         _ = rt.flush()
         XCTAssertTrue(rt.handle("primary"))
@@ -736,7 +655,7 @@ final class PreviewStarGiftFlowTests: XCTestCase {
 
     func testPrimaryIgnoredWhileBalanceUnloaded() throws {
         let doc = try compiled()
-        let h = Harness(live: defaultLive(["hasBalance": .bool(false)]))
+        let h = Harness(live: defaultLive(["starsBalance": .null, "balanceTotal": .null]))
         let rt = h.makeRuntime(document: doc)
         h.calls.removeAll()
         XCTAssertTrue(rt.handle("primary"))
@@ -746,14 +665,8 @@ final class PreviewStarGiftFlowTests: XCTestCase {
     }
 
     func testOverwideUpgradePreviewRemainsCentered() throws {
-        let live = defaultLive([
-            "upgradeButton": .record([
-                "width": .double(313),
-                "height": .double(19),
-                "spans": .list([.record(["text": .string("Upgrade")])])
-            ])
-        ])
-        let harness = Harness(live: live)
+        let harness = Harness(live: defaultLive())
+        harness.upgradeWidth = 313
         let runtime = harness.makeRuntime(document: try compiled())
         XCTAssertTrue(runtime.handle("toggle", [.string("upgrade")]))
         _ = runtime.flush()

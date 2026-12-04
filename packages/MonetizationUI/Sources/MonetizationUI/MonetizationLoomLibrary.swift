@@ -13,26 +13,26 @@ import TGUIKit
 public enum MonetizationLoomLibrary {
     public static func make(context: (any AccountContextProtocol)? = nil, message: Message? = nil, interactions: (any ChatInteractionProtocol)? = nil) -> LoomLibraries {
         let libraries = LoomLibraries([LoomTelegramLibraries.monetization])
-        libraries.implement("monetization.adInfoSpans") { args in
+        libraries.implement("monetization.adInfoRuns") { args in
             let markdown = LoomMarkdown.parse(args.first?.text ?? "")
             let text = markdown.string as NSString
-            var spans: [Value] = []
+            var runs: [Value] = []
             var offset = 0
             for (range, target) in markdown.links {
                 let start = min(range.location, text.length)
                 let end = min(NSMaxRange(range), text.length)
                 if offset < start {
-                    spans.append(.string(text.substring(with: NSRange(location: offset, length: start - offset))))
+                    runs.append(.record(["text": .string(text.substring(with: NSRange(location: offset, length: start - offset)))]))
                 }
                 if start < end {
-                    spans.append(.record(["text": .string(text.substring(with: NSRange(location: start, length: end - start))), "link": .string(target), "size": .int(14), "weight": .string("medium")]))
+                    runs.append(.record(["text": .string(text.substring(with: NSRange(location: start, length: end - start))), "link": .string(target)]))
                 }
                 offset = max(offset, end)
             }
             if offset < text.length {
-                spans.append(.string(text.substring(from: offset)))
+                runs.append(.record(["text": .string(text.substring(from: offset))]))
             }
-            return .list(spans)
+            return .list(runs)
         }
         let request = AdMenuRequest()
         libraries.implementAction("monetization.showAdMenu") { [weak context, weak interactions] _, call in

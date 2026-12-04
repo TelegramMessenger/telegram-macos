@@ -1,6 +1,5 @@
 import Cocoa
 import TGUIKit
-import TGModernGrowingTextView
 import InputTextView
 import InputView
 import LoomCore

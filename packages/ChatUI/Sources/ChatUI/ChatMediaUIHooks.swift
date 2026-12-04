@@ -65,6 +65,11 @@ public struct ChatMediaUIHooks {
         _shared = hooks
     }
 
+    public static var isExternalVideoPlayable: (TelegramMediaWebpageLoadedContent) -> Bool = { _ in false }
+    public static var externalVideoPlayIcon: (TelegramMediaWebpageLoadedContent) -> CGImage? = { _ in nil }
+    public static var externalVideoIsFetching: (TelegramMediaWebpageLoadedContent) -> Signal<Bool, NoError> = { _ in .single(false) }
+    public static var fetchExternalVideo: (TelegramMediaWebpageLoadedContent) -> Void = { _ in }
+
     public static let placeholder = ChatMediaUIHooks(getAudioPlayer: { _ in
         nil
     }, showQuickLookPreview: { _, _, _, _ in

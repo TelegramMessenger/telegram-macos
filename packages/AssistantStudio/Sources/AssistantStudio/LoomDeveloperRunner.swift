@@ -1,6 +1,7 @@
 import Foundation
 import LoomCore
 import LoomPlugins
+import LoomUI
 
 public enum LoomDeveloperAccess: String, CaseIterable {
     case full
@@ -12,7 +13,7 @@ public enum LoomDeveloperAccess: String, CaseIterable {
 
 public protocol LoomDeveloperRunHost: AnyObject {
     var registry: LoomPluginRegistry? { get }
-    func install(_ plan: LoomPluginInstall, access: LoomDeveloperAccess, completion: @escaping (Result<Set<String>, Error>) -> Void)
+    func install(_ plan: LoomPluginInstall, access: LoomDeveloperAccess, attribution: String, completion: @escaping (Result<Set<String>, Error>) -> Void)
     func open(_ pluginID: String) -> [String]
     func close(_ pluginID: String)
 }
@@ -21,6 +22,7 @@ public struct LoomDeveloperLogLine: Equatable {
     public let time: Date
     public let text: String
     public let isError: Bool
+    public fileprivate(set) var projectKey: String? = nil
 }
 
 public final class LoomDeveloperRunner: LoomDeveloperKindRunner {
@@ -36,16 +38,18 @@ public final class LoomDeveloperRunner: LoomDeveloperKindRunner {
     public private(set) var runningKey: String?
     public private(set) var log: [LoomDeveloperLogLine] = []
     public private(set) var diagnostics: [LoomDeveloperDiagnostic] = []
+    public var onSettingsError: ((String) -> Void)?
     public var onChange: (() -> Void)?
     public weak var host: LoomDeveloperRunHost?
     public var pollInterval: TimeInterval = 0.6
 
     private let projects: LoomDeveloperProjects
     private let compile: LoomPluginPackage.Compile
-    private var installedDigest: String?
+    private var installedID: String?
     private var watchedDigest: String?
     private var timer: Timer?
     private var generation = 0
+    private var checkGeneration = 0
     private static let maxLog = 200
 
     public init(projects: LoomDeveloperProjects, compile: @escaping LoomPluginPackage.Compile = LoomPluginPackage.compileIsolated) {
@@ -58,8 +62,10 @@ public final class LoomDeveloperRunner: LoomDeveloperKindRunner {
     }
 
     public func record(_ key: String) -> LoomPluginRecord? {
-        guard let project = projects.project(key), !project.pluginID.isEmpty,
-              let record = host?.registry?.record(project.pluginID), record.developmentFolder?.standardizedFileURL.path == key else { return nil }
+        if let copy = editedCopy(key) { return copy }
+        let runningID = key == runningKey ? installedID : nil
+        guard let id = runningID ?? projects.project(key)?.pluginID, !id.isEmpty,
+              let record = host?.registry?.record(id), record.developmentFolder?.standardizedFileURL.path == key else { return nil }
         return record
     }
 
@@ -69,8 +75,18 @@ public final class LoomDeveloperRunner: LoomDeveloperKindRunner {
     }
 
     public func check(_ key: String) {
-        diagnostics = (try? projects.files(key)).map { LoomDeveloperProjects.diagnose($0, compile: compile) } ?? []
-        onChange?()
+        checkGeneration += 1
+        let ticket = checkGeneration
+        guard let files = try? projects.files(key) else { diagnostics = []; onChange?(); return }
+        let compile = self.compile
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let diagnostics = LoomDeveloperProjects.diagnose(files, compile: compile)
+            DispatchQueue.main.async {
+                guard let self, self.checkGeneration == ticket else { return }
+                self.diagnostics = diagnostics
+                self.onChange?()
+            }
+        }
     }
 
     public func run(_ key: String) {
@@ -80,7 +96,19 @@ public final class LoomDeveloperRunner: LoomDeveloperKindRunner {
     }
 
     public func access(_ key: String) -> LoomDeveloperAccess {
-        settings(key).access
+        isEditedCopy(key) ? .user : settings(key).access
+    }
+
+    public func editedCopy(_ key: String) -> LoomPluginRecord? {
+        host?.registry?.editedCopy(inFolder: URL(fileURLWithPath: key, isDirectory: true))
+    }
+
+    public func editedCopyID(_ key: String) -> String? {
+        editedCopy(key)?.manifest.id ?? projects.editedCopyID(key)
+    }
+
+    public func isEditedCopy(_ key: String) -> Bool {
+        editedCopyID(key) != nil
     }
 
     public func deniedGrants(_ key: String) -> Set<String> {
@@ -90,7 +118,7 @@ public final class LoomDeveloperRunner: LoomDeveloperKindRunner {
     public func setAccess(_ access: LoomDeveloperAccess, for key: String) {
         var current = settings(key)
         current.access = access
-        save(current, for: key)
+        guard save(current, for: key) else { return }
         if runningKey == key { install(key, opening: false, reason: "Reinstalled with \(access.rawValue) access") }
         onChange?()
     }
@@ -98,17 +126,17 @@ public final class LoomDeveloperRunner: LoomDeveloperKindRunner {
     public func setGrant(_ grant: String, allowed: Bool, for key: String) {
         var current = settings(key)
         if allowed { current.denied.remove(grant) } else { current.denied.insert(grant) }
-        save(current, for: key)
+        guard save(current, for: key) else { return }
         if let record = record(key) {
             do {
                 if allowed {
                     if runningKey == key { install(key, opening: false, reason: "Allowed \(grant)") }
                 } else {
                     try host?.registry?.revoke(grant, plugin: record.manifest.id)
-                    append("Denied \(grant)")
+                    append("Denied \(grant)", project: key)
                 }
             } catch {
-                append(Self.describe(error), error: true)
+                append(Self.describe(error), error: true, project: key)
             }
         }
         onChange?()
@@ -116,7 +144,7 @@ public final class LoomDeveloperRunner: LoomDeveloperKindRunner {
 
     public func apply(_ settings: LoomDeveloperProjects.RunSettings, for key: String) {
         let previous = self.settings(key)
-        save(settings, for: key)
+        guard save(settings, for: key) else { return }
         if let record = record(key) {
             for grant in settings.denied.subtracting(previous.denied).sorted() where record.grants.contains(grant) {
                 try? host?.registry?.revoke(grant, plugin: record.manifest.id)
@@ -132,25 +160,36 @@ public final class LoomDeveloperRunner: LoomDeveloperKindRunner {
         projects.runSettings(key)
     }
 
-    private func save(_ settings: LoomDeveloperProjects.RunSettings, for key: String) {
-        projects.saveRunSettings(settings, for: key)
+    private func save(_ settings: LoomDeveloperProjects.RunSettings, for key: String) -> Bool {
+        do { try projects.saveRunSettings(settings, for: key); return true }
+        catch {
+            append(Self.describe(error), error: true, project: key)
+            onSettingsError?(Self.describe(error))
+            onChange?()
+            return false
+        }
     }
 
     public func stop() {
         guard let key = runningKey else { return }
+        checkGeneration += 1
         generation += 1
         timer?.invalidate()
         timer = nil
+        let installed = record(key)
         runningKey = nil
-        installedDigest = nil
+        installedID = nil
         watchedDigest = nil
-        if let record = record(key) {
+        if let copy = editedCopy(key) {
+            host?.close(copy.manifest.id)
+            append("Stopped watching \(copy.manifest.name); the installed copy stays on", project: key)
+        } else if let record = installed {
             host?.close(record.manifest.id)
             do {
                 try host?.registry?.setEnabled(false, plugin: record.manifest.id)
-                append("Stopped \(record.manifest.name)")
+                append("Stopped \(record.manifest.name)", project: key)
             } catch {
-                append(Self.describe(error), error: true)
+                append(Self.describe(error), error: true, project: key)
             }
         }
         phase = .stopped
@@ -159,13 +198,24 @@ public final class LoomDeveloperRunner: LoomDeveloperKindRunner {
 
     public func uninstall(_ key: String) {
         if runningKey == key { stop() }
-        guard let record = record(key) else { return }
+        if let copy = editedCopy(key) {
+            host?.close(copy.manifest.id)
+            host?.registry?.restoreOriginal(copy.manifest.id, useUpdate: false) { [weak self] result in
+                switch result {
+                case .success: self?.append("Restored the original \(copy.manifest.name)", project: key)
+                case let .failure(error): self?.append(Self.describe(error), error: true, project: key)
+                }
+                self?.onChange?()
+            }
+            return
+        }
+        guard !isEditedCopy(key), let record = record(key) else { return }
         host?.close(record.manifest.id)
         do {
             try host?.registry?.remove(record.manifest.id)
-            append("Uninstalled \(record.manifest.name)")
+            append("Uninstalled \(record.manifest.name)", project: key)
         } catch {
-            append(Self.describe(error), error: true)
+            append(Self.describe(error), error: true, project: key)
         }
         onChange?()
     }
@@ -176,8 +226,8 @@ public final class LoomDeveloperRunner: LoomDeveloperKindRunner {
     }
 
     func reloadIfChanged() {
-        guard let key = runningKey, phase != .installing, let files = try? projects.packageFiles(key) else { return }
-        let digest = LoomPluginPackage.hash(files)
+        guard let key = runningKey, phase != .installing, let files = try? projects.files(key) else { return }
+        let digest = LoomPluginPackage.hash(DraftStore.packageFiles(files))
         guard digest != watchedDigest else { return }
         watchedDigest = digest
         install(key, opening: false, reason: "Reloaded after a change")
@@ -190,25 +240,25 @@ public final class LoomDeveloperRunner: LoomDeveloperKindRunner {
             onChange?()
             return
         }
+        checkGeneration += 1
         generation += 1
         let ticket = generation
         phase = .installing
         onChange?()
         let files: [String: Data]
         do {
-            files = try projects.packageFiles(key)
+            files = try projects.files(key)
         } catch {
             fail(Self.describe(error))
             return
         }
-        watchedDigest = LoomPluginPackage.hash(files)
-        let all = (try? projects.files(key)) ?? files
-        let access = settings(key).access
+        watchedDigest = LoomPluginPackage.hash(DraftStore.packageFiles(files))
+        let access = self.access(key)
         guard access != .app || LoomPluginRecord.allowsAppTrust else {
             fail("App access is available only in Debug builds")
             return
         }
-        build(files, all: all, trust: access.trust, prepared: false) { [weak self] result, diagnostics in
+        build(files, trust: access.trust, prepared: false) { [weak self] result, diagnostics in
             guard let self, self.generation == ticket, self.runningKey == key else { return }
             self.diagnostics = diagnostics
             switch result {
@@ -217,9 +267,25 @@ public final class LoomDeveloperRunner: LoomDeveloperKindRunner {
                 self.startWatching()
             case let .success(package):
                 do {
-                    let plan = try registry.prepare(package, developmentFolder: URL(fileURLWithPath: key, isDirectory: true))
-                    let settings = self.settings(key)
-                    host.install(plan, access: settings.access) { [weak self] result in
+                    if let copyID = self.editedCopyID(key), copyID != package.manifest.id {
+                        throw StudioError.denied("This project is the edited copy of \(copyID); change its id back to run it")
+                    }
+                    let settings = try self.projects.checkedRunSettings(key)
+                    if settings.toolManaged, let installedID = self.installedID, installedID != package.manifest.id {
+                        throw StudioError.denied("Stop the running project before changing its plugin id")
+                    }
+                    if settings.toolManaged, let previous = registry.record(package.manifest.id),
+                       previous.developmentFolder?.standardizedFileURL.path != key || previous.origin != nil {
+                        throw StudioError.denied("A tool project cannot replace another installed plugin")
+                    }
+                    let previous = registry.record(package.manifest.id)
+                    let changedSensitiveCode = previous.map { $0.digest != package.digest && $0.grants.contains(where: { $0.hasSuffix(".read") }) } ?? false
+                    let plan = try registry.prepare(package, developmentFolder: URL(fileURLWithPath: key, isDirectory: true),
+                                                    replaceGrants: settings.toolManaged && (self.installedID == nil || changedSensitiveCode)) { [weak self] in
+                        self?.generation == ticket
+                    }
+                    let attribution = settings.toolName.map { "\($0) via Loom Developer" } ?? "Loom Developer"
+                    host.install(plan, access: plan.previous?.origin == nil ? access : .user, attribution: attribution) { [weak self] result in
                         guard let self, self.generation == ticket, self.runningKey == key else { return }
                         switch result {
                         case .success:
@@ -229,7 +295,7 @@ public final class LoomDeveloperRunner: LoomDeveloperKindRunner {
                             for grant in settings.denied.sorted() where registry.record(package.manifest.id)?.grants.contains(grant) == true {
                                 try? registry.revoke(grant, plugin: package.manifest.id)
                             }
-                            self.installedDigest = package.digest
+                            self.installedID = package.manifest.id
                             self.phase = .running
                             self.append((reason ?? "Installed") + " · \(package.manifest.name) \(package.manifest.version.description)")
                             if opening {
@@ -250,16 +316,17 @@ public final class LoomDeveloperRunner: LoomDeveloperKindRunner {
         }
     }
 
-    private func build(_ files: [String: Data], all: [String: Data], trust: LoomTrust, prepared: Bool,
+    private func build(_ files: [String: Data], trust: LoomTrust, prepared: Bool,
                        completion: @escaping (Result<LoomPluginPackage, Error>, [LoomDeveloperDiagnostic]) -> Void) {
         let compile = trust == .app ? LoomPluginPackage.compileAppInProcess : self.compile
         let thread = Thread {
-            let diagnostics = LoomDeveloperProjects.diagnose(all, compile: compile)
+            let diagnostics = LoomDeveloperProjects.diagnose(files, compile: compile)
             let result: Result<LoomPluginPackage, Error>
             if diagnostics.isEmpty {
                 result = Result {
-                    trust == .app ? try LoomPluginPackage(developmentFiles: files, trust: .app)
-                        : try LoomPluginPackage(files: files, development: true, compile: compile)
+                    let packageFiles = try LoomDeveloperProjects.packageFiles(files)
+                    return trust == .app ? try LoomPluginPackage(developmentFiles: packageFiles, trust: .app)
+                        : try LoomPluginPackage(files: packageFiles, development: true, compile: compile)
                 }
             } else {
                 result = .failure(StudioError("The project has errors"))
@@ -270,7 +337,7 @@ public final class LoomDeveloperRunner: LoomDeveloperKindRunner {
                         if let error {
                             completion(.failure(error), diagnostics)
                         } else {
-                            self?.build(files, all: all, trust: trust, prepared: true, completion: completion)
+                            self?.build(files, trust: trust, prepared: true, completion: completion)
                         }
                     }
                     return
@@ -296,8 +363,8 @@ public final class LoomDeveloperRunner: LoomDeveloperKindRunner {
         onChange?()
     }
 
-    private func append(_ text: String, error: Bool = false) {
-        log.append(LoomDeveloperLogLine(time: Date(), text: text, isError: error))
+    private func append(_ text: String, error: Bool = false, project: String? = nil) {
+        log.append(LoomDeveloperLogLine(time: Date(), text: text, isError: error, projectKey: project ?? runningKey))
         if log.count > Self.maxLog { log.removeFirst(log.count - Self.maxLog) }
     }
 
@@ -313,6 +380,7 @@ public final class LoomDeveloperRunner: LoomDeveloperKindRunner {
             "Files: " + projects.paths(key).joined(separator: ", "),
             "Run state: \(phase(of: key).rawValue). Access level for runs: \(access.rawValue)\(Self.accessExplanation(access))" + (denied.isEmpty ? "." : "; switched off: " + denied.joined(separator: ", ") + "."),
         ]
+        lines += record(key).map(LoomDeveloperEditedCopy.assistantLines) ?? []
         lines += Self.errorLines(diagnostics, log: log)
         lines.append("Requests are about this project: change its files with addon_write (or addon_read first), check them with addon_check and addon_test, and the user's Run reloads the plugin in the app after every write. Use the run and stop commands to run the project again or stop it. Don't create a separate add-on unless the user asks.]")
         return lines.joined(separator: "\n")
@@ -333,6 +401,7 @@ public final class LoomDeveloperRunner: LoomDeveloperKindRunner {
     }
 
     static func describe(_ error: Error) -> String {
+        if let failure = error as? LoomCompilation.Failure { return failure.message }
         if let studio = error as? StudioError { return studio.description }
         return (error as? LocalizedError)?.errorDescription ?? "\(error)"
     }

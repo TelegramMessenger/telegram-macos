@@ -4,9 +4,10 @@ import LoomPlugins
 public struct StudioManifestForm {
     public private(set) var object: [String: Any]
 
+    init(object: [String: Any]) { self.object = object }
+
     public init(json: String) throws {
-        guard let object = StudioJSON.object(Data(json.utf8)) else { throw StudioError("plugin.json is not a JSON object") }
-        self.object = object
+        object = try LoomPluginMetadata.developerObject(Data(json.utf8))
     }
 
     public var name: String {

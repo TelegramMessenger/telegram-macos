@@ -146,8 +146,7 @@ component SenderLine(chat, active) {
 
 component ChatPreviewThumbnail(media) {
     ZStack {
-        Rect().fillWidth().fillHeight()
-            .gradient(type: "shimmer", colors: [color("#748391", opacity: 0.2), color("#748391", opacity: 0.35), "clear"])
+        Rect().fill(color("#748391", opacity: 0.2)).fillWidth().fillHeight()
         Image(media.image).frame(width: 16, height: 16).cornerRadius(media.spoiler ? 0 : 2).preventsCapture(media.protected)
         if media.spoiler {
             Rect().fillWidth().fillHeight().particles(style: "spoiler", revealed: false)
@@ -396,7 +395,7 @@ component ChatRow(chat, selectedRow, highlighted = false, edge = false, press = 
         if chat.card { HStack(spacing: 0) { Spacer() }.frame(height: 66).fillWidth().background("card@0.4").border(.separator, 1).cornerRadius(10, curve: "continuous").margin(leading: 5, top: 2, trailing: 5).accessibility(role: "none") }
         if !shown { ChatCompact(chat: chat, active: active, lit: lit, selectedRow: selectedRow) }
         else if !full { if active || lit || menuHighlighted(chat) { HStack(spacing: 0) { Spacer() }.frame(width: 64, height: 64).background(rowPlateFill(active, lit)).cornerRadius(14, curve: "continuous").margin(leading: 3, top: 3).transition("none") } }
-        else if active || lit || menuHighlighted(chat) { HStack(spacing: 0) { Spacer() }.frame(height: 64).fillWidth().background(rowPlateFill(active, lit)).cornerRadius(14, curve: "continuous").margin(leading: 3, top: 3, trailing: 4).transition("none") }
+        else if active || lit || menuHighlighted(chat) { ChatListRowHighlight(fill: rowPlateFill(active, lit)) }
         if chat.forumOpen { HStack(spacing: 0) { Spacer() }.frame(width: 10, height: 50).background("accent").cornerRadius(4).margin(leading: -5, top: 10).accessibility(role: "none") }
         if chat.topicIcon != "" {
             if shown { TopicIcon(chat: chat, active: active, size: chat.hidden ? 30 : chat.iconSize).margin(leading: chat.hidden ? 20 : 12, top: chat.hidden ? 20 : chat.iconY) }

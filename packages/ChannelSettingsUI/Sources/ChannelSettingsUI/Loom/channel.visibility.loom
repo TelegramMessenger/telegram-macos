@@ -31,6 +31,13 @@ func approved() = approve ?? data.requestToJoin
 func allowed() = forwarding ?? !data.copyProtected
 func showWrite() = data.supergroup && (selected == "public" || data.discussion || (selected == nil && data.addressName != nil))
 func showStatus() = validation != nil && validation.status != "checking"
+func validationText(check) = check.status == "available" ? l10n("UsernameSettings.available", check.name) :
+    l10n(check.status == "purchaseAvailable" ? "Channel.Username.UsernamePurchaseAvailable" :
+        check.status == "taken" ? "Error.Username.AlreadyTaken" :
+        check.format == "underscoreStart" ? "Error.Username.UnderscopeStart" :
+        check.format == "underscoreEnd" ? "Error.Username.UnderscopeEnd" :
+        check.format == "digitStart" ? "Error.Username.NumberStart" :
+        check.format == "tooShort" ? "Error.Username.MinimumLength" : "Error.Username.Invalid")
 func activeCount(list) = findIndex(list, u => !u.active) == -1 ? count(list) : findIndex(list, u => !u.active)
 func moved(list, from, to) = from < to ? slice(list, 0, from) + slice(list, from + 1, to + 1) + [list[from]] + slice(list, to + 1, count(list)) : slice(list, 0, to) + [list[from]] + slice(list, to, from) + slice(list, from + 1, count(list))
 func usernameStatus(u) = l10n(u.active ? "Username.Active" : "Username.NotActive")
@@ -268,7 +275,7 @@ component PublicLinkSection(groupBranch) {
     } else {
         UsernameInput()
         if showStatus() {
-            Text(validation.text).font(.caption).color(validation.color).markdown().onLink { emit("link", url) }
+            Text(validationText(validation)).font(.caption).color(validation.color).markdown().onLink { emit("link", url) }
                 .padding(leading: 34, top: 9, bottom: 2, trailing: 20).id("status")
         }
         Footer(text: l10n(groupBranch || data.isGroup ? "Channel.UsernameAboutGroup" : "Channel.UsernameAboutChannel"))

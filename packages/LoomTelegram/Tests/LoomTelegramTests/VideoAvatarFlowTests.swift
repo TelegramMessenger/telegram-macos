@@ -17,7 +17,7 @@ final class VideoAvatarFlowTests: XCTestCase {
     ]
 
     func testInitialCropClipLengthPlaybackAndProgressiveFilmstrip() throws {
-        let flow = try Flow(maxTrim: 0.5, minTrim: 0.05)
+        let flow = try Flow(duration: 20)
         XCTAssertEqual(flow.number("rangeEnd"), 0.5)
         XCTAssertEqual(flow.calls.map(\.name), ["thumbnails", "playback"])
         XCTAssertEqual(VideoAvatarFlowTests.record(flow.calls[0].arguments[0])?["x"]?.asDouble, 148)
@@ -58,7 +58,7 @@ final class VideoAvatarFlowTests: XCTestCase {
     }
 
     func testTrimBoundsSlidingAndPlaybackResumption() throws {
-        let flow = try Flow(maxTrim: 0.5, minTrim: 0.1)
+        let flow = try Flow(duration: 20)
         try flow.pointer("timeline", "down", x: 189)
         try flow.pointer("timeline", "drag", x: 225)
         XCTAssertEqual(flow.number("rangeEnd"), 0.5)
@@ -68,7 +68,7 @@ final class VideoAvatarFlowTests: XCTestCase {
         flow.assertPlayback(start: 0, end: 0.45, position: 0, playing: true)
 
         try flow.pointer("timeline", "down", x: 5)
-        try flow.pointer("timeline", "drag", x: 146.6)
+        try flow.pointer("timeline", "drag", x: 150.14)
         XCTAssertEqual(flow.number("rangeStart"), 0)
         try flow.pointer("timeline", "drag", x: 40.4)
         XCTAssertEqual(flow.number("rangeStart"), 0.1, accuracy: 0.00001)
@@ -86,6 +86,11 @@ final class VideoAvatarFlowTests: XCTestCase {
 
     func testClickAndHoldCoverPreviewAnimationSeekAndInvalidation() throws {
         let flow = try Flow()
+        var timers: [(delay: Double, fire: () -> Void)] = []
+        flow.runtime.actionTimerClock = { _, delay, fire in
+            timers.append((delay, fire))
+            return {}
+        }
         try flow.pointer("timeline", "down", x: 185)
         try flow.pointer("timeline", "hold", x: 185)
         flow.assertPlayback(start: 0, end: 1, position: 0.5, playing: false)
@@ -100,9 +105,12 @@ final class VideoAvatarFlowTests: XCTestCase {
         flow.event("previewReady", [.int(1), .bool(true)])
         XCTAssertEqual(flow.runtime.value(of: "preview"), .string("flash"))
         XCTAssertNotNil(flow.element("cover"))
-        flow.event("previewFly", [.int(1)])
+        XCTAssertEqual(timers.map(\.delay), [0.8, 1.1])
+        try XCTUnwrap(timers.first).fire()
+        _ = flow.runtime.flush()
         XCTAssertEqual(flow.runtime.value(of: "preview"), .string("flying"))
-        flow.event("previewDone", [.int(1), .bool(true)])
+        try XCTUnwrap(timers.last).fire()
+        _ = flow.runtime.flush()
         XCTAssertEqual(flow.runtime.value(of: "preview"), .string("settled"))
         flow.assertPlayback(start: 0, end: 1, position: 0.25, playing: true)
         try flow.tap("cover")
@@ -165,7 +173,7 @@ final class VideoAvatarFlowTests: XCTestCase {
     }
 
     func testExportArgumentsReturnRetryAndSingleApprovedResult() throws {
-        let flow = try Flow(maxTrim: 0.5)
+        let flow = try Flow(duration: 20)
         XCTAssertEqual(flow.document.meta["returnKey"], .string("submit"))
         try flow.pointer("timeline", "down", x: 96.5)
         try flow.pointer("timeline", "up", x: 96.5)
@@ -220,7 +228,7 @@ final class VideoAvatarFlowTests: XCTestCase {
         var updatePosition: ((Value) -> Void)?
         var updateFilmstrip: ((Value) -> Void)?
 
-        init(maxTrim: Double = 1, minTrim: Double = 0.1) throws {
+        init(duration: Double = 10) throws {
             var root = URL(fileURLWithPath: #filePath)
             for _ in 0..<4 { root.deleteLastPathComponent() }
             let url = root.appendingPathComponent("AvatarEditorUI/Sources/AvatarEditorUI/Loom/avatar.video.loom")
@@ -243,7 +251,7 @@ final class VideoAvatarFlowTests: XCTestCase {
                 self?.calls.append(Call(name: "done", arguments: arguments))
             }
             runtime = LoomRuntime(document: document, libraries: libraries, trust: .app)
-            runtime.set("video", .record(["width": .int(640), "height": .int(360), "minTrim": .double(minTrim), "maxTrim": .double(maxTrim)]))
+            runtime.set("video", .record(["width": .int(640), "height": .int(360), "duration": .double(duration)]))
             runtime.activateSources()
             event("appear")
         }

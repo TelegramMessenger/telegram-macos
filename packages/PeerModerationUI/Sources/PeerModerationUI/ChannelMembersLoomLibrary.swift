@@ -242,35 +242,30 @@ enum ChannelMembersLoomLibrary {
     }
 
     private static func record(_ participant: RenderedChannelParticipant, channel: TelegramChannel, context: any AccountContextProtocol, removing: Bool) -> Value {
-        let label: String
-        var labelColor = ""
+        let role: String
+        let labelColor: String
         switch participant.participant {
-        case let .creator(_, _, rank):
-            label = rank ?? L.chat.ownerBadge
+        case .creator:
+            role = "owner"
             let owner = premiumGradient[1].usingColorSpace(.sRGB) ?? premiumGradient[1]
             labelColor = String(format: "#%02x%02x%02x", Int(owner.redComponent * 255), Int(owner.greenComponent * 255), Int(owner.blueComponent * 255))
-        case let .member(_, _, adminInfo, _, rank, _):
-            if adminInfo != nil {
-                label = rank ?? L.chat.adminBadge
-                labelColor = "green"
-            } else {
-                label = rank ?? ""
-            }
+        case let .member(_, _, adminInfo, _, _, _):
+            role = adminInfo != nil ? "admin" : "member"
+            labelColor = adminInfo != nil ? "green" : ""
         }
-        var status = ""
-        if let presence = participant.presences[participant.peer.id] as? TelegramUserPresence {
+        let presence = (participant.presences[participant.peer.id] as? TelegramUserPresence).map {
             let timestamp = CFAbsoluteTimeGetCurrent() + NSTimeIntervalSince1970
-            (status, _, _) = userPresenceText(presence, timeDifference: context.timeDifference, relativeTo: Int32(timestamp))
-        } else if let peer = participant.peer._asPeer() as? TelegramUser, peer.botInfo != nil {
-            status = L.presence.bot
+            return userPresenceText($0, timeDifference: context.timeDifference, relativeTo: Int32(timestamp)).0
         }
         let editTag = !channel.isChannel && (channel.hasPermission(.manageRanks) || (participant.peer.id == context.peerId && channel.hasPermission(.editRank)))
         return .record([
             "id": .string(String(participant.peer.id.toInt64())),
             "title": .string(participant.peer._asPeer().displayTitle),
             "avatar": .string(LoomPeerAvatars.name(participant.peer.id)),
-            "status": .string(status),
-            "label": .string(label),
+            "presence": presence.map(Value.string) ?? .null,
+            "isBot": .bool((participant.peer._asPeer() as? TelegramUser)?.botInfo != nil),
+            "role": .string(role),
+            "rank": participant.participant.rank.map(Value.string) ?? .null,
             "labelColor": .string(labelColor),
             "removable": .bool(channel.canRemoveParticipant(participant.participant, accountId: context.peerId)),
             "editTag": .bool(editTag),

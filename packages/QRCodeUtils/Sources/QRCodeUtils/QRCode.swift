@@ -3,7 +3,37 @@ import Foundation
 import CoreImage
 import SwiftSignalKit
 import LoomNative
-import TelegramMediaUtils
+
+public struct QRCodeHooks {
+    public let addCorners: (DrawingContext, TransformImageArguments, CGFloat) -> Void
+
+    public init(
+        addCorners: @escaping (DrawingContext, TransformImageArguments, CGFloat) -> Void = { _, _, _ in }
+    ) {
+        self.addCorners = addCorners
+    }
+
+    private static var _shared: QRCodeHooks?
+
+    public static var isInstalled: Bool {
+        return _shared != nil
+    }
+
+    public static var shared: QRCodeHooks {
+        if let value = _shared {
+            return value
+        }
+        assertionFailure("QRCodeHooks.install must be called before QRCodeUtils is used")
+        return .placeholder
+    }
+
+    public static func install(_ hooks: QRCodeHooks) {
+        assert(Thread.isMainThread, "QRCodeHooks.install must be called on the main thread")
+        _shared = hooks
+    }
+
+    public static let placeholder = QRCodeHooks()
+}
 
 public enum QrCodeIcon {
     case none
@@ -288,7 +318,7 @@ public func qrCode(string: String, color: NSColor, backgroundColor: NSColor? = n
                         break
                     }
                 }
-                addCorners(context, arguments: arguments, scale: arguments.scale)
+                QRCodeHooks.shared.addCorners(context, arguments, arguments.scale)
                 
                 return context
             })

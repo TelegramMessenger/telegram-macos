@@ -9,6 +9,7 @@ meta analytics = "peer_info.admins.bot"
 
 import botAdmin
 import channelAdmin
+import "./channel.admin.errors.loom"
 import text
 import ui
 
@@ -50,6 +51,11 @@ func titleKeys() = [
     "messages": "Channel.EditAdmin.Permission.ManageMessages",
     "stories": "Channel.EditAdmin.Permission.ManageStories",
 ]
+
+func memberError(e) = e == "bot" ? l10n("Channel.AddBotErrorHaveRights")
+    : e == "kicked" ? l10n("Channel.AddUserKickedError")
+    : e == "generic" ? l10n("UnknownError")
+    : adminRightsError(e, false)
 
 func current() = rights ?? setup.rights
 func members(k) = groups()[k] ?? [k]
@@ -120,7 +126,8 @@ on added(result) {
         } else {
             phase = "idle"
             if result.inactive { channelAdmin.inactiveChannels() }
-            else if result.error != nil { ui.info(result.error) }
+            else if result.rightsError != nil { ui.info(adminRightsError(result.rightsError, setup.isGroup)) }
+            else if result.memberError != nil { ui.info(memberError(result.memberError)) }
         }
     }
 }

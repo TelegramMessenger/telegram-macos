@@ -60,7 +60,8 @@ enum ChatLoomDrawnRichStatus {
     private static var pending: [ObjectIdentifier: WeakReference<HostedRowItem>] = [:]
     private static var scheduled = false
 
-    static func snapshot(_ id: String, item: HostedRowItem, local: Local? = nil, signal: () -> Signal<ChatLoomDrawnRichSnapshot, NoError>) -> ChatLoomDrawnRichSnapshot? {
+    static func snapshot(_ id: String, item: HostedRowItem, local: Local? = nil, updatesVideoProgress: Bool = false,
+                         signal: () -> Signal<ChatLoomDrawnRichSnapshot, NoError>) -> ChatLoomDrawnRichSnapshot? {
         if let watch = watches[id], watch.item === item { return watch.snapshot }
         let inherited = watches[id]?.snapshot
         if watches[id] == nil { order.append(id) }
@@ -72,7 +73,7 @@ enum ChatLoomDrawnRichStatus {
             guard let watch, watch.snapshot != value else { return }
             let previous = watch.snapshot
             watch.snapshot = value
-            if !watch.starting { Self.changed(id, watch: watch, from: previous, to: value) }
+            if !watch.starting { Self.changed(id, watch: watch, from: previous, to: value, updatesVideoProgress: updatesVideoProgress) }
         }))
         watch.starting = false
         return watch.snapshot
@@ -112,7 +113,8 @@ enum ChatLoomDrawnRichStatus {
         }
     }
 
-    private static func changed(_ id: String, watch: Watch, from previous: ChatLoomDrawnRichSnapshot?, to next: ChatLoomDrawnRichSnapshot) {
+    private static func changed(_ id: String, watch: Watch, from previous: ChatLoomDrawnRichSnapshot?, to next: ChatLoomDrawnRichSnapshot,
+                                updatesVideoProgress: Bool) {
         guard let item = watch.item else {
             if watches[id] === watch {
                 watches[id] = nil
@@ -133,7 +135,13 @@ enum ChatLoomDrawnRichStatus {
             return
         }
         guard throttled.insert(id).inserted else { return }
-        DispatchQueue.main.asyncAfter(deadline: .now() + progressInterval) {
+        let interval: TimeInterval
+        if updatesVideoProgress, case .Fetching = next.status {
+            interval = ChatLoomVisualStore.videoProgressInterval
+        } else {
+            interval = progressInterval
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + interval) {
             guard Self.throttled.remove(id) != nil, let item = Self.watches[id]?.item else { return }
             Self.invalidate(item)
         }
@@ -320,10 +328,7 @@ final class ChatLoomDrawnRichPlayback: NSObject, APDelegate {
 
     static func matches(_ song: APSongItem, stableId: ChatHistoryEntryId, resource: MediaResourceId?) -> Bool {
         guard song.entry.stableId == stableId else { return false }
-        if let resource, case let .single(wrapper) = song.entry {
-            return wrapper.resource.id == resource
-        }
-        return true
+        return resource == nil || resource == song.resource.id
     }
 
     private func current(_ stableId: ChatHistoryEntryId, resource: MediaResourceId) -> APState? {

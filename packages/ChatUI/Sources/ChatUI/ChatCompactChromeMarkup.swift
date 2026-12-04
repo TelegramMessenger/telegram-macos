@@ -5,6 +5,8 @@ import LoomUI
 import ChatHistoryModel
 import ChatModeTypes
 import FoundationUtils
+import InlineStickerLayer
+import InputTextView
 import Localization
 import MessageUtils
 import Postbox
@@ -33,7 +35,7 @@ extension ChatCompactChrome {
     struct Markup {
         struct Button {
             let source: MarkupSource.Button
-            let text: ChatHostSelectableText
+            let text: ChatDrawnSelectableText
             let width: CGFloat
         }
 
@@ -98,13 +100,40 @@ extension ChatCompactChrome {
                     fill = presentation.colors.grayForeground
                     blur = nil
                 }
-                buttons.append(MarkupSource.Button(button: button, title: .initialize(string: paid ? L.message.replyActionButtonShowReceipt : button.title.fixed,
-                                                                                      color: textColor, font: .semibold(.short)),
-                                                   fill: fill, blur: blur, icon: markupIcon(button.action, presentation: presentation, xtr: xtr)))
+                let title = markupTitle(paid ? L.message.replyActionButtonShowReceipt : button.title.fixed, iconFileId: button.style?.iconFileId, color: textColor)
+                buttons.append(MarkupSource.Button(button: button, title: title, fill: fill, blur: blur,
+                                                   icon: markupIcon(button.action, presentation: presentation, xtr: xtr)))
             }
             rows.append(buttons)
         }
         return (true, MarkupSource(rows: rows))
+    }
+
+    static func markupTitle(_ string: String, iconFileId: Int64?, color: NSColor) -> NSAttributedString {
+        let title = NSMutableAttributedString(attributedString: .initialize(string: string, color: color, font: .semibold(.short)))
+        guard let iconFileId else { return title }
+        title.insert(.initialize(string: clown_space, color: color, font: .semibold(.short)), at: 0)
+        let icon = InlineStickerItem(source: .attribute(.init(fileId: iconFileId, file: nil, emoji: clown, color: nil)))
+        title.addAttribute(TextInputAttributes.embedded, value: icon, range: NSRange(location: 0, length: clown.length))
+        return title
+    }
+
+    private static func embedsEmoji(_ title: NSAttributedString) -> Bool {
+        var found = false
+        title.enumerateAttribute(TextInputAttributes.embedded, in: NSRange(location: 0, length: title.length)) { value, _, stop in
+            if value != nil {
+                found = true
+                stop.pointee = true
+            }
+        }
+        return found
+    }
+
+    private static func emojiLine(_ title: NSAttributedString, maxWidth: CGFloat) -> TextViewLayout? {
+        let layout = TextViewLayout(title, maximumNumberOfLines: 1, truncationType: .end, alignment: .center, alwaysStaticItems: true)
+        layout.measure(width: maxWidth)
+        guard layout.lines.count == 1 else { return nil }
+        return layout
     }
 
     private static func markupIcon(_ action: ReplyMarkupButtonAction, presentation: TelegramPresentationTheme, xtr: Bool) -> CGImage? {
@@ -147,7 +176,13 @@ extension ChatCompactChrome {
             let single = floorToScreenPixels(scale, (width - ReplyMarkupNode.buttonPadding * (count - 1)) / count)
             var buttons: [Markup.Button] = []
             for button in row {
-                guard single - 8 > 0, let line = singleLine(button.title, maxWidth: single - 8) else { return nil }
+                guard single - 8 > 0 else { return nil }
+                if embedsEmoji(button.title) {
+                    guard let text = emojiLine(button.title, maxWidth: single - 8) else { return nil }
+                    buttons.append(Markup.Button(source: button, text: text, width: single))
+                    continue
+                }
+                guard let line = singleLine(button.title, maxWidth: single - 8) else { return nil }
                 let (title, base) = line
                 let origins = zip(base.lines, base.origins).map { line, origin in
                     CGPoint(x: CGFloat(CTLineGetPenOffsetForFlush(line, 0.5, Double(base.size.width))), y: origin.y)

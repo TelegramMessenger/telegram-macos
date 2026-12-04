@@ -20,14 +20,25 @@ final class StatsSectionsFlowTests: XCTestCase {
         let document = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
         XCTAssertEqual(document.meta["sections"], .string("tabs"))
         XCTAssertNil(document.meta["done"])
-        let host: Value = .record(["titles": .list([.string("Stats.Statistics"), .string("Stats.Boosts"), .string("Stats.Stars")]), "selected": .int(0), "label": .string("VoiceOver.Stats.Sections")])
-        let runtime = LoomRuntime(document: document, initialState: ["tabs": host], libraries: libraries, trust: .app)
+        var publish: ((Value) -> Void)?
+        libraries.implementSource("statsSections.available") { _, _, update in
+            publish = update
+            update(["stars", "statistics", "boosts"])
+            return {}
+        }
+        let runtime = LoomRuntime(document: document, libraries: libraries, trust: .app)
+        runtime.activateSources()
         _ = runtime.flush()
         let spec = try XCTUnwrap(LoomSectionsSpec.parse(runtime.value(of: "tabs")))
         XCTAssertEqual(spec.titles, ["Stats.Statistics", "Stats.Boosts", "Stats.Stars"])
         XCTAssertEqual(spec.label, "VoiceOver.Stats.Sections")
         runtime.set("tabs", LoomSectionsSpec.selecting(2, in: runtime.value(of: "tabs")))
         XCTAssertFalse(runtime.handle("section", [.int(2)]), "the page has no section handler; the host switches the child itself")
+        XCTAssertEqual(LoomSectionsSpec.parse(runtime.value(of: "tabs"))?.selected, 2)
+        try XCTUnwrap(publish)(["monetization", "stars", "boosts", "statistics"])
+        _ = runtime.flush()
+        XCTAssertEqual(LoomSectionsSpec.parse(runtime.value(of: "tabs"))?.titles,
+                       ["Stats.Statistics", "Stats.Boosts", "Stats.Monetization", "Stats.Stars"])
         XCTAssertEqual(LoomSectionsSpec.parse(runtime.value(of: "tabs"))?.selected, 2)
     }
 

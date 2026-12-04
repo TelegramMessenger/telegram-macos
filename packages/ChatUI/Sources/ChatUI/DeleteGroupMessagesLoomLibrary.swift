@@ -70,36 +70,34 @@ enum DeleteGroupMessagesLoomLibrary {
             }
             let rights = allGroupPermissionList(peer: input.channel).map { $0.0 }
             let media = banSendMediaSubList().map { $0.0 }
+            let allRights = rights + media
             let defaultBans = input.channel.defaultBannedRights?.flags
-            let initialRights = defaultBans?.union([.banSendText, .banSendMedia]).union(TelegramChatBannedRightsFlags(media))
             func permission(_ right: TelegramChatBannedRightsFlags) -> Value {
                 let dependencies = ChatPanelsHooks.shared.groupPermissionDependencies(right)
                 return .record([
                     "id": .int(Int(right.rawValue)),
-                    "title": .string(ChatPanelsHooks.shared.stringForGroupPermission(right, input.channel)),
-                    "enabled": .bool(defaultBans?.contains(right) == false),
-                    "media": .bool(right == .banSendMedia),
-                    "dependencies": .list((rights + media).filter { dependencies.contains($0) }.map { .int(Int($0.rawValue)) }),
+                    "titleKey": .string(ChatPanelsHooks.shared.groupPermissionTitleKey(right)),
+                    "dependencies": .list(allRights.filter(dependencies.contains).map { .int(Int($0.rawValue)) }),
                 ])
             }
             update(.record([
                 "ready": .bool(true),
-                "reaction": .bool(input.reactionAuthor != nil),
+                "reactionAuthor": input.reactionAuthor.map { .string(String($0.toInt64())) } ?? .null,
                 "messageCount": .int(input.messages.count),
                 "groupTitle": .string(input.channel.compactDisplayTitle),
-                "authorName": peers.count == 1 ? .string(peers[0].compactDisplayTitle) : .null,
                 "peerIds": .list(input.allPeers.map { .string(String($0.toInt64())) }),
+                "firstPeerCompactTitle": peers.first.map { .string($0.compactDisplayTitle) } ?? .null,
                 "peers": .list(peers.map { .record([
                     "id": .string(String($0.id.toInt64())),
                     "title": .string($0.displayTitle),
-                    "avatar": .string(LoomPeerAvatars.name($0.id)),
                 ]) }),
                 "canBan": .bool(input.channel.hasPermission(.banMembers)),
                 "canDeleteReactions": .bool(input.channel.hasPermission(.deleteAllMessages)),
-                "canRestrict": .bool(defaultBans != nil),
+                "textRight": .int(Int(TelegramChatBannedRightsFlags.banSendText.rawValue)),
+                "mediaRight": .int(Int(TelegramChatBannedRightsFlags.banSendMedia.rawValue)),
                 "rights": .list(rights.map(permission)),
                 "mediaRights": .list(media.map(permission)),
-                "initialRights": .list((rights + media).filter { initialRights?.contains($0) == true }.map { .int(Int($0.rawValue)) }),
+                "defaultBans": defaultBans.map { bans in .list(allRights.filter(bans.contains).map { .int(Int($0.rawValue)) }) } ?? .null,
             ]))
             return {}
         }
@@ -126,24 +124,26 @@ enum DeleteGroupMessagesLoomLibrary {
                 |> map { (communityPeer, joinedChats, $0) }
             }
             let disposable = analyticsOrigin.preservingPresentation(signal |> deliverOnMainQueue).start(next: { communityPeer, joinedChats, counts in
-                let chatCount = Set(joinedChats.creatorChatIds + joinedChats.joinedChatIds).count
-                let available: Bool
+                let canBan: Bool
                 if case let .community(community) = communityPeer {
-                    available = community.hasPermission(.banUsers) && chatCount > 0
+                    canBan = community.hasPermission(.banUsers)
                 } else {
-                    available = false
+                    canBan = false
+                }
+                var chats: [String: Value] = [:]
+                for id in joinedChats.creatorChatIds {
+                    if let peer = joinedChats.peers[id] {
+                        chats[String(id.toInt64())] = [
+                            "title": .string(peer._asPeer().displayTitle),
+                            "members": counts[id].flatMap { $0 }.map(Value.int) ?? .null,
+                        ]
+                    }
                 }
                 update(.record([
-                    "available": .bool(available),
-                    "chatCount": .int(chatCount),
+                    "canBan": .bool(canBan),
+                    "joinedIds": .list(joinedChats.joinedChatIds.map { .string(String($0.toInt64())) }),
                     "creatorIds": .list(joinedChats.creatorChatIds.map { .string(String($0.toInt64())) }),
-                    "chats": .list(joinedChats.creatorChatIds.compactMap { id in
-                        guard let peer = joinedChats.peers[id] else { return nil }
-                        return .record([
-                            "title": .string(peer._asPeer().displayTitle),
-                            "members": .int(counts[id].flatMap { $0 } ?? 0),
-                        ])
-                    }),
+                    "chats": .record(chats),
                 ]))
             })
             return { disposable.dispose() }

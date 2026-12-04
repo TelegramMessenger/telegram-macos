@@ -16,12 +16,16 @@ state finished = false
 
 on change(name) {
     if name == "reply" && choice != nil && reply != nil {
+        let response = reply
         choice = nil
-        if reply.kind == "done" {
-            finished = true
-            ui.done()
-        } else if reply.kind == "list" || reply.kind == "comment" {
-            report.openPage(reply)
+        if response.received {
+            let nextPage = response.page
+            if nextPage == nil {
+                finished = true
+                ui.done()
+            } else if nextPage.kind == "list" || nextPage.kind == "comment" {
+                report.openPage(nextPage)
+            }
         }
     }
 }

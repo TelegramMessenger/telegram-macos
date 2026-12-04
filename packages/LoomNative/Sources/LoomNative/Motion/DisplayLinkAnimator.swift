@@ -1,6 +1,7 @@
 import Cocoa
 import SwiftSignalKit
 import AppKit
+import IdentifiedEquatable
 
 final class DisplayLinkGate {
     private var lock = os_unfair_lock()
@@ -121,11 +122,13 @@ public protocol SharedDisplayLinkDriverLink: AnyObject {
 }
 
 public final class SharedDisplayLinkDriver {
-    public enum FramesPerSecond: Comparable {
+    public enum FramesPerSecond: ValueComparable {
         case fps(Int)
         case max
         
-        public static func <(lhs: FramesPerSecond, rhs: FramesPerSecond) -> Bool {
+        public func isValueLess(than rhs: FramesPerSecond) -> Bool {
+        
+            let lhs = self
             switch lhs {
             case let .fps(lhsFps):
                 switch rhs {

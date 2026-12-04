@@ -29,12 +29,14 @@ public enum ChannelAdminsLoomLibrary {
     public struct Admin: Equatable {
         public var id: PeerId
         public var title: String
-        public var status: String
+        public var isOwner: Bool
+        public var promotedBy: String?
         public var editable: Bool
-        public init(id: PeerId, title: String, status: String, editable: Bool) {
+        public init(id: PeerId, title: String, isOwner: Bool, promotedBy: String?, editable: Bool) {
             self.id = id
             self.title = title
-            self.status = status
+            self.isOwner = isOwner
+            self.promotedBy = promotedBy
             self.editable = editable
         }
     }
@@ -74,23 +76,12 @@ public enum ChannelAdminsLoomLibrary {
                     "id": .string(String(admin.id.toInt64())),
                     "avatar": .string(LoomPeerAvatars.name(admin.id)),
                     "title": .string(admin.title),
-                    "status": .string(admin.status),
+                    "isOwner": .bool(admin.isOwner),
+                    "promotedBy": admin.promotedBy.map(Value.string) ?? .null,
                     "editable": .bool(admin.editable),
                 ])
             }),
         ])
-    }
-
-    static func status(_ participant: RenderedChannelParticipant) -> String {
-        switch participant.participant {
-        case .creator:
-            return L.admins.owner
-        case let .member(_, _, adminInfo, _, _, _):
-            if let adminInfo, let peer = participant.peers[adminInfo.promotedBy] {
-                return L.channel.adminsPromotedBy(peer._asPeer().displayTitle)
-            }
-            return L.admins.admin
-        }
     }
 
     static func model(context: any AccountContextProtocol, view: PeerView, participants: [RenderedChannelParticipant]?) -> Model {
@@ -99,20 +90,20 @@ public enum ChannelAdminsLoomLibrary {
         let participants = (participants ?? []).sorted(by: <)
         func admins(creator: Bool) -> [Admin] {
             participants.map { participant in
+                let isOwner: Bool
+                let promotedBy: String?
                 let editable: Bool
                 switch participant.participant {
                 case .creator:
+                    isOwner = true
+                    promotedBy = nil
                     editable = false
                 case let .member(id, _, adminInfo, _, _, _):
-                    if id == accountPeerId {
-                        editable = false
-                    } else if let adminInfo {
-                        editable = creator || adminInfo.promotedBy == accountPeerId
-                    } else {
-                        editable = false
-                    }
+                    isOwner = false
+                    promotedBy = adminInfo.flatMap { participant.peers[$0.promotedBy]?._asPeer().displayTitle }
+                    editable = adminInfo.map { id != accountPeerId && (creator || $0.promotedBy == accountPeerId) } ?? false
                 }
-                return Admin(id: participant.peer.id, title: participant.peer._asPeer().displayTitle, status: status(participant), editable: editable)
+                return Admin(id: participant.peer.id, title: participant.peer._asPeer().displayTitle, isOwner: isOwner, promotedBy: promotedBy, editable: editable)
             }
         }
         if let peer = view.peers[view.peerId] as? TelegramChannel, let cachedData = view.cachedData as? CachedChannelData {

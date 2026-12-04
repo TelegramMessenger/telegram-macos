@@ -8,7 +8,7 @@ meta priority = "medium"
 import ui
 import businessIntro
 
-state data = ["ready": false, "title": "", "message": "", "sticker": "", "random": "", "titleLimit": 32, "messageLimit": 70] from businessIntro.state()
+state data = ["ready": false, "intro": nil, "random": nil, "titleLimit": 32, "messageLimit": 70] from businessIntro.state()
 state ready = false
 state title = ""
 state message = ""
@@ -22,9 +22,9 @@ func customized() = title != "" || message != "" || sticker != ""
 
 on change(name) {
     if name == "data" && data.ready && !ready {
-        title = data.title
-        message = data.message
-        sticker = data.sticker
+        title = data.intro.title ?? ""
+        message = data.intro.text ?? ""
+        sticker = data.intro.sticker ?? ""
         saved = draft()
         ready = true
     }
@@ -66,7 +66,7 @@ SettingsScreen {
         SectionGap()
         Header(text: l10n("Business.Intro.Info"))
         Card {
-            let previewSticker = sticker != "" ? sticker : data.random
+            let previewSticker = sticker != "" ? sticker : (data.random ?? "")
             ZStack {
                 Wallpaper(canvas: "screen")
                 VStack(spacing: 5) {

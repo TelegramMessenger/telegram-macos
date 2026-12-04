@@ -4,6 +4,7 @@ import AppKit
 import ObjcUtils
 import LoomAppKit
 import ColorPalette
+import IdentifiedEquatable
 
 public typealias UIImage = NSImage
 
@@ -129,40 +130,71 @@ public extension NSAttributedString {
     static let previewCharactersPerLine: Int = 400
 
     func previewPrefix(lines: Int) -> NSAttributedString {
-        return self.previewPrefix(visibleCharacters: max(1, lines) * NSAttributedString.previewCharactersPerLine)
+        let count = max(1, lines)
+        return self.previewPrefix(visibleCharacters: count * NSAttributedString.previewCharactersPerLine, markBudget: count * NSAttributedString.previewMarksPerLine)
     }
 
-    func previewPrefix(visibleCharacters limit: Int) -> NSAttributedString {
+    static let previewMarksPerLine: Int = 400
+
+    private static let previewMarksPerCluster: Int = 4
+
+    func previewPrefix(visibleCharacters limit: Int, markBudget: Int? = nil) -> NSAttributedString {
         let length = self.length
-        guard limit > 0, length > limit else {
+        guard limit > 0, length > 0 else {
             return self
         }
         let string = self.string as NSString
+        let markBudget = markBudget ?? limit * 2
         var end = 0
         var visible = 0
+        var keptMarks = 0
+        var removals: [NSRange] = []
         while end < length, visible < limit {
             let cluster = string.rangeOfComposedCharacterSequence(at: end)
-            if NSAttributedString.isVisibleCluster(cluster, in: string) {
+            let removalsBefore = removals.count
+            let scan = self.scanPreviewCluster(cluster, in: string, removals: &removals)
+            if keptMarks + scan.keptMarks > markBudget {
+                removals.removeLast(removals.count - removalsBefore)
+                break
+            }
+            keptMarks += scan.keptMarks
+            if scan.isVisible {
                 visible += 1
             }
             end = NSMaxRange(cluster)
         }
-        guard end < length else {
-            return self
+        if end < length, end > 0 {
+            var embeddedRange = NSRange()
+            if self.attribute(TextInputAttributes.embedded, at: end - 1, effectiveRange: &embeddedRange) != nil {
+                end = max(end, NSMaxRange(embeddedRange))
+            }
         }
-        var embeddedRange = NSRange()
-        if self.attribute(TextInputAttributes.embedded, at: end - 1, effectiveRange: &embeddedRange) != nil {
-            end = max(end, NSMaxRange(embeddedRange))
+        if removals.isEmpty {
+            return end < length ? self.attributedSubstring(from: NSRange(location: 0, length: end)) : self
         }
-        guard end < length else {
-            return self
+        let result = NSMutableAttributedString()
+        var position = 0
+        for removal in removals {
+            if removal.location > position {
+                result.append(self.attributedSubstring(from: NSRange(location: position, length: removal.location - position)))
+            }
+            position = NSMaxRange(removal)
         }
-        return self.attributedSubstring(from: NSRange(location: 0, length: end))
+        if end > position {
+            result.append(self.attributedSubstring(from: NSRange(location: position, length: end - position)))
+        }
+        return result
     }
 
-    private static func isVisibleCluster(_ cluster: NSRange, in string: NSString) -> Bool {
+    private func scanPreviewCluster(_ cluster: NSRange, in string: NSString, removals: inout [NSRange]) -> (keptMarks: Int, isVisible: Bool) {
         var index = cluster.location
         let end = NSMaxRange(cluster)
+        var isFirstScalar = true
+        var baseIsVisible = false
+        var isVisible = false
+        var keptMarks = 0
+        var removalStart = -1
+        var embeddedRange: NSRange?
         while index < end {
             let unit = string.character(at: index)
             var value = UInt32(unit)
@@ -174,15 +206,54 @@ public extension NSAttributedString {
                     width = 2
                 }
             }
+            var isRemoved = false
             if let scalar = Unicode.Scalar(value) {
                 let properties = scalar.properties
-                if !properties.isWhitespace, properties.generalCategory != .control, !properties.isDefaultIgnorableCodePoint {
-                    return true
+                let category = properties.generalCategory
+                let scalarIsVisible = !properties.isWhitespace && category != .control && !properties.isDefaultIgnorableCodePoint
+                let isVariationSelector = (value >= 0xFE00 && value <= 0xFE0F) || (value >= 0xE0100 && value <= 0xE01EF)
+                let isCountedMark = (category == .nonspacingMark || category == .enclosingMark) && !isVariationSelector
+                if isFirstScalar {
+                    baseIsVisible = scalarIsVisible && !isCountedMark
                 }
+                if isCountedMark {
+                    if !baseIsVisible || keptMarks >= NSAttributedString.previewMarksPerCluster {
+                        let embedded = embeddedRange ?? {
+                            var range = NSRange(location: NSNotFound, length: 0)
+                            if self.attribute(TextInputAttributes.embedded, at: cluster.location, longestEffectiveRange: &range, in: cluster) == nil {
+                                range = NSRange(location: NSNotFound, length: 0)
+                            }
+                            embeddedRange = range
+                            return range
+                        }()
+                        if NSLocationInRange(index, embedded) {
+                            keptMarks += 1
+                        } else {
+                            isRemoved = true
+                        }
+                    } else {
+                        keptMarks += 1
+                    }
+                }
+                if !isRemoved, !isVisible, scalarIsVisible {
+                    isVisible = true
+                }
+            }
+            isFirstScalar = false
+            if isRemoved {
+                if removalStart < 0 {
+                    removalStart = index
+                }
+            } else if removalStart >= 0 {
+                removals.append(NSRange(location: removalStart, length: index - removalStart))
+                removalStart = -1
             }
             index += width
         }
-        return false
+        if removalStart >= 0 {
+            removals.append(NSRange(location: removalStart, length: end - removalStart))
+        }
+        return (keptMarks, isVisible)
     }
 
     var range:NSRange {
@@ -1129,7 +1200,7 @@ public extension CGSize {
 private final class PrecomposedImageTintCache {
     static let shared = PrecomposedImageTintCache()
 
-    private struct Key: Hashable {
+    private struct Key: Hashable, ValueEquatable {
         let source: ObjectIdentifier
         let color: CGColor
         let colorHash: CFHashCode
@@ -1139,8 +1210,10 @@ private final class PrecomposedImageTintCache {
         let flipVertical: Bool
         let flipHorizontal: Bool
 
-        static func ==(lhs: Key, rhs: Key) -> Bool {
-            lhs.source == rhs.source && lhs.width == rhs.width && lhs.height == rhs.height && lhs.scale == rhs.scale && lhs.flipVertical == rhs.flipVertical && lhs.flipHorizontal == rhs.flipHorizontal && CFEqual(lhs.color, rhs.color)
+        func isValueEqual(to rhs: Key) -> Bool {
+
+            let lhs = self
+            return lhs.source == rhs.source && lhs.width == rhs.width && lhs.height == rhs.height && lhs.scale == rhs.scale && lhs.flipVertical == rhs.flipVertical && lhs.flipHorizontal == rhs.flipHorizontal && CFEqual(lhs.color, rhs.color)
         }
 
         func hash(into hasher: inout Hasher) {
@@ -2150,8 +2223,9 @@ public extension String {
         return result
     }
 }
-extension NSEdgeInsets : @retroactive Equatable {
-    public static func ==(lhs: NSEdgeInsets, rhs: NSEdgeInsets) -> Bool {
+extension NSEdgeInsets : @retroactive ValueEquatable {
+    public func isValueEqual(to rhs: NSEdgeInsets) -> Bool {
+        let lhs = self
         return lhs.left == rhs.left && lhs.right == rhs.right && lhs.bottom == rhs.bottom && lhs.top == rhs.top
     }
     public var isEmpty: Bool {

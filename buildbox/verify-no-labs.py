@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 
+from concurrent.futures import ThreadPoolExecutor
 import os
 import re
 import subprocess
@@ -19,10 +20,36 @@ MACH_O_MAGICS = {
 }
 
 
+def lab_marker(path):
+    with tempfile.TemporaryDirectory(prefix="telegram-lab-check-") as directory:
+        binary = Path(directory) / "binary"
+        subprocess.run(["xcrun", "strip", "-S", "-o", str(binary), str(path)], stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True)
+        archs = subprocess.run(["xcrun", "lipo", "-archs", str(binary)], stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True, text=True).stdout.split()
+        commands = [["xcrun", "nm", "-a", "-arch", arch, str(binary)] for arch in archs or ["all"]]
+        commands.append(["/usr/bin/strings", "-a", str(binary)])
+        outputs = [tempfile.TemporaryFile() for _ in commands]
+        try:
+            processes = [subprocess.Popen(command, stdout=output, stderr=subprocess.PIPE) for command, output in zip(commands, outputs)]
+            for command, process in zip(commands, processes):
+                _, errors = process.communicate()
+                if process.returncode != 0:
+                    raise subprocess.CalledProcessError(process.returncode, command, stderr=errors)
+            for output in outputs:
+                output.seek(0)
+                for line in output:
+                    match = LAB_MARKERS.search(line)
+                    if match:
+                        return match.group().decode("ascii")
+        finally:
+            for output in outputs:
+                output.close()
+    return None
+
+
 def verify(app):
     if not app.is_dir():
         raise ValueError(f"app bundle does not exist: {app}")
-    count = 0
+    binaries = []
     for path in sorted(app.rglob("*")):
         if path.is_symlink():
             continue
@@ -33,22 +60,15 @@ def verify(app):
         with path.open("rb") as source:
             if source.read(4) not in MACH_O_MAGICS:
                 continue
-        count += 1
-        with tempfile.TemporaryDirectory(prefix="telegram-lab-check-") as directory:
-            binary = Path(directory) / "binary"
-            subprocess.run(["xcrun", "strip", "-S", "-o", str(binary), str(path)], stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True)
-            for command in (["xcrun", "nm", "-a", "-arch", "all", str(binary)], ["/usr/bin/strings", "-a", str(binary)]):
-                with tempfile.TemporaryFile() as output:
-                    subprocess.run(command, stdout=output, stderr=subprocess.PIPE, check=True)
-                    output.seek(0)
-                    for line in output:
-                        match = LAB_MARKERS.search(line)
-                        if match:
-                            marker = match.group().decode("ascii")
-                            raise ValueError(f"lab code in {path}: {marker}")
-    if count == 0:
+        binaries.append(path)
+    if not binaries:
         raise ValueError(f"no Mach-O binaries found in {app}")
-    print(f"Lab exclusion verified: {count} Mach-O binaries contain no lab symbols or launch markers")
+    with ThreadPoolExecutor(max_workers=max(1, min(len(binaries), os.cpu_count() or 1))) as executor:
+        markers = list(executor.map(lab_marker, binaries))
+    for path, marker in zip(binaries, markers):
+        if marker:
+            raise ValueError(f"lab code in {path}: {marker}")
+    print(f"Lab exclusion verified: {len(binaries)} Mach-O binaries contain no lab symbols or launch markers")
 
 
 if __name__ == "__main__":

@@ -66,7 +66,8 @@ final class SessionModalFlowTests: XCTestCase {
         @discardableResult
         func publish(_ fields: [String: Value] = [:]) throws -> Value {
             let record: Value = .record([
-                "device": .string("MacBook Pro"), "renamedDevice": .null, "sticker": .string("lottie:device_mac:recolor:31231"), "stickerColor": .string("#007a1f"),
+                "device": .string("MacBook Pro"), "renamedDevice": .null,
+                "sticker": .string("device_mac"), "stickerRGB": .int(0x007a1f), "stickerKeyPaths": .list([]),
                 "lastSeen": .string("last seen today at 1:05 PM"), "app": .string("Telegram"), "version": .string("12.1"),
                 "platform": .string(" macOS "), "system": .string(" 26.1"), "official": .bool(true),
                 "ip": .string(" 192.0.2.55"), "country": .string(" Canada "), "region": .string(" Vancouver\n"),

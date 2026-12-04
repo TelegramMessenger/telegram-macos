@@ -35,7 +35,8 @@ final class OwnershipTransferLoomLibrary: LoomImageSource {
         return .record([
             "from": .string(fromName),
             "to": .string(toName),
-            "label": .string("\(peers.from.displayTitle) → \(peers.to.displayTitle)"),
+            "fromTitle": .string(peers.from.displayTitle),
+            "toTitle": .string(peers.to.displayTitle),
         ])
     }
 

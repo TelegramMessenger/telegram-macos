@@ -327,8 +327,8 @@ final class WalletRecipientSession {
         }))
     }
 
-    var moveToGifts: (() -> Void)? {
-        guard let (collectible, slug) = mode.giftForMove(restrictsTrading: environment.restrictsCollectibleTrading) else {
+    func moveToGifts(restrictsTrading: Bool) -> (() -> Void)? {
+        guard let (collectible, slug) = mode.giftForMove(restrictsTrading: restrictsTrading) else {
             return nil
         }
         let context = self.context
@@ -340,19 +340,15 @@ final class WalletRecipientSession {
     }
 
     func deposit() {
-        guard case let .wallet(info) = walletContext.stateValue.phase else {
-            return
-        }
-        if let controller = WalletReceiveController(context: context, environment: environment, walletContext: walletContext, address: info.address) {
+        guard let address = depositAddress else { return }
+        if let controller = WalletReceiveController(context: context, environment: environment, walletContext: walletContext, address: address) {
             showModal(with: controller, for: window)
         }
     }
 
-    var canDeposit: Bool {
-        if case .wallet = walletContext.stateValue.phase {
-            return true
-        }
-        return false
+    var depositAddress: String? {
+        guard case let .wallet(info) = walletContext.stateValue.phase else { return nil }
+        return info.address
     }
 
     func peer(_ id: String) -> EnginePeer? {
@@ -361,7 +357,12 @@ final class WalletRecipientSession {
     }
 
     func record(_ state: WalletRecipientState) -> Value {
-        WalletRecipientLoomLibrary.record(state, avatars: avatars)
+        var peers = walletMatchingPeers(state).map { $0._asPeer() }
+        if let owner = state.owner {
+            peers.append(owner.peer._asPeer())
+        }
+        avatars.update(peers)
+        return WalletRecipientLoomLibrary.record(state)
     }
 }
 
@@ -371,9 +372,10 @@ enum WalletRecipientLoomLibrary {
         let libraries = LoomLibraries([LoomTelegramLibraries.walletRecipient])
         let avatars = LoomPeerAvatars(account: context.account, fallback: images())
         let session = WalletRecipientSession(context: context, environment: environment, walletContext: walletContext, mode: mode, initialAmount: initialAmount, transferAnimation: transferAnimation, onSuccess: onSuccess, avatars: avatars)
-        let moveToGifts = session.moveToGifts
+        let restrictsTrading = environment.restrictsCollectibleTrading
+        let moveToGifts = session.moveToGifts(restrictsTrading: restrictsTrading)
 
-        implementPure(libraries, canMoveToGifts: moveToGifts != nil, canDeposit: { session.canDeposit })
+        implementPure(libraries, depositAddress: { session.depositAddress })
 
         libraries.implementSource("walletRecipient.state") { _, _, update in
             let disposable = session.statePromise.get().start(next: { [weak session] state in
@@ -410,10 +412,9 @@ enum WalletRecipientLoomLibrary {
         }
 
         session.loadRecentPeers()
-        var state: [String: Value] = [:]
-        if let initialQuery, !initialQuery.isEmpty {
-            let parsed = walletParseRecipient(initialQuery)
-            state = initialState(parsed)
+        let parsed = initialQuery.flatMap { $0.isEmpty ? nil : walletParseRecipient($0) }
+        let state = initialState(parsed, mode: mode, restrictsTrading: restrictsTrading)
+        if let parsed {
             session.updateAddress(parsed.address)
         }
 
@@ -425,91 +426,85 @@ enum WalletRecipientLoomLibrary {
         return (libraries, avatars, state, modal)
     }
 
-    static func record(_ state: WalletRecipientState, avatars: LoomPeerAvatars) -> Value {
-        let peers = walletMatchingPeers(state)
-        var avatarPeers = peers.map { $0._asPeer() }
-        if let owner = state.owner {
-            avatarPeers.append(owner.peer._asPeer())
+    static func record(_ state: WalletRecipientState) -> Value {
+        func peers(_ peers: [EnginePeer]) -> Value {
+            .list(peers.map { peerRecord($0, address: state.peerAddresses[$0.id]) })
         }
-        avatars.update(avatarPeers)
-        let recipient: Value
-        if let resolved = state.resolved {
-            let owner: Value
-            if let peer = state.owner?.peer {
-                owner = row(peer, status: walletPeerStatus(peer, addresses: [peer.id: resolved.address]), resolving: false)
-            } else {
-                owner = .null
-            }
-            recipient = .record([
-                "title": .string(resolved.displayName ?? formatTonAddress(resolved.address)),
-                "desc": .string(resolved.displayName != nil ? formatTonAddress(resolved.address) : ""),
-                "peer": owner,
+        let recipient = state.resolved.map { resolved in
+            Value.record([
+                "address": .string(resolved.address),
+                "displayName": resolved.displayName.map(Value.string) ?? .null,
+                "peer": state.owner.map { peerRecord($0.peer, address: resolved.address) } ?? .null,
             ])
-        } else {
-            recipient = .null
         }
         return .record([
+            "address": .string(state.address),
             "resolving": .bool(state.isResolving),
-            "noResults": .bool(walletShowsNoRecipientResults(state)),
-            "recipient": recipient,
-            "peers": .list(peers.map { row($0, status: walletPeerStatus($0, addresses: state.peerAddresses), resolving: state.resolvingPeerId == $0.id) }),
+            "resolveFailed": .bool(state.resolveFailed),
+            "searchingLocal": .bool(state.isSearchingLocalPeers),
+            "searchingRemote": .bool(state.isSearchingRemotePeers),
+            "recipient": recipient ?? .null,
+            "recent": peers(state.recentPeers ?? []),
+            "local": peers(state.localSearchResults),
+            "remote": peers(state.remoteSearchResults),
+            "resolvingPeerId": state.resolvingPeerId.map { .string(String($0.toInt64())) } ?? .null,
         ])
     }
 
-    static func initialState(_ parsed: WalletParsedRecipient) -> [String: Value] {
-        let address = parsed.address.trimmingCharacters(in: .whitespacesAndNewlines)
-        return [
-            "address": .string(parsed.address),
-            "query": .string(address),
-            "amount": parsed.amount.map { .int(Int($0)) } ?? .null,
-            "comment": parsed.comment.map { .string($0) } ?? .null,
-        ]
-    }
-
-    static func implementPure(_ libraries: LoomLibraries, canMoveToGifts: Bool, canDeposit: @escaping () -> Bool) {
-        libraries.implement("walletRecipient.filter") { args in
-            filter(args.first?.text ?? "")
-        }
-        libraries.implement("walletRecipient.invalid") { args in
-            var state = WalletRecipientState()
-            state.address = args.first?.text ?? ""
-            return .bool(walletRecipientAddressLooksInvalid(state))
-        }
-        libraries.implement("walletRecipient.looksLikeAddress") { args in
-            .bool(walletRecipientQueryLooksLikeAddress(args.first?.text ?? ""))
-        }
-        libraries.implement("walletRecipient.canMoveToGifts") { _ in
-            .bool(canMoveToGifts)
-        }
-        libraries.implement("walletRecipient.canDeposit") { _ in
-            .bool(canDeposit())
-        }
-    }
-
-    static func filter(_ value: String) -> Value {
-        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard trimmed.lowercased().hasPrefix("ton:") else {
-            let filtered = walletFilteredRecipientInput(trimmed)
-            let text = filtered == trimmed ? filtered : trimmed.components(separatedBy: .newlines).joined(separator: " ")
-            return .record(["text": .string(text), "link": .bool(false)])
-        }
-        let parsed = walletParseRecipient(trimmed)
-        return .record([
-            "text": .string(walletFilteredRecipientInput(parsed.address)),
-            "link": .bool(true),
-            "amount": parsed.amount.map { .int(Int($0)) } ?? .null,
-            "comment": parsed.comment.map { .string($0) } ?? .null,
-        ])
-    }
-
-    static func row(_ peer: EnginePeer, status: String?, resolving: Bool) -> Value {
+    private static func peerRecord(_ peer: EnginePeer, address: String?) -> Value {
         .record([
             "id": .string(String(peer.id.toInt64())),
             "title": .string(peer._asPeer().displayTitle),
-            "status": .string(status ?? ""),
+            "username": peer.addressName.map(Value.string) ?? .null,
+            "address": address.map(Value.string) ?? .null,
             "avatar": .string(LoomPeerAvatars.name(peer.id)),
-            "resolving": .bool(resolving),
         ])
+    }
+
+    static func initialState(_ parsed: WalletParsedRecipient?, mode: WalletRecipientMode, restrictsTrading: Bool) -> [String: Value] {
+        var state: [String: Value] = [:]
+        if case let .collectible(item) = mode {
+            state["collectible"] = .record([
+                "isGift": .bool(item.kind == .gift),
+                "slug": item.giftSlug.map(Value.string) ?? .null,
+                "restrictsTrading": .bool(restrictsTrading),
+            ])
+        }
+        if let parsed {
+            state["address"] = .string(parsed.address)
+            state["query"] = .string(parsed.address.trimmingCharacters(in: .whitespacesAndNewlines))
+            state["amount"] = parsed.amount.map { .int(Int($0)) } ?? .null
+            state["comment"] = parsed.comment.map(Value.string) ?? .null
+        }
+        return state
+    }
+
+    static func implementPure(_ libraries: LoomLibraries, depositAddress: @escaping () -> String?) {
+        libraries.implement("walletRecipient.parseLink") { args in
+            let parsed = walletParseRecipient(args.first?.text ?? "")
+            return .record([
+                "address": .string(walletFilteredRecipientInput(parsed.address)),
+                "amount": parsed.amount.map { .int(Int($0)) } ?? .null,
+                "comment": parsed.comment.map(Value.string) ?? .null,
+            ])
+        }
+        libraries.implement("walletRecipient.lines") { args in
+            .list((args.first?.text ?? "").components(separatedBy: .newlines).map(Value.string))
+        }
+        libraries.implement("walletRecipient.querySyntax") { args in
+            let query = args.first?.text ?? ""
+            let workchain = query.firstIndex(of: ":").flatMap { Int(query[..<$0]) }
+            return .record([
+                "workchain": workchain.map(Value.int) ?? .null,
+                "hasWhitespace": .bool(query.unicodeScalars.contains(where: CharacterSet.whitespacesAndNewlines.contains)),
+            ])
+        }
+        libraries.implement("walletRecipient.transferAddress") { args in
+            WalletContext.transferAddress(from: args.first?.text ?? "").map(Value.string) ?? .null
+        }
+        libraries.implement("walletRecipient.depositAddress") { _ in
+            depositAddress().map(Value.string) ?? .null
+        }
     }
 
     static func images() -> LoomImageSource {

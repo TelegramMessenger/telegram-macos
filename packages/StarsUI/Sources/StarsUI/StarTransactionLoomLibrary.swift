@@ -65,6 +65,19 @@ public enum StarTransactionLoomLibrary {
         libraries.implementSource("starTransaction.details") { _, _, update in
             session.start(update: update)
         }
+        libraries.implement("starTransaction.layoutTable") { args in
+            session.layoutTable(args.first?.asList ?? [])
+        }
+        libraries.implement("starTransaction.descriptionText") { args in
+            guard args.count == 4 else { return .null }
+            return Session.descriptionText(args[0].text, name: args[1].text, mode: args[2].text, suffix: args[3].asString)
+        }
+        libraries.implement("starTransaction.groupedNumber") { args in
+            args.first?.asInt.map { .string($0.formattedWithSeparator) } ?? .null
+        }
+        libraries.implement("starTransaction.speechPart") { args in
+            .string((args.first?.text ?? "").trimmingCharacters(in: .whitespaces))
+        }
         libraries.implement("starTransaction.convertQuote") { _ in
             session.convertQuote()
         }
@@ -174,23 +187,18 @@ public enum StarTransactionLoomLibrary {
         var starrefPeer: EnginePeer?
         var ownerPeer: EnginePeer?
         var author: EnginePeer?
-        var canDeleteGift: Bool
     }
 
     private struct TableRowModel {
+        let specification: LoomRecord
         let id: String
         let leftText: String?
         let rightText: NSAttributedString
         let rightSpans: Value
         let rightLines: Int
         let icon: String
-        let iconSize: Int
-        let iconFill: Bool
         let badgeText: String
         let badgeColor: NSColor?
-        let badgeAction: String
-        let badgePayload: String
-        let badgeA11y: String
 
         var leftTextID: String { "left/" + id }
         var badgeTextID: String { "badge/" + id }
@@ -291,6 +299,7 @@ public enum StarTransactionLoomLibrary {
         let transactionUpdates: Signal<StarsContext.State.Transaction, NoError>?
         let showAnimatedScene: Bool
 
+        var revision = 0
         var state: State
         var starsState: StarsContext.State?
         var peers: [PeerId: Peer] = [:]
@@ -338,8 +347,7 @@ public enum StarTransactionLoomLibrary {
                 paidPeer: nil,
                 starrefPeer: nil,
                 ownerPeer: ownerPeer,
-                author: nil,
-                canDeleteGift: Self.canDeleteGift(context: context, transaction: transaction, purpose: purpose, reference: reference)
+                author: nil
             )
             syncDynamicAssets()
         }
@@ -414,13 +422,8 @@ public enum StarTransactionLoomLibrary {
             }))
 
             if let transactionUpdates {
-                disposable.add((transactionUpdates |> deliverOnMainQueue).start(next: { [weak self] updated in
-                    guard let self else { return }
-                    let deletable = Self.canDeleteGift(context: self.context, transaction: updated, purpose: self.purpose, reference: self.reference)
-                    apply {
-                        $0.transaction = updated
-                        $0.canDeleteGift = deletable
-                    }
+                disposable.add((transactionUpdates |> deliverOnMainQueue).start(next: { updated in
+                    apply { $0.transaction = updated }
                 }))
             }
 
@@ -496,19 +499,19 @@ public enum StarTransactionLoomLibrary {
         }
 
         func convertQuote() -> Value {
-            guard let reference, let peer = initialPeer,
+            guard reference != nil, let peer = initialPeer,
                   case let .starGift(_, convertStars, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _) = purpose,
                   let convertStars else {
                 return .null
             }
-            let _ = reference
             let periodMax = context.appConfiguration.getGeneralValue("stargifts_convert_period_max", orElse: 300) + (state.transaction.date - Int32(context.timeDifference))
             let dateFormatter = makeNewDateFormatter()
             dateFormatter.dateStyle = .medium
             dateFormatter.timeStyle = .none
             let until = dateFormatter.string(from: Date(timeIntervalSince1970: TimeInterval(periodMax)))
             return .record([
-                "allowed": .bool(periodMax > context.timestamp),
+                "deadline": .int(Int(periodMax)),
+                "now": .int(Int(context.timestamp)),
                 "peerTitle": .string(peer._asPeer().displayTitle),
                 "stars": .int(Int(convertStars)),
                 "until": .string(until),
@@ -735,295 +738,220 @@ public enum StarTransactionLoomLibrary {
             })
         }
 
-        private static func canDeleteGift(context: any AccountContextProtocol, transaction: StarsContext.State.Transaction, purpose: Star_TransactionPurpose, reference: StarGiftReference?) -> Bool {
-            guard let reference,
-                  case let .starGift(gift, _, _, _, _, _, converted, fromProfile, upgraded, _, _, _, _, _, _, _, _, _, _, _, isRefunded, _, _, _) = purpose,
-                  case let .generic(generic) = gift,
-                  generic.availability == nil else {
-                return false
-            }
-            if upgraded || isRefunded || (converted && !fromProfile) {
-                return false
-            }
-            guard case let .peer(owner) = transaction.peer else {
-                return false
-            }
-            if case let .peer(peerId, _) = reference, peerId.namespace == Namespaces.Peer.CloudChannel {
-                if owner.id == peerId, case let .channel(channel) = owner {
-                    return channel.flags.contains(.isCreator)
-                }
-                return false
-            }
-            return owner.id == context.peerId
-        }
-
         func snapshotValue() -> Value {
             let tx = state.transaction
-            let purpose = state.purpose
-            let currency = state.currency
-            let peer = state.peer
-            let isGift = purpose.isGift || tx.flags.contains(.isGift) || tx.giveawayMessageId != nil || tx.starGift != nil
-            let uniqueGift: StarGift.UniqueGift?
-            if case let .unique(unique) = tx.starGift {
-                uniqueGift = unique
-            } else {
-                uniqueGift = nil
-            }
-
-            var fromProfile = false
-            var upgraded = false
-            var starGiftItem: StarGift?
-            var giftNumber: Int32?
-            if case let .starGift(g, _, _, _, _, _, _, fp, upg, _, _, _, _, _, _, _, _, _, _, num, _, _, _, _) = purpose {
-                fromProfile = fp
-                upgraded = upg
-                starGiftItem = g
-                giftNumber = num
-            }
-
-            var headerTitle: String?
-            if let starGiftItem {
-                headerTitle = starGiftItem.title
-                if let giftNumber {
-                    headerTitle = starGiftItem.title + " #\(giftNumber)"
-                }
-            }
-
-            let incoming = tx.count.amount.value > 0
-            let isTon = tx.count.currency == .ton
-            let title: String
-            var authorText = ""
-            if let uniqueGift {
-                title = uniqueGift.title
-            } else if isGift {
-                if let author = state.author?._asPeer() {
-                    authorText = L.star.transactionReleasedBy(author.addressName ?? "")
-                }
-                if purpose == .unavailableGift {
-                    title = L.gift.unavailable
-                } else if tx.giveawayMessageId != nil {
-                    title = L.stars.transactionReceivedPrize
-                } else if tx.flags.contains(.isStarGiftAuctionBid) {
-                    title = L.stars.transactionGiftAuctionBid
-                } else if fromProfile {
-                    title = L.stars.transactionGift
-                } else {
-                    title = headerTitle ?? L.stars.transactionGiftSimple
-                }
-            } else if tx.flags.contains(.isReaction) {
-                title = L.stars.transactionPaidReaction
-            } else if let period = tx.subscriptionPeriod {
-                if period == 30 * 24 * 60 * 60 {
-                    title = L.stars.subscriptionPeriodMonthly
-                } else if period == 7 * 24 * 60 * 60 {
-                    title = L.stars.subscriptionPeriodWeekly
-                } else if period == 1 * 24 * 60 * 60 {
-                    title = L.stars.subscriptionPeriodDaily
-                } else {
-                    title = L.stars.subscriptionPeriodUnknown
-                }
-            } else if let commission = tx.starrefCommissionPermille, tx.starrefPeerId == nil {
-                title = L.stars.transactionCommission("\(commission.decemial.string)%")
-            } else {
-                switch tx.peer {
-                case .appStore:
-                    title = L.star.listTransactionAppStore
-                case .fragment:
-                    title = L.star.listTransactionFragment
-                case .playMarket:
-                    title = L.star.listTransactionPlayMarket
-                case .premiumBot:
-                    title = L.star.listTransactionPremiumBot
-                case .ads:
-                    title = L.star.listTransactionAds
-                case .unsupported:
-                    title = tx.outgoingTonTitle ?? L.star.listTransactionUnknown
-                case .peer:
-                    if let count = tx.paidMessageCount {
-                        title = L.star.transactionMessageFee(Int(count))
-                    } else if !tx.media.isEmpty {
-                        title = L.stars.transactionMediaPurchase
-                    } else {
-                        title = tx.title ?? peer?._asPeer().displayTitle ?? ""
-                    }
-                case .apiLimitExtension:
-                    title = L.stars.introTransactionTelegramBotApiTitle
-                }
-            }
-
-            let amount: Double = isTon ? abs(tx.count.amount.totalValue) / 1_000_000_000 : tx.count.amount.totalValue
-
-            let artworkKind: String
-            let artworkImage: String
-            var showSubscriptionBadge = false
-            if isGift {
-                artworkKind = "gift"
-                artworkImage = ""
-            } else if !tx.media.isEmpty, tx.paidMessageId != nil {
-                artworkKind = "paidMedia"
-                artworkImage = "media:paid"
-            } else if tx.photo != nil {
-                artworkKind = "webPhoto"
-                artworkImage = "media:webPhoto"
-            } else if let peer {
-                artworkKind = "avatar"
-                artworkImage = "starTxPeer:\(peer.id.toInt64()):80"
-                showSubscriptionBadge = tx.subscriptionPeriod != nil
-            } else {
-                artworkKind = "icon"
-                switch tx.peer {
-                case .appStore: artworkImage = "icon.starTxAppStore"
-                case .fragment, .ads: artworkImage = "icon.starTxFragment"
-                case .playMarket: artworkImage = "icon.starTxAndroid"
-                case .premiumBot: artworkImage = "icon.starTxPremiumBot"
-                case .unsupported: artworkImage = "icon.starTxUnknown"
-                case .apiLimitExtension: artworkImage = "icon.starTxPaidBroadcast"
-                case .peer: artworkImage = ""
-                }
-            }
-
-            var infoSpans: [Value] = []
-            var infoSize = 15
-            var infoBottomPad = 2
-            var resaleSpans: [Value] = []
-            var a11yInfoText = ""
-            if let uniqueGift {
-                infoSize = 13
-                infoBottomPad = 1
-                let collectibleText = L.star.transactionGiftCollectible("#\(uniqueGift.number)")
-                infoSpans.append(.record(["text": .string(collectibleText), "size": .int(13), "color": .string("white@0.6")]))
-                a11yInfoText = collectibleText
-                if tx.flags.contains(.isStarGiftResale) {
-                    let prefix = "\(incoming && !fromProfile ? "+" : "")\(amount) "
-                    let emojiKey = (purpose == .tonGift || isTon) ? "starTx.ton" : "starTx.star"
-                    let unit = (purpose == .tonGift || isTon) ? TON : L.voiceOver.commonStars
-                    resaleSpans = [
-                        .record(["text": .string(prefix), "size": .int(15), "weight": .string("medium"), "color": .string("white@0.8")]),
-                        .record(["text": .string(clown), "size": .int(15), "weight": .string("medium"), "emoji": .string(emojiKey)]),
-                    ]
-                    a11yInfoText += "\n\n\(prefix)\(unit)"
-                }
-            } else {
-                switch purpose {
-                case .unavailableGift, .starGift:
-                    if purpose.isRefunded {
-                        infoSize = 13
-                        infoBottomPad = 1
-                        let refundedText = L.starTransaction.giftRefundedInfo
-                        infoSpans.append(.record(["text": .string(refundedText), "size": .int(13), "color": .string("red")]))
-                        a11yInfoText = refundedText
-                    }
-                default:
-                    if purpose == .tonGift || isTon {
-                        let formatted = isTon ? tx.count.amount.string(.ton) : formatCurrencyAmount(Int64(amount), currency: TON).prettyCurrencyNumberUsd
-                        let positive = isTon ? incoming : amount > 0
-                        let colorToken = positive ? "green" : "red"
-                        let emojiKey = positive ? "starTx.ton.green" : "starTx.ton.red"
-                        let prefix = "\(incoming && !fromProfile ? "+" : "")\(formatted) \(TON) "
-                        infoSpans = [
-                            .record(["text": .string(prefix), "size": .int(15), "color": .string(colorToken)]),
-                            .record(["text": .string(clown), "size": .int(15), "emoji": .string(emojiKey)]),
-                        ]
-                        a11yInfoText = prefix.trimmingCharacters(in: .whitespaces)
-                    } else {
-                        let colorToken = incoming ? "green" : (amount > 0 ? "text" : "red")
-                        let prefix = "\(incoming && !fromProfile ? "+" : "")\(amount) "
-                        infoSpans = [
-                            .record(["text": .string(prefix), "size": .int(15), "color": .string(colorToken)]),
-                            .record(["text": .string(clown), "size": .int(15), "emoji": .string("starTx.star")]),
-                        ]
-                        a11yInfoText = "\(prefix)\(L.voiceOver.commonStars)"
-                    }
-                }
-            }
-
-            let descAttr = buildDescriptionAttributedString(
-                state: state,
-                isGift: isGift,
-                uniqueGift: uniqueGift,
-                incoming: incoming,
-                upgraded: upgraded
-            )
-            let descSpans = descAttr.map { Self.spans(from: $0, linkColorToken: "accent") } ?? .list([])
-            let hasDesc = descAttr != nil
-            let hasInfo = !infoSpans.isEmpty
-            let isRefund = tx.flags.contains(.isRefund)
-            let isUnique = uniqueGift != nil
-
-            let headerBottomPad: Int
-            let afterHeaderGap: Int
-            if hasDesc {
-                headerBottomPad = isUnique ? 10 : 0
-                afterHeaderGap = 10
-            } else if hasInfo || isRefund {
-                headerBottomPad = isUnique ? 8 : 0
-                afterHeaderGap = isUnique ? 10 : 8
-            } else {
-                headerBottomPad = isUnique ? 15 : 5
-                afterHeaderGap = 10
-            }
-
-            let a11yParts = [
-                a11yInfoText,
-                descAttr.map { TGUIKitAccessibility.spokenText($0) },
-                isRefund ? L.star.listRefund : nil,
-            ].compactMap { $0?.replacingOccurrences(of: clown, with: "").trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
-            let headerA11yValue = a11yParts.joined(separator: ", ")
-
-            let isIncomingPeer: Bool
+            let peerKind: String
+            var transactionPeer: EnginePeer?
             switch tx.peer {
-            case let .peer(p):
-                isIncomingPeer = p.id == context.peerId
-            default:
-                isIncomingPeer = tx.count.amount.value > 0
+            case let .peer(peer):
+                peerKind = "peer"
+                transactionPeer = peer
+            case .appStore: peerKind = "appStore"
+            case .fragment: peerKind = "fragment"
+            case .playMarket: peerKind = "playMarket"
+            case .premiumBot: peerKind = "premiumBot"
+            case .ads: peerKind = "ads"
+            case .unsupported: peerKind = "unsupported"
+            case .apiLimitExtension: peerKind = "apiLimitExtension"
             }
 
-            var buttonTitleKey = "Modal.Done"
-            var buttonAction = "done"
-            var convertStarsAmount: Int64?
-            var savedToProfile = false
-            var prepaidUpgradeHash = ""
-            if case let .starGift(_, convertStars, _, _, _, saved, converted, _, upg, hash, _, _, _, sender, _, _, _, _, canUpgrade, _, _, _, _, upgradeStars) = purpose {
-                savedToProfile = saved
-                prepaidUpgradeHash = hash ?? ""
-                if tx.count.amount.value > 0 || isIncomingPeer, !upg {
-                    if case let .peer(p) = tx.peer {
-                        if p.id == context.peerId || p._asPeer().groupAccess.canManageGifts {
-                            if !converted {
-                                convertStarsAmount = convertStars
-                            }
-                            if !upg, canUpgrade {
-                                buttonTitleKey = (upgradeStars ?? 0) > 0 ? "Star.Transaction.Button.UpgradeFree" : "Star.Transaction.Button.Upgrade"
-                                buttonAction = "upgrade"
-                            } else {
-                                if saved {
-                                    buttonTitleKey = sender != nil ? "Star.Transaction.StarGift.Channel.HideFromMyPage" : "Star.Transaction.StarGift.HideFromMyPage"
-                                } else {
-                                    buttonTitleKey = sender != nil ? "Star.Transaction.StarGift.Channel.DisplayOnMyPage" : "Star.Transaction.StarGift.DisplayOnMyPage"
-                                }
-                                buttonAction = convertStarsAmount != nil ? "displayOnMyPage" : "done"
-                            }
-                        } else if hash != nil, purpose.canUpgrade {
-                            buttonTitleKey = "Star.Transaction.Button.GiftUpgrade"
-                            buttonAction = purpose.gift?.generic?.upgradeStars != nil ? "giftUpgrade" : "done"
-                        }
-                    }
+            var giftDetails: Value = .null
+            let purposeKind: String
+            switch state.purpose {
+            case .payment: purposeKind = "payment"
+            case .gift: purposeKind = "gift"
+            case .tonGift: purposeKind = "tonGift"
+            case .unavailableGift: purposeKind = "unavailableGift"
+            case let .starGift(gift, convertStars, text, _, hidden, saved, converted, fromProfile, upgraded, hash, _, _, _, sender, _, _, _, _, canUpgrade, number, refunded, _, _, upgradeStars):
+                purposeKind = "starGift"
+                giftDetails = .record([
+                    "title": .string(gift.title),
+                    "number": number.map { .int(Int($0)) } ?? .null,
+                    "convertStars": convertStars.map { .int(Int($0)) } ?? .null,
+                    "text": text.map(Value.string) ?? .null,
+                    "hidden": .bool(hidden), "saved": .bool(saved), "converted": .bool(converted),
+                    "fromProfile": .bool(fromProfile), "upgraded": .bool(upgraded), "refunded": .bool(refunded),
+                    "hash": hash.map(Value.string) ?? .null, "hasSender": .bool(sender != nil),
+                    "canUpgrade": .bool(canUpgrade), "upgradeStars": upgradeStars.map { .int(Int($0)) } ?? .null,
+                    "generic": Self.genericGiftValue(gift), "unique": gift.unique.map(Self.uniqueDetails) ?? .null,
+                ])
+            }
+
+            let unique = tx.starGift?.unique
+            var uniqueOwner: Value = .null
+            if let unique, case let .peerId(ownerId) = unique.owner {
+                uniqueOwner = .string(String(ownerId.toInt64()))
+            }
+            var referenceChannel: Value = .null
+            if case let .peer(id, _) = reference, id.namespace == Namespaces.Peer.CloudChannel {
+                referenceChannel = .string(String(id.toInt64()))
+            }
+            let isTon = tx.count.currency == .ton
+            let amount = isTon ? abs(tx.count.amount.totalValue) / 1_000_000_000 : tx.count.amount.totalValue
+            let formattedTon: Value
+            if isTon {
+                formattedTon = .string(tx.count.amount.string(.ton))
+            } else if state.purpose == .tonGift, unique == nil {
+                formattedTon = .string(formatCurrencyAmount(Int64(amount), currency: TON).prettyCurrencyNumberUsd)
+            } else {
+                formattedTon = .null
+            }
+            revision += 1
+            var model: [String: Value] = [
+                "revision": .int(revision), "purpose": .string(purposeKind), "gift": giftDetails,
+                "accountId": .string(String(context.peerId.toInt64())), "serviceId": .string(String(servicePeerId.toInt64())),
+                "urlPrefix": .string(context.meUrlDisplayPrefix), "peerKind": .string(peerKind),
+                "transactionPeer": Self.peerValue(transactionPeer), "peer": Self.peerValue(state.peer),
+                "starrefPeer": Self.peerValue(state.starrefPeer), "paidPeer": Self.peerValue(state.paidPeer),
+                "ownerPeer": Self.peerValue(state.ownerPeer), "author": Self.peerValue(state.author),
+                "hasReference": .bool(reference != nil), "referenceChannel": referenceChannel,
+                "flagGift": .bool(tx.flags.contains(.isGift)), "refund": .bool(tx.flags.contains(.isRefund)),
+                "reaction": .bool(tx.flags.contains(.isReaction)), "resale": .bool(tx.flags.contains(.isStarGiftResale)),
+                "auction": .bool(tx.flags.contains(.isStarGiftAuctionBid)),
+                "pending": .bool(tx.flags.contains(.isPending)), "failed": .bool(tx.flags.contains(.isFailed)),
+                "hasStarGift": .bool(tx.starGift != nil), "stock": tx.starGift.map(Self.genericGiftValue) ?? .null,
+            ]
+            model["uniqueTitle"] = unique.map { .string($0.title) } ?? .null
+            model["uniqueNumber"] = unique.map { .int(Int($0.number)) } ?? .null
+            model["uniqueOwner"] = uniqueOwner
+            model["linkPrefix"] = .string(context.meUrlPrefix)
+            model["backdrop"] = .string(currentUniqueContent.flatMap { backdropImages?.backdrop($0, style: Self.backdropStyle) } ?? "")
+            model["showAnimatedScene"] = .bool(showAnimatedScene)
+            model["currencyTon"] = .bool(state.currency == .ton)
+            model["isTon"] = .bool(isTon)
+            model["value"] = .int(Int(tx.count.amount.value))
+            model["total"] = .double(tx.count.amount.totalValue)
+            model["amountText"] = .string(String(amount))
+            model["formattedTon"] = formattedTon
+            model["nanos"] = .int(Int(tx.count.amount.nanos))
+            model["txId"] = .string(tx.id)
+            model["idTarget"] = .string(String(decoding: tx.id.utf16.prefix(16_384), as: UTF16.self))
+            model["url"] = tx.transactionUrl.map(Value.string) ?? .null
+            model["urlTarget"] = tx.transactionUrl.map { .string(String(decoding: $0.utf16.prefix(16_384), as: UTF16.self)) } ?? .null
+            model["date"] = .string(stringForFullDate(timestamp: tx.date))
+            model["title"] = tx.title.map(Value.string) ?? .null
+            model["description"] = tx.description.map(Value.string) ?? .null
+            model["subscription"] = tx.subscriptionPeriod.map { .int(Int($0)) } ?? .null
+            model["commission"] = tx.starrefCommissionPermille.map { .int(Int($0)) } ?? .null
+            model["hasStarrefId"] = .bool(tx.starrefPeerId != nil)
+            model["giveawayId"] = tx.giveawayMessageId.map { .int(Int($0.id)) } ?? .null
+            model["messageId"] = tx.paidMessageId.map { .int(Int($0.id)) } ?? .null
+            model["messageCount"] = tx.paidMessageCount.map { .int(Int($0)) } ?? .null
+            model["broadcastCount"] = tx.floodskipNumber.map { .int(Int($0)) } ?? .null
+            model["premiumMonths"] = tx.premiumGiftMonths.map { .int(Int($0)) } ?? .null
+            model["hasPhoto"] = .bool(tx.photo != nil)
+            model["media"] = .list(tx.media.map { .string($0 is TelegramMediaFile ? "video" : "photo") })
+            model["bodyStyle"] = .record(Self.fontFields(.normal(.text)))
+            model["errorColor"] = .string(Self.colorToken(theme.colors.redUI))
+            model["nameMarker"] = .string(Self.nameMarker)
+            return .record(model)
+        }
+
+        private static func peerValue(_ peer: EnginePeer?) -> Value {
+            guard let peer else { return .null }
+            let model = peer._asPeer()
+            let channelCreator: Bool
+            if case let .channel(channel) = peer {
+                channelCreator = channel.flags.contains(.isCreator)
+            } else {
+                channelCreator = false
+            }
+            return .record([
+                "id": .string(String(peer.id.toInt64())), "internalId": .string(String(peer.id.id._internalGetInt64Value())),
+                "name": .string(model.displayTitle), "compact": .string(model.compactDisplayTitle),
+                "address": peer.addressName.map(Value.string) ?? .null, "user": .bool(model.isUser),
+                "channel": .bool(model.isChannel), "creator": .bool(model.groupAccess.isCreator),
+                "channelCreator": .bool(channelCreator), "manageGifts": .bool(model.groupAccess.canManageGifts),
+            ])
+        }
+
+        private static func genericGiftValue(_ gift: StarGift) -> Value {
+            guard let generic = gift.generic else { return .null }
+            return .record([
+                "price": .int(Int(generic.price)), "upgradeStars": generic.upgradeStars.map { .int(Int($0)) } ?? .null,
+                "remains": generic.availability.map { .int(Int($0.remains)) } ?? .null,
+                "total": generic.availability.map { .int(Int($0.total)) } ?? .null,
+                "firstSale": generic.soldOut.map { .string(stringForFullDate(timestamp: $0.firstSale)) } ?? .null,
+                "lastSale": generic.soldOut.map { .string(stringForFullDate(timestamp: $0.lastSale)) } ?? .null,
+            ])
+        }
+
+        private static func uniqueDetails(_ gift: StarGift.UniqueGift) -> Value {
+            let attributes: [Value] = gift.attributes.enumerated().map { index, attribute in
+                let kind: String
+                let name: String
+                let rarity: StarGift.UniqueGift.Attribute.Rarity
+                switch attribute {
+                case let .model(value, _, r, _): (kind, name, rarity) = ("model", value, r)
+                case let .pattern(value, _, r): (kind, name, rarity) = ("pattern", value, r)
+                case let .backdrop(value, _, _, _, _, _, r): (kind, name, rarity) = ("backdrop", value, r)
+                default: return .record(["kind": "other", "index": .int(index)])
+                }
+                let rarityValue: Value
+                switch rarity {
+                case let .permille(n): rarityValue = .int(Int(n))
+                case .rare: rarityValue = "rare"
+                case .epic: rarityValue = "epic"
+                case .legendary: rarityValue = "legendary"
+                case .uncommon: rarityValue = "uncommon"
+                }
+                return .record(["index": .int(index), "kind": .string(kind), "name": .string(name), "rarity": rarityValue])
+            }
+            return .record(["issued": .int(Int(gift.availability.issued)), "total": .int(Int(gift.availability.total)), "attributes": .list(attributes)])
+        }
+
+        static let nameMarker = UUID().uuidString
+
+        static func descriptionText(_ text: String, name: String, mode: String, suffix: String?) -> Value {
+            let body = MarkdownAttributeSet(font: .normal(.text), textColor: theme.colors.text)
+            let markdown = MarkdownAttributes(body: body, bold: MarkdownAttributeSet(font: .bold(.text), textColor: theme.colors.text),
+                link: MarkdownAttributeSet(font: .normal(.text), textColor: theme.colors.accentIcon),
+                linkAttribute: { (NSAttributedString.Key.link.rawValue, $0) })
+            let attr: NSMutableAttributedString
+            if mode == "fee" {
+                attr = NSMutableAttributedString(attributedString: parseMarkdownIntoAttributedString(text, attributes: markdown))
+                attr.detectBoldColorInString(with: .medium(.text))
+            } else {
+                let values = MarkdownTemplateValues()
+                let template = text.replacingOccurrences(of: nameMarker, with: values.insert(name))
+                attr = NSMutableAttributedString(attributedString: values.render(template, attributes: markdown))
+                if let suffix {
+                    attr.append(string: "\n\n")
+                    attr.append(string: suffix, color: theme.colors.grayText, font: .normal(.text))
                 }
             }
+            return .record(["spans": spans(from: attr, linkColorToken: "accent"), "speech": .string(TGUIKitAccessibility.spokenText(attr))])
+        }
 
-            let showProfileFooter = buttonTitleKey != "Modal.Done" && prepaidUpgradeHash.isEmpty && purpose.canUpgrade
-            let showTosFooter = buttonTitleKey == "Modal.Done" && purpose != .tonGift && currency != .ton
-
+        func layoutTable(_ specifications: [Value]) -> Value {
             let tableWidth: CGFloat = 340
-            let rowModels = buildTableRows(state: state, convertStarsAmount: convertStarsAmount, savedToProfile: savedToProfile)
-            let leftLayouts = rowModels.map { $0.leftLayout(width: tableWidth) }
+            let rowModels = specifications.compactMap(tableRow)
+            var labelsByText: [Data: LoomHostTextLayout] = [:]
+            let leftLayouts = rowModels.map { row -> LoomHostTextLayout? in
+                guard let text = row.leftText else { return nil }
+                let key = Data(text.utf8)
+                if let layout = labelsByText[key] { return layout }
+                let layout = row.leftLayout(width: tableWidth)
+                labelsByText[key] = layout
+                return layout
+            }
             let leftSizes = zip(rowModels, leftLayouts).map { row, layout in
                 row.leftText.map { _ in layout?.size ?? .zero }
             }
             let maxLeft = leftSizes.compactMap { $0?.width }.max().map { $0 + 20 } ?? 0
             let rightWidth = tableWidth - 40 - maxLeft
             let basicWidth = tableWidth - 40
-            let badgeLayouts = rowModels.map { $0.badgeLayout() }
+            var badgesByText: [Data: (color: NSColor?, layout: LoomHostTextLayout)] = [:]
+            let badgeLayouts = rowModels.map { row -> LoomHostTextLayout? in
+                guard !row.badgeText.isEmpty else { return nil }
+                let key = Data(row.badgeText.utf8)
+                if let badge = badgesByText[key], badge.color == row.badgeColor {
+                    return badge.layout
+                }
+                guard let layout = row.badgeLayout() else { return nil }
+                badgesByText[key] = (row.badgeColor, layout)
+                return layout
+            }
             let badgeWrapped = rowModels.indices.map { index in
                 rowModels[index].isBadgeWrapped(rightWidth: rightWidth, basicWidth: basicWidth, hasLeft: leftSizes[index] != nil,
                                                 badgeWidth: badgeLayouts[index]?.size.width ?? 0)
@@ -1053,567 +981,95 @@ public enum StarTransactionLoomLibrary {
                     : 0
                 let rowHeight: CGFloat = (leftSize?.height ?? 16) + 8 + right.height + wrappedBadgeHeight
                 let hostedSpans = rightTextStore.spans(for: row.id)
-                return .record([
-                    "id": .string(row.id),
-                    "hasLeft": .bool(row.leftText != nil),
-                    "left": .string(row.leftText ?? ""),
+                return .record(row.specification.merging([
                     "leftCaption": caption(id: row.leftTextID, layout: leftLayouts[index]),
                     "height": .double(Double(rowHeight)),
-                    "icon": .string(row.icon),
-                    "iconSize": .int(row.iconSize),
-                    "iconFill": .bool(row.iconFill),
                     "rightSpans": hostedSpans ?? row.rightSpans,
                     "rightA11y": .string(TGUIKitAccessibility.spokenText(row.rightText)),
                     "rightCodeHeaders": .list(hostedSpans == nil ? [] : right.codeHeaders),
-                    "rightLines": .int(row.rightLines),
-                    "badgeText": .string(row.badgeText),
                     "badgeWrapped": .bool(badgeWrapped[index]),
                     "badgeCaption": caption(id: row.badgeTextID, layout: badgeLayouts[index]),
                     "badgeColor": .string(Self.rarityColorToken(row.badgeColor)),
-                    "badgeAction": .string(row.badgeAction),
-                    "badgePayload": .string(row.badgePayload),
-                    "badgeA11y": .string(row.badgeA11y),
-                ])
+                ]))
             }
 
-            var canTransferUnique = false
-            var nftLink = ""
-            if let uniqueGift {
-                nftLink = uniqueGift.link(context)
-                if case let .peerId(ownerId) = uniqueGift.owner, ownerId == context.peerId {
-                    canTransferUnique = true
-                }
-            }
-
-            return .record([
-                "ready": .bool(true),
-                "isGift": .bool(isGift),
-                "isUniqueGift": .bool(isUnique),
-                "backdrop": .string(currentUniqueContent.flatMap { backdropImages?.backdrop($0, style: Self.backdropStyle) } ?? ""),
-                "showScene": .bool(showAnimatedScene && !isUnique),
-                "artworkKind": .string(artworkKind),
-                "artworkImage": .string(artworkImage),
-                "showSubscriptionBadge": .bool(showSubscriptionBadge),
-                "title": .string(title),
-                "hasAuthor": .bool(!authorText.isEmpty),
-                "authorText": .string(authorText),
-                "hasInfo": .bool(hasInfo),
-                "infoSpans": .list(infoSpans),
-                "infoSize": .int(infoSize),
-                "infoBottomPad": .int(infoBottomPad),
-                "hasResale": .bool(!resaleSpans.isEmpty),
-                "resaleSpans": .list(resaleSpans),
-                "isRefund": .bool(isRefund),
-                "hasDesc": .bool(hasDesc),
-                "descSpans": descSpans,
-                "headerBottomPad": .int(headerBottomPad),
-                "afterHeaderGap": .int(afterHeaderGap),
-                "tableWidth": .double(Double(basicWidth)),
-                "tableLeftWidth": .double(Double(maxLeft)),
-                "rows": .list(rowsValue),
-                "showProfileFooter": .bool(showProfileFooter),
-                "savedToProfile": .bool(savedToProfile),
-                "showTosFooter": .bool(showTosFooter),
-                "buttonTitleKey": .string(buttonTitleKey),
-                "buttonAction": .string(buttonAction),
-                "prepaidUpgradeHash": .string(prepaidUpgradeHash),
-                "hasReference": .bool(reference != nil),
-                "txId": .string(tx.id),
-                "nftLink": .string(nftLink),
-                "canDeleteGift": .bool(state.canDeleteGift),
-                "canTransferUnique": .bool(canTransferUnique),
-                "headerA11yValue": .string(headerA11yValue),
-            ])
+            return .record(["tableWidth": .double(Double(basicWidth)), "tableLeftWidth": .double(Double(maxLeft)), "rows": .list(rowsValue)])
         }
 
-        private func buildDescriptionAttributedString(
-            state: State,
-            isGift: Bool,
-            uniqueGift: StarGift.UniqueGift?,
-            incoming: Bool,
-            upgraded: Bool
-        ) -> NSAttributedString? {
-            let tx = state.transaction
-            let purpose = state.purpose
-            let currency = state.currency
-            let peer = state.peer
-            if tx.paidMessageCount != nil, let commission = tx.starrefCommissionPermille?.decemial {
-                let text = L.star.transactionMessageFeeInfo("\((100 - commission).string)%")
-                let attr = parseMarkdownIntoAttributedString(text, attributes: MarkdownAttributes(
-                    body: MarkdownAttributeSet(font: .normal(.text), textColor: theme.colors.text),
+        private func tableRow(_ value: Value) -> TableRowModel? {
+            guard case let .record(fields) = value, let id = fields["id"]?.asString else { return nil }
+            let text = fields["right"]?.text ?? ""
+            let span = fields["span"] ?? .record(["text": .string(text)])
+            let rightText: NSAttributedString
+            let rightSpans: Value
+            switch fields["style"]?.asString {
+            case "comment":
+                rightText = commentText()
+                rightSpans = Self.spans(from: rightText, linkColorToken: "link")
+            case "affiliate":
+                rightText = parseMarkdownIntoAttributedString(text, attributes: MarkdownAttributes(
+                    body: MarkdownAttributeSet(font: .medium(.text), textColor: theme.colors.text),
                     bold: MarkdownAttributeSet(font: .bold(.text), textColor: theme.colors.text),
-                    link: MarkdownAttributeSet(font: .normal(.text), textColor: theme.colors.accentIcon),
-                    linkAttribute: { contents in (NSAttributedString.Key.link.rawValue, contents) }
-                )).mutableCopy() as! NSMutableAttributedString
-                attr.detectBoldColorInString(with: .medium(.text))
-                return attr
-            } else if let premiumGiftMonths = tx.premiumGiftMonths {
-                return .initialize(string: L.stars.transactionPremiumFor(Int(premiumGiftMonths)), color: theme.colors.text, font: .normal(.text))
-            } else if upgraded || uniqueGift != nil {
-                return nil
-            } else if purpose == .unavailableGift {
-                return .initialize(string: L.gift.soldOutError, color: theme.colors.redUI, font: .normal(.text))
-            } else if !tx.media.isEmpty {
-                var description = ""
-                let videoCount = tx.media.filter { $0 is TelegramMediaFile }.count
-                let photoCount = Int(tx.media.count - videoCount)
-                if photoCount > 0 && videoCount > 0 {
-                    description = L.stars.transferMediaAnd(L.stars.transferPhotos(photoCount), L.stars.transferVideos(videoCount))
-                } else if photoCount > 0 {
-                    description = photoCount > 1 ? L.stars.transferPhotos(photoCount) : L.stars.transferSinglePhoto
-                } else if videoCount > 0 {
-                    description = videoCount > 1 ? L.stars.transferVideos(videoCount) : L.stars.transferSingleVideo
+                    link: MarkdownAttributeSet(font: .medium(.text), textColor: theme.colors.accentIcon),
+                    linkAttribute: { (NSAttributedString.Key.link.rawValue, $0.hasPrefix("affiliate") ? "affiliate" : $0) }
+                ))
+                rightSpans = Self.spans(from: rightText, linkColorToken: "accent")
+            default:
+                let font: NSFont
+                switch fields["font"]?.asString {
+                case "medium": font = .medium(.text)
+                case "code": font = .code(.text)
+                default: font = .normal(.text)
                 }
-                return .initialize(string: description, color: theme.colors.text, font: .normal(.text))
-            } else if let floodskipNumber = tx.floodskipNumber {
-                let string = L.star.transactionBroadcastMessages(Int(floodskipNumber)).replacingOccurrences(of: "\(floodskipNumber)", with: floodskipNumber.formattedWithSeparator)
-                return .initialize(string: string, color: theme.colors.text, font: .normal(.text))
-            } else if let desc = tx.description {
-                return .initialize(string: desc, color: theme.colors.text, font: .normal(.text))
-            } else if isGift && purpose.isGift {
-                let giftValues = MarkdownTemplateValues()
-                var text: String
-                var fromProfile = false
-                var nameHidden = false
-                switch purpose {
-                case let .starGift(_, convertStars, _, _, hidden, savedToProfile, convertedToStars, fp, _, _, _, _, _, sender, _, _, _, _, _, _, _, _, _, _):
-                    let displayTitle: String
-                    if case let .peer(txPeer) = tx.peer {
-                        displayTitle = giftValues.insert(txPeer._asPeer().displayTitle)
-                    } else {
-                        displayTitle = giftValues.insert(peer?._asPeer().compactDisplayTitle ?? "")
-                    }
-                    if let convertStars {
-                        let convertStarsString = L.star.listItemCount(Int(convertStars))
-                        fromProfile = fp
-                        nameHidden = hidden
-                        if incoming {
-                            if savedToProfile {
-                                text = sender != nil ? L.stars.starGiftTextKeptOnPageIncomingGifts : L.stars.starGiftTextKeptOnPageIncoming
-                            } else if convertedToStars {
-                                text = sender != nil ? L.gift.viewKeepUpgradeOrConvertDescriptionChannel(convertStarsString) : L.stars.starGiftTextConvertedIncoming(convertStarsString)
-                            } else {
-                                text = sender != nil ? L.gift.viewKeepOrConvertDescriptionChannel(convertStarsString) : L.stars.starGiftTextIncoming(convertStarsString)
-                            }
-                        } else {
-                            if savedToProfile {
-                                text = L.stars.starGiftTextKeptOnPageOutgoing(displayTitle)
-                            } else if convertedToStars {
-                                text = L.stars.starGiftTextConvertedOutgoing(displayTitle, convertStarsString)
-                            } else {
-                                text = L.stars.starGiftTextOutgoing(displayTitle, convertStarsString)
-                            }
-                        }
-                    } else {
-                        text = L.stars.starGiftTextKeepOrHide
-                    }
-                default:
-                    text = (purpose == .tonGift || currency == .ton) ? L.star.transactionTonDescription : L.stars.exampleAppsText
+                let color: NSColor
+                switch fields["color"]?.asString {
+                case "accentIcon": color = theme.colors.accentIcon
+                case "accent": color = theme.colors.accent
+                case "link": color = theme.colors.link
+                default: color = theme.colors.text
                 }
-                if !fromProfile {
-                    if purpose != .tonGift && currency != .ton {
-                        text += " " + L.stars.starGiftTextLink
-                    }
-                    let attr = giftValues.render(text, attributes: MarkdownAttributes(
-                        body: MarkdownAttributeSet(font: .normal(.text), textColor: theme.colors.text),
-                        bold: MarkdownAttributeSet(font: .bold(.text), textColor: theme.colors.text),
-                        link: MarkdownAttributeSet(font: .normal(.text), textColor: theme.colors.accentIcon),
-                        linkAttribute: { contents in (NSAttributedString.Key.link.rawValue, contents) }
-                    )).mutableCopy() as! NSMutableAttributedString
-                    if nameHidden, incoming {
-                        attr.append(string: "\n\n")
-                        attr.append(string: L.star.transactionStarGiftAnonymous, color: theme.colors.grayText, font: .normal(.text))
-                    }
-                    return attr
-                }
-                return nil
+                rightText = NSAttributedString.initialize(string: text, color: color, font: font)
+                rightSpans = .list([span])
             }
-            return nil
+            let badgeColor: NSColor?
+            switch fields["rarity"]?.asString {
+            case "rare": badgeColor = StarGift.UniqueGift.Attribute.Rarity.rare.badgeColor
+            case "epic": badgeColor = StarGift.UniqueGift.Attribute.Rarity.epic.badgeColor
+            case "legendary": badgeColor = StarGift.UniqueGift.Attribute.Rarity.legendary.badgeColor
+            case "uncommon": badgeColor = StarGift.UniqueGift.Attribute.Rarity.uncommon.badgeColor
+            default: badgeColor = nil
+            }
+            return TableRowModel(
+                specification: fields, id: id, leftText: fields["left"]?.asString, rightText: rightText, rightSpans: rightSpans,
+                rightLines: fields["rightLines"]?.asInt ?? 0, icon: fields["icon"]?.text ?? "",
+                badgeText: fields["badgeText"]?.text ?? "", badgeColor: badgeColor
+            )
         }
 
-        private func buildTableRows(state: State, convertStarsAmount: Int64?, savedToProfile: Bool) -> [TableRowModel] {
-            let tx = state.transaction
-            let purpose = state.purpose
-            var rows: [TableRowModel] = []
-
-            func plainRow(
-                id: String,
-                left: String,
-                right: String,
-                icon: String = "",
-                iconSize: Int = 20,
-                iconFill: Bool = false,
-                badgeText: String = "",
-                badgeColor: NSColor? = nil,
-                badgeAction: String = "",
-                badgePayload: String = ""
-            ) -> TableRowModel {
-                let rightText = NSAttributedString.initialize(string: right, color: theme.colors.text, font: .normal(.text))
-                let spans: Value = .list([.record(["text": .string(right)])])
-                let a11y = badgeText.isEmpty ? "" : "\(left), \(badgeText)"
-                return TableRowModel(
-                    id: id,
-                    leftText: left,
-                    rightText: rightText,
-                    rightSpans: spans,
-                    rightLines: 0,
-                    icon: icon,
-                    iconSize: iconSize,
-                    iconFill: iconFill,
-                    badgeText: badgeText,
-                    badgeColor: badgeColor,
-                    badgeAction: badgeAction,
-                    badgePayload: badgePayload,
-                    badgeA11y: a11y
-                )
-            }
-
-            if let peer = state.peer {
-                if tx.flags.contains(.isStarGiftResale) {
-                    let reasonText = tx.count.amount.value > 0 ? L.star.transactionGiftSale : L.star.transactionGiftPurchase
-                    rows.append(plainRow(id: "reason", left: L.star.transactionReason, right: reasonText))
-                } else if tx.starrefCommissionPermille != nil, tx.paidMessageCount == nil {
-                    let left = L.star.transactionReason
-                    let attr = parseMarkdownIntoAttributedString(L.star.transactionReasonAffiliate, attributes: MarkdownAttributes(
-                        body: MarkdownAttributeSet(font: .medium(.text), textColor: theme.colors.text),
-                        bold: MarkdownAttributeSet(font: .bold(.text), textColor: theme.colors.text),
-                        link: MarkdownAttributeSet(font: .medium(.text), textColor: theme.colors.accentIcon),
-                        linkAttribute: { contents in (NSAttributedString.Key.link.rawValue, contents.hasPrefix("affiliate") ? "affiliate" : contents) }
-                    ))
-                    rows.append(TableRowModel(
-                        id: "affiliate",
-                        leftText: left,
-                        rightText: attr,
-                        rightSpans: Self.spans(from: attr, linkColorToken: "accent"),
-                        rightLines: 1,
-                        icon: "",
-                        iconSize: 20,
-                        iconFill: false,
-                        badgeText: "",
-                        badgeColor: nil,
-                        badgeAction: "",
-                        badgePayload: "",
-                        badgeA11y: ""
-                    ))
-                }
-
-                let fromText: String
-                if tx.flags.contains(.isStarGiftResale) {
-                    fromText = tx.count.amount.value < 0 ? L.star.transactionFrom : L.star.transactionTo
-                } else if case .unique = tx.starGift {
-                    fromText = L.star.transactionOwner
-                } else if tx.starrefCommissionPermille != nil, tx.paidMessageCount == nil {
-                    fromText = tx.starrefPeerId == nil ? L.star.transactionMiniApp : L.star.transacitonReferredUser
-                } else if tx.giveawayMessageId != nil {
-                    fromText = L.star.transactionFrom
-                } else if peer._asPeer().isUser && tx.count.amount.value > 0 {
-                    fromText = L.star.transactionFrom
-                } else if tx.count.amount.value < 0, tx.starGift != nil {
-                    fromText = L.star.transactionFrom
-                } else {
-                    fromText = L.star.transactionTo
-                }
-
-                var badgeText = ""
-                var badgeAction = ""
-                var badgePayload = ""
-                if case let .unique(gift) = tx.starGift, case let .peerId(ownerId) = gift.owner, context.peerId == ownerId {
-                    badgeText = L.gift.uniqueTransfer
-                    badgeAction = "transferUnique"
-                } else if fromText == L.star.transactionFrom, tx.starGift != nil, peer.id != context.peerId {
-                    if state.ownerPeer?._asPeer().isChannel == false, peer.id != servicePeerId {
-                        badgeText = L.star.transactionSendGift
-                        badgeAction = "sendGift"
-                        badgePayload = String(peer.id.toInt64())
+        private func commentText() -> NSAttributedString {
+            let text = purpose.giftText ?? ""
+            let entities = purpose.giftEntities
+            let attributed = AppActions.perform(.starsApplyMessageEntities, context, (entities ?? [], text, theme.fontSize, { _, _, _, _ in }, theme.colors.text, theme.colors.isDark, true))
+            let attr = NSMutableAttributedString(attributedString: attributed ?? NSAttributedString())
+            let nsText = text as NSString
+            for entity in entities ?? [] {
+                let range = NSRange(location: entity.range.lowerBound, length: entity.range.upperBound - entity.range.lowerBound)
+                guard range.location >= 0, NSMaxRange(range) <= attr.length else { continue }
+                switch entity.type {
+                case let .TextUrl(url):
+                    attr.addAttribute(.link, value: url, range: range)
+                case .Url:
+                    if NSMaxRange(range) <= nsText.length {
+                        attr.addAttribute(.link, value: nsText.substring(with: range), range: range)
                     }
-                }
-
-                let peerDisplay: String
-                let peerLink: String
-                if let messageId = tx.giveawayMessageId {
-                    peerDisplay = peer._asPeer().compactDisplayTitle
-                    peerLink = "\(context.meUrlDisplayPrefix)c/\(peer.id.id._internalGetInt64Value())/\(messageId.id)"
-                } else if peer.id == servicePeerId {
-                    peerDisplay = L.star.transactionUnknwonUser
-                    peerLink = ""
-                } else {
-                    peerDisplay = peer._asPeer().compactDisplayTitle
-                    peerLink = "peer:\(peer.id.toInt64())"
-                }
-
-                let peerIcon = peer.id == servicePeerId ? "icon.starTxAnonymous" : "starTxPeer:\(peer.id.toInt64()):20"
-                let peerAttr = NSAttributedString.initialize(string: peerDisplay, color: peerLink.isEmpty ? theme.colors.text : theme.colors.accentIcon, font: .medium(.text))
-                var peerSpanFields: [String: Value] = ["text": .string(peerDisplay), "weight": .string("medium"), "color": .string(peerLink.isEmpty ? "text" : "accent")]
-                if !peerLink.isEmpty { peerSpanFields["link"] = .string(peerLink) }
-                rows.append(TableRowModel(
-                    id: "peer",
-                    leftText: fromText,
-                    rightText: peerAttr,
-                    rightSpans: .list([.record(peerSpanFields)]),
-                    rightLines: 1,
-                    icon: peerIcon,
-                    iconSize: 20,
-                    iconFill: false,
-                    badgeText: badgeText,
-                    badgeColor: nil,
-                    badgeAction: badgeAction,
-                    badgePayload: badgePayload,
-                    badgeA11y: badgeText.isEmpty ? "" : "\(fromText), \(badgeText)"
-                ))
-
-                if let commission = tx.starrefCommissionPermille, tx.count.amount.value > 0, tx.flags.contains(.isStarGiftResale) {
-                    rows.append(plainRow(id: "resaleCommission", left: L.star.transactionCommission, right: "\(commission.decemial.string)%"))
-                }
-
-                if let starrefPeer = state.starrefPeer, tx.paidMessageCount == nil, !tx.flags.contains(.isStarGiftResale) {
-                    let refLabel = L.star.transactionMiniApp
-                    let refName = starrefPeer._asPeer().compactDisplayTitle
-                    let refLink = "peer:\(starrefPeer.id.toInt64())"
-                    let refAttr = NSAttributedString.initialize(string: refName, color: theme.colors.accentIcon, font: .medium(.text))
-                    rows.append(TableRowModel(
-                        id: "starrefPeer",
-                        leftText: refLabel,
-                        rightText: refAttr,
-                        rightSpans: .list([.record(["text": .string(refName), "weight": .string("medium"), "color": .string("accent"), "link": .string(refLink)])]),
-                        rightLines: 1,
-                        icon: "starTxPeer:\(starrefPeer.id.toInt64()):20",
-                        iconSize: 20,
-                        iconFill: false,
-                        badgeText: "",
-                        badgeColor: nil,
-                        badgeAction: "",
-                        badgePayload: "",
-                        badgeA11y: ""
-                    ))
-                    if let commission = tx.starrefCommissionPermille {
-                        rows.append(plainRow(id: "commission", left: L.star.transactionCommission, right: "\(commission.decemial.string)%"))
-                    }
-                }
-
-                if let messageId = tx.paidMessageId, let paidPeer = state.paidPeer {
-                    let link: String
-                    if let address = paidPeer.addressName {
-                        link = context.meUrlDisplayPrefix + "\(address)/\(messageId.id)"
-                    } else {
-                        link = context.meUrlDisplayPrefix + "c/\(paidPeer.id.id._internalGetInt64Value())/\(messageId.id)"
-                    }
-                    let left = tx.flags.contains(.isReaction) ? L.star.transactionReactionId : L.star.transactionMessageId
-                    let attr = NSAttributedString.initialize(string: link, color: theme.colors.accent, font: .normal(.text))
-                    rows.append(TableRowModel(
-                        id: "messageId",
-                        leftText: left,
-                        rightText: attr,
-                        rightSpans: .list([.record(["text": .string(link), "color": .string("accent"), "link": .string(link)])]),
-                        rightLines: 0,
-                        icon: "",
-                        iconSize: 20,
-                        iconFill: false,
-                        badgeText: "",
-                        badgeColor: nil,
-                        badgeAction: "",
-                        badgePayload: "",
-                        badgeA11y: ""
-                    ))
-                }
-            } else if tx.flags.contains(.isGift), purpose != .unavailableGift {
-                let left = L.star.transactionFrom
-                let unknown = L.star.transactionUnknwonUser
-                let attr = NSAttributedString.initialize(string: unknown, color: theme.colors.text, font: .medium(.text))
-                rows.append(TableRowModel(
-                    id: "anonymous",
-                    leftText: left,
-                    rightText: attr,
-                    rightSpans: .list([.record(["text": .string(unknown), "weight": .string("medium"), "color": .string("text")])]),
-                    rightLines: 1,
-                    icon: "icon.starTxAnonymous",
-                    iconSize: 20,
-                    iconFill: false,
-                    badgeText: "",
-                    badgeColor: nil,
-                    badgeAction: "",
-                    badgePayload: "",
-                    badgeA11y: ""
-                ))
-            }
-
-            if !tx.id.isEmpty, tx.giveawayMessageId == nil {
-                let idDisplay = tx.id.prefixWithDots(30, mode: .middle)
-                let idTarget = "copy:" + String(decoding: tx.id.utf16.prefix(16_384), as: UTF16.self)
-                let left = L.star.transactionId
-                let idAttr = NSAttributedString(string: idDisplay, attributes: [.font: NSFont.code(.text), .foregroundColor: theme.colors.text])
-                rows.append(TableRowModel(
-                    id: "txId",
-                    leftText: left,
-                    rightText: idAttr,
-                    rightSpans: .list([.record(["text": .string(idDisplay), "mono": .bool(true), "color": .string("text"), "link": .string(idTarget)])]),
-                    rightLines: 0,
-                    icon: "",
-                    iconSize: 20,
-                    iconFill: false,
-                    badgeText: "",
-                    badgeColor: nil,
-                    badgeAction: "",
-                    badgePayload: "",
-                    badgeA11y: ""
-                ))
-
-                if let transactionUrl = tx.transactionUrl {
-                    let urlDisplay = transactionUrl.prefixWithDots(40)
-                    let urlTarget = String(decoding: transactionUrl.utf16.prefix(16_384), as: UTF16.self)
-                    let urlLeft = L.star.transactionTransactionUrl
-                    let urlAttr = NSAttributedString(string: urlDisplay, attributes: [.font: NSFont.normal(.text), .foregroundColor: theme.colors.link])
-                    rows.append(TableRowModel(
-                        id: "txUrl",
-                        leftText: urlLeft,
-                        rightText: urlAttr,
-                        rightSpans: .list([.record(["text": .string(urlDisplay), "color": .string("link"), "link": .string(urlTarget)])]),
-                        rightLines: 0,
-                        icon: "",
-                        iconSize: 20,
-                        iconFill: false,
-                        badgeText: "",
-                        badgeColor: nil,
-                        badgeAction: "",
-                        badgePayload: "",
-                        badgeA11y: ""
-                    ))
+                case let .TextMention(peerId):
+                    attr.addAttribute(.link, value: "peer:\(peerId.toInt64())", range: range)
+                default:
+                    break
                 }
             }
-
-            if tx.giveawayMessageId != nil {
-                rows.append(plainRow(id: "giveawayGift", left: L.star.transactionGift, right: L.star.listItemCount(Int(tx.count.amount.value))))
-                rows.append(plainRow(id: "giveawayReason", left: L.star.transactionReason, right: L.star.transactionReasonGiveaway))
-            }
-
-            if purpose != .unavailableGift {
-                var date = stringForFullDate(timestamp: tx.date)
-                if let status = tx.outgoingTonStatus {
-                    date += " — \(status)"
-                }
-                rows.append(plainRow(id: "date", left: L.star.transactionDate, right: date))
-            }
-
-            switch purpose {
-            case .unavailableGift:
-                if let gift = tx.starGift?.generic {
-                    if let soldOut = gift.soldOut {
-                        rows.append(plainRow(id: "firstSale", left: L.star.transactionFirstSale, right: stringForFullDate(timestamp: soldOut.firstSale)))
-                        rows.append(plainRow(id: "lastSale", left: L.star.transactionLastSale, right: stringForFullDate(timestamp: soldOut.lastSale)))
-                    }
-                    rows.append(plainRow(id: "value", left: L.star.transactionValue, right: gift.price.formattedWithSeparator, icon: "icon.starCurrency", iconSize: 18, iconFill: true))
-                }
-            case let .starGift(gift, _, text, entities, _, _, _, _, upgraded, _, _, _, _, _, _, _, _, _, _, _, _, _, _, upgradeStars):
-                if let generic = gift.generic, !upgraded {
-                    var giftValue = generic.price
-                    if let upgradeStars, upgradeStars > 0 {
-                        giftValue += upgradeStars
-                    }
-                    let convertBadge = convertStarsAmount.map { L.star.transactionSaleFor(Int($0)) } ?? ""
-                    rows.append(plainRow(
-                        id: "value",
-                        left: L.star.transactionValue,
-                        right: giftValue.formattedWithSeparator,
-                        icon: "icon.starCurrency",
-                        iconSize: 18,
-                        iconFill: true,
-                        badgeText: convertBadge,
-                        badgeAction: convertBadge.isEmpty ? "" : "convertStars"
-                    ))
-
-                    if let availability = generic.availability {
-                        rows.append(plainRow(
-                            id: "availability",
-                            left: L.star.transactionAvailability,
-                            right: L.star.transactionAvailabilityOfLeft(Int(availability.remains).formattedWithSeparator, Int(availability.total).formattedWithSeparator)
-                        ))
-                    }
-
-                    if savedToProfile, case let .peer(p) = tx.peer, context.peerId == p.id || p._asPeer().groupAccess.canManageGifts {
-                        rows.append(plainRow(
-                            id: "visibility",
-                            left: L.star.transactionVisibility,
-                            right: L.star.transactionVisibilityInfo,
-                            badgeText: L.star.transactionVisibilityHide,
-                            badgeAction: "displayOnMyPage"
-                        ))
-                    }
-                }
-
-                if case let .unique(unique) = gift {
-                    for (idx, attr) in unique.attributes.enumerated() {
-                        switch attr {
-                        case let .model(name, _, rarity, _):
-                            rows.append(plainRow(id: "attr.model.\(idx)", left: L.gift.uniqueModel, right: name, badgeText: rarity.badgeText, badgeColor: rarity.badgeColor))
-                        case let .pattern(name, _, rarity):
-                            rows.append(plainRow(id: "attr.pattern.\(idx)", left: L.gift.uniqueSymbol, right: name, badgeText: rarity.badgeText, badgeColor: rarity.badgeColor))
-                        case let .backdrop(name, _, _, _, _, _, rarity):
-                            rows.append(plainRow(id: "attr.backdrop.\(idx)", left: L.gift.uniqueBackdrop, right: name, badgeText: rarity.badgeText, badgeColor: rarity.badgeColor))
-                        default:
-                            break
-                        }
-                    }
-                    rows.append(plainRow(
-                        id: "availability",
-                        left: L.star.transactionAvailability,
-                        right: L.star.transactionGiftUpgradeIssued(Int(unique.availability.issued).formattedWithSeparator, Int(unique.availability.total).formattedWithSeparator)
-                    ))
-                }
-
-                if gift.generic?.upgradeStars != nil, !purpose.isUpgraded, tx.count.amount.value > 0 {
-                    let showStatus: Bool
-                    if let owner = state.ownerPeer, owner.id == context.peerId || owner._asPeer().groupAccess.isCreator {
-                        showStatus = true
-                    } else if case let .peer(p) = tx.peer, p._asPeer().groupAccess.isCreator {
-                        showStatus = true
-                    } else {
-                        showStatus = false
-                    }
-                    if showStatus {
-                        rows.append(plainRow(id: "status", left: L.gift.viewStatus, right: L.gift.viewStatusNonUnique))
-                    }
-                }
-
-                if let text {
-                    let attr = (AppActions.perform(.starsApplyMessageEntities, context, (entities ?? [], text, theme.fontSize, { _, _, _, _ in }, theme.colors.text, theme.colors.isDark, true)) ?? NSAttributedString()).mutableCopy() as! NSMutableAttributedString
-                    let nsText = text as NSString
-                    for entity in entities ?? [] {
-                        let range = NSRange(location: entity.range.lowerBound, length: entity.range.upperBound - entity.range.lowerBound)
-                        guard range.location >= 0, NSMaxRange(range) <= attr.length else { continue }
-                        switch entity.type {
-                        case let .TextUrl(url):
-                            attr.addAttribute(.link, value: url, range: range)
-                        case .Url:
-                            if NSMaxRange(range) <= nsText.length {
-                                attr.addAttribute(.link, value: nsText.substring(with: range), range: range)
-                            }
-                        case let .TextMention(peerId):
-                            attr.addAttribute(.link, value: "peer:\(peerId.toInt64())", range: range)
-                        default:
-                            break
-                        }
-                    }
-                    InlineStickerItem.apply(to: attr, associatedMedia: [:], entities: entities ?? [], isPremium: context.isPremium)
-                    rows.append(TableRowModel(
-                        id: "comment",
-                        leftText: nil,
-                        rightText: attr,
-                        rightSpans: Self.spans(from: attr, linkColorToken: "link"),
-                        rightLines: 0,
-                        icon: "",
-                        iconSize: 20,
-                        iconFill: false,
-                        badgeText: "",
-                        badgeColor: nil,
-                        badgeAction: "",
-                        badgePayload: "",
-                        badgeA11y: ""
-                    ))
-                }
-            default:
-                break
-            }
-
-            return rows
+            InlineStickerItem.apply(to: attr, associatedMedia: [:], entities: entities ?? [], isPremium: context.isPremium)
+            return attr
         }
 
         private static func rarityColorToken(_ color: NSColor?) -> String {
@@ -1649,6 +1105,17 @@ public enum StarTransactionLoomLibrary {
             return "regular"
         }
 
+        private static func fontFields(_ font: NSFont) -> [String: Value] {
+            var fields: [String: Value] = [:]
+            let weight = fontWeight(font)
+            if weight != "regular" { fields["weight"] = .string(weight) }
+            let traits = font.fontDescriptor.symbolicTraits
+            if traits.contains(.italic) { fields["italic"] = .bool(true) }
+            if traits.contains(.monoSpace) || font.fontName.lowercased().contains("mono") { fields["mono"] = .bool(true) }
+            if abs(font.pointSize - 13) > 0.1 { fields["size"] = .double(Double(font.pointSize)) }
+            return fields
+        }
+
         private static func spans(from text: NSAttributedString, linkColorToken: String) -> Value {
             var out: [Value] = []
             text.enumerateAttributes(in: NSRange(location: 0, length: text.length)) { attrs, range, _ in
@@ -1656,12 +1123,7 @@ public enum StarTransactionLoomLibrary {
                 guard !string.isEmpty else { return }
                 var r: [String: Value] = ["text": .string(string)]
                 if let font = attrs[.font] as? NSFont {
-                    let w = fontWeight(font)
-                    if w != "regular" { r["weight"] = .string(w) }
-                    let sym = font.fontDescriptor.symbolicTraits
-                    if sym.contains(.italic) { r["italic"] = .bool(true) }
-                    if sym.contains(.monoSpace) || font.fontName.lowercased().contains("mono") { r["mono"] = .bool(true) }
-                    if abs(font.pointSize - 13) > 0.1 { r["size"] = .double(Double(font.pointSize)) }
+                    r.merge(fontFields(font)) { _, style in style }
                 }
                 if let embedded = attrs[TextInputAttributes.embedded] as? InlineStickerItem,
                    let fileId = embedded.customEmojiAttribute?.fileId {

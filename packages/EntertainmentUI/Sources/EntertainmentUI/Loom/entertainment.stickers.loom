@@ -29,21 +29,77 @@ state selected = ""
 state picked = nil
 state pickedPack = ""
 state favReached = false
-state packs = ["sections": [], "tabs": [], "savedIds": [], "favLimit": 0, "favPremiumLimit": 0] from stickerPanel.packs(live)
-state featured = ["show": false, "unread": false] from stickerPanel.featured(live)
+state favoriteNotice = nil
+state packs = ["installed": [], "savedIds": [], "favLimit": 0, "favPremiumLimit": 0] from stickerPanel.packs(live, 20)
+state featured = ["count": 0, "loaded": true, "unread": false] from stickerPanel.featured(live)
 state categories = [] from stickerPanel.categories()
-state chat = ["restriction": "", "canSchedule": true] from stickerPanel.chat()
+state chat = ["restriction": ""] from stickerPanel.chat()
 state released = false from stickerPanel.released()
 state topSection = "" from stickerPanel.topSection(offset)
 state isPremium = false from account.isPremium()
 
-func request() = category != nil ? category.request : lower(trim(query))
+func request() = category != nil ? (category.premium ? "premium" : join(category.identifiers, "")) : lower(trim(query))
 func searching() = request() != ""
-func sections() = searching() ? (search != nil ? search.sections : []) : packs.sections
-func featuredTabs() = mode == "common" && featured.show ? [["id": "featured", "kind": "featured", "label": l10n("Stickers.Trending"), "packId": "", "media": ""]] : []
-func fixedTabs() = featuredTabs() + filter(packs.tabs, t => t.kind != "pack")
-func packTabs() = filter(packs.tabs, t => t.kind == "pack")
-func activeTab() = selected != "" ? selected : (count(packs.sections) > 0 ? packs.sections[0].id : "saved")
+func categoryOrder() {
+    let index = mode == "intro" ? findIndex(categories, c => c.greeting) : -1
+    return index > 0 ? [categories[index]] + removeAt(categories, index) : categories
+}
+
+func packTitle(pack) = pack.title == "" ? pack.shortName : pack.title
+func premiumLast(items) = filterEq(items, "premium", false) + filterEq(items, "premium", true)
+func orderedFiles(items) = items.regular + items.premium
+func hasGroupFiles() = count(packs.group.items.regular) > 0 || count(packs.group.items.premium) > 0
+func headerHeight(kind) = kind == "saved" || kind == "related" ? 5 : 35
+func gridSection(id, kind, packId, title, installed, items, createId) {
+    let create = id == createId
+    let header = ["id": id, "cellPrefix": "cell." + id + ".", "kind": kind, "packId": packId, "title": title, "installed": installed]
+    let cells = create ? [["id": "create." + id, "create": true]] + items : items
+    return ["header": header, "height": headerHeight(kind), "items": cells]
+}
+func stickerSection(kind, items, createId) = gridSection(kind, kind, "", "", false, premiumLast(items), createId)
+func foundSection(pack) {
+    let id = "found." + pack.packId
+    let header = ["id": id, "cellPrefix": "cell." + id + ".", "kind": "found", "packId": pack.packId, "title": packTitle(pack),
+                  "installed": pack.installed, "count": pack.count]
+    return ["header": header, "height": 55, "items": orderedFiles(pack.items)]
+}
+func firstInstalledId() {
+    let pack = first(packs.installed ?? [], p => count(p.items) > 0)
+    return pack != nil ? "pack." + pack.packId : ""
+}
+func firstCreatable() = count(packs.recent) > 0 ? "recent" : hasGroupFiles() ? "specific" : firstInstalledId()
+func packSections() {
+    let createId = canCreate && mode == "common" ? firstCreatable() : ""
+    let saved = count(packs.saved) > 0 ? [stickerSection("saved", packs.saved, "")] : []
+    let recent = count(packs.recent) > 0 ? [stickerSection("recent", packs.recent, createId)] : []
+    let group = packs.group
+    let specific = hasGroupFiles() ? [gridSection("specific", "specific", group.packId, group.title, false, orderedFiles(group.items), createId)] : []
+    let installed = map(filter(packs.installed, p => count(p.items) > 0), p => gridSection("pack." + p.packId, "pack", p.packId, packTitle(p), true, p.items, createId))
+    return saved + recent + specific + installed
+}
+func searchSections() {
+    let matches = search.related
+    let related = matches != nil ? [gridSection("related", "related", "", "", false,
+        matches.regular.animated + matches.regular.other + matches.premium.animated + matches.premium.other, "")] : []
+    let found = map(search.found ?? [], p => foundSection(p))
+    let premium = search.premium != nil ? [gridSection("premium", "premium", "", "", false, orderedFiles(search.premium), "")] : []
+    return related + found + premium
+}
+func searchEmpty() = search.related == nil && count(search.found) == 0 && search.premium == nil
+func searchLoading() {
+    let pending = !search.relatedFinal || (!search.categorySearch && !search.remoteReady)
+    return search.loading || (pending && search.entryCount == 0 && search.relatedCount == 0 && search.premiumCount == 0)
+}
+func tab(kind, id, packId, label, media) = ["kind": kind, "id": id, "packId": packId, "label": label, "media": media]
+func fixedTabs() {
+    let trending = mode == "common" && (featured.count > 0 || !featured.loaded) ? [tab("featured", "featured", "", l10n("Stickers.Trending"), "")] : []
+    let saved = packs.saved != nil ? [tab("saved", "saved", "", "", "")] : []
+    let recent = packs.recent != nil ? [tab("recent", "recent", "", "", "")] : []
+    let group = packs.group
+    return trending + saved + recent + (group != nil ? [tab("specific", "specific", group.packId, group.title, group.avatar)] : [])
+}
+func defaultTab(id) = id != "" ? id : "saved"
+func activeTab() = selected != "" ? selected : count(packs.saved) > 0 ? "saved" : defaultTab(firstCreatable())
 func isFavorite(id) = contains(packs.savedIds, id)
 func favoriteLimit() = isPremium ? packs.favPremiumLimit : packs.favLimit
 func scrolled() = min(max(offset, 0), 46)
@@ -52,17 +108,21 @@ func bandAlpha() = searching() ? 1 : 1 - scrolled() / 46
 func chrome() = color(.grayIcon, opacity: 0.1)
 func selectionFill() = menuPanel ? color(light: "#858e9933", dark: "#80808040") : color(.surface)
 func sectionTitle(section) = section.kind == "recent" ? l10n("Stickers.Recent") : section.kind == "premium" ? l10n("Stickers.Premium") : section.title
-func tabIcon(tab) = tab.kind == "saved" ? (activeTab() == "saved" ? "icon.stickerPanelFavoriteActive" : "icon.stickerPanelFavorite")
-    : tab.kind == "recent" ? (activeTab() == "recent" ? "icon.stickerPanelRecentActive" : "icon.stickerPanelRecent")
+func tabIcon(tab, active) = tab.kind == "saved" ? (active ? "icon.stickerPanelFavoriteActive" : "icon.stickerPanelFavorite")
+    : tab.kind == "recent" ? (active ? "icon.stickerPanelRecentActive" : "icon.stickerPanelRecent")
     : featured.unread ? "icon.stickerPanelFeaturedUnread" : "icon.stickerPanelFeatured"
-func tabLabel(tab) = tab.kind == "saved" ? l10n("Stickers.Favorite") : tab.kind == "recent" ? l10n("Stickers.Recent") : tab.label
+func tabLabel(tab) = tab.kind == "saved" ? l10n("Stickers.Favorite")
+    : tab.kind == "recent" ? l10n("Stickers.Recent")
+    : tab.kind == "specific" && tab.label == "" ? l10n("Stickers.GroupStickers")
+    : tab.kind == "pack" && tab.label == "" ? l10n("VoiceOver.Stickers")
+    : tab.label
 func cellMenu(section, item) = mode != "common" || (item.premium && !isPremium) ? [] :
     ((section.kind == "saved" || section.kind == "recent") && item.set ? [["id": "viewSet", "title": l10n("Context.ViewStickerSet"), "icon": "menu_view_sticker_set"]] : [])
     + (section.installed && isFavorite(item.id)
         ? [["id": "unfavorite", "title": l10n("Chat.Context.RemoveFavoriteSticker"), "icon": "menu_remove_from_favorites", "destructive": true]]
         : (section.installed || section.kind == "recent" ? [["id": "favorite", "title": l10n("Chat.Context.AddFavoriteSticker"), "icon": "menu_add_to_favorites"]] : []))
     + [["id": "silent", "title": l10n("Chat.Send.WithoutSound"), "icon": "menu_mute"]]
-    + (chat.canSchedule ? [["id": "schedule", "title": l10n("Chat.Send.ScheduledMessage"), "icon": "menu_schedule_message"]] : [])
+    + (chat.paidMessageStars == nil ? [["id": "schedule", "title": l10n("Chat.Send.ScheduledMessage"), "icon": "menu_schedule_message"]] : [])
     + (section.kind == "recent"
         ? [["id": "removeRecent", "title": l10n("Search.RemoveFromRecent"), "icon": "menu_delete", "destructive": true]]
         : (section.kind == "saved" ? [["id": "unfavorite", "title": l10n("Chat.Context.RemoveFavoriteSticker"), "icon": "menu_remove_from_favorites", "destructive": true]] : []))
@@ -73,7 +133,7 @@ on change(name) {
             live = false
             stickerPanel.cancelSearch()
             if search != nil {
-                search = ["request": search.request, "loading": true, "sections": []]
+                search = ["request": search.request, "loading": true]
             }
         } else if !live {
             live = true
@@ -96,7 +156,7 @@ on runSearch() {
         if request() == "" {
             search = nil
         } else {
-            search = ["request": request(), "loading": true, "sections": []]
+            search = ["request": request(), "loading": true]
             stickerPanel.search("searched", generation, request(), category != nil ? category.id : "")
         }
         stickerPanel.scrollToTop()
@@ -105,7 +165,7 @@ on runSearch() {
 
 on searched(requested, result) {
     if requested == generation && search != nil {
-        search = ["request": search.request, "loading": result.loading, "sections": result.sections]
+        search = mergeRecord(result, ["request": search.request])
     }
 }
 
@@ -114,7 +174,7 @@ on queryChanged(text) {
 }
 
 on selectCategory(id) {
-    category = first(filterEq(categories, "id", id))
+    category = first(categoryOrder(), c => c.id == id)
     emit("runSearch")
 }
 
@@ -156,7 +216,7 @@ on selectTab(id) {
 }
 
 on movePack(from, to) {
-    let list = packTabs()
+    let list = packs.installed
     if from != to && from < count(list) && to < count(list) {
         stickerPanel.movePack(list[from].packId, list[to].packId, from < to)
     }
@@ -220,6 +280,10 @@ on cellMenuPicked(action) {
     stickerPanel.pinMenu("")
 }
 
+on formatFavoriteNotice(limit) {
+    favoriteNotice = ["title": l10n("Chat.Context.FavoriteStickers.Limit.Title"), "text": l10n("Chat.Context.FavoriteStickers.Limit.Info", str(limit))]
+}
+
 on favoriteAdded(ok) {
     if !ok {
         ui.toast(l10n("UnknownError"))
@@ -272,7 +336,7 @@ component StickerCell(section, item, column) {
     Media(item.media)
         .frame(width: 60, height: 60)
         .margin(leading: 5 + 70 * column + floor((60 - item.w) / 2), top: floor((60 - item.h) / 2))
-        .id("cell." + section.id + "." + item.id)
+        .id(section.cellPrefix + item.id)
         .accessibility(item.label != "" ? item.label : l10n("VoiceOver.Common.Sticker"), role: "button")
         .pressScale(0.95).pressOpacity(1)
         .onTap { emit("tapCell", section, item) }
@@ -298,7 +362,7 @@ component SectionHeader(section, height) {
         if section.kind == "found" {
             VStack(alignment: .leading, spacing: 0) {
                 Text(upper(sectionTitle(section))).font(size: 14, weight: .medium).color(.text).lineLimit(1)
-                Text(section.subtitle).font(size: 12).color(.secondary).lineLimit(1)
+                Text(l10nPlural("Stickers.Count", section.count)).font(size: 12).color(.secondary).lineLimit(1)
             }.frame(maxWidth: width - 100).margin(leading: 10, top: 9).id("title." + section.id).onTap { emit("headerTap", section) }
             HStack(spacing: 0) {
                 Spacer()
@@ -325,7 +389,7 @@ component SectionHeader(section, height) {
 }
 
 component GridRow(row) {
-    if row.kind == "header" {
+    if row.cells == nil {
         SectionHeader(section: row.section, height: row.height).id(row.id)
     } else {
         ZStack(alignment: .topLeading) {
@@ -340,8 +404,7 @@ component GridRow(row) {
     }
 }
 
-component TabItem(tab) {
-    let active = activeTab() == tab.id
+component TabItem(tab, active) {
     ZStack(alignment: .topLeading) {
         Rect().fill(selectionFill()).frame(width: 36, height: 36).cornerRadius(5)
             .opacity(active ? 1 : 0).animation(duration: 0.2, curve: "easeOut")
@@ -350,7 +413,7 @@ component TabItem(tab) {
         } else if tab.kind == "specific" {
             Image(tab.media).frame(width: 30, height: 30).cornerRadius(15).margin(leading: 3, top: 3)
         } else {
-            Image(tabIcon(tab)).frame(width: 30, height: 30).margin(leading: 3, top: 3)
+            Image(tabIcon(tab, active)).frame(width: 30, height: 30).margin(leading: 3, top: 3)
         }
     }.frame(width: 36, height: 36).id("tab." + tab.id)
         .accessibility(tabLabel(tab), role: "button")
@@ -360,13 +423,15 @@ component TabItem(tab) {
 }
 
 component Tabs() {
+    let selectedId = activeTab()
     ZStack(alignment: .topLeading) {
-        ScrollView(.horizontal, reveal: "tab." + activeTab(), justify: .center) {
+        ScrollView(.horizontal, reveal: "tab." + selectedId, justify: .center) {
             for tab in fixedTabs() key tab.id {
-                TabItem(tab: tab)
+                TabItem(tab: tab, active: selectedId == tab.id)
             }
-            for tab in packTabs() key tab.id {
-                TabItem(tab: tab)
+            for pack in packs.installed key "pack." + pack.packId {
+                let id = "pack." + pack.packId
+                TabItem(tab: tab("pack", id, pack.packId, pack.title, "stickerPanel:t:" + pack.packId), active: selectedId == id)
             }.onMove(hold: true) { emit("movePack", from, to) }
         }.frame(height: 36).fillWidth().margin(top: 5)
         if !menuPanel {
@@ -377,11 +442,11 @@ component Tabs() {
 
 component Categories() {
     ScrollView(.horizontal, reveal: category != nil ? "category." + category.id : "") {
-        for item in categories key item.id {
+        for item in categoryOrder() key item.id {
             let active = category != nil && category.id == item.id
             ZStack {
                 Circle().fill(selectionFill()).frame(width: 25, height: 25).opacity(active ? 1 : 0)
-                Media(item.media).frame(width: 23, height: 23)
+                Media("stickerPanel:g:" + item.id).frame(width: 23, height: 23)
             }.frame(width: 30, height: 30).id("category." + item.id)
                 .accessibility(item.title, role: "button")
                 .pressOpacity(1)
@@ -427,7 +492,7 @@ component SearchBand() {
 }
 
 component SearchStatus() {
-    if search.loading {
+    if searchLoading() {
         VStack(spacing: 10) {
             for line in range(3) key line {
                 HStack(spacing: 10) {
@@ -452,28 +517,30 @@ component SearchStatus() {
 }
 
 ZStack(alignment: .topLeading) {
-    VStack(spacing: 0) {
-        Spacer().frame(height: searching() ? 0 : 46).animation(duration: 0.2, curve: "easeOut")
-        ScrollView {
-            Spacer().frame(height: 46).fillWidth()
-            if live {
-                List(spacing: 0) {
-                    for row in stickerPanel.rows(sections(), width) key row.id {
-                        GridRow(row: row)
-                    }
-                }
-            }
-            Spacer().frame(height: bottomInset).fillWidth()
-        }.fillWidth().fillHeight().id("grid")
-    }.fillWidth().fillHeight().background(menuPanel ? "clear" : "card")
-    SearchBand().margin(top: bandY()).opacity(bandAlpha())
-    if search != nil && count(search.sections) == 0 {
-        SearchStatus().padding(top: 46, bottom: 56).fillWidth().fillHeight()
-    }
-    Tabs().margin(top: searching() ? -46 : 0).animation(duration: 0.2, curve: "easeOut")
     if chat.restriction != "" {
         ZStack {
             Text(chat.restriction).font(size: 13).color(.secondary).textAlign(.center).padding(h: 20)
         }.fillWidth().fillHeight().background(.card).pressOpacity(1).onTap { }.id("restriction")
+    } else {
+        VStack(spacing: 0) {
+            Spacer().frame(height: searching() ? 0 : 46).animation(duration: 0.2, curve: "easeOut")
+            ScrollView {
+                Spacer().frame(height: 46).fillWidth()
+                if live {
+                    let groups = searching() ? searchSections() : packSections()
+                    List(spacing: 0) {
+                        for row in stickerPanel.rows(groups, ceil((max(width, 350) - 65) / 70), 65) key row.id {
+                            GridRow(row: row)
+                        }
+                    }
+                }
+                Spacer().frame(height: bottomInset).fillWidth()
+            }.fillWidth().fillHeight().id("grid")
+        }.fillWidth().fillHeight().background(menuPanel ? "clear" : "card")
+        SearchBand().margin(top: bandY()).opacity(bandAlpha())
+        if search != nil && searchEmpty() {
+            SearchStatus().padding(top: 46, bottom: 56).fillWidth().fillHeight()
+        }
+        Tabs().margin(top: searching() ? -46 : 0).animation(duration: 0.2, curve: "easeOut")
     }
 }.fillWidth().fillHeight()

@@ -3,7 +3,6 @@ import SwiftSignalKit
 import InlineStickerLayer
 import TGUIKit
 import TelegramCore
-import MessageTextUtils
 import TelegramContext
 import TelegramTheme
 
@@ -53,11 +52,11 @@ public final class ChatLoadingReferenceModel: ChatAccessoryModel {
     public init(context: any AccountContextProtocol, story: Bool, quote: EngineMessageReplyQuote? = nil, presentation: ChatAccessoryPresentation? = nil) {
         self.story = story
         self.quote = quote
-        self.displaysQuote = quote.map { !messageReplyQuoteText($0).text.isEmpty } ?? false
+        self.displaysQuote = quote.map { !ChatHistoryModelHooks.shared.messageReplyQuoteText($0).text.isEmpty } ?? false
         super.init(context: context, presentation: presentation, drawLine: true)
         self.header = TextViewLayout(NSAttributedString(string: " ", attributes: [.font: NSFont.normal(13), .foregroundColor: NSColor.clear]), maximumNumberOfLines: 1)
         if let quote, displaysQuote {
-            let value = messageReplyQuoteText(quote)
+            let value = ChatHistoryModelHooks.shared.messageReplyQuoteText(quote)
             let text = ChatHistoryModelHooks.shared.applyMessageEntities([TextEntitiesMessageAttribute(entities: value.entities)], value.text, nil, context, 13, { _, _, _, _ in }, self.presentation.enabledText, self.presentation.enabledText, self.presentation.enabledText, self.presentation.enabledText, self.presentation.app.dark, self.presentation.app.bubbled).mutableCopy() as! NSMutableAttributedString
             InlineStickerItem.apply(to: text, associatedMedia: [:], entities: value.entities, isPremium: context.isPremium, ignoreSpoiler: true)
             self.message = TextViewLayout(text, maximumNumberOfLines: 8)

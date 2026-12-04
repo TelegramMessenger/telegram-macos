@@ -1,0 +1,52 @@
+[
+  {
+    "name": "apps-0",
+    "functions": {
+      "wallet.connectedApps": {
+        "ready": true,
+        "items": []
+      },
+      "wallet.connectedAppsIdle": true
+    }
+  },
+  {
+    "name": "apps-1",
+    "functions": {
+      "wallet.connectedApps": {
+        "ready": true,
+        "items": [
+          {
+            "id": "0",
+            "name": "App 0",
+            "domain": "example.test",
+            "icon": ""
+          }
+        ]
+      },
+      "wallet.connectedAppsIdle": true
+    }
+  },
+  {
+    "name": "apps-2",
+    "functions": {
+      "wallet.connectedApps": {
+        "ready": true,
+        "items": [
+          {
+            "id": "0",
+            "name": "App 0",
+            "domain": "example.test",
+            "icon": ""
+          },
+          {
+            "id": "1",
+            "name": "App 1",
+            "domain": "example.test",
+            "icon": ""
+          }
+        ]
+      },
+      "wallet.connectedAppsIdle": true
+    }
+  }
+]

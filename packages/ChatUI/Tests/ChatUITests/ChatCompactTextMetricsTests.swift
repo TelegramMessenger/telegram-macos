@@ -197,6 +197,19 @@ final class ChatCompactTextMetricsTests: XCTestCase {
         XCTAssertEqual(shifted.width, 59)
     }
 
+    func testTheDateFitsAtTheEndOfTheLastReactionsRowWhenReactionsAreWiderThanTheText() {
+        func geometry(lastRowWidth: CGFloat) -> ChatCompactRowGeometry {
+            var input = ChatCompactRowGeometry.Input(rowWidth: 700, isIncoming: true, sideButtons: 0,
+                                                     text: .init(size: CGSize(width: 260, height: 60), lastLine: (width: 200, single: false), forcesLine: false),
+                                                     right: .init(date: CGSize(width: 70, height: 14)))
+            input.reactions = .init(size: CGSize(width: 420, height: 60), lastLineWidth: lastRowWidth, oneLine: false)
+            return ChatCompactRowGeometry(input)
+        }
+        let roomy = geometry(lastRowWidth: 200)
+        let full = geometry(lastRowWidth: 400)
+        XCTAssertLessThan(roomy.height, full.height, "a short last reactions row keeps the date on its line instead of adding one below")
+    }
+
     func testTheDateSharesTheReactionsLineUnderALinkPreview() {
         func geometry(webpageAbove: Bool, reactionsWidth: CGFloat) -> ChatCompactRowGeometry {
             var input = ChatCompactRowGeometry.Input(rowWidth: 600, isIncoming: false, sideButtons: 0,

@@ -98,7 +98,8 @@ class ChatCompactServiceCardItem: HostedRowItem, ChatHistoryMessageRow {
     var isIncomingBubble: Bool { false }
 
     func cardFrame(rowWidth: CGFloat) -> CGRect {
-        CGRect(x: ChatLoomDrawnCard.centeredX(cardWidth, in: ChatLoomDrawnService.centeringWidth(rowWidth: rowWidth, list: renderType == .list)) + verticalOffset, y: cardTop, width: cardWidth, height: cardHeight)
+        CGRect(x: ChatLoomDrawnCard.centeredX(cardWidth, in: rowWidth) + verticalOffset,
+               y: cardTop, width: cardWidth, height: cardHeight)
     }
 
     func drawnBubbleFrame(rowWidth: CGFloat) -> CGRect { cardFrame(rowWidth: rowWidth) }

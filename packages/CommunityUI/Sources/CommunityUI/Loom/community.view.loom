@@ -17,7 +17,20 @@ state heading = ""
 state canAddChats = false
 state removal = ""
 
-func section(chat) = chat.joined || (chat.bot && chat.timestamp != nil) ? "joined" : !chat.bot && chat.readable ? "visible" : "requestable"
+func section(chat) {
+    let bot = chat.botHasWebApp != nil
+    let readable = chat.canViewHistory || chat.addressName != nil
+    return chat.participation == 0 || (bot && chat.timestamp != nil) ? "joined" : (!bot && readable ? "visible" : "requestable")
+}
+
+func hiddenChat(chat) = chat.visible == false
+func avatar(chat) = "peer:" + chat.id
+func appendLabel(label, part) = label == "" ? part : (part == "" ? label : label + ", " + part)
+func previewDescription(chat, date) {
+    let preview = join(map(chat.preview, "text"), "")
+    let dated = appendLabel(preview, date)
+    return chat.muted ? appendLabel(dated, l10n("VoiceOver.Common.Muted")) : dated
+}
 
 on change(name) {
     if name == "community" { heading = community.title ?? "CommunityView.Title" }
@@ -33,14 +46,14 @@ on open(id) {
         community.openViewEdit()
     } else if id == "requests" && community.admin && community.pending > 0 {
         community.openViewRequests()
-    } else if any(community.chats, chat => chat.id == id) {
+    } else if id != nil && any(community.chats, chat => chat.id == id) {
         navigate.chat(id)
         ui.done()
     }
 }
 
 on button(id) {
-    if any(community.chats, chat => chat.id == id && chat.miniApp) {
+    if any(community.chats, chat => chat.id == id && chat.botHasWebApp) {
         ui.done()
         community.openMiniApp(id)
     }
@@ -55,13 +68,13 @@ on menu(id) {
     let chat = find(community.chats, item => item.id == id)
     if chat != nil && section(chat) != "requestable" {
         var items = []
-        if chat.miniApp { items = items + [["title": l10n("ChatList.OpenMiniApp"), "id": ["app", id], "icon": "menu_folder_bot"]] }
+        if chat.botHasWebApp { items = items + [["title": l10n("ChatList.OpenMiniApp"), "id": ["app", id], "icon": "menu_folder_bot"]] }
         if section(chat) == "joined" {
             items = items + [["title": l10n(chat.muted ? "CommunityView.Unmute" : "CommunityView.Mute"), "id": ["mute", id], "icon": chat.muted ? "menu_unmuted" : "menu_mute"]]
         }
         if community.admin {
             items = items + [
-                ["title": l10n(chat.hidden ? "CommunityView.ShowChat" : "CommunityView.HideChat"), "id": ["visibility", id], "icon": chat.hidden ? "menu_eye" : "menu_eye_slash"],
+                ["title": l10n(hiddenChat(chat) ? "CommunityView.ShowChat" : "CommunityView.HideChat"), "id": ["visibility", id], "icon": hiddenChat(chat) ? "menu_eye" : "menu_eye_slash"],
                 ["title": l10n("CommunityView.RemoveFromCommunity"), "id": ["remove", id], "icon": "menu_delete", "destructive": true]
             ]
         }
@@ -78,7 +91,7 @@ on chatMenu(choice) {
         } else if choice[0] == "mute" && section(chat) == "joined" {
             community.toggleViewMute(id)
         } else if choice[0] == "visibility" && community.admin {
-            community.changeViewLink(id, chat.hidden)
+            community.changeViewLink(id, hiddenChat(chat))
         } else if choice[0] == "remove" && community.admin {
             removal = id
             ui.confirm("removeConfirmed", nil, l10n("CommunityView.RemoveChatConfirm"), l10n("CommunityView.Remove"))
@@ -89,7 +102,7 @@ on chatMenu(choice) {
 on removeConfirmed() {
     let id = removal
     removal = ""
-    if community.admin && any(community.chats, chat => chat.id == id && section(chat) != "requestable") {
+    if id != nil && community.admin && any(community.chats, chat => chat.id == id && section(chat) != "requestable") {
         community.changeViewLink(id, nil)
     }
 }
@@ -110,19 +123,21 @@ component CountBadge(text, size, height, ink, fill) {
     }.justify(.center).pixelCenter("round").frame(minWidth: height, height: height).background(fill).cornerRadius(height / 2, curve: "drawn").accessibility(role: "none")
 }
 
+component UnreadBadge(chat) {
+    CountBadge(text: chat.unread > 0 ? str(chat.unread) : " ", size: 11, height: 20, ink: "card",
+               fill: chat.unread > 0 && chat.muted ? "chatBadgeMuted" : "chatBadge")
+}
+
 component PreviewRow(chat, separator) {
-    let message = count(chat.preview) > 0
     let hasUnread = chat.unread > 0 || chat.markedUnread
-    let muted = chat.unread > 0 && chat.muted
-    let badgeText = chat.unread > 0 ? str(chat.unread) : " "
-    let date = chat.miniApp ? "" : chat.date
+    let date = chat.botHasWebApp ? "" : (chat.date ?? "")
     ZStack(alignment: .bottom) {
         HStack(spacing: 10) {
             ZStack(alignment: .bottomTrailing) {
-                Image(chat.avatar).frame(width: 44, height: 44)
-                if chat.hidden { Image("icon.communityHidden").frame(width: 20, height: 20).offset(x: 2, y: 2) }
+                Image(avatar(chat)).frame(width: 44, height: 44)
+                if hiddenChat(chat) { Image("icon.communityHidden").frame(width: 20, height: 20).offset(x: 2, y: 2) }
             }.frame(width: 44, height: 44)
-            HStack(spacing: chat.miniApp ? 8 : 0) {
+            HStack(spacing: chat.botHasWebApp ? 8 : 0) {
                 ZStack(alignment: .top) {
                     VStack(spacing: 3, alignment: .leading) {
                         HStack(spacing: 6, alignment: .top) {
@@ -130,29 +145,29 @@ component PreviewRow(chat, separator) {
                             if date != "" { Text(date).font(.callout).color(.secondary).lineLimit(1).padding(top: 1) }
                             else { Spacer().frame(width: 0) }
                         }.fillWidth()
-                        if message {
+                        if chat.preview {
                             HStack(spacing: 6, alignment: .top) {
                                 Text(spans: chat.preview).font(.body).color(.secondary).lineLimit(1).grow()
-                                if hasUnread { CountBadge(text: badgeText, size: 11, height: 20, ink: "card", fill: muted ? "chatBadgeMuted" : "chatBadge").offsetY(-2) }
+                                if hasUnread { UnreadBadge(chat: chat).offsetY(-2) }
                                 else { Spacer().frame(width: 0) }
                             }.fillWidth()
                         }
                     }.padding(top: 12).fillWidth()
-                    if !message && hasUnread {
+                    if !chat.preview && hasUnread {
                         ZStack(alignment: .bottomTrailing) {
-                            CountBadge(text: badgeText, size: 11, height: 20, ink: "card", fill: muted ? "chatBadgeMuted" : "chatBadge")
+                            UnreadBadge(chat: chat)
                         }.padding(bottom: 12).fillHeight().fillWidth()
                     }
                 }.grow().fillHeight()
-                if chat.miniApp {
+                if chat.botHasWebApp {
                     TextButton(title: l10n("ChatList.OpenMiniApp"), size: 12, weight: "medium", background: color(.accent, 0.1), radius: 12, height: 24, padH: 20, scale: 1.03)
                         .id("app-" + chat.id).onTap { emit("button", chat.id) }
                 }
             }.pixelCenter("round").grow()
         }.pixelCenter("round").padding(leading: 10, trailing: 12).frame(height: 64).fillWidth().pressScale(1.03)
             .onTap { emit("open", chat.id) }.onMenu { emit("menu", chat.id) }.id(chat.id)
-            .accessibility(chat.title, role: "button", value: join(filter([join(map(chat.preview, "text"), ""), date, chat.muted ? l10n("VoiceOver.Common.Muted") : ""], part => part != ""), ", "))
-            .accessibilityAction(chat.miniApp ? l10n("ChatList.OpenMiniApp") : "") { emit("button", chat.id) }
+            .accessibility(chat.title, role: "button", value: previewDescription(chat, date))
+            .accessibilityAction(chat.botHasWebApp ? l10n("ChatList.OpenMiniApp") : "") { emit("button", chat.id) }
         if separator { RowSeparator(inset: 50).fillWidth() }
     }
 }
@@ -161,22 +176,22 @@ component RequestRow(chat, separator) {
     let status = chat.members > 0 ? l10n("CommunityView.Members_other", chat.members) : ""
     ZStack(alignment: .bottom) {
         ZStack(alignment: .top) {
-            PeerRow(id: chat.id, avatar: chat.avatar, title: chat.title, status: status,
-                    button: chat.miniApp ? l10n("ChatList.OpenMiniApp") : "")
+            PeerRow(id: chat.id, avatar: avatar(chat), title: chat.title, status: status,
+                    button: chat.botHasWebApp ? l10n("ChatList.OpenMiniApp") : "")
         }.frame(height: 50).fillWidth()
         if separator { RowSeparator(inset: 46).fillWidth() }
     }
 }
 
 component ChatSection(title, chats, requestable = false) {
-    if count(chats) > 0 {
+    let lastIndex = count(chats) - 1
+    if lastIndex >= 0 {
         Header(text: title)
         Card(trailing: 0) {
             List(spacing: 0) {
                 for chat, index in chats key chat.id {
-                    let separator = index < count(chats) - 1
-                    if requestable { RequestRow(chat: chat, separator: separator) }
-                    else { PreviewRow(chat: chat, separator: separator) }
+                    if requestable { RequestRow(chat: chat, separator: index < lastIndex) }
+                    else { PreviewRow(chat: chat, separator: index < lastIndex) }
                 }
             }
         }
@@ -189,7 +204,7 @@ FillScreen(bottom: 0) {
         SectionGap().frame(height: 10)
         if community.title != nil {
             Card {
-                SwitchRow(title: l10n("CommunityView.ShowAsOneChat"), on: community.collapsed, id: "collapse")
+                SwitchRow(title: l10n("CommunityView.ShowAsOneChat"), on: community.collapsed == true, id: "collapse")
             }
             Footer(text: l10n("CommunityView.ShowAsOneChatInfo"))
             if community.admin {
@@ -208,15 +223,16 @@ FillScreen(bottom: 0) {
             }
             SectionGap()
         }
-        let chats = community.chats ?? []
-        let sorted = sortBy(chats, chat => -(chat.timestamp ?? 0))
+        let chats = filter(community.chats, chat => chat != nil)
+        let sections = groupBy(chats, chat => section(chat))
         for group in [
             ["id": "joined", "title": "CommunityView.SectionChatsYouAreIn"],
             ["id": "visible", "title": "CommunityView.SectionChatsYouCanJoin"],
             ["id": "requestable", "title": "CommunityView.SectionChatsYouCanRequestToJoin"]
         ] key group.id {
             let requestable = group.id == "requestable"
-            let rows = filter(requestable ? chats : sorted, chat => section(chat) == group.id)
+            let members = sections == nil ? filter(chats, chat => section(chat) == group.id) : (sections[group.id] ?? [])
+            let rows = requestable ? members : sortBy(members, chat => -(chat.timestamp ?? 0))
             ChatSection(title: l10n(group.title), chats: rows, requestable: requestable)
         }
     }.fillWidth()

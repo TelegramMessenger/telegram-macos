@@ -83,10 +83,14 @@ enum L {
         static var boostsNoBoostersYetGroup: String { Localization.translate(key: "Stats.Boosts.NoBoostersYet.Group", hash: 0x02d5fda22f28e398) }
         static var boostsPremiumSubscribers: String { Localization.translate(key: "Stats.Boosts.PremiumSubscribers", hash: 0x2e83269062780cac) }
         static var boostsShowMore: String { Localization.translate(key: "Stats.Boosts.ShowMore", hash: 0x76740249b6913c3b) }
+        static var groupMembers: String { Localization.translate(key: "Stats.GroupMembers", hash: 0xbe3ae77fc2c931f3) }
+        static var groupMessages: String { Localization.translate(key: "Stats.GroupMessages", hash: 0xe829cdbbf6aebe35) }
         static var groupOverview: String { Localization.translate(key: "Stats.GroupOverview", hash: 0x4b4ba44747d36d9b) }
+        static var groupPosters: String { Localization.translate(key: "Stats.GroupPosters", hash: 0xd2b972ec8d478ba8) }
         static var groupTopAdminsTitle: String { Localization.translate(key: "Stats.GroupTopAdminsTitle", hash: 0x6eec106350a0a21f) }
         static var groupTopInvitersTitle: String { Localization.translate(key: "Stats.GroupTopInvitersTitle", hash: 0x35344be1471048b8) }
         static var groupTopPostersTitle: String { Localization.translate(key: "Stats.GroupTopPostersTitle", hash: 0x404fe403278450b7) }
+        static var groupViewers: String { Localization.translate(key: "Stats.GroupViewers", hash: 0x908bb0a0f199b194) }
         static var messagePrivateForwardsTitle: String { Localization.translate(key: "Stats.MessagePrivateForwardsTitle", hash: 0x0e83463e90aebf60) }
         static var messagePublicForwardsTitle: String { Localization.translate(key: "Stats.MessagePublicForwardsTitle", hash: 0x6ef113731a83a15f) }
         static var messagePublicForwardsTitleHeader: String { Localization.translate(key: "Stats.MessagePublicForwardsTitle.Header", hash: 0x67259333bb38adb4) }

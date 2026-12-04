@@ -12,7 +12,7 @@ state viewHeight = 360
 state data = [
     "status": "paused",
     "bufferingWhilePlaying": false,
-    "showBuffering": false,
+    "bufferingSample": nil,
     "timestamp": 0,
     "elapsedClock": ["width": 33, "spans": [["text": "--:--"]]],
     "durationClock": ["width": 33, "spans": [["text": "--:--"]]],
@@ -29,29 +29,20 @@ state data = [
     "isPip": false,
     "isPipMode": false,
     "isFullscreen": false,
-    "rateText": "1.0x",
-    "hasQualities": false,
-    "qualityIcon": "auto",
-    "optionsWidth": 34,
-    "optionsHeight": 20,
-    "previewVisible": false,
-    "previewImage": "",
-    "previewWidth": 0,
-    "previewHeight": 0,
+    "videoRate": 1,
+    "qualityCount": 0,
+    "preferredQuality": nil,
+    "qualityIconSizes": [:],
+    "rateSize": ["width": 34, "height": 20],
+    "previewFrame": nil,
     "previewFraction": 0,
-    "previewTime": 0,
-    "adVisible": false,
-    "adId": 0,
-    "adHeight": 54,
-    "adAvatar": "",
-    "adTitle": "",
-    "adSpans": [],
+    "previewDuration": 0,
+    "ad": nil,
+    "adTextHeights": nil,
     "adDeadline": 0,
     "adPausedAt": nil,
     "adClock": 0,
     "adMinDuration": 15,
-    "adSponsorInfo": "",
-    "adAdditionalInfo": "",
     "isPremium": false,
     "premiumIsBlocked": false,
 ] from galleryVideo.state()
@@ -102,6 +93,7 @@ func isCompact() = viewWidth < 300
 func controlsWidth() = isCompact() ? 220 : min(max(0, viewWidth - 10), 510)
 func controlsHeight() = data.isControlsLimited ? 46 : 94
 func hideRewind() = viewWidth < 400 || controlsWidth() < 450 || data.isControlsLimited
+func showsBuffering() = data.bufferingSample.streamable && (data.bufferingSample.status == nil || data.bufferingSample.status == "buffering")
 func playActive() = data.status == "playing" || (data.status == "buffering" && data.bufferingWhilePlaying)
 func canPlay() = data.duration > 0
 func rewindEnabled() = data.duration > 30 && data.generationTimestamp != 0
@@ -112,29 +104,42 @@ func durationWidth() = data.durationClock.width > 33 ? 40 : 33
 func progressX() = isCompact() ? 32 + data.elapsedClock.width : 32 + data.volumeIconWidth
 func progressWidth() = max(0, controlsWidth() - progressX() - 32 - durationWidth())
 func progressY() = controlsHeight() - 29
+func hasAd() = data.ad != nil
 func adWidth() = data.isPipMode ? max(0, viewWidth - 40) : controlsWidth()
-func adHeight() = data.adHeight
+func adHeight() = ceil(8 + data.adTextHeights.title + 2 + data.adTextHeights.body + 8)
 func controlsX() = floor((viewWidth - controlsWidth()) / 2)
-func controlsY() = max(0, viewHeight - controlsHeight() - 24 - (data.adVisible ? adHeight() : 0))
-func panelDragValid() = panelDragWidth == viewWidth && panelDragHeight == viewHeight && panelDragAd == data.adVisible
+func controlsY() = max(0, viewHeight - controlsHeight() - 24 - (hasAd() ? adHeight() : 0))
+func panelDragValid() = panelDragWidth == viewWidth && panelDragHeight == viewHeight && panelDragAd == hasAd()
 func panelX() = controlsX() + (panelDragValid() ? panelOffsetX : 0)
 func panelY() = controlsY() + (panelDragValid() ? panelOffsetY : 0)
-func previewX() = max(10, min(viewWidth - data.previewWidth - 10, panelX() + progressX() + progressWidth() * data.previewFraction - data.previewWidth / 2))
-func previewY() = max(0, panelY() - data.previewHeight - 10)
-func optionsIcon() = data.hasQualities
-    ? (data.qualityIcon == "hd" ? "icon.videoQualityHD" : (data.qualityIcon == "sd" ? "icon.videoQualitySD" : "icon.videoQualityAuto"))
-    : "galleryVideo:rate:\(data.rateText)"
+func previewWidth() = round(data.previewFrame.width)
+func previewHeight() = round(data.previewFrame.height)
+func previewX() = max(10, min(viewWidth - previewWidth() - 10, panelX() + progressX() + progressWidth() * data.previewFraction - previewWidth() / 2))
+func previewY() = max(0, panelY() - previewHeight() - 10)
+func qualityBadge() = data.preferredQuality == nil ? "Auto" : (data.preferredQuality > (480 + 720) / 2 ? "HD" : "SD")
+func optionsIcon() = data.qualityCount > 0 ? "icon.videoQuality\(qualityBadge())" : "galleryVideo:rate:\(fixed(data.videoRate, 1))x"
+func optionsSize() = data.qualityCount > 0
+    ? (data.qualityIconSizes[qualityBadge()] ?? ["width": 24, "height": 24])
+    : data.rateSize
+func optionsDimension(axis) {
+    let value = optionsSize()[axis]
+    return value > 0 ? value : nil
+}
+func adSpan(run) = [...run.attributes,
+    ...(run.customEmoji != nil ? ["text": run.customEmoji.text, "emoji": str(run.customEmoji.id)] : [:]),
+    ...(run.bold ? ["weight": "semibold"] : [:]),
+    ...(run.link ? ["color": "#20eeda"] : [:])]
 func adNow() = data.adPausedAt == nil ? data.adClock : data.adPausedAt
 func adSeconds() = adNow() <= 0 ? data.adMinDuration : max(0, data.adDeadline - adNow())
 func adRemaining() = floor(min(data.adMinDuration * 0.99, adSeconds()))
-func adCountdownActive() = data.adVisible && adSeconds() > 0
+func adCountdownActive() = hasAd() && adSeconds() > 0
 func sponsorSubItems() = [
-    ["id": "sponsorInfo", "title": data.adSponsorInfo, "wrap": 260]
-] + (data.adAdditionalInfo != "" ? [
+    ["id": "sponsorInfo", "title": data.ad.sponsorInfo, "wrap": 260]
+] + ((data.ad.additionalInfo ?? "") != "" ? [
     ["separator": true],
-    ["id": "additionalInfo", "title": data.adAdditionalInfo, "wrap": 260]
+    ["id": "additionalInfo", "title": data.ad.additionalInfo, "wrap": 260]
 ] : [])
-func adMenuItems() = (data.adSponsorInfo != "" ? [
+func adMenuItems() = ((data.ad.sponsorInfo ?? "") != "" ? [
     ["title": l10n("Search.Ad.SponsorInfo"), "icon": "menu_show_info", "items": sponsorSubItems()]
 ] : []) + [
     ["id": "about", "title": l10n("ChatMessage.Sponsored.About"), "icon": "menu_show_info"],
@@ -145,7 +150,7 @@ func adMenuItems() = (data.adSponsorInfo != "" ? [
 ] : [])
 
 ZStack(alignment: .topLeading) {
-    if data.showBuffering {
+    if showsBuffering() {
         ZStack {
             InfiniteProgress(nil, lineWidth: 2, inset: 8).color("#ffffff").frame(width: 40, height: 40)
         }
@@ -156,15 +161,15 @@ ZStack(alignment: .topLeading) {
         .id("buffering")
     }
 
-    if data.adVisible {
+    if hasAd() {
         ZStack(alignment: .topLeading) {
-            Image(data.adAvatar).frame(width: 36, height: 36).cornerRadius(18).clip()
+            Image(data.ad.authorId == nil ? "" : "peer:\(data.ad.authorId)").frame(width: 36, height: 36).cornerRadius(18).clip()
                 .margin(leading: 10, top: 7)
                 .id("adAvatar")
 
             VStack(spacing: 2, alignment: .leading) {
                 HStack(spacing: 2, alignment: .center) {
-                    Text(data.adTitle).font(size: 13, weight: .medium).color("#ffffff").lineLimit(1).id("adTitle")
+                    Text(data.ad.title ?? "").font(size: 13, weight: .medium).color("#ffffff").lineLimit(1).id("adTitle")
                     HStack(spacing: 0, alignment: .center) {
                         Text(l10n("Search.Ad")).font(size: 11).color("#ffffff").lineLimit(1).padding(leading: 5)
                         Image("icon.videoAdInfo").padding(trailing: 3)
@@ -179,8 +184,8 @@ ZStack(alignment: .topLeading) {
                     .accessibility(l10n("Search.Ad"), role: "button")
                     .id("adPill")
                 }
-                if count(data.adSpans) > 0 {
-                    Text(spans: data.adSpans).font(size: 13).color("#ffffff").id("adText")
+                if count(data.ad.runs) > 0 {
+                    Text(spans: map(data.ad.runs, run => adSpan(run))).font(size: 13).color("#ffffff").id("adText")
                 }
             }
             .frame(width: max(0, adWidth() - 108))
@@ -227,10 +232,10 @@ ZStack(alignment: .topLeading) {
         .id("adCard")
     }
 
-    if !data.isPipMode && !data.controlsHidden && data.previewVisible && data.previewWidth > 0 && data.previewHeight > 0 {
+    if !data.isPipMode && !data.controlsHidden && data.previewFrame != nil && previewWidth() > 0 && previewHeight() > 0 {
         ZStack(alignment: .bottom) {
-            Image(data.previewImage).contentMode("fit").frame(width: data.previewWidth, height: data.previewHeight).id("previewImage")
-            Text(formatTime(data.previewTime))
+            Image("galleryVideo:preview:\(data.previewFrame.sequence)").contentMode("fit").frame(width: previewWidth(), height: previewHeight()).id("previewImage")
+            Text(formatTime(round(data.previewDuration * data.previewFraction)))
                 .font(size: 13, weight: .medium).color("#ffffff").textAlign(.center).lineLimit(1)
                 .padding(h: 5, v: 5)
                 .background("#3d444b", opacity: 0.85)
@@ -238,7 +243,7 @@ ZStack(alignment: .topLeading) {
                 .offset(y: 1)
                 .id("previewTime")
         }
-        .frame(width: data.previewWidth, height: data.previewHeight)
+        .frame(width: previewWidth(), height: previewHeight())
         .background("#000000")
         .margin(leading: previewX(), top: previewY())
         .id("previewCard")
@@ -323,7 +328,7 @@ ZStack(alignment: .topLeading) {
                     }
                     if !data.isPip && !data.isControlsLimited {
                         Button {
-                            Image(optionsIcon()).frame(width: data.optionsWidth > 0 ? data.optionsWidth : nil, height: data.optionsHeight > 0 ? data.optionsHeight : nil)
+                            Image(optionsIcon()).frame(width: optionsDimension("width"), height: optionsDimension("height"))
                         }
                         .spacing(0).justify(.center).pixelCenter()
                         .pressScale(1.03).pressOpacity(1)
@@ -405,7 +410,7 @@ ZStack(alignment: .topLeading) {
             let nextY = max(minY, min(maxY, baseY + dy))
             panelDragWidth = viewWidth
             panelDragHeight = viewHeight
-            panelDragAd = data.adVisible
+            panelDragAd = hasAd()
             panelOffsetX = nextX
             panelOffsetY = nextY
             if ended {

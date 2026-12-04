@@ -12,7 +12,7 @@ VStack(spacing: 0, alignment: .leading) {
         HStack(spacing: 0) {
             for icon in slice(icons, row * 5, row * 5 + 5) key icon.id {
                 ImageButton(image: icon.image, width: 40, height: 40).id("icon:\(icon.id)")
-                    .accessibility(icon.label, role: "button")
+                    .accessibility(icon.emoji ?? l10n("VoiceOver.Common.Emoji"), role: "button")
                     .onTap { folderIcon.select(icon.id) }
             }
         }.justify(.start).id("row:\(row)")

@@ -3,7 +3,6 @@ import TGUIKit
 import Postbox
 import TelegramCore
 import SwiftSignalKit
-import Localization
 import TelegramContext
 import InlineStickers
 import TelegramTheme
@@ -40,7 +39,8 @@ public final class StickersPanelChat {
 enum StickersPanelLoomLibrary {
     static let mediaPrefix = "stickerPanel:"
     static let cellSize: CGFloat = 60
-    static let lineHeight: CGFloat = 65
+    private static let headerRow = LoomShape.builder(["height", "id", "section"])
+    private static let stickerRow = LoomShape.builder(["cells", "height", "id", "section"])
 
     struct Panel {
         let state: [String: Value]
@@ -57,7 +57,7 @@ enum StickersPanelLoomLibrary {
 
         libraries.implementSource("stickerPanel.packs") { args, _, update in
             guard args.first?.isTruthy == true else { return {} }
-            let disposable = (session.packsSignal() |> deliverOnMainQueue).start(next: { [weak session] built in
+            let disposable = (session.packsSignal(recentLimit: args[1].asInt ?? 0) |> deliverOnMainQueue).start(next: { [weak session] built in
                 guard let session else { return }
                 session.adopt(built)
                 update(built.value)
@@ -67,13 +67,13 @@ enum StickersPanelLoomLibrary {
 
         libraries.implementSource("stickerPanel.featured") { args, _, update in
             guard args.first?.isTruthy == true, mode == .common else {
-                update(.record(["show": .bool(false), "unread": .bool(false)]))
+                update(featuredValue(count: 0, loaded: true, unread: false))
                 return {}
             }
             let featured = session.featuredPacks
             featured.start(context.account.viewTracker.featuredStickerPacks(), onStage: session.onStage.get(), firstLoadDelay: 1.0, queue: prepareQueue)
             let disposable = (combineLatest(featured.snapshot.get(), featured.hasUnread.get()) |> deliverOnMainQueue).start(next: { snapshot, unread in
-                update(.record(["show": .bool(!snapshot.items.isEmpty || !snapshot.isLoaded), "unread": .bool(unread)]))
+                update(featuredValue(count: snapshot.items.count, loaded: snapshot.isLoaded, unread: unread))
             })
             return {
                 disposable.dispose()
@@ -86,24 +86,15 @@ enum StickersPanelLoomLibrary {
                 update(.list([]))
                 return {}
             }
-            let signal = context.engine.stickers.emojiSearchCategories(kind: .combinedChatStickers) |> map { categories -> [EmojiSearchCategories.Group] in
-                var groups = categories?.groups ?? []
-                if mode == .intro, let index = groups.firstIndex(where: { $0.kind == .greeting }) {
-                    groups.move(at: index, to: 0)
+            let signal = context.engine.stickers.emojiSearchCategories(kind: .combinedChatStickers)
+            let disposable = (signal |> deliverOnMainQueue).start(next: { [weak session] categories in
+                let groups = categories?.groups ?? []
+                var byId = Dictionary(groups.map { (String($0.id), $0) }, uniquingKeysWith: { first, _ in first })
+                if mode == .intro, let greeting = groups.first(where: { $0.kind == .greeting }) {
+                    byId[String(greeting.id)] = greeting
                 }
-                return groups
-            }
-            let disposable = (signal |> deliverOnMainQueue).start(next: { [weak session] groups in
-                session?.categories = Dictionary(groups.map { (String($0.id), $0) }, uniquingKeysWith: { lhs, _ in lhs })
-                update(.list(groups.map { group in
-                    .record([
-                        "id": .string(String(group.id)),
-                        "title": .string(group.title),
-                        "media": .string(mediaPrefix + "g:" + String(group.id)),
-                        "premium": .bool(group.kind == .premium),
-                        "request": .string(group.kind == .premium ? "premium" : group.identifiers.joined()),
-                    ])
-                }))
+                session?.categories = byId
+                update(.list(groups.map(categoryValue)))
             })
             return { disposable.dispose() }
         }
@@ -155,7 +146,7 @@ enum StickersPanelLoomLibrary {
         }
 
         libraries.implement("stickerPanel.rows") { args in
-            .list(rows(args[0].asList ?? [], width: CGFloat(args[1].asDouble ?? 350)))
+            .list(rows(args[0].asList ?? [], columns: max(1, args[1].asInt ?? 5), lineHeight: args[2]))
         }
 
         libraries.implementAction("stickerPanel.scrollTo") { args, call in
@@ -255,8 +246,12 @@ enum StickersPanelLoomLibrary {
             }
         }
 
-        libraries.implementAction("stickerPanel.favoriteLimitNotice") { _, _ in
-            showModalText(for: context.window, text: L.chat.contextFavoriteStickersLimitInfo("\(context.premiumLimits.stickers_faved_limit_premium)"), title: L.chat.contextFavoriteStickersLimitTitle, callback: { _ in
+        libraries.implementAction("stickerPanel.favoriteLimitNotice") { _, call in
+            guard let runtime = (call.origin as? LoomView)?.runtime,
+                  runtime.handle("formatFavoriteNotice", [.int(Int(context.premiumLimits.stickers_faved_limit_premium))]),
+                  case let .record(notice)? = runtime.value(of: "favoriteNotice"),
+                  let title = notice["title"]?.asString, let text = notice["text"]?.asString else { return }
+            showModalText(for: context.window, text: text, title: title, callback: { _ in
                 AppActions.perform(.featureShowPremiumLimit, context, (.faveStickers, nil))
             })
         }
@@ -305,7 +300,7 @@ enum StickersPanelLoomLibrary {
 
         let canCreate: Bool
         if #available(macOS 14.0, *) {
-            canCreate = mode == .common
+            canCreate = true
         } else {
             canCreate = false
         }
@@ -344,59 +339,31 @@ enum StickersPanelLoomLibrary {
         return ItemCollectionId(namespace: namespace, id: id)
     }
 
-    static func perLine(_ width: CGFloat) -> Int {
-        let width = max(width, 350)
-        var count = 0
-        var x: CGFloat = 5
-        while x + cellSize < width {
-            count += 1
-            x += cellSize + 10
-        }
-        return max(1, count)
+    private static func featuredValue(count: Int, loaded: Bool, unread: Bool) -> Value {
+        .record(["count": .int(count), "loaded": .bool(loaded), "unread": .bool(unread)])
     }
 
-    static func headerHeight(_ section: LoomRecord) -> CGFloat {
-        switch section["kind"]?.text ?? "" {
-        case "saved", "related": return 5
-        case "found": return 55
-        default: return 35
-        }
+    private static func categoryValue(_ group: EmojiSearchCategories.Group) -> Value {
+        .record([
+            "id": .string(String(group.id)),
+            "title": .string(group.title),
+            "greeting": .bool(group.kind == .greeting),
+            "premium": .bool(group.kind == .premium),
+            "identifiers": .list(group.identifiers.map(Value.string)),
+        ])
     }
 
-    static func rows(_ sections: [Value], width: CGFloat) -> [Value] {
-        let columns = perLine(width)
+    static func rows(_ sections: [Value], columns: Int, lineHeight: Value) -> [Value] {
         var rows: [Value] = []
-        for case let .record(section) in sections {
-            let id = section["id"]?.text ?? ""
-            let items = section["items"]?.asList ?? []
-            let create = section["create"]?.isTruthy == true
-            guard !items.isEmpty || create else { continue }
-            var head = section
-            head["items"] = nil
-            rows.append(.record([
-                "id": .string("h." + id),
-                "kind": .string("header"),
-                "height": .double(Double(headerHeight(section))),
-                "section": .record(head),
-            ]))
-            let offset = create ? 1 : 0
-            var line = 0
-            var start = 0
-            while start < items.count + offset {
-                let end = min(start + columns, items.count + offset)
-                var cells = Array(items[max(0, start - offset) ..< end - offset])
-                if create && start == 0 {
-                    cells.insert(.record(["id": .string("create." + id), "create": .bool(true)]), at: 0)
-                }
-                rows.append(.record([
-                    "id": .string("l." + id + "." + String(line)),
-                    "kind": .string("line"),
-                    "height": .double(Double(lineHeight)),
-                    "section": .record(head),
-                    "cells": .list(cells),
-                ]))
-                line += 1
-                start = end
+        for case let .record(group) in sections {
+            guard let items = group["items"]?.asList, !items.isEmpty,
+                  case let .record(header)? = group["header"], let id = header["id"]?.asString else { continue }
+            rows.append(headerRow.make(group["height"] ?? .null, .string("h." + id), .record(header)))
+            let prefix = "l." + id + "."
+            for start in stride(from: 0, to: items.count, by: columns) {
+                let end = start + min(columns, items.count - start)
+                rows.append(stickerRow.make(.list(Array(items[start..<end])), lineHeight,
+                                            .string(prefix + String(start / columns)), .record(header)))
             }
         }
         return rows
@@ -547,10 +514,6 @@ enum StickersPanelLoomLibrary {
         ])
     }
 
-    static func sortedPremiumLast(_ files: [TelegramMediaFile]) -> [TelegramMediaFile] {
-        files.filter { !$0.isPremiumSticker } + files.filter { $0.isPremiumSticker }
-    }
-
     static func thumbnail(_ info: StickerPackCollectionInfo, topItem: StickerPackItem?) -> Source? {
         if let thumbnail = info.thumbnail {
             let file = TelegramMediaFile(fileId: MediaId(namespace: 0, id: info.id.id), partialReference: nil, resource: thumbnail.resource, previewRepresentations: [thumbnail], videoThumbnails: [], immediateThumbnailData: info.immediateThumbnailData, mimeType: thumbnail.typeHint == .video ? "video/webm" : "application/x-tgsticker", size: nil, attributes: [.FileName(fileName: thumbnail.typeHint == .video ? "webm-preview" : "sticker.tgs"), .Sticker(displayText: "", packReference: .id(id: info.id.id, accessHash: info.accessHash), maskData: nil)], alternativeRepresentations: [])
@@ -563,37 +526,21 @@ enum StickersPanelLoomLibrary {
         return nil
     }
 
-    static func build(lists: [OrderedItemListView], installedPacks: [InstalledPack], specific: (PeerSpecificStickerPackData, Peer)?, premiumIsBlocked: Bool, mode: EntertainmentViewControllerMode, canCreate: Bool, favLimit: Int, favPremiumLimit: Int) -> Built {
-        var sections: [Value] = []
-        var tabs: [Value] = []
+    static func build(lists: [OrderedItemListView], installedPacks: [InstalledPack], specific: (PeerSpecificStickerPackData, Peer)?, premiumIsBlocked: Bool, recentLimit: Int, favLimit: Int, favPremiumLimit: Int) -> Built {
+        var packs: [Value] = []
+        var group: Value = .null
         var files: [Int64: TelegramMediaFile] = [:]
         var thumbs: [String: Source] = [:]
         var references: [String: StickerPackReference] = [:]
         var peers: [Peer] = []
         var specificId: ItemCollectionId?
         var seen = Set<MediaId>()
-        var createPlaced = !canCreate
-
-        func section(_ id: String, kind: String, title: String, packId: String, installed: Bool, items: [Value]) {
-            var create = false
-            if !createPlaced, kind == "recent" || kind == "specific" || kind == "pack" {
-                create = true
-                createPlaced = true
-            }
-            sections.append(.record([
-                "id": .string(id),
-                "kind": .string(kind),
-                "title": .string(title),
-                "packId": .string(packId),
-                "installed": .bool(installed),
-                "create": .bool(create),
-                "items": .list(items),
-            ]))
-        }
 
         func records(_ sectionFiles: [TelegramMediaFile], in section: String) -> [Value] {
-            for file in sectionFiles { files[file.fileId.id] = file }
-            return sortedPremiumLast(sectionFiles).map { item($0, section: section) }
+            sectionFiles.map { file in
+                files[file.fileId.id] = file
+                return item(file, section: section)
+            }
         }
 
         let savedItems = lists.count > 1 ? lists[1].items : []
@@ -608,50 +555,40 @@ enum StickersPanelLoomLibrary {
                 saved.append(file)
             }
         }
-        if !savedItems.isEmpty {
-            tabs.append(.record(["id": .string("saved"), "kind": .string("saved"), "label": .string(""), "packId": .string(""), "media": .string("")]))
-        }
-        if !saved.isEmpty {
-            section("saved", kind: "saved", title: "", packId: "", installed: false, items: records(saved, in: "saved"))
-        }
+        let savedRecords = records(saved, in: "saved")
 
         var recent: [TelegramMediaFile] = []
         for entry in recentItems {
+            guard recent.count < recentLimit else { break }
             if let file = entry.contents.get(RecentMediaItem.self)?.media._parse(), let id = file.id, !seen.contains(id), file.isStaticSticker || file.isAnimatedSticker {
                 if !file.isPremiumSticker || !premiumIsBlocked {
                     seen.insert(id)
                     recent.append(file)
                 }
             }
-            if recent.count == 20 { break }
         }
-        if !recentItems.isEmpty {
-            tabs.append(.record(["id": .string("recent"), "kind": .string("recent"), "label": .string(""), "packId": .string(""), "media": .string("")]))
-        }
-        if !recent.isEmpty {
-            section("recent", kind: "recent", title: "", packId: "", installed: false, items: records(recent, in: "recent"))
-        }
+        let recentRecords = records(recent, in: "recent")
 
         if let (data, peer) = specific, let info = data.packInfo {
             let parsed = info.0._parse()
             let key = packKey(parsed.id)
             references[key] = .id(id: parsed.id.id, accessHash: parsed.accessHash)
             peers.append(peer)
-            tabs.append(.record(["id": .string("specific"), "kind": .string("specific"), "label": .string(parsed.title.isEmpty ? L.stickers.groupStickers : parsed.title), "packId": .string(key), "media": .string(LoomPeerAvatars.name(peer.id))]))
-            var specificFiles: [TelegramMediaFile] = []
+            var regular: [Value] = []
+            var premium: [Value] = []
             for case let entry as StickerPackItem in info.1 {
                 let file = entry.file._parse()
-                if let id = file.id, !seen.contains(id), file.isStaticSticker || file.isAnimatedSticker {
-                    if !file.isPremiumSticker || !premiumIsBlocked {
-                        seen.insert(id)
-                        specificFiles.append(file)
-                    }
-                }
+                guard let id = file.id, file.isStaticSticker || file.isAnimatedSticker,
+                      !file.isPremiumSticker || !premiumIsBlocked, seen.insert(id).inserted else { continue }
+                files[file.fileId.id] = file
+                let record = item(file, section: "specific")
+                if file.isPremiumSticker { premium.append(record) } else { regular.append(record) }
             }
-            if !specificFiles.isEmpty {
-                specificId = parsed.id
-                section("specific", kind: "specific", title: parsed.title, packId: key, installed: false, items: records(specificFiles, in: "specific"))
-            }
+            if !regular.isEmpty || !premium.isEmpty { specificId = parsed.id }
+            group = .record([
+                "packId": .string(key), "title": .string(parsed.title), "avatar": .string(LoomPeerAvatars.name(peer.id)),
+                "items": .record(["regular": .list(regular), "premium": .list(premium)]),
+            ])
         }
 
         var installed: [String: InstalledPack] = [:]
@@ -662,15 +599,15 @@ enum StickersPanelLoomLibrary {
             installed[sectionId] = pack
             references[key] = .id(id: info.id.id, accessHash: info.accessHash)
             thumbs[key] = thumbnail(info, topItem: pack.entry.firstItem as? StickerPackItem)
-            tabs.append(.record(["id": .string(sectionId), "kind": .string("pack"), "label": .string(info.title.isEmpty ? L.voiceOver.stickers : info.title), "packId": .string(key), "media": .string(mediaPrefix + "t:" + key)]))
-            if !pack.items.isEmpty {
-                section(sectionId, kind: "pack", title: info.title.isEmpty ? info.shortName : info.title, packId: key, installed: true, items: pack.items)
-            }
+            packs.append(.record(["packId": .string(key), "title": .string(info.title),
+                                  "shortName": .string(info.shortName), "items": .list(pack.items)]))
         }
 
         let value: Value = .record([
-            "sections": .list(sections),
-            "tabs": .list(tabs),
+            "saved": savedItems.isEmpty ? .null : .list(savedRecords),
+            "recent": recentItems.isEmpty ? .null : .list(recentRecords),
+            "group": group,
+            "installed": .list(packs),
             "savedIds": .list(savedIds.map { .string(String($0)) }),
             "favLimit": .int(favLimit),
             "favPremiumLimit": .int(favPremiumLimit),
@@ -680,19 +617,43 @@ enum StickersPanelLoomLibrary {
 
     struct SearchData {
         let sets: FoundStickerSets
-        let loading: Bool
+        let categorySearch: Bool
+        let relatedFinal: Bool
+        let remoteReady: Bool
         let related: [FoundStickerItem]
         let premium: [TelegramMediaFile]
     }
 
     static func buildSearch(_ data: SearchData, mode: EntertainmentViewControllerMode) -> (value: Value, files: [Int64: TelegramMediaFile], references: [String: StickerPackReference], found: [ItemCollectionId]) {
-        var sections: [Value] = []
         var files: [Int64: TelegramMediaFile] = [:]
         var references: [String: StickerPackReference] = [:]
         var found: [ItemCollectionId] = []
-        guard !data.loading else {
-            return (.record(["loading": .bool(true), "sections": .list([])]), files, references, found)
+        var relatedItems: Value = .null
+        var foundSets: [Value] = []
+        var premiumItems: Value = .null
+
+        func searchItems(_ candidates: [TelegramMediaFile], in section: String, splitAnimated: Bool = false) -> Value {
+            func records(_ bucket: [TelegramMediaFile]) -> Value {
+                .list(bucket.map { file in
+                    files[file.fileId.id] = file
+                    return item(file, section: section)
+                })
+            }
+
+            func variants(_ bucket: [TelegramMediaFile]) -> Value {
+                guard splitAnimated else { return records(bucket) }
+                let byAnimation = Dictionary(grouping: bucket, by: \.isAnimatedSticker)
+                let animated = records(byAnimation[true] ?? [])
+                let other = records(byAnimation[false] ?? [])
+                return .record(["animated": animated, "other": other])
+            }
+
+            let byPremium = Dictionary(grouping: candidates, by: \.isPremiumSticker)
+            let regular = variants(byPremium[false] ?? [])
+            let premium = variants(byPremium[true] ?? [])
+            return .record(["regular": regular, "premium": premium])
         }
+
         if !data.related.isEmpty {
             var seen = Set<MediaId>()
             var related: [TelegramMediaFile] = []
@@ -700,10 +661,7 @@ enum StickersPanelLoomLibrary {
                 guard let id = item.file.id, seen.insert(id).inserted else { continue }
                 related.append(item.file)
             }
-            related = related.filter { $0.isAnimatedSticker } + related.filter { !$0.isAnimatedSticker }
-            related = sortedPremiumLast(related)
-            for file in related { files[file.fileId.id] = file }
-            sections.append(.record(["id": .string("related"), "kind": .string("related"), "title": .string(""), "subtitle": .string(""), "packId": .string(""), "installed": .bool(false), "create": .bool(false), "items": .list(related.map { item($0, section: "related") })]))
+            relatedItems = searchItems(related, in: "related", splitAnimated: true)
         }
         if mode == .common {
             var available = data.sets.entries
@@ -719,20 +677,23 @@ enum StickersPanelLoomLibrary {
                 }
                 guard !setFiles.isEmpty, seenSets.insert(info.id).inserted else { continue }
                 let key = packKey(info.id)
-                let sectionId = "found." + key
                 references[key] = .id(id: info.id.id, accessHash: info.accessHash)
                 found.append(info.id)
-                let shown = sortedPremiumLast(Array(setFiles.prefix(5)))
-                for file in shown { files[file.fileId.id] = file }
-                sections.append(.record(["id": .string(sectionId), "kind": .string("found"), "title": .string(info.title.isEmpty ? info.shortName : info.title), "subtitle": .string(L.stickers.count(Int(info.count))), "packId": .string(key), "installed": .bool(set.3), "create": .bool(false), "items": .list(shown.map { item($0, section: sectionId) })]))
+                foundSets.append(.record([
+                    "packId": .string(key), "title": .string(info.title), "shortName": .string(info.shortName),
+                    "count": .int(Int(info.count)), "installed": .bool(set.3),
+                    "items": searchItems(Array(setFiles.prefix(5)), in: "found." + key),
+                ]))
             }
-            if !data.premium.isEmpty {
-                let premium = sortedPremiumLast(data.premium)
-                for file in premium { files[file.fileId.id] = file }
-                sections.append(.record(["id": .string("premium"), "kind": .string("premium"), "title": .string(""), "subtitle": .string(""), "packId": .string(""), "installed": .bool(false), "create": .bool(false), "items": .list(premium.map { item($0, section: "premium") })]))
-            }
+            if !data.premium.isEmpty { premiumItems = searchItems(data.premium, in: "premium") }
         }
-        return (.record(["loading": .bool(false), "sections": .list(sections)]), files, references, found)
+        let value: Value = .record([
+            "categorySearch": .bool(data.categorySearch), "relatedFinal": .bool(data.relatedFinal), "remoteReady": .bool(data.remoteReady),
+            "entryCount": .int(data.sets.entries.count),
+            "relatedCount": .int(data.related.count), "premiumCount": .int(data.premium.count),
+            "related": relatedItems, "found": .list(foundSets), "premium": premiumItems,
+        ])
+        return (value, files, references, found)
     }
 
     private final class WeakView {
@@ -806,15 +767,8 @@ enum StickersPanelLoomLibrary {
             lifecycle.invalidate()
         }
 
-        func packsSignal() -> Signal<Built, NoError> {
+        func packsSignal(recentLimit: Int) -> Signal<Built, NoError> {
             let context = self.context
-            let mode = self.mode
-            let canCreate: Bool
-            if #available(macOS 14.0, *) {
-                canCreate = mode == .common
-            } else {
-                canCreate = false
-            }
             let specific: Signal<(PeerSpecificStickerPackData, Peer)?, NoError> = peerId.get() |> mapToSignal { peerId -> Signal<Peer?, NoError> in
                 if peerId.toInt64() == 0 {
                     return .single(nil)
@@ -832,7 +786,7 @@ enum StickersPanelLoomLibrary {
             let favLimit = Int(context.premiumLimits.stickers_faved_limit_default)
             let favPremiumLimit = Int(context.premiumLimits.stickers_faved_limit_premium)
             return combineLatest(queue: prepareQueue, lists, installed, specific) |> map { lists, installed, specific in
-                build(lists: lists, installedPacks: installed, specific: specific, premiumIsBlocked: premiumIsBlocked, mode: mode, canCreate: canCreate, favLimit: favLimit, favPremiumLimit: favPremiumLimit)
+                build(lists: lists, installedPacks: installed, specific: specific, premiumIsBlocked: premiumIsBlocked, recentLimit: recentLimit, favLimit: favLimit, favPremiumLimit: favPremiumLimit)
             }
         }
 
@@ -919,7 +873,7 @@ enum StickersPanelLoomLibrary {
             }
             return .record([
                 "restriction": .string(restriction),
-                "canSchedule": .bool(chatInteraction?.presentationSendPaidMessageStars == nil),
+                "paidMessageStars": chatInteraction?.presentationSendPaidMessageStars.map { .int(Int($0.value)) } ?? .null,
             ])
         }
 
@@ -1004,9 +958,7 @@ enum StickersPanelLoomLibrary {
                 var sets = FoundStickerSets()
                 if let local { sets = sets.merge(with: local) }
                 if let remote { sets = sets.merge(with: remote) }
-                let pending = isCategory ? !related.1 : remote == nil || !related.1
-                let loading = pending && sets.entries.isEmpty && related.0.isEmpty && premium.isEmpty
-                return buildSearch(SearchData(sets: sets, loading: loading, related: related.0, premium: premium), mode: mode)
+                return buildSearch(SearchData(sets: sets, categorySearch: isCategory, relatedFinal: related.1, remoteReady: remote != nil, related: related.0, premium: premium), mode: mode)
             } |> deliverOnMainQueue
 
             searchDisposable.set(signal.start(next: { [weak self] built in

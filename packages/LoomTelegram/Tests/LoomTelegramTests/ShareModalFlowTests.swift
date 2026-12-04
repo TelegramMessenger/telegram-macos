@@ -113,7 +113,9 @@ final class ShareModalFlowTests: XCTestCase {
             "mark": .string(""),
             "markWidth": .int(16),
             "leftMark": .string(""),
-            "trust": .string(""),
+            "isSelf": .bool(false),
+            "isVerified": .bool(false),
+            "section": .string(""),
             "photoBadge": .string(""),
             "paidBadge": .string(""),
             "paidWidth": .int(0),
@@ -133,7 +135,7 @@ final class ShareModalFlowTests: XCTestCase {
         var folders: Value = .record([
             "ready": .bool(true),
             "folders": .list([
-                .record(["id": .int(0), "title": .string("All Chats")]),
+                .record(["id": .int(0)]),
                 .record(["id": .int(1), "title": .string("Work")]),
                 .record(["id": .int(1_000_000_002), "title": .string("AI Agents")]),
             ]),
@@ -229,7 +231,8 @@ final class ShareModalFlowTests: XCTestCase {
         XCTAssertEqual(doc.meta["buttonEnabled"], .string("canConfirm"))
         XCTAssertEqual(doc.meta["returnKey"], .string("returnPressed"))
         XCTAssertEqual(doc.meta["autoFocus"], .bool(false))
-        let runtime = LoomRuntime(document: doc, libraries: libraries, trust: .app)
+        let environment = DefaultEnvironment(strings: ["Channel.SlowMode.ToolTip": "Wait %@:%@"])
+        let runtime = LoomRuntime(document: doc, environment: environment, libraries: libraries, trust: .app)
         for (k, v) in initialState {
             runtime.set(k, v)
         }
@@ -316,12 +319,12 @@ final class ShareModalFlowTests: XCTestCase {
             "failedIds": .list([.string("10")]),
             "target": .string("token"),
             "targetId": .string("10"),
-            "reason": .string("Slow mode"),
+            "waitSeconds": .int(65),
         ])])
         XCTAssertEqual(runtime.value(of: "failedTokenIds"), .list([.string("10")]))
         XCTAssertEqual(runtime.value(of: "submitting"), .bool(false))
         XCTAssertEqual(try XCTUnwrap(find(runtime, "tokenField")).style.markers, .list([.string("10")]))
-        XCTAssertTrue(stub.calls.contains("tooltip tokenField Slow mode 10"))
+        XCTAssertTrue(stub.calls.contains("tooltip tokenField Wait 01:05 10"))
 
         try tap(runtime, "sendButton")
         XCTAssertEqual(runtime.value(of: "submitting"), .bool(true))
@@ -363,10 +366,9 @@ final class ShareModalFlowTests: XCTestCase {
             "failedIds": .list([]),
             "target": .string("comment"),
             "targetId": .string("10"),
-            "reason": .string("Too long"),
         ])])
         XCTAssertTrue(stub.calls.contains("shake comment"))
-        XCTAssertTrue(stub.calls.contains("tooltip commentSeparator Too long"))
+        XCTAssertTrue(stub.calls.contains("tooltip commentSeparator SlowMode.ForwardComment.Error"))
         XCTAssertFalse(stub.calls.contains { $0.hasPrefix("done") })
 
         let failedRecipient = "4611686018427387911"
@@ -375,10 +377,9 @@ final class ShareModalFlowTests: XCTestCase {
             "failedIds": .list([.string("10"), .string(failedRecipient)]),
             "target": .string("token"),
             "targetId": .string(failedRecipient),
-            "reason": .string("Wait"),
         ])])
         XCTAssertEqual(runtime.value(of: "failedTokenIds"), .list([.string("10"), .string(failedRecipient)]))
-        XCTAssertTrue(stub.calls.contains("tooltip tokenField Wait \(failedRecipient)"))
+        XCTAssertTrue(stub.calls.contains("tooltip tokenField SlowMode.Multiple.Error \(failedRecipient)"))
 
         runtime.handle("returnPressed")
         XCTAssertTrue(stub.calls.contains("submit 10 @alice  normal 0 returnKey"))

@@ -1,3 +1,4 @@
+import IdentifiedEquatable
 import Cocoa
 import TGUIKit
 import TelegramCore
@@ -25,7 +26,7 @@ public func restartApp() {
     }
 }
 
-extension ResolvePeerResult : @retroactive Equatable {
+extension ResolvePeerResult : @retroactive ValueEquatable {
 
     public var result: EnginePeer? {
         switch self {
@@ -35,7 +36,8 @@ extension ResolvePeerResult : @retroactive Equatable {
             return peer
         }
     }
-    public static func ==(lhs: ResolvePeerResult, rhs: ResolvePeerResult) -> Bool {
+    public func isValueEqual(to rhs: ResolvePeerResult) -> Bool {
+        let lhs = self
         switch lhs {
         case .progress:
             if case .progress = rhs {

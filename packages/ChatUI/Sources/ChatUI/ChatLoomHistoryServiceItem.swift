@@ -23,7 +23,7 @@ protocol ChatHistoryServiceRow: ChatHistoryMessageRow {
     var shouldBlurService: Bool { get }
 }
 
-final class ChatLoomHistoryServiceItem: HostedRowItem, ChatHistoryServiceRow {
+final class ChatLoomHistoryServiceItem: HostedRowItem, ChatHistoryServiceRow, ChatServiceCardRow, ChatReactionsRow {
     private static let preparationQueue = DispatchQueue(label: "chat.history.service.text", qos: .userInitiated)
 
     private struct PreparedText {
@@ -37,6 +37,7 @@ final class ChatLoomHistoryServiceItem: HostedRowItem, ChatHistoryServiceRow {
     let presentation: TelegramPresentationTheme
     let firstMessage: Message?
     let historyChannelCommentButton: Bool?
+    let walletTransferData: ChatServicePayloads.WalletTransferData?
     let isSharable: Bool
     let isIncoming = false
     let hasBubble = false
@@ -55,6 +56,15 @@ final class ChatLoomHistoryServiceItem: HostedRowItem, ChatHistoryServiceRow {
     fileprivate var preparedWidth: CGFloat
     private var pendingWidth: CGFloat?
     private var selectableText: ChatHostSelectableText?
+    private(set) lazy var reactionsLayout: ChatReactionsLayout? = {
+        guard walletTransferData != nil, let message else { return nil }
+        return ChatCompactReactions.layout(message, entry: entry, interaction: chatInteraction, presentation: presentation,
+                                           isIncoming: message.isIncoming(context.account, renderType == .bubble), isList: renderType == .list,
+                                           stateOverlayTextColor: presentation.colors.grayText) { [weak self] in
+            guard let self else { return false }
+            return ChatHistoryRowActions.reactionIsEligible(for: message, entry: self.entry, isPeerSavedMessages: self.chatInteraction.isPeerSavedMessages)
+        }
+    }()
 
     var message: Message? { firstMessage }
     var lastMessage: Message? { firstMessage }
@@ -67,7 +77,14 @@ final class ChatLoomHistoryServiceItem: HostedRowItem, ChatHistoryServiceRow {
         return chatInteraction.presentation.isSelectedMessageId(message.id)
     }
 
-    override var height: CGFloat { prepared.layout.size.height + (isBubbled ? 0 : 12) }
+    override var height: CGFloat {
+        let textHeight = prepared.layout.size.height + (isBubbled ? 0 : 12)
+        guard let walletTransferData else { return textHeight }
+        return textHeight + walletTransferData.height + walletTransferSpacing + (isBubbled ? 9 : 0) + (reactionsLayout?.size.height ?? 0)
+    }
+
+    var walletTransferSpacing: CGFloat { (isBubbled ? 0 : 6) - ChatServicePayloads.WalletTransferData.textOverlap }
+
     override var backdorColor: NSColor { .clear }
     override var accessibilityLabel: String? { TGUIKitAccessibility.spokenText(attributedText) }
     override var accessibilityRole: NSAccessibility.Role? { .staticText }
@@ -84,6 +101,24 @@ final class ChatLoomHistoryServiceItem: HostedRowItem, ChatHistoryServiceRow {
 
     var shouldBlurService: Bool { !context.isLite(.blur) && presentation.shouldBlurService && !isSelectedService }
 
+    var serviceBackgroundColor: NSColor {
+        Self.serviceBackgroundColor(presentation, walletTransfer: walletTransferData != nil)
+    }
+
+    private static func serviceBackgroundColor(_ presentation: TelegramPresentationTheme, walletTransfer: Bool) -> NSColor {
+        guard walletTransfer else { return presentation.chatServiceItemColor }
+        let color: NSColor
+        switch presentation.controllerBackgroundMode {
+        case .plain:
+            color = presentation.colors.chatBackground
+        case let .color(background):
+            color = background
+        default:
+            return presentation.chatServiceItemColor
+        }
+        return color.blended(withFraction: 0.12, of: color.brightnessAdjustedColor) ?? presentation.chatServiceItemColor
+    }
+
     static func action(in entry: ChatHistoryEntry) -> TelegramMediaAction? {
         guard case let .MessageEntry(message, _, _, _, _, _, _) = entry,
               message.media.count == 1, let media = message.media.first as? TelegramMediaAction else { return nil }
@@ -96,7 +131,7 @@ final class ChatLoomHistoryServiceItem: HostedRowItem, ChatHistoryServiceRow {
              .botSentSecureValues, .attachMenuBotAllowed, .requestedPeer, .webViewData, .gameScore,
              .botInvite, .managedBotCreated, .topicCreated, .topicEdited, .todoCompletions, .todoAppendTasks,
              .pollOptionAppended, .pollOptionDeleted, .boostsApplied, .giveawayLaunched, .giveawayResults,
-             .suggestedPostSuccess, .suggestedPostRefund, .paymentSent, .paymentRefunded:
+             .suggestedPostSuccess, .suggestedPostRefund, .paymentSent, .paymentRefunded, .gramTransfer:
             return media
         default:
             return nil
@@ -159,7 +194,13 @@ final class ChatLoomHistoryServiceItem: HostedRowItem, ChatHistoryServiceRow {
         } else {
             isSyntheticText = false
         }
-        guard anyAction || isSyntheticText || (message.forwardInfo == nil && message.adAttribute == nil && message.htmlBubbleState == nil &&
+        let isWalletTransfer: Bool
+        if case .gramTransfer? = actionMedia?.action {
+            isWalletTransfer = true
+        } else {
+            isWalletTransfer = false
+        }
+        guard anyAction || isSyntheticText || isWalletTransfer || (message.forwardInfo == nil && message.adAttribute == nil && message.htmlBubbleState == nil &&
               !message.flags.contains(.Unsent) && !message.flags.contains(.Failed) && !entry.isFakeMessage && entry.additionalData.updatingMedia == nil &&
               message.activeEphemeralReplacementMessage == nil && message.scheduleRepeatPeriod == nil &&
               message.pendingProcessingAttribute == nil && message.editedTime == nil &&
@@ -170,10 +211,14 @@ final class ChatLoomHistoryServiceItem: HostedRowItem, ChatHistoryServiceRow {
 
         let context = interaction.interactionContext
         let text = NSMutableAttributedString()
+        var walletTransferData: ChatServicePayloads.WalletTransferData?
         if let media = actionMedia {
             guard let content = ChatServiceContent.make(message: message, media: media, interaction: interaction, context: context, entry: entry, theme: presentation, text: text),
                   content.suggestChannelsData == nil, content.suggestPostHeader == nil, content.setThemeData == nil,
                   text.length > 0 else { return nil }
+            if #available(macOS 10.15, *) {
+                walletTransferData = content.walletTransferData
+            }
             ChatServiceContent.applyBoldMarkup(to: text)
         } else if storyMention != nil, let story = message.media.first as? TelegramMediaStory {
             let loading = message.associatedStories[story.storyId] == nil && context.account.viewTracker.pendingMessageReferences.hasLoadingReferences(messageId: message.id)
@@ -198,11 +243,12 @@ final class ChatLoomHistoryServiceItem: HostedRowItem, ChatHistoryServiceRow {
         let width = textWidth(size.width, bubbled: bubbled, vertical: vertical, inset: inset)
         let string = NSAttributedString(attributedString: text)
         let blur = !context.isLite(.blur) && presentation.shouldBlurService
-        let blockColor = bubbled ? presentation.chatServiceItemColor : nil
+        let blockColor = bubbled || walletTransferData != nil ? serviceBackgroundColor(presentation, walletTransfer: walletTransferData != nil) : nil
         guard let prepared = Self.prepare(string, width: width, blockColor: blockColor, blur: blur) else { return nil }
         return ChatLoomHistoryServiceItem(size, entry: entry, interaction: interaction, presentation: presentation, message: message,
                                          sharable: sharable, action: actionMedia?.action,
-                                         channelCommentButton: channelCommentButton, attributedText: string, inset: inset, width: width, prepared: prepared)
+                                         channelCommentButton: channelCommentButton, walletTransferData: walletTransferData,
+                                         attributedText: string, inset: inset, width: width, prepared: prepared)
     }
 
     static func removeRemoteEmbeddings(from text: NSMutableAttributedString) {
@@ -337,7 +383,8 @@ final class ChatLoomHistoryServiceItem: HostedRowItem, ChatHistoryServiceRow {
 
     private init(_ size: NSSize, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme,
                  message: Message, sharable: Bool, action: TelegramMediaActionType?,
-                 channelCommentButton: Bool?, attributedText: NSAttributedString, inset: CGFloat, width: CGFloat, prepared: PreparedText) {
+                 channelCommentButton: Bool?, walletTransferData: ChatServicePayloads.WalletTransferData?,
+                 attributedText: NSAttributedString, inset: CGFloat, width: CGFloat, prepared: PreparedText) {
         self.entry = entry
         self.chatInteraction = interaction
         self.presentation = presentation
@@ -345,23 +392,26 @@ final class ChatLoomHistoryServiceItem: HostedRowItem, ChatHistoryServiceRow {
         self.isSharable = sharable
         self.action = action
         self.historyChannelCommentButton = channelCommentButton
+        self.walletTransferData = walletTransferData
         self.attributedText = attributedText
         self.widthInset = inset
         self.preparedWidth = width
         self.prepared = prepared
         super.init(size, stableId: entry.stableId)
         self.oldWidth = size.width
+        reactionsLayout?.measure(for: min(320, width))
     }
 
     override func makeSize(_ width: CGFloat, oldWidth: CGFloat) -> Bool {
         _ = super.makeSize(width, oldWidth: oldWidth)
         let bubbled = isBubbled
         let width = Self.textWidth(width, bubbled: bubbled, vertical: entry.additionalData.monoforumState == .vertical, inset: widthInset)
+        reactionsLayout?.measure(for: min(320, width))
         guard width != preparedWidth else {
             pendingWidth = nil
             return true
         }
-        let blockColor = bubbled ? presentation.chatServiceItemColor : nil
+        let blockColor = bubbled || walletTransferData != nil ? serviceBackgroundColor : nil
         let blur = shouldBlurService
         if !Thread.isMainThread {
             if let prepared = Self.prepare(attributedText, width: width, blockColor: blockColor, blur: blur) {
@@ -421,10 +471,10 @@ final class ChatLoomHistoryServiceItem: HostedRowItem, ChatHistoryServiceRow {
 
     var serviceBlockImage: CGImage? {
         if let selected = selectedVersion { return selected.prepared.block }
-        guard isBubbled else { return nil }
+        guard isBubbled || walletTransferData != nil else { return nil }
         let blur = shouldBlurService
         if prepared.blursBlock == blur { return prepared.block }
-        return Self.blockImage(for: prepared.layout, color: presentation.chatServiceItemColor, blur: blur)
+        return Self.blockImage(for: prepared.layout, color: serviceBackgroundColor, blur: blur)
     }
 
     private static func blockImage(for layout: LoomHostTextLayout, color: NSColor, blur: Bool) -> CGImage? {

@@ -6,6 +6,7 @@ meta closeButton = true
 meta analytics = "export.chat.progress"
 meta ready = "data"
 
+import "./export.progress.format.loom"
 import exportProgress
 import ui
 
@@ -13,8 +14,14 @@ state data = ["ready": false] from exportProgress.state()
 state button = ["title": "ChatExport.Cancel", "destructive": true]
 state closed = false
 
+func messagePercent(data) = data.phase == "completed" ? 100 : (data.phase == "encrypting" ? encryptionPercent(data, 99) : countPercent(data.processed, data.total, 99))
+func messageLine(data, percent) {
+    let status = data.phase == "completed" ? l10n("ChatExport.Completed") : (data.phase == "failed" ? l10n("ChatExport.Failed") : l10n("ChatExport.Preparing"))
+    return data.phase == "progress" ? (data.total > 0 ? "\(messagesWithTotal(data)) (\(percent)%)" : messagesWithoutTotal(data)) : (data.phase == "encrypting" ? encryptionLine(data) : status)
+}
+
 on change(name) {
-    if name == "data" && data.closed && !closed {
+    if name == "data" && (data.phase == "completed" || data.phase == "failed") && !closed {
         closed = true
         ui.done()
     }
@@ -60,11 +67,12 @@ Screen {
         SectionGap()
         if data.password { PasswordSection() }
         Header(text: data.peerTitle)
-        Card { ProgressRow(id: "messages", progress: data.progress, text: data.line) }
+        let percent = messagePercent(data)
+        Card { ProgressRow(id: "messages", progress: percentBar(percent), text: messageLine(data, percent)) }
         if data.downloadsMedia {
             SectionGap()
             Header(text: l10n("ChatExport.DownloadingFiles"))
-            Card { ProgressRow(id: "media", progress: data.mediaProgress, text: data.mediaText) }
+            Card { ProgressRow(id: "media", progress: mediaBar(data.media), text: mediaLine(data.media)) }
         }
         SectionGap()
     }

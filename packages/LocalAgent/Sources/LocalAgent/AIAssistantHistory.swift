@@ -1,6 +1,7 @@
 import ImageDecodeXPC
 import Foundation
 import CommonCrypto
+import CryptoKit
 import ImageIO
 import AVFoundation
 import Localization
@@ -312,6 +313,65 @@ public struct AIAssistantRecord: Codable, Equatable {
     public var sentTo: String?
     public var sender: Sender?
     public var approval: Approval?
+    public var composerRevision: UUID?
+    public var delivery: Delivery?
+
+    public struct ComposerFile: Codable, Equatable {
+        public let name: String
+        public let size: Int64
+        public let isImage: Bool
+        public let duration: Double?
+        public let stored: String?
+        public let media: Data?
+
+        public init(name: String, size: Int64, isImage: Bool, duration: Double?, stored: String?, media: Data?) {
+            self.name = name
+            self.size = size
+            self.isImage = isImage
+            self.duration = duration
+            self.stored = stored
+            self.media = media
+        }
+    }
+
+    public struct Delivery: Codable, Equatable {
+        public let token: String
+        public let order: Int32
+        public var typed: String?
+        public let plan: Bool
+        public let file: ComposerFile?
+        public struct NativeQueue: Codable, Equatable {
+            public let after: String
+            public var turn: String?
+            public var change: Change?
+
+            public init(after: String) {
+                self.after = after
+            }
+        }
+
+        public struct Change: Codable, Equatable {
+            public let revision: String
+            public let text: String?
+
+            public init(text: String?) {
+                self.revision = UUID().uuidString.lowercased()
+                self.text = text
+            }
+        }
+
+        public var native: NativeQueue?
+        public var attempted: Bool
+
+        public init(token: String, order: Int32, typed: String?, plan: Bool, file: ComposerFile?) {
+            self.token = token
+            self.order = order
+            self.typed = typed
+            self.plan = plan
+            self.file = file
+            self.attempted = false
+        }
+    }
 
     public struct Location: Codable, Equatable {
         public var latitude: Double
@@ -754,7 +814,7 @@ public final class AIAssistantHistory {
     }
 
     public func needsCompaction(skip: (AIAssistantRecord) -> Bool = { _ in false }) -> Bool {
-        let recent = sinceSummary.filter { $0.kind == .text && $0.speaker == nil && $0.draft == nil && !skip($0) }
+        let recent = sinceSummary.filter { $0.delivery == nil && $0.kind == .text && $0.speaker == nil && $0.draft == nil && !skip($0) }
         return recent.count >= AIAssistantHistory.compactAfterMessages || recent.reduce(0) { $0 + $1.text.count } >= AIAssistantHistory.compactAfterCharacters
     }
 
@@ -764,7 +824,7 @@ public final class AIAssistantHistory {
 
     public func groupTurns(before id: Int32? = nil, limit: Int = 60, skip: (AIAssistantRecord) -> Bool = { _ in false }) -> [AIAssistantGroupTurn] {
         let summary = records.last { record in record.kind == .summary && !record.text.isEmpty && (id.map { record.id < $0 } ?? true) }
-        let past = records.filter { record in record.kind == .text && record.speaker == nil && record.draft == nil && !skip(record) && (id.map { record.id < $0 } ?? true) && (summary.map { record.id > $0.id } ?? true) }
+        let past = records.filter { record in record.delivery == nil && record.kind == .text && record.speaker == nil && record.draft == nil && !skip(record) && (id.map { record.id < $0 } ?? true) && (summary.map { record.id > $0.id } ?? true) }
         let lead: [AIAssistantGroupTurn] = summary.map { [AIAssistantGroupTurn(role: "summary", text: $0.text)] } ?? []
         return lead + past.suffix(limit).compactMap { record in
             var parts: [String] = []
@@ -934,22 +994,58 @@ public final class AIAssistantHistory {
     }
 
     @discardableResult
-    public func append(outgoing: Bool, text: String, kind: AIAssistantRecord.Kind = .text, voice: AIAssistantRecord.Voice? = nil, widget: AIAssistantRecord.Widget? = nil, attachment: AIAssistantRecord.Attachment? = nil, replyTo: Int32? = nil, quote: AIAssistantRecord.Quote? = nil, speaker: String? = nil, agent: Int? = nil, agentName: String? = nil, round: Int? = nil, summary: Bool? = nil, sender: AIAssistantRecord.Sender? = nil) -> AIAssistantRecord {
+    public func append(outgoing: Bool, text: String, kind: AIAssistantRecord.Kind = .text, voice: AIAssistantRecord.Voice? = nil, widget: AIAssistantRecord.Widget? = nil, attachment: AIAssistantRecord.Attachment? = nil, replyTo: Int32? = nil, quote: AIAssistantRecord.Quote? = nil, speaker: String? = nil, agent: Int? = nil, agentName: String? = nil, round: Int? = nil, summary: Bool? = nil, sender: AIAssistantRecord.Sender? = nil, composerRevision: UUID? = nil, delivery: AIAssistantRecord.Delivery? = nil) -> AIAssistantRecord {
         var widget = widget
         if let page = widget?.pendingWeb {
             widget?.pendingWeb = nil
             widget?.web = storeWebPage(page)
         }
-        let record = AIAssistantRecord(id: nextId, outgoing: outgoing, text: text, date: nextDate, kind: kind, voice: voice, widget: widget, attachment: attachment, replyTo: replyTo, quote: quote, speaker: speaker, agent: agent, agentName: agentName, round: round, summary: summary, sender: sender)
+        var record = AIAssistantRecord(id: nextId, outgoing: outgoing, text: text, date: nextDate, kind: kind, voice: voice, widget: widget, attachment: attachment, replyTo: replyTo, quote: quote, speaker: speaker, agent: agent, agentName: agentName, round: round, summary: summary, sender: sender)
+        record.composerRevision = composerRevision
+        record.delivery = delivery
         highestId = max(highestId, record.id)
         records.append(record)
         if records.count > AIAssistantHistory.limit {
-            let dropped = records.prefix(records.count - AIAssistantHistory.limit)
+            let dropped = records.lazy.filter { $0.delivery == nil && $0.id != record.id }.prefix(records.count - AIAssistantHistory.limit)
+            let ids = Set(dropped.map(\.id))
             dropped.forEach(removeFiles)
-            records.removeFirst(dropped.count)
+            records.removeAll { ids.contains($0.id) }
         }
         save()
         return record
+    }
+
+    public func flush() {
+        saver.flush()
+    }
+
+    public func beginDelivery(_ token: String) -> [AIAssistantRecord] {
+        var batch = records.filter { $0.delivery?.token == token }
+        guard !batch.isEmpty else { return [] }
+        if records.suffix(batch.count).allSatisfy({ $0.delivery?.token == token }) {
+            for index in records.indices.suffix(batch.count) { records[index].delivery?.attempted = true }
+            save()
+            flush()
+            return Array(records.suffix(batch.count))
+        }
+        let previous = batch.map(\.id)
+        records.removeAll { $0.delivery?.token == token }
+        for index in batch.indices {
+            batch[index].id = nextId
+            batch[index].date = nextDate
+            batch[index].delivery?.attempted = true
+            highestId = batch[index].id
+            records.append(batch[index])
+        }
+        let moved = Dictionary(uniqueKeysWithValues: zip(previous, batch.map(\.id)))
+        for index in records.indices {
+            if let reply = records[index].replyTo, let updated = moved[reply] {
+                records[index].replyTo = updated
+            }
+        }
+        save()
+        flush()
+        return batch
     }
 
     public func update(id: Int32, _ f: (inout AIAssistantRecord) -> Void) {
@@ -977,8 +1073,33 @@ public final class AIAssistantHistory {
         remove(ids: Set(records.map(\.id)))
     }
 
+    public static func mediaDigest(_ data: Data) -> String {
+        if #available(macOS 10.15, *) {
+            return SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+        }
+        var context = CC_SHA256_CTX()
+        CC_SHA256_Init(&context)
+        for offset in stride(from: 0, to: data.count, by: 65536) {
+            let start = data.startIndex + offset
+            let chunk = Array(data[start ..< min(start + 65536, data.endIndex)])
+            CC_SHA256_Update(&context, chunk, CC_LONG(chunk.count))
+        }
+        var digest = [UInt8](repeating: 0, count: Int(CC_SHA256_DIGEST_LENGTH))
+        CC_SHA256_Final(&digest, &context)
+        return digest.map { String(format: "%02x", $0) }.joined()
+    }
+
+    private static func mediaName(_ data: Data) -> String {
+        mediaDigest(Data((UUID().uuidString + mediaDigest(data)).utf8))
+    }
+
+    public func storedMediaData(_ name: String) -> Data? {
+        guard name.hasPrefix("voice-") || name.hasPrefix("file-"), !name.contains("/") else { return nil }
+        return try? AIAssistantEncryptedStorage.read(from: directory.appendingPathComponent(name))
+    }
+
     public func storeVoice(_ data: Data) -> String? {
-        let name = "voice-\(UUID().uuidString.lowercased()).ogg"
+        let name = "voice-\(Self.mediaName(data)).ogg"
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             try AIAssistantEncryptedStorage.write(data, to: directory.appendingPathComponent(name))
@@ -1016,7 +1137,7 @@ public final class AIAssistantHistory {
 
     public func storeAttachment(_ data: Data, name: String) -> String? {
         let ext = (name as NSString).pathExtension.filter { $0.isLetter || $0.isNumber }.prefix(12)
-        let stored = "file-\(UUID().uuidString.lowercased())" + (ext.isEmpty ? "" : ".\(ext)")
+        let stored = "file-\(Self.mediaName(data))" + (ext.isEmpty ? "" : ".\(ext)")
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             try AIAssistantEncryptedStorage.write(data, to: directory.appendingPathComponent(stored))
@@ -1129,6 +1250,11 @@ public final class AIAssistantHistory {
         return last
     }
 
+    public func discardStoredFile(_ name: String) {
+        guard name.hasPrefix("file-") else { return }
+        removeStoredFile(name)
+    }
+
     private func removeStoredFile(_ name: String) {
         guard !name.isEmpty, !name.contains("/"), name != ".", name != ".." else { return }
         AIAssistantEncryptedStorage.remove(directory.appendingPathComponent(name))
@@ -1197,12 +1323,7 @@ struct AIAssistantWidgetPages {
     }
 
     static func name(_ html: String) -> String {
-        let data = Data(html.utf8)
-        var digest = [UInt8](repeating: 0, count: Int(CC_SHA256_DIGEST_LENGTH))
-        data.withUnsafeBytes { raw in
-            _ = CC_SHA256(raw.baseAddress, CC_LONG(data.count), &digest)
-        }
-        return digest.map { String(format: "%02x", $0) }.joined()
+        AIAssistantHistory.mediaDigest(Data(html.utf8))
     }
 
     static func isName(_ name: String) -> Bool {

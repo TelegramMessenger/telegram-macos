@@ -51,29 +51,30 @@ on updatePage(nextRows, nextHeader) {
 
 on change(name) {
     if name == "edit" && edit != nil {
-        let first = findIndex(edit.fields, f => f.id == "firstName")
-        let last = findIndex(edit.fields, f => f.id == "lastName")
-        let notes = findIndex(edit.fields, f => f.id == "note")
-        let titleField = findIndex(edit.fields, f => f.id == "title")
-        let aboutField = findIndex(edit.fields, f => f.id == "about")
-        if (first >= 0 || last >= 0) && edit.session != namesSession {
-            firstName = first >= 0 ? edit.fields[first].text : ""
-            lastName = last >= 0 ? edit.fields[last].text : ""
+        let fields = groupBy(edit.fields, f => f.id)
+        let first = fields.firstName[0]
+        let last = fields.lastName[0]
+        if (first != nil || last != nil) && edit.session != namesSession {
+            firstName = first.text ?? ""
+            lastName = last.text ?? ""
             note = ""
             noteEntities = []
             namesSession = edit.session
         }
-        if notes >= 0 && edit.session != noteSession {
-            note = edit.fields[notes].text
-            noteEntities = edit.fields[notes].entities ?? []
+        let notes = fields.note[0]
+        if notes != nil && edit.session != noteSession {
+            note = notes.text ?? ""
+            noteEntities = notes.entities ?? []
             noteSession = edit.session
         }
-        if titleField >= 0 && edit.session != titleSession {
-            title = edit.fields[titleField].text
+        let titleField = fields.title[0]
+        if titleField != nil && edit.session != titleSession {
+            title = titleField.text ?? titleField.peerTitle
             titleSession = edit.session
         }
-        if aboutField >= 0 && edit.session != aboutSession {
-            about = edit.fields[aboutField].text
+        let aboutField = fields.about[0]
+        if aboutField != nil && edit.session != aboutSession {
+            about = aboutField.text
             aboutSession = edit.session
         }
     }
@@ -136,6 +137,12 @@ ZStack(alignment: .topLeading) {
             for row in rows key row.id {
                 if header != nil && row.media == header.media {
                     ProfileHeader(row: header, avatar: headerAvatar, pills: headerPills, topicBackdrop: topicBackdrop, tooltip: headerTooltip, overlays: headerOverlays)
+                } else if row.edit == nil && row.card == nil {
+                    if row.gap {
+                        Spacer().frame(height: row.height).fillWidth().id(row.media)
+                    } else {
+                        Media(row.media).frame(height: row.height).fillWidth().id(row.media)
+                    }
                 } else if row.edit != nil {
                     if row.ax == nil {
                         PageEditCard(row: row)
@@ -143,12 +150,6 @@ ZStack(alignment: .topLeading) {
                         PageEditCard(row: row)
                             .accessibility(row.ax.label, role: row.ax.role, value: row.ax.value)
                             .onAccessibilityPress { peerEdit.tap(-1, row.edit.key) }
-                    }
-                } else if row.card == nil {
-                    if row.gap {
-                        Spacer().frame(height: row.height).fillWidth().id(row.media)
-                    } else {
-                        Media(row.media).frame(height: row.height).fillWidth().id(row.media)
                     }
                 } else if row.ax == nil {
                     InfoCard(row: row)

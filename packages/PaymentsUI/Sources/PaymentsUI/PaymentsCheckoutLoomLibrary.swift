@@ -61,69 +61,38 @@ enum PaymentsCheckoutLoomLibrary {
             guard !number.isEmpty, let context else { return .string(number) }
             return .string(AppActions.perform(.paymentsFormatPhoneNumber, context, number) ?? number)
         }
-        libraries.implement("checkout.previewSpans") { args in
+        libraries.implement("checkout.linkRuns") { args in
+            let text = args[0].text
+            let attributed = NSMutableAttributedString(string: text)
             let hooks = LinkHooks.shared
             let links = hooks.globalLinkExecutor()
-            let segments: [(String, Bool, String)] = [
-                (args[0].text, true, "text"),
-                ("\n" + args[1].text + "\n", false, "text"),
-                (args[2].text, false, "secondary")
-            ]
-            return .list(segments.flatMap { text, bold, color -> [Value] in
-                let attributed = NSMutableAttributedString(string: text, font: bold ? .medium(.text) : .normal(.text))
-                hooks.detectLinks(attributed, [.Links])
-                var spans: [Value] = []
-                attributed.enumerateAttribute(.link, in: NSRange(location: 0, length: attributed.length)) { value, range, _ in
-                    let link = value.flatMap(links.resolveLink)
-                    spans.append(.record([
-                        "text": .string((text as NSString).substring(with: range)),
-                        "weight": bold ? .string("medium") : .null,
-                        "color": .string(link == nil ? color : "link"),
-                        "link": link.map(Value.string) ?? .null
-                    ]))
-                }
-                return spans
-            })
+            hooks.detectLinks(attributed, [.Links])
+            var runs: [Value] = []
+            attributed.enumerateAttribute(.link, in: NSRange(location: 0, length: attributed.length)) { value, range, _ in
+                runs.append(.record([
+                    "text": .string((text as NSString).substring(with: range)),
+                    "link": value.flatMap(links.resolveLink).map(Value.string) ?? .null
+                ]))
+            }
+            return .list(runs)
         }
-        libraries.implement("checkout.termsSpans") { args in
+        libraries.implement("checkout.markdownRuns") { args in
             let parsed = LoomRichMarkdown.parse(args[0].text)
             let text = parsed.string as NSString
             return .list(parsed.runs.map { run in
                 .record([
-                    "text": .string(text.substring(with: run.range).replacingOccurrences(of: "{merchant}", with: args[1].text)),
-                    "weight": run.weight == nil ? .null : .string("medium"),
-                    "link": run.link == nil ? .null : args[2],
-                    "color": .string(run.link == nil ? "text" : "link")
+                    "text": .string(text.substring(with: run.range)),
+                    "weight": run.weight.map(Value.string) ?? .null,
+                    "link": run.link.map(Value.string) ?? .null
                 ])
             })
         }
-        libraries.implement("checkout.tipRows") { args in
-            guard let labels = args[0].asList, let width = args[1].asDouble else { return .list([]) }
-            var rows: [Value] = []
-            var row: [(Int, CGFloat)] = []
-            var used: CGFloat = 0
-            func appendRow() {
-                guard !row.isEmpty else { return }
-                let extra = max(0, floor((width - used) / Double(row.count)))
-                rows.append(.list(row.map { index, width in
-                    .record(["index": .int(index), "width": .double(width + extra)])
-                }))
-                row.removeAll()
-                used = 0
-            }
-            for (index, label) in labels.enumerated() {
+        libraries.implement("checkout.tipLabelWidths") { args in
+            .list((args[0].asList ?? []).map { label in
                 let text = NSAttributedString(string: label.text, font: .medium(.text))
-                let textWidth = TextSystem.shapeAttributedText(text, maxWidth: .greatestFiniteMagnitude, alignment: .natural)?.size.width ?? 0
-                let minimum = textWidth + 20
-                let count = CGFloat(row.count + 1)
-                let candidateWidth = max(used + 5 + minimum, count * minimum + (count - 1) * 5)
-                if !row.isEmpty && candidateWidth > width { appendRow() }
-                if !row.isEmpty { used += 5 }
-                row.append((index, minimum))
-                used += minimum
-            }
-            appendRow()
-            return .list(rows)
+                let layout = TextSystem.shapeAttributedText(text, maxWidth: .greatestFiniteMagnitude, alignment: .natural)
+                return .double(Double(layout?.size.width ?? 0))
+            })
         }
         return libraries
     }
@@ -133,7 +102,6 @@ enum PaymentsCheckoutLoomLibrary {
         var state: [String: Value] = ["invoiceTitle": .string(invoice.title), "invoiceDescription": .string(invoice.description)]
         if let photo = invoice.photo {
             let dimensions = photo.dimensions?.size ?? CGSize(width: 200, height: 200)
-            let size = dimensions.aspectFitted(CGSize(width: 108, height: 108))
             let account = context.account
             let key = "checkoutInvoice"
             images.update([key: .init(media: invoice, dimensions: dimensions, signal: { scale in
@@ -146,7 +114,7 @@ enum PaymentsCheckoutLoomLibrary {
                     }
                 }
             })])
-            state["photo"] = .record(["image": .string(LoomMediaImages.name(key)), "width": .double(size.width), "height": .double(size.height)])
+            state["photo"] = .record(["image": .string(LoomMediaImages.name(key)), "width": .double(dimensions.width), "height": .double(dimensions.height)])
         }
         return (state, images)
     }
@@ -248,13 +216,13 @@ enum PaymentsCheckoutLoomLibrary {
                 .list(items.map { .record(["label": .string($0.label), "amount": .int(Int($0.amount))]) })
             }
             let invoice = form.invoice
-            let fields: [(BotPaymentInvoiceFields, String)] = [(.shippingAddress, "address"), (.name, "name"), (.email, "email"), (.phone, "phone")]
+            let fields = invoice.requestedFields
             let address = info.shippingAddress.map {
-                Value.list([$0.city, $0.streetLine1, $0.streetLine2, $0.state].map(Value.string))
+                Value.record(["city": .string($0.city), "streetLine1": .string($0.streetLine1),
+                              "streetLine2": .string($0.streetLine2), "state": .string($0.state)])
             } ?? .null
             let tip: Value = invoice.tip.map { tip -> Value in .record(["max": .int(Int(tip.max)), "suggested": .list(tip.suggested.map { amount -> Value in .int(Int(amount)) })]) } ?? .null
             let terms: Value = invoice.termsInfo.map { terms -> Value in .record(["url": .string(terms.termsUrl), "recurring": .bool(terms.isRecurrent)]) } ?? .null
-            let required: [Value] = fields.compactMap { field -> Value? in invoice.requestedFields.contains(field.0) ? .string(field.1) : nil }
             let infoRecord: Value = .record(["address": address, "name": info.name.map(Value.string) ?? .null, "email": info.email.map(Value.string) ?? .null, "phone": info.phone.map(Value.string) ?? .null])
             let shippingRecord: Value = shipping.map { option -> Value in .record(["title": .string(option.title), "prices": prices(option.prices)]) } ?? .null
             let methodRecord: Value = method.map { selected -> Value in .record(["title": .string(selected.title), "version": .int(methodVersion)]) } ?? .null
@@ -264,10 +232,15 @@ enum PaymentsCheckoutLoomLibrary {
                 "prices": prices(invoice.prices),
                 "tip": tip,
                 "terms": terms,
-                "merchant": .string(merchant?.displayTitle ?? ""),
-                "required": .list(required),
+                "merchant": merchant.map { .string($0.displayTitle) } ?? .null,
+                "requestedFields": .record([
+                    "address": .bool(fields.contains(.shippingAddress)), "name": .bool(fields.contains(.name)),
+                    "email": .bool(fields.contains(.email)), "phone": .bool(fields.contains(.phone))
+                ]),
                 "info": infoRecord,
-                "hasShipping": .bool(validatedInfo?.shippingOptions != nil),
+                "shippingOptionIds": (validatedInfo?.shippingOptions).map { options in
+                    .list(options.map { .string($0.id) })
+                } ?? .null,
                 "shipping": shippingRecord,
                 "method": methodRecord
             ]))
@@ -328,9 +301,7 @@ enum PaymentsCheckoutLoomLibrary {
                 guard let self, let modal = PaymentWebInteractionController(context: self.context, url: url, intent: .addPaymentMethod { [weak self] token in
                     guard let self else { return }
                     self.setMethod(.webToken(.init(title: token.title, data: token.data, saveOnServer: false)))
-                    if form.canSaveCredentials && !form.passwordMissing {
-                        call.send(event, [.int(self.methodVersion)])
-                    }
+                    call.send(event, [.int(self.methodVersion), .bool(form.canSaveCredentials), .bool(form.passwordMissing)])
                 }) else { return }
                 self.present(modal, call: call)
             }
@@ -511,7 +482,7 @@ enum PaymentsCheckoutLoomLibrary {
                 progress.dispose()
                 if !received {
                     self.submission.finish()
-                    self.reply(event, "failed", [.string("UnknownError")], call: call)
+                    self.reply(event, "failed", Self.paymentError(.generic), call: call)
                 }
             })
         }
@@ -542,18 +513,16 @@ enum PaymentsCheckoutLoomLibrary {
         }
 
         private static func paymentError(_ error: SendBotPaymentFormError) -> [Value] {
-            let key: String
             switch error {
-            case .alreadyPaid: key = "Checkout.ErrorInvoiceAlreadyPaid"
-            case .generic: key = "UnknownError"
-            case .paymentFailed: key = "Checkout.ErrorPaymentFailed"
-            case .precheckoutFailed: key = "Checkout.ErrorPrecheckoutFailed"
-            case .starGiftOutOfStock: key = "Gift.SoldOut.Error"
-            case .disallowedStarGift: key = "Gift.Send.Disallow.Error"
-            case .starGiftUserLimit: key = "Gift.Options.Gift.BuyLimitReached"
-            case let .serverProvided(text): return [.null, .string(text)]
+            case .alreadyPaid: return [.string("alreadyPaid")]
+            case .generic: return [.string("generic")]
+            case .paymentFailed: return [.string("paymentFailed")]
+            case .precheckoutFailed: return [.string("precheckoutFailed")]
+            case .starGiftOutOfStock: return [.string("starGiftOutOfStock")]
+            case .disallowedStarGift: return [.string("disallowedStarGift")]
+            case .starGiftUserLimit: return [.string("starGiftUserLimit")]
+            case let .serverProvided(text): return [.string("serverProvided"), .string(text)]
             }
-            return [.string(key)]
         }
     }
 }

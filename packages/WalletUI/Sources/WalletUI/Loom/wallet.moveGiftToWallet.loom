@@ -14,15 +14,11 @@ meta acceptsFocus = false
 
 import ui
 import walletTransaction
+import walletMoveGift
 
-state intro = ""
-state appear = ""
+state width = 280
 state address = ""
 state addressSpans = []
-state copyLabel = ""
-state path = []
-state pathSpoken = ""
-state pathHeight = 16
 
 on primary() { ui.done(true) }
 on cancel() { ui.done(false) }
@@ -32,29 +28,31 @@ ScrollView {
     VStack(spacing: 0, alignment: .leading) {
         Spacer().frame(height: 1)
         VStack(spacing: 0, alignment: .center) {
-            Text(intro).font(size: 13).color("moveGiftGray").textAlign("center").id("intro")
+            Text(l10n("Gift.MoveToWallet.Text")).font(size: 13).color("moveGiftGray").textAlign("center").id("intro")
         }.padding(h: 20).fillWidth()
         Spacer().frame(height: 16)
         VStack(spacing: 0) {
             VStack(spacing: 0, alignment: .center) {
                 Text(spans: addressSpans).textAlign("center").padding(h: 16, v: 12).fillWidth()
             }.fillWidth().background("card").cornerRadius(10).pressScale(1.03).pressOpacity(1)
-                .accessibility(copyLabel, value: address, role: "button").onTap { emit("copy") }.id("address")
+                .accessibility(l10n("VoiceOver.Common.Copy"), value: address, role: "button").onTap { emit("copy") }.id("address")
         }.padding(h: 20).fillWidth()
         Spacer().frame(height: 16)
         VStack(spacing: 0, alignment: .center) {
-            Text(appear).font(size: 13).color(.text).textAlign("center").id("appear")
+            Text(l10n("Gift.MoveToWallet.Location")).font(size: 13).color(.text).textAlign("center").id("appear")
         }.padding(h: 20).fillWidth()
         Spacer().frame(height: 4)
+        let titles = [l10n("AccountViewController.Title"), l10n("Wallet.Controller.Money"), l10n("Wallet.Controller.Collectibles")]
+        let path = walletMoveGift.path(titles, width)
         HStack(spacing: 0, alignment: .center) {
-            for item, index in slice(path, 0, 8) key index {
+            for item, index in slice(path.items, 0, 8) key index {
                 if item.kind == "text" {
-                    Text(item.text).font(size: item.size).color("moveGiftPath").lineLimit(1).frame(maxWidth: item.width).margin(trailing: item.after).accessibility(role: "none")
+                    Text(item.titleIndex == nil ? "›" : titles[item.titleIndex]).font(size: item.size).color("moveGiftPath").lineLimit(1).frame(maxWidth: item.width).margin(trailing: item.after).accessibility(role: "none")
                 } else {
                     Image(item.image).frame(width: 14, height: 14).contentMode("fit").margin(trailing: item.after).accessibility(role: "none")
                 }
             }
-        }.frame(height: pathHeight).justify(.center).fillWidth().accessibility(pathSpoken, role: "group")
+        }.frame(height: path.height).justify(.center).fillWidth().accessibility(join(titles, ", "), role: "group")
         Spacer().frame(height: 8)
     }
 }.fillHeight()

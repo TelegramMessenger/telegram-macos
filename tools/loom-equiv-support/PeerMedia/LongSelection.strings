@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>Message.ActionsPanel.EmptySelected</key>
+	<string>&#1605;&#1585;&#1581;&#1576;&#1575; Long selection title Long selection title Long selection title Long selection title Long selection title Long selection title Long selection title Long selection title Long selection title Long selection title Long selection title Long selection title </string>
+	<key>Message.ActionsPanel.SelectedCount_few</key>
+	<string>&#1605;&#1585;&#1581;&#1576;&#1575; few %d Long selection title Long selection title Long selection title Long selection title Long selection title Long selection title Long selection title Long selection title Long selection title Long selection title Long selection title Long selection title </string>
+	<key>Message.ActionsPanel.SelectedCount_many</key>
+	<string>&#1605;&#1585;&#1581;&#1576;&#1575; many %d Long selection title Long selection title Long selection title Long selection title Long selection title Long selection title Long selection title Long selection title Long selection title Long selection title Long selection title Long selection title </string>
+	<key>Message.ActionsPanel.SelectedCount_one</key>
+	<string>&#1605;&#1585;&#1581;&#1576;&#1575; one %d Long selection title Long selection title Long selection title Long selection title Long selection title Long selection title Long selection title Long selection title Long selection title Long selection title Long selection title Long selection title </string>
+	<key>Message.ActionsPanel.SelectedCount_other</key>
+	<string>&#1605;&#1585;&#1581;&#1576;&#1575; other %d Long selection title Long selection title Long selection title Long selection title Long selection title Long selection title Long selection title Long selection title Long selection title Long selection title Long selection title Long selection title </string>
+	<key>Message.ActionsPanel.SelectedCount_two</key>
+	<string>&#1605;&#1585;&#1581;&#1576;&#1575; two %d Long selection title Long selection title Long selection title Long selection title Long selection title Long selection title Long selection title Long selection title Long selection title Long selection title Long selection title Long selection title </string>
+	<key>Message.ActionsPanel.SelectedCount_zero</key>
+	<string>&#1605;&#1585;&#1581;&#1576;&#1575; zero %d Long selection title Long selection title Long selection title Long selection title Long selection title Long selection title Long selection title Long selection title Long selection title Long selection title Long selection title Long selection title </string>
+</dict>
+</plist>

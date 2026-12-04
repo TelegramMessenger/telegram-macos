@@ -143,9 +143,37 @@ public extension AppAction where Input == (PeerId, Bool), Output == Void {
     static var starsOpenAffiliatePeer: Self { .init("stars.openAffiliatePeer") }
 }
 
+public struct StarsGiftPeerSelectionBlock {
+    public let separator: String
+    public let peerIds: [PeerId]
+
+    public init(separator: String, peerIds: [PeerId]) {
+        self.separator = separator
+        self.peerIds = peerIds
+    }
+}
+
+public struct StarsGiftPeerSelectionTopItem {
+    public let title: String
+    public let color: NSColor
+    public let icon: CGImage
+    public let callback: () -> Void
+
+    public init(title: String, color: NSColor, icon: CGImage, callback: @escaping () -> Void) {
+        self.title = title
+        self.color = color
+        self.icon = icon
+        self.callback = callback
+    }
+}
+
 public struct StarsHooks {
     public var makeCraftingArea: ((any AccountContextProtocol, UniqueGiftLoomImages) -> any GiftCraftingAreaProviding)?
     public var onchainGiftOwnerAddressLayout: ((String) -> NSAttributedString?)?
+    public var selectGiftPeers: (Window, any AccountContextProtocol, String, Int32, [StarsGiftPeerSelectionBlock], StarsGiftPeerSelectionTopItem?, [PeerId], String, (() -> NSView?)?, @escaping ([PeerId]) -> Signal<Bool, NoError>) -> Signal<[PeerId], NoError> = { _, _, _, _, _, _, _, _, _, _ in .complete() }
+    public var setReactionStatus: (any AccountContextProtocol, TelegramMediaFile, Peer, Int32, StarGift.UniqueGift) -> Void = { _, _, _, _, _ in }
+    public var sendStarsReaction: (any AccountContextProtocol, MessageId, Int, TelegramPaidReactionPrivacy, NSRect?) -> Void = { _, _, _, _, _ in }
+    public var forceSendStarReactions: (any AccountContextProtocol) -> Void = { _ in }
     public var restrictGiftResaleToStars = false
 
     public func allowsGiftResaleListing(_ gift: StarGift.UniqueGift) -> Bool {

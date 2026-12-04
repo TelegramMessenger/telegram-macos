@@ -7,32 +7,39 @@ meta structuralAnimation = 0
 
 import ui
 import selectPeers
+import "./select.peers.row.loom"
 
 state initData = ["ready": false, "selected": [], "limit": 0, "okTitle": "", "preventsConcurrent": false, "isNewGroup": false, "maxGroupMembers": 0, "maxSupergroupMembers": 0] from selectPeers.initial()
 state list = ["ready": false, "revision": 0, "items": []] from selectPeers.entries()
 state query = ""
 state selected = []
+state trustText = []
 state initialized = false
 state bar = ["title": "Compose.Next", "enabled": false]
 state headerTitle = ""
 
 func isSelected(peerId) = any(selected, s => s.peerId == peerId)
 func selectedIds() = map(selected, s => s.peerId)
-func tokenItems() = map(selected, s => ["id": s.tokenId, "title": s.title])
+func tokenItems() = map(selected, s => ["id": s.tokenId, "title": s.title == "" ? l10n("Peer.DeletedUser") : s.title])
 func effectiveLimit() = initData.maxGroupMembers > 0 ? initData.maxGroupMembers : initData.limit
-func barFor() = [
-    "title": initData.okTitle != "" ? initData.okTitle : "Compose.Next",
-    "enabled": initData.ready && (count(selected) > 0 || initData.isNewGroup)
-]
+func doneTitle() = initData.behaviorTitle ?? initData.okTitle
+func barFor() {
+    let title = doneTitle()
+    return [
+        "title": title != "" ? title : "Compose.Next",
+        "enabled": initData.ready && (count(selected) > 0 || initData.isNewGroup)
+    ]
+}
 func headerFor() = initData.maxSupergroupMembers > 0
-    ? l10n("Telegram.SelectPeersController") + "   " + selectPeers.formatCount(count(selected), initData.maxSupergroupMembers)
+    ? l10n("Telegram.SelectPeersController") + "   " + selectPeers.groupedCount(count(selected)) + "/" + selectPeers.groupedCount(initData.maxSupergroupMembers)
     : l10n("Telegram.SelectPeersController")
 
 on change(name) {
+    if name == "list" { trustText = trustLabels() }
     if name == "initData" && initData.ready {
         if !initialized {
             initialized = true
-            selected = initData.selected
+            selected = map(initData.selected, s => selectedPeer(s.peerId, s.title))
         }
         bar = barFor()
         headerTitle = headerFor()
@@ -55,7 +62,7 @@ on togglePeer(peerId) {
         if lim > 0 && count(selected) >= lim {
             ui.info(l10n("Compose.CreateGroup.LimitError"))
         } else {
-            selected.append(["peerId": item.peerId, "tokenId": item.tokenId, "title": item.shortTitle])
+            selected.append(selectedPeer(item.peerId, item.shortTitle))
             if query != "" {
                 query = ""
                 selectPeers.search("")
@@ -117,38 +124,21 @@ VStack(spacing: 0) {
             ScrollView {
                 List(spacing: 0) {
                     for item in (list.ready ? list.items : []) key item.id {
-                        if item.kind == "actionButton" {
+                        if item.kind == "peer" {
+                            VStack(spacing: 0) {
+                                PickerPeerRow(item: item, labels: trustText, selectSide: "right", picked: isSelected(item.peerId))
+                                Divider()
+                            }.fillWidth()
+                        } else if item.kind == "actionButton" {
                             ZStack(alignment: .leading) {
                                 Image(item.icon).frame(width: item.iconWidth, height: item.iconHeight).margin(leading: 6)
                                 Text(item.title).font(.row).color(item.color).lineLimit(1).padding(leading: 47, trailing: 10)
                             }.frame(height: 42).fillWidth().pressColor(.highlight).onTap { emit("tapActionButton", item.id, item.closes) }.id(item.id)
                         } else if item.kind == "separator" {
                             HStack(spacing: 0) {
-                                Text(item.title).font(size: 11.5).color(.secondary).lineLimit(1).padding(leading: 10, trailing: 10)
+                                Text(upper(item.title)).font(size: 11.5).color(.secondary).lineLimit(1).padding(leading: 10, trailing: 10)
                                 Spacer()
                             }.pixelCenter("round").frame(height: 20).fillWidth().background(.surface).id(item.id)
-                        } else if item.kind == "peer" {
-                            VStack(spacing: 0) {
-                                PeerRow(
-                                    id: item.peerId,
-                                    avatar: item.avatar,
-                                    title: item.title,
-                                    status: item.status,
-                                    statusColor: item.statusColor,
-                                    badge: item.badge,
-                                    mark: item.mark,
-                                    markWidth: item.markWidth,
-                                    leftMark: item.leftMark,
-                                    trust: item.trust,
-                                    height: 42,
-                                    photo: 32,
-                                    enabled: item.enabled,
-                                    select: "right",
-                                    picked: isSelected(item.peerId),
-                                    inset: 10
-                                )
-                                Divider()
-                            }.fillWidth()
                         } else if item.kind == "searchEmpty" {
                             VStack(spacing: 0) {
                                 Spacer()

@@ -19,16 +19,16 @@ final class StarReactionsFlowTests: XCTestCase {
         let sender = peer("2", "Alice")
         return .record([
             "ready": .bool(true),
-            "title": .string("Lab Channel"),
-            "hasPeer": .bool(true),
-            "showMe": .bool(showMe),
+            "targetTitle": .string("Lab Channel"),
+            "anonymous": .bool(!showMe),
             "own": peer("1", "Lab User"),
-            "sent": sent.map(Value.int) ?? .null,
-            "identity": .null,
             "leaders": .list([
-                .record(["key": .int(0), "peer": sender, "mine": .bool(false), "amount": .int(55), "anonymous": .bool(false)]),
-                .record(["key": .int(1), "peer": .null, "mine": .bool(false), "amount": .int(5), "anonymous": .bool(true)]),
-            ]),
+                .record(["peer": sender, "mine": .bool(false), "amount": .int(55), "anonymous": .bool(false)]),
+                .record(["peer": .null, "mine": .bool(false), "amount": .int(5), "anonymous": .bool(true)]),
+            ] + (sent.map { amount -> [Value] in
+                [.record(["peer": .null, "mine": false, "amount": 1, "anonymous": true]),
+                 .record(["peer": .null, "mine": true, "amount": .int(amount), "anonymous": true])]
+            } ?? [])),
         ])
     }
 
@@ -65,12 +65,10 @@ final class StarReactionsFlowTests: XCTestCase {
             let limit = args[1].asInt ?? 1
             return .int(min(limit, max(1, (args[0].asInt ?? 0) / 10)))
         }
-        libraries.implement("starReactions.colors") { _ in .list([.string("#ffac04"), .string("#ffca35")]) }
         libraries.implement("starReactions.shortCount") { .string($0[0].text) }
-        libraries.implement("starReactions.inlineStar") { .list([.record(["text": $0[0]])]) }
-        libraries.implement("starReactions.badgeLayout") { args in
+        libraries.implement("starReactions.badgeText") { args in
             return .record([
-                "width": .int(100), "inset": .int(18), "textWidth": .int(33), "textHeight": .int(32), "textTop": .int(10), "starTop": .int(9),
+                "width": .int(33), "height": .int(32),
                 "spans": .list([.record(["text": args[0], "host": "amount", "gen": .int(1)])]),
             ])
         }

@@ -1,5 +1,4 @@
 import Foundation
-import ExternalVideoUtils
 import MessageUtils
 import Postbox
 import TelegramCore
@@ -13,7 +12,7 @@ enum ChatMessageTimecode {
               case let .Loaded(content) = webpage.content else {
             return false
         }
-        return ExternalVideoLoader.isPlayable(content)
+        return ChatMediaUIHooks.isExternalVideoPlayable(content)
     }
 
     private static func directMediaDuration(for message: Message) -> Double? {

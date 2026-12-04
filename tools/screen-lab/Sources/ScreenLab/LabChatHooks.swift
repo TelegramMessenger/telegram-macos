@@ -24,11 +24,11 @@ enum LabChatHooks {
         ChatHistoryModelHooks.install(.placeholder)
         ChatPanelsHooks.install(.placeholder)
         ChatHistoryUIHooks.install(
-ChatHistoryUIHooks(peerInfoLink: { _, _, _, _, _, _ in 0 },
-            followResolvedNameLink: { _, _, _, _, _, _, _ in 0 },
-            botCommandLink: { _, _ in 0 },
-            codeLink: { _, _ in 0 },
-            hashtagLink: { _, _ in 0 },
+ChatHistoryUIHooks(peerInfoLink: { link, _, _, _, _, _ in LabLink(link: link) },
+            followResolvedNameLink: { link, _, _, _, _, _, _ in LabLink(link: link) },
+            botCommandLink: { command, _ in LabLink(link: command) },
+            codeLink: { code, _ in LabLink(link: code) },
+            hashtagLink: { hashtag, _ in LabLink(link: hashtag) },
             externalLink: { link, _ in LabLink(link: link) },
             giftLink: { link, _, _ in LabLink(link: link) },
             inAppLink: { url, _, _, _, _, _, _, _, _ in LabLink(link: url as String) },
@@ -68,6 +68,7 @@ ChatHistoryUIHooks(peerInfoLink: { _, _, _, _, _, _ in 0 },
             chatListFilterTitle: { _ in "" },
             emptyChatControllerType: { ViewController.self },
             wallet: ChatHistoryWalletHooks(withWalletAvailability: { _, f in f(false) }, walletContext: { _ in nil },
+                                           makeWalletTransactionController: { _, _, _, _, _ in nil },
                                            makeCardView: { _ in fatalError("lab") },
                                            resolveTonAddress: { _, _, _ in .single(nil) }),
             richText: nil)

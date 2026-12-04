@@ -10,13 +10,17 @@ meta analytics = "peer_info.recent_actions.event_types"
 import recentActions
 import ui
 
-state model = ["ready": false, "channel": false, "admins": []] from recentActions.admins()
+state model = ["ready": false, "channel": false, "admins": [], "antiSpamBot": nil] from recentActions.admins()
 state events = ["restrictions", "newMembers", "newAdmins", "groupInfo", "deletedMessages", "editedMessages", "voiceChats", "sendMessages", "pinnedMessages", "leavingMembers", "invites"]
 state excludedAdmins = []
 state expanded = []
 
 func filterName(key) = l10n("ChannelEventFilter." + key)
 func toggle(values, id) = contains(values, id) ? filter(values, value => value != id) : values + [id]
+func administrators() {
+    let bot = model.antiSpamBot
+    return bot == nil ? model.admins : [bot] + filter(model.admins, admin => admin.id != bot.id)
+}
 
 func groups() = [
     ["id": "members", "title": filterName("MembersAndAdmins"), "events": (model.channel ? [] : [["id": "restrictions", "title": filterName("NewRestrictions")]]) + [
@@ -43,11 +47,11 @@ on toggleGroup(id) {
     events = all(children, child => contains(events, child)) ? filter(events, event => !contains(children, event)) : events + filter(children, child => !contains(events, child))
 }
 on toggleEvent(id) { events = toggle(events, id) }
-on toggleAdmins() { excludedAdmins = count(excludedAdmins) == 0 ? map(model.admins, "id") : [] }
+on toggleAdmins() { excludedAdmins = count(excludedAdmins) == 0 ? map(administrators(), "id") : [] }
 on toggleAdmin(id) { excludedAdmins = toggle(excludedAdmins, id) }
 on primary() {
     if model.ready {
-        ui.done(["events": events, "excludedAdmins": excludedAdmins, "allAdmins": map(model.admins, "id"), "expanded": expanded])
+        ui.done(["events": events, "excludedAdmins": excludedAdmins, "allAdmins": map(administrators(), "id"), "expanded": expanded])
     }
 }
 
@@ -104,10 +108,10 @@ FillScreen(bottom: 10) {
         Card {
             EventGroup(id: "admins", title: l10n("Chanel.EventFilter.AllAdmins.New"), on: count(excludedAdmins) == 0)
             if contains(expanded, "admins") {
-                for admin, index in model.admins key admin.id {
+                for admin, index in administrators() key admin.id {
                     RowSeparator(inset: index == 0 ? 38 : 110)
                     HStack(spacing: 0) {
-                        PeerRow(id: admin.id, avatar: admin.avatar, title: admin.title, status: admin.owner ? l10n("Admins.Owner") : l10n("Admins.Admin"), height: 42, photo: 30, select: "left", picked: !contains(excludedAdmins, admin.id), passLeft: true)
+                        PeerRow(id: admin.id, avatar: "peer:\(admin.id)", title: admin.title, status: admin.role == "creator" ? l10n("Admins.Owner") : l10n("Admins.Admin"), height: 42, photo: 30, select: "left", picked: !contains(excludedAdmins, admin.id), passLeft: true)
                             .onTap { emit("toggleAdmin", admin.id) }
                     }.padding(leading: 36)
                 }

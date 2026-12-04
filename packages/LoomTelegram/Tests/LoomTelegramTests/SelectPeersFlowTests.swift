@@ -50,20 +50,19 @@ final class SelectPeersFlowTests: XCTestCase {
         "Pushed SelectPeersController: delete and search keys call ui.pass; token removal and search clearing work",
     ]
 
-    private func loomSource(_ fileName: String) throws -> String {
+    private func document(_ fileName: String, libraries: LoomLibraries) throws -> Document {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0..<4 { root.deleteLastPathComponent() }
-        return try String(
-            contentsOf: root.appendingPathComponent("SelectPeersUI/Sources/SelectPeersUI/Loom/\(fileName)"),
-            encoding: .utf8
-        )
+        let file = root.appendingPathComponent("SelectPeersUI/Sources/SelectPeersUI/Loom/\(fileName)")
+        let prelude = try LoomCompiler.PreparedPrelude(LoomPrelude.telegram)
+        return try Document(data: XCTUnwrap(LoomScreenBuild.compile(file: file, prelude: prelude, libraries: libraries).binary))
     }
 
     private func peerItem(
         id: String,
-        tokenId: Int,
         title: String,
         shortTitle: String? = nil,
+        isSavedMessages: Bool = false,
         status: String = "last seen recently",
         enabled: Bool = true,
         selectLeft: Bool = false,
@@ -74,20 +73,14 @@ final class SelectPeersFlowTests: XCTestCase {
             "id": .string("peer:\(id)"),
             "kind": .string("peer"),
             "peerId": .string(id),
-            "tokenId": .int(tokenId),
             "shortTitle": .string(shortTitle ?? title),
+            "isSavedMessages": .bool(isSavedMessages),
             "avatar": .string("peer:\(id)"),
             "title": .string(title),
-            "status": .string(status),
-            "statusColor": .string("secondary"),
+            "presence": .string(status),
             "enabled": .bool(enabled),
             "selectLeft": .bool(selectLeft),
             "passLeft": .bool(passLeft),
-            "badge": .string(""),
-            "mark": .string(""),
-            "markWidth": .int(16),
-            "leftMark": .string(""),
-            "trust": .string(""),
             "actions": .list(actions),
         ])
     }
@@ -112,6 +105,47 @@ final class SelectPeersFlowTests: XCTestCase {
         _ = runtime.flush()
     }
 
+    func testLocalizedRowAndTokenTitlesInBothPickers() throws {
+        let environment = DefaultEnvironment(strings: ["Peer.SavedMessages": "Saved Messages", "Peer.DeletedUser": "Deleted Account"])
+        let call: Value = ["id": "call", "icon": "phone", "width": 20, "height": 20, "label": "Call"]
+        let account = peerItem(id: "1", title: "My Account", shortTitle: "My", isSavedMessages: true, status: "", actions: [call])
+        let contact = peerItem(id: "2", title: "Contact", shortTitle: "", status: "")
+        for screen in ["app.peer_picker.loom", "create.group.members.loom"] {
+            let libraries = LoomTelegramLibraries.registry()
+            libraries.implementSource("selectPeers.initial") { _, _, update in
+                let preselected: Value = ["peerId": "3", "title": ""]
+                update(.record(["ready": true, "limit": 5, "selected": .list([preselected])]))
+                return {}
+            }
+            libraries.implementSource("selectPeers.entries") { _, _, update in
+                update(.record(["ready": true, "items": .list([account, contact])]))
+                return {}
+            }
+            let doc = try document(screen, libraries: libraries)
+            let runtime = LoomRuntime(document: doc, environment: environment, lazy: false, libraries: libraries, trust: .app)
+            runtime.activateSources()
+            _ = runtime.flush()
+
+            let rows = collectIds(runtime.root)
+            for (id, title) in [("1", "Saved Messages"), ("2", "Contact")] {
+                var texts: [String] = []
+                try XCTUnwrap(rows[id]).forEachDescendant { element in
+                    if element.kind == .text { texts.append(element.style.text) }
+                }
+                XCTAssertEqual(texts, [title], screen)
+            }
+            let initialToken: Value = ["id": 3, "title": "Deleted Account"]
+            XCTAssertEqual(collectIds(runtime.root)["search"]?.style.steps, .list([initialToken]), screen)
+            for id in ["1", "2"] {
+                XCTAssertTrue(runtime.handle("togglePeer", [.string(id)]))
+                _ = runtime.flush()
+            }
+            XCTAssertEqual(collectIds(runtime.root)["search"]?.style.steps, .list([
+                initialToken, ["id": 1, "title": "My"], ["id": 2, "title": "Deleted Account"]
+            ]), screen)
+        }
+    }
+
     func testModalSingleSelectConfirmRejectAndDisabledPeer() throws {
         XCTAssertFalse(Self.legacyBehaviourChecklist.isEmpty)
         let libraries = LoomTelegramLibraries.registry()
@@ -134,9 +168,10 @@ final class SelectPeersFlowTests: XCTestCase {
             update(.record([
                 "ready": .bool(true),
                 "revision": .int(0),
+
                 "items": .list([
-                    self.peerItem(id: "101", tokenId: 101, title: "Alice", enabled: true),
-                    self.peerItem(id: "102", tokenId: 102, title: "Blocked", enabled: false),
+                    self.peerItem(id: "101", title: "Alice", enabled: true),
+                    self.peerItem(id: "102", title: "Blocked", enabled: false),
                 ]),
             ]))
             return {}
@@ -152,7 +187,7 @@ final class SelectPeersFlowTests: XCTestCase {
             calls.append("done:\(ids)")
         }
 
-        let doc = try Document(data: LoomCompiler.compile(try loomSource("app.peer_picker.loom"), prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
+        let doc = try document("app.peer_picker.loom", libraries: libraries)
         XCTAssertEqual(doc.meta["presentation"], .string("modal"))
         XCTAssertEqual(doc.meta["analytics"], .string("app.peer_picker"))
         let runtime = LoomRuntime(document: doc, lazy: false, libraries: libraries, trust: .app)
@@ -187,9 +222,10 @@ final class SelectPeersFlowTests: XCTestCase {
             update(.record([
                 "ready": .bool(true),
                 "revision": .int(0),
+
                 "items": .list([
-                    self.peerItem(id: "102", tokenId: 102, title: "Bob Mercer", shortTitle: "Bob"),
-                    self.peerItem(id: "103", tokenId: 103, title: "Carol Lin", shortTitle: "Carol"),
+                    self.peerItem(id: "102", title: "Bob Mercer", shortTitle: "Bob"),
+                    self.peerItem(id: "103", title: "Carol Lin", shortTitle: "Carol"),
                 ]),
             ]))
             return {}
@@ -197,7 +233,7 @@ final class SelectPeersFlowTests: XCTestCase {
         libraries.implementAction("selectPeers.confirm") { args, _ in calls.append("confirm:\((args[1].asList ?? []).map(\.text).joined(separator: ","))") }
         libraries.implementAction("ui.done") { _, _ in calls.append("done") }
 
-        let doc = try Document(data: LoomCompiler.compile(try loomSource("app.peer_picker.loom"), prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
+        let doc = try document("app.peer_picker.loom", libraries: libraries)
         let runtime = LoomRuntime(document: doc, lazy: false, libraries: libraries, trust: .app)
         runtime.activateSources()
         _ = runtime.flush()
@@ -232,7 +268,7 @@ final class SelectPeersFlowTests: XCTestCase {
             update(.record([
                 "ready": .bool(true),
                 "selected": .list([
-                    .record(["peerId": .string("101"), "tokenId": .int(101), "title": .string("Alice")]),
+                    .record(["peerId": .string("101"), "title": .string("Alice")]),
                 ]),
                 "limit": .int(2),
                 "okTitle": .string("Add"),
@@ -248,10 +284,11 @@ final class SelectPeersFlowTests: XCTestCase {
             update(.record([
                 "ready": .bool(true),
                 "revision": .int(0),
+
                 "items": .list([
-                    self.peerItem(id: "101", tokenId: 101, title: "Alice Vance", shortTitle: "Alice"),
-                    self.peerItem(id: "102", tokenId: 102, title: "Bob Mercer", shortTitle: "Bob"),
-                    self.peerItem(id: "103", tokenId: 103, title: "Carol Lin", shortTitle: "Carol"),
+                    self.peerItem(id: "101", title: "Alice Vance", shortTitle: "Alice"),
+                    self.peerItem(id: "102", title: "Bob Mercer", shortTitle: "Bob"),
+                    self.peerItem(id: "103", title: "Carol Lin", shortTitle: "Carol"),
                 ]),
             ]))
             return {}
@@ -272,7 +309,7 @@ final class SelectPeersFlowTests: XCTestCase {
         }
         libraries.implementAction("ui.pass") { _, _ in calls.append("pass") }
 
-        let doc = try Document(data: LoomCompiler.compile(try loomSource("app.peer_picker.loom"), prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
+        let doc = try document("app.peer_picker.loom", libraries: libraries)
         let runtime = LoomRuntime(document: doc, lazy: false, libraries: libraries, trust: .app)
         runtime.activateSources()
         _ = runtime.flush()
@@ -289,10 +326,11 @@ final class SelectPeersFlowTests: XCTestCase {
         pushEntries?(.record([
             "ready": .bool(true),
             "revision": .int(1),
+
             "items": .list([
-                peerItem(id: "101", tokenId: 101, title: "Alice Vance", shortTitle: "Alice"),
-                peerItem(id: "102", tokenId: 102, title: "Bob Mercer", shortTitle: "Bob"),
-                peerItem(id: "103", tokenId: 103, title: "Carol Lin", shortTitle: "Carol"),
+                peerItem(id: "101", title: "Alice Vance", shortTitle: "Alice"),
+                peerItem(id: "102", title: "Bob Mercer", shortTitle: "Bob"),
+                peerItem(id: "103", title: "Carol Lin", shortTitle: "Carol"),
             ]),
         ]))
         _ = runtime.flush()
@@ -301,10 +339,11 @@ final class SelectPeersFlowTests: XCTestCase {
         pushEntries?(.record([
             "ready": .bool(true),
             "revision": .int(1),
+
             "items": .list([
-                peerItem(id: "101", tokenId: 101, title: "Alice Vance", shortTitle: "Alice"),
-                peerItem(id: "102", tokenId: 102, title: "Bob Mercer", shortTitle: "Bob", status: "online"),
-                peerItem(id: "103", tokenId: 103, title: "Carol Lin", shortTitle: "Carol"),
+                peerItem(id: "101", title: "Alice Vance", shortTitle: "Alice"),
+                peerItem(id: "102", title: "Bob Mercer", shortTitle: "Bob", status: "online"),
+                peerItem(id: "103", title: "Carol Lin", shortTitle: "Carol"),
             ]),
         ]))
         _ = runtime.flush()
@@ -365,8 +404,9 @@ final class SelectPeersFlowTests: XCTestCase {
             update(.record([
                 "ready": .bool(true),
                 "revision": .int(0),
+
                 "items": .list([
-                    self.peerItem(id: "201", tokenId: 201, title: "Dan"),
+                    self.peerItem(id: "201", title: "Dan"),
                 ]),
             ]))
             return {}
@@ -384,7 +424,7 @@ final class SelectPeersFlowTests: XCTestCase {
             calls.append("done:\(ids)")
         }
 
-        let doc = try Document(data: LoomCompiler.compile(try loomSource("app.peer_picker.loom"), prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
+        let doc = try document("app.peer_picker.loom", libraries: libraries)
         let runtime = LoomRuntime(document: doc, lazy: false, libraries: libraries, trust: .app)
         runtime.activateSources()
         _ = runtime.flush()
@@ -447,6 +487,7 @@ final class SelectPeersFlowTests: XCTestCase {
             update(.record([
                 "ready": .bool(true),
                 "revision": .int(0),
+
                 "items": .list([
                     .record([
                         "id": .string("req:0"),
@@ -476,11 +517,10 @@ final class SelectPeersFlowTests: XCTestCase {
                     .record([
                         "id": .string("sep:3:0"),
                         "kind": .string("separator"),
-                        "title": .string("CONTACTS"),
+                        "title": .string("Contacts"),
                     ]),
                     self.peerItem(
                         id: "301",
-                        tokenId: 301,
                         title: "Eve",
                         selectLeft: true,
                         passLeft: true,
@@ -511,7 +551,7 @@ final class SelectPeersFlowTests: XCTestCase {
         libraries.implementAction("selectPeers.menu") { args, _ in calls.append("menu:\(args[0].text)") }
         libraries.implementAction("ui.done") { args, _ in calls.append("done:\(args.isEmpty ? "nil" : args[0].text)") }
 
-        let doc = try Document(data: LoomCompiler.compile(try loomSource("app.peer_picker.loom"), prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
+        let doc = try document("app.peer_picker.loom", libraries: libraries)
         let runtime = LoomRuntime(document: doc, lazy: false, libraries: libraries, trust: .app)
         runtime.activateSources()
         _ = runtime.flush()
@@ -557,7 +597,7 @@ final class SelectPeersFlowTests: XCTestCase {
             update(.record([
                 "ready": .bool(true),
                 "selected": .list([
-                    .record(["peerId": .string("401"), "tokenId": .int(401), "title": .string("Grace")]),
+                    .record(["peerId": .string("401"), "title": .string("Grace")]),
                 ]),
                 "limit": .int(100),
                 "okTitle": .string("Next"),
@@ -572,16 +612,17 @@ final class SelectPeersFlowTests: XCTestCase {
             update(.record([
                 "ready": .bool(true),
                 "revision": .int(0),
+
                 "items": .list([
-                    self.peerItem(id: "401", tokenId: 401, title: "Grace"),
-                    self.peerItem(id: "402", tokenId: 402, title: "Heidi"),
-                    self.peerItem(id: "403", tokenId: 403, title: "Ivan"),
+                    self.peerItem(id: "401", title: "Grace"),
+                    self.peerItem(id: "402", title: "Heidi"),
+                    self.peerItem(id: "403", title: "Ivan"),
                 ]),
             ]))
             return {}
         }
-        libraries.implement("selectPeers.formatCount") { args in
-            .string("\(args[0].asInt ?? 0)/\(args[1].asInt ?? 0)")
+        libraries.implement("selectPeers.groupedCount") { args in
+            args[0]
         }
         libraries.implementAction("selectPeers.proceed") { args, _ in
             let ids = (args[0].asList ?? []).map(\.text).joined(separator: ",")
@@ -592,7 +633,7 @@ final class SelectPeersFlowTests: XCTestCase {
         libraries.implementAction("ui.done") { _, _ in calls.append("done") }
         libraries.implementAction("ui.pass") { _, _ in calls.append("pass") }
 
-        let doc = try Document(data: LoomCompiler.compile(try loomSource("create.group.members.loom"), prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
+        let doc = try document("create.group.members.loom", libraries: libraries)
         XCTAssertEqual(doc.meta["analytics"], .string("create.group.members"))
         XCTAssertEqual(doc.meta["done"], .string("Compose.Next"))
         let runtime = LoomRuntime(document: doc, lazy: false, libraries: libraries, trust: .app)
@@ -650,7 +691,8 @@ final class SelectPeersFlowTests: XCTestCase {
             update(.record([
                 "ready": .bool(true),
                 "revision": .int(0),
-                "items": .list([self.peerItem(id: "501", tokenId: 501, title: "Judy")]),
+
+                "items": .list([self.peerItem(id: "501", title: "Judy")]),
             ]))
             return {}
         }
@@ -658,7 +700,7 @@ final class SelectPeersFlowTests: XCTestCase {
             calls.append("proceed:\((args[0].asList ?? []).map(\.text).joined(separator: ","))")
         }
 
-        let doc = try Document(data: LoomCompiler.compile(try loomSource("create.group.members.loom"), prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
+        let doc = try document("create.group.members.loom", libraries: libraries)
         let runtime = LoomRuntime(document: doc, lazy: false, libraries: libraries, trust: .app)
         runtime.activateSources()
         _ = runtime.flush()
@@ -697,7 +739,8 @@ final class SelectPeersFlowTests: XCTestCase {
             update(.record([
                 "ready": .bool(true),
                 "revision": .int(0),
-                "items": .list([self.peerItem(id: "601", tokenId: 601, title: "Kim")]),
+
+                "items": .list([self.peerItem(id: "601", title: "Kim")]),
             ]))
             return {}
         }
@@ -710,7 +753,7 @@ final class SelectPeersFlowTests: XCTestCase {
         }
         libraries.implementAction("ui.pass") { _, _ in calls.append("pass") }
 
-        let doc = try Document(data: LoomCompiler.compile(try loomSource("app.peer_picker.loom"), prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
+        let doc = try document("app.peer_picker.loom", libraries: libraries)
         XCTAssertEqual(doc.meta["button"], .string("Modal.OK"))
         XCTAssertEqual(doc.meta["buttonState"], .string("button"))
         XCTAssertEqual(doc.meta["buttonHeight"], .int(50))
@@ -769,7 +812,8 @@ final class SelectPeersFlowTests: XCTestCase {
             update(.record([
                 "ready": .bool(true),
                 "revision": .int(0),
-                "items": .list([self.peerItem(id: "701", tokenId: 701, title: "Lena")]),
+
+                "items": .list([self.peerItem(id: "701", title: "Lena")]),
             ]))
             return {}
         }
@@ -779,7 +823,7 @@ final class SelectPeersFlowTests: XCTestCase {
             calls.append("proceed:\((args[0].asList ?? []).map(\.text).joined(separator: ","))")
         }
 
-        let doc = try Document(data: LoomCompiler.compile(try loomSource("create.group.members.loom"), prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
+        let doc = try document("create.group.members.loom", libraries: libraries)
         let runtime = LoomRuntime(document: doc, lazy: false, libraries: libraries, trust: .app)
         runtime.activateSources()
         _ = runtime.flush()
@@ -797,7 +841,8 @@ final class SelectPeersFlowTests: XCTestCase {
         pushEntries?(.record([
             "ready": .bool(true),
             "revision": .int(1),
-            "items": .list([peerItem(id: "701", tokenId: 701, title: "Lena")]),
+
+            "items": .list([peerItem(id: "701", title: "Lena")]),
         ]))
         _ = runtime.flush()
         XCTAssertEqual(calls, ["search:le"])

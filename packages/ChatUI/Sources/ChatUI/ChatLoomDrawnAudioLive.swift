@@ -346,8 +346,8 @@ final class ChatLoomDrawnAudioLive: NSObject, APDelegate {
         if let outgoingSong { refreshRoundPlayback(for: outgoingSong) }
     }
 
-    private func songState(_ message: Message) -> APState? {
-        guard let song = player?.currentSong, song.entry.isEqual(to: message) else { return nil }
+    private func songState(_ message: Message, file: TelegramMediaFile) -> APState? {
+        guard let song = player?.currentSong, song.resource.id == file.resource.id, song.entry.isEqual(to: message) else { return nil }
         return song.state
     }
 
@@ -470,7 +470,7 @@ final class ChatLoomDrawnAudioLive: NSObject, APDelegate {
     private func record(kind: ChatLoomDrawnAudio.Kind, parameters source: ChatMediaLayoutParameters, item: ChatHistoryMessageRow, message: Message, file: TelegramMediaFile, roundCompletionTime: CFTimeInterval? = nil) -> [String: ChatLoomDrawnAudio.Field] {
         let resourceState = resourceStates[ResourceKey(message: message.id, resource: file.resource.id)]
         let known = resourceState?.status
-        let song = songState(message)
+        let song = songState(message, file: file)
         var fields: [String: ChatLoomDrawnAudio.Field] = [:]
         switch kind {
         case .voice:
@@ -723,20 +723,9 @@ final class ChatLoomDrawnAudioLive: NSObject, APDelegate {
             if message.autoclearTimeout != nil, message.id.peerId.namespace != Namespaces.Peer.SecretChat {
                 report(entry)
                 showSingleTimeMedia(context: context, message: message)
-            } else if let controller = ChatMediaUIHooks.shared.getAudioPlayer(context), controller.playOrPause(message.id) {
+            } else if parameters.toggleAudio(message, resource: file.resource.id, context: context) {
             } else {
-                let controller: APController
-                let isWebpage = (parameters as? ChatMediaVoiceLayoutParameters)?.isWebpage ?? (parameters as? ChatMediaVideoMessageLayoutParameters)?.isWebpage ?? false
-                if isWebpage {
-                    let name = entry.kind == .voice ? L.audioController.voiceMessage : L.audioController.videoMessage
-                    if entry.kind == .voice, let voice = parameters as? ChatMediaVoiceLayoutParameters {
-                        controller = APSingleResourceController(context: context, wrapper: APSingleWrapper(resource: voice.resource, name: name, performer: message.author?.displayTitle, duration: voice.duration, id: message.chatStableId, file: file), streamable: false, volume: FastSettings.volumeRate)
-                    } else {
-                        controller = APSingleResourceController(context: context, wrapper: APSingleWrapper(resource: file.resource, mimeType: file.mimeType, name: name, performer: message.author?.displayTitle, duration: file.duration, id: file.fileId, file: file), streamable: false)
-                    }
-                } else {
-                    controller = APChatVoiceController(context: context, chatLocationInput: parameters.chatLocationInput(message), mode: parameters.chatMode, index: MessageIndex(message), volume: FastSettings.volumeRate)
-                }
+                let controller = parameters.audioController(for: message, file: file, context: context)
                 report(entry)
                 (parameters as? ChatMediaVoiceLayoutParameters)?.showPlayer(controller)
                 (parameters as? ChatCompactAttachmentParameters)?.voice?.showPlayer(controller)
@@ -746,14 +735,9 @@ final class ChatLoomDrawnAudioLive: NSObject, APDelegate {
         case .music:
             guard let parameters = entry.parameters as? ChatMediaMusicLayoutParameters else { return }
             if message.flags.contains(.Unsent), !message.flags.contains(.Failed) { return }
-            if let controller = ChatMediaUIHooks.shared.getAudioPlayer(context), controller.playOrPause(message.id) {
+            if parameters.toggleAudio(message, resource: file.resource.id, context: context) {
             } else {
-                let controller: APController
-                if parameters.isWebpage {
-                    controller = APSingleResourceController(context: context, wrapper: APSingleWrapper(resource: parameters.resource, mimeType: parameters.file.mimeType, name: parameters.title, performer: parameters.performer, duration: parameters.file.duration, id: message.chatStableId, file: parameters.file), streamable: true, volume: FastSettings.volumeRate)
-                } else {
-                    controller = APChatMusicController(context: context, chatLocationInput: parameters.chatLocationInput(message), mode: parameters.chatMode, index: MessageIndex(message), volume: FastSettings.volumeRate)
-                }
+                let controller = parameters.audioController(for: message, file: file, context: context)
                 report(entry)
                 parameters.showPlayer(controller)
                 controller.start()
@@ -794,7 +778,7 @@ final class ChatLoomDrawnAudioLive: NSObject, APDelegate {
 
     private func scrub(_ entry: Tracked, fraction: Double, ended: Bool) {
         guard let controller = ChatMediaUIHooks.shared.getAudioPlayer(context), let song = controller.currentSong,
-              song.entry.isEqual(to: entry.message) else {
+              song.resource.id == entry.file.resource.id, song.entry.isEqual(to: entry.message) else {
             scrubbing = nil
             return
         }
@@ -858,7 +842,7 @@ final class ChatLoomDrawnAudioLive: NSObject, APDelegate {
         case "expanded": resting = .text_to_voice
         default: resting = .voice_to_text
         }
-        let image = images.transcribe(resting)
+        let image = images.transcribe(resting, color: color)
         if let previous = transcribeStates[stableId], previous != family {
             transcribeTransitions[stableId] = nil
             if family != "locked", previous != "locked" {
@@ -989,13 +973,13 @@ final class ChatLoomDrawnAudioImages: LoomImageSource {
         self.context = context
         self.fallback = fallback
         pipeline.register(Self.glyphPrefix) { name, size, scale, deliver in
-            guard makeLottieRenderer != nil, let glyph = LocalAnimatedSticker(rawValue: String(name.dropFirst(Self.glyphPrefix.count))) else {
+            guard makeLottieRenderer != nil, let spec = Self.glyphSpec(String(name.dropFirst(Self.glyphPrefix.count))) else {
                 deliver(nil, true)
                 return nil
             }
             LoomImagePipeline.background {
-                let image = glyph.data.flatMap { makeLottieImage(from: $0, key: glyph.rawValue, size: size, scale: scale) }
-                deliver(image?.precomposed(scale: scale), true)
+                let image = spec.glyph.data.flatMap { makeLottieImage(from: $0, key: spec.glyph.rawValue, size: size, scale: scale) }
+                deliver(image?.precomposed(spec.color, scale: scale), true)
             }
             return nil
         }
@@ -1005,8 +989,18 @@ final class ChatLoomDrawnAudioImages: LoomImageSource {
         }
     }
 
-    func transcribe(_ glyph: LocalAnimatedSticker) -> String {
-        Self.glyphPrefix + glyph.rawValue
+    func transcribe(_ glyph: LocalAnimatedSticker, color: NSColor) -> String {
+        guard let rgb = color.usingColorSpace(.sRGB) else { return Self.glyphPrefix + glyph.rawValue }
+        let components = [rgb.redComponent, rgb.greenComponent, rgb.blueComponent, rgb.alphaComponent].map { String(format: "%.4f", Double($0)) }
+        return Self.glyphPrefix + glyph.rawValue + "@" + components.joined(separator: ",")
+    }
+
+    private static func glyphSpec(_ value: String) -> (glyph: LocalAnimatedSticker, color: NSColor?)? {
+        let parts = value.split(separator: "@", maxSplits: 1).map(String.init)
+        guard let first = parts.first, let glyph = LocalAnimatedSticker(rawValue: first) else { return nil }
+        let components = parts.count == 2 ? parts[1].split(separator: ",").compactMap { Double($0) } : []
+        guard components.count == 4 else { return (glyph, nil) }
+        return (glyph, NSColor(srgbRed: components[0], green: components[1], blue: components[2], alpha: components[3]))
     }
 
     private func store(_ name: String, _ raster: Raster) -> String {

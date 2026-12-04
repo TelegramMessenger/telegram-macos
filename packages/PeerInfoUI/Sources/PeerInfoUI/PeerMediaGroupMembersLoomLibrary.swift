@@ -34,7 +34,9 @@ enum PeerMediaGroupMembersLoomLibrary {
         var presence: TelegramUserPresence?
         var activity: ChatActivityPresentation?
         var story: PeerStoryStats?
-        var role: GroupInfoMemberStatus = .member
+        var badge: AdminBadgeType = .none
+        var rank: String?
+        var joinedAt: Int32?
         var channelParticipant: RenderedChannelParticipant?
         var deletable = false
         var canRemove = false
@@ -45,7 +47,9 @@ enum PeerMediaGroupMembersLoomLibrary {
 
         func hasSameRecord(as other: Member) -> Bool {
             peer.isEqual(other.peer)
-                && role == other.role
+                && badge == other.badge
+                && rank == other.rank
+                && joinedAt == other.joinedAt
                 && presence == other.presence
                 && activity?.animation == other.activity?.animation
                 && activity?.text == other.activity?.text
@@ -58,16 +62,14 @@ enum PeerMediaGroupMembersLoomLibrary {
                 && canEditTag == other.canEditTag
         }
 
-        var badge: (String, AdminBadgeType) {
-            switch role {
-            case let .creator(rank): return (rank, .owner)
-            case let .admin(rank): return (rank, .admin)
-            case let .memberTag(rank): return (rank, .none)
-            case .member: return ("", .none)
+        var tagTitle: String {
+            if let rank { return rank }
+            switch badge {
+            case .owner: return L.chat.ownerBadge
+            case .admin: return L.chat.adminBadge
+            case .none: return ""
             }
         }
-
-        var canShowTag: Bool { channelParticipant != nil && !badge.0.isEmpty && !canEditTag }
     }
 
     private final class Session<Context: AccountContextProtocol> {
@@ -82,7 +84,6 @@ enum PeerMediaGroupMembersLoomLibrary {
         var members: [PeerId: Member] = [:]
         private var recordAppearance: Appearance?
         private var recordTimestamp: Int32?
-        private var recordRemoving: Set<PeerId> = []
         var editing = false
         var group: Peer?
         var profileTheme: PeerInfoRowTheme?
@@ -159,14 +160,14 @@ enum PeerMediaGroupMembersLoomLibrary {
             recordTimestamp = timestamp
 
             var rows: [Member] = []
-            var limitPreview = false
-            var showMore = false
+            var memberCount: Int32?
+            var membersHidden: Bool?
             if let group = group as? TelegramGroup, let data = input.view.cachedData as? CachedGroupData {
                 rows = basicMembers(group, data: data, input: input)
             } else if let channel = group as? TelegramChannel, let data = input.view.cachedData as? CachedChannelData {
                 rows = channelMembers(channel, input: input)
-                limitPreview = (data.participantsSummary.memberCount ?? 0) > 100
-                showMore = limitPreview && (channel.isAdmin || !(data.membersHidden.knownValue?.value ?? false))
+                memberCount = data.participantsSummary.memberCount
+                membersHidden = data.membersHidden.knownValue?.value
             }
 
             images.update(rows.map(\.peer))
@@ -174,13 +175,12 @@ enum PeerMediaGroupMembersLoomLibrary {
             nextMembers.reserveCapacity(rows.count)
             let records = rows.map { row -> Value in
                 let id = row.peer.id
-                let enabled = !removing.contains(id)
                 let value: Value
-                if sameAppearance, (row.presence == nil || sameTime), enabled == !recordRemoving.contains(id),
+                if sameAppearance, (row.presence == nil || sameTime),
                    let previous = members[id], let record = previous.record, row.hasSameRecord(as: previous) {
                     value = record
                 } else {
-                    value = memberRecord(row, enabled: enabled, palette: palette, timestamp: timestamp)
+                    value = memberRecord(row, timestamp: timestamp)
                 }
                 if nextMembers[id] == nil {
                     var member = row
@@ -190,22 +190,28 @@ enum PeerMediaGroupMembersLoomLibrary {
                 return value
             }
             members = nextMembers
-            recordRemoving = removing
             storyControls = storyControls.filter { $0.value.control != nil }
             let card = palette.cardLayout
             return .record([
                 "rows": .list(records),
                 "editing": .bool(input.editing),
-                "limitPreview": .bool(limitPreview),
-                "showMore": .bool(showMore),
+                "basicGroup": .bool(group is TelegramGroup),
+                "memberCount": memberCount.map { .int(Int($0)) } ?? .null,
+                "membersHidden": membersHidden.map(Value.bool) ?? .null,
+                "isAdmin": .bool((group as? TelegramChannel)?.isAdmin == true),
+                "highlightAdmins": .bool(group?.groupAccess.highlightAdmins == true),
+                "removing": .record(removing.reduce(into: [:]) { $0[String($1.toInt64())] = .bool(true) }),
+                "ownerColor": color(premiumGradient[1]),
+                "adminColor": color(theme.colors.greenUI),
                 "background": color(palette.backgroundColor),
                 "text": color(palette.textColor),
                 "secondary": color(palette.grayTextColor),
                 "border": color(palette.borderColor),
                 "accent": color(palette.accentColor),
                 "maxWidth": card.map { .double(Double($0.maxWidth)) } ?? .null,
-                "horizontalInset": .double(Double(card?.horizontalInset ?? 0)),
-                "radius": .double(Double(card?.cornerRadius ?? (theme.colors.listBackground == theme.colors.background ? 0 : 20))),
+                "horizontalInset": card.map { .double(Double($0.horizontalInset)) } ?? .null,
+                "radius": card.map { .double(Double($0.cornerRadius)) } ?? .null,
+                "plainBackground": .bool(theme.colors.listBackground == theme.colors.background),
             ])
         }
 
@@ -215,18 +221,20 @@ enum PeerMediaGroupMembersLoomLibrary {
 
         private func basicMembers(_ group: TelegramGroup, data: CachedGroupData, input: Input) -> [Member] {
             let accountId = context.peerId
-            return (data.participants?.participants ?? []).compactMap { participant -> (GroupParticipant, Member)? in
+            let participants = (data.participants?.participants ?? []).compactMap { participant -> (GroupParticipant, Member)? in
                 guard let peer = input.view.peers[participant.peerId] else { return nil }
                 var member = Member(
                     peer: peer, presence: input.view.peerPresences[peer.id] as? TelegramUserPresence,
                     activity: Self.memberActivity(for: peer, input.activities[peer.id]), story: input.stories[peer.id]
                 )
-                if group.groupAccess.highlightAdmins {
-                    switch participant {
-                    case .creator: member.role = .creator(rank: L.chat.ownerBadge)
-                    case .admin: member.role = .admin(rank: L.chat.adminBadge)
-                    case .member: break
-                    }
+                switch participant {
+                case .creator:
+                    member.badge = .owner
+                case let .admin(_, _, joinedAt, _):
+                    member.badge = .admin
+                    member.joinedAt = joinedAt
+                case let .member(_, _, joinedAt, _):
+                    member.joinedAt = joinedAt
                 }
                 member.deletable = group.canRemoveParticipant(participant) || (participant.invitedBy == accountId && peer.id != accountId)
                 if peer.id != accountId {
@@ -237,9 +245,13 @@ enum PeerMediaGroupMembersLoomLibrary {
                     }
                 }
                 return (participant, member)
-            }.sorted { lhs, rhs in
-                precedes(lhs.1, rhs.1) ?? (lhs.0 < rhs.0)
-            }.map(\.1)
+            }
+            if Set(participants.lazy.map { $0.0.peerId }).count != participants.count {
+                return participants.sorted { lhs, rhs in
+                    precedes(lhs.1, rhs.1) ?? (lhs.0 < rhs.0)
+                }.map(\.1)
+            }
+            return participants.map(\.1)
         }
 
         private func channelMembers(_ channel: TelegramChannel, input: Input) -> [Member] {
@@ -256,15 +268,11 @@ enum PeerMediaGroupMembersLoomLibrary {
                 member.deletable = channel.canRemoveParticipant(participant.participant, accountId: accountId)
                 switch participant.participant {
                 case let .creator(_, _, rank):
-                    if channel.groupAccess.highlightAdmins { member.role = .creator(rank: rank ?? L.chat.ownerBadge) }
+                    member.badge = .owner
+                    member.rank = rank
                 case let .member(_, _, admin, _, rank, _):
-                    if channel.groupAccess.highlightAdmins {
-                        if admin != nil {
-                            member.role = .admin(rank: rank ?? L.chat.adminBadge)
-                        } else if let rank, !rank.isEmpty {
-                            member.role = .memberTag(rank: rank)
-                        }
-                    }
+                    member.badge = admin == nil ? .none : .admin
+                    member.rank = rank
                     if peer.id != accountId {
                         member.canPromote = admin == nil && channel.hasPermission(.addAdmins)
                         member.canRestrict = channel.hasPermission(.banMembers)
@@ -285,63 +293,53 @@ enum PeerMediaGroupMembersLoomLibrary {
             return nil
         }
 
-        private func memberRecord(_ member: Member, enabled: Bool, palette: PeerInfoRowTheme, timestamp: Int32) -> Value {
+        private func memberRecord(_ member: Member, timestamp: Int32) -> Value {
             let peer = member.peer
             let id = String(peer.id.toInt64())
-            let (rank, badge) = member.badge
-            let rankColor: NSColor
-            switch badge {
-            case .owner: rankColor = premiumGradient[1]
-            case .admin: rankColor = theme.colors.greenUI
-            default: rankColor = palette.grayTextColor
+            let role: String
+            switch member.badge {
+            case .owner: role = "owner"
+            case .admin: role = "admin"
+            case .none: role = "member"
             }
-
-            let status: String
-            let statusColor: NSColor
-            if let user = peer as? TelegramUser, let bot = user.botInfo {
-                let access = bot.flags.contains(.hasAccessToChatHistory) || badge != .none
-                status = access ? L.peerInfo.botStatusHasAccess : L.peerInfo.botStatusHasNoAccess
-                statusColor = palette.grayTextColor
-            } else if let presence = member.presence {
-                (status, _, statusColor) = userPresenceText(
-                    presence, timeDifference: context.timeDifference, relativeTo: timestamp, customTheme: profileTheme.map { UserPresenceColors(grayTextColor: $0.grayTextColor, accentColor: $0.accentColor) }
-                )
-            } else {
-                status = L.peer.statusRecently
-                statusColor = palette.grayTextColor
-            }
-
-            return .record([
+            let bot = (peer as? TelegramUser)?.botInfo
+            let presence = bot == nil ? member.presence.map {
+                userPresenceText($0, timeDifference: context.timeDifference, relativeTo: timestamp,
+                                 customTheme: profileTheme.map { UserPresenceColors(grayTextColor: $0.grayTextColor, accentColor: $0.accentColor) })
+            } : nil
+            var fields: LoomRecord = [
                 "id": .string(id), "title": .string(peer.displayTitle), "avatar": .string(LoomPeerAvatars.name(peer.id)),
-                "status": .string(status), "statusColor": color(statusColor), "enabled": .bool(enabled),
-                "deletable": .bool(member.deletable), "editTag": .bool(member.canEditTag), "tagInfo": .bool(member.canShowTag),
-                "rank": .string(rank), "rankColor": color(rankColor), "rankPill": .bool(badge != .none),
-                "mark": .string(PremiumStatusControl.hasControl(peer, left: false) ? "peerStatus:\(id)" : ""),
-                "markWidth": .double(Double(PremiumStatusControl.controlSize(peer, false, left: false)?.width ?? 16)),
-                "leftMark": .string(PremiumStatusControl.hasControl(peer, left: true) ? "peerStatus:\(id):left" : ""),
-                "leftMarkWidth": .double(Double(PremiumStatusControl.controlSize(peer, false, left: true)?.width ?? 16)),
-                "trust": .string(PremiumStatusControl.accessibilityTrustLabel(peer) ?? ""),
+                "presenceText": presence.map { .string($0.0) } ?? .null,
+                "presenceColor": presence.map { color($0.2) } ?? .null,
+                "botAccess": bot.map { .bool($0.flags.contains(.hasAccessToChatHistory)) } ?? .null,
+                "role": .string(role), "rank": member.rank.map(Value.string) ?? .null,
+                "deletable": .bool(member.deletable), "editTag": .bool(member.canEditTag),
+                "channelParticipant": .bool(member.channelParticipant != nil),
+                "restrict": .bool(member.canRestrict), "promote": .bool(member.canPromote), "remove": .bool(member.canRemove),
+                "markWidth": PremiumStatusControl.controlSize(peer, false, left: false).map { .double(Double($0.width)) } ?? .null,
+                "leftMarkWidth": PremiumStatusControl.controlSize(peer, false, left: true).map { .double(Double($0.width)) } ?? .null,
+                "scam": .bool(peer.isScam), "fake": .bool(peer.isFake), "verified": .bool(peer.isVerified),
                 "activity": member.activity.map {
                     .record(["animation": .int($0.animation.rawValue), "text": .string($0.text)])
                 } ?? .null,
                 "story": .bool(member.story != nil),
-                "menu": .list(menu(member)),
-            ])
-        }
-
-        private func menu(_ member: Member) -> [Value] {
-            func item(_ id: String, _ title: String, _ icon: String, destructive: Bool = false) -> Value {
-                .record(["id": .string(id), "title": .string(title), "icon": .string(icon), "destructive": .bool(destructive)])
+            ]
+            if member.channelParticipant == nil {
+                fields["peerNumber"] = .int(Int(peer.id.id._internalGetInt64Value()))
+                fields["joinedAt"] = member.joinedAt.map { .int(Int($0)) } ?? .null
+                if let status = member.presence?.status {
+                    switch status {
+                    case let .present(until):
+                        fields["presence"] = .string("present")
+                        fields["until"] = .int(Int(until))
+                    case .recently: fields["presence"] = .string("recently")
+                    case .lastWeek: fields["presence"] = .string("lastWeek")
+                    case .lastMonth: fields["presence"] = .string("lastMonth")
+                    case .none: fields["presence"] = .string("none")
+                    }
+                }
             }
-            var items: [Value] = []
-            if member.canEditTag { items.append(item("editTag", L.channel.memberEditTag, "menu_tag_rename")) }
-            if member.canRestrict { items.append(item("restrict", L.channel.memberRestrict, "menu_restrict")) }
-            if member.canPromote { items.append(item("promote", L.channel.memberPromote, "menu_promote")) }
-            if member.canRemove {
-                if member.channelParticipant != nil { items.append(.record(["separator": .bool(true)])) }
-                items.append(item("remove", L.peerInfo.groupMenuDelete, "menu_delete", destructive: true))
-            }
-            return items
+            return .record(fields)
         }
 
         func perform(_ id: PeerId, _ action: String) {
@@ -357,9 +355,10 @@ enum PeerMediaGroupMembersLoomLibrary {
                 if let participant = member.channelParticipant {
                     PeerInfoAppActions.showChannelParticipantObserved(context, peerId, participant, analyticsContext: target)
                 }
-            case "tagInfo" where member.canShowTag:
-                let (tag, badge) = member.badge
-                PeerInfoAppActions.showUserTagInfoObserved(context, tag, member.peer.compactDisplayTitle, group?.compactDisplayTitle ?? "", badge, false, analyticsContext: target)
+            case "tagInfo" where member.channelParticipant != nil && group?.groupAccess.highlightAdmins == true && !member.canEditTag:
+                let tag = member.tagTitle
+                guard !tag.isEmpty else { return }
+                PeerInfoAppActions.showUserTagInfoObserved(context, tag, member.peer.compactDisplayTitle, group?.compactDisplayTitle ?? "", member.badge, false, analyticsContext: target)
             case "promote" where member.canPromote:
                 if let participant = member.channelParticipant,
                    let controller = LoomScreens.modal("channel.admin", context: context, native: [

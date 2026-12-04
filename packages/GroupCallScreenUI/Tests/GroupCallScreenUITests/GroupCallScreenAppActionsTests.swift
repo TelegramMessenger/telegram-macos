@@ -1,6 +1,5 @@
 import XCTest
 import ChatModeTypes
-import EntertainmentUI
 import Postbox
 import TGUIKit
 import TelegramContext

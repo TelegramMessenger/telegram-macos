@@ -51,13 +51,13 @@ final class StorageUsageChatsFlowTests: XCTestCase {
         }
     }
 
-    private func peer(_ id: String, _ title: String, _ size: String, bytes: Int = 1, picked: Bool = false) -> Value {
-        .record(["id": .string(id), "title": .string(title), "avatar": .string("peer:\(id)"), "size": .string(size), "bytes": .int(bytes), "picked": .bool(picked)])
+    private func peer(_ id: String, _ title: String?, _ size: String, bytes: Int = 1, picked: Bool = false) -> Value {
+        .record(["id": .string(id), "title": title.map(Value.string) ?? .null, "avatar": .string("peer:\(id)"), "size": .string(size), "bytes": .int(bytes), "picked": .bool(picked)])
     }
 
     private func snapshot(editing: Bool, picked: Set<String> = []) -> Value {
         .record(["ready": .bool(true), "editing": .bool(editing), "peers": .list([
-            peer("10", "Saved Messages", "1.2 GB", picked: picked.contains("10")),
+            peer("10", nil, "1.2 GB", picked: picked.contains("10")),
             peer("20", "Group", "300 MB", picked: picked.contains("20")),
             peer("30", "Empty", "0 B", bytes: 0),
         ])])
@@ -89,6 +89,7 @@ final class StorageUsageChatsFlowTests: XCTestCase {
         XCTAssertNil(element(runtime, id: "10"))
         fixture.publish?(snapshot(editing: false))
         let row = try XCTUnwrap(element(runtime, id: "10"))
+        XCTAssertNotNil(descendant(row) { $0.style.text == "Peer.SavedMessages" })
         XCTAssertEqual(descendant(row) { $0.style.image == "peer:10" }?.frame.size, CGSize(width: 30, height: 30))
         XCTAssertNil(descendant(runtime.root) { $0.style.image == "icon.chatToggleUnselected" })
         try perform(runtime, id: "10")

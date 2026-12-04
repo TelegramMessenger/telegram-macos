@@ -38,8 +38,8 @@ final class GalleryVideoImages: LoomImageSource {
         previewImage = image
     }
 
-    func rateImageSize(for rate: String) -> NSSize {
-        let image = cachedRateImage(rate)
+    func rateImageSize(for rate: Double) -> NSSize {
+        let image = cachedRateImage(String(format: "%.1fx", rate))
         return image.backingSize
     }
 
@@ -83,7 +83,7 @@ final class GalleryVideoLoomLibrary {
     private var snapshot: [String: Value]
     private var anchors: [String: Control] = [:]
     private let bufferingIndicatorDisposable = MetaDisposable()
-    private let bufferingIndicatorPromise = Promise<Bool>(false)
+    private let bufferingIndicatorPromise = Promise<Value>(.null)
     private var adMaxTimer: SwiftSignalKit.Timer?
     private var adClockTimer: SwiftSignalKit.Timer?
     private var adMessage: Message?
@@ -115,13 +115,13 @@ final class GalleryVideoLoomLibrary {
         let clocks = GalleryVideoClocks()
         self.clocks = clocks
         let clockLabels = clocks.update(timestamp: 0, duration: 0, font: .medium(11))
-        let rateText = String(format: "%.1fx", FastSettings.playingVideoRate)
-        let rateSize = images.rateImageSize(for: rateText)
+        let rate = FastSettings.playingVideoRate
+        let rateSize = images.rateImageSize(for: rate)
         let volumeIconWidth = Int(theme.icons.videoPlayerVolume.backingSize.width)
         self.snapshot = [
             "status": .string("paused"),
             "bufferingWhilePlaying": .bool(false),
-            "showBuffering": .bool(false),
+            "bufferingSample": .null,
             "timestamp": .double(0),
             "elapsedClock": clockLabels.elapsed,
             "durationClock": clockLabels.duration,
@@ -138,35 +138,26 @@ final class GalleryVideoLoomLibrary {
             "isPip": .bool(false),
             "isPipMode": .bool(false),
             "isFullscreen": .bool(false),
-            "rateText": .string(rateText),
-            "hasQualities": .bool(false),
-            "qualityIcon": .string("auto"),
-            "optionsWidth": .int(Int(rateSize.width)),
-            "optionsHeight": .int(Int(rateSize.height)),
-            "previewVisible": .bool(false),
-            "previewImage": .string(""),
-            "previewWidth": .int(0),
-            "previewHeight": .int(0),
+            "videoRate": .double(rate),
+            "qualityCount": .int(0),
+            "preferredQuality": .null,
+            "qualityIconSizes": Self.qualityIconSizes(),
+            "rateSize": Self.imageSize(rateSize),
+            "previewFrame": .null,
             "previewFraction": .double(0),
-            "previewTime": .int(0),
-            "adVisible": .bool(false),
-            "adId": .int(0),
-            "adHeight": .int(54),
-            "adAvatar": .string(""),
-            "adTitle": .string(""),
-            "adSpans": .list([]),
+            "previewDuration": .double(0),
+            "ad": .null,
+            "adTextHeights": .null,
             "adDeadline": .double(0),
             "adPausedAt": .null,
             "adClock": .double(0),
             "adMinDuration": .double(15),
-            "adSponsorInfo": .string(""),
-            "adAdditionalInfo": .string(""),
             "isPremium": .bool(context.isPremium),
             "premiumIsBlocked": .bool(context.premiumIsBlocked),
         ]
         self.state = ValuePromise(.record(snapshot))
-        bufferingIndicatorDisposable.set(bufferingIndicatorPromise.get().start(next: { [weak self] show in
-            self?.set(["showBuffering": .bool(show)])
+        bufferingIndicatorDisposable.set(bufferingIndicatorPromise.get().start(next: { [weak self] sample in
+            self?.set(["bufferingSample": sample])
         }))
     }
 
@@ -205,7 +196,7 @@ final class GalleryVideoLoomLibrary {
         }
         libraries.implementAction("galleryVideo.scrubStart") { [self] _, _ in
             isScrubbing = true
-            set(["previewVisible": .bool(false)])
+            set(["previewFrame": .null])
             interactions?.pause()
         }
         libraries.implementAction("galleryVideo.scrub") { [self] args, _ in
@@ -214,12 +205,12 @@ final class GalleryVideoLoomLibrary {
             let clamped = min(1, max(0, fraction))
             let duration = currentStatus?.duration ?? snapshot["duration"]?.asDouble ?? 0
             if live {
-                set(["previewVisible": .bool(false)])
+                set(["previewFrame": .null])
                 interactions?.pause()
             } else {
                 set([
                     "previewFraction": .double(clamped),
-                    "previewTime": .int(Int(round(duration * clamped))),
+                    "previewDuration": .double(duration),
                 ])
                 interactions?.play()
             }
@@ -231,7 +222,7 @@ final class GalleryVideoLoomLibrary {
                 isScrubbing = false
                 onHideLivePreview?()
             } else {
-                set(["previewVisible": .bool(false)])
+                set(["previewFrame": .null])
             }
             interactions?.scrobbling(nil)
             if live {
@@ -338,7 +329,7 @@ final class GalleryVideoLoomLibrary {
     func setViewportSize(_ size: NSSize) {
         viewportSize = size
         if let adMessage {
-            set(["adHeight": .int(measureAdHeight(message: adMessage, width: currentAdWidth()))])
+            set(["adTextHeights": measureAdText(message: adMessage, width: currentAdWidth())])
         }
     }
 
@@ -353,7 +344,7 @@ final class GalleryVideoLoomLibrary {
     func setControlsHidden(_ hidden: Bool) {
         var patch: [String: Value] = ["controlsHidden": .bool(hidden)]
         if hidden {
-            patch["previewVisible"] = .bool(false)
+            patch["previewFrame"] = .null
         }
         set(patch)
     }
@@ -369,7 +360,7 @@ final class GalleryVideoLoomLibrary {
         var patch: [String: Value] = ["isPipMode": .bool(isPipMode)]
         if let adMessage {
             let width = isPipMode ? max(0, viewportSize.width - 40) : currentControlsWidth()
-            patch["adHeight"] = .int(measureAdHeight(message: adMessage, width: width))
+            patch["adTextHeights"] = measureAdText(message: adMessage, width: width)
         }
         set(patch)
     }
@@ -378,12 +369,6 @@ final class GalleryVideoLoomLibrary {
         let oldValue = currentStatus
         currentStatus = status
         if let status {
-            switch status.status {
-            case .buffering:
-                bufferingIndicatorPromise.set(.single(isStreamable) |> delay(0.2, queue: Queue.mainQueue()))
-            default:
-                bufferingIndicatorPromise.set(.single(false))
-            }
             let statusName: String
             let whilePlaying: Bool
             var playbackValue: Value = .null
@@ -412,6 +397,7 @@ final class GalleryVideoLoomLibrary {
                 statusName = "buffering"
                 whilePlaying = playing
             }
+            publishBufferingSample(statusName)
             let clockLabels = clocks.update(timestamp: status.timestamp, duration: status.duration, font: .medium(11))
             var patch: [String: Value] = [
                 "status": .string(statusName),
@@ -431,7 +417,7 @@ final class GalleryVideoLoomLibrary {
             }
             set(patch)
         } else {
-            bufferingIndicatorPromise.set(.single(isStreamable))
+            publishBufferingSample(nil)
             let clockLabels = clocks.update(timestamp: snapshot["timestamp"]?.asDouble ?? 0, duration: 0, font: .medium(11))
             set([
                 "status": .string("paused"),
@@ -441,6 +427,16 @@ final class GalleryVideoLoomLibrary {
                 "durationClock": clockLabels.duration,
                 "playback": .null,
             ])
+        }
+    }
+
+    private func publishBufferingSample(_ status: String?) {
+        let sample: Value = .record(["status": status.map(Value.string) ?? .null, "streamable": .bool(isStreamable)])
+        let signal = Signal<Value, NoError>.single(sample)
+        if status == "buffering" {
+            bufferingIndicatorPromise.set(signal |> delay(0.2, queue: Queue.mainQueue()))
+        } else {
+            bufferingIndicatorPromise.set(signal)
         }
     }
 
@@ -468,29 +464,22 @@ final class GalleryVideoLoomLibrary {
     }
 
     func updatePreviewFrame(_ image: CGImage?, size: NSSize) {
-        images.updatePreview(image)
-        if image != nil {
-            previewSeq += 1
-            set([
-                "previewVisible": .bool(true),
-                "previewImage": .string("galleryVideo:preview:\(previewSeq)"),
-                "previewWidth": .int(Int(size.width.rounded())),
-                "previewHeight": .int(Int(size.height.rounded())),
-            ])
-        } else {
-            set([
-                "previewVisible": .bool(false),
-                "previewImage": .string(""),
-            ])
+        guard let image else {
+            hidePreview()
+            return
         }
+        images.updatePreview(image)
+        previewSeq += 1
+        set(["previewFrame": .record([
+            "sequence": .int(previewSeq),
+            "width": .double(size.width),
+            "height": .double(size.height),
+        ])])
     }
 
     func hidePreview() {
         images.updatePreview(nil)
-        set([
-            "previewVisible": .bool(false),
-            "previewImage": .string(""),
-        ])
+        set(["previewFrame": .null])
     }
 
     func setAd(message: Message?, arguments: SVideoAdsArguments?) {
@@ -501,13 +490,8 @@ final class GalleryVideoLoomLibrary {
         guard let message else {
             adMenuClock.replaceAd(deadline: nil)
             publishAdClock(at: Date().timeIntervalSince1970, changes: [
-                "adVisible": .bool(false),
+                "ad": .null,
                 "adPausedAt": .null,
-                "adAvatar": .string(""),
-                "adTitle": .string(""),
-                "adSpans": .list([]),
-                "adSponsorInfo": .string(""),
-                "adAdditionalInfo": .string(""),
             ])
             return
         }
@@ -515,24 +499,22 @@ final class GalleryVideoLoomLibrary {
             avatars.update([author])
         }
         let attr = makeAdAttributedText(message)
-        let spans = Self.spans(attr)
         let minDuration = Double(message.adAttribute?.minDisplayDuration ?? 15)
         let now = Date().timeIntervalSince1970
         let deadline = now + minDuration
         adMenuClock.replaceAd(deadline: deadline)
-        let adHeight = measureAdHeight(message: message, width: currentAdWidth())
         publishAdClock(at: now, changes: [
-            "adVisible": .bool(true),
-            "adId": .int(adMenuClock.adId),
-            "adHeight": .int(adHeight),
-            "adAvatar": .string(message.author.map { LoomPeerAvatars.name($0.id) } ?? ""),
-            "adTitle": .string(message.author?.displayTitle ?? ""),
-            "adSpans": spans,
+            "ad": .record([
+                "authorId": message.author.map { .int(Int($0.id.toInt64())) } ?? .null,
+                "title": message.author.map { .string($0.displayTitle) } ?? .null,
+                "runs": Self.adRuns(attr),
+                "sponsorInfo": message.adAttribute?.sponsorInfo.map(Value.string) ?? .null,
+                "additionalInfo": message.adAttribute?.additionalInfo.map(Value.string) ?? .null,
+            ]),
+            "adTextHeights": measureAdText(message: message, width: currentAdWidth()),
             "adDeadline": .double(deadline),
             "adPausedAt": .null,
             "adMinDuration": .double(minDuration),
-            "adSponsorInfo": .string(message.adAttribute?.sponsorInfo ?? ""),
-            "adAdditionalInfo": .string(message.adAttribute?.additionalInfo ?? ""),
             "isPremium": .bool(context.isPremium),
             "premiumIsBlocked": .bool(context.premiumIsBlocked),
         ])
@@ -562,12 +544,12 @@ final class GalleryVideoLoomLibrary {
         return attr
     }
 
-    private func measureAdHeight(message: Message, width: CGFloat) -> Int {
+    private func measureAdText(message: Message, width: CGFloat) -> Value {
         let textWidth = max(1, width - 106)
         let title = NSAttributedString.initialize(string: message.author?.displayTitle, color: .white, font: .medium(.text))
         let titleHeight = TextSystem.shapeAttributedText(title, maxWidth: textWidth, alignment: .natural, lineLimit: 1)?.size.height ?? 0
         let bodyHeight = Self.measureAdBodyHeight(makeAdAttributedText(message), width: textWidth)
-        return Int(ceil(8 + titleHeight + 2 + bodyHeight + 8))
+        return .record(["title": .double(titleHeight), "body": .double(bodyHeight)])
     }
 
     private static func measureAdBodyHeight(_ text: NSAttributedString, width: CGFloat) -> CGFloat {
@@ -587,41 +569,36 @@ final class GalleryVideoLoomLibrary {
         return TextSystem.shapeAttributedParagraph(prepared, width: width, blocks: blocks, defaultFont: .normal(.text)).size.height
     }
 
-    private func optionsPatch() -> [String: Value] {
-        let rateText = String(format: "%.1fx", FastSettings.playingVideoRate)
-        if let mediaPlayer, let quality = mediaPlayer.videoQualityState(), !quality.available.isEmpty {
-            let iconKey: String
-            let assetName: String
-            switch quality.preferred {
-            case .auto:
-                iconKey = "auto"
-                assetName = "Icon_VideoSettings_Auto"
-            case let .quality(size):
-                if roundToStandardQuality(size: size) >= 720 {
-                    iconKey = "hd"
-                    assetName = "Icon_VideoSettings_HD"
-                } else {
-                    iconKey = "sd"
-                    assetName = "Icon_VideoSettings_SD"
-                }
+    private static func imageSize(_ size: NSSize) -> Value {
+        .record(["width": .int(Int(size.width)), "height": .int(Int(size.height))])
+    }
+
+    private static func qualityIconSizes() -> Value {
+        var sizes: [String: Value] = [:]
+        for name in ["Auto", "SD", "HD"] {
+            if let size = NSImage(named: "Icon_VideoSettings_" + name)?.size {
+                sizes[name] = imageSize(size)
             }
-            let iconSize = NSImage(named: assetName)?.size ?? NSMakeSize(24, 24)
-            return [
-                "rateText": .string(rateText),
-                "hasQualities": .bool(true),
-                "qualityIcon": .string(iconKey),
-                "optionsWidth": .int(Int(iconSize.width)),
-                "optionsHeight": .int(Int(iconSize.height)),
-            ]
         }
-        let size = images.rateImageSize(for: rateText)
-        return [
-            "rateText": .string(rateText),
-            "hasQualities": .bool(false),
-            "qualityIcon": .string("auto"),
-            "optionsWidth": .int(Int(size.width)),
-            "optionsHeight": .int(Int(size.height)),
+        return .record(sizes)
+    }
+
+    private func optionsPatch() -> [String: Value] {
+        let rate = FastSettings.playingVideoRate
+        let quality = mediaPlayer?.videoQualityState()
+        let count = quality?.available.count ?? 0
+        var patch: [String: Value] = [
+            "videoRate": .double(rate),
+            "qualityCount": .int(count),
+            "preferredQuality": .null,
         ]
+        if case let .quality(size)? = quality?.preferred {
+            patch["preferredQuality"] = .int(size)
+        }
+        if count == 0 {
+            patch["rateSize"] = Self.imageSize(images.rateImageSize(for: rate))
+        }
+        return patch
     }
 
     private func showOptionsMenu(anchorId: String, call: LoomCall) {
@@ -835,37 +812,31 @@ final class GalleryVideoLoomLibrary {
         return control
     }
 
-    static func spans(_ attributed: NSAttributedString) -> Value {
-        var spans: [Value] = []
+    private static func adRuns(_ attributed: NSAttributedString) -> Value {
+        var runs: [Value] = []
         attributed.enumerateAttributes(in: NSRange(location: 0, length: attributed.length)) { attributes, range, _ in
             let emoji = (attributes[TextInputAttributes.embedded] as? InlineStickerItem)?.customEmojiAttribute
-            var span: [String: Value] = ["text": .string(emoji?.emoji ?? attributed.attributedSubstring(from: range).string)]
-            if let emoji {
-                span["emoji"] = .string(String(emoji.fileId))
+            var text: [String: Value] = ["text": .string(attributed.attributedSubstring(from: range).string)]
+            let traits = (attributes[.font] as? NSFont).map(NSFontManager.shared.traits(of:)) ?? []
+            if traits.contains(.italicFontMask) {
+                text["italic"] = .bool(true)
             }
-            if let font = attributes[.font] as? NSFont {
-                let traits = NSFontManager.shared.traits(of: font)
-                if traits.contains(.boldFontMask) {
-                    span["weight"] = .string("semibold")
-                }
-                if traits.contains(.italicFontMask) {
-                    span["italic"] = .bool(true)
-                }
-                if traits.contains(.fixedPitchFontMask) {
-                    span["mono"] = .bool(true)
-                }
-            }
-            if attributes[.link] != nil {
-                span["color"] = .string("#20eeda")
+            if traits.contains(.fixedPitchFontMask) {
+                text["mono"] = .bool(true)
             }
             if let strike = attributes[.strikethroughStyle] as? Int, strike != 0 {
-                span["strike"] = .bool(true)
+                text["strike"] = .bool(true)
             }
             if let underline = attributes[.underlineStyle] as? Int, underline != 0 {
-                span["underline"] = .bool(true)
+                text["underline"] = .bool(true)
             }
-            spans.append(.record(span))
+            runs.append(.record([
+                "attributes": .record(text),
+                "customEmoji": emoji.map { .record(["id": .int(Int($0.fileId)), "text": .string($0.emoji)]) } ?? .null,
+                "bold": .bool(traits.contains(.boldFontMask)),
+                "link": .bool(attributes[.link] != nil),
+            ]))
         }
-        return .list(spans)
+        return .list(runs)
     }
 }

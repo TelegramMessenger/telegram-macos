@@ -5,7 +5,6 @@ import TelegramCore
 import SwiftSignalKit
 import TelegramContext
 import TelegramUtils
-import Localization
 import ShortPeerRow
 import InputDataUI
 import LoomCore
@@ -92,7 +91,8 @@ enum AltTabSwitcherLoomLibrary {
                 return .record([
                     "index": .int(index),
                     "id": .string(String(peer.id.toInt64())),
-                    "title": .string(saved ? L.peer.savedMessages : peer.compactDisplayTitle),
+                    "title": .string(peer.compactDisplayTitle),
+                    "saved": .bool(saved),
                     "avatar": .string(saved ? LoomPeerAvatars.savedLookName(peer.id, accountPeerId: accountPeerId) : LoomPeerAvatars.name(peer.id)),
                 ])
             }),

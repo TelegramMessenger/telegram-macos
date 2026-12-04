@@ -1,0 +1,4 @@
+"BroadcastGroups.IntroTitle" = "\U0645\U062C\U0645\U0648\U0639\U0627\U062A \U0627\U0644\U0628\U062B";
+"BroadcastGroups.IntroText" = "\U064A\U0645\U0643\U0646 \U0644\U0645\U062C\U0645\U0648\U0639\U0629 \U0627\U0644\U0628\U062B \U0636\U0645 \U0639\U062F\U062F \U063A\U064A\U0631 \U0645\U062D\U062F\U0648\U062F \U0645\U0646 \U0627\U0644\U0623\U0639\U0636\U0627\U0621.\n\nOnly administrators can publish messages. Converting the group changes who can post, and the group cannot be converted back to a regular group.";
+"BroadcastGroups.ConfirmationAlert.Title" = "\U0647\U0644 \U0623\U0646\U062A \U0645\U062A\U0623\U0643\U062F\U061F";
+"BroadcastGroups.ConfirmationAlert.Convert" = "\U062A\U062D\U0648\U064A\U0644";

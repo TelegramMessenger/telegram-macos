@@ -12,7 +12,7 @@ import time
 import twoStep
 
 state mode = "access"
-state config = ["ready": false, "set": false, "hint": "", "hasRecoveryEmail": false, "hasSecureValues": false, "resetAt": 0, "pending": false, "pendingPattern": "", "pendingCodeLength": 0]
+state config = ["set": nil, "resetAt": 0]
 state emailSet = false
 state pending = false
 state pendingPattern = ""
@@ -29,11 +29,11 @@ func notSet() = ["ready": true, "set": false, "hint": "", "hasRecoveryEmail": fa
 func passwordSet(email) = ["ready": true, "set": true, "hint": "", "hasRecoveryEmail": email, "hasSecureValues": false, "resetAt": 0, "pending": false, "pendingPattern": "", "pendingCodeLength": 0]
 func manage(email, isPending, pattern, length, secure) = ["mode": "manage", "emailSet": email, "pending": isPending, "pendingPattern": pattern, "pendingCodeLength": length, "hasSecureValues": secure]
 func entry(m, s) = ["mode": m, "stage": s, "change": emailSet, "codeLength": pendingCodeLength, "pattern": pendingPattern, "hasSecureValues": hasSecureValues]
-func codeEntry() = mode == "access" && config.ready && !config.set && config.pending
-func passwordEntry() = mode == "access" && config.ready && config.set
+func codeEntry() = mode == "access" && config.set == false && config.pendingEmail != nil
+func passwordEntry() = mode == "access" && config.set == true
 func doneBar() = codeEntry() || passwordEntry()
     ? ["title": "Navigation.Done", "enabled": codeEntry() ? code != "" : pwdLength > 0, "loading": checking, "hidden": false]
-    : ["title": "Navigation.Done", "enabled": true, "loading": checking, "hidden": !checking || (mode == "access" && !config.ready)]
+    : ["title": "Navigation.Done", "enabled": true, "loading": checking, "hidden": !checking || (mode == "access" && config.set == nil)]
 func ttl(t) = t <= 59 ? l10n("Timer.Seconds_other", t) : t <= 3599 ? l10n("Timer.Minutes_other", floor(t / 60)) : t <= 86399 ? l10n("Timer.Hours_other", floor(t / 3600)) : t <= 604799 ? l10n("Timer.Days_other", floor(t / 86400)) : floor(t / 604800) >= 4 ? l10n("Timer.Months_other", floor(floor(t / 604800) / 4)) : l10n("Timer.Weeks_other", floor(t / 604800))
 func forgotLink() = "\n\n[" + l10n("TwoStepAuth.EnterPasswordForgot") + "](forgot)"
 func passwordFooter() = config.resetAt > 0
@@ -70,7 +70,7 @@ on done() {
         if passwordEntry() {
             if pwdLength == 0 { ui.shake("password") } else { checking = true; error = ""; twoStep.check("checked") }
         }
-        if mode == "access" && config.ready && !config.set && !config.pending { emit("setup") }
+        if mode == "access" && config.set == false && config.pendingEmail == nil { emit("setup") }
     }
     bar = doneBar()
 }
@@ -94,7 +94,7 @@ on setup() {
 on checked(r) {
     checking = false
     if r.error == "" {
-        twoStep.show("settings.twostep", manage(r.email != "", r.pending, r.pendingPattern, r.pendingCodeLength, r.hasSecureValues), true, true)
+        twoStep.show("settings.twostep", manage(r.email != "", r.pendingEmail != nil, r.pendingEmail.pattern ?? "", r.pendingEmail.codeLength ?? 0, r.hasSecureValues), true, true)
     } else {
         error = r.error == "limitExceeded" ? l10n("TwoStepAuth.Error.LimitExceeded") : r.error == "invalidPassword" ? l10n("TwoStepAuth.InvalidPasswordError") : l10n("TwoStepAuth.Error.Generic")
         ui.shake("password")
@@ -195,7 +195,7 @@ component PlainRow(id, title) {
     Row(id: id) { RowTitle(text: title); Spacer() }
 }
 
-if mode == "access" && !config.ready {
+if mode == "access" && config.set == nil {
     FillScreen(bottom: 0) { LoadingState().padding(bottom: 14) }
 } else {
     SettingsScreen {
@@ -219,11 +219,11 @@ if mode == "access" && !config.ready {
             Card { SecretInputRow(secret: "twoStep.password", id: "password", length: pwdLength, placeholder: l10n("TwoStepAuth.EnterPasswordPassword"), limit: 255, counter: true) }
             if error != "" { InputError(text: error) }
             Footer(text: passwordFooter())
-        } else if config.pending {
-            let limit = config.pendingCodeLength > 0 ? config.pendingCodeLength : 255
+        } else if config.pendingEmail != nil {
+            let limit = config.pendingEmail.codeLength > 0 ? config.pendingEmail.codeLength : 255
             Card { InputRow(text: $code, id: "code", placeholder: l10n("TwoStepAuth.RecoveryCode"), limit: limit, counter: limit > 30) }
             if error != "" { InputError(text: error) }
-            Footer(text: l10n("TwoStepAuth.ConfirmationTextNew") + "\n\n" + config.pendingPattern + "\n\n[" + l10n("TwoStepAuth.ConfirmationAbort") + "]()", bold: false)
+            Footer(text: l10n("TwoStepAuth.ConfirmationTextNew") + "\n\n" + config.pendingEmail.pattern + "\n\n[" + l10n("TwoStepAuth.ConfirmationAbort") + "]()", bold: false)
         } else {
             Card { PlainRow(id: "setPassword", title: l10n("TwoStepAuth.SetPassword")) }
             Footer(text: l10n("TwoStepAuth.SetPasswordHelp"))

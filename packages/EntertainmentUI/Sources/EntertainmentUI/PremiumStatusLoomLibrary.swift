@@ -5,7 +5,6 @@ import InAppSettings
 import InlineStickers
 import InputDataUI
 import InputView
-import Localization
 import LoomCore
 import LoomTelegram
 import LoomUI
@@ -196,7 +195,7 @@ enum PremiumStatusLoomLibrary {
             .record([
                 "id": .string(id),
                 "media": .string(media),
-                "label": .string(clear ? L.voiceOver.commonClear : file.customEmojiText ?? file.stickerText ?? L.voiceOver.commonEmoji),
+                "label": (file.customEmojiText ?? file.stickerText).map(Value.string) ?? .null,
                 "selected": .bool(selected),
                 "locked": .bool(locked),
                 "custom": .bool(custom),

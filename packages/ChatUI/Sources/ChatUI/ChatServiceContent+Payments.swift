@@ -1,7 +1,6 @@
 import Cocoa
 import TGUIKit
 import TelegramCore
-import TGCurrencyFormatter
 import Postbox
 import CurrencyFormat
 import Localization
@@ -40,11 +39,11 @@ extension ChatServiceContent {
             
             if let paymentMessage = paymentMessage, let media = media, let peer = paymentMessage.peers[paymentMessage.id.peerId] {
                 if isRecurringInit {
-                    _ = attributedString.append(string: L.chat.servicePaymentSentRecurringInit(TGCurrencyFormatter.shared().formatAmount(totalAmount, currency: currency), peer.displayTitle, media.title), color: grayTextColor, font: NSFont.normal(theme.fontSize))
+                    _ = attributedString.append(string: L.chat.servicePaymentSentRecurringInit(MessageTextHooks.shared.formatAmount(totalAmount, currency), peer.displayTitle, media.title), color: grayTextColor, font: NSFont.normal(theme.fontSize))
                 } else if isRecurringUsed {
-                    _ = attributedString.append(string: L.chat.servicePaymentSentRecurringUsed(TGCurrencyFormatter.shared().formatAmount(totalAmount, currency: currency), peer.displayTitle, media.title), color: grayTextColor, font: NSFont.normal(theme.fontSize))
+                    _ = attributedString.append(string: L.chat.servicePaymentSentRecurringUsed(MessageTextHooks.shared.formatAmount(totalAmount, currency), peer.displayTitle, media.title), color: grayTextColor, font: NSFont.normal(theme.fontSize))
                 } else {
-                    _ = attributedString.append(string: L.chat.servicePaymentSent1(TGCurrencyFormatter.shared().formatAmount(totalAmount, currency: currency), peer.displayTitle, media.title), color: grayTextColor, font: NSFont.normal(theme.fontSize))
+                    _ = attributedString.append(string: L.chat.servicePaymentSent1(MessageTextHooks.shared.formatAmount(totalAmount, currency), peer.displayTitle, media.title), color: grayTextColor, font: NSFont.normal(theme.fontSize))
                 }
                 attributedString.detectBoldColorInString(with: .medium(theme.fontSize))
                 
@@ -65,11 +64,11 @@ extension ChatServiceContent {
                 }), for: attributedString.range, color: grayTextColor)
             } else if let peer = coreMessageMainPeer(message) {
                 if isRecurringInit {
-                    _ = attributedString.append(string: L.chat.servicePaymentSentRecurringInitNoTitle(TGCurrencyFormatter.shared().formatAmount(totalAmount, currency: currency), peer.displayTitle), color: grayTextColor, font: NSFont.normal(theme.fontSize))
+                    _ = attributedString.append(string: L.chat.servicePaymentSentRecurringInitNoTitle(MessageTextHooks.shared.formatAmount(totalAmount, currency), peer.displayTitle), color: grayTextColor, font: NSFont.normal(theme.fontSize))
                 } else if isRecurringUsed {
-                    _ = attributedString.append(string: L.chat.servicePaymentSentRecurringUsedNoTitle(TGCurrencyFormatter.shared().formatAmount(totalAmount, currency: currency), peer.displayTitle), color: grayTextColor, font: NSFont.normal(theme.fontSize))
+                    _ = attributedString.append(string: L.chat.servicePaymentSentRecurringUsedNoTitle(MessageTextHooks.shared.formatAmount(totalAmount, currency), peer.displayTitle), color: grayTextColor, font: NSFont.normal(theme.fontSize))
                 } else {
-                    _ = attributedString.append(string: L.chat.servicePaymentSent1NoTitle(TGCurrencyFormatter.shared().formatAmount(totalAmount, currency: currency), peer.displayTitle), color: grayTextColor, font: NSFont.normal(theme.fontSize))
+                    _ = attributedString.append(string: L.chat.servicePaymentSent1NoTitle(MessageTextHooks.shared.formatAmount(totalAmount, currency), peer.displayTitle), color: grayTextColor, font: NSFont.normal(theme.fontSize))
                 }
                 attributedString.detectBoldColorInString(with: .medium(theme.fontSize))
             }

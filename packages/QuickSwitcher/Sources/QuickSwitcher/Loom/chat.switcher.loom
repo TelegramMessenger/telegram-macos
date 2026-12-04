@@ -14,6 +14,7 @@ state input = ["seq": 0, "delta": 0, "released": false] from altTab.input()
 state selected = 0
 state finished = false
 
+func peerTitle(item) = item.saved ? l10n("Peer.SavedMessages") : item.title
 func total() = count(peers.items)
 func rows() = total() > 4 ? [0, 1] : [0]
 func rowItems(row) = filter(peers.items, item => item.index >= row * 4 && item.index < row * 4 + 4)
@@ -21,7 +22,7 @@ func rowItems(row) = filter(peers.items, item => item.index >= row * 4 && item.i
 on change(name) {
     if name == "peers" && peers.ready && total() > 0 {
         selected = min(1, total() - 1)
-        altTab.announce(peers.items[selected].title)
+        altTab.announce(peerTitle(peers.items[selected]))
     }
     if name == "input" && input.seq > 0 {
         if input.released {
@@ -42,7 +43,7 @@ on step(delta) {
 on select(index) {
     if index != selected && index >= 0 && index < total() {
         selected = index
-        altTab.announce(peers.items[index].title)
+        altTab.announce(peerTitle(peers.items[index]))
     }
 }
 
@@ -70,13 +71,14 @@ on confirm() {
 }
 
 component Cell(item, active) {
+    let title = peerTitle(item)
     ZStack(alignment: .top) {
         if active {
             Rect().fill("clear").border("accent", 2).cornerRadius(12).frame(width: 72, height: 76).margin(top: 2)
         }
         Image(item.avatar).frame(width: 50, height: 50).margin(top: 8).id("peer_\(item.index)").onTap { emit("pick", item.index) }
-        Text(item.title).font(size: 11).color("white").lineLimit(1).truncation(.middle).frame(maxWidth: 62).margin(top: 62)
-    }.frame(width: 80, height: 80).accessibility(item.title, role: "radioButton", value: active)
+        Text(title).font(size: 11).color("white").lineLimit(1).truncation(.middle).frame(maxWidth: 62).margin(top: 62)
+    }.frame(width: 80, height: 80).accessibility(title, role: "radioButton", value: active)
 }
 
 ZStack(alignment: .topLeading) {

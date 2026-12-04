@@ -16,7 +16,7 @@ import TelegramUtils
 import HostedRows
 import TGUIKit
 
-final class ChatCompactMediaItem: HostedRowItem, ChatCompactMediaHostedRow, ChatCompactMediaChromeRow, ChatReactionsRow, ChatCompactListRow {
+class ChatCompactMediaItem: HostedRowItem, ChatCompactMediaHostedRow, ChatCompactMediaChromeRow, ChatReactionsRow, ChatCompactListRow {
     let chatInteraction: ChatInteraction
     let entry: ChatHistoryEntry
     let presentation: TelegramPresentationTheme
@@ -26,6 +26,7 @@ final class ChatCompactMediaItem: HostedRowItem, ChatCompactMediaHostedRow, Chat
     let parent: Message
     let messages: [Message]
     let captionMessage: Message?
+    var widgetContent: ChatCompactWidgetContent? { nil }
     let paid: TelegramMediaPaidContent?
     private let paidGroup: GroupedLayout?
     private let paidUnlock: TextViewLayout?
@@ -100,7 +101,7 @@ final class ChatCompactMediaItem: HostedRowItem, ChatCompactMediaHostedRow, Chat
         context.engine.messages.ensureMessagesAreLocallyAvailable(messages: [.init(message)])
         chatInteraction.openInfoFromMessage(peer.id, !(peer is TelegramUser), nil, nil, message: message)
     }
-    var chromeStampLeading: CGFloat { captionMessage == nil ? 4 : 0 }
+    var chromeStampLeading: CGFloat { captionMessage == nil || (widgetContent != nil && Self.invertsMedia(captionMessage)) ? 4 : 0 }
     var historyChannelCommentButton: Bool? { nil }
     override var isSelectable: Bool { chatInteraction.chatLocation.threadMsgId != parent.id && !Namespaces.Message.allEphemeral.contains(parent.id.namespace) }
     override var height: CGFloat { geometry.height }
@@ -201,15 +202,13 @@ final class ChatCompactMediaItem: HostedRowItem, ChatCompactMediaHostedRow, Chat
             guard message.isIncoming(interaction.interactionContext.account, render == .bubble) == parent.isIncoming(interaction.interactionContext.account, render == .bubble) else { return nil }
             messages.append(message)
         }
-        let captions = messages.map(storyCaption).filter { !$0.text.isEmpty }
-        guard captions.count <= 1 else { return nil }
-        let captionEntry = entries.first { candidate in
-            if case let .MessageEntry(message, _, _, _, _, _, _) = candidate { return message.id == captions.first?.id }
-            return false
+        let captionMessage = messages.lazy.map(storyCaption).first { !$0.text.isEmpty }
+        let captionEntry = captionMessage.flatMap { caption in
+            entries.first { $0.message?.id == caption.id }
         } ?? entry
         return prepare {
             ChatCompactMediaItem(size, entry: entry, interaction: interaction, presentation: presentation, messages: messages,
-                                 captionMessage: captions.first, captionEntry: captionEntry, read: read, type: type, first: entries[0])
+                                 captionMessage: captionMessage, captionEntry: captionEntry, read: read, type: type, first: entries[0])
         }
     }
 
@@ -279,8 +278,9 @@ final class ChatCompactMediaItem: HostedRowItem, ChatCompactMediaHostedRow, Chat
         return result!
     }
 
-    private init?(_ size: CGSize, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme,
-                  messages: [Message], captionMessage: Message?, captionEntry: ChatHistoryEntry, read: Bool, type: ChatItemType, first: ChatHistoryEntry) {
+    init?(_ size: CGSize, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme,
+          messages: [Message], captionMessage: Message?, captionEntry: ChatHistoryEntry, read: Bool, type: ChatItemType, first: ChatHistoryEntry,
+          widget: ChatCompactWidgetContent? = nil) {
         let parent = messages[0]
         let media = Self.visualMedia(parent) ?? parent.media[0]
         let context = interaction.interactionContext
@@ -411,7 +411,7 @@ final class ChatCompactMediaItem: HostedRowItem, ChatCompactMediaHostedRow, Chat
                                     date: date.layoutSize, state: stateIcon?.backingSize, read: readIcon?.backingSize, sending: delivery.sending,
                                     failed: delivery.failed ? presentation.icons.sentFailed.backingSize : nil, reply: reply, chrome: chrome, list: list, reactions: reactions, paidGroup: paidGroup, comments: comments,
                                     listMarkup: list == nil ? 0 : self.markupSource.map { $0.height + ChatHistoryMetrics.defaultContentInnerInset } ?? 0,
-                                    visibilityTitle: visibilityTitle, visibilityColor: presentation.colors.greenUI)
+                                    visibilityTitle: visibilityTitle, visibilityColor: presentation.colors.greenUI, widget: widget)
         guard captionString == nil || prepared.caption != nil else { return nil }
         forwardHeader = prepared.forward
         geometry = prepared.geometry
@@ -445,7 +445,7 @@ final class ChatCompactMediaItem: HostedRowItem, ChatCompactMediaHostedRow, Chat
 
     private static func measure(width: CGFloat, messages: [Message], caption: NSAttributedString?, decorations: ChatCompactTextLayout.Decorations?, rich: ChatCompactCaption.Rich?, incoming: Bool, scale: CGFloat,
                                 date: CGSize, state: CGSize?, read: CGSize?, sending: Bool, failed: CGSize?, reply: ChatCompactReply?, chrome: ChatCompactChrome.Layout?, list: ChatCompactChrome.List?, reactions: ChatReactionsLayout?, paidGroup: GroupedLayout?, comments: ChatCompactChrome.Comments?, listMarkup: CGFloat = 0,
-                                visibilityTitle: String?, visibilityColor: NSColor)
+                                visibilityTitle: String?, visibilityColor: NSColor, widget: ChatCompactWidgetContent?)
         -> (geometry: ChatCompactMediaGeometry, grid: ChatAlbumGrid?, caption: LoomHostTextLayout?, forward: ChatCompactForward.Header?, header: ChatCompactChrome.List.Header?, rich: ChatCompactRichBody?, visibilityBadge: ChatCompactVisibilityBadge.Layout?) {
         let hasBubble = list == nil && (messages.count == 1 || caption != nil || chrome?.forward != nil || comments != nil)
         let invert = caption != nil && messages.contains(where: { Self.invertsMedia($0) })
@@ -454,7 +454,7 @@ final class ChatCompactMediaItem: HostedRowItem, ChatCompactMediaHostedRow, Chat
         let grid = messages.count > 1 ? ChatAlbumGrid(sizes: messages.map { ChatLayoutUtils.contentSize(for: visualMedia($0) ?? $0.media[0], with: 320) },
                                                       maxSize: CGSize(width: gridWidth, height: min(gridWidth, 320)),
                                                       spacing: hasBubble ? 2 : 4, scale: scale) : nil
-        let size = grid?.size ?? ChatLayoutUtils.contentSize(for: visualMedia(messages[0]) ?? messages[0].media[0], with: block, hasText: caption != nil, groupedLayout: paidGroup, spacing: hasBubble ? 2 : 4)
+        let size = widget?.size(availableWidth: block) ?? grid?.size ?? ChatLayoutUtils.contentSize(for: visualMedia(messages[0]) ?? messages[0].media[0], with: block, hasText: caption != nil, groupedLayout: paidGroup, spacing: hasBubble ? 2 : 4)
         let forward = ChatCompactForward.measure(chrome?.forward, blockWidth: size.width - ChatCompactRowGeometry.innerInset)
         let captionWidth = list == nil ? size.width - ChatCompactRowGeometry.innerInset - (grid == nil ? ChatHistoryMetrics.defaultContentInnerInset : 0)
             : size.width - (grid == nil ? ChatHistoryMetrics.defaultContentInnerInset : 0)
@@ -465,23 +465,28 @@ final class ChatCompactMediaItem: HostedRowItem, ChatCompactMediaHostedRow, Chat
         }
         reactions?.measure(for: list == nil && caption != nil ? max(1, captionWidth) : size.width + 40)
         if let list {
+            widget?.setTimestamp(.zero, overlays: false)
             let header = list.header(width: block)
             return (.init(list: list, width: width, size: size, header: header, caption: text, commentsHeight: (comments == nil ? 0 : ChatCompactChrome.Comments.height) + listMarkup, invert: invert, visibilityBadge: visibilityBadge?.size), grid, text, list.forwardHeader, header, richBody, visibilityBadge)
         }
         let geometry = ChatCompactMediaGeometry(width: width, size: size, incoming: incoming, hasBubble: hasBubble, blockWidth: block,
                                                 date: date, state: state, read: read, sending: sending, failed: failed, caption: text, reply: reply, chrome: chrome?.insets(forward: forward) ?? .none, reactions: reactions?.size, reactionsInside: caption != nil, invert: invert,
-                                                comments: comments.map { CGSize(width: $0.width, height: ChatCompactChrome.Comments.height) }, visibilityBadge: visibilityBadge?.size)
+                                                comments: comments.map { CGSize(width: $0.width, height: ChatCompactChrome.Comments.height) }, visibilityBadge: visibilityBadge?.size,
+                                                overlayOnLeft: widget?.rightToLeft == true)
+        widget?.setTimestamp(geometry.stamp.size, overlays: text == nil || invert)
         return (geometry, grid, text, forward, nil, richBody, visibilityBadge)
     }
 
     override func makeSize(_ width: CGFloat, oldWidth: CGFloat) -> Bool {
-        if width != layoutWidth {
+        let widget = widgetContent
+        let widgetHeightChanged = widget.map { abs($0.size(availableWidth: geometry.media.width).height - geometry.media.height) > 0.5 } ?? false
+        if width != layoutWidth || widgetHeightChanged {
             let prepared = Self.prepare {
                 Self.measure(width: width, messages: self.messages, caption: self.captionString, decorations: self.captionDecorations, rich: self.captionRich, incoming: self.isIncoming, scale: self.presentation.scaleFactor,
                              date: self.date.layoutSize, state: self.stateIcon?.backingSize, read: self.readIcon?.backingSize,
                              sending: self.sending, failed: self.isFailed ? self.presentation.icons.sentFailed.backingSize : nil, reply: self.compactReply, chrome: self.mediaChrome, list: self.listChrome, reactions: self.reactionsLayout, paidGroup: self.paidGroup, comments: self.comments,
                              listMarkup: self.listChrome == nil ? 0 : self.markupSource.map { $0.height + ChatHistoryMetrics.defaultContentInnerInset } ?? 0,
-                             visibilityTitle: self.visibilityTitle, visibilityColor: self.presentation.colors.greenUI)
+                             visibilityTitle: self.visibilityTitle, visibilityColor: self.presentation.colors.greenUI, widget: widget)
             }
             let selected = caption?.selectedRange
             forwardHeader = prepared.forward
@@ -543,7 +548,7 @@ final class ChatCompactMediaItem: HostedRowItem, ChatCompactMediaHostedRow, Chat
     }
 
     var pill: ChatLoomVisualBubble.Pill? {
-        guard isBubbled, caption == nil else { return nil }
+        guard isBubbled, caption == nil || (widgetContent != nil && Self.invertsMedia(captionMessage)) else { return nil }
         let blur = !context.isLite(.blur)
         return .init(frame: geometry.stamp, blur: blur, color: blur ? presentation.blurServiceColor : presentation.chatServiceItemColor)
     }
@@ -603,6 +608,7 @@ final class ChatCompactMediaItem: HostedRowItem, ChatCompactMediaHostedRow, Chat
     }
 
     var visualCells: [ChatHistoryVisualLayout.Cell] {
+        guard widgetContent == nil else { return [] }
         guard paid == nil else {
             let parameters = paidParameters
             return paidItems.enumerated().compactMap { index, item in
@@ -659,14 +665,23 @@ final class ChatCompactMediaItem: HostedRowItem, ChatCompactMediaHostedRow, Chat
     func visualCell(_ index: Int) -> ChatHistoryVisualLayout.Cell {
         let message = messages[index]
         let cell = grid?.cells[index]
+        return .init(message: message, media: Self.visualMedia(message) ?? message.media[0],
+                     frame: cell?.layoutFrame.offsetBy(dx: geometry.media.minX, dy: geometry.media.minY) ?? geometry.media,
+                     position: mediaPosition(cell?.positionFlags), parameters: cellParameters[index])
+    }
+
+    var widgetCorners: ImageCorners {
+        let bubble = hasBubble ? messageBubbleCorners(incoming: isIncoming, neighbors: neighbors, inset: ChatCompactMediaGeometry.cornerInset) : nil
+        return .chatMedia(mediaPosition(nil), bubble: bubble, inner: .cornerRadius)
+    }
+
+    private func mediaPosition(_ cell: LayoutPositionFlags?) -> LayoutPositionFlags {
         let inverted = caption != nil && Self.invertsMedia(captionMessage)
-        let position = cell?.positionFlags ?? (caption == nil ? ChatCompactMediaGeometry.position : inverted ? [.bottom, .left, .right] : [.top, .left, .right])
+        let position = cell ?? (caption == nil ? ChatCompactMediaGeometry.position : inverted ? [.bottom, .left, .right] : [.top, .left, .right])
         var flags = ChatLoomVisualBubble.cellFlags(position, isBubbled: true, hasBubble: hasBubble, hasCaption: caption != nil,
                                                    hasComments: comments != nil, invertMedia: inverted, hasUpsideSomething: forwardHeader != nil || visibilityBadge != nil)
         if compactReply != nil { flags = caption == nil ? [.bottom, .left, .right] : [] }
-        return .init(message: message, media: Self.visualMedia(message) ?? message.media[0],
-                     frame: cell?.layoutFrame.offsetBy(dx: geometry.media.minX, dy: geometry.media.minY) ?? geometry.media,
-                     position: isBubbled ? flags : [], parameters: cellParameters[index])
+        return isBubbled ? flags : []
     }
 
     private(set) lazy var cellParameters: [ChatMediaGalleryParameters] = messages.enumerated().map { index, message in

@@ -262,6 +262,7 @@ public final class LocalAgentActionService {
     private var goalProgressHandler: (([String: Any]) -> Void)?
     private var agentActionHandler: ((String?, String, [String: Any]) -> Void)?
     private var appUpdateCheckHandler: (() -> Void)?
+    private var assetFetchHandler: (([String: Any]) -> Bool)?
     private var isLooping = false
     private var socketWatcher: LocalAgentSocketWatcher?
     private let workers = DispatchQueue(label: "LocalAgentActionService.workers", qos: .default, attributes: .concurrent)
@@ -739,6 +740,19 @@ public final class LocalAgentActionService {
         }
     }
 
+    public var onAssetFetch: (([String: Any]) -> Bool)? {
+        get {
+            lock.lock()
+            defer { lock.unlock() }
+            return assetFetchHandler
+        }
+        set {
+            lock.lock()
+            assetFetchHandler = newValue
+            lock.unlock()
+        }
+    }
+
     public var onAppUpdateCheck: (() -> Void)? {
         get {
             lock.lock()
@@ -787,6 +801,9 @@ public final class LocalAgentActionService {
             }
         }
         let file = AIAssistantRecord.IncomingFile(params["file"])
+        if params["file"] != nil, file == nil {
+            return .failure(.invalid("The assistant attachment could not be read."))
+        }
         guard let handler = onAssistantMessage, !text.isEmpty || widget != nil || file != nil else {
             return .failure(.failed(L.localAgent.actionServiceTheAIAssistantChatIsnTReady))
         }
@@ -869,6 +886,14 @@ public final class LocalAgentActionService {
                     _ = client.completeAction(id: request.id, result: .success(["checking": true]))
                 } else {
                     _ = client.completeAction(id: request.id, result: .failure(.failed(L.localAgent.actionServiceTelegramCanTCheckForDictatorUpdatesRightNow)))
+                }
+                return true
+            }
+            if request.action == DictatorAssets.fetchEvent {
+                if let handler = onAssetFetch, handler(request.params) {
+                    _ = client.completeAction(id: request.id, result: .success(["fetching": true]))
+                } else {
+                    _ = client.completeAction(id: request.id, result: .failure(.failed(DictatorAssetError.unavailable.text)))
                 }
                 return true
             }

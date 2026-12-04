@@ -1,5 +1,4 @@
 import Foundation
-import Localization
 import LoomCore
 import LoomTelegram
 import LoomUI
@@ -62,7 +61,7 @@ enum CreateBotLoomLibrary {
             let name = args[0].text
             let username = CreateBotUsername(typedText: args[1].text, endings: endings)
             guard let managerId = requests.managerId, !name.isEmpty, username.validationError == nil else {
-                call.send("created", [.null, .record(["kind": .string("failed"), "text": .string(L.unscoped.unknownError)])])
+                call.send("created", [.null, .record(["kind": .string("failed")])])
                 return
             }
 
@@ -105,46 +104,47 @@ enum CreateBotLoomLibrary {
 
     static func usernameRecord(_ username: CreateBotUsername, premium: Bool, status: CreateBotUsernameStatus?, endings: CreateBotUsernameEndings) -> Value {
         let footer = CreateBotUsernameFooter(username: username, status: status)
-        let text: String
-        var link = false
-        switch footer {
-        case .hint, .hintError:
-            let premiumHint = createBotUsernamePremiumHint(endings: endings, premiumLink: true)
-            text = premiumHint ?? L.createBot.usernameHint
-            link = premiumHint != nil
-        case let .validationError(error):
-            switch error {
-            case .tooShort:
-                text = L.error.usernameMinimumLength
-            case .tooLong:
-                text = L.createBot.modalControllerUsernameTooLong(CreateBotUsername.maxLength)
-            case .startsWithNumber:
-                text = L.error.usernameNumberStart
-            case .unsupportedCharacters:
-                text = L.error.usernameInvalid
-            }
-        case .invalid:
-            text = L.error.usernameInvalid
-        case .taken:
-            text = L.error.usernameAlreadyTaken
-        case let .premiumRequired(ending):
-            text = L.createBot.modalControllerPremiumRequiredSubscribe(createBotUsernamePremiumRequiredText(ending: ending))
-            link = true
-        case let .suffixLimitExceeded(limit):
-            text = createBotUsernameSuffixLimitText(limit: limit, endings: endings)
-        }
         return .record([
             "text": .string(username.typedText),
             "premium": .bool(premium),
             "available": .bool(status == .valid && username.validationError == nil),
-            "footer": .string(link ? text.replacingOccurrences(of: "]()", with: "](premium)") : text),
+            "issue": usernameIssue(footer, endings: endings),
             "error": .bool(footer != .hint),
-            "link": .bool(link),
         ])
     }
 
+    private static func usernameIssue(_ footer: CreateBotUsernameFooter, endings: CreateBotUsernameEndings) -> Value {
+        switch footer {
+        case .hint, .hintError:
+            guard !endings.premium.isEmpty else { return .record(["kind": .string("hint")]) }
+            return .record([
+                "kind": .string("premiumHint"),
+                "freeEnding": .string(CreateBotUsernameEndings.freeEnding),
+                "endings": .list(endings.premium.map(Value.string)),
+            ])
+        case .validationError(.tooShort):
+            return .record(["kind": .string("tooShort")])
+        case .validationError(.tooLong):
+            return .record(["kind": .string("tooLong"), "limit": .int(CreateBotUsername.maxLength)])
+        case .validationError(.startsWithNumber):
+            return .record(["kind": .string("startsWithNumber")])
+        case .validationError(.unsupportedCharacters), .invalid:
+            return .record(["kind": .string("invalid")])
+        case .taken:
+            return .record(["kind": .string("taken")])
+        case let .premiumRequired(ending):
+            return .record(["kind": .string("premiumRequired"), "ending": .string(ending)])
+        case let .suffixLimitExceeded(limit):
+            return .record([
+                "kind": .string("suffixLimit"),
+                "limit": .int(Int(limit ?? CreateBotUsername.defaultSuffixLimit)),
+                "endings": .list(endings.premium.map(Value.string)),
+            ])
+        }
+    }
+
     private static func creationError(_ error: CreateBotError, username: CreateBotUsername, endings: CreateBotUsernameEndings, context: any AccountContextProtocol) -> Value {
-        let text: String
+        let footer: CreateBotUsernameFooter
         switch error {
         case .limitExceeded:
             return .record([
@@ -154,16 +154,16 @@ enum CreateBotLoomLibrary {
                 "premiumLimit": .int(Int(context.appConfiguration.getGeneralValue("bots_create_limit_premium", orElse: 40))),
             ])
         case .occupied:
-            text = L.error.usernameAlreadyTaken
+            footer = .taken
         case .suffixNotAllowed:
-            text = createBotUsernamePremiumHint(endings: endings, premiumLink: false) ?? L.createBot.usernameHint
+            footer = .hintError
         case .premiumRequired:
-            text = createBotUsernamePremiumRequiredText(ending: username.ending)
+            footer = .premiumRequired(ending: username.ending)
         case let .suffixLimitExceeded(limit):
-            text = createBotUsernameSuffixLimitText(limit: limit, endings: endings)
+            footer = .suffixLimitExceeded(limit: limit)
         case .generic:
-            text = L.unscoped.unknownError
+            return .record(["kind": .string("failed")])
         }
-        return .record(["kind": .string("failed"), "text": .string(text)])
+        return .record(["kind": .string("failed"), "issue": usernameIssue(footer, endings: endings)])
     }
 }

@@ -12,102 +12,66 @@ import TelegramContext
 import TelegramTheme
 
 enum ExportProgressLoomLibrary {
+    private static func mediaValue(_ media: ChatExportMediaProgress?) -> Value {
+        guard let media else { return .null }
+        return .record(["name": .string(media.name), "fraction": .double(Double(media.progress))])
+    }
+
+    private static func failedPeers(_ failures: [FullExportChatFailure]) -> Value {
+        .list(failures.map { .record(["peerId": .string(String($0.peer.peer.id.toInt64())), "reason": .string($0.reason)]) })
+    }
+
     static func chatState(_ update: ChatExportUpdate?, peerTitle: String, downloadsMedia: Bool, password: Bool) -> Value {
-        let info = chatExportProgressInfo(update)
-        let media = chatExportMedia(update)
-        let closed: Bool
+        var state: [String: Value] = [
+            "ready": true, "peerTitle": .string(peerTitle), "downloadsMedia": .bool(downloadsMedia), "password": .bool(password),
+        ]
         switch update {
-        case .completed?, .failed?:
-            closed = true
-        default:
-            closed = false
+        case let .progress(processed, total, _, media):
+            state["phase"] = "progress"
+            state["processed"] = .int(processed)
+            state["total"] = .int(total)
+            state["media"] = mediaValue(media)
+        case let .encrypting(fraction):
+            state["phase"] = "encrypting"
+            state["fraction"] = .double(Double(fraction))
+        case .completed:
+            state["phase"] = "completed"
+        case .failed:
+            state["phase"] = "failed"
+        case nil:
+            state["phase"] = "preparing"
         }
-        return .record([
-            "ready": .bool(true),
-            "password": .bool(password),
-            "peerTitle": .string(peerTitle),
-            "downloadsMedia": .bool(downloadsMedia),
-            "progress": .double(barProgress(info.hasPercent ? Float(info.percent) / 100 : 0)),
-            "line": .string(info.line),
-            "mediaProgress": .double(barProgress(media?.progress ?? 0)),
-            "mediaText": .string((media?.name).flatMap { $0.isEmpty ? nil : $0 } ?? exportString("WaitingMedia")),
-            "closed": .bool(closed),
-        ])
+        return .record(LoomRecord(state))
     }
 
     static func fullState(_ update: FullExportUpdate?, downloadsMedia: Bool, password: Bool) -> Value {
-        let info = fullExportInfo(update)
-        var currentPeer: String?
-        var failedChats: [FullExportChatFailure] = []
-        var result = false
-        var failure: String?
-        var chatStatus = ""
-        var messageLine = exportString("WaitingMedia")
-        var messagePercent = 0
-        var prepareLine = fullExportString("Preparing")
-        var prepPercent = info.overallPercent
-        var closed = false
-        var finished = false
+        var state: [String: Value] = [
+            "ready": true, "downloadsMedia": .bool(downloadsMedia), "password": .bool(password),
+        ]
         switch update {
-        case let .progress(p)?:
-            failedChats = p.failedChats
-            currentPeer = p.currentPeer.map { String($0.peer.id.toInt64()) }
-            if !p.stage.isEmpty {
-                prepareLine = p.stage
-            }
-            if p.chatCount > 0 {
-                chatStatus = "\(p.chatIndex) / \(p.chatCount)"
-            }
-            if p.total > 0 {
-                messagePercent = max(0, min(100, Int((Double(p.processed) / Double(p.total)) * 100.0)))
-                messageLine = exportString("MessagesProgress")
-                    .replacingOccurrences(of: "{done}", with: "\(p.processed)")
-                    .replacingOccurrences(of: "{total}", with: "\(p.total)")
-            } else if p.processed > 0 {
-                messageLine = exportString("MessagesProgressNoTotal").replacingOccurrences(of: "{done}", with: "\(p.processed)")
-            }
-        case let .encrypting(fraction)?:
-            prepareLine = encryptingProgressText(fraction)
-        case let .completed(_, failures, _)?:
-            result = true
-            failedChats = failures
-            finished = true
-            closed = failures.isEmpty
-        case let .failed(reason)?:
-            failure = reason
-            finished = true
+        case let .progress(progress):
+            state["phase"] = "progress"
+            state["stage"] = .string(progress.stage)
+            state["chatIndex"] = .int(progress.chatIndex)
+            state["chatCount"] = .int(progress.chatCount)
+            state["peerId"] = progress.currentPeer.map { .string(String($0.peer.id.toInt64())) } ?? .null
+            state["processed"] = .int(progress.processed)
+            state["total"] = .int(progress.total)
+            state["media"] = mediaValue(progress.media)
+            state["failed"] = failedPeers(progress.failedChats)
+        case let .encrypting(fraction):
+            state["phase"] = "encrypting"
+            state["fraction"] = .double(Double(fraction))
+        case let .completed(_, failures, _):
+            state["phase"] = "completed"
+            state["failed"] = failedPeers(failures)
+        case let .failed(reason):
+            state["phase"] = "failed"
+            state["failure"] = .string(reason)
         case nil:
-            break
+            state["phase"] = "preparing"
         }
-        var prepText = prepareLine
-        if case let .progress(p)? = update, p.total > 0 {
-            prepPercent = max(0, min(100, Int((Double(p.processed) / Double(p.total)) * 100.0)))
-            prepText = "\(prepareLine) — \(p.processed) of \(p.total)"
-        }
-        let failed: [Value] = failedChats.map { .record(["peerId": .string(String($0.peer.peer.id.toInt64())), "reason": .string($0.reason)]) }
-        return .record([
-            "ready": .bool(true),
-            "password": .bool(password),
-            "downloadsMedia": .bool(downloadsMedia),
-            "failure": failure.map(Value.string) ?? .null,
-            "result": .bool(result),
-            "peerId": currentPeer.map(Value.string) ?? .null,
-            "peerIds": .list(([currentPeer].compactMap { $0 } + failedChats.map { String($0.peer.peer.id.toInt64()) }).map(Value.string)),
-            "chatStatus": .string(chatStatus),
-            "prepProgress": .double(barProgress(Float(prepPercent) / 100)),
-            "prepText": .string(prepText),
-            "messageProgress": .double(barProgress(Float(messagePercent) / 100)),
-            "messageLine": .string(messageLine),
-            "mediaProgress": .double(barProgress(info.mediaProgress)),
-            "mediaText": .string(info.mediaText),
-            "failed": .list(failed),
-            "finished": .bool(finished),
-            "closed": .bool(closed),
-        ])
-    }
-
-    private static func barProgress(_ value: Float) -> Double {
-        Double(max(0.05, min(1, value)))
+        return .record(LoomRecord(state))
     }
 
     static func chat(session: ChatExportSession) -> (libraries: LoomLibraries, media: LoomNativeControlFactory?) {

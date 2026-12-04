@@ -10,12 +10,7 @@ final class AddTonBalanceFlowTests: XCTestCase {
         let source = try String(contentsOf: root.appendingPathComponent("AddTonBalanceUI/Sources/AddTonBalanceUI/Loom/ton.add_funds.loom"), encoding: .utf8)
         let libraries = LoomTelegramLibraries.registry()
         let amount: Value = .int(1_234_567_890_123)
-        var formattedAmounts: [[Value]] = []
         var actions: [String] = []
-        libraries.implement("tonFunding.amount") { args in
-            formattedAmounts.append(args)
-            return .string("1,234.56")
-        }
         libraries.implementAction("ui.done") { args, _ in
             XCTAssertTrue(args.isEmpty)
             actions.append("done")
@@ -52,8 +47,6 @@ final class AddTonBalanceFlowTests: XCTestCase {
         XCTAssertNil(row.style.onTap)
         XCTAssertEqual(LoomSpans.plainText(row.style.spans), "1,234.56 TON Needed\n\nYou can add funds to your balance via the third-party platform Fragment.")
         XCTAssertEqual(sticker?.style.image, "lottie:diamond")
-        XCTAssertFalse(formattedAmounts.isEmpty)
-        XCTAssertTrue(formattedAmounts.allSatisfy { $0 == [amount] })
 
         XCTAssertFalse(runtime.handle("close"))
         XCTAssertTrue(actions.isEmpty)
@@ -72,7 +65,6 @@ final class AddTonBalanceFlowTests: XCTestCase {
         let libraries = LoomTelegramLibraries.registry()
         let amount: Value = .int(1_234_567_890_123)
         var actions: [String] = []
-        libraries.implement("tonFunding.amount") { _ in .string("1,234.56") }
         libraries.implementAction("ui.done") { _, _ in actions.append("done") }
         libraries.implementAction("navigate.link") { args, _ in actions.append("link:\(args.first?.text ?? "")") }
 

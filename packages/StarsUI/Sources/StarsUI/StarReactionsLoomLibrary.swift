@@ -6,12 +6,10 @@ import LocalAnimations
 import LoomCore
 import LoomTelegram
 import LoomUI
-import MessageUtils
 import Postbox
 import ShortPeerRow
 import SwiftSignalKit
 import TelegramContext
-import Reactions
 import TelegramCore
 import TelegramTheme
 import TelegramUtils
@@ -36,7 +34,7 @@ public enum Star_ReactionsSource : Equatable {
     var isAnonymousInStarReaction: Bool {
         switch self {
         case let .message(message):
-            return message._asMessage().isAnonymousInStarReaction
+            return message._asMessage().reactionsAttribute?.topPeers.first(where: { $0.isMy })?.isAnonymous ?? false
         case .liveStream:
             return false
         }
@@ -77,7 +75,7 @@ public enum Star_ReactionsSource : Equatable {
     func invoke(context: any AccountContextProtocol, count: Int, privacy: TelegramPaidReactionPrivacy, fromRect: NSRect?) {
         switch self {
         case let .message(message):
-            context.reactions.sendStarsReaction(message.id, count: count, privacy: privacy, fromRect: fromRect)
+            StarsHooks.shared.sendStarsReaction(context, message.id, count, privacy, fromRect)
         case let .liveStream(_, _, callback):
             callback.value(count, privacy, fromRect)
         }
@@ -120,7 +118,7 @@ public enum StarReactionsLoomLibrary {
         let libraries = LoomLibraries([LoomTelegramLibraries.starReactions])
         var targetPeer = source.mainPeer
         libraries.implementSource("starReactions.details") { _, _, update in
-            context.reactions.forceSendStarReactions?()
+            StarsHooks.shared.forceSendStarReactions(context)
             let views: Signal<Star_ReactionsSource, NoError>
             switch source {
             case let .message(message):
@@ -139,20 +137,14 @@ public enum StarReactionsLoomLibrary {
                         targetPeer = current.mainPeer
                         let ownPeer = (results[context.peerId] ?? nil)?._asPeer() ?? context.myPeer
                         images.update(results.values.compactMap { $0?._asPeer() } + [ownPeer].compactMap { $0 })
-                        let mine = leaders.first(where: \.isMine)
-                        let identity = mine?.peerId.flatMap { results[$0] ?? nil }
                         return .record([
                             "ready": .bool(true),
-                            "title": .string(current.mainPeer?.displayTitle ?? ""),
-                            "hasPeer": .bool(current.mainPeer != nil),
-                            "showMe": .bool(!current.isAnonymousInStarReaction),
+                            "targetTitle": current.mainPeer.map { .string($0.displayTitle) } ?? .null,
+                            "anonymous": .bool(current.isAnonymousInStarReaction),
                             "own": peerRecord(context.peerId, peer: ownPeer),
-                            "sent": mine.map { .int(Int($0.amount)) } ?? .null,
-                            "identity": identity.map { peerRecord($0.id, peer: $0._asPeer()) } ?? .null,
-                            "leaders": .list(leaders.prefix(3).enumerated().map { index, leader in
+                            "leaders": .list(leaders.map { leader in
                                 let peer = leader.peerId.flatMap { results[$0] ?? nil }
                                 return .record([
-                                    "key": .int(index),
                                     "peer": peer.map { peerRecord($0.id, peer: $0._asPeer()) } ?? .null,
                                     "mine": .bool(leader.isMine),
                                     "amount": .int(Int(leader.amount)),
@@ -196,24 +188,8 @@ public enum StarReactionsLoomLibrary {
         libraries.implement("starReactions.shortCount") { args in
             .string(Int64(args[0].asInt ?? 0).prettyNumber)
         }
-        libraries.implement("starReactions.colors") { args in
-            let colors = args[0] == .null ? starsGradient : [getStarAmountColorMapping(value: Int64(args[0].asInt ?? 0))]
-            return .list((colors.count == 1 ? colors + colors : colors).map { color in
-                .string(String(format: "#%06x", color.rgb))
-            })
-        }
-        libraries.implement("starReactions.inlineStar") { args in
-            let text = args[0].text
-            guard let marker = text.range(of: clown) else { return .list([.record(["text": .string(text)])]) }
-            let star: Value = args[1].text.hasPrefix("lottie:") || args[1].text.hasPrefix("image:") ? .record(["text": .string(clown), "emoji": args[1]]) : .record(["text": .string(clown), "image": args[1]])
-            return .list([
-                .record(["text": .string(String(text[..<marker.lowerBound]))]),
-                star,
-                .record(["text": .string(String(text[marker.upperBound...]))]),
-            ])
-        }
-        libraries.implement("starReactions.badgeLayout") { args in
-            badgeText.record(args[0].text)
+        libraries.implement("starReactions.badgeText") { args in
+            badgeText.measure(args[0].text)
         }
         libraries.implementAction("starReactions.haptic") { _, _ in
             NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .default)
@@ -247,7 +223,7 @@ public enum StarReactionsLoomLibrary {
             return nil
         }
         return Capabilities(libraries: libraries, images: images, layers: layers,
-                            state: ["live": .bool(live), "maximum": .int(maximum), "showMe": .bool(!source.isAnonymousInStarReaction)],
+                            state: ["live": .bool(live), "maximum": .int(maximum), "anonymous": .bool(source.isAnonymousInStarReaction)],
                             meta: ["analytics": .string(live ? "stories.live.stars" : "stars.reaction")],
                             hostTextRegistry: badgeText.registry)
     }
@@ -393,20 +369,49 @@ public enum StarReactionsLoomLibrary {
 
 public final class StarsAmountBadgeText {
     public let registry: LoomHostText
-    private var cached: (label: String, font: NSFont, record: Value)?
+    private final class Label {
+        let text: String
+        let font: NSFont
+        let size: CGSize
+        let spans: Value
+        let measurement: Value
+
+        init(_ text: String, font: NSFont, size: CGSize, spans: Value) {
+            self.text = text
+            self.font = font
+            self.size = size
+            self.spans = spans
+            self.measurement = .record(["width": .double(Double(size.width)), "height": .double(Double(size.height)), "spans": spans])
+        }
+
+        lazy var layout: Value = {
+            let content = 32 + size.width
+            let width = max(100, content + 30)
+            let contentHeight = max(30, size.height)
+            return .record([
+                "width": .double(Double(width)), "inset": .double(Double(round((width - content) / 2))),
+                "textWidth": .double(Double(size.width)), "textHeight": .double(Double(size.height)),
+                "textTop": .double(Double(10 + round((contentHeight - size.height) / 2))),
+                "starTop": .double(Double(8 + round((contentHeight - 30) / 2))), "spans": spans,
+            ])
+        }()
+    }
+
+    private var cached: Label?
 
     public init(registry: LoomHostText = LoomHostText(limit: 1, keepsTextForRegistration: true)) {
         self.registry = registry
     }
 
-    public func record(_ label: String) -> Value {
+    func measure(_ label: String) -> Value { shaped(label).measurement }
+
+    public func record(_ label: String) -> Value { shaped(label).layout }
+
+    private func shaped(_ label: String) -> Label {
         let font = NSFont.avatar(25)
-        if let cached, cached.label == label, cached.font == font {
-            return cached.record
-        }
+        if let cached, cached.text == label, cached.font == font { return cached }
         let text = NSAttributedString.initialize(string: label, color: .white, font: font)
         let layout = TextSystem.shapeAttributedText(text, maxWidth: .greatestFiniteMagnitude, alignment: .natural)
-        let size = layout?.size ?? .zero
         let spans: [Value]
         if let layout {
             let generation = registry.register("amount", layout.withFixedColors())
@@ -415,20 +420,9 @@ public final class StarsAmountBadgeText {
             registry.unregister("amount")
             spans = []
         }
-        let content = 32 + size.width
-        let width = max(100, content + 30)
-        let contentHeight = max(30, size.height)
-        let inset: CGFloat = round((width - content) / 2)
-        let textTop: CGFloat = 10 + round((contentHeight - size.height) / 2)
-        let starTop: CGFloat = 8 + round((contentHeight - 30) / 2)
-        let record: Value = .record([
-            "width": .double(Double(width)), "inset": .double(Double(inset)),
-            "textWidth": .double(Double(size.width)), "textHeight": .double(Double(size.height)),
-            "textTop": .double(Double(textTop)),
-            "starTop": .double(Double(starTop)), "spans": .list(spans),
-        ])
-        cached = (label, font, record)
-        return record
+        let result = Label(label, font: font, size: layout?.size ?? .zero, spans: .list(spans))
+        cached = result
+        return result
     }
 }
 
@@ -532,5 +526,11 @@ final class LiveReactionSliderGesture: LoomViewPlugin {
         let x = view.convert(windowPoint, from: nil).x - track.minX
         let fraction = max(0, min(1, x / max(1, track.width - inset)))
         view.runtime.set(configuration.pointerSlot, .record(["fraction": .double(Double(fraction)), "maySnap": .bool(maySnap)]))
+    }
+}
+
+extension Message {
+    convenience init(_ media: Media, stableId: UInt32, messageId: MessageId, timestamp: Int32 = 0) {
+        self.init(stableId: stableId, stableVersion: 0, id: messageId, globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: timestamp, flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: nil, text: "", attributes: [], media: [media], peers: SimpleDictionary(), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
     }
 }

@@ -194,7 +194,7 @@ public enum Star_ListScreenLoomLibrary {
         }
 
         var usd: String {
-            "$" + "\(fractional * usdRate)".prettyCurrencyNumberUsd
+            "\(fractional * usdRate)".prettyCurrencyNumberUsd
         }
     }
 
@@ -238,28 +238,20 @@ public enum Star_ListScreenLoomLibrary {
         }
     }
 
-    private static let overviewShape = LoomShape.builder(["whole", "decimal", "usdWhole", "usdDecimal", "spoken"])
+    private static let overviewShape = LoomShape.builder(["ton", "usd"])
     private static let optionShape = LoomShape.builder(["id", "amount", "formattedPrice"])
     private static let subscriptionShape = LoomShape.builder(["key", "avatar", "title", "productTitle", "productPhoto", "status", "amount", "renewDate"])
-    private static let transactionShape = LoomShape.builder(["key", "incoming", "negative", "currency", "title", "desc", "date", "amountText", "spokenAmount", "thumbKind", "thumb", "previewSticker"])
-
-    private static func splitDecimal(_ string: String) -> (String, String) {
-        guard let dot = string.firstIndex(of: ".") else { return (string, "") }
-        return (String(string[..<dot]), String(string[dot...]))
-    }
+    private static let transactionShape = LoomShape.builder([
+        "key", "amount", "nanos", "currency", "source", "peerTitle", "title", "date", "failed", "pending",
+        "refund", "resale", "auction", "paidMessages", "premiumMonths", "commissionPermille", "hasMedia",
+        "giveaway", "starGift", "broadcastCount", "gift", "reaction", "subscriptionPeriod", "description",
+        "amountText", "thumbKind", "thumb", "previewFile",
+    ])
 
     private static func overviewValue(_ balance: OverviewBalance) -> Value {
-        let formatted = formatCurrencyAmount(balance.ton, currency: LocalTelegramCurrency.ton.rawValue).prettyCurrencyNumber
-        let (whole, decimal) = splitDecimal(formatted)
-        let usd = balance.usd
-        let (usdWhole, usdDecimal) = splitDecimal(usd)
-        let spoken = "\(formatted) TON, ≈\(usd)"
-        return overviewShape.make([
-            .string(whole),
-            .string(decimal),
-            .string(usdWhole),
-            .string(usdDecimal),
-            .string(spoken),
+        overviewShape.make([
+            .string(formatCurrencyAmount(balance.ton, currency: LocalTelegramCurrency.ton.rawValue).prettyCurrencyNumber),
+            .string(balance.usd),
         ])
     }
 
@@ -336,35 +328,27 @@ public enum Star_ListScreenLoomLibrary {
             giftAvatar = LoomPeerAvatars.name(peer.id)
         }
 
-        let scene: String
+        let balanceRaw = myBalance?.value ?? 0
+        let exactDoubleLimit: UInt64 = 1 << (Double.significandBitCount + 1)
+        let largeBalanceText: Value = balanceRaw.magnitude > exactDoubleLimit ? .string(balanceRaw.formattedWithSeparator) : .null
+        let tonBalance: Value
+        let tonBalanceUsd: Value
         if currency == .ton {
-            scene = "starsList:scene:ton"
-        } else if case .gift = source {
-            scene = "starsList:scene:gift"
+            let formatted = formatCurrencyAmount(balanceRaw, currency: TON)
+            let usdRate = context.appConfiguration.getGeneralValueDouble("ton_usd_rate", orElse: 3)
+            let value = Double(formatted) ?? 0
+            tonBalance = .string(formatted.prettyCurrencyNumberUsd)
+            tonBalanceUsd = .string("\(value * usdRate)".prettyCurrencyNumberUsd)
         } else {
-            scene = "starsList:scene:star"
+            tonBalance = .null
+            tonBalanceUsd = .null
         }
 
-        let balanceRaw = myBalance?.value ?? 0
-        let balanceText: String
-        let balanceInfo: String
-        let showTopUp: Bool
-        switch currency {
-        case .stars:
-            balanceText = balanceRaw.formattedWithSeparator
-            balanceInfo = ""
-            showTopUp = true
-        case .ton:
-            balanceText = formatCurrencyAmount(balanceRaw, currency: TON).prettyCurrencyNumberUsd
-            let usdRate = context.appConfiguration.getGeneralValueDouble("ton_usd_rate", orElse: 3)
-            let value = Double(formatCurrencyAmount(balanceRaw, currency: TON)) ?? 0
-            balanceInfo = "~\("\(value * usdRate)".prettyCurrencyNumberUsd)$"
-            #if DEBUG || STABLE || BETA
-            showTopUp = true
-            #else
-            showTopUp = false
-            #endif
-        }
+        #if DEBUG || STABLE || BETA
+        let tonTopUpAvailable = true
+        #else
+        let tonTopUpAvailable = false
+        #endif
 
         let optionsValue: Value
         if let options {
@@ -417,100 +401,7 @@ public enum Star_ListScreenLoomLibrary {
         }
 
         let transactionValues: [Value] = (transactions ?? []).map { transaction in
-            let incoming: Bool
-            if case .incoming = transaction.type {
-                incoming = true
-            } else {
-                incoming = false
-            }
-
-            let title: String
-            switch transaction.type.source {
-            case .appstore:
-                title = L.star.listTransactionAppStore
-            case .fragment:
-                title = L.star.listTransactionFragment
-            case .playmarket:
-                title = L.star.listTransactionPlayMarket
-            case .peer:
-                if !transaction.native.media.isEmpty {
-                    title = L.stars.transactionMediaPurchase
-                } else {
-                    title = transaction.peer?._asPeer().displayTitle ?? ""
-                }
-            case .premiumbot:
-                title = L.star.listTransactionPremiumBot
-            case .ads:
-                title = L.star.listTransactionAds
-            case .unknown:
-                title = transaction.native.outgoingTonTitle ?? L.star.listTransactionUnknown
-            case .apiLimitExtension:
-                title = L.stars.introTransactionTelegramBotApiTitle
-            }
-
-            var date = stringForFullDate(timestamp: transaction.date)
-            if transaction.native.flags.contains(.isRefund) {
-                date += " — \(L.star.listRefund)"
-            }
-            if let status = transaction.native.outgoingTonStatus {
-                date += " — \(status)"
-            }
-
-            let desc: String
-            if transaction.native.flags.contains(.isStarGiftResale) {
-                desc = transaction.amount.value < 0 ? L.star.transactionGiftPurchase : L.star.transactionGiftSale
-            } else if transaction.native.flags.contains(.isStarGiftAuctionBid) {
-                desc = L.stars.transactionGiftAuctionBid
-            } else if let count = transaction.native.paidMessageCount {
-                desc = L.star.transactionMessageFee(Int(count))
-            } else if let premiumGiftMonths = transaction.native.premiumGiftMonths {
-                desc = L.stars.transactionPremiumFor(Int(premiumGiftMonths))
-            } else if let commission = transaction.native.starrefCommissionPermille {
-                desc = L.stars.transactionCommission("\(commission.decemial.string)%")
-            } else if !transaction.native.media.isEmpty {
-                if case let .peer(peer) = transaction.native.peer {
-                    desc = peer._asPeer().displayTitle
-                } else {
-                    desc = ""
-                }
-            } else if transaction.native.giveawayMessageId != nil {
-                desc = L.stars.transactionReceivedPrize
-            } else if transaction.native.starGift != nil {
-                desc = L.stars.transactionGift
-            } else if let floodskipNumber = transaction.native.floodskipNumber {
-                desc = L.star.transactionBroadcastMessages(Int(floodskipNumber)).replacingOccurrences(of: "\(floodskipNumber)", with: floodskipNumber.formattedWithSeparator)
-            } else if transaction.native.flags.contains(.isGift) {
-                desc = L.stars.transactionReceivedGift
-            } else if transaction.native.flags.contains(.isReaction) {
-                desc = L.stars.transactionPaidReaction
-            } else if let period = transaction.native.subscriptionPeriod {
-                if period == 30 * 24 * 60 * 60 {
-                    desc = L.stars.subscriptionPeriodMonthly
-                } else if period == 7 * 24 * 60 * 60 {
-                    desc = L.stars.subscriptionPeriodWeekly
-                } else if period == 1 * 24 * 60 * 60 {
-                    desc = L.stars.subscriptionPeriodDaily
-                } else {
-                    desc = L.stars.subscriptionPeriodUnknown
-                }
-            } else if let rawDesc = transaction.native.description {
-                desc = rawDesc
-            } else if transaction.amount.value > 0 {
-                if transaction.native.flags.contains(.isRefund) {
-                    desc = L.star.listRefund
-                } else {
-                    desc = L.stars.transactionTopUp
-                }
-            } else {
-                desc = ""
-            }
-
-            let amountText = transaction.amount.string(transaction.currency)
-            let negative = transaction.amount.value < 0
-            let spokenPrefix = negative ? "" : "+"
-            let spokenCurrency = transaction.currency == .ton ? "TON" : L.voiceOver.commonStars
-            let spokenAmount = "\(spokenPrefix)\(amountText) \(spokenCurrency)"
-
+            let native = transaction.native
             let thumbKind: String
             let thumb: String
             if let media = transaction.native.media.first, let messageId = transaction.native.paidMessageId {
@@ -549,43 +440,46 @@ public enum Star_ListScreenLoomLibrary {
                 thumb = LoomPeerAvatars.name(peer.id)
             } else {
                 thumbKind = "icon"
-                switch transaction.type.source {
-                case .appstore:
-                    thumb = "icon.starTxStars"
-                case .fragment, .ads, .unknown:
-                    thumb = "icon.starTxRowFragment"
-                case .playmarket:
-                    thumb = "icon.starTxRowAndroid"
-                case .premiumbot:
-                    thumb = "icon.starTxRowPremiumBot"
-                case .apiLimitExtension:
-                    thumb = "icon.starTxPaidBroadcast"
-                case .peer:
-                    thumb = ""
-                }
+                thumb = ""
             }
 
-            var previewSticker = ""
+            var previewFile = Value.null
             if let gift = transaction.native.starGift, !transaction.native.flags.contains(.isStarGiftAuctionBid),
                let file = gift.generic?.file ?? gift.unique?.file {
                 let key = previewFileKey(file.fileId)
                 previewFiles[key] = file
-                previewSticker = "starsList:txPreview:\(key)"
+                previewFile = .string(key)
             }
 
             return transactionShape.make([
                 .string(transactionKey(transaction)),
-                .bool(incoming),
-                .bool(negative),
+                .int(Int(transaction.amount.value)),
+                .int(Int(transaction.amount.nanos)),
                 .string(transaction.currency == .ton ? "ton" : "stars"),
-                .string(title),
-                .string(desc),
-                .string(date),
-                .string(amountText),
-                .string(spokenAmount),
+                .string(transaction.type.source.rawValue),
+                transaction.peer.map { .string($0._asPeer().displayTitle) } ?? .null,
+                native.title.map(Value.string) ?? .null,
+                .string(stringForFullDate(timestamp: transaction.date)),
+                .bool(native.flags.contains(.isFailed)),
+                .bool(native.flags.contains(.isPending)),
+                .bool(native.flags.contains(.isRefund)),
+                .bool(native.flags.contains(.isStarGiftResale)),
+                .bool(native.flags.contains(.isStarGiftAuctionBid)),
+                native.paidMessageCount.map { .int(Int($0)) } ?? .null,
+                native.premiumGiftMonths.map { .int(Int($0)) } ?? .null,
+                native.starrefCommissionPermille.map { .int(Int($0)) } ?? .null,
+                .bool(!native.media.isEmpty),
+                .bool(native.giveawayMessageId != nil),
+                .bool(native.starGift != nil),
+                native.floodskipNumber.map { .int(Int($0)) } ?? .null,
+                .bool(native.flags.contains(.isGift)),
+                .bool(native.flags.contains(.isReaction)),
+                native.subscriptionPeriod.map { .int(Int($0)) } ?? .null,
+                native.description.map(Value.string) ?? .null,
+                .string(transaction.amount.string(transaction.currency)),
                 .string(thumbKind),
                 .string(thumb),
-                .string(previewSticker),
+                previewFile,
             ])
         }
 
@@ -596,9 +490,8 @@ public enum Star_ListScreenLoomLibrary {
             mediaImages.update(mediaToRegister)
         }
 
-        let showOverview = hasRevenueStats && currency == .ton
+        let hasTonRevenue = currency == .ton && hasRevenueStats
         return .record([
-            "ready": .bool(myBalance != nil),
             "blurEnabled": .bool(System.blurEnabled),
             "currency": .string(currency == .ton ? "ton" : "stars"),
             "source": .string(sourceName),
@@ -606,19 +499,17 @@ public enum Star_ListScreenLoomLibrary {
             "requested": requested.map { .int(Int($0)) } ?? .null,
             "peerTitle": .string(peerTitle),
             "giftAvatar": .string(giftAvatar),
-            "scene": .string(scene),
-            "balance": .int(Int(balanceRaw)),
-            "balanceText": .string(balanceText),
-            "balanceHeaderText": .string(balanceRaw.formattedWithSeparator),
-            "balanceInfo": .string(balanceInfo),
-            "showTopUp": .bool(showTopUp),
+            "balance": myBalance.map { .int(Int($0.value)) } ?? .null,
+            "largeBalanceText": largeBalanceText,
+            "tonBalance": tonBalance,
+            "tonBalanceUsd": tonBalanceUsd,
+            "tonTopUpAvailable": .bool(tonTopUpAvailable),
             "canWithdraw": .bool(canWithdraw),
             "walletWithdrawalAvailable": .bool(walletWithdrawalAvailable),
-            "walletWithdrawalText": .string(walletWithdrawalAmount.map { fragmentGiftDisplayPrice($0) } ?? ""),
+            "withdrawalAmount": walletWithdrawalAmount.map { .string(formatTonAmountText($0, maxDecimalPositions: nil)) } ?? .null,
             "affiliateEnabled": .bool(affiliateEnabled),
-            "hasRevenueStats": .bool(showOverview),
-            "overviewAvailable": showOverview ? overviewValue(overviewAvailable) : .null,
-            "overviewTotal": showOverview ? overviewValue(overviewTotal) : .null,
+            "overviewAvailable": hasTonRevenue ? overviewValue(overviewAvailable) : .null,
+            "overviewTotal": hasTonRevenue ? overviewValue(overviewTotal) : .null,
             "options": optionsValue,
             "subscriptions": .list(subscriptionValues),
             "transactions": .list(transactionValues),

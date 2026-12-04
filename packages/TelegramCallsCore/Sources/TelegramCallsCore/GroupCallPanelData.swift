@@ -9,7 +9,6 @@ import TelegramUtils
 import AVFoundation
 import TelegramMediaUtils
 import SystemPermissions
-import ProxyUtils
 
 public protocol GroupCallContextProtocol: AnyObject {
     var call: PresentationGroupCall { get }

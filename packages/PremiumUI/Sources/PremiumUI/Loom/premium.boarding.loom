@@ -11,9 +11,10 @@ meta scrollEndDistance = 1
 
 import navigate
 import premiumBoarding
+import perks from "./premium-perk-copy.loom"
 import ui
 
-state data = ["ready": false] from premiumBoarding.state()
+state data = [:] from premiumBoarding.state()
 state months = 0
 state offset = 0
 state endOffset = nil
@@ -21,13 +22,71 @@ state endRevision = -1
 state focus = ""
 
 func periods() = data.periods ?? []
-func selectedMonths() = months > 0 && any(periods(), p => p.months == months) ? months : (count(periods()) > 0 ? periods()[0].months : 0)
-func selected() = find(periods(), p => p.months == selectedMonths())
+func ready() = count(periods()) > 0
+func monthChoices(options) = unique(map(options, p => p.months))
+func chosenMonth(choices) = months > 0 && contains(choices, months) ? months : (first(choices) ?? 0)
+func selectedMonths() = chosenMonth(monthChoices(periods()))
+func selected() {
+    let selection = selectedMonths()
+    return find(periods(), p => p.months == selection)
+}
 func business() = data.source == "business" || data.source == "business_standalone"
 func standalone() = data.source == "business_standalone"
-func showAccept() = data.ready && (!data.isPremium || data.activateForFree)
+func activateForFree() = data.gift.recipient && data.gift.unclaimed && data.gift.hasCode
+func showGiftLink() = !data.gift.sent && data.gift.unclaimed && data.gift.hasCode
+func giftLink(gift) = gift.boundedLink ?? (gift.prefix + "giftcode/" + (gift.longSlug ? substring(gift.slug, 0, 17) + "..." : gift.slug))
+func showAccept() = ready() && (!data.isPremium || activateForFree())
 func titleShown() = offset > 127
 func atBottom() = endOffset != nil && endRevision == data.revision && offset >= endOffset
+
+func perkIds(isBusiness) = map(filter(data.perkOrder, perk => perk.business == isBusiness), perk => perk.id)
+
+func premiumPerks() {
+    let ids = perkIds(false)
+    return business() ? ids : unique(slice(ids, 0, 1) + ["business"] + slice(ids, 1, count(ids)))
+}
+
+func periodTitle(months) = l10n(months == 1 ? "Premium.Period.Monthly" : months == 6 ? "Premium.Period.SixMonth" :
+    months == 12 ? "Premium.Period.Annual" : "Premium.Period.TwoYears")
+
+func periodPrice(p) = p.months == 1 || p.months == 6 ? l10n("Premium.Period.Price", p.monthlyAmount) :
+    l10n(p.months == 12 ? "Premium.Period.Price.Year" : "Premium.Period.Price.TwoYear", p.fullAmount)
+
+func buttonTitle(p) = perks.paymentTitle(p, activateForFree(), data.canPay, data.source == "grace_period")
+
+func headerTitle(h) =
+    data.source == "limited_gift" ? l10n("Premium.StarGift.Title") :
+    business() ? l10n("PremiumBoarding.Business.TelegramBusiness") :
+    data.source == "grace_period" ? l10n("Premium.Boarding.GraceTitle") :
+    h.statusName != nil ? l10n("Premium.Boarding.PeerStatus.Default.Title", h.statusName) :
+    l10n(data.isPremium ? "Premium.Boarding.Got.Title" : "Premium.Boarding.Title")
+
+func peerInfo(h) =
+    data.gift != nil ? l10n(data.gift.sent ? "Premium.Boarding.Peer.Gift.You.Info" :
+        data.gift.hasCode ? "Premium.Boarding.Peer.Gift.LinkInfo" : "Premium.Boarding.Peer.Gift.Info") :
+    l10n(h.hasEmojiStatus ? "Premium.Boarding.PeerStatus.Info" : "Premium.Boarding.Peer.Info")
+
+func headerInfo(h) =
+    data.source == "limited_gift" ? l10nPlural("Premium.StarGift.Info", h.giftLimit ?? 0) :
+    business() ? l10n(data.isPremium ? "PremiumBoarding.Business.TelegramBusiness.HeaderInfo1" : "PremiumBoarding.Business.TelegramBusiness.HeaderInfo2") :
+    data.source == "grace_period" ? l10n("Premium.Boarding.GraceText") :
+    h.linkedTitle != nil || h.statusName != nil ? peerInfo(h) : l10n("Premium.Boarding.Info")
+
+func plainSpan(text, size, weight) = ["text": text, "size": size, "weight": weight]
+func singleSpan(text, size, weight) = text == "" ? [] : [plainSpan(text, size, weight)]
+
+func appendInfoRun(runs, part, emphasized) {
+    let merge = count(runs) > 0 && last(runs).emphasized == emphasized
+    return part == "" ? runs : merge ?
+        slice(runs, 0, count(runs) - 1) + [["text": last(runs).text + part, "emphasized": emphasized]] :
+        runs + [["text": part, "emphasized": emphasized]]
+}
+
+func infoSpans(h, text) {
+    let parts = split(text, "**")
+    let runs = reduce(parts, [], (runs, part, i) => appendInfoRun(runs, part, i % 2 == 1 && i < count(parts) - 1))
+    return map(slice(runs, 0, 512), run => plainSpan(run.text, 13, run.emphasized ? h.emphasisWeight : h.bodyWeight))
+}
 
 on appear() { premiumBoarding.appeared("loaded", "closed") }
 
@@ -45,7 +104,7 @@ on close() { premiumBoarding.back("closed") }
 on closed() { ui.done() }
 
 on buy() {
-    if data.ready && (data.canPay || data.activateForFree) { premiumBoarding.accept("closed", selectedMonths()) }
+    if ready() && (data.canPay || activateForFree()) { premiumBoarding.accept("closed", selectedMonths()) }
 }
 
 on restore() { premiumBoarding.restore() }
@@ -60,29 +119,35 @@ on link(url) {
 
 component SceneHeader() {
     let h = data.header
+    let limitedGift = data.source == "limited_gift"
+    let media = limitedGift ? "premiumBoarding:gift" : business() ? "premiumBoarding:scene:coin" :
+        h.hasEmojiStatus ? "premiumBoarding:status" : "premiumBoarding:scene:star"
+    let sticker = media == "premiumBoarding:gift" || media == "premiumBoarding:status"
+    let title = h.linkedTitle == nil ? headerTitle(h) : ""
+    let info = h.statusInfo == nil ? headerInfo(h) : ""
+    let plainInfo = business() ? info : replace(info, "**", "")
+    let body = h.statusInfo ?? (business() || h.sameBodyFont ? singleSpan(plainInfo, 13, h.bodyWeight) : infoSpans(h, info))
     ZStack(alignment: .top) {
-        if h.media != "" {
-            if h.sticker {
-                VStack(spacing: 0, alignment: .center) {
-                    Media(h.media).frame(width: 100, height: 100).accessibility(role: "none")
-                }.padding(top: 35).fillWidth()
-            } else {
-                Media(h.media).frame(height: 150).fillWidth().margin(top: 5).accessibility(role: "none").id("header-scene")
-            }
+        if sticker {
+            VStack(spacing: 0, alignment: .center) {
+                Media(media).frame(width: 100, height: 100).accessibility(role: "none")
+            }.padding(top: 35).fillWidth()
+        } else {
+            Media(media).frame(height: 150).fillWidth().margin(top: 5).accessibility(role: "none").id("header-scene")
         }
         VStack(spacing: 10, alignment: .center) {
-            Text(spans: h.title).font(size: 15, weight: .medium).color(.text).textAlign(.center).fillWidth()
+            Text(spans: h.linkedTitle ?? singleSpan(title, 15, h.titleWeight)).font(size: 15, weight: .medium).color(.text).textAlign(.center).fillWidth()
                 .onLink { premiumBoarding.link("closed", url) }
-            Text(spans: h.info).font(size: 13).color(.text).textAlign(.center).fillWidth()
+            Text(spans: body).font(size: 13).color(.text).textAlign(.center).fillWidth()
                 .onLink { premiumBoarding.link("closed", url) }
-        }.padding(h: 20, top: h.sticker ? 145 : 135, bottom: h.lift ? 30 : 20).fillWidth()
-    }.fillWidth().id("header").accessibility(h.label, role: "staticText", value: h.detail)
+        }.padding(h: 20, top: sticker ? 145 : 135, bottom: h.hasEmojiStatus ? 30 : 20).fillWidth()
+    }.fillWidth().id("header").accessibility(h.label ?? trim(title), role: "staticText", value: h.detail ?? trim(plainInfo))
 }
 
 component GiftLink() {
     Card(trailing: 0) {
         HStack(spacing: 0, alignment: .center) {
-            Text(data.giftLink).font(size: 13).color(.text).padding(leading: 14, top: 12, bottom: 12, trailing: 45).fillWidth()
+            Text(giftLink(data.gift)).font(size: 13).color(.text).padding(leading: 14, top: 12, bottom: 12, trailing: 45).fillWidth()
             ImageButton(image: "icon.fastCopyLink").accessibility(l10n("VoiceOver.Common.Copy"), role: "button").padding(trailing: 10)
                 .id("copy").onTap {
                     premiumBoarding.copyLink()
@@ -92,73 +157,82 @@ component GiftLink() {
     }
 }
 
-component Period(p, last) {
-    let on = p.months == selectedMonths()
+component Period(p, last, offeredMonths) {
+    let title = periodTitle(p.months)
+    let price = periodPrice(p)
+    let on = p.months == chosenMonth(offeredMonths)
     ZStack {
         HStack(spacing: 0, alignment: .center) {
             Radio(selected: on, selectedImage: "premium-boarding:radio-on", unselectedImage: "premium-boarding:radio-off")
                 .frame(width: 20, height: 20).margin(leading: 15, trailing: 15).accessibility(role: "none")
-            Text(p.title).font(size: 14).color(.text).lineLimit(1)
+            Text(title).font(size: 14).color(.text).lineLimit(1)
             if p.discount > 0 {
                 Text("-\(p.discount)%").font(size: 11, weight: .medium).color(.accentText).lineLimit(1).textAlign(.center)
                     .padding(h: 4, v: 2).background(data.premiumColor).cornerRadius(5).margin(leading: 5)
             }
             Spacer()
-            Text(p.price).font(size: 14).color(.secondary).lineLimit(1).padding(trailing: 15)
+            Text(price).font(size: 14).color(.secondary).lineLimit(1).padding(trailing: 15)
         }.frame(height: 40).fillWidth().pixelCenter("round")
         if !last { Divider().padding(leading: 50).alignSelf(.bottom) }
-    }.fillWidth().accessibility(p.title, role: "radioButton", value: on, help: p.price)
+    }.fillWidth().accessibility(title, role: "radioButton", value: on, help: price)
         .id("period-\(p.months)").onTap { months = p.months }
 }
 
-component Perk(perk, separator) {
+component Perk(id, index, separator) {
+    let title = perks.perkTitle(id)
+    let detail = perks.perkInfo(id, data.limits)
     ZStack {
         HStack(spacing: 0) {
-            ZStack { Image(perk.icon).frame(width: 24, height: 24) }.padding(leading: 16, top: 12, trailing: 10).alignSelf(.top)
+            ZStack { Image("premium-boarding-perk:\(data.palette):\(index):\(id)").frame(width: 24, height: 24) }.padding(leading: 16, top: 12, trailing: 10).alignSelf(.top)
             VStack(spacing: 4, alignment: .leading) {
                 HStack(spacing: 5, alignment: .top) {
-                    Text(perk.title).font(size: 14, weight: .medium).color(.text)
-                    if perk.isNew { Image("icon.newBadge").padding(top: 1).accessibility(role: "none") }
+                    Text(title).font(size: 14, weight: .medium).color(.text)
+                    if contains(data.newPerks, id) { Image("icon.newBadge").padding(top: 1).accessibility(role: "none") }
                 }
-                Text(perk.detail).font(size: 13).color(.secondary)
+                Text(detail).font(size: 13).color(.secondary)
             }.padding(top: 10, bottom: 10, trailing: 1).fillWidth()
             ZStack { Image("icon.premiumGiftingPerkNext").frame(width: 7, height: 12) }.padding(trailing: 20)
         }.fillWidth().pixelCenter("round")
         if separator { RowSeparator(inset: 36).alignSelf(.bottom) }
-    }.pressColor(.secondary, opacity: 0.1).accessibility(perk.title, role: "button", help: perk.detail)
-        .id(perk.id).onTap { premiumBoarding.openFeature(perk.id, selectedMonths()) }
+    }.pressColor(.secondary, opacity: 0.1).accessibility(title, role: "button", help: detail)
+        .id(id).onTap { premiumBoarding.openFeature(id, selectedMonths()) }
 }
 
 component Perks(list) {
     Card(trailing: 0) {
-        for perk, i in list key perk.id {
-            Perk(perk: perk, separator: i < count(list) - 1)
+        for id, i in list key id {
+            Perk(id: id, index: i, separator: i < count(list) - 1)
         }
     }
 }
 
 component Content() {
-    if data.giftLink != nil {
+    if showGiftLink() {
         GiftLink()
         SectionGap()
     }
-    if count(periods()) > 0 && !data.isPremium {
+    let options = periods()
+    let periodCount = count(options)
+    if periodCount > 0 && !data.isPremium {
+        let offeredMonths = monthChoices(options)
         Card(trailing: 0) {
-            for p, i in periods() key p.months {
-                Period(p: p, last: i == count(periods()) - 1)
+            for p, i in options key p.months {
+                Period(p: p, last: i == periodCount - 1, offeredMonths: offeredMonths)
             }
         }
         SectionGap()
     }
-    if business() && count(data.business) > 0 {
-        Perks(list: data.business)
+    let businessIds = business() ? perkIds(true) : []
+    let premiumIds = standalone() ? [] : premiumPerks()
+    if count(businessIds) > 0 {
+        Perks(list: businessIds)
         if data.source == "business" {
             SectionGap()
-            Header(text: data.moreBusiness)
+            Header(text: l10nPlural("PremiumBoarding.MoreBusinessHeader", count(premiumIds)))
         }
     }
     if !standalone() {
-        Perks(list: data.perks)
+        Perks(list: premiumIds)
         if !data.isPremium {
             Text(spans: data.status).font(.caption).color(.listGray).padding(leading: 34, top: 9, bottom: 2, trailing: 20).fillWidth()
                 .id("status").onLink { premiumBoarding.link("closed", url) }
@@ -182,7 +256,7 @@ component Content() {
 }
 
 component AcceptButton() {
-    let title = selected() != nil ? selected().button : ""
+    let title = buttonTitle(selected())
     Button {
         ZStack {
             Text(title).font(size: 13, weight: .medium).color("white").lineLimit(1)
@@ -190,8 +264,8 @@ component AcceptButton() {
                 .keyframes(x: [-330, 330, 330], times: [0, 0.35, 1], duration: 2, repeat: true, curves: ["easeOut", "linear"])
         }.frame(height: 40).fillWidth().pixelCenter()
     }.frame(height: 40).fillWidth().gradient(colors: ["#6B93FF", "#976FFF", "#E46ACE"], start: [0, 1], end: [1, 0])
-        .cornerRadius(20).clip().pressScale(1.03).pressOpacity(1).opacity(data.canPay || data.activateForFree ? 1 : 0.7)
-        .disabled(!(data.canPay || data.activateForFree)).accessibility(title, role: "button").id("accept")
+        .cornerRadius(20).clip().pressScale(1.03).pressOpacity(1).opacity(data.canPay || activateForFree() ? 1 : 0.7)
+        .disabled(!(data.canPay || activateForFree())).accessibility(title, role: "button").id("accept")
         .onTap { emit("buy") }
 }
 
@@ -235,7 +309,7 @@ ZStack(alignment: .topLeading) {
         VStack(spacing: 0) {
             ScrollView {
                 VStack(spacing: 0, alignment: .leading) {
-                    if data.ready {
+                    if ready() {
                         SceneHeader()
                         VStack(spacing: 0, alignment: .leading) {
                             Content()
@@ -246,8 +320,8 @@ ZStack(alignment: .topLeading) {
             if showAccept() { AcceptBar() }
         }.fillWidth().fillHeight()
     }.fillWidth().fillHeight().offset(x: shiftX()).animation(mass: 3, stiffness: 1000, damping: 500, springDuration: 0.5, duration: shiftDuration()).id("boarding-content")
-    if data.ready && !standalone() {
+    if ready() && !standalone() {
         TopBar().offset(x: shiftX()).animation(mass: 3, stiffness: 1000, damping: 500, springDuration: 0.5, duration: shiftDuration()).aboveNatives().id("boarding-topbar")
     }
-    if data.ready && pageOpen() { FeaturePage() }
+    if ready() && pageOpen() { FeaturePage() }
 }

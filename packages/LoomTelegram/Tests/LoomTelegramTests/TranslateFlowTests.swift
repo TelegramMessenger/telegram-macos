@@ -23,17 +23,16 @@ final class TranslateFlowTests: XCTestCase {
             hasTranslateEntireChat: Bool = true,
             isRich: Bool = false,
             mode: String = "translate",
-            copyRestriction: String = "",
+            copyRestrictionKind: String = "",
             canCopy: Bool = true,
             fromCode: String = "es",
-            fromName: String = "Spanish",
+            fromLanguageKey: String = "Translate.Language.Spanish",
             fromRevealed: Bool = true,
             fromCanReveal: Bool = false,
             toCode: String = "en",
-            toName: String = "English",
+            toLanguageKey: String = "Translate.Language.English",
             toneId: String = "neutral",
             isDefaultTone: Bool = true,
-            toneName: String = "Neutral",
             styles: [Value] = [],
             styleId: String = "",
             selectedAuthor: String = "",
@@ -55,19 +54,18 @@ final class TranslateFlowTests: XCTestCase {
                 "hasTranslateEntireChat": .bool(hasTranslateEntireChat),
                 "isRich": .bool(isRich),
                 "mode": .string(mode),
-                "copyRestriction": .string(copyRestriction),
+                "copyRestrictionKind": .string(copyRestrictionKind),
                 "canCopy": .bool(canCopy),
                 "fromCode": .string(fromCode),
-                "fromName": .string(fromName),
+                "fromLanguageKey": .string(fromLanguageKey),
                 "fromSpans": .list([.record(["text": .string("Hola")])]),
                 "fromRichKey": .string(fromRichKey),
                 "fromRevealed": .bool(fromRevealed),
                 "fromCanReveal": .bool(fromCanReveal),
                 "toCode": .string(toCode),
-                "toName": .string(toName),
+                "toLanguageKey": .string(toLanguageKey),
                 "toneId": .string(toneId),
                 "isDefaultTone": .bool(isDefaultTone),
-                "toneName": .string(toneName),
                 "tones": .list([
                     .record(["id": .string("formal"), "title": .string("Formal")]),
                     .record(["id": .string("casual"), "title": .string("Casual")]),
@@ -210,7 +208,7 @@ final class TranslateFlowTests: XCTestCase {
         XCTAssertEqual(h.toasts, ["Share.Link.Copied"])
         XCTAssertEqual(h.doneCount, 0)
 
-        h.pushState?(h.record(isInputMode: false, dismissOnly: true, hasTranslateEntireChat: true, copyRestriction: "Restricted", canCopy: false))
+        h.pushState?(h.record(isInputMode: false, dismissOnly: true, hasTranslateEntireChat: true, copyRestrictionKind: "chat", canCopy: false))
         _ = h.runtime.flush()
         XCTAssertNil(h.element("copy_button"))
         XCTAssertNil(h.element("copy_translation"))

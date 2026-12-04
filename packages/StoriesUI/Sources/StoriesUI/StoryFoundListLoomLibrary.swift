@@ -42,12 +42,12 @@ public enum StoryFoundListLoomLibrary {
         }
 
         var ids: [String: StoryId] = [:]
-        libraries.implementSource("storySearch.results") { _, call, update in
+        libraries.implementSource("storySearch.results") { _, _, update in
             let disposable = (list.state |> deliverOnMainQueue).start(next: { page in
                 var keys: [String: StoryId] = [:]
                 var peers: [PeerId: Peer] = [:]
                 var images: [String: LoomMediaImages.Item] = [:]
-                let items: [Value] = page.items.compactMap { item in
+                let items = page.items.compactMap { item -> Value? in
                     guard let peer = item.peer?._asPeer(), peer.id == item.id.peerId, let reference = PeerReference(peer) else { return nil }
                     let id = key(item.id.peerId, item.id.id)
                     guard keys.updateValue(item.id, forKey: id) == nil else { return nil }
@@ -57,21 +57,25 @@ public enum StoryFoundListLoomLibrary {
                     let image = media as? TelegramMediaImage
                     images[id] = thumbnail(account: context.account, storyId: item.storyItem.id, peer: reference, image: image, file: file)
                     let seen = item.storyItem.views?.seenCount
-                    let duration = file.map { Int($0.videoDuration) }
-                    return .record([
+                    let duration = file?.videoDuration
+                    let durationSpeech = duration.map { Value.string(spokenDuration(Int($0))) }
+                    let abbreviatedViews = seen.flatMap { $0 >= 1000 ? Value.string($0.prettyNumber) : nil }
+                    let privacyBase = item.storyItem.privacy.map { Value.int(Int($0.base.rawValue)) }
+                    let fields: [String: Value] = [
                         "id": .string(id),
-                        "thumbnail": images[id] == nil ? .null : .string(TileThumbnails.prefix + id),
-                        "avatar": .string(LoomPeerAvatars.name(peer.id)),
+                        "hasThumbnail": .bool(images[id] != nil),
+                        "peerId": .string(String(peer.id.toInt64())),
                         "author": .string(peer.displayTitle),
                         "date": .string(stringForFullDate(timestamp: item.storyItem.timestamp)),
-                        "duration": duration.map(Value.int) ?? .null,
+                        "duration": duration.map(Value.double) ?? .null,
                         "streamable": .bool(file?.isStreamable ?? false),
-                        "durationSpeech": .string(duration.map(spokenDuration) ?? ""),
+                        "durationSpeech": durationSpeech ?? .null,
                         "views": seen.map(Value.int) ?? .null,
-                        "viewsText": seen.map { .string($0.prettyNumber) } ?? .null,
-                        "privacy": peer.id == context.peerId ? privacyIcon(item.storyItem.privacy) : .null,
+                        "abbreviatedViews": abbreviatedViews ?? .null,
+                        "privacyBase": privacyBase ?? .null,
                         "livePhoto": .bool(image?.video != nil),
-                    ])
+                    ]
+                    return .record(fields)
                 }
                 thumbnails.remove(ids.keys.filter { images[$0] == nil })
                 ids = keys
@@ -83,6 +87,7 @@ public enum StoryFoundListLoomLibrary {
                     "hasCache": .bool(page.hasCache),
                     "hasMore": .bool(page.loadMoreToken != nil),
                     "totalCount": .int(page.totalCount),
+                    "accountPeerId": .string(String(context.peerId.toInt64())),
                     "items": .list(items),
                 ]))
             })
@@ -217,16 +222,6 @@ public enum StoryFoundListLoomLibrary {
         formatter.allowedUnits = seconds >= 3600 ? [.hour, .minute, .second] : [.minute, .second]
         formatter.unitsStyle = .full
         return formatter.string(from: TimeInterval(seconds)) ?? ""
-    }
-
-    private static func privacyIcon(_ privacy: EngineStoryPrivacy?) -> Value {
-        guard let privacy else { return .null }
-        switch privacy.base {
-        case .closeFriends: return .string("icon.storySearchCloseFriends")
-        case .contacts: return .string("icon.storySearchContacts")
-        case .nobody: return .string("icon.storySearchSelectedContacts")
-        case .everyone: return .string("")
-        }
     }
 }
 

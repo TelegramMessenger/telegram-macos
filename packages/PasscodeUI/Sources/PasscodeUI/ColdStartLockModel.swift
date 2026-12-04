@@ -2,6 +2,23 @@ import Foundation
 import QuartzCore
 
 final class ColdStartLockModel {
+    enum Recovery: String {
+        case opening
+        case waiting
+        case deviceKeyUnavailable
+        case databaseUnavailable
+        case deviceKeyMissing
+        case deviceKeyMismatch
+        case deviceKeyDamaged
+        case damaged
+        case notReady
+    }
+
+    enum RecoveryAction: String {
+        case reset
+        case quit
+    }
+
     enum Event: String {
         case rejected = "lockRejected"
         case focus = "lockFocus"
@@ -11,10 +28,10 @@ final class ColdStartLockModel {
 
     static let failedAttemptHold: CFTimeInterval = 1.0
 
-    private(set) var recoveryText: String?
-    private(set) var retryTitle: String?
+    let coldStart: Bool
+    private(set) var recovery: Recovery?
     private(set) var retry: (() -> Void)?
-    private(set) var actions: [(title: String, action: () -> Void)] = []
+    private(set) var actions: [(kind: RecoveryAction, action: () -> Void)] = []
     private(set) var isVerifying = false
     private var verifyingSince: CFTimeInterval = 0
     private var transition = 0
@@ -32,17 +49,14 @@ final class ColdStartLockModel {
         didSet { publish() }
     }
 
-    init(clock: @escaping () -> CFTimeInterval = CACurrentMediaTime, schedule: @escaping (CFTimeInterval, @escaping () -> Void) -> Void = { delay, action in DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: action) }) {
+    init(coldStart: Bool = false, clock: @escaping () -> CFTimeInterval = CACurrentMediaTime, schedule: @escaping (CFTimeInterval, @escaping () -> Void) -> Void = { delay, action in DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: action) }) {
+        self.coldStart = coldStart
         self.clock = clock
         self.schedule = schedule
     }
 
     var isShowingRecovery: Bool {
-        return recoveryText != nil
-    }
-
-    var visibleRetryTitle: String? {
-        return retry == nil ? nil : retryTitle
+        return recovery != nil
     }
 
     func submit(_ value: String) {
@@ -59,20 +73,17 @@ final class ColdStartLockModel {
         actions[index].action()
     }
 
-    func showRecovery(text: String, retryTitle: String?, retry: (() -> Void)?, actions: [(title: String, action: () -> Void)] = []) {
+    func showRecovery(_ reason: Recovery, retry: (() -> Void)? = nil, actions: [(kind: RecoveryAction, action: () -> Void)] = []) {
         setVerifying(false, animated: false)
-        recoveryText = text
+        recovery = reason
         self.retry = retry
-        if let retryTitle {
-            self.retryTitle = retryTitle
-        }
         self.actions = actions
         publish()
     }
 
     func hideRecovery() {
-        guard recoveryText != nil else { return }
-        recoveryText = nil
+        guard recovery != nil else { return }
+        recovery = nil
         retry = nil
         actions = []
         publish()

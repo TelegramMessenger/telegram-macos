@@ -12,6 +12,7 @@ let package = Package(
     ],
     dependencies: [
         .package(name: "Loom", path: "../Loom"),
+        .package(path: "../LoomDeveloperBridge"),
     ],
     targets: [
         .target(
@@ -24,6 +25,7 @@ let package = Package(
             name: "loomc-telegram",
             dependencies: [
                 "LoomTelegram",
+                .product(name: "LoomDeveloperClient", package: "LoomDeveloperBridge"),
                 .product(name: "LoomCommandLine", package: "Loom"),
                 .product(name: "LoomCore", package: "Loom"),
             ]),

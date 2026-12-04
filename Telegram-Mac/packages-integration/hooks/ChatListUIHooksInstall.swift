@@ -6,10 +6,12 @@ import Postbox
 import TelegramCore
 import SwiftSignalKit
 import ChatListUI
+import ForumSettingsUI
 import SidebarUI
 import CrashReports
 import ApiCredentials
 import ChatUI
+import GalleryUI
 import PreviewSenderUI
 import TelegramContext
 
@@ -102,12 +104,27 @@ func makeChatListCrashReportCard(_ context: any AccountContextProtocol) -> Signa
 }
 
 func installChatListUIHooks() {
-    let hooks = ChatListUIHooks(appPasslock: {
+    var hooks = ChatListUIHooks(appPasslock: {
         return (NSApp.delegate as? AppDelegate)?.passlock
     }, externalContext: { peerId, accountId in
         return appDelegate?.supportAccountContextValue?.getExternalContext(peerId: peerId, accountId: accountId)
     }, chatListFilterId: { filter in
         return filter.id
     })
+    hooks.showRecentDownloadedGallery = { context, message, interaction in
+        showChatGallery(context: context, message: message, interaction, nil, type: .recentDownloaded, chatMode: nil, chatLocation: nil)
+    }
+    hooks.showQuickLookPreview = { context, media, stableId, interaction in
+        QuickLookPreview.current.show(context: context, with: media, stableId: stableId, interaction)
+    }
     ChatListUIHooks.install(hooks)
+    AppActions.register(.forumRandomTopicColor) { _, _ in
+        return ForumUI.randomTopicColor()
+    }
+    AppActions.register(.forumMakeIconFile) { _, input in
+        return ForumUI.makeIconFile(title: input.0, iconColor: input.1, isGeneral: input.2)
+    }
+    AppActions.register(.forumOpenTopic) { context, input in
+        return ForumUI.openTopic(input.0, peerId: input.1, context: context)
+    }
 }

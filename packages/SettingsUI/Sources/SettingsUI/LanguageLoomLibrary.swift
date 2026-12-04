@@ -9,7 +9,6 @@ import TelegramContext
 import TelegramCore
 import TelegramTheme
 import TelegramUtils
-import Translate
 
 enum LanguageLoomLibrary {
     static func make(context: any AccountContextProtocol) -> LoomLibraries {
@@ -55,13 +54,13 @@ enum LanguageLoomLibrary {
     }
 
     static func record(list: LocalizationListState, settings: BaseApplicationSettings, language: TelegramLocalization, isPremium: Bool, loading: String) -> Value {
-        var ignored = settings.doNotTranslate.compactMap { Translate.find($0) }.sorted { $0.language < $1.language }
-        if ignored.isEmpty, let base = Translate.find(language.baseLanguageCode) {
+        var ignored = settings.doNotTranslate.compactMap { SettingsHooks.shared.translateFindLanguage($0) }.sorted { $0.language < $1.language }
+        if ignored.isEmpty, let base = SettingsHooks.shared.translateFindLanguage(language.baseLanguageCode) {
             ignored.append(base)
         }
         let ignoredNames = Set(ignored.map(\.language))
         let ignoreTitle = ignored.map { _NSLocalizedString($0.localizationKey) }.joined(separator: ", ")
-        let alphabetical = Translate.codes.sorted { $0.language < $1.language }
+        let alphabetical = SettingsHooks.shared.translateLanguages().sorted { $0.language < $1.language }
         var codes = alphabetical.filter { ignoredNames.contains($0.language) } + alphabetical.filter { !ignoredNames.contains($0.language) }
         if let index = codes.firstIndex(where: { $0.code.contains(language.baseLanguageCode) }) {
             codes.move(at: index, to: 0)

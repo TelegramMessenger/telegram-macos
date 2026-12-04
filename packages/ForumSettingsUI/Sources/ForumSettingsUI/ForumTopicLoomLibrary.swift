@@ -11,14 +11,40 @@ import TelegramContext
 import TelegramUtils
 import InputDataUI
 import AlertsUI
-import EntertainmentUI
-import ChatListUI
 import InlineStickers
 import InlineStickerLayer
 import SceneEffects
 import LoomCore
 import LoomUI
 import LoomTelegram
+
+public struct ForumTopicEmojiPicker {
+    public let controller: ViewController
+    public let selectLetter: (String, Int32) -> Void
+    public let selectEmoji: (Int64) -> Void
+
+    public init(controller: ViewController, selectLetter: @escaping (String, Int32) -> Void, selectEmoji: @escaping (Int64) -> Void) {
+        self.controller = controller
+        self.selectLetter = selectLetter
+        self.selectEmoji = selectEmoji
+    }
+}
+
+public extension AppAction where Input == Void, Output == Int32 {
+    static var forumRandomTopicColor: Self { .init("forum.randomTopicColor") }
+}
+
+public extension AppAction where Input == (String, Int32, Bool), Output == TelegramMediaFile {
+    static var forumMakeIconFile: Self { .init("forum.makeIconFile") }
+}
+
+public extension AppAction where Input == (Int64, PeerId), Output == Signal<Bool, NoError> {
+    static var forumOpenTopic: Self { .init("forum.openTopic") }
+}
+
+public extension AppAction where Input == (PeerId, (StickerPackItem, NSRect?) -> Void), Output == ForumTopicEmojiPicker? {
+    static var forumMakeTopicEmojiPicker: Self { .init("forum.makeTopicEmojiPicker") }
+}
 
 public struct ForumTopicLoomEditor {
     public let titleKey: String
@@ -53,14 +79,8 @@ public struct ForumTopicLoomEditor {
                 "hidden": .bool(data.isHidden), "originalHidden": .bool(data.isHidden), "icon": icon,
             ]
         }
-        let store = ForumTopicLoomStore(context: context, makePicker: { peerId, interactions in
-            let panel = EmojiesPanel()
-            guard let emojis = EmojiesController(context, mode: .forumTopic, panel: panel) else { return nil }
-            emojis._frameRect = NSMakeRect(0, 0, context.bindings.rootNavigation().frame.width - 40, 250)
-            emojis.loadViewIfNeeded()
-            guard let chatInteraction = AppActions.perform(.entertainmentMakeChatInteraction, context, peerId) else { return nil }
-            panel.update(with: interactions, chatInteraction: chatInteraction)
-            return ForumTopicPicker(controller: emojis, panel: panel)
+        let store = ForumTopicLoomStore(context: context, makePicker: { peerId, onPick in
+            return AppActions.perform(.forumMakeTopicEmojiPicker, context, (peerId, onPick)) ?? nil
         })
         libraries = ForumTopicLoomEditor.libraries(store)
         media = { element, changed in
@@ -94,7 +114,8 @@ public struct ForumTopicLoomEditor {
         libraries.implementAction("forum.create") { args, call in
             guard args.count == 4, let peerId = peerId(args[1]) else { return }
             let fileId = Int64(args[3].text)
-            let signal = context.engine.peers.createForumChannelTopic(id: peerId, title: args[2].text, iconColor: ForumUI.randomTopicColor(), iconFileId: fileId)
+            let iconColor = AppActions.perform(.forumRandomTopicColor, context) ?? 0
+            let signal = context.engine.peers.createForumChannelTopic(id: peerId, title: args[2].text, iconColor: iconColor, iconFileId: fileId)
             _ = showModalProgress(signal: signal, for: context.window).start(next: { threadId in
                 call.send(args[0].text, [.string(String(threadId)), .string("")])
             }, error: { error in
@@ -114,7 +135,9 @@ public struct ForumTopicLoomEditor {
         }
         libraries.implementAction("forum.open") { args, _ in
             guard args.count == 2, let peerId = peerId(args[0]), let threadId = Int64(args[1].text) else { return }
-            _ = (ForumUI.openTopic(threadId, peerId: peerId, context: context) |> take(1)).start()
+            if let openSignal = AppActions.perform(.forumOpenTopic, context, (threadId, peerId)) {
+                _ = (openSignal |> take(1)).start()
+            }
         }
         libraries.implementAction("forum.premiumAlert") { _, _ in
             showModalText(for: context.window, text: L.customEmoji.premiumAlert, callback: { _ in
@@ -125,21 +148,15 @@ public struct ForumTopicLoomEditor {
     }
 }
 
-struct ForumTopicPicker {
-    let controller: ViewController
-    let panel: EmojiesPanel
-}
-
 final class ForumTopicLoomStore {
     let context: any AccountContextProtocol
-    private let makePicker: (PeerId, EntertainmentInteractions) -> ForumTopicPicker?
-    private(set) var picker: ForumTopicPicker?
-    private var interactions: EntertainmentInteractions?
+    private let makePicker: (PeerId, @escaping (StickerPackItem, NSRect?) -> Void) -> ForumTopicEmojiPicker?
+    private(set) var picker: ForumTopicEmojiPicker?
     private let pickDisposable = MetaDisposable()
     var onPick: ((Value) -> Void)?
     private var pending: (fileId: Int64, file: TelegramMediaFile, from: NSRect?)?
 
-    init(context: any AccountContextProtocol, makePicker: @escaping (PeerId, EntertainmentInteractions) -> ForumTopicPicker?) {
+    init(context: any AccountContextProtocol, makePicker: @escaping (PeerId, @escaping (StickerPackItem, NSRect?) -> Void) -> ForumTopicEmojiPicker?) {
         self.context = context
         self.makePicker = makePicker
     }
@@ -172,11 +189,10 @@ final class ForumTopicLoomStore {
         return { disposable.dispose() }
     }
 
-    private func loadPicker(_ peerId: PeerId) -> ForumTopicPicker? {
+    private func loadPicker(_ peerId: PeerId) -> ForumTopicEmojiPicker? {
         if let picker = picker { return picker }
         let context = self.context
-        let interactions = EntertainmentInteractions(.emoji, peerId: peerId)
-        interactions.sendAnimatedEmoji = { [weak self] sticker, _, _, _, fromRect in
+        let picker = makePicker(peerId) { [weak self] sticker, fromRect in
             let freeItems: Signal<[StickerPackItem], NoError> = context.engine.stickers.loadedStickerPack(reference: .iconTopicEmoji, forceActualized: false) |> map { result in
                 switch result {
                 case let .result(_, items, _):
@@ -199,8 +215,6 @@ final class ForumTopicLoomStore {
                 }
             }))
         }
-        let picker = makePicker(peerId, interactions)
-        self.interactions = interactions
         self.picker = picker
         return picker
     }
@@ -214,9 +228,9 @@ final class ForumTopicLoomStore {
     func select(_ spec: ForumTopicIconSpec) {
         switch spec {
         case let .letter(color, title):
-            picker?.panel.setExternalForumTitle(title, iconColor: color, selectedItem: nil)
+            picker?.selectLetter(title, color)
         case let .emoji(fileId):
-            picker?.panel.setSelectedItem(.init(source: .custom(fileId), type: .normal))
+            picker?.selectEmoji(fileId)
         case .general:
             break
         }
@@ -242,12 +256,12 @@ enum ForumTopicIconSpec: Equatable {
         }
     }
 
-    var file: TelegramMediaFile? {
+    func file(context: any AccountContextProtocol) -> TelegramMediaFile? {
         switch self {
         case let .letter(color, title):
-            return ForumUI.makeIconFile(title: title, iconColor: color)
+            return AppActions.perform(.forumMakeIconFile, context, (title, color, false))
         case .general:
-            return ForumUI.makeIconFile(title: "", isGeneral: true)
+            return AppActions.perform(.forumMakeIconFile, context, ("", 0, true))
         case .emoji:
             return nil
         }
@@ -300,7 +314,7 @@ private final class ForumTopicIconView: View {
         let retint = spec == self.spec && tint != self.tint
         self.spec = spec
         self.tint = tint
-        let file = spec.file
+        let file = spec.file(context: context)
         let fileId: Int64
         if case let .emoji(id) = spec {
             fileId = id

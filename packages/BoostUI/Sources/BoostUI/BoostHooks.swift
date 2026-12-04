@@ -45,6 +45,20 @@ public extension AppAction where Input == (ChatLocation, ChatFocusTarget?), Outp
     static var boostMakeChatAdditionControllerWithFocus: Self { .init("boost.makeChatAdditionControllerWithFocus") }
 }
 
+public struct BoostGiveawayChooseRandomlyItem {
+    public let title: String
+    public let color: NSColor
+    public let icon: CGImage
+    public let action: () -> Void
+
+    public init(title: String, color: NSColor, icon: CGImage, action: @escaping () -> Void) {
+        self.title = title
+        self.color = color
+        self.icon = icon
+        self.action = action
+    }
+}
+
 public struct BoostHooks {
     public let generalPrepaidGiveawayIcon: (NSColor, NSAttributedString) -> CGImage
     public let iconBoostLighting: () -> NSImage
@@ -52,19 +66,25 @@ public struct BoostHooks {
     public let iconGiveawayStars: () -> NSImage
     public let iconGiveawayRandom: () -> NSImage
     public let iconGiveawayRandomResult: () -> NSImage
+    public let selectGiveawayRecipients: (Window, any AccountContextProtocol, PeerId, String, Set<PeerId>, BoostGiveawayChooseRandomlyItem?) -> Signal<[PeerId], NoError>
+    public let selectGiveawayChannel: (Window, any AccountContextProtocol, Bool, [PeerId], String) -> Signal<[PeerId], NoError>
 
     public init(generalPrepaidGiveawayIcon: @escaping (NSColor, NSAttributedString) -> CGImage,
                 iconBoostLighting: @escaping () -> NSImage,
                 iconGiveawayPremium: @escaping () -> NSImage,
                 iconGiveawayStars: @escaping () -> NSImage,
                 iconGiveawayRandom: @escaping () -> NSImage,
-                iconGiveawayRandomResult: @escaping () -> NSImage) {
+                iconGiveawayRandomResult: @escaping () -> NSImage,
+                selectGiveawayRecipients: @escaping (Window, any AccountContextProtocol, PeerId, String, Set<PeerId>, BoostGiveawayChooseRandomlyItem?) -> Signal<[PeerId], NoError> = { _, _, _, _, _, _ in .complete() },
+                selectGiveawayChannel: @escaping (Window, any AccountContextProtocol, Bool, [PeerId], String) -> Signal<[PeerId], NoError> = { _, _, _, _, _ in .complete() }) {
         self.generalPrepaidGiveawayIcon = generalPrepaidGiveawayIcon
         self.iconBoostLighting = iconBoostLighting
         self.iconGiveawayPremium = iconGiveawayPremium
         self.iconGiveawayStars = iconGiveawayStars
         self.iconGiveawayRandom = iconGiveawayRandom
         self.iconGiveawayRandomResult = iconGiveawayRandomResult
+        self.selectGiveawayRecipients = selectGiveawayRecipients
+        self.selectGiveawayChannel = selectGiveawayChannel
     }
 
     private static var _shared: BoostHooks?

@@ -82,17 +82,17 @@ func walletPreviewTransactionPeer(recipient: String, recipientPeer: EnginePeer?)
 }
 
 @available(macOS 10.15, *)
-func walletTransactionCounterpartyTitle(isUnfinishedPreview: Bool, peer: WalletContext.Transaction.Peer, direction: WalletContext.Transaction.Direction) -> String {
+func walletTransactionCounterpartyRole(isUnfinishedPreview: Bool, peer: WalletContext.Transaction.Peer, direction: WalletContext.Transaction.Direction) -> String {
     if isUnfinishedPreview, case .address = peer {
-        return L.wallet.transactionControllerAddress
+        return "address"
     }
     switch direction {
     case .incoming:
-        return L.wallet.transactionControllerSender
+        return "sender"
     case .outgoing:
-        return L.wallet.transactionControllerRecipient
+        return "recipient"
     case .unknown:
-        return L.wallet.transactionControllerAddress
+        return "address"
     }
 }
 
@@ -446,11 +446,22 @@ func walletTransactionCollectibleHeroContent(_ state: WalletTransactionLegacySta
 }
 
 @available(macOS 10.15, *)
-func walletTransactionGiftStatus(_ action: WalletOnchainGiftAction, direction: WalletContext.Transaction.Direction) -> String {
-    if case let .changePrice(oldPrice, _) = action {
-        return oldPrice == nil ? L.wallet.transactionRowItemPutOnSale : "Repriced"
+private func walletTransactionGiftOperation(_ action: WalletOnchainGiftAction, direction: WalletContext.Transaction.Direction) -> Value {
+    let kind: String
+    switch action {
+    case .buy: kind = action.isSoldLot(direction: direction) ? "sold" : "purchased"
+    case .list: kind = "listed"
+    case let .changePrice(oldPrice, newPrice):
+        return .record(["kind": "price", "old": oldPrice.map { .string(formatTonAmountText($0, maxDecimalPositions: nil)) } ?? .null,
+                        "new": .string(formatTonAmountText(newPrice, maxDecimalPositions: nil))])
+    case .delist: kind = "delisted"
+    case .offerCreate: kind = "offerSent"
+    case .offerAccept: kind = "offerAccepted"
+    case .offerCancel: kind = "offerCancelled"
+    case .offerDecline: kind = "offerDeclined"
+    case .offerExpire: kind = "offerExpired"
     }
-    return walletOnchainGiftActionTitle(action, direction: direction)
+    return .record(["kind": .string(kind)])
 }
 
 @available(macOS 10.15, *)
@@ -1587,31 +1598,29 @@ enum WalletTransactionLoomLibrary {
             }
         }
 
-        let headerTitle: String
-        if usesCollectibleModalHeader {
-            headerTitle = ""
-        } else if case let .transaction(initialTx) = subject, let initialGiftAction = initialTx.onchainGiftAction {
-            headerTitle = walletOnchainGiftActionTitle(initialGiftAction, direction: initialTx.direction)
-        } else if isPreview {
-            headerTitle = L.wallet.transactionControllerConfirmation
+        let headerOperation: Value
+        if !usesCollectibleModalHeader, case let .transaction(initialTx) = subject, let action = initialTx.onchainGiftAction {
+            headerOperation = walletTransactionGiftOperation(action, direction: initialTx.direction)
         } else {
-            headerTitle = L.wallet.transactionControllerTransaction
+            headerOperation = .null
         }
 
         let heroCollectibleValue: Value
         if transaction.kind != .keyChange, let collectible = heroCollectible {
             let displaysGift = collectible.nft?.gift != nil || collectible.giftSlug != nil
-            let operation = transaction.onchainGiftAction.map { walletTransactionGiftStatus($0, direction: transaction.direction) }
-            var subtitle = operation ?? (collectible.kind == .other ? collectible.collectionName : nil)
+            let operation: Value
             if case .telegramGift(true) = transaction.peer {
-                subtitle = displayedDirection == .incoming ? L.wallet.transactionRowItemMovedFromProfile : L.wallet.transactionRowItemMovedToProfile
+                operation = .record(["kind": .string(displayedDirection == .incoming ? "fromProfile" : "toProfile")])
+            } else {
+                operation = giftAction.map { walletTransactionGiftOperation($0, direction: transaction.direction) } ?? .null
             }
             let collectionURL = usesGiftReceipt ? "" : (collectible.collectionUrl ?? "")
             heroCollectibleValue = .record([
                 "name": .string(collectible.name),
                 "appearanceRevision": .int(amountAppearanceRevision),
                 "gift": .bool(displaysGift),
-                "subtitle": .string(subtitle ?? ""),
+                "collectionName": .string(collectible.kind == .other ? collectible.collectionName ?? "" : ""),
+                "operation": operation,
                 "description": .string(collectible.description ?? ""),
                 "pill": .bool(usesGiftReceipt),
                 "close": .bool(usesCollectibleModalHeader),
@@ -1659,7 +1668,7 @@ enum WalletTransactionLoomLibrary {
         }
         let commentBubbleValue: Value
         if showsTransactionDetails, !isTelegramGift, displayedComment != nil || hasEncryptedComment {
-            let commentText = displayedComment ?? L.wallet.transactionControllerEncryptedComment
+            let commentText = displayedComment ?? ""
             let isSpoiler = displayedComment == nil
             let incoming = displayedDirection == .incoming
             let modalWidth: CGFloat = usesCollectibleModalHeader && !usesGiftReceipt ? 400 : 360
@@ -1674,7 +1683,7 @@ enum WalletTransactionLoomLibrary {
             commentBubbleValue = .null
         }
 
-        let counterpartyTitle = walletTransactionCounterpartyTitle(isUnfinishedPreview: isPreview && !state.previewOperation.isTerminal, peer: transaction.peer, direction: displayedDirection)
+        let counterpartyRole = walletTransactionCounterpartyRole(isUnfinishedPreview: isPreview && !state.previewOperation.isTerminal, peer: transaction.peer, direction: displayedDirection)
         var feeText: String? = nil
         var feeFiat: String? = nil
         var feeIsFree = false
@@ -1702,6 +1711,7 @@ enum WalletTransactionLoomLibrary {
             break
         }
 
+        var usesTelegramName = false
         let counterpartyValue: String?
         var counterpartyPeerId: Int64? = nil
         var counterpartyAddress: String? = nil
@@ -1717,7 +1727,8 @@ enum WalletTransactionLoomLibrary {
             counterpartyValue = providerName
             counterpartyAddress = address
         case let .telegramGift(ownProfile):
-            counterpartyValue = ownProfile ? myPeer.map { environment.peerTitle($0, compact: false) } ?? L.wallet.transactionRowItemTelegram : L.wallet.transactionRowItemTelegram
+            counterpartyValue = ownProfile ? myPeer.map { environment.peerTitle($0, compact: false) } : nil
+            usesTelegramName = counterpartyValue == nil
             counterpartyPeerId = ownProfile ? myPeerId?.toInt64() : nil
         case .unsupported:
             counterpartyValue = nil
@@ -1748,7 +1759,8 @@ enum WalletTransactionLoomLibrary {
         var detailsRows: [Value] = []
         func appendDetailRow(
             id: String,
-            label: String,
+            role: String = "",
+            valueKind: String = "",
             value: String,
             isAddress: Bool = false,
             icon: String = "",
@@ -1764,7 +1776,8 @@ enum WalletTransactionLoomLibrary {
         ) {
             detailsRows.append(.record([
                 "id": .string(id),
-                "label": .string(label),
+                "role": .string(role),
+                "valueKind": .string(valueKind),
                 "value": .string(value),
                 "address": .bool(isAddress),
                 "tap": .bool(!clickKind.isEmpty),
@@ -1781,17 +1794,15 @@ enum WalletTransactionLoomLibrary {
             ]))
         }
 
-        let addressTitle = L.wallet.transactionControllerAddress
-        func appendAddressRow(id: String, label: String, withSend: Bool) -> Bool {
+        func appendAddressRow(id: String, role: String, withSend: Bool) -> Bool {
             guard let address = counterpartyAddress else { return false }
             appendDetailRow(
                 id: id,
-                label: label,
+                role: role,
                 value: address,
                 isAddress: true,
                 clickKind: "copy",
                 clickArg: address,
-                actionTitle: withSend && hasSendAction ? L.wallet.transactionControllerSend : "",
                 actionKind: withSend && hasSendAction ? "send" : "",
                 actionPeerId: withSend && hasSendAction ? (counterpartyPeerId.map(String.init) ?? "") : "",
                 actionAddress: withSend && hasSendAction ? address : ""
@@ -1807,44 +1818,44 @@ enum WalletTransactionLoomLibrary {
             break
         case let .changePrice(oldPrice, newPrice):
             if let oldPrice {
-                appendDetailRow(id: "old_price", label: L.wallet.transactionControllerPreviousPrice, value: formatTonAmountText(oldPrice, maxDecimalPositions: nil), icon: "icon.walletTransactionGram")
+                appendDetailRow(id: "old_price", value: formatTonAmountText(oldPrice, maxDecimalPositions: nil), icon: "icon.walletTransactionGram")
             }
-            let label = oldPrice == nil ? L.wallet.transactionControllerPrice : L.wallet.transactionControllerNewPrice
-            appendDetailRow(id: "new_price", label: label, value: formatTonAmountText(newPrice, maxDecimalPositions: nil), icon: "icon.walletTransactionGram")
+            let role = oldPrice == nil ? "price" : "newPrice"
+            appendDetailRow(id: "new_price", role: role, value: formatTonAmountText(newPrice, maxDecimalPositions: nil), icon: "icon.walletTransactionGram")
         case .offerCreate, .offerAccept, .offerCancel, .offerDecline, .offerExpire:
             if let offer = giftOffer {
-                let monetaryRows: [(String, String, Int64?)] = [
-                    ("offer_price", L.wallet.transactionControllerPrice, offer.price),
-                    ("offer_funded", L.wallet.transactionControllerFundedAmount, offer.fundedAmount),
-                    ("offer_service_fee", L.wallet.transactionControllerServiceFee, offer.serviceFee),
-                    ("offer_refund", L.wallet.transactionControllerRefund, offer.refundAmount),
-                    ("offer_fine", L.wallet.transactionControllerCancellationFine, offer.fine),
+                let monetaryRows: [(String, Int64?)] = [
+                    ("offer_price", offer.price),
+                    ("offer_funded", offer.fundedAmount),
+                    ("offer_service_fee", offer.serviceFee),
+                    ("offer_refund", offer.refundAmount),
+                    ("offer_fine", offer.fine),
                 ]
-                for (id, label, amount) in monetaryRows {
+                for (id, amount) in monetaryRows {
                     if let amount {
-                        appendDetailRow(id: id, label: label, value: formatTonAmountText(amount, maxDecimalPositions: nil), icon: "icon.walletTransactionGram")
+                        appendDetailRow(id: id, value: formatTonAmountText(amount, maxDecimalPositions: nil), icon: "icon.walletTransactionGram")
                     }
                 }
                 if let expiresAt = offer.expiresAt {
-                    appendDetailRow(id: "offer_expires", label: L.wallet.transactionControllerExpires, value: walletTransactionDateText(expiresAt, environment: environment))
+                    appendDetailRow(id: "offer_expires", value: walletTransactionDateText(expiresAt, environment: environment))
                 }
                 if let counterparty = offer.counterpartyAddress {
-                    appendDetailRow(id: "offer_counterparty", label: offer.counterpartyTitle, value: counterparty, isAddress: true, clickKind: "copy", clickArg: counterparty)
+                    appendDetailRow(id: "offer_counterparty", role: offer.counterpartyRole, value: counterparty, isAddress: true, clickKind: "copy", clickArg: counterparty)
                 }
-                appendDetailRow(id: "offer_address", label: L.wallet.transactionControllerOfferAddress, value: offer.address, isAddress: true, clickKind: "copy", clickArg: offer.address)
+                appendDetailRow(id: "offer_address", value: offer.address, isAddress: true, clickKind: "copy", clickArg: offer.address)
             }
         case nil:
-            if let counterpartyValue {
+            if counterpartyValue != nil || usesTelegramName {
                 if let peerId = counterpartyPeerId {
                     appendDetailRow(
                         id: "counterparty",
-                        label: counterpartyTitle,
-                        value: counterpartyValue,
+                        role: counterpartyRole,
+                        valueKind: usesTelegramName ? "telegram" : "",
+                        value: counterpartyValue ?? "",
                         icon: avatarIconName,
                         valueColor: "accent",
                         clickKind: "chat",
                         clickArg: String(peerId),
-                        actionTitle: hasSendAction ? L.wallet.transactionControllerSend : "",
                         actionKind: hasSendAction ? "send" : "",
                         actionPeerId: hasSendAction ? String(peerId) : "",
                         actionAddress: hasSendAction ? (counterpartyAddress ?? "") : ""
@@ -1852,28 +1863,29 @@ enum WalletTransactionLoomLibrary {
                 } else {
                     appendDetailRow(
                         id: "counterparty",
-                        label: counterpartyTitle,
-                        value: counterpartyValue,
-                        actionTitle: hasSendAction ? L.wallet.transactionControllerSend : "",
+                        role: counterpartyRole,
+                        valueKind: usesTelegramName ? "telegram" : "",
+                        value: counterpartyValue ?? "",
                         actionKind: hasSendAction ? "send" : "",
                         actionPeerId: "",
                         actionAddress: hasSendAction ? (counterpartyAddress ?? "") : ""
                     )
                 }
-                _ = appendAddressRow(id: "address", label: addressTitle, withSend: false)
-            } else if !appendAddressRow(id: "counterparty", label: counterpartyTitle, withSend: true) {
-                appendDetailRow(id: "counterparty", label: counterpartyTitle, value: L.wallet.transactionControllerUnknownAddress)
+                _ = appendAddressRow(id: "address", role: "address", withSend: false)
+            } else if !appendAddressRow(id: "counterparty", role: counterpartyRole, withSend: true) {
+                appendDetailRow(id: "counterparty", role: counterpartyRole, valueKind: "unknown", value: "")
             }
         }
 
-        let feeTitle = giftAction != nil ? L.wallet.transactionControllerNetworkFee : L.wallet.transactionControllerFee
+        let feeRole = giftAction != nil ? "networkFee" : "fee"
         if feeIsLoading {
-            appendDetailRow(id: "fee", label: feeTitle, value: "", isLoading: true)
+            appendDetailRow(id: "fee", role: feeRole, value: "", isLoading: true)
         } else if feeIsFree || feeText != nil {
             appendDetailRow(
                 id: "fee",
-                label: feeTitle,
-                value: feeText ?? L.wallet.transactionControllerFeeFree,
+                role: feeRole,
+                valueKind: feeIsFree ? "free" : "",
+                value: feeText ?? "",
                 icon: "icon.walletTransactionGram",
                 secondaryValue: feeFiat ?? "",
                 actionTitle: feeIsFree ? "?" : "",
@@ -1882,13 +1894,13 @@ enum WalletTransactionLoomLibrary {
         }
 
         if let giftAction, giftAction.offer == nil {
-            let roleTitle = isSoldLot ? L.wallet.transactionControllerBuyer : L.wallet.transactionControllerSeller
-            if !appendAddressRow(id: "gift_counterparty", label: roleTitle, withSend: false) {
-                appendDetailRow(id: "gift_counterparty", label: roleTitle, value: "—")
+            let role = isSoldLot ? "buyer" : "seller"
+            if !appendAddressRow(id: "gift_counterparty", role: role, withSend: false) {
+                appendDetailRow(id: "gift_counterparty", role: role, value: "—")
             }
         }
 
-        appendDetailRow(id: "date", label: L.wallet.transactionControllerDate, value: walletTransactionDateText(transaction.timestamp, environment: environment))
+        appendDetailRow(id: "date", value: walletTransactionDateText(transaction.timestamp, environment: environment))
 
         var explorerUrl = ""
         if let stateTransaction = state.transaction, let url = walletTransactionExplorerUrl(explorerUrl: explorerUrlBase, transaction: stateTransaction) {
@@ -1903,8 +1915,8 @@ enum WalletTransactionLoomLibrary {
             showsWhatIsGramMenu = false
         }
 
-        let primaryButtonTitle: String
         let primaryButtonEnabled: Bool
+        var previewAmountText: String?
         if isPreview {
             let canSign: Bool
             if case let .wallet(info) = state.walletState?.phase {
@@ -1913,22 +1925,12 @@ enum WalletTransactionLoomLibrary {
                 canSign = false
             }
             primaryButtonEnabled = (state.previewOperation == .ready && canSign) || state.previewOperation.isTerminal
-            if state.previewOperation.isTerminal {
-                primaryButtonTitle = L.wallet.transactionControllerOk
-            } else {
-                switch subject {
-                case .collectiblePreview:
-                    primaryButtonTitle = L.wallet.transactionControllerSendCollectible
-                case let .preview(_, amount, sendAll, _, _):
-                    let previewAmount = walletPreviewAmount(preparedAmount: state.preparedTransfer?.amount, amount: amount, sendAll: sendAll, displayedFee: state.displayedFee)
-                    primaryButtonTitle = L.wallet.transactionControllerSendAmount(formatGramsText(previewAmount, maxDecimalPositions: 9))
-                case .transaction:
-                    primaryButtonTitle = L.wallet.transactionControllerOk
-                }
+            if !state.previewOperation.isTerminal, case let .preview(_, amount, sendAll, _, _) = subject {
+                let previewAmount = walletPreviewAmount(preparedAmount: state.preparedTransfer?.amount, amount: amount, sendAll: sendAll, displayedFee: state.displayedFee)
+                previewAmountText = formatTonAmountText(previewAmount, maxDecimalPositions: 9)
             }
         } else {
             primaryButtonEnabled = true
-            primaryButtonTitle = origin == .chat ? L.wallet.transactionControllerOpenMyMoney : L.wallet.transactionControllerOk
         }
 
         let canEdit = state.previewOperation == .ready || state.previewOperation == .preparing
@@ -1941,7 +1943,7 @@ enum WalletTransactionLoomLibrary {
             "usesGiftReceipt": .bool(usesGiftReceipt),
             "usesCollectibleModalHeader": .bool(usesCollectibleModalHeader),
             "isKeyChange": .bool(transaction.kind == .keyChange),
-            "headerTitle": .string(headerTitle),
+            "headerOperation": headerOperation,
             "modalBackground": .string(wideCollectible ? "background" : "card"),
             "contentWidth": .int(wideCollectible ? 400 : 360),
             "showsTopGap": .bool(!usesCollectibleModalHeader),
@@ -1957,12 +1959,11 @@ enum WalletTransactionLoomLibrary {
             "comment": .string(state.comment),
             "encryptComment": .bool(state.encryptComment),
             "lockEnabled": .bool(canEdit && !state.isAuthorizingComment),
-            "lockDescription": .string(walletCommentPrivacyDescription(encrypted: state.encryptComment)),
             "footerGapHeight": .int(usesGiftReceipt ? 18 : 3),
             "showsWhatsGramLink": .bool(!usesGiftReceipt),
             "explorerUrl": .string(explorerUrl),
             "showsWhatIsGramMenu": .bool(showsWhatIsGramMenu),
-            "primaryButtonTitle": .string(primaryButtonTitle),
+            "previewAmount": previewAmountText.map(Value.string) ?? .null,
             "primaryButtonEnabled": .bool(primaryButtonEnabled),
             "openWalletOnFinish": .bool(origin == .chat),
         ])

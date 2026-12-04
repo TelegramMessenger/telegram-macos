@@ -12,30 +12,66 @@ state data = ["ready": false] from premiumLimit.state()
 
 func badgeX() = 20 + (310 - data.badgeWidth) * data.percent
 
+func lockedDescription(kind, free) =
+    kind == "dialog_pinned" ? l10n("Premium.Limit.Locked.Pin.Info", free) :
+    kind == "dialogs_folder_pinned" ? l10n("Premium.Limit.Locked.PinInArchive.Info", free) :
+    kind == "saved_gifs" ? l10n("Premium.Limit.Locked.SavedGifs.Info", free) :
+    kind == "channels_public" ? l10n("Premium.Limit.Locked.PublicLink.Info") :
+    kind == "dialog_filters" ? l10n("Premium.Limit.Locked.Folders.Info", free) :
+    kind == "stickers_faved" ? l10n("Premium.Limit.Locked.FaveStickers.Info", free) :
+    kind == "dialog_filters_chats" ? l10n("Premium.Limit.Locked.ChatInFolders.Info", free) :
+    kind == "dialog_filters_pinned" ? l10n("Premium.Limit.Locked.PinInFolders.Info", free) :
+    kind == "channels" ? l10n("Premium.Limit.Locked.Channels.Info", free) :
+    kind == "upload_max_fileparts" ? l10n("Premium.Limit.Locked.FileSize.Info", free) :
+    kind == "caption_length" ? l10n("Premium.Limit.Locked.Caption.Info", free) :
+    kind == "about" ? l10n("Premium.Limit.Locked.About.Info", free) :
+    kind == "accounts" ? l10n("Premium.Limit.Locked.Accounts.Info", free) :
+    kind == "communities_joined" ? l10n("Premium.Limit.Locked.SharedFolders.Info", free) :
+    l10n("Premium.Limit.Locked.SharedFoldersInvites.Info", free)
+
+func upgradeDescription(kind, free, premium) =
+    kind == "dialog_pinned" ? l10n("Premium.Limit.Pin.Info", free, premium) :
+    kind == "dialogs_folder_pinned" ? l10n("Premium.Limit.PinInArchive.Info", free, premium) :
+    kind == "saved_gifs" ? l10n("Premium.Limit.SavedGifs.Info", free, premium) :
+    kind == "channels_public" ? l10n("Premium.Limit.PublicLink.Info", premium) :
+    kind == "dialog_filters" ? l10n("Premium.Limit.Folders.Info", free, premium) :
+    kind == "stickers_faved" ? l10n("Premium.Limit.FaveStickers.Info", free, premium) :
+    kind == "dialog_filters_chats" ? l10n("Premium.Limit.ChatInFolders.Info", free, premium) :
+    kind == "dialog_filters_pinned" ? l10n("Premium.Limit.PinInFolders.Info", free, premium) :
+    kind == "channels" ? l10n("Premium.Limit.Channels.Info", free, premium) :
+    kind == "upload_max_fileparts" ? l10n("Premium.Limit.FileSize.Info", free, premium) :
+    kind == "caption_length" ? l10n("Premium.Limit.Caption.Info", free, premium) :
+    kind == "about" ? l10n("Premium.Limit.About.Info", free, premium) :
+    kind == "accounts" ? l10n("Premium.Limit.Accounts.Info", free) :
+    kind == "communities_joined" ? l10n("Premium.Limit.SharedFolders.Info", free, premium) :
+    l10n("Premium.Limit.SharedFoldersInvites.Info", free, premium)
+
 component LimitLine() {
+    let freeTitle = l10n("Premium.Limit.Free")
+    let premiumTitle = l10n("Premium.Limit.Premium")
     ZStack(alignment: .leading) {
         HStack(spacing: 0) {
             Rect().background(.track).frame(width: 155, height: 30)
             Rect().gradient(colors: ["#6B93FF", "#976FFF", "#E46ACE"], start: [0, 1], end: [1, 0]).frame(width: 155, height: 30)
         }
         HStack(spacing: 0) {
-            Text(data.freeTitle).font(size: 13, weight: .medium).color(.text).lineLimit(1)
+            Text(freeTitle).font(size: 13, weight: .medium).color(.text).lineLimit(1)
             Spacer()
             Text(data.free).font(size: 13, weight: .medium).color(.text).lineLimit(1)
         }.pixelCenter().padding(leading: 10, trailing: 12).frame(width: 155, height: 30)
         HStack(spacing: 0) {
-            Text(data.premiumTitle).font(size: 13, weight: .medium).color(.white).lineLimit(1)
+            Text(premiumTitle).font(size: 13, weight: .medium).color(.white).lineLimit(1)
             Spacer()
             Text(data.premium).font(size: 13, weight: .medium).color(.white).lineLimit(1)
         }.pixelCenter().padding(h: 10).frame(width: 155, height: 30).offset(x: 155)
-    }.frame(width: 310, height: 30).cornerRadius(15).clip().accessibility(data.lineLabel)
+    }.frame(width: 310, height: 30).cornerRadius(15).clip().accessibility("\(freeTitle) \(data.free), \(premiumTitle) \(data.premium)")
 }
 
 component AcceptButton() {
     Button {
         ZStack(alignment: .leading) {
             HStack(spacing: 10) {
-                Text(data.accept).font(size: 13, weight: .medium).color(.white).lineLimit(1)
+                Text(l10n("Premium.Limit.Increase")).font(size: 13, weight: .medium).color(.white).lineLimit(1)
                 Media(data.lottie).frame(width: 24, height: 24).color(.white).accessibility(role: "none")
             }.pixelCenter().frame(width: data.acceptWidth, height: 40)
             Rect().frame(width: 320, height: 40).gradient(colors: ["#FFFFFF00", "#FFFFFF4D", "#FFFFFF00"], angle: 0)
@@ -49,7 +85,7 @@ component AcceptButton() {
 ScrollView {
     VStack(spacing: 0) {
         ZStack(alignment: .leading) {
-            Text(data.title ?? "").font(size: 14, weight: .medium).color(.text).lineLimit(1).textAlign(.center).frame(maxWidth: 310).fillWidth()
+            Text(data.ready ? l10n("Premium.Limit.Reached") : "").font(size: 14, weight: .medium).color(.text).lineLimit(1).textAlign(.center).frame(maxWidth: 310).fillWidth()
             ZStack { ModalChromeButton(image: "icon.glassClose") }.frame(width: 36, height: 36)
                 .onTap { ui.done() }.accessibility(l10n("VoiceOver.Common.Close")).id("close").offset(x: 10)
         }.pixelCenter().frame(height: 50).fillWidth()
@@ -67,7 +103,7 @@ ScrollView {
                 LimitLine()
                 Spacer().frame(height: 20)
             }
-            Text(data.desc).font(.body).color(.text).markdown("medium").textAlign(.center).frame(maxWidth: 310)
+            Text(data.locked ? lockedDescription(data.kind, data.free) : upgradeDescription(data.kind, data.free, data.premium)).font(.body).color(.text).markdown("medium").textAlign(.center).frame(maxWidth: 310)
             Spacer().frame(height: 20)
             if data.blocked {
                 TextButton(title: l10n("Modal.OK"), weight: "medium", color: "accentText", background: "accent", radius: 20, width: data.acceptWidth, height: 40, scale: 1.03)

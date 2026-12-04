@@ -93,19 +93,18 @@ final class AffiliateProgramFlowTests: XCTestCase {
         hasPeer: Bool = true,
         botName: String = "StarBot",
         commission: Int = 150,
-        duration: Value = .int(12),
+        duration: Int = 12,
         monthlyUsers: Value = .int(123_456),
-        revenue: String = "1.5"
+        revenue: Value = .record(["whole": .int(1), "nanos": .int(500_000_000)])
     ) -> Value {
         .record([
-            "hasPeer": .bool(hasPeer),
             "botName": .string(botName),
             "botAvatar": .string("affiliateProgram:bot"),
-            "peerAvatar": .string(hasPeer ? "affiliateProgram:peer" : ""),
+            "peerAvatar": hasPeer ? .string("affiliateProgram:peer") : .null,
             "commission": .int(commission),
-            "duration": duration,
+            "duration": .int(duration),
             "monthlyUsers": monthlyUsers,
-            "revenue": .string(revenue),
+            "revenue": revenue,
         ])
     }
 
@@ -165,7 +164,7 @@ final class AffiliateProgramFlowTests: XCTestCase {
             "Monthly users",
             "App's average daily revenue per user",
             "123,456",
-            "1.5",
+            "1.50",
         ])
         XCTAssertEqual(statsElements.filter { $0.kind == .media }.map { $0.style.image }, [
             "lottie:star_currency_new",
@@ -194,7 +193,7 @@ final class AffiliateProgramFlowTests: XCTestCase {
         let runtime = try runtime(flow)
         let publish = try XCTUnwrap(flow.publish)
 
-        publish(preview(commission: 55, duration: .null, monthlyUsers: .null, revenue: "0"))
+        publish(preview(commission: 55, duration: Int(Int32.max), monthlyUsers: .null, revenue: .record(["whole": .int(0), "nanos": .int(0)])))
         let header = try XCTUnwrap(element(runtime, id: "header"))
         XCTAssertEqual(descendants(header).filter { $0.kind == .text }.last?.style.text,
                        "**StarBot** will share **5.5%** of the revenue from each user you refer to it for **Lifetime**.")
@@ -204,7 +203,7 @@ final class AffiliateProgramFlowTests: XCTestCase {
             "0",
         ])
 
-        publish(preview(commission: 205, duration: .int(6), monthlyUsers: .null, revenue: "2.4"))
+        publish(preview(commission: 205, duration: 6, monthlyUsers: .null))
         let monthsHeader = try XCTUnwrap(element(runtime, id: "header"))
         XCTAssertEqual(descendants(monthsHeader).filter { $0.kind == .text }.last?.style.text,
                        "**StarBot** will share **20.5%** of the revenue from each user you refer to it for **6 months**.")

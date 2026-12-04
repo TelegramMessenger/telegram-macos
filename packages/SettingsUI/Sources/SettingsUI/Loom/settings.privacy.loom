@@ -5,7 +5,7 @@ meta commandBackKeyPassThrough = true
 import privacySecurity
 import ui
 
-state data = ["loaded": false, "twoStep": "", "passkeys": false, "passkeysOn": false, "passcode": false, "blocked": 0, "globalTimer": "", "loginEmail": false, "hasEmail": false, "emailPattern": "", "privacyLoaded": false, "privacy": ["phoneNumber": "", "presence": "", "groupInvitations": "", "voiceCalls": "", "profilePhoto": "", "bio": "", "gifts": "", "birthday": "", "savedMusic": "", "forwards": "", "voiceMessages": "", "messages": ""], "accountTimeout": "", "sensitive": false, "sensitiveOn": false, "suggestions": false, "webSessions": false, "secretPreview": false, "secretPreviewOn": false] from privacySecurity.state()
+state data = nil from privacySecurity.state()
 state focus = ""
 
 on appear() {
@@ -19,7 +19,34 @@ on clearDraftsConfirmed() { privacySecurity.clearDrafts() }
 on accountTimeoutPicked(seconds) { privacySecurity.setAccountTimeout(seconds) }
 
 func onOff(on) = on ? l10n("PrivacyAndSecurity.Item.On") : l10n("PrivacyAndSecurity.Item.Off")
-func twoStepValue(value) = value == "on" ? l10n("PrivacyAndSecurity.Item.On") : (value == "off" ? l10n("PrivacyAndSecurity.Item.Off") : "")
+func twoStepValue() = data.twoStepSet == nil ? "" : onOff(data.twoStepSet)
+func showPasskeys() = data.loaded && data.appStore && data.passkeyOptions.settingsDisplayPasskeys
+    && (data.passkeyOptions.iosDisplayPasskeys || data.passkeyOptions.dev == 1)
+func showEmail() = data.emailPattern != nil || data.phonePrefix == "7" || data.languageCode == "ru" || data.debug
+func hasEmail() = data.emailPattern != nil && !contains(data.emailPattern, " ")
+func sensitiveOn() = data.sensitiveOverride ?? data.sensitiveContentEnabled ?? false
+func duration(seconds, monthsOnly) = seconds < 60 ? l10n("Timer.Seconds_other", seconds)
+    : seconds < 3600 ? l10n("Timer.Minutes_other", floor(seconds / 60))
+    : seconds < 86400 ? l10n("Timer.Hours_other", floor(seconds / 3600))
+    : seconds < 7 * 86400 ? l10n("Timer.Days_other", floor(seconds / 86400))
+    : seconds < 30 * 86400 ? l10n("Timer.Weeks_other", floor(seconds / (7 * 86400)))
+    : seconds < 360 * 86400 || monthsOnly ? l10n("Timer.Months_other", floor(seconds / (30 * 86400)))
+    : l10n("Timer.Years_other", max(1, floor(seconds / (365 * 86400))))
+func globalTimer() {
+    let seconds = data.globalTimeout ?? data.privacy.messageAutoremoveTimeout ?? 0
+    return seconds == 0 ? l10n("PrivacySettings.GlobalTimer.Never") : duration(seconds, false)
+}
+func nobodyText(rule) = rule.allowed == nil
+    ? (rule.premium ? l10n("PrivacySettings.PremiumUsers") : l10n("PrivacySettingsController.Nobody"))
+    : l10n("PrivacySettings.LastSeenNobodyPlus", str(rule.allowed)) + (rule.premium ? " , " + l10n("PrivacySettings.PremiumUsers") : "")
+func contactsText(rule) = rule.allowed != nil && rule.denied != nil ? l10n("PrivacySettings.LastSeenContactsMinusPlus", str(rule.denied), str(rule.allowed))
+    : rule.allowed != nil ? l10n("PrivacySettings.LastSeenContactsPlus", str(rule.allowed)) + (rule.premium ? ", " + l10n("PrivacySettings.PremiumUsers") : "")
+    : rule.denied != nil ? l10n("PrivacySettings.LastSeenContactsMinus", str(rule.denied))
+    : l10n("PrivacySettingsController.MyContacts")
+func privacyText(rule) = rule == nil ? "" : rule.mode == "nobody" ? nobodyText(rule) : rule.mode == "contacts" ? contactsText(rule)
+    : rule.denied == nil ? l10n("PrivacySettingsController.Everbody") : l10n("PrivacySettings.LastSeenEverybodyMinus", str(rule.denied))
+func messagesText(setting) = setting.mode == "everyone" ? l10n("PrivacySettings.Messages.All")
+    : setting.mode == "contacts" ? l10n("PrivacySettings.Messages.MyContacts") : l10n("Star.List.Item.Count_other", setting.price)
 func months(n, seconds) = ["title": l10n("Timer.Months_other", n), "id": seconds]
 
 component ValueShimmer(width = 64) {
@@ -47,15 +74,15 @@ component ValueRow(id, title, value, loading = false, shimmerWidth = 72) {
 
 component GiftsPrivacyRow(loading) {
     RowSeparator()
-    ValueRow(id: "gifts", title: l10n("PrivacySettings.Gifts"), value: data.privacy.gifts, loading: loading, shimmerWidth: 66).onTap { privacySecurity.openPrivacy("gifts") }
+    ValueRow(id: "gifts", title: l10n("PrivacySettings.Gifts"), value: privacyText(data.privacy.gifts), loading: loading, shimmerWidth: 66).onTap { privacySecurity.openPrivacy("gifts") }
 }
 
 component SecurityCard() {
     Card {
-        IconRow(id: "twoStep", icon: "icon.privacy.twoStep", title: l10n("PrivacySettings.TwoStepVerification"), value: twoStepValue(data.twoStep), loading: !data.loaded && data.twoStep == "", shimmerWidth: 32).onTap { privacySecurity.open("twoStep") }
-        if data.passkeys {
+        IconRow(id: "twoStep", icon: "icon.privacy.twoStep", title: l10n("PrivacySettings.TwoStepVerification"), value: twoStepValue(), loading: !data.loaded && data.twoStepSet == nil, shimmerWidth: 32).onTap { privacySecurity.open("twoStep") }
+        if showPasskeys() {
             RowSeparator(inset: 34)
-            IconRow(id: "passkeys", icon: "icon.privacy.passkey", title: l10n("PrivacySettings.Passkey"), value: onOff(data.passkeysOn)).onTap { privacySecurity.open("passkeys") }
+            IconRow(id: "passkeys", icon: "icon.privacy.passkey", title: l10n("PrivacySettings.Passkey"), value: onOff(data.passkeyCount > 0)).onTap { privacySecurity.open("passkeys") }
         }
         RowSeparator(inset: 34)
         IconRow(id: "passcode", icon: "icon.privacy.passcode", title: l10n("PrivacySettings.Passcode"), value: onOff(data.passcode), loading: !data.loaded, shimmerWidth: 32).onTap { privacySecurity.open("passcode") }
@@ -64,7 +91,7 @@ component SecurityCard() {
         RowSeparator(inset: 34)
         IconRow(id: "blocked", icon: "icon.privacy.blocked", title: l10n("PrivacySettings.BlockedUsers"), value: data.blocked > 0 ? l10n("PrivacyAndSecurity.BlockedUsers", "\(data.blocked)") : "", loading: !data.loaded, shimmerWidth: 36).onTap { privacySecurity.open("blocked") }
         RowSeparator(inset: 34)
-        IconRow(id: "globalTimer", icon: "icon.privacy.autoDelete", title: l10n("PrivacySettings.GlobalTimer"), value: data.globalTimer, loading: !data.loaded || !data.privacyLoaded, shimmerWidth: 56).onTap { privacySecurity.open("globalTimer") }
+        IconRow(id: "globalTimer", icon: "icon.privacy.autoDelete", title: l10n("PrivacySettings.GlobalTimer"), value: globalTimer(), loading: !data.loaded || data.privacy == nil, shimmerWidth: 56).onTap { privacySecurity.open("globalTimer") }
     }
     Footer(text: l10n("PrivacySettings.GlobalTimer.Info"), tight: true)
 }
@@ -72,48 +99,48 @@ component SecurityCard() {
 component LoginEmailCard() {
     Card {
         IconRow(id: "loginEmail", icon: "icon.privacy.loginEmail", title: l10n("PrivacySettings.LoginEmail")).onTap {
-            if data.hasEmail {
+            if hasEmail() {
                 ui.confirm("changeEmail", data.emailPattern, l10n("PrivacySettings.LoginEmailAlertText"), l10n("PrivacySettings.LoginEmailAlertChange"))
             } else {
                 privacySecurity.open("loginEmail")
             }
         }
     }
-    Footer(text: data.hasEmail ? l10n("PrivacySettings.LoginEmailInfo") : l10n("PrivacySettings.LoginEmailSetupInfo"), tight: true)
+    Footer(text: hasEmail() ? l10n("PrivacySettings.LoginEmailInfo") : l10n("PrivacySettings.LoginEmailSetupInfo"), tight: true)
 }
 
 component PrivacyCard() {
     let p = data.privacy
-    let pending = !data.loaded || !data.privacyLoaded
+    let pending = !data.loaded || data.privacy == nil
     Header(text: l10n("PrivacySettings.PrivacyHeader"), tight: true)
     Card {
-        ValueRow(id: "phoneNumber", title: l10n("PrivacySettings.PhoneNumber"), value: p.phoneNumber, loading: pending, shimmerWidth: 74).onTap { privacySecurity.openPrivacy("phoneNumber") }
+        ValueRow(id: "phoneNumber", title: l10n("PrivacySettings.PhoneNumber"), value: privacyText(p.phoneNumber), loading: pending, shimmerWidth: 74).onTap { privacySecurity.openPrivacy("phoneNumber") }
         RowSeparator()
-        ValueRow(id: "presence", title: l10n("PrivacySettings.LastSeen"), value: p.presence, loading: pending, shimmerWidth: 68).onTap { privacySecurity.openPrivacy("presence") }
+        ValueRow(id: "presence", title: l10n("PrivacySettings.LastSeen"), value: privacyText(p.presence), loading: pending, shimmerWidth: 68).onTap { privacySecurity.openPrivacy("presence") }
         RowSeparator()
-        ValueRow(id: "groupInvitations", title: l10n("PrivacySettings.Groups"), value: p.groupInvitations, loading: pending, shimmerWidth: 64).onTap { privacySecurity.openPrivacy("groupInvitations") }
+        ValueRow(id: "groupInvitations", title: l10n("PrivacySettings.Groups"), value: privacyText(p.groupInvitations), loading: pending, shimmerWidth: 64).onTap { privacySecurity.openPrivacy("groupInvitations") }
         RowSeparator()
-        ValueRow(id: "voiceCalls", title: l10n("PrivacySettings.VoiceCalls"), value: p.voiceCalls, loading: pending, shimmerWidth: 70).onTap { privacySecurity.openPrivacy("voiceCalls") }
+        ValueRow(id: "voiceCalls", title: l10n("PrivacySettings.VoiceCalls"), value: privacyText(p.voiceCalls), loading: pending, shimmerWidth: 70).onTap { privacySecurity.openPrivacy("voiceCalls") }
         RowSeparator()
-        ValueRow(id: "profilePhoto", title: l10n("PrivacySettings.ProfilePhoto"), value: p.profilePhoto, loading: pending, shimmerWidth: 62).onTap { privacySecurity.openPrivacy("profilePhoto") }
+        ValueRow(id: "profilePhoto", title: l10n("PrivacySettings.ProfilePhoto"), value: privacyText(p.profilePhoto), loading: pending, shimmerWidth: 62).onTap { privacySecurity.openPrivacy("profilePhoto") }
         RowSeparator()
-        ValueRow(id: "bio", title: l10n("PrivacySettings.Bio"), value: p.bio, loading: pending, shimmerWidth: 56).onTap { privacySecurity.openPrivacy("bio") }
-        if data.privacyLoaded { GiftsPrivacyRow(loading: pending) }
+        ValueRow(id: "bio", title: l10n("PrivacySettings.Bio"), value: privacyText(p.bio), loading: pending, shimmerWidth: 56).onTap { privacySecurity.openPrivacy("bio") }
+        if data.privacy != nil { GiftsPrivacyRow(loading: pending) }
         RowSeparator()
-        ValueRow(id: "birthday", title: l10n("PrivacySettings.Birthday"), value: p.birthday, loading: pending, shimmerWidth: 72).onTap { privacySecurity.openPrivacy("birthday") }
-        if data.privacyLoaded {
+        ValueRow(id: "birthday", title: l10n("PrivacySettings.Birthday"), value: privacyText(p.birthday), loading: pending, shimmerWidth: 72).onTap { privacySecurity.openPrivacy("birthday") }
+        if data.privacy != nil {
             RowSeparator()
-            ValueRow(id: "savedMusic", title: l10n("PrivacySettings.SavedMusic"), value: p.savedMusic, loading: pending, shimmerWidth: 60).onTap { privacySecurity.openPrivacy("savedMusic") }
+            ValueRow(id: "savedMusic", title: l10n("PrivacySettings.SavedMusic"), value: privacyText(p.savedMusic), loading: pending, shimmerWidth: 60).onTap { privacySecurity.openPrivacy("savedMusic") }
         } else {
             GiftsPrivacyRow(loading: pending)
         }
         RowSeparator()
-        ValueRow(id: "forwards", title: l10n("PrivacySettings.Forwards"), value: p.forwards, loading: pending, shimmerWidth: 68).onTap { privacySecurity.openPrivacy("forwards") }
+        ValueRow(id: "forwards", title: l10n("PrivacySettings.Forwards"), value: privacyText(p.forwards), loading: pending, shimmerWidth: 68).onTap { privacySecurity.openPrivacy("forwards") }
         RowSeparator()
-        ValueRow(id: "voiceMessages", title: l10n("PrivacySettings.VoiceMessages"), value: p.voiceMessages, loading: pending, shimmerWidth: 64).onTap { privacySecurity.openPrivacy("voiceMessages") }
-        if data.privacyLoaded {
+        ValueRow(id: "voiceMessages", title: l10n("PrivacySettings.VoiceMessages"), value: privacyText(p.voiceMessages), loading: pending, shimmerWidth: 64).onTap { privacySecurity.openPrivacy("voiceMessages") }
+        if data.privacy != nil {
             RowSeparator()
-            ValueRow(id: "messages", title: l10n("PrivacySettings.Messages"), value: p.messages).onTap { privacySecurity.openPrivacy("messages") }
+            ValueRow(id: "messages", title: l10n("PrivacySettings.Messages"), value: messagesText(p.messages)).onTap { privacySecurity.openPrivacy("messages") }
         }
     }
 }
@@ -121,14 +148,14 @@ component PrivacyCard() {
 component AccountCard() {
     Header(text: l10n("PrivacySettings.DeleteAccountHeader"), tight: true)
     Card {
-        if !data.loaded || !data.privacyLoaded {
+        if !data.loaded || data.privacy == nil {
             Row(id: "accountTimeout", enabled: false) {
                 RowTitle(text: l10n("PrivacySettings.DeleteAccount"))
                 Spacer()
                 ShimmerBlock(radius: 6).frame(width: 64, height: 13)
             }
         } else {
-            SelectorRow(title: l10n("PrivacySettings.DeleteAccount"), value: data.accountTimeout, id: "accountTimeout", arrow: false).onTap {
+            SelectorRow(title: l10n("PrivacySettings.DeleteAccount"), value: duration(data.accountTimeout ?? data.privacy.accountRemovalTimeout, true), id: "accountTimeout", arrow: false).onTap {
                 ui.menu("accountTimeoutPicked", [months(1, 2592000), months(3, 7776000), months(6, 15552000), months(12, 31536000), months(18, 47347200), months(24, 63072000)])
             }
         }
@@ -137,9 +164,9 @@ component AccountCard() {
 }
 
 component ChatsCards() {
-    if data.sensitive {
+    if !data.appStore && data.canAdjustSensitiveContent {
         Header(text: l10n("PrivacyAndSecurity.SensitiveHeader"), tight: true)
-        Card { SwitchRow(title: l10n("PrivacyAndSecurity.SensitiveText"), on: data.sensitiveOn, id: "sensitive").onTap { privacySecurity.setSensitive(!data.sensitiveOn) } }
+        Card { SwitchRow(title: l10n("PrivacyAndSecurity.SensitiveText"), on: sensitiveOn(), id: "sensitive").onTap { privacySecurity.setSensitive(!sensitiveOn()) } }
         Footer(text: l10n("PrivacyAndSecurity.SensitiveDesc"), tight: true)
         SectionGap()
     }
@@ -168,11 +195,11 @@ component WebCards() {
     if data.webSessions {
         Header(text: l10n("PrivacyAndSecurity.WebAuthorizationHeader"), tight: true)
         Card { Row(id: "webSessions") { RowTitle(text: l10n("Telegram.WebSessionsController")); Spacer() }.onTap { privacySecurity.open("webSessions") } }
-        if data.secretPreview { SectionGap() }
+        if data.secretPreview != nil { SectionGap() }
     }
-    if data.secretPreview {
+    if data.secretPreview != nil {
         Header(text: l10n("PrivacyAndSecurity.SecretChatWebPreview.Header"), tight: true)
-        Card { SwitchRow(title: l10n("PrivacyAndSecurity.SecretChatWebPreview.Text"), on: data.secretPreviewOn, id: "secretPreview").onTap { privacySecurity.setSecretPreview(!data.secretPreviewOn) } }
+        Card { SwitchRow(title: l10n("PrivacyAndSecurity.SecretChatWebPreview.Text"), on: data.secretPreview, id: "secretPreview").onTap { privacySecurity.setSecretPreview(!data.secretPreview) } }
         Footer(text: l10n("PrivacyAndSecurity.SecretChatWebPreview.Desc"), tight: true)
     }
 }
@@ -188,7 +215,7 @@ component LockdownCard() {
 SettingsScreen {
     SectionGap()
     SecurityCard()
-    if data.loginEmail {
+    if showEmail() {
         SectionGap()
         LoginEmailCard()
     }

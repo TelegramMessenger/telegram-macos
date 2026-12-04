@@ -29,7 +29,7 @@ public protocol WalletUIEnvironment: AnyObject {
     func openChat(_ peerId: PeerId)
     func openAccountProtection()
     func openPasscodeSettings()
-    func rarityBadge(_ rarity: StarGift.UniqueGift.Attribute.Rarity) -> (text: String, color: NSColor?)
+    func rarityBadgeColor(_ rarity: StarGift.UniqueGift.Attribute.Rarity) -> NSColor?
     func openGiftValue(_ gift: StarGift.UniqueGift)
     func openGiftStore(_ gift: StarGift.Gift)
     func openGift(_ gift: StarGift.UniqueGift)

@@ -68,10 +68,20 @@ on link(target) {
 
 func detail(id, label, value) = ["id": id, "label": l10n(label), "value": value, "star": id == "price"]
 
+func giftTitle() = data.title ?? l10n("Star.Auction.Preview.Auction")
+func intro() {
+    let markdown = upcoming() || data.finished ? "[" + l10n("Star.Auction.Preview.LearnMoreAboutGifts") + "](learn)"
+        : l10n("Star.Auction.Preview.LearnMore", l10n("Star.Auction.Preview.Bidders_other", data.dropSize), giftTitle())
+    return StarAuctionPreview.spans(markdown, "white@0.8", nil, "auctionChevronWhite")
+}
+func giftLink() = data.acquiredCount > 0
+    ? StarAuctionPreview.spans("[🤡  " + l10n("Star.Auction.ItemsBought_other", data.acquiredCount) + " >](acquired)", "accent", data.footerGift, nil)
+    : StarAuctionPreview.spans("[" + l10n("Star.Auction.Preview.ViewVariants", "🤡  " + data.variantCount) + "](variants)", "accent", data.footerGift, "auctionChevronAccent")
 func roundDetail(round) = [
     "id": "round-" + str(round.id),
     "label": round.from == round.to ? l10n("Star.Auction.Preview.RoundSingle", str(round.from)) : l10n("Star.Auction.Preview.RoundsRange", str(round.from), str(round.to)),
-    "value": round.duration
+    "value": round.extendTop != nil ? l10n("Star.Auction.Preview.DurationExtendable", round.duration, round.extendWindow, str(round.extendTop))
+        : round.from == round.to ? round.duration : l10n("Star.Auction.Preview.DurationEach", round.duration)
 ]
 
 func details(data) = [
@@ -148,13 +158,13 @@ component AuctionTable(rows, layout) {
 FillScreen(bottom: 0) {
     VStack(spacing: 0) {
         if data.hasGift {
-            AuctionHeader(title: data.title, intro: upcoming() || data.finished ? data.introMore : data.intro, backdrop: data.backdrop, badge: upcoming() ? l10n("ChatList.UpcomingAuction") : data.finished ? l10n("Star.Auction.Preview.Ended") : "")
+            AuctionHeader(title: giftTitle(), intro: intro(), backdrop: data.backdrop, badge: upcoming() ? l10n("ChatList.UpcomingAuction") : data.finished ? l10n("Star.Auction.Preview.Ended") : "")
             SectionGap()
             if data.hasDetails {
                 let rows = details(data)
                 AuctionTable(rows: rows, layout: StarAuctionPreview.tableLayout(340, rows))
-                if data.acquired != nil || data.variants != nil {
-                    Text(spans: data.acquired ?? data.variants).font(.headline).color(.accent).textAlign(.center)
+                if data.footerGift != nil && (data.acquiredCount > 0 || data.variantCount != nil) {
+                    Text(spans: giftLink()).font(.headline).color(.accent).textAlign(.center)
                         .padding(h: 34, v: 14).fillWidth().id("gift-link").onLink { emit("link", url) }
                 } else {
                     SectionGap()

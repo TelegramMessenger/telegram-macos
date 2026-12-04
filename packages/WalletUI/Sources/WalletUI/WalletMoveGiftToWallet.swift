@@ -13,19 +13,13 @@ import TGUIKit
 public func walletMoveGiftToWalletController(address: String, copyAddress: @escaping () -> Void, confirmed: @escaping () -> Void, closed: @escaping () -> Void) -> ModalViewController? {
     guard let environment = walletMoveGiftEnvironment() else { return nil }
     let width = walletGiftDepositWidth(ok: L.gift.moveToWalletMove, cancel: L.modal.cancel)
-    let path = walletMoveGiftPath(width: width)
     let monochrome = theme.colors.parent.isMonochrome
     guard let modal = LoomScreens.make(.bundled(id: "wallet.moveGiftToWallet", bundle: .module), environment: environment, account: nil,
                                        buttonTitle: L.gift.moveToWalletMove,
                                        state: [
-                                           "intro": .string(L.gift.moveToWalletText),
-                                           "appear": .string(L.gift.moveToWalletLocation),
+                                           "width": .double(Double(width)),
                                            "address": .string(address),
                                            "addressSpans": .list(walletAddressGridSpans(address, dimToken: "walletAddressDim")),
-                                           "copyLabel": .string(L.voiceOver.commonCopy),
-                                           "path": .list(path.items),
-                                           "pathSpoken": .string(path.spoken),
-                                           "pathHeight": .double(Double(path.height)),
                                        ],
                                        libraries: walletMoveGiftToWalletLoomLibrary(copyAddress: copyAddress),
                                        modal: { WalletLoomModalController($0, modalInteractions: $1, size: $2) },

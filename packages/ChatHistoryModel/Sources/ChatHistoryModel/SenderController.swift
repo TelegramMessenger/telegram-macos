@@ -15,8 +15,6 @@ import TelegramContext
 import TelegramUtils
 import TelegramTheme
 import ChatModeTypes
-import DiceCache
-import EmojiReplacements
 import TelegramMediaUtils
 import InputView
 
@@ -179,7 +177,7 @@ public class Sender: NSObject {
         
         
         if FastSettings.isPossibleReplaceEmojies {
-            let text = input.attributedString().stringEmojiReplacements
+            let text = ChatHistoryModelHooks.shared.replaceEmojis(input.attributedString())
             if text != input.attributedString() {
                 input = ChatTextInputState(inputText: text.string, selectionRange: 0 ..< text.string.length, attributes: chatTextAttributes(from: text))
             }
@@ -188,8 +186,8 @@ public class Sender: NSObject {
         var mediaReference: AnyMediaReference? = nil
         
         
-        let dices = InteractiveEmojiConfiguration.with(appConfiguration: context.appConfiguration)
-        if dices.emojis.contains(input.inputText), peerId.namespace != Namespaces.Peer.SecretChat {
+        let diceEmojis = ChatHistoryModelHooks.shared.interactiveDiceEmojis(context.appConfiguration)
+        if diceEmojis.contains(input.inputText), peerId.namespace != Namespaces.Peer.SecretChat {
             mediaReference = AnyMediaReference.standalone(media: TelegramMediaDice(emoji: input.inputText, value: nil))
             input = ChatTextInputState(inputText: "")
         }

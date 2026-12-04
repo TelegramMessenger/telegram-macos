@@ -8,7 +8,6 @@ import LoomUI
 import Postbox
 import ShortPeerRow
 import StarsUI
-import StatisticsUI
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -51,7 +50,7 @@ enum FragmentStarMonetizationLoomLibrary {
         let revenue: StarsRevenueStatsContext
         let pages: [String: StarsTransactionsContext]
         let images: LoomPeerAvatars
-        let charts: StatisticsLoomCharts
+        let charts: (any MonetizationChartBuilder)?
         private let photos: LoomMediaImages
         private let withdrawalCheck = MetaDisposable()
         private var stats: StarsRevenueStats?
@@ -74,7 +73,7 @@ enum FragmentStarMonetizationLoomLibrary {
             ]
             photos = LoomMediaImages(fallback: (context as? LoomUIContextProviding)?.loomImages)
             images = LoomPeerAvatars(account: context.account, fallback: photos, placeholderFont: { _ in .avatar(20) })
-            charts = StatisticsLoomCharts()
+            charts = AppActions.perform(.monetizationMakeChartBuilder, context)
         }
 
         deinit {
@@ -94,7 +93,7 @@ enum FragmentStarMonetizationLoomLibrary {
             let disposable = signal.start(next: { [weak self] revenue, all, incoming, outgoing, url in
                 guard let self else { return }
                 guard let stats = revenue.stats ?? self.stats else {
-                    let skeleton = self.skeletonChart ?? self.charts.set("revenue", .skeleton(seriesCount: 1))
+                    let skeleton = self.skeletonChart ?? self.charts?.setSkeleton("revenue", seriesCount: 1) ?? .record(["id": .string("revenue"), "state": .string("skeleton"), "seriesCount": .int(1)])
                     self.skeletonChart = skeleton
                     update(.record(["loaded": .bool(false), "showAds": .bool(showAds), "chart": skeleton]))
                     return
@@ -105,9 +104,9 @@ enum FragmentStarMonetizationLoomLibrary {
                     let graph = stats.revenueGraph
                     if !graph.isEmpty {
                         let revenue = self.revenue
-                        self.chart = self.charts.update("revenue", graph: graph, type: .currency(XTR), seriesCount: 1, rate: stats.usdRate, loadDetails: { graph, x in
+                        self.chart = self.charts?.update("revenue", graph: graph, kind: .currency(XTR), seriesCount: 1, rate: stats.usdRate, loadDetails: { graph, x in
                             revenue.loadDetailedGraph(graph, x: x)
-                        })
+                        }) ?? .record(["id": .string("revenue"), "state": .string("unavailable")])
                     } else {
                         self.chart = .null
                     }

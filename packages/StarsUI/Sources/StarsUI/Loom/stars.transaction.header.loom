@@ -1,0 +1,127 @@
+import starTransaction
+
+func isOutgoingTon(m) = m.isTon && (m.value < 0 || (m.value == 0 && m.nanos < 0))
+func isGiftTransaction(m) = m.purpose != "payment" || m.flagGift || m.giveawayId != nil || m.hasStarGift
+func managesGift(m) = m.transactionPeer != nil && (m.transactionPeer.id == m.accountId || m.transactionPeer.manageGifts)
+func canChangeGift(m) = m.gift != nil && !m.gift.upgraded && m.transactionPeer != nil && (m.value > 0 || m.transactionPeer.id == m.accountId)
+func conversionAmount(m) = canChangeGift(m) && managesGift(m) && !m.gift.converted ? m.gift.convertStars : nil
+
+func subscriptionTitle(period) = period == 2592000 ? l10n("Stars.Subscription.Period.Monthly")
+    : period == 604800 ? l10n("Stars.Subscription.Period.Weekly")
+    : period == 86400 ? l10n("Stars.Subscription.Period.Daily")
+    : l10n("Stars.Subscription.Period.Unknown")
+
+func transactionTitle(m, isGift) = m.uniqueTitle != nil ? m.uniqueTitle
+    : isGift ? (m.purpose == "unavailableGift" ? l10n("Gift.Unavailable")
+        : m.giveawayId != nil ? l10n("Stars.Transaction.ReceivedPrize")
+        : m.auction ? l10n("Stars.Transaction.GiftAuctionBid")
+        : m.gift.fromProfile ? l10n("Stars.Transaction.Gift")
+        : m.gift == nil ? l10n("Stars.Transaction.GiftSimple")
+        : m.gift.title + (m.gift.number == nil ? "" : " #" + str(m.gift.number)))
+    : m.reaction ? l10n("Stars.Transaction.PaidReaction")
+    : m.subscription != nil ? subscriptionTitle(m.subscription)
+    : m.commission != nil && !m.hasStarrefId ? l10n("Stars.Transaction.Commission", str(m.commission / 10) + "%")
+    : m.peerKind == "appStore" ? l10n("Star.List.Transaction.AppStore")
+    : m.peerKind == "fragment" ? l10n("Star.List.Transaction.Fragment")
+    : m.peerKind == "playMarket" ? l10n("Star.List.Transaction.PlayMarket")
+    : m.peerKind == "premiumBot" ? l10n("Star.List.Transaction.PremiumBot")
+    : m.peerKind == "ads" ? l10n("Star.List.Transaction.Ads")
+    : m.peerKind == "unsupported" ? (isOutgoingTon(m) && (m.title ?? "") != "" ? m.title : l10n("Star.List.Transaction.Unknown"))
+    : m.peerKind == "apiLimitExtension" ? l10n("Stars.Intro.Transaction.TelegramBotApi.Title")
+    : m.messageCount != nil ? l10n("Star.Transaction.MessageFee_other", m.messageCount)
+    : count(m.media) > 0 ? l10n("Stars.Transaction.MediaPurchase")
+    : m.title ?? m.peer.name ?? ""
+
+func artwork(m, isGift) {
+    let icon = ["appStore": "icon.starTxAppStore", "fragment": "icon.starTxFragment", "ads": "icon.starTxFragment",
+                "playMarket": "icon.starTxAndroid", "premiumBot": "icon.starTxPremiumBot", "unsupported": "icon.starTxUnknown",
+                "apiLimitExtension": "icon.starTxPaidBroadcast"]
+    return isGift ? ["kind": "gift", "image": ""]
+        : count(m.media) > 0 && m.messageId != nil ? ["kind": "paidMedia", "image": "media:paid"]
+        : m.hasPhoto ? ["kind": "webPhoto", "image": "media:webPhoto"]
+        : m.peer != nil ? ["kind": "avatar", "image": "starTxPeer:" + m.peer.id + ":80"]
+        : ["kind": "icon", "image": icon[m.peerKind] ?? ""]
+}
+
+func transactionInfo(m) {
+    let unique = m.uniqueNumber != nil
+    let small = unique || m.gift.refunded
+    let ton = m.purpose == "tonGift" || m.isTon
+    let signed = m.value > 0 && !m.gift.fromProfile ? "+" : ""
+    let collectible = unique ? l10n("Star.Transaction.Gift.Collectible", "#" + str(m.uniqueNumber)) : ""
+    let prefix = signed + (ton && !unique ? m.formattedTon + " TON" : m.amountText) + " "
+    let positive = m.isTon ? m.value > 0 : m.total > 0
+    let color = ton ? (positive ? "green" : "red") : m.value > 0 ? "green" : m.total > 0 ? "text" : "red"
+    let emoji = ton ? "starTx.ton." + color : "starTx.star"
+    let amount = [["text": prefix, "size": 15, "color": color], ["text": "🤡", "size": 15, "emoji": emoji]]
+    let refunded = m.gift.refunded ? l10n("StarTransaction.GiftRefundedInfo") : ""
+    let ordinary = m.purpose != "unavailableGift" && m.purpose != "starGift"
+    let spans = unique ? [["text": collectible, "size": 13, "color": "white@0.6"]]
+        : m.gift.refunded ? [["text": refunded, "size": 13, "color": "red"]]
+        : ordinary ? amount : []
+    let resale = unique && m.resale ? [
+        ["text": prefix, "size": 15, "weight": "medium", "color": "white@0.8"],
+        ["text": "🤡", "size": 15, "weight": "medium", "emoji": ton ? "starTx.ton" : "starTx.star"]
+    ] : []
+    let unit = ton ? "TON" : l10n("VoiceOver.Common.Stars")
+    let speech = unique ? collectible + (m.resale ? "\n\n" + prefix + unit : "")
+        : ordinary ? (ton ? trim(prefix) : prefix + unit) : refunded
+    return ["infoSpans": spans, "hasInfo": count(spans) > 0, "infoSize": small ? 13 : 15,
+            "infoBottomPad": small ? 1 : 2, "resaleSpans": resale, "hasResale": count(resale) > 0, "speech": speech]
+}
+
+func mediaDescription(photos, videos) = photos > 0 && videos > 0 ? l10n("Stars.Transfer.MediaAnd", l10n("Stars.Transfer.Photos_other", photos), l10n("Stars.Transfer.Videos_other", videos))
+    : photos > 1 ? l10n("Stars.Transfer.Photos_other", photos) : photos == 1 ? l10n("Stars.Transfer.SinglePhoto")
+    : videos > 1 ? l10n("Stars.Transfer.Videos_other", videos) : l10n("Stars.Transfer.SingleVideo")
+
+func giftDescription(m) {
+    let g = m.gift
+    let incoming = m.value > 0
+    let ton = m.purpose == "tonGift" || m.currencyTon
+    let stars = g.convertStars != nil ? l10n("Star.List.Item.Count_other", g.convertStars) : ""
+    let text = g == nil ? (ton ? l10n("Star.Transaction.Ton.Description") : l10n("Stars.ExampleApps.Text"))
+        : g.convertStars == nil ? l10n("Stars.StarGift.Text.KeepOrHide")
+        : incoming && g.saved ? l10n(g.hasSender ? "Stars.StarGift.Text.KeptOnPage.Incoming.Gifts" : "Stars.StarGift.Text.KeptOnPage.Incoming")
+        : incoming && g.converted ? l10n(g.hasSender ? "Gift.View.KeepUpgradeOrConvertDescription.Channel" : "Stars.StarGift.Text.Converted.Incoming", stars)
+        : incoming ? l10n(g.hasSender ? "Gift.View.KeepOrConvertDescription.Channel" : "Stars.StarGift.Text.Incoming", stars)
+        : g.saved ? l10n("Stars.StarGift.Text.KeptOnPage.Outgoing", m.nameMarker)
+        : l10n(g.converted ? "Stars.StarGift.Text.Converted.Outgoing" : "Stars.StarGift.Text.Outgoing", m.nameMarker, stars)
+    let suffix = g.convertStars != nil && g.hidden && incoming ? l10n("Star.Transaction.StarGift.Anonymous") : nil
+    let withLink = ton ? text : text + " " + l10n("Stars.StarGift.Text.Link")
+    return g.convertStars != nil && g.fromProfile ? nil
+        : starTransaction.descriptionText(withLink, m.transactionPeer.name ?? m.peer.compact ?? "", "gift", suffix)
+}
+
+func plainDescription(m, text, color) {
+    let span = [...m.bodyStyle, "text": text]
+    return ["spans": text == "" ? [] : [color == "text" ? span : [...span, "color": color]], "speech": trim(text)]
+}
+func mediaText(media) {
+    let videos = count(filter(media, kind => kind == "video"))
+    return mediaDescription(count(media) - videos, videos)
+}
+func transactionDescription(m) = m.messageCount != nil && m.commission != nil
+    ? starTransaction.descriptionText(l10n("Star.Transaction.MessageFee.Info", str(100 - m.commission / 10) + "%"), "", "fee", nil)
+    : m.premiumMonths != nil ? plainDescription(m, l10n("Stars.Transaction.PremiumFor", m.premiumMonths), "text")
+    : m.gift.upgraded || m.uniqueNumber != nil ? nil
+    : m.purpose == "unavailableGift" ? plainDescription(m, l10n("Gift.SoldOut.Error"), m.errorColor)
+    : count(m.media) > 0 ? plainDescription(m, mediaText(m.media), "text")
+    : m.broadcastCount != nil ? plainDescription(m, replace(l10n("Star.Transaction.BroadcastMessages_other", m.broadcastCount), str(m.broadcastCount), starTransaction.groupedNumber(m.broadcastCount)), "text")
+    : m.description != nil ? plainDescription(m, m.description, "text")
+    : m.purpose != "payment" ? giftDescription(m) : nil
+
+func transactionButton(m) {
+    let g = m.gift
+    let done = ["key": "Modal.Done", "action": "done"]
+    let profileKey = g.saved ? (g.hasSender ? "Star.Transaction.StarGift.Channel.HideFromMyPage" : "Star.Transaction.StarGift.HideFromMyPage")
+        : g.hasSender ? "Star.Transaction.StarGift.Channel.DisplayOnMyPage" : "Star.Transaction.StarGift.DisplayOnMyPage"
+    return !canChangeGift(m) ? done
+        : managesGift(m) && g.canUpgrade ? ["key": (g.upgradeStars ?? 0) > 0 ? "Star.Transaction.Button.UpgradeFree" : "Star.Transaction.Button.Upgrade", "action": "upgrade"]
+        : managesGift(m) ? ["key": profileKey, "action": conversionAmount(m) != nil ? "displayOnMyPage" : "done"]
+        : g.hash != nil && g.canUpgrade ? ["key": "Star.Transaction.Button.GiftUpgrade", "action": g.generic.upgradeStars != nil ? "giftUpgrade" : "done"]
+        : done
+}
+
+func deletableGift(m) = m.hasReference && m.gift.generic != nil && m.gift.generic.total == nil
+    && !m.gift.upgraded && !m.gift.refunded && (!m.gift.converted || m.gift.fromProfile) && m.transactionPeer != nil
+    && (m.referenceChannel != nil ? m.transactionPeer.id == m.referenceChannel && m.transactionPeer.channelCreator : m.transactionPeer.id == m.accountId)

@@ -1,0 +1,7 @@
+[
+  {"name": "Bot name", "state": {"title": "Example Bot", "avatar": "peer:1"}},
+  {
+    "name": "Bot with a status mark",
+    "state": {"title": "A bot with a long display name", "avatar": "peer:2", "mark": "peerStatus:2", "markWidth": 16, "markHeight": 16}
+  }
+]

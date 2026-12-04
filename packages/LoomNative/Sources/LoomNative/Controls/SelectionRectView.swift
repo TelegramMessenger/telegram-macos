@@ -88,50 +88,36 @@ public enum SelectionRectDimensions {
         }
     }
     
-    fileprivate func applyRect(_ rect: NSRect, for corner: SelectingCorner?, areaSize: NSSize, force: Bool = false) -> NSRect {
-        let aspectRatio = self.aspectRation(areaSize)
-        var newCropRect = rect
-        if aspectRatio > 0, corner != nil || force {
-            newCropRect.size.height = rect.width * aspectRatio
-        } else {
-            return rect
-        }
-        
-        let currentCenter = NSMakePoint(rect.midX, rect.midY)
-        
-        if (newCropRect.size.height > areaSize.height)
-        {
-            newCropRect.size.height = areaSize.height;
-            newCropRect.size.width = newCropRect.height / aspectRatio;
-        }
-        
-        if let corner = corner {
-            switch corner {
-            case .topLeft, .topRight:
-                newCropRect.origin.y += (rect.height - newCropRect.height)
-            default:
-                break
+    fileprivate func applyRect(_ rect: NSRect, for corner: SelectingCorner?, previous: NSRect, area: NSSize, minimum: NSSize, force: Bool) -> NSRect {
+        guard area.width > 0, area.height > 0 else { return .zero }
+        let ratio = aspectRation(area)
+        var size = NSSize(
+            width: min(area.width, max(minimum.width, rect.width)),
+            height: min(area.height, max(minimum.height, rect.height))
+        )
+        var origin = NSPoint(x: rect.minX, y: rect.minY)
+        if ratio > 0, corner != nil || force || self == .square {
+            var available = area
+            let fromLeft = corner == .topLeft || corner == .bottomLeft
+            let fromTop = corner == .topLeft || corner == .topRight
+            if corner != nil {
+                available.width = fromLeft ? previous.maxX : area.width - previous.minX
+                available.height = fromTop ? previous.maxY : area.height - previous.minY
             }
-        } else {
-            newCropRect.origin.x = currentCenter.x - newCropRect.width / 2;
-            newCropRect.origin.y = currentCenter.y - newCropRect.height / 2;
+            let width = min(max(rect.size.width, minimum.width, minimum.height / ratio), available.width, available.height / ratio)
+            size = NSSize(width: width, height: width * ratio)
+            if corner != nil {
+                origin.x = fromLeft ? previous.maxX - size.width : previous.minX
+                origin.y = fromTop ? previous.maxY - size.height : previous.minY
+            } else {
+                origin = NSPoint(x: rect.midX - size.width / 2, y: rect.midY - size.height / 2)
+            }
         }
-        
-        
-        
-//        if newCropRect.maxY > areaSize.height {
-//            newCropRect.origin.x = areaSize.width - newCropRect.width;
-//        }
-//
-//        if (newCropRect.maxY > areaSize.height) {
-//            newCropRect.origin.y = areaSize.height - newCropRect.size.height;
-//        }
-//
-//
-       
-        return newCropRect
+        origin.x = min(max(0, origin.x), area.width - size.width)
+        origin.y = min(max(0, origin.y), area.height - size.height)
+        return NSRect(origin: origin, size: size)
     }
-    
+
     public static var all: [SelectionRectDimensions] {
         return [.original, .square, .x2_3, .x3_5, .x3_4, .x4_5, .x5_7, .x9_16, .x16_9]
     }
@@ -185,14 +171,8 @@ public class SelectionRectView: View {
         return _updatedRect.get()
     }
     
-    public var dimensions: SelectionRectDimensions = .none {
-        didSet {
-            if oldValue != dimensions && selectedRect != NSZeroRect {
-              //  applyRect(selectedRect, force: true)
-            }
-        }
-    }
-    
+    public var dimensions: SelectionRectDimensions = .none
+
     private var startSelectedRect: NSPoint? = nil
     private var moveSelectedRect: NSPoint? = nil
 
@@ -216,16 +196,24 @@ public class SelectionRectView: View {
         return bottomRightCorner.frame.origin
     }
     
-    private var highlighedRect: NSRect {
-        return NSMakeRect(max(1, selectedRect.minX), max(1, selectedRect.minY), min(selectedRect.width, frame.width - 2), min(selectedRect.height, frame.height - 2))
+    private var highlightedRect: NSRect {
+        var width = max(0, min(selectedRect.width, bounds.width - 2))
+        var height = max(0, min(selectedRect.height, bounds.height - 2))
+        if isCircleCap {
+            width = min(width, height)
+            height = width
+        }
+        let x = max(1, min(selectedRect.midX - width / 2, bounds.width - width - 1))
+        let y = max(1, min(selectedRect.midY - height / 2, bounds.height - height - 1))
+        return NSRect(x: x, y: y, width: width, height: height)
     }
     
     private func updateRectLayout() {
-        topLeftCorner.setFrameOrigin(highlighedRect.minX - 2, highlighedRect.minY - 2)
-        topRightCorner.setFrameOrigin(highlighedRect.maxX - topRightCorner.frame.width + 2, highlighedRect.minY - 2)
-
-        bottomLeftCorner.setFrameOrigin(highlighedRect.minX - 2, highlighedRect.maxY - bottomLeftCorner.frame.height + 2)
-        bottomRightCorner.setFrameOrigin(highlighedRect.maxX - topRightCorner.frame.width + 2, highlighedRect.maxY - bottomRightCorner.frame.height + 2)
+        let rect = highlightedRect
+        topLeftCorner.setFrameOrigin(rect.minX - 2, rect.minY - 2)
+        topRightCorner.setFrameOrigin(rect.maxX - topRightCorner.frame.width + 2, rect.minY - 2)
+        bottomLeftCorner.setFrameOrigin(rect.minX - 2, rect.maxY - bottomLeftCorner.frame.height + 2)
+        bottomRightCorner.setFrameOrigin(rect.maxX - bottomRightCorner.frame.width + 2, rect.maxY - bottomRightCorner.frame.height + 2)
         needsDisplay = true
     }
     
@@ -257,12 +245,12 @@ public class SelectionRectView: View {
     public override func mouseUp(with event: NSEvent) {
         super.mouseUp(with: event)
         let point = convert(event.locationInWindow, from: nil)
+        currentCorner = nil
         if event.clickCount == 2, NSPointInRect(point, selectedRect) {
-            applyRect(bounds)
+            applyRect(bounds, force: true)
         }
         moveSelectedRect = nil
         startSelectedRect = nil
-        currentCorner = nil
     }
     
     
@@ -293,9 +281,13 @@ public class SelectionRectView: View {
         return currentCorner != nil || moveSelectedRect != nil
     }
     
-    public func applyRect(_ newRect: NSRect, force: Bool = false, dimensions: SelectionRectDimensions = .none) {
+    public func applyRect(_ newRect: NSRect, force: Bool = false) {
+        applyRect(newRect, force: force, dimensions: dimensions)
+    }
+
+    public func applyRect(_ newRect: NSRect, force: Bool = false, dimensions: SelectionRectDimensions) {
         self.dimensions = dimensions
-        selectedRect = dimensions.applyRect(NSMakeRect(min(max(0, newRect.minX), frame.width - newRect.width), min(max(0, newRect.minY), frame.height - newRect.height), max(min(newRect.width, frame.width), minimumSize.width), max(min(newRect.height, frame.height), minimumSize.height)), for: self.currentCorner, areaSize: frame.size, force: force)
+        selectedRect = dimensions.applyRect(newRect, for: currentCorner, previous: selectedRect, area: bounds.size, minimum: minimumSize, force: force)
     }
 
     required public init(frame frameRect: NSRect) {
@@ -383,7 +375,7 @@ public class SelectionRectView: View {
         
         ctx.setFillColor(NSColor.black.withAlphaComponent(0.8).cgColor)
         
-        let rect = NSMakeRect(max(1, selectedRect.minX), max(1, selectedRect.minY), min(selectedRect.width, frame.width - 2), min(selectedRect.height, frame.height - 2))
+        let rect = highlightedRect
         
         ctx.setBlendMode(.normal)
         ctx.fill(bounds)

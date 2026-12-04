@@ -20,9 +20,6 @@ import ChatModeTypes
 import CoreMedia
 import InlineStickerLayer
 import LocalAnimations
-import PremiumStatusUI
-import Reactions
-import SceneEffects
 import TelegramMedia
 
 struct SettingsRootHost {
@@ -40,7 +37,7 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
     private(set) var isSearching = false
     private let searchKeyboard = SettingsSearchKeyboard()
     private let sidebarDisposable = MetaDisposable()
-    private var hasSidebar = false
+    private var folders: Value = .null
     private var backingObserver: NSObjectProtocol?
     private var headerPeer: TelegramUser?
     private var headerStory: EngineStorySubscriptions.Item?
@@ -56,7 +53,7 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
     private var building = false
     private var themeKey: ObjectIdentifier?
     private var generation = 0
-    private var selectedId = ""
+    private let destination = ValuePromise<Value>(.null, ignoreRepeated: true)
     private static var headerStableId: AnyHashable { AnyHashable("settings.header") }
 
     init(context: Context, data: SettingsRootData<Context>, host: SettingsRootHost) {
@@ -77,6 +74,10 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
                 disposable.dispose()
                 self?.update = nil
             }
+        }
+        libraries.implementSource("settingsRoot.destination") { [destination] _, _, update in
+            let disposable = destination.get().start(next: update)
+            return { disposable.dispose() }
         }
         libraries.implementAction("settingsRoot.open") { [weak self] args, _ in
             guard let id = args.first?.text else { return }
@@ -109,20 +110,22 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
         }
         screen?.onScroll = { _, _ in updateAvatarPlayback() }
         screen?.onStateUpdate = updateAvatarPlayback
-        screen?.set("selected", .string(selectedId))
-        screen?.set("sidebar", .bool(hasSidebar))
+        screen?.set("folders", folders)
         self.screen = screen
-        updateSmoothText()
+        updateBackingScale()
         return screen
     }
 
     var loomView: LoomView? { screen?.loomView }
 
     func start() {
-        sidebarDisposable.set((chatListFilterPreferences(engine: context.engine) |> map { $0.sidebar && !$0.isEmpty } |> distinctUntilChanged |> deliverOnMainQueue).start(next: { [weak self] hasSidebar in
+        let preferences = chatListFilterPreferences(engine: context.engine) |> map { folders in
+            Value.record(["sidebar": .bool(folders.sidebar), "empty": .bool(folders.isEmpty)])
+        }
+        sidebarDisposable.set((preferences |> distinctUntilChanged |> deliverOnMainQueue).start(next: { [weak self] folders in
             guard let self else { return }
-            self.hasSidebar = hasSidebar
-            self.screen?.set("sidebar", .bool(hasSidebar))
+            self.folders = folders
+            self.screen?.set("folders", folders)
         }))
     }
 
@@ -157,62 +160,20 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
         update?(record)
     }
 
-    func select(_ id: String?) {
-        selectedId = id ?? ""
-        screen?.set("selected", .string(selectedId))
-    }
-
     func select(openedController controller: ViewController) {
         if let screenId = (controller as? LoomScreenController)?.screenId {
-            select(Self.sectionId(forScreen: screenId))
+            destination.set(.record(["screen": .string(screenId)]))
         } else if let controller = controller as? SettingsPeerInfoController, controller.peerId == context.peerId {
-            select("stories")
+            destination.set(.record(["ownProfile": .bool(true)]))
         } else if let controller = controller as? SettingsChatController {
             switch controller.mode {
             case .customChatContents, .customLink:
-                select("business")
+                destination.set(.record(["businessChat": .bool(true)]))
             default:
                 break
             }
         } else {
-            select(nil)
-        }
-    }
-
-    private static func sectionId(forScreen screenId: String) -> String? {
-        switch screenId {
-        case "settings.data_storage":
-            return "data"
-        case "stickers.installed":
-            return "stickers"
-        case "settings.general":
-            return "general"
-        case "passport.main":
-            return "passport"
-        case "premium.boarding":
-            return "business"
-        case "settings.language":
-            return "language"
-        case "settings.appearance":
-            return "appearance"
-        case "settings.notifications":
-            return "notifications"
-        case "settings.privacy":
-            return "privacy"
-        case "settings.sessions":
-            return "sessions"
-        case "proxy.list":
-            return "proxy"
-        case "settings.editAccountInfo":
-            return "info"
-        case "settings.folders":
-            return "filters"
-        case "settings.appupdate":
-            return "update"
-        case _ where screenId.hasPrefix("business."):
-            return "business"
-        default:
-            return nil
+            destination.set(.null)
         }
     }
 
@@ -257,7 +218,7 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
     }
 
     func viewDidAppear() {
-        updateSmoothText()
+        updateBackingScale()
         observeBackingProperties()
     }
 
@@ -288,8 +249,8 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
         }
     }
 
-    private func updateSmoothText() {
-        screen?.set("smoothText", .bool((loomView?.backingScaleFactor ?? System.backingScale) == 1))
+    private func updateBackingScale() {
+        screen?.set("backingScale", .double(Double(loomView?.backingScaleFactor ?? System.backingScale)))
     }
 
     private func observeBackingProperties() {
@@ -299,7 +260,7 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
         }
         guard let window = loomView?.window else { return }
         backingObserver = NotificationCenter.default.addObserver(forName: NSWindow.didChangeBackingPropertiesNotification, object: window, queue: .main) { [weak self] _ in
-            self?.updateSmoothText()
+            self?.updateBackingScale()
         }
     }
 
@@ -327,75 +288,41 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
     private func makeRecord(_ source: SettingsRootSource) -> Value {
         building = true
         defer { building = false }
-        let starsText: String
-        if let stars = source.stars, stars.value > 0 {
-            starsText = "\(stars.stringValue)"
-        } else {
-            starsText = ""
+        var record: [String: Value] = [
+            "ready": .bool(true),
+            "g": .int(generation),
+            "isPremium": .bool(source.isPremium),
+            "show2Fa": .bool(source.protectsAccount),
+            "support": .bool(context.isSupport),
+            "canAdd": .bool(source.addAccountTargets != nil),
+            "wallet": .bool(source.showsWallet),
+            "decimalSeparator": .string(walletDecimalSeparator),
+            "notificationsDenied": .bool(source.notificationsDenied),
+            "lockdown": .bool(source.lockdown),
+            "sessions": .int(source.sessions),
+            "language": .string(source.language),
+            "passport": .bool(source.passport != nil),
+            "showsPremium": .bool(source.showsPremium),
+            "version": .string(APP_VERSION_STRING),
+            "rounded": .bool(theme.colors.listBackground != theme.colors.background),
+        ]
+        record["header"] = headerPeer.map(headerRecord)
+        record["updateText"] = source.updateText.map(Value.string)
+        record["dictatorStatus"] = source.dictatorStatus.map(Value.string)
+        if let proxy = source.proxyStatus {
+            record["proxy"] = .record(["enabled": .bool(proxy.enabled), "online": .bool(proxy.online)])
         }
-        let tonText: String
-        if let ton = source.ton, ton.value > 0 {
-            tonText = "\(ton.string(.ton))"
-        } else {
-            tonText = ""
+        if source.lockdown {
+            record["shieldAvailable"] = .bool(lockdownShieldImage() != nil)
         }
-        let walletText: String = source.showsWallet ? settingsRootWalletBalanceText(source.walletBalance) : ""
-        let lockdownText: String = source.lockdown && lockdownShieldImage() == nil ? L.account.viewControllerOn : ""
-        let showsStatus: Bool = source.showsStatus
-        let statusSet: Bool = showsStatus && source.peer?.emojiStatus != nil
-        let canAdd: Bool = source.addAccountTargets != nil
-        let hasProxy: Bool = source.proxyStatus != nil
-        let proxyText: String = source.proxyStatus ?? ""
-        let hasUpdate: Bool = source.updateText != nil
-        let updateText: String = source.updateText ?? ""
-        let hasPassport: Bool = source.passport != nil
-        let premiumBlocked: Bool = !source.showsPremium
-        let hasStars: Bool = source.stars != nil
-        let hasTon: Bool = source.ton != nil
-        let hasDictator: Bool = source.dictatorStatus != nil
-        let dictatorText: String = source.dictatorStatus ?? ""
-        let rounded: Bool = theme.colors.listBackground != theme.colors.background
-        let walletTitle: String = L.account.viewControllerMoney
-        let tonTitle: String = L.account.viewControllerGramEarnings
-        let dictatorTitle: String = L.accountViewController.dictator
-        var record: [String: Value] = [:]
-        record["ready"] = .bool(true)
-        record["g"] = .int(generation)
-        record["user"] = .bool(false)
-        record["premium"] = .bool(showsStatus)
-        record["statusSet"] = .bool(statusSet)
-        record["show2Fa"] = .bool(source.protectsAccount)
-        record["support"] = .bool(context.isSupport)
-        record["canAdd"] = .bool(canAdd)
-        record["wallet"] = .bool(source.showsWallet)
-        record["walletTitle"] = .string(walletTitle)
-        record["walletText"] = .string(walletText)
-        record["hasProxy"] = .bool(hasProxy)
-        record["proxy"] = .string(proxyText)
-        record["notificationsDenied"] = .bool(source.notificationsDenied)
-        record["lockdown"] = .bool(source.lockdown)
-        record["lockdownText"] = .string(lockdownText)
-        record["sessions"] = .int(source.sessions)
-        record["language"] = .string(source.language)
-        record["filters"] = .bool(true)
-        record["update"] = .bool(hasUpdate)
-        record["updateText"] = .string(updateText)
-        record["passport"] = .bool(hasPassport)
-        record["premiumBlocked"] = .bool(premiumBlocked)
-        record["stars"] = .bool(hasStars)
-        record["starsText"] = .string(starsText)
-        record["ton"] = .bool(hasTon)
-        record["tonTitle"] = .string(tonTitle)
-        record["tonText"] = .string(tonText)
-        record["dictator"] = .bool(hasDictator)
-        record["dictatorTitle"] = .string(dictatorTitle)
-        record["dictatorText"] = .string(dictatorText)
-        record["version"] = .string(APP_VERSION_STRING)
-        record["rounded"] = .bool(rounded)
-        if let peer = headerPeer {
-            record["user"] = .bool(true)
-            record["header"] = headerRecord(peer)
+        if source.showsWallet, let balance = source.walletBalance {
+            record["walletBalance"] = .int(Int(balance))
+            record["walletAmount"] = .string(formatTonAmountText(balance))
         }
+        if let stars = source.stars {
+            record["stars"] = .record(["units": .int(Int(stars.value)), "total": .double(stars.totalValue)])
+        }
+        record["nanotons"] = source.ton.map { .int(Int($0.value)) }
         var accounts: [Value] = []
         var bots: [Value] = []
         var botIcons: [String: CGImage] = [:]
@@ -409,43 +336,31 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
                     self?.setUnreadCount(count, account: id)
                 })
             }
-            let unread = unreadCounts[id] ?? 0
-            let trustLabel: String
-            if info.peer.isScam {
-                trustLabel = L.voiceOver.commonScam
-            } else if info.peer.isFake {
-                trustLabel = L.voiceOver.commonFake
-            } else if info.peer.isVerified || info.peer.verificationIconFileId != nil {
-                trustLabel = L.voiceOver.commonVerified
-            } else {
-                trustLabel = ""
-            }
-            let title: String = info.peer.compactDisplayTitle + (info.account.testingEnvironment ? " [🤖]" : "")
-            let current: Bool = info.account.id == context.account.id
-            let markWidth: Double = Double(PremiumStatusControl.controlSize(info.peer, false, left: false)?.width ?? 0)
-            let badge: String = unread > 0 ? Int(unread).prettyNumber : ""
             let fields: [String: Value] = [
                 "id": .string("\(id)"),
                 "avatar": .string(SettingsRootImages.avatarName(account: id, peerId: info.peer.id)),
-                "title": .string(title),
-                "trustLabel": .string(trustLabel),
-                "current": .bool(current),
+                "title": .string(info.peer.compactDisplayTitle),
+                "testing": .bool(info.account.testingEnvironment),
+                "scam": .bool(info.peer.isScam),
+                "fake": .bool(info.peer.isFake),
+                "verified": .bool(info.peer.isVerified),
+                "verificationIcon": .bool(info.peer.verificationIconFileId != nil),
                 "mark": .string(statusName(info.peer, account: id, big: false)),
-                "markWidth": .double(markWidth),
-                "badge": .string(badge),
+                "markWidth": .double(Double(SettingsHooks.shared.premiumStatusControlSize(info.peer, false, false)?.width ?? 0)),
+                "unread": .int(Int(unreadCounts[id] ?? 0)),
             ]
             accounts.append(.record(LoomRecord(fields)))
         }
         for attach in source.bots {
             let id: String = "bot:\(attach.bot.peer.id.toInt64())"
             let icon: String = attach.bot.icons[.macOSSettingsStatic].map { "\(id):\($0.resource.id.stringRepresentation)" } ?? "bot:cap"
-            let isNew: Bool = attach.bot.flags.contains(.notActivated) || attach.bot.flags.contains(.showInSettingsDisclaimer)
             botIcons[icon] = attach.icon
             let fields: [String: Value] = [
                 "id": .string(id),
                 "title": .string(attach.bot.shortName),
                 "icon": .string(icon),
-                "isNew": .bool(isNew),
+                "notActivated": .bool(attach.bot.flags.contains(.notActivated)),
+                "disclaimer": .bool(attach.bot.flags.contains(.showInSettingsDisclaimer)),
             ]
             bots.append(.record(LoomRecord(fields)))
         }
@@ -511,32 +426,29 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
         let account = context.account.id.int64
         images.avatars(for: context.account).update([peer])
         let phone = peer.phone.map { AppActions.perform(.settingsFormatPhoneNumber, context, $0) ?? $0 } ?? ""
-        let username = peer.username.flatMap { $0.isEmpty ? nil : "@\($0)" } ?? ""
         return .record([
             "title": .string(peer.displayTitle),
-            "details": .string([phone, username].filter { !$0.isEmpty }.joined(separator: "\n")),
+            "phone": .string(phone),
+            "username": .string(peer.username ?? ""),
+            "emojiStatus": .bool(peer.emojiStatus != nil),
             "avatar": .string(SettingsRootImages.avatarName(account: account, peerId: peer.id)),
-            "avatarLabel": .string(L.voiceOver.commonPhotoOf(peer.displayTitle)),
             "video": .string(headerVideo.map { "settingsRootVideo:\($0.resource.id.stringRepresentation)" } ?? ""),
             "premium": .bool(peer.isPremium),
             "mark": .string(statusName(peer, account: account, big: true)),
-            "markWidth": .double(Double(PremiumStatusControl.controlSize(peer, true, left: false)?.width ?? 0)),
+            "markWidth": .double(Double(SettingsHooks.shared.premiumStatusControlSize(peer, true, false)?.width ?? 0)),
             "story": storyRecord(),
         ])
     }
 
     private func storyRecord() -> Value {
-        guard let story = headerStory, story.storyCount > 0 else { return .null }
+        guard let story = headerStory else { return .null }
         var record: [String: Value] = [
             "count": .int(story.storyCount), "unseen": .int(story.unseenCount),
-            "active": .bool(story.hasUnseen || story.hasUnseenCloseFriends),
+            "hasUnseen": .bool(story.hasUnseen),
             "close": .bool(story.hasUnseenCloseFriends), "live": .bool(story.hasLiveItems),
         ]
         if theme.colors.parent.isMonochrome {
-            let muted = Value.string(LoomContextMenuRecords.hex(theme.colors.darkGrayText))
-            record["colors"] = .list([.string("accent"), muted])
-            record["closeColors"] = .list([muted, .string("accent")])
-            record["liveColors"] = .list([.string("accent"), .string("accent")])
+            record["mutedColor"] = .string(LoomContextMenuRecords.hex(theme.colors.darkGrayText))
         }
         return .record(LoomRecord(record))
     }
@@ -556,7 +468,7 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
             account = info.account
         }
         guard let peer = images.avatars(for: account).peer(PeerId(peerId)) else { return nil }
-        return LoomEmojiStatusLayer(peer: peer, account: account, context: context, isBig: parts[3] == "1", selected: parts.last == "selected")
+        return SettingsHooks.shared.makeEmojiStatusLayer(peer, account, context, parts[3] == "1", parts.last == "selected")
     }
 
     private func watchHeaderVideo() {
@@ -604,7 +516,7 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
     private func playStatusEffect() {
         guard let view = loomView, view.window != nil, let header = view.element(id: "info"),
               view.rect(of: header).intersects(view.bounds), !context.isLite(.emoji_effects),
-              let status = context.reactions.interactiveStatus, let fileId = status.fileId else { return }
+              let status = SettingsHooks.shared.consumeInteractiveReactionStatus(context), let fileId = status.fileId else { return }
         DispatchQueue.main.async { [weak self, weak view] in
             guard let self, let view, let anchor = view.interactionView(id: "info-status") else { return }
             let play = { [weak self, weak view] in
@@ -614,10 +526,7 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
                 let layer = view.element(id: "info-status")?.renderObject as? CALayer
                 layer?.animateScaleSpring(from: 0.1, to: 1, duration: 0.3, bounce: true)
                 let frame = anchor.frame
-                let effect = CustomReactionEffectView(frame: NSRect(x: frame.midX - 80, y: frame.midY - 80, width: 160, height: 160), context: self.context, fileId: fileId)
-                effect.isEventLess = true
-                effect.triggerOnFinish = { [weak view = effect as NSView] in view?.removeFromSuperview() }
-                view.addSubview(effect)
+                SettingsHooks.shared.playCustomReactionEffect(view, NSRect(x: frame.midX - 80, y: frame.midY - 80, width: 160, height: 160), self.context, fileId)
             }
             if let from = status.rect {
                 view.setInteractionHidden(true, id: "info-status")
@@ -634,18 +543,6 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
             }
         }
     }
-}
-
-func settingsRootWalletBalanceText(_ balance: Int64?) -> String {
-    guard let balance, balance > 10_000_000 else { return "" }
-    var text = formatTonAmountText(balance)
-    if let decimalRange = text.range(of: walletDecimalSeparator) {
-        let fractionalDigitsCount = text[decimalRange.upperBound...].count
-        text += String(repeating: "0", count: max(0, 2 - fractionalDigitsCount))
-    } else {
-        text += walletDecimalSeparator + "00"
-    }
-    return text
 }
 
 private final class SettingsRootAvatarVideo: NSView, LoomNativeControl {

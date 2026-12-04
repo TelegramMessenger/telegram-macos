@@ -1,8 +1,9 @@
 import Cocoa
 import SwiftSignalKit
 import ColorPalette
+import IdentifiedEquatable
 
-public struct SearchToken : Equatable {
+public struct SearchToken : ValueEquatable {
     public let name:String
     public let uniqueId:Int64
     public init(name:String, uniqueId: Int64) {
@@ -11,8 +12,11 @@ public struct SearchToken : Equatable {
     }
 }
 
-public func ==(lhs:SearchToken, rhs: SearchToken) -> Bool {
-    return lhs.name == rhs.name && lhs.uniqueId == rhs.uniqueId
+extension SearchToken {
+    public func isValueEqual(to rhs: SearchToken) -> Bool {
+        let lhs = self
+        return lhs.name == rhs.name && lhs.uniqueId == rhs.uniqueId
+    }
 }
 
 private class TokenView : Control {

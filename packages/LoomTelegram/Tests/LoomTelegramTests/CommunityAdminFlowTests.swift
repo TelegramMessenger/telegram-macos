@@ -53,7 +53,7 @@ final class CommunityAdminFlowTests: XCTestCase {
         XCTAssertEqual(document.meta["height"], .int(360))
         XCTAssertEqual(document.meta["ready"], .string("editor"))
         XCTAssertEqual(document.meta["analytics"], .string("community.admins.rights"))
-        let runtime = LoomRuntime(document: document, libraries: libraries, trust: .app)
+        let runtime = LoomRuntime(document: document, environment: try EnglishFlowEnvironment(), libraries: libraries, trust: .app)
         runtime.activateSources()
         return runtime
     }
@@ -107,7 +107,7 @@ final class CommunityAdminFlowTests: XCTestCase {
         XCTAssertTrue(runtime.handle("adminRightsResult", [.string("Group.ErrorAddBlocked")]))
         XCTAssertEqual(runtime.value(of: "phase"), .string("idle"))
         XCTAssertEqual(runtime.value(of: "edits"), rights(true, false, false))
-        XCTAssertEqual(calls.alerts, [.string("Group.ErrorAddBlocked")])
+        XCTAssertEqual(calls.alerts, [.string("Sorry, you can't add this user to groups.")])
         XCTAssertEqual(calls.done, 0)
         try tap(runtime, "manageLinkedPeers")
         XCTAssertTrue(runtime.handle("primary"))
@@ -121,7 +121,7 @@ final class CommunityAdminFlowTests: XCTestCase {
         let calls = Calls()
         let runtime = try screen(calls, role: "admin", initialRights: rights(true, false, false))
         try tap(runtime, "dismiss")
-        let confirmation: [Value] = [.string("dismissConfirmed"), .null, .string("CommunityAdmin.DismissConfirm")]
+        let confirmation: [Value] = [.string("dismissConfirmed"), .null, .string("Are you sure you want to dismiss this admin?")]
         XCTAssertEqual(calls.confirmations, [confirmation])
         XCTAssertTrue(calls.updates.isEmpty)
         XCTAssertEqual(runtime.value(of: "phase"), .string("idle"))
@@ -162,17 +162,11 @@ final class CommunityAdminFlowTests: XCTestCase {
         XCTAssertEqual(runtime.value(of: "phase"), .string("closed"))
     }
 
-    func testLegacyEntriesOrderL10nKeysAndToggleStatesAcrossRoles() throws {
+    func testRenderedTextRowOrderAndToggleStatesAcrossRoles() throws {
         func ids(_ runtime: LoomRuntime) -> [String] {
             _ = runtime.flush()
             var out: [String] = []
             runtime.root.forEachDescendant { if !$0.style.id.isEmpty { out.append($0.style.id) } }
-            return out
-        }
-        func texts(_ runtime: LoomRuntime) -> [String] {
-            _ = runtime.flush()
-            var out: [String] = []
-            runtime.root.forEachDescendant { if $0.kind == .text { out.append($0.style.text) } }
             return out
         }
         func toggles(_ runtime: LoomRuntime) -> [(on: Bool, disabled: Bool)] {
@@ -189,13 +183,13 @@ final class CommunityAdminFlowTests: XCTestCase {
         let admin = try screen(adminCalls, role: "admin", initialRights: rights(true, false, true))
         adminCalls.updatePeer?(peerList)
         XCTAssertEqual(ids(admin), ["admin", "changeInfo", "manageLinkedPeers", "banUsers", "dismiss"])
-        XCTAssertEqual(texts(admin), [
+        XCTAssertEqual(renderedFlowTexts(admin), [
             "Ada",
-            "CommunityAdmin.PermissionsHeader",
-            "CommunityAdmin.EditName",
-            "CommunityAdmin.EditGroupList",
-            "CommunityAdmin.BanMembers",
-            "CommunityAdmin.Dismiss",
+            "WHAT CAN THIS ADMIN DO",
+            "Edit Community Name",
+            "Edit Group List",
+            "Ban Members",
+            "Dismiss Admin",
         ])
         XCTAssertEqual(toggles(admin).map(\.on), [true, false, true])
         XCTAssertEqual(toggles(admin).map(\.disabled), [false, false, false])
@@ -212,12 +206,12 @@ final class CommunityAdminFlowTests: XCTestCase {
         let member = try screen(memberCalls, role: "member", initialRights: rights(true, true, true))
         memberCalls.updatePeer?(peerList)
         XCTAssertEqual(ids(member), ["admin", "changeInfo", "manageLinkedPeers", "banUsers"])
-        XCTAssertEqual(texts(member), [
+        XCTAssertEqual(renderedFlowTexts(member), [
             "Ada",
-            "CommunityAdmin.PermissionsHeader",
-            "CommunityAdmin.EditName",
-            "CommunityAdmin.EditGroupList",
-            "CommunityAdmin.BanMembers",
+            "WHAT CAN THIS ADMIN DO",
+            "Edit Community Name",
+            "Edit Group List",
+            "Ban Members",
         ])
         XCTAssertEqual(toggles(member).map(\.on), [true, true, true])
         XCTAssertEqual(toggles(member).map(\.disabled), [false, false, false])
@@ -226,6 +220,7 @@ final class CommunityAdminFlowTests: XCTestCase {
         let creator = try screen(creatorCalls, role: "creator", initialRights: rights(true, true, true))
         creatorCalls.updatePeer?(peerList)
         XCTAssertEqual(ids(creator), ["admin", "changeInfo", "manageLinkedPeers", "banUsers"])
+        XCTAssertEqual(renderedFlowTexts(creator), renderedFlowTexts(member))
         XCTAssertEqual(toggles(creator).map(\.on), [true, true, true])
         XCTAssertEqual(toggles(creator).map(\.disabled), [true, true, true])
     }

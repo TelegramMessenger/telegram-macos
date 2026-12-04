@@ -1,8 +1,15 @@
 import Cocoa
 import SwiftMath
 import InstantPageUI
+import RichTextEditorUI
 
 func installInstantPageRenderHooks() {
+    RichTextFormulaRenderer.render = { latex, fontSize, textColor in
+        guard let rendered = MTMathRenderer.render(latex: latex, fontSize: fontSize, textColor: textColor, mode: .text) else {
+            return nil
+        }
+        return RichTextFormulaRenderResult(image: rendered.image, size: rendered.size, descent: rendered.descent)
+    }
     InstantPageRenderHooks.install(InstantPageRenderHooks(renderMath: { latex, fontSize, textColor, mode, authoring in
         let renderMode: MTMathUILabelMode
         switch mode {

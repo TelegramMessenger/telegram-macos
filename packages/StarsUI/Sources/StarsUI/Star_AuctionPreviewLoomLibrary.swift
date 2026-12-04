@@ -1,6 +1,5 @@
 import AppKit
 import InlineStickerLayer
-import Localization
 import LoomCore
 import LoomTelegram
 import LoomUI
@@ -63,6 +62,9 @@ enum Star_AuctionPreviewLoomLibrary {
         libraries.implement("StarAuctionPreview.countdown") { args in
             .string(formatDHm(from: Int32(clamping: args.first?.asInt ?? 0)))
         }
+        libraries.implement("StarAuctionPreview.spans") { args in
+            spans(args[0].text, color: args[1].text, gift: args[2].asString, chevron: args[3].asString)
+        }
         libraries.implement("StarAuctionPreview.tableLayout") { args in
             tableLayout(width: CGFloat(args[0].asDouble ?? 340), rows: args[1].asList ?? [])
         }
@@ -107,7 +109,6 @@ enum Star_AuctionPreviewLoomLibrary {
 
     private static func record(gift: StarGift.Gift?, auction: Auction?, timeDifference: TimeInterval) -> Value {
         guard let gift else { return .record(["ready": .bool(true), "hasGift": .bool(false)]) }
-        let title = gift.title ?? L.star.auctionPreviewAuction
         let dates: (start: Int32, end: Int32)?
         var currentRound: Int32 = 0
         var totalRounds: Int32 = 0
@@ -133,19 +134,15 @@ enum Star_AuctionPreviewLoomLibrary {
         let linked = auction?.gift.generic
         let footerFile = linked.map { "auctionGift.\($0.file.fileId.id)" }
         let acquired = auction?.acquiredCount ?? 0
-        let more = "[\(L.star.auctionPreviewLearnMoreAboutGifts)](learn)"
-        let bidders = L.star.auctionPreviewBidders(dropSize)
         let availability: Value = gift.availability.map {
             .record(["remains": .int(Int($0.remains)), "total": .int(Int($0.total))])
         } ?? .null
 
-        return .record([
+        let fields: [String: Value] = [
             "ready": .bool(true),
             "hasGift": .bool(true),
-            "title": .string(title),
+            "title": gift.title.map(Value.string) ?? .null,
             "backdrop": backdrop(gift.background),
-            "intro": spans(L.star.auctionPreviewLearnMore(bidders, title), color: "white@0.8", chevron: "auctionChevronWhite"),
-            "introMore": spans(more, color: "white@0.8", chevron: "auctionChevronWhite"),
             "hasDetails": .bool(hasDetails),
             "finished": .bool(finished),
             "startDate": .int(Int(dates?.start ?? 0)),
@@ -160,9 +157,11 @@ enum Star_AuctionPreviewLoomLibrary {
             "rounds": .list(roundRecords(rounds, total: totalRounds)),
             "averagePrice": .int(Int(averagePrice)),
             "availability": availability,
-            "acquired": acquired > 0 && footerFile != nil ? spans("[\(clown_space)\(L.star.auctionItemsBought(Int(acquired))) >](acquired)", color: "accent", gift: footerFile) : .null,
-            "variants": spansForVariants(linked?.upgradeVariantsCount, gift: footerFile),
-        ])
+            "footerGift": footerFile.map(Value.string) ?? .null,
+            "acquiredCount": .int(Int(acquired)),
+            "variantCount": linked?.upgradeVariantsCount.map { .string($0.formattedWithSeparator) } ?? .null,
+        ]
+        return .record(fields)
     }
 
     private static func backdrop(_ background: StarGift.Gift.Background?) -> Value {
@@ -177,21 +176,13 @@ enum Star_AuctionPreviewLoomLibrary {
             let from = Int(round.num)
             let to = index + 1 < rounds.count ? Int(rounds[index + 1].num) - 1 : Int(total)
             let duration = autoremoveLocalized(Int(round.duration))
-            let value: String
-            switch round {
-            case .generic:
-                value = from == to ? duration : L.star.auctionPreviewDurationEach(duration)
-            case let .extendable(_, _, top, window):
-                value = L.star.auctionPreviewDurationExtendable(duration, autoremoveLocalized(Int(window)), "\(top)")
+            var fields: [String: Value] = ["id": .int(index), "from": .int(from), "to": .int(to), "duration": .string(duration)]
+            if case let .extendable(_, _, top, window) = round {
+                fields["extendTop"] = .int(Int(top))
+                fields["extendWindow"] = .string(autoremoveLocalized(Int(window)))
             }
-            return .record(["id": .int(index), "from": .int(from), "to": .int(to), "duration": .string(value)])
+            return .record(fields)
         }
-    }
-
-    private static func spansForVariants(_ variants: Int32?, gift: String?) -> Value {
-        guard let variants, let gift else { return .null }
-        let label = L.star.auctionPreviewViewVariants("\(clown_space)\(variants.formattedWithSeparator)")
-        return spans("[\(label)](variants)", color: "accent", gift: gift, chevron: "auctionChevronAccent")
     }
 
     private static func spans(_ markdown: String, color: String, gift: String? = nil, chevron: String? = nil) -> Value {

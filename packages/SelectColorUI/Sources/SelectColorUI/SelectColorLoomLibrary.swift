@@ -72,24 +72,6 @@ public func generateFillImage(nameColor: PeerNameColors.Colors) -> CGImage {
     })!
 }
 
-func accessibilityColorName(_ colors: PeerNameColors.Colors) -> String {
-    let tones = [colors.main, colors.secondary, colors.tertiary].compactMap({ $0 })
-    var names: [String] = []
-    for color in tones {
-        let name = localizedString(color.accessibilityHueKey)
-        if !names.contains(name) {
-            names.append(name)
-        }
-    }
-    var parts = [L.voiceOver.commonColor, names.dropFirst().reduce(names.first ?? "") { L.voiceOver.colorAnd($0, $1) }]
-    if tones.count == 2 {
-        parts.append(L.voiceOver.colorTwoTone)
-    } else if tones.count == 3 {
-        parts.append(L.voiceOver.colorThreeTone)
-    }
-    return parts.joined(separator: ", ")
-}
-
 enum SelectColorType {
     case name
     case profile
@@ -183,13 +165,6 @@ struct SelectColorState: Equatable {
 
         var tabId: Int64 {
             return stableId ?? -1
-        }
-
-        var title: String {
-            switch self {
-            case .all: return L.selectColor.myGifts
-            case let .collection(gift): return gift.title ?? ""
-            }
         }
     }
 
@@ -886,25 +861,16 @@ private final class SelectColorSession {
 
     private func swatchRecords(order: [Int32], type: SelectColorType) -> [Value] {
         let scope = type == .name ? "name" : "profile"
-        let colors = order.map { PeerColor.preset(PeerNameColor(rawValue: $0)) }
-        let names = colors.map { accessibilityColorName(getColor($0, type)) }
-        var out: [Value] = []
-        for (index, raw) in order.enumerated() {
-            let duplicates = names.indices.filter { names[$0] == names[index] }
-            let label: String
-            if duplicates.count > 1, let pos = duplicates.firstIndex(of: index) {
-                label = "\(names[index]), \(pos + 1)"
-            } else {
-                label = names[index]
-            }
-            out.append(.record([
+        return order.map { raw in
+            let colors = getColor(.preset(PeerNameColor(rawValue: raw)), type)
+            let hueKeys = [colors.main, colors.secondary, colors.tertiary].compactMap { $0 }.map { Value.string($0.accessibilityHueKey) }
+            return .record([
                 "id": .string(String(raw)),
                 "fill": .string("selectColorFill:\(scope):\(raw)"),
                 "ring": .string("selectColorRing:\(scope):\(raw)"),
-                "label": .string(label),
-            ]))
+                "hueKeys": .list(hueKeys),
+            ])
         }
-        return out
     }
 
     private func boostBadgeName(level: Int32) -> String {
@@ -1005,7 +971,7 @@ private final class SelectColorSession {
             let icon: String = collection.gift.map { "selectColorCollectionIcon:\($0.file.fileId.id)" } ?? ""
             collectionRecords.append(.record([
                 "id": .string(String(collection.tabId)),
-                "title": .string(collection.title),
+                "title": collection.gift.map { .string($0.title ?? "") } ?? .null,
                 "icon": .string(icon),
                 "tab": .int(Int(collection.tabId)),
             ]))

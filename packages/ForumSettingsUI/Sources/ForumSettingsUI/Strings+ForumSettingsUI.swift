@@ -33,6 +33,10 @@ enum L {
         static var titleCreate: String { Localization.translate(key: "ForumTopic.Title.Create", hash: 0xdf1610aca497080f) }
     }
 
+    enum unscoped {
+        static var unknownError: String { Localization.translate(key: "UnknownError", hash: 0xd3270e8817544a96) }
+    }
+
     enum voiceOver {
         static var commonNotSelected: String { Localization.translate(key: "VoiceOver.Common.NotSelected", hash: 0x268cc34a021ce27c) }
         static var commonSelected: String { Localization.translate(key: "VoiceOver.Common.Selected", hash: 0x593525eccec2ef52) }

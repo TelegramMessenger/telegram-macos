@@ -5,7 +5,6 @@ import ColorPalette
 import FilePanels
 import Foundation
 import FoundationUtils
-import HiddenChats
 import ImageDecodeXPC
 import InAppSettings
 import InputDataUI
@@ -20,7 +19,6 @@ import LoomUI
 import ObjcUtils
 import Postbox
 import PremiumStatusUI
-import SelectPeersUI
 import Svg
 import SwiftSignalKit
 import SystemPermissions
@@ -29,7 +27,6 @@ import TelegramCore
 import TelegramIconsTheme
 import TelegramLinks
 import TelegramMedia
-import TelegramMediaUtils
 import TelegramTheme
 import TelegramUtils
 import TGUIKit
@@ -239,22 +236,21 @@ final class WebpageModalImages: LoomImageSource {
 
 private final class WebpageBackCaption {
     let registry = LoomHostText(limit: 1, keepsTextForRegistration: true)
-    private var measured: (text: NSAttributedString, size: CGSize, spans: Value)?
+    private var measured: (text: NSAttributedString, size: CGSize, generation: Int)?
 
-    func measure(_ title: String, color: NSColor) -> (size: CGSize, spans: Value) {
+    func measure(_ title: String, color: NSColor) -> (size: CGSize, generation: Int) {
         let attributed = NSAttributedString.initialize(string: title, color: color, font: .normal(.title))
         if let measured, attributed.isEqual(to: measured.text), title.utf16.elementsEqual(measured.text.string.utf16) {
-            return (measured.size, measured.spans)
+            return (measured.size, measured.generation)
         }
         guard let layout = TextSystem.shapeAttributedText(attributed, maxWidth: .greatestFiniteMagnitude, alignment: .center, lineLimit: 1) else {
             registry.unregister("back")
             measured = nil
-            return (.zero, .list([]))
+            return (.zero, 0)
         }
-        let generation = registry.register("back", layout.withFixedColors())
-        let spans: Value = .list([.record(["text": .string(title), "host": .string("back"), "gen": .int(Int(generation))])])
-        measured = (attributed, layout.size, spans)
-        return (layout.size, spans)
+        let generation = Int(registry.register("back", layout.withFixedColors()))
+        measured = (attributed, layout.size, generation)
+        return (layout.size, generation)
     }
 }
 
@@ -336,7 +332,6 @@ enum WebpageModalLoomLibrary {
     fileprivate static func stateRecord(
         standalone: Bool,
         title: String,
-        subtitle: String,
         state: WebpageModalState,
         inProgress: Bool,
         placeholderKind: String,
@@ -383,7 +378,7 @@ enum WebpageModalLoomLibrary {
 
         let backTitle = L.navigation.back
         let backForeground = headerLight ? NSColor(0x000000) : NSColor(0xffffff)
-        let caption = state.isBackButton ? backCaption.measure(backTitle, color: backForeground) : (size: CGSize.zero, spans: Value.list([]))
+        let caption = state.isBackButton ? backCaption.measure(backTitle, color: backForeground) : (size: CGSize.zero, generation: 0)
         let backButtonWidth = backTitle.isEmpty ? backSize.width :
             (caption.size.width > 0 ? backSize.width + 6 + caption.size.width : 0)
         let backButtonHeight = caption.size.height > 0 ? caption.size.height : backSize.height
@@ -430,7 +425,6 @@ enum WebpageModalLoomLibrary {
         return .record([
             "standalone": .bool(standalone),
             "title": .string(title),
-            "subtitle": .string(subtitle),
             "backgroundColor": .string(backgroundToken),
             "headerBackground": .string(headerBackgroundToken),
             "headerTextColor": .string(headerTextColor),
@@ -442,7 +436,7 @@ enum WebpageModalLoomLibrary {
             "backButtonAnchor": backButtonAnchor,
             "backLabelWidth": .double(caption.size.width),
             "backLabelHeight": .double(caption.size.height),
-            "backTitleSpans": caption.spans,
+            "backCaptionGeneration": .int(caption.generation),
             "hasVerification": .bool(verification != nil),
             "verificationMedia": .string(verification?.media ?? ""),
             "verificationWidth": .double(verificationWidth),
@@ -718,8 +712,7 @@ private final class WebpageModalSession: NSObject, WKNavigationDelegate, WKUIDel
                 }
             }
         }
-        let hiddenChats = HiddenChatsContext.context(for: context.account).current
-        if hiddenChats.isPrivate || self.bot.map({ hiddenChats.hiddenPeerIds.contains($0.id) }) == true {
+        if BrowserHooks.shared.usesNonPersistentWebStorage(context.account, self.bot?.id) {
             configuration.websiteDataStore = .nonPersistent()
         }
         LockdownMode.applyWebLockdown(to: configuration)
@@ -972,7 +965,6 @@ private final class WebpageModalSession: NSObject, WKNavigationDelegate, WKUIDel
         let record = WebpageModalLoomLibrary.stateRecord(
             standalone: browser == nil,
             title: title,
-            subtitle: L.presence.miniapp,
             state: state,
             inProgress: inProgress,
             placeholderKind: placeholderKind,
@@ -2011,7 +2003,7 @@ private final class WebpageModalSession: NSObject, WKNavigationDelegate, WKUIDel
                     if rule == .ask {
                         do {
                             try data.write(to: url, options: .atomic)
-                            FileQuarantine.mark(tempFile.path)
+                            BrowserHooks.shared.markFileQuarantine(tempFile.path)
                             showModalText(for: window, text: L.webpage.modalControllerDownloadedToTemporaryFolder, button: L.webpage.modalControllerShowInFinder, callback: { _ in
                                 NSWorkspace.shared.activateFileViewerSelecting([url])
                             })
@@ -2261,10 +2253,12 @@ private final class WebpageModalSession: NSObject, WKNavigationDelegate, WKUIDel
         let buttons = json["buttons"] as? [[String: Any]] ?? []
         for button in buttons {
             let kind = (button["type"] as? String) ?? "default"
+            var fields: [String: Value] = ["type": .string(kind)]
             let title: String
             switch kind {
             case "default", "destructive":
                 title = button["text"] as? String ?? ""
+                fields["title"] = .string(title)
             case "ok":
                 title = L.alert.ok
             case "close":
@@ -2275,10 +2269,6 @@ private final class WebpageModalSession: NSObject, WKNavigationDelegate, WKUIDel
                 continue
             }
             widest = max(widest, ceil((title as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 13, weight: .medium)]).width))
-            var fields: [String: Value] = [
-                "title": .string(title),
-                "destructive": .bool(kind == "destructive"),
-            ]
             if let id = button["id"] as? String {
                 fields["id"] = .string(id)
             }
@@ -2364,7 +2354,7 @@ private final class WebpageModalSession: NSObject, WKNavigationDelegate, WKUIDel
 
     func inviteToBot() {
         guard let bot = self.bot as? TelegramUser, canInviteUsersToBot(bot), let window = self.window else { return }
-        presentBotInvitePicker(context: context, window: window, bot: bot)
+        BrowserHooks.shared.presentBotInvitePicker(context, window, bot)
     }
 
     func installBot() {

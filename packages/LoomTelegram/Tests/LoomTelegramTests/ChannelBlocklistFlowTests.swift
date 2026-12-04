@@ -20,8 +20,8 @@ final class ChannelBlocklistFlowTests: XCTestCase {
         var update: ((Value) -> Void)?
     }
 
-    private func peer(_ id: String, editable: Bool = true, removing: Bool = false) -> Value {
-        .record(["id": .string(id), "title": .string("User " + id), "avatar": .string("peer:" + id), "status": .string("blocked by Admin"), "editable": .bool(editable), "removing": .bool(removing)])
+    private func peer(_ id: String, status: Value = .record(["restrictedBy": "Admin", "blocked": true]), editable: Bool = true, removing: Bool = false) -> Value {
+        .record(["id": .string(id), "title": .string("User " + id), "avatar": .string("peer:" + id), "status": status, "editable": .bool(editable), "removing": .bool(removing)])
     }
 
     private func state(canBan: Bool = true, isChannel: Bool = false, peers: [Value]) -> Value {
@@ -62,7 +62,8 @@ final class ChannelBlocklistFlowTests: XCTestCase {
         XCTAssertEqual(document.meta["barButtons"], .string("bar"))
         XCTAssertNil(document.meta["done"])
         XCTAssertEqual(document.title, "PeerInfo.RemovedUsers")
-        let runtime = LoomRuntime(document: document, lazy: false, libraries: libraries, trust: .app)
+        let environment = DefaultEnvironment(strings: ["Channel.Blacklist.BlockedBy": "Blocked by %@", "Channel.Blacklist.RestrictedBy": "Restricted by %@"])
+        let runtime = LoomRuntime(document: document, environment: environment, lazy: false, libraries: libraries, trust: .app)
         runtime.activateSources()
         _ = runtime.flush()
         return runtime
@@ -86,6 +87,24 @@ final class ChannelBlocklistFlowTests: XCTestCase {
         let row = try XCTUnwrap(element(runtime, id), id)
         runtime.perform(action: try XCTUnwrap(row.style.onTap, id), on: row)
         _ = runtime.flush()
+    }
+
+    func testPeerStatusText() throws {
+        let cases: [(Value, String)] = [
+            (.record(["restrictedBy": "Admin", "blocked": true]), "Blocked by Admin"),
+            (.record(["restrictedBy": "", "blocked": false]), "Restricted by "),
+            (.record(["botAccess": true]), "PeerInfo.BotStatus.HasAccess"),
+            (.record(["botAccess": false]), "PeerInfo.BotStatus.HasNoAccess"),
+            (.record(["presence": "Online"]), "Online"),
+            (.null, "Peer.Status.recently"),
+        ]
+        for (status, expected) in cases {
+            let screen = try runtime(Stubs(), initial: state(peers: [peer("1", status: status)]))
+            let row = try XCTUnwrap(element(screen, "1"))
+            var texts: [String] = []
+            row.forEachDescendant { if $0.kind == .text { texts.append($0.style.text) } }
+            XCTAssertTrue(texts.contains(expected), "\(texts)")
+        }
     }
 
     func testRowsOpenAddAndMenu() throws {

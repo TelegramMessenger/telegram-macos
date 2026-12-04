@@ -23,7 +23,6 @@ state table = nil
 state note = nil
 state bottomInset = 0
 state ok = ""
-state cancel = ""
 state glassAppearance = "light"
 
 on primary() { ui.done(true) }
@@ -106,7 +105,7 @@ ScrollView {
         if compact {
             VStack(spacing: 10) {
                 AlertButton(title: ok, color: "accentText", tint: "accent").onTap { emit("primary") }.id("primary")
-                AlertButton(title: cancel, color: "giftReviewGray").onTap { emit("secondary") }.id("secondary")
+                AlertButton(title: l10n("Modal.Cancel"), color: "giftReviewGray").onTap { emit("secondary") }.id("secondary")
             }.padding(leading: 20, trailing: 20, bottom: 20).fillWidth()
         }
     }

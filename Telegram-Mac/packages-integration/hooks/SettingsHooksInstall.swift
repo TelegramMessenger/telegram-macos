@@ -15,16 +15,24 @@ import ThemeSettings
 import WalletContext
 import DataUsageUI
 import ChatModeTypes
+import EDSunriseSet
 import InputDataUI
 import InputView
+import LocalAgent
 import LocationUI
+import PhoneNumberUtils
+import PremiumStatusUI
 import PremiumUI
+import Reactions
+import SceneEffects
+import SelectPeersUI
 #if !APP_STORE
 import Sparkle
 #endif
 import TelegramMediaUtils
 import TelegramTheme
 import TelegramUtils
+import Translate
 
 extension ChatLoomAppearancePreview: @retroactive AppearanceDrawnPreview {}
 extension inAppLink: AboutInAppLink {}
@@ -235,6 +243,64 @@ func installSettingsUIHooks() {
     hooks.makeEditThemeChatPreview = { context in
         let interaction = ChatInteraction(chatLocation: .peer(PeerId(0)), context: context, isLogInteraction: false, disableSelectAbility: true)
         return ChatLoomAppearancePreview(interaction: interaction, layout: .editor)
+    }
+    hooks.selectNotificationExceptionPeer = { window, context, category, excludePeerIds, title in
+        let settings: SelectPeerSettings
+        switch category {
+        case .privateChats:
+            settings = [.contacts, .remote, .bots]
+        case .groupChats:
+            settings = [.groups, .remote]
+        case .channels:
+            settings = [.channels, .remote]
+        case .stories:
+            settings = [.contacts, .remote]
+        }
+        let behavior = SelectChatsBehavior(settings: settings, excludePeerIds: excludePeerIds, limit: 1)
+        return selectModalPeers(window: window, context: context, title: title, behavior: behavior)
+    }
+    hooks.sunriseSunset = { date, timeZone, latitude, longitude in
+        guard let sun = EDSunriseSet(date: date, timezone: timeZone, latitude: latitude, longitude: longitude),
+              let sunrise = sun.sunrise,
+              let sunset = sun.sunset else {
+            return nil
+        }
+        return (sunrise: sunrise, sunset: sunset)
+    }
+    hooks.formatPhoneNumber = { number in
+        formatPhoneNumber(number)
+    }
+    hooks.playCustomReactionEffect = { view, frame, context, fileId in
+        let effect = CustomReactionEffectView(frame: frame, context: context, fileId: fileId)
+        effect.isEventLess = true
+        effect.triggerOnFinish = { [weak view = effect as NSView] in view?.removeFromSuperview() }
+        view.addSubview(effect)
+    }
+    hooks.assistantTabVisibility = {
+        AIAssistantService.shared.assistantTabVisibility
+    }
+    hooks.translateFindLanguage = { code in
+        Translate.find(code).map {
+            SettingsTranslateLanguage(language: $0.language, code: $0.code, localizationKey: $0.localizationKey)
+        }
+    }
+    hooks.translateLanguages = {
+        Translate.codes.map {
+            SettingsTranslateLanguage(language: $0.language, code: $0.code, localizationKey: $0.localizationKey)
+        }
+    }
+    hooks.setReactionStatus = { context, file, peer, timestamp, timeout, fromRect, starGift in
+        context.reactions.setStatus(file, peer: peer, timestamp: timestamp, timeout: timeout, fromRect: fromRect, starGift: starGift)
+    }
+    hooks.consumeInteractiveReactionStatus = { context in
+        guard let status = context.reactions.interactiveStatus else { return nil }
+        return (fileId: status.fileId, rect: status.rect)
+    }
+    hooks.premiumStatusControlSize = { peer, isBig, left in
+        PremiumStatusControl.controlSize(peer, isBig, left: left)
+    }
+    hooks.makeEmojiStatusLayer = { peer, account, context, isBig, selected in
+        LoomEmojiStatusLayer(peer: peer, account: account, context: context, isBig: isBig, selected: selected)
     }
     SettingsHooks.install(hooks)
     installSelectColorHooks()

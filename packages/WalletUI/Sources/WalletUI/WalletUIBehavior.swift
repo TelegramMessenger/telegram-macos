@@ -124,7 +124,6 @@ func walletDistributeRecoveryWords(_ state: inout WalletImportState, index: Int,
         return .invalidCount
     }
     state.words = words
-    state.displayNumbers = Array(1 ... words.count)
     state.suggestions = nil
     return .inserted(0 ..< words.count)
 }

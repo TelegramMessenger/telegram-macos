@@ -17,14 +17,12 @@ state info = [
     "ready": false,
     "kind": "",
     "subject": "",
-    "titleSubject": "",
+    "formattedPhone": nil,
     "date": "",
     "crypto": "",
     "fiat": "",
     "url": "",
-    "hasPeer": false,
-    "peerTitle": "",
-    "peerAvatar": ""
+    "peer": nil
 ] from collectible.info()
 state submitted = false
 
@@ -44,38 +42,52 @@ func linkSpanOpen(t, open) = open < 0 ? (t == "" ? [] : [["text": t]]) : linkSpa
 func linkSpans(t) = linkSpanOpen(t, indexOf(t, "[", 0))
 func infoSpanAt(t, icon) = icon < 0 ? linkSpans(t) : (icon > 0 ? linkSpans(substring(t, 0, icon)) : []) + [["text": "🤡", "emoji": "brilliant_static"]] + infoSpans(substring(t, icon + 1))
 func infoSpans(t) = infoSpanAt(t, indexOf(t, "🤡", 0))
+func subjectText(item) = item.kind == "phoneNumber" ? (item.formattedPhone ?? item.subject) : item.subject
+func titleSubject(item) = item.kind == "username" ? "@" + item.subject : subjectText(item)
+func nonemptyPeerTitle(title) = title == nil || title == "" ? " " : title
+func userTitle(user) {
+    let first = user.firstName
+    let last = user.lastName
+    let name = (first ?? "") + (first != nil && last != nil ? " " : "") + (last ?? "")
+    return user.anonymous ? l10n("ChatList.AuthorHidden")
+        : first == nil && last == nil ? l10n("Peer.DeletedUser")
+        : name == "" ? nonemptyPeerTitle(user.phone) : name
+}
+func peerTitle(peer) = peer.user == nil ? nonemptyPeerTitle(peer.title) : userTitle(peer.user)
+
+func copySubject() {
+    let text = titleSubject(info)
+    if text != "" {
+        collectible.copy(text)
+        ui.toast(l10n("Share.Link.Copied"))
+    }
+}
 
 ScrollView { VStack(spacing: 0, alignment: .leading) {
     Spacer().frame(height: 20)
-    if info.hasPeer {
+    if info.peer != nil {
         let isPhone = info.kind == "phoneNumber"
+        let subject = subjectText(info)
+        let titleText = titleSubject(info)
         let headerText = isPhone
-            ? l10n("CollectibleItemInfo.PhoneTitle", info.titleSubject)
-            : l10n("CollectibleItemInfo.UsernameTitle", info.titleSubject)
+            ? l10n("CollectibleItemInfo.PhoneTitle", titleText)
+            : l10n("CollectibleItemInfo.UsernameTitle", titleText)
         let infoText = isPhone
-            ? l10n("CollectibleItemInfo.PhoneText", info.subject, info.date, "🤡", info.crypto, info.fiat)
-            : l10n("CollectibleItemInfo.UsernameText", info.subject, info.date, "🤡", info.crypto, info.fiat)
+            ? l10n("CollectibleItemInfo.PhoneText", subject, info.date, "🤡", info.crypto, info.fiat)
+            : l10n("CollectibleItemInfo.UsernameText", subject, info.date, "🤡", info.crypto, info.fiat)
         ZStack(alignment: .topLeading) {
             VStack(spacing: 20, alignment: .center) {
                 ZStack(alignment: .topLeading) {
                     Media("lottie:fragment:tint").frame(width: 60, height: 60).color(.accentText)
                 }.padding(leading: 5, top: 7).frame(width: 70, height: 70).background(.accent).cornerRadius(35).accessibility("", role: "none")
-                Text(headerText).font(size: 13, weight: .medium).color(.text).markdown("bold").textAlign(.center).margin(top: -3).onLink {
-                    if info.titleSubject != "" {
-                        collectible.copy(info.titleSubject)
-                        ui.toast(l10n("Share.Link.Copied"))
-                    }
-                }.id("header")
+                Text(headerText).font(size: 13, weight: .medium).color(.text).markdown("bold").textAlign(.center).margin(top: -3)
+                    .onLink { copySubject() }.id("header")
                 HStack(spacing: 10, alignment: .center) {
-                    Image(info.peerAvatar).frame(width: 30, height: 30).cornerRadius(15).clip().accessibility("", role: "none")
-                    Text(info.peerTitle).font(size: 13, weight: .medium).color(.text).lineLimit(1).frame(maxWidth: 250)
+                    Image(info.peer.avatar).frame(width: 30, height: 30).cornerRadius(15).clip().accessibility("", role: "none")
+                    Text(peerTitle(info.peer)).font(size: 13, weight: .medium).color(.text).lineLimit(1).frame(maxWidth: 250)
                 }.padding(trailing: 10).frame(height: 30).background(.background).cornerRadius(15).clip().pixelCenter("round").id("peer")
-                Text(spans: infoSpans(infoText)).font(size: 13).color(.text).markdown("medium").textAlign(.center).onLink {
-                    if info.titleSubject != "" {
-                        collectible.copy(info.titleSubject)
-                        ui.toast(l10n("Share.Link.Copied"))
-                    }
-                }.id("info")
+                Text(spans: infoSpans(infoText)).font(size: 13).color(.text).markdown("medium").textAlign(.center)
+                    .onLink { copySubject() }.id("info")
             }.pixelCenter("round").fillWidth()
             ImageButton(image: "icon.glassClose", width: 36, height: 36, scale: 1.03).glass(radius: 999).accessibility(l10n("VoiceOver.Common.Close"), role: "button").onTap { ui.done() }.id("dismiss")
         }.padding(h: 20).fillWidth().id("collectible")

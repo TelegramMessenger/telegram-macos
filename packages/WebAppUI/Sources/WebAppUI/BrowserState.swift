@@ -19,7 +19,6 @@ import TelegramTheme
 import TelegramContext
 import TelegramUtils
 import InputDataUI
-import AvatarUI
 import AlertsUI
 import LocalAnimations
 import FilePanels
@@ -28,7 +27,6 @@ import PremiumStatusUI
 import SystemPermissions
 import Svg
 import LocalAuthentication
-import HiddenChats
 
 extension BrowserTabData.Data {
     var lockdownInformation: String {
@@ -295,7 +293,7 @@ public final class BrowserStateContext {
             }
             
             let recommendedApps: Signal<[FullState.Recommended], NoError> = recommendedList(context.engine.peers.recommendedAppPeerIds())
-            let recentUsedApps: Signal<[FullState.Recommended], NoError> = combineLatest(recommendedList(context.engine.peers.recentApps() |> map(Optional.init)), HiddenChatsContext.context(for: context.account).visibility) |> map { apps, hiddenChats in Array(apps.filter { $0.peer._asPeer().botInfo?.flags.contains(.hasWebApp) == true && hiddenChats.allowsActivity(from: $0.peer.id) }.prefix(10)) }
+            let recentUsedApps: Signal<[FullState.Recommended], NoError> = combineLatest(recommendedList(context.engine.peers.recentApps() |> map(Optional.init)), BrowserHooks.shared.hiddenChatsActivityFilter(context.account)) |> map { apps, allowsActivity in Array(apps.filter { $0.peer._asPeer().botInfo?.flags.contains(.hasWebApp) == true && allowsActivity($0.peer.id) }.prefix(10)) }
             
             
             let combinedRecentApps: [FullState.ResolvedRecently] = value.recentlyUsed.compactMap { recent in

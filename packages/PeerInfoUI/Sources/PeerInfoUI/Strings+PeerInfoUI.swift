@@ -114,9 +114,6 @@ enum L {
         static var addBotErrorHaveRights: String { Localization.translate(key: "Channel.AddBotErrorHaveRights", hash: 0xd78d1f5d72e9d34c) }
         static var descriptionHolderDescrpiton: String { Localization.translate(key: "Channel.DescriptionHolderDescrpiton", hash: 0x9e8d4950e8363ba8) }
         static var errorDontHavePermissions: String { Localization.translate(key: "Channel.Error.DontHavePermissions", hash: 0x7480eaa7660288f8) }
-        static var memberEditTag: String { Localization.translate(key: "Channel.Member.EditTag", hash: 0xca7ba0331d563ee4) }
-        static var memberPromote: String { Localization.translate(key: "Channel.Member.Promote", hash: 0x394e37681b077b66) }
-        static var memberRestrict: String { Localization.translate(key: "Channel.Member.Restrict", hash: 0x3a1dfd04d0493312) }
         static func similarPremium(_ p1: Int) -> String { Localization.translate(key: "Channel.Similar.Premium", hash: 0x9b348ed5341329f2, [p1]) }
     }
 
@@ -251,7 +248,6 @@ enum L {
         static var ratingPreviewUsersHeader: String { Localization.translate(key: "Peer.RatingPreview.Users.Header", hash: 0x198ebace9beba3da) }
         static func ratingPreviewUsersText(_ p1: String) -> String { Localization.translate(key: "Peer.RatingPreview.Users.Text", hash: 0x4f7a7e3cb61eeffa, [p1]) }
         static var savedMessages: String { Localization.translate(key: "Peer.SavedMessages", hash: 0xeb9eb149f3bc1707) }
-        static var statusRecently: String { Localization.translate(key: "Peer.Status.recently", hash: 0x99e4acbdcaf99bdc) }
         static var statusShow: String { Localization.translate(key: "Peer.Status.show", hash: 0xcae219299e2eff84) }
         static func statusSubscribers(_ p1: Int) -> String { Localization.translate(key: "Peer.Status.Subscribers_other", pluralHashes: .init(zeroHolder: 0x51ffd89af6903239, zero: 0x34b0744ba286f3b8, one: 0xdcd3e4d5bfc80ef9, two: 0x8cd04b2ea8e06ca4, few: 0xf1b07391d470a8a6, many: 0xea3a47c88d6708be, other: 0xc6b95ad054d0551f), [p1]) }
         static func statusUsers(_ p1: Int) -> String { Localization.translate(key: "Peer.Status.Users_other", pluralHashes: .init(zeroHolder: 0x811a2920e1583954, zero: 0x7bb12544f5d8f83d, one: 0x6bd95f2a21246cea, two: 0x6a5d67ab61afc628, few: 0x0e01d80cbe4d6f85, many: 0x32f6f0e83d290d93, other: 0xe6d688726f9828fd), [p1]) }
@@ -317,8 +313,6 @@ enum L {
         static var botPrivacy: String { Localization.translate(key: "PeerInfo.Bot.Privacy", hash: 0xe0a318714e70cc3c) }
         static var botSettings: String { Localization.translate(key: "PeerInfo.Bot.Settings", hash: 0x6175eb30d325ce19) }
         static var botShare: String { Localization.translate(key: "PeerInfo.Bot.Share", hash: 0xba7c3751ddeecd20) }
-        static var botStatusHasAccess: String { Localization.translate(key: "PeerInfo.BotStatus.HasAccess", hash: 0x3f89c4533f6d5939) }
-        static var botStatusHasNoAccess: String { Localization.translate(key: "PeerInfo.BotStatus.HasNoAccess", hash: 0xf1b6e2d268046a41) }
         static var businessHours: String { Localization.translate(key: "PeerInfo.Business.Hours", hash: 0x2fb1720185b11be5) }
         static var businessHoursClosed: String { Localization.translate(key: "PeerInfo.Business.Hours.Closed", hash: 0xacf9ab7e0298d90b) }
         static var businessHoursCurrentClosed: String { Localization.translate(key: "PeerInfo.Business.Hours.Current.Closed", hash: 0x3ea89f77c5fa98b7) }
@@ -365,7 +359,6 @@ enum L {
         static var forum: String { Localization.translate(key: "PeerInfo.Forum", hash: 0x33ed14c703ced18e) }
         static var forumInfo: String { Localization.translate(key: "PeerInfo.Forum.Info", hash: 0xbf5f4f26d848d1c1) }
         static var groupAutoDeleteMessages: String { Localization.translate(key: "PeerInfo.Group.AutoDeleteMessages", hash: 0x9f13483127ab624e) }
-        static var groupMenuDelete: String { Localization.translate(key: "PeerInfo.Group.Menu.Delete", hash: 0x745583a16029e04c) }
         static var groupTimerNever: String { Localization.translate(key: "PeerInfo.Group.Timer.Never", hash: 0xb14a451276158d82) }
         static var groupTitlePleceholder: String { Localization.translate(key: "PeerInfo.GroupTitle.Pleceholder", hash: 0x5e005bdd21fb0267) }
         static var groupType: String { Localization.translate(key: "PeerInfo.GroupType", hash: 0x9d82b2098bcfc0dd) }

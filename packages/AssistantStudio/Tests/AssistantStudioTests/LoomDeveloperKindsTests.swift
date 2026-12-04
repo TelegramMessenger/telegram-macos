@@ -1,3 +1,4 @@
+import AssistantStudioLab
 import Foundation
 import LoomCompiler
 import LoomCore
@@ -21,6 +22,7 @@ final class LoomDeveloperKindsTests: XCTestCase {
     """
 
     override func setUpWithError() throws {
+        StudioLabEnvironment.installFixtureMetadata()
         try super.setUpWithError()
         LoomCompilation.useInProcessCompiler()
         root = FileManager.default.temporaryDirectory.appendingPathComponent("loom-developer-kinds-" + UUID().uuidString, isDirectory: true)
@@ -55,6 +57,37 @@ final class LoomDeveloperKindsTests: XCTestCase {
             if element.style.id == "title" { title = element.style.text }
         }
         return title
+    }
+
+    func testAScreenWithModulesNextToItChecksCleanAndItsOverrideCarriesThem() throws {
+        let screens = root.appendingPathComponent("Sources/PartsUI/Loom", isDirectory: true)
+        try FileManager.default.createDirectory(at: screens, withIntermediateDirectories: true)
+        let part = """
+        component PartTitle(text) {
+            Text(text).id("title")
+        }
+        """
+        let screen = """
+        import "./parts.row.loom"
+        state count = 0
+
+        VStack {
+            PartTitle(text: "Bundled")
+        }
+        """
+        try part.write(to: screens.appendingPathComponent("parts.row.loom"), atomically: true, encoding: .utf8)
+        try screen.write(to: screens.appendingPathComponent("parts.screen.loom"), atomically: true, encoding: .utf8)
+        let parts = LoomDeveloperResolverScreens(resolver: { [unowned self] in self.resolver }, bundled: {
+            ["parts.screen": screens.appendingPathComponent("parts.screen.loom")]
+        })
+        XCTAssertEqual(parts.check(id: "parts.screen", source: screen), [])
+        let edited = screen.replacingOccurrences(of: "\"Bundled\"", with: "\"Edited\"")
+        try parts.apply(id: "parts.screen", source: edited)
+        let overrides = try XCTUnwrap(resolver.directory)
+        XCTAssertEqual(try String(contentsOf: overrides.appendingPathComponent("parts.row.loom"), encoding: .utf8), part)
+        let document = try resolver.compileOverride(id: "parts.screen", data: Data(edited.utf8))
+        XCTAssertFalse(document.state.isEmpty)
+        XCTAssertEqual(parts.check(id: "parts.screen", source: edited), [])
     }
 
     func testKindsAreReadFromTheKey() {

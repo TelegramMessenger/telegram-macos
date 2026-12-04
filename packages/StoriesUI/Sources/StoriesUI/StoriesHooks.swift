@@ -132,6 +132,8 @@ public struct StoriesHooks {
     public var reverseGeocodeCityStreet: ((Double, Double) -> Signal<(city: String?, street: String?), NoError>)?
     public var configureLocationPinMap: ((MKMapView, CLLocationCoordinate2D) -> Void)?
     public var dequeueLocationPinView: ((MKMapView, MKAnnotation) -> MKAnnotationView?)?
+    public var fixUndefinedEmojies: (NSMutableAttributedString) -> Void = { _ in }
+    public var selectStoryPrivacyPeers: (Window, any AccountContextProtocol, String, TelegramPresentationTheme, Set<PeerId>) -> Signal<[PeerId], NoError> = { _, _, _, _, _ in .complete() }
     public let generateTheme: (ColorPalette, TelegramTheme?, Bool, CGFloat, ThemeWallpaper) -> TelegramPresentationTheme
     public let findShareModal: (ModalViewController?) -> ModalViewController?
     public let executeInAppLink: (Any, @escaping (Bool) -> Void) -> Void

@@ -42,6 +42,9 @@ on scrollEnd() {
     storySelect.loadMore()
 }
 
+func spokenValue(story) = story.seenCount == nil ? (story.spokenDuration ?? "")
+    : (story.spokenDuration == nil ? "" : story.spokenDuration + ", ") + l10n("Story.MyInput.Views_other", story.seenCount)
+
 component SelectStoryTile(story) {
     ZStack(alignment: .topLeading) {
         if story.thumbnail != nil {
@@ -68,7 +71,7 @@ component SelectStoryTile(story) {
         Checkbox(selected: story.selected, selectedImage: "icon.chatGroupToggleSelected", unselectedImage: "icon.chatGroupToggleUnselected", role: "none")
             .margin(top: 5, trailing: 5).alignSelf(.topTrailing).id("select.\(story.id)")
     }.frame(width: tileWidth(), height: tileHeight()).id(story.id).pressOpacity(1)
-        .accessibility(l10n("VoiceOver.Common.Story") + ", " + story.date, role: "button", value: story.accessibilityDetails, selected: story.selected)
+        .accessibility(l10n("VoiceOver.Common.Story") + ", " + story.date, role: "button", value: spokenValue(story), selected: story.selected)
         .onTap { storySelect.toggle("limitReached", story.id) }
 }
 

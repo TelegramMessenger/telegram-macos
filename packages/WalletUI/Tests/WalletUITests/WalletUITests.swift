@@ -44,7 +44,7 @@ final class WalletUITests: WalletUITestCase {
     }
 
     private func importState(_ count: Int = 12) -> WalletImportState {
-        .init(words: Array(repeating: "", count: count), displayNumbers: Array(1 ... count))
+        .init(words: Array(repeating: "", count: count))
     }
 
     private func request(messages: [WalletContext.TonConnectOperationRequest.Message]) -> WalletContext.TonConnectOperationRequest {
@@ -167,7 +167,7 @@ final class WalletUITests: WalletUITestCase {
         XCTAssertTrue(walletMatchingPeers(state).isEmpty)
     }
 
-    func testTonDomainRecipientValidation() {
+    func testTonDomainRecipientValidation() throws {
         XCTAssertTrue(walletNeedsRecipientResolution(address))
         XCTAssertTrue(walletNeedsRecipientResolution(" alice.ton "))
         XCTAssertTrue(walletNeedsRecipientResolution("name.t.me"))
@@ -175,7 +175,7 @@ final class WalletUITests: WalletUITestCase {
         XCTAssertFalse(walletNeedsRecipientResolution("bad name.ton"))
         var state = WalletRecipientState()
         state.address = "alice.ton"
-        XCTAssertFalse(walletRecipientAddressLooksInvalid(state))
+        XCTAssertFalse(try WalletRecipientTestTree(state).texts.contains("Wallet.RecipientController.InvalidAddress"))
     }
 
     func testAmountPrecisionLocaleAndOverflow() {
@@ -247,10 +247,7 @@ final class WalletUITests: WalletUITestCase {
         XCTAssertFalse(walletShouldSendAll(state))
         state.amountSource = .manual
         state.amount += 1
-        XCTAssertTrue(walletSendIsInsufficient(state))
         XCTAssertFalse(walletCanSend(state))
-        state.isLoading = true
-        XCTAssertFalse(walletSendIsInsufficient(state))
     }
 
     func testSendAllIsSkippedWhenGaslessCoversFees() {
@@ -368,7 +365,6 @@ final class WalletUITests: WalletUITestCase {
             let result = walletDistributeRecoveryWords(&state, index: 4, words: words, verification: false)
             XCTAssertEqual(result, .inserted(0..<count))
             XCTAssertEqual(state.words, words)
-            XCTAssertEqual(state.displayNumbers, Array(1...count))
             XCTAssertNil(state.suggestions)
         }
     }
@@ -382,12 +378,11 @@ final class WalletUITests: WalletUITestCase {
         XCTAssertNil(state.suggestions)
     }
 
-    func testVerificationPasteTruncatesAndPreservesDisplayedNumbers() {
-        var state = WalletImportState(words: ["", "", ""], displayNumbers: [2, 8, 11])
+    func testVerificationPasteTruncatesAndClearsMismatches() {
+        var state = WalletImportState(words: ["", "", ""])
         state.mismatchedIndices = [1, 2]
         XCTAssertEqual(walletDistributeRecoveryWords(&state, index: 1, words: ["a", "b", "c"], verification: true), .inserted(1..<3))
         XCTAssertEqual(state.words, ["", "a", "b"])
-        XCTAssertEqual(state.displayNumbers, [2, 8, 11])
         XCTAssertTrue(state.mismatchedIndices.isEmpty)
         XCTAssertEqual(walletDistributeRecoveryWords(&state, index: 0, words: ["first"], verification: true), .inserted(0..<1))
     }

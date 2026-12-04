@@ -9,9 +9,9 @@ final class BusinessTimezonesFlowTests: XCTestCase {
         var passedKeys = 0
     }
 
-    private let london: Value = .record(["id": "Europe/London", "title": "London", "offset": .int(0)])
-    private let kathmandu: Value = .record(["id": "Asia/Kathmandu", "title": "Kathmandu", "offset": .int(20700)])
-    private let newYork: Value = .record(["id": "America/New_York", "title": "New York", "offset": .int(-18000)])
+    private let london: Value = .record(["id": "Europe/London", "title": "London", "utcOffset": .int(0)])
+    private let kathmandu: Value = .record(["id": "Asia/Kathmandu", "title": "Kathmandu", "utcOffset": .int(20700)])
+    private let newYork: Value = .record(["id": "America/New_York", "title": "New York", "utcOffset": .int(-18000)])
 
     private func makeRuntime(_ calls: Calls, zones: [Value]? = nil, selected: Value? = nil) throws -> LoomRuntime {
         let libraries = LoomTelegramLibraries.registry()

@@ -4,7 +4,6 @@ import TGUIKit
 import TelegramCore
 import Localization
 import TelegramTheme
-import EmojiData
 
 public enum EmojiSegment: Int64, Comparable {
     case RecentAnimated = 100
@@ -53,7 +52,7 @@ public func <(lhs: EmojiSegment, rhs: EmojiSegment) -> Bool {
 public let emojiesInstance: [EmojiSegment: [String]] = {
     assertNotOnMainThread()
     var local: [EmojiSegment: [String]] = [:]
-    for (segment, content) in zip(EmojiSegment.all, EmojiPanelStore.shared.panel().categories) {
+    for (segment, content) in zip(EmojiSegment.all, EntertainmentUIHooks.shared.emojiPanelCategories()) {
         local[segment] = content
     }
     return local

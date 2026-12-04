@@ -1,7 +1,6 @@
 import Cocoa
 import TGUIKit
 import TelegramTheme
-import Localization
 import LoomCore
 import LoomUI
 import LoomTelegram
@@ -76,7 +75,6 @@ enum WalletDetailsLoomLibrary {
         let column = min(160, (labels.map(\.width).max() ?? 0) + padding * 2)
         let vertical: CGFloat = receipt ? 9 : 11
 
-        var spoken: [String] = []
         var measured: [Value] = []
         for (r, label) in zip(fields, labels) {
             var out = r
@@ -97,8 +95,7 @@ enum WalletDetailsLoomLibrary {
             out["loading"] = .bool(loading)
             out["tap"] = .bool(r["tap"]?.isTruthy ?? false)
             if let action {
-                let title = r["label"]?.text ?? ""
-                out["actionLabel"] = .string(action.rangeOfCharacter(from: .alphanumerics) == nil ? "\(title) \(L.voiceOver.commonInfo)" : action.capitalizingFirstLetter())
+                out["actionLabel"] = action.rangeOfCharacter(from: .alphanumerics) == nil ? nil : .string(action.capitalizingFirstLetter())
             }
 
             var available = blockWidth - column - padding * 2
@@ -167,27 +164,10 @@ enum WalletDetailsLoomLibrary {
             out["height"] = .double(Double(height))
             out["placeholderY"] = .double(Double(pixelFloor((height - placeholderHeight) / 2)))
             measured.append(.record(out))
-
-            let title = r["label"]?.text ?? ""
-            var parts: [String] = []
-            if loading {
-                parts.append(L.voiceOver.commonLoading)
-            } else if !value.isEmpty {
-                parts.append(value)
-            }
-            if let secondary { parts.append(secondary) }
-            if let badge { parts.append(badge) }
-            if parts.isEmpty {
-                if !title.isEmpty { spoken.append(title) }
-            } else {
-                let joined = parts.joined(separator: " ")
-                spoken.append(title.isEmpty ? joined : "\(title): \(joined)")
-            }
         }
         return .record([
             "column": .double(Double(column)),
             "rows": .list(measured),
-            "spoken": .string(spoken.joined(separator: ", ")),
         ])
     }
 }

@@ -4,10 +4,13 @@ import XCTest
 import LoomTelegram
 
 final class NotificationCategoryFlowTests: XCTestCase {
-    private func source() throws -> String {
+    private func document(_ libraries: LoomLibraries, trust: LoomTrust = .app) throws -> Document {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0..<4 { root.deleteLastPathComponent() }
-        return try String(contentsOf: root.appendingPathComponent("SettingsUI/Sources/SettingsUI/Loom/settings.notificationcategory.loom"), encoding: .utf8)
+        let file = root.appendingPathComponent("SettingsUI/Sources/SettingsUI/Loom/settings.notificationcategory.loom")
+        let source = try String(contentsOf: file, encoding: .utf8)
+        return try LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: trust,
+                                        modules: LoomScreenBuild.moduleFiles(root: file.deletingLastPathComponent()))
     }
 
     private func elements(_ runtime: LoomRuntime, _ match: (Element) -> Bool) -> [Element] {
@@ -40,8 +43,9 @@ final class NotificationCategoryFlowTests: XCTestCase {
         RunLoop.main.run(until: Date().addingTimeInterval(0.02))
     }
 
-    private func peer(_ id: String, automatic: Bool = false, mute: String = "default", forever: Bool = false, mutedNow: Bool = false, sound: Bool = false, previews: String = "default", hideSender: String = "default", storyMute: String = "default") -> Value {
-        .record(["id": .string(id), "title": .string("P" + id), "avatar": .string("peer:" + id), "automatic": .bool(automatic), "mute": .string(mute), "forever": .bool(forever), "mutedNow": .bool(mutedNow), "until": .string(mutedNow ? "May 5" : ""), "sound": .bool(sound), "previews": .string(previews), "hideSender": .string(hideSender), "storyMute": .string(storyMute)])
+    private func peer(_ id: String, mute: String = "default", until: Int? = nil, tone: String = "default", previews: String = "default", hideSender: String = "default", storyMute: String = "default") -> Value {
+        .record(["id": .string(id), "title": .string("P" + id), "mute": .string(mute), "muteUntil": until.map(Value.int) ?? .null,
+                 "date": "May 5", "tone": .string(tone), "previews": .string(previews), "hideSender": .string(hideSender), "storyMute": .string(storyMute)])
     }
 
     private final class Harness {
@@ -89,7 +93,7 @@ final class NotificationCategoryFlowTests: XCTestCase {
     }
 
     private func runtime(_ h: Harness, stories: Bool = false, focus: String = "") throws -> LoomRuntime {
-        let doc = try Document(data: LoomCompiler.compile(try source(), prelude: LoomPrelude.telegram, libraries: h.libraries, trust: .app).encoded())
+        let doc = try Document(data: document(h.libraries).encoded())
         XCTAssertEqual(doc.meta["backKeyPassThrough"], .bool(true))
         XCTAssertEqual(doc.meta["swipeBackUsesDistanceThreshold"], .bool(true))
         let runtime = LoomRuntime(document: doc, initialState: ["stories": .bool(stories), "focus": .string(focus)], lazy: false, libraries: h.libraries, trust: .app)
@@ -99,11 +103,11 @@ final class NotificationCategoryFlowTests: XCTestCase {
     }
 
     private func settings(loaded: Bool = true, enabled: Bool = true, storyMute: String = "default", exceptions: [Value] = [], automatic: [Value] = []) -> [String: Value] {
-        ["ready": .bool(true), "loaded": .bool(loaded), "enabled": .bool(enabled), "storyMute": .string(storyMute), "previews": .bool(true), "sound": .string("Note"), "exceptions": .list(exceptions), "automatic": .list(automatic)]
+        ["ready": .bool(true), "loaded": .bool(loaded), "enabled": .bool(enabled), "storyMute": .string(storyMute), "displayPreviews": true, "hideSender": "default", "tone": "modern.0", "now": 100, "exceptions": .list(exceptions), "automatic": .list(automatic)]
     }
 
     func testCompilesOnlyForApps() throws {
-        XCTAssertThrowsError(try LoomCompiler.compile(try source(), prelude: LoomPrelude.telegram, libraries: LoomTelegramLibraries.registry(), trust: .user))
+        XCTAssertThrowsError(try document(LoomTelegramLibraries.registry(), trust: .user))
     }
 
     func testMessageCategoryRowsStatusesAndActions() throws {
@@ -113,7 +117,7 @@ final class NotificationCategoryFlowTests: XCTestCase {
         XCTAssertEqual(ids(runtime), ["enabled", "previews", "sound", "addException"], "loading shows the spinner row, no Delete All")
         XCTAssertEqual(elements(runtime, { $0.kind == .spinner }).count, 1)
         XCTAssertTrue(runtime.handle("appear"))
-        h.settings = settings(exceptions: [peer("1", mute: "unmuted", sound: true, previews: "hide"), peer("2", mute: "muted", forever: true, mutedNow: true), peer("3", mute: "muted", mutedNow: true), peer("4", mute: "muted"), peer("5", previews: "show")])
+        h.settings = settings(exceptions: [peer("1", mute: "unmuted", tone: "none", previews: "hide"), peer("2", mute: "muted", until: 2147483646), peer("3", mute: "muted", until: 101), peer("4", mute: "muted", until: 100), peer("5", previews: "show")])
         h.push?(.record(h.settings))
         XCTAssertEqual(ids(runtime), ["enabled", "previews", "sound", "addException", "1", "2", "3", "4", "5", "deleteAll"])
         XCTAssertEqual(elements(runtime, { $0.kind == .spinner }).count, 0)
@@ -150,7 +154,7 @@ final class NotificationCategoryFlowTests: XCTestCase {
 
     func testStoriesImportantAutomaticPeersAndMenu() throws {
         let h = Harness()
-        h.settings = settings(storyMute: "default", exceptions: [peer("1", storyMute: "muted"), peer("2", hideSender: "hide")], automatic: [peer("2", automatic: true), peer("9", automatic: true)])
+        h.settings = settings(storyMute: "default", exceptions: [peer("1", storyMute: "muted"), peer("2", hideSender: "hide")], automatic: [peer("2"), peer("9")])
         let runtime = try runtime(h, stories: true)
         XCTAssertEqual(ids(runtime), ["enabled", "important", "previews", "sound", "addException", "1", "2", "9", "deleteAll"], "automatic peers that are not exceptions follow them")
         XCTAssertEqual(texts(runtime, "1").last, "NotificationSettings.Exceptions.AlwaysOff")
@@ -165,7 +169,7 @@ final class NotificationCategoryFlowTests: XCTestCase {
         ])
         for value in ["storyOn", "storyOff", "sender"] { XCTAssertTrue(runtime.handle("exceptionMenu", [.string(value)])) }
         XCTAssertEqual(h.calls, ["toggleCategory", "toggleImportant", "editException 9 true", "setExceptionStories 1 false", "setExceptionStories 1 true", "setExceptionSender 1 true"])
-        h.settings = settings(storyMute: "unmuted", exceptions: [], automatic: [peer("9", automatic: true)])
+        h.settings = settings(storyMute: "unmuted", exceptions: [], automatic: [peer("9")])
         h.push?(.record(h.settings))
         XCTAssertEqual(ids(runtime), ["enabled", "previews", "sound", "addException"], "all stories on: no Important row and no automatic peers")
         h.settings = settings(storyMute: "muted")
@@ -193,7 +197,7 @@ final class NotificationCategoryFlowTests: XCTestCase {
             "NotificationSettings.Options",
             "NotificationSettings.MessagesPreview",
             "NotificationSettings.Category.Sound",
-            "Note",
+            "NotificationsSound.Note",
             "NotificationSettings.Exceptions.Header",
             "NotificationSettings.Exceptions.Add",
         ])
@@ -228,7 +232,7 @@ final class NotificationCategoryFlowTests: XCTestCase {
             "NotificationSettings.Options",
             "NotificationSettings.Category.ShowSender",
             "NotificationSettings.Category.Sound",
-            "Note",
+            "NotificationsSound.Note",
             "NotificationSettings.Exceptions.Header",
             "NotificationSettings.Exceptions.Add",
         ])
@@ -244,7 +248,7 @@ final class NotificationCategoryFlowTests: XCTestCase {
             "NotificationSettings.Options",
             "NotificationSettings.Category.ShowSender",
             "NotificationSettings.Category.Sound",
-            "Note",
+            "NotificationsSound.Note",
             "NotificationSettings.Exceptions.Header",
             "NotificationSettings.Exceptions.Add",
         ])

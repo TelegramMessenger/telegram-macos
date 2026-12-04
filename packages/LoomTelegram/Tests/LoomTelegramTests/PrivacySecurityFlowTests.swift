@@ -68,15 +68,18 @@ final class PrivacySecurityFlowTests: XCTestCase {
     private static let kinds = ["phoneNumber", "presence", "groupInvitations", "voiceCalls", "profilePhoto", "bio", "gifts", "birthday", "savedMusic", "forwards", "voiceMessages", "messages"]
 
     private func state(twoStep: String = "on", passkeys: Bool = true, passkeysOn: Bool = false, passcode: Bool = true, blocked: Int = 3, loginEmail: Bool = true, hasEmail: Bool = true, privacyLoaded: Bool = true, sensitive: Bool = true, sensitiveOn: Bool = false, suggestions: Bool = true, webSessions: Bool = true, secretPreview: Bool = true, secretPreviewOn: Bool = true) -> Value {
-        var privacy: [String: Value] = [:]
-        for kind in Self.kinds { privacy[kind] = .string(privacyLoaded ? "value-" + kind : "") }
+        var privacy: [String: Value] = ["messageAutoremoveTimeout": 604800, "accountRemovalTimeout": 15552000]
+        for (index, kind) in Self.kinds.enumerated() {
+            privacy[kind] = kind == "messages" ? .record(["mode": "paid", "price": .int(index)]) : .record(["mode": "everybody", "denied": .int(index)])
+        }
         return .record([
-            "loaded": .bool(true), "twoStep": .string(twoStep), "passkeys": .bool(passkeys), "passkeysOn": .bool(passkeysOn),
-            "passcode": .bool(passcode), "blocked": .int(blocked), "globalTimer": .string(privacyLoaded ? "1 week" : ""),
-            "loginEmail": .bool(loginEmail), "hasEmail": .bool(hasEmail), "emailPattern": .string(hasEmail ? "a***@mail.com" : ""),
-            "privacyLoaded": .bool(privacyLoaded), "privacy": .record(privacy), "accountTimeout": .string(privacyLoaded ? "6 months" : ""),
-            "sensitive": .bool(sensitive), "sensitiveOn": .bool(sensitiveOn), "suggestions": .bool(suggestions), "webSessions": .bool(webSessions),
-            "secretPreview": .bool(secretPreview), "secretPreviewOn": .bool(secretPreviewOn),
+            "loaded": true, "twoStepSet": twoStep.isEmpty ? .null : .bool(twoStep == "on"),
+            "appStore": .bool(passkeys), "passkeyOptions": .record(["settingsDisplayPasskeys": true, "iosDisplayPasskeys": true]),
+            "passkeyCount": .int(passkeysOn ? 1 : 0), "passcode": .bool(passcode), "blocked": .int(blocked),
+            "debug": .bool(loginEmail), "emailPattern": loginEmail && hasEmail ? "a***@mail.com" : .null,
+            "privacy": privacyLoaded ? .record(privacy) : .null, "canAdjustSensitiveContent": .bool(sensitive),
+            "sensitiveOverride": .bool(sensitiveOn), "suggestions": .bool(suggestions), "webSessions": .bool(webSessions),
+            "secretPreview": secretPreview ? .bool(secretPreviewOn) : .null,
         ])
     }
 
@@ -123,6 +126,9 @@ final class PrivacySecurityFlowTests: XCTestCase {
             "PrivacyAndSecurity.Item.Off": "Off",
             "PrivacyAndSecurity.BlockedUsers": "%@",
             "Timer.Months_other": "%d months",
+            "Timer.Weeks_other": "%d week",
+            "PrivacySettings.LastSeenEverybodyMinus": "except %@",
+            "Star.List.Item.Count_other": "%d stars",
             "PrivacySettings.LoginEmailInfo": "change email info",
             "PrivacySettings.LoginEmailSetupInfo": "setup email info",
             "PrivacySettings.LoginEmailAlertText": "email alert",
@@ -203,8 +209,9 @@ final class PrivacySecurityFlowTests: XCTestCase {
     func testPrivacyRowsOpenTheirKinds() throws {
         let (runtime, calls, push) = try make()
         push(state(privacyLoaded: true))
-        for kind in Self.kinds {
-            XCTAssertTrue(try texts(runtime, in: kind).contains("value-" + kind), kind)
+        for (index, kind) in Self.kinds.enumerated() {
+            let label = kind == "messages" ? "\(index) stars" : "except \(index)"
+            XCTAssertTrue(try texts(runtime, in: kind).contains(label), kind)
         }
         calls.list = []
         for kind in Self.kinds { try tap(runtime, kind) }
@@ -241,7 +248,7 @@ final class PrivacySecurityFlowTests: XCTestCase {
 
     func testSwitchesAndConfirmations() throws {
         let (runtime, calls, push) = try make()
-        push(state(sensitiveOn: false, suggestions: true, secretPreviewOn: true))
+        push(state(passkeys: false, sensitiveOn: false, suggestions: true, secretPreviewOn: true))
         calls.list = []
         try tap(runtime, "sensitive")
         try tap(runtime, "secretPreview")
@@ -249,7 +256,7 @@ final class PrivacySecurityFlowTests: XCTestCase {
         try tap(runtime, "cloudDraft")
         XCTAssertEqual(calls.list, ["sensitive:true", "secretPreview:false", "confirm:<app>|suggest alert", "suggestions:false", "confirm:<app>|drafts alert", "clearDrafts"])
 
-        push(state(sensitiveOn: true, suggestions: false, secretPreviewOn: false))
+        push(state(passkeys: false, sensitiveOn: true, suggestions: false, secretPreviewOn: false))
         calls.list = []
         try tap(runtime, "sensitive")
         try tap(runtime, "secretPreview")
@@ -275,7 +282,7 @@ final class PrivacySecurityFlowTests: XCTestCase {
         XCTAssertNotNil(element(runtime, "topPeers"))
         XCTAssertNotNil(element(runtime, "cloudDraft"))
         XCTAssertNotNil(element(runtime, "lockdown"))
-        push(state(sensitive: true, webSessions: true, secretPreview: false))
+        push(state(passkeys: false, sensitive: true, webSessions: true, secretPreview: false))
         XCTAssertNotNil(element(runtime, "sensitive"))
         XCTAssertNotNil(element(runtime, "webSessions"))
         XCTAssertNil(element(runtime, "secretPreview"))

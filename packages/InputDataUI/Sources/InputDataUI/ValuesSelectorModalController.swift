@@ -2,19 +2,7 @@ import Cocoa
 import LoomCore
 import TGUIKit
 import TelegramTheme
-
-public struct ValuesSelectorValue <T> : Equatable where T : Equatable {
-    public let localized: String
-    public let value: T
-    public init(localized: String, value: T) {
-        self.localized = localized
-        self.value = value
-    }
-}
-
-public func ==<T>(lhs: ValuesSelectorValue<T>, rhs: ValuesSelectorValue<T>) -> Bool {
-    return lhs.value == rhs.value
-}
+@_exported import SelectorValues
 
 public func ValuesSelectorModalController<T>(values: [ValuesSelectorValue<T>], selected: ValuesSelectorValue<T>?, title: String, onComplete: @escaping (ValuesSelectorValue<T>) -> Void) -> ModalViewController? where T: Equatable {
     guard let environment = InputDataUIHooks.shared.loomEnvironment(theme),

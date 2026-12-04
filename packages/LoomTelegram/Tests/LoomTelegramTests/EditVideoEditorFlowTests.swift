@@ -44,7 +44,9 @@ final class EditVideoEditorFlowTests: XCTestCase {
         let source = try String(contentsOf: file, encoding: .utf8)
         let calls = Calls()
         let libraries = LoomTelegramLibraries.registry()
-        var editor: [String: Value] = ["muted": false, "hasAudio": true, "crop": false, "paint": false, "tools": false, "quality": "HD", "explicitQuality": false, "qualityEnabled": true, "qualities": .list([["id": "auto", "title": "Auto", "checked": true]]), "changed": false]
+        var editor: [String: Value] = ["muted": false, "hasAudio": true, "degrees": 0, "mirrored": false, "hasCropRect": false,
+                                      "paintingCount": 0, "entityCount": 0, "toolValues": .list([]), "bestQuality": 5,
+                                      "levels": .list([["id": 5, "resolution": 1080]])]
         for (key, value) in state { editor[key] = value }
         let initial = Value.record(editor.mapValues { $0 })
         libraries.implementSource("videoEditor.state") { _, _, update in
@@ -96,7 +98,7 @@ final class EditVideoEditorFlowTests: XCTestCase {
     }
 
     func testSteps() throws {
-        let (runtime, calls) = try runtime(["crop": true])
+        let (runtime, calls) = try runtime(["hasCropRect": true])
         XCTAssertEqual(runtime.document.meta["backdrop"]?.asString, "blur")
         XCTAssertEqual(image(runtime, "crop"), "canvas:videoEditor:crop:on")
         XCTAssertEqual(image(runtime, "paint"), "canvas:videoEditor:paint")
@@ -119,7 +121,7 @@ final class EditVideoEditorFlowTests: XCTestCase {
     }
 
     func testGifDisablesQuality() throws {
-        let (runtime, calls) = try runtime(["qualityEnabled": false, "muted": true])
+        let (runtime, calls) = try runtime(["muted": true])
         XCTAssertEqual(image(runtime, "mute"), "canvas:videoEditor:gif")
         XCTAssertTrue(runtime.handle("quality", []))
         _ = runtime.flush()
@@ -127,7 +129,7 @@ final class EditVideoEditorFlowTests: XCTestCase {
     }
 
     func testDoneWithChangesOnce() throws {
-        let (runtime, calls) = try runtime(["changed": true])
+        let (runtime, calls) = try runtime(["trimmed": true])
         try tap(runtime, "done")
         try tap(runtime, "done")
         XCTAssertEqual(calls.actions, ["finish", "done"])
@@ -140,7 +142,7 @@ final class EditVideoEditorFlowTests: XCTestCase {
     }
 
     func testCancelWithChangesConfirms() throws {
-        let (runtime, calls) = try runtime(["changed": true])
+        let (runtime, calls) = try runtime(["trimmed": true])
         XCTAssertTrue(runtime.handle("close", []))
         _ = runtime.flush()
         XCTAssertEqual(calls.actions, ["confirm discard"])

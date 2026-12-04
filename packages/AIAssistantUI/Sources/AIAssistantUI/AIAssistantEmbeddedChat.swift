@@ -4,7 +4,7 @@ import TelegramContext
 import LocalAgent
 
 public enum AIAssistantEmbeddedChat {
-    public static func make(context: any AccountContextProtocol, window: Window, key: String, title: String, place: String, attachment: AIAssistantAttachment, newChat: @escaping () -> Void) -> ViewController? {
+    public static func make(context: any AccountContextProtocol, window: Window, key: String, title: String, place: String, attachment: AIAssistantAttachment, newChat: @escaping () -> Void, greeting: String? = nil) -> ViewController? {
         guard let make = AIFloatingAssistant.makeChat else { return nil }
         let chats = AIAssistantChats.shared(context: context)
         chats.settleLaunchChat()
@@ -19,6 +19,7 @@ public enum AIAssistantEmbeddedChat {
         }
         contents.floatingWindow = window
         contents.attachment = attachment
+        if let greeting { contents.greetIfEmpty(greeting) }
         contents.embeddedNewChat = {
             let fresh = chats.freshChat(project: nil)
             UserDefaults.standard.set(Int(fresh), forKey: storeKey)

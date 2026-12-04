@@ -601,7 +601,10 @@ private func installChatListAppActions() {
         ChatAdditionController(context: context.concrete, chatLocation: input.0, mode: input.1)
     }
     AppActions.register(.chatListMakeSharedFolderClosureController) { context, content in
-        SharedFolderClosureController(context: context.concrete, content: content)
+        switch content {
+        case let .joinChats(updates, linkContent, filter):
+            return SharedFolderClosureController(context: context.concrete, content: .joinChats(updates: updates, content: linkContent, filter: filter))
+        }
     }
     AppActions.register(.chatListOpenPrivacySettings) { context, _ in
         execute(inapp: .settings(link: "tg://settings/privacy", context: context.concrete, section: .privacy(nil)))
@@ -1954,7 +1957,6 @@ private func installPeerInfoAppActions() {
             state: ChannelReactionsLoomLibrary.initialState(
                 context: context,
                 allowed: input.1,
-                available: input.2,
                 maximum: input.3,
                 paid: input.4
             ),

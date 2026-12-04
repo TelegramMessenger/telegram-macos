@@ -11,6 +11,33 @@ import LoomCompiler
 final class ChatListLoomSelectionTests: XCTestCase {
     private let rows = ["a", "b", "c", "d"]
 
+    func testNavigationSelectionMatchesTheSameChatInEachFolder() {
+        let peerId = ChatListLoomBench.sampleUsers(1)[0].id
+        let opened = UIChatListEntryId.chatId(.chatList(peerId), peerId, -1)
+        let allChats = ChatListLoomRows.key(.chatId(.chatList(peerId), peerId, 0))
+        let firstFolder = ChatListLoomRows.key(.chatId(.chatList(peerId), peerId, 7))
+        let secondFolder = ChatListLoomRows.key(.chatId(.chatList(peerId), peerId, 8))
+
+        XCTAssertNotEqual(allChats, firstFolder)
+        XCTAssertNotEqual(firstFolder, secondFolder)
+        XCTAssertEqual(ChatListLoomRows.selectionKey(opened, folderId: 0), allChats)
+        XCTAssertEqual(ChatListLoomRows.selectionKey(opened, folderId: 7), firstFolder)
+        XCTAssertEqual(ChatListLoomRows.selectionKey(opened, folderId: 8), secondFolder)
+    }
+
+    func testNavigationSelectionPreservesTopicAndSpecialRowIdentity() {
+        let peerId = ChatListLoomBench.sampleUsers(1)[0].id
+        let openedTopic = UIChatListEntryId.chatId(.forum(42), peerId, -1)
+        let topicRow = ChatListLoomRows.key(.chatId(.forum(42), peerId, 7))
+        let otherTopicRow = ChatListLoomRows.key(.chatId(.forum(43), peerId, 7))
+
+        XCTAssertEqual(ChatListLoomRows.selectionKey(openedTopic, folderId: 7), topicRow)
+        XCTAssertNotEqual(ChatListLoomRows.selectionKey(openedTopic, folderId: 7), otherTopicRow)
+        for id: UIChatListEntryId in [.forum(peerId), .aiAssistant, .aiChat(1), .empty] {
+            XCTAssertEqual(ChatListLoomRows.selectionKey(id, folderId: 7), ChatListLoomRows.key(id))
+        }
+    }
+
     func testOptionDownWrapsLikeTableSelectNext() {
         XCTAssertEqual(ChatListKeyboardSelection.target(rows: rows, selected: "b", direction: 1, wraps: true), ["c", "d", "a"])
         XCTAssertEqual(ChatListKeyboardSelection.target(rows: rows, selected: "d", direction: 1, wraps: true), ["a", "b", "c"])

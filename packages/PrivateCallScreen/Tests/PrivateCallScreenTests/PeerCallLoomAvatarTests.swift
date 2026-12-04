@@ -237,7 +237,7 @@ final class PeerCallLoomAvatarTests: XCTestCase {
         XCTAssertNotEqual(blob.kind, .media)
         XCTAssertEqual(loomView.rect(of: blob), expectedAvatarFrame(surface.frame.size).insetBy(dx: -40, dy: -40))
         guard case let .record(data)? = loomView.runtime.value(of: "data") else { return XCTFail(Self.behaviors[5]) }
-        XCTAssertEqual(data["blobColor"], .string(colorSets_fallback[2][0].hexString))
+        XCTAssertEqual(blob.style.foreground, ColorRef(string: colorSets_fallback[2][0].hexString))
         XCTAssertEqual(data["metal"], .bool(false))
         XCTAssertEqual(PeerCallSurfaceAppearance(metal: false, stateIndex: 9, avatar: "").colors[0].hexString, colorSets_fallback[3][0].hexString)
         XCTAssertEqual(PeerCallSurfaceAppearance(metal: false, stateIndex: -1, avatar: "").colors[0].hexString, colorSets_fallback[0][0].hexString)

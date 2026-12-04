@@ -1,7 +1,8 @@
 import Foundation
 import Cocoa
+import IdentifiedEquatable
 
-public class PeerNameColors: Equatable {
+public class PeerNameColors: ValueEquatable {
     public enum Subject {
         case background
         case palette
@@ -117,7 +118,10 @@ public class PeerNameColors: Equatable {
     }
     
     
-    public static func == (lhs: PeerNameColors, rhs: PeerNameColors) -> Bool {
+    public func isValueEqual(to rhs: PeerNameColors) -> Bool {
+    
+    
+        let lhs = self
         if lhs.colors != rhs.colors {
             return false
         }

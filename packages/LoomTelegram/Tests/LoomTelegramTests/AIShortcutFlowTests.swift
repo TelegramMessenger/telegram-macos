@@ -42,12 +42,15 @@ final class AIShortcutFlowTests: XCTestCase {
             libraries.implementAction("ai.deleteShortcut") { args, _ in r.calls.append("delete " + args[0].text) }
             libraries.implementAction("ai.pickEmoji") { args, call in r.calls.append("pickEmoji " + args[1].text); r.replies[args[0].text] = call }
             libraries.implement("ai.appendShortcutStep") { args in .string(args[0].text.isEmpty ? args[1].text : args[0].text + "\n" + args[1].text) }
-            let doc = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
+            let doc = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app, modules: aiAssistantLoomModules).encoded())
             let english = DefaultEnvironment(strings: [
                 "AIShortcut.EditorController.WriteSteps": "Write Steps", "AIShortcut.EditorController.RewriteSteps": "Rewrite Steps",
                 "AIShortcut.EditorController.WritingSteps": "Writing steps…", "AIShortcut.EditorController.AskTheAgent": "Ask the agent",
                 "AIShortcut.EditorController.RunATelegramAction": "Run a Telegram action", "AIShortcut.EditorController.InputStepExample": "input: topic | What about?",
                 "AIShortcut.EditorController.DescribeShortcutPlaceholder": "Describe new", "AIShortcut.EditorController.DescribeChangePlaceholder": "Describe change",
+                "AIShortcut.ChipMenu.RemovedFromLibrary": "It's removed from the library.",
+                "AIShortcut.ChipMenu.RemovedFromAllChats": "It's removed from the library and from every chat.",
+                "AIShortcut.Line_other": "Line %1$d: %2$@",
                 "AIAssistant.Shortcuts.DeleteShortcut": "Delete %1$@?", "AIAssistant.Shortcuts.Delete": "Delete",
             ])
             runtime = LoomRuntime(document: doc, environment: english, initialState: state, libraries: libraries, trust: .app)
@@ -90,11 +93,11 @@ final class AIShortcutFlowTests: XCTestCase {
         }
     }
 
-    private func editing() -> [String: Value] {
+    private func editing(pinned: Bool = false) -> [String: Value] {
         [
-            "original": .record(["id": .string("s1"), "title": .string("Digest"), "json": .string("{\"id\":\"s1\"}")]),
+            "original": .record(["id": .string("s1"), "title": .string("Digest"), "json": .string("{\"id\":\"s1\"}"), "pinned": .bool(pinned)]),
             "name": .string("Digest"), "icon": .string("📝"), "pickedIcon": .string("📝"), "iconFileId": .int(77), "script": .string("ask: sum up\n"),
-            "showInChat": .bool(false), "canDelete": .bool(true), "canPickEmoji": .bool(true), "deleteInfo": .string("It's removed from the library."),
+            "showInChat": .bool(pinned), "canDelete": .bool(true), "canPickEmoji": .bool(true),
         ]
     }
 
@@ -113,12 +116,12 @@ final class AIShortcutFlowTests: XCTestCase {
         try h.tap("generate")
         XCTAssertEqual(h.calls.count, 1, "one request at a time")
 
-        h.reply("written", [.string(""), .record(["title": .string("Unread"), "icon": .string("📬"), "script": .string("run: unread_count"), "problem": .string("line 1: unknown")])])
+        h.reply("written", [.string(""), .record(["title": .string("Unread"), "icon": .string("📬"), "script": .string("run: unread_count"), "problem": .record(["line": .int(1), "message": .string("unknown")])])])
         XCTAssertEqual(h.runtime.value(of: "name"), .string("Unread"))
         XCTAssertEqual(h.runtime.value(of: "icon"), .string("📬"))
         XCTAssertEqual(h.runtime.value(of: "script"), .string("run: unread_count"))
         XCTAssertEqual(h.runtime.value(of: "describe"), .string(""))
-        XCTAssertEqual(h.runtime.value(of: "error"), .string("line 1: unknown"))
+        XCTAssertEqual(h.runtime.value(of: "error"), .string("Line 1: unknown"))
         XCTAssertEqual(h.texts("generate"), ["Rewrite Steps"])
 
         h.type("script", "script", "run: unread_count -> n")
@@ -161,9 +164,9 @@ final class AIShortcutFlowTests: XCTestCase {
         XCTAssertTrue(h.runtime.handle("primary", []))
         h.refresh()
         XCTAssertEqual(h.calls, ["save {\"id\":\"s1\"} | Digest | 📝 | 77 | ask: sum up\n | false"])
-        h.reply("saved", [.string("line 1: empty ask")])
+        h.reply("saved", [.record(["line": .int(1), "message": .string("empty ask")])])
         XCTAssertEqual(h.calls.last, "shake script")
-        XCTAssertEqual(h.runtime.value(of: "error"), .string("line 1: empty ask"))
+        XCTAssertEqual(h.runtime.value(of: "error"), .string("Line 1: empty ask"))
         XCTAssertTrue(h.results.isEmpty)
 
         try h.tap("chat")
@@ -199,6 +202,13 @@ final class AIShortcutFlowTests: XCTestCase {
         h.reply("deleteConfirmed", [])
         XCTAssertEqual(h.calls.last, "delete s1")
         XCTAssertEqual(h.results, [.string("deleted")])
+    }
+
+    func testDeletionUsesTheSavedPinEvenAfterTogglingShowInChat() throws {
+        let h = try Harness("ai.shortcut.edit", state: editing(pinned: true))
+        try h.tap("chat")
+        try h.tap("delete")
+        XCTAssertEqual(h.calls, ["confirm Delete Digest? | It's removed from the library and from every chat. | Delete"])
     }
 
     func testInputAsksForANonEmptyAnswer() throws {

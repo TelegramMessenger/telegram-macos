@@ -1,0 +1,38 @@
+[
+  {
+    "name": "Empty label clears a built-in tag",
+    "state": {"reaction": {"builtin": "👍"}},
+    "events": {"primary": [], "submit": ["label"]}
+  },
+  {
+    "name": "Single-character label preserves a custom reaction ID",
+    "state": {"reaction": {"custom": 5435957248314579621}, "label": "A"},
+    "events": {"primary": [], "submit": ["label"]}
+  },
+  {
+    "name": "Stars label preserves surrounding spaces",
+    "state": {"reaction": {"stars": true}, "label": "  To Do  "},
+    "events": {"primary": [], "submit": ["label"]}
+  },
+  {
+    "name": "Absent reaction and label",
+    "events": {"primary": [], "submit": ["label"]}
+  },
+  {
+    "name": "Unknown reaction with a long existing label",
+    "state": {"reaction": {"unknown": true}, "label": "A saved tag label longer than twelve characters"},
+    "events": {"primary": [], "submit": ["label"]}
+  },
+  {
+    "name": "Right-to-left label submitted from another field",
+    "state": {"reaction": {"builtin": "❤️"}, "label": "ملاحظات ١٢"},
+    "events": {"primary": [], "submit": ["other"]},
+    "observedSlots": ["label", "submitted"]
+  },
+  {
+    "name": "Already submitted",
+    "state": {"reaction": {"builtin": "👍"}, "label": "Ideas", "submitted": true},
+    "events": {"primary": [], "submit": ["label"]},
+    "observedSlots": ["label", "submitted"]
+  }
+]

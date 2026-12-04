@@ -74,10 +74,11 @@ component FolderSkeletonRow(titleWidth, last, index) {
 }
 
 component FolderRow(f, last) {
+    let title = f.all ? l10n("ChatList.Filter.AllChats") : f.title
     ZStack(alignment: .bottom) {
         Row(id: f.id) {
             Image(f.icon).frame(width: f.iconWidth, height: f.iconWidth).margin(trailing: 10)
-            if f.all { RowTitle(text: f.title) } else { Text(spans: f.spans).font(size: 13).color(.text).lineLimit(1).padding(bottom: 1) }
+            if f.all { RowTitle(text: title) } else { Text(spans: f.spans).font(size: 13).color(.text).lineLimit(1).padding(bottom: 1) }
             Spacer()
             if !f.all {
                 if f.tag != "" {
@@ -87,7 +88,7 @@ component FolderRow(f, last) {
                 }
                 RowNext().margin(bottom: 2)
             }
-        }.accessibility(f.title, role: "button", value: f.count > 0 ? "\(f.count)" : "")
+        }.accessibility(title, role: "button", value: f.count > 0 ? "\(f.count)" : "")
         if !last { RowSeparator(inset: f.iconWidth + 10) }
     }
 }

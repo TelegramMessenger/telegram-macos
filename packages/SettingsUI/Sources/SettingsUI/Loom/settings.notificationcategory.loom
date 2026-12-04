@@ -3,24 +3,27 @@ meta backKeyPassThrough = true
 meta swipeBackUsesDistanceThreshold = true
 meta priority = "medium"
 
+import tones from "./notification.tones.loom"
 import notifications
 import ui
 
 state stories = false
 state focus = ""
-state settings = ["ready": false, "loaded": false, "enabled": true, "storyMute": "default", "previews": true, "sound": "", "exceptions": [], "automatic": []] from notifications.category()
+state settings = ["ready": false, "loaded": false, "enabled": true, "storyMute": "default", "displayPreviews": true, "hideSender": "default", "exceptions": [], "automatic": []] from notifications.category()
 state menuId = ""
 state untilId = ""
 
 func notifying() = stories ? settings.storyMute != "muted" : settings.enabled
-func rows() = settings.exceptions + (stories && settings.storyMute == "default" ? filter(settings.automatic, a => !any(settings.exceptions, e => e.id == a.id)) : [])
+func rows() = stories && settings.storyMute == "default" ? settings.exceptions + map(filter(settings.automatic, a => !any(settings.exceptions, e => e.id == a.id)), a => [...a, "automatic": true, "hideSender": "default", "previews": "default"]) : settings.exceptions
+func categoryPreviews() = stories ? settings.hideSender != "hide" : settings.displayPreviews
+func mutedNow(e) = e.muteUntil > settings.now
 func parts(list) = join(filter(list, s => s != ""), ", ")
 func storyStatus(e) = e.storyMute == "muted" ? l10n("NotificationSettings.Exceptions.AlwaysOff") : parts([e.storyMute == "unmuted" ? l10n("NotificationSettings.Exceptions.AlwaysOn") : "", e.hideSender == "show" ? l10n("NotificationSettings.Exceptions.ShowName") : e.hideSender == "hide" ? l10n("NotificationSettings.Exceptions.HideName") : ""])
-func muteStatus(e) = e.mute == "unmuted" ? l10n("NotificationSettings.Exceptions.AlwaysOn") : e.mute == "muted" ? (e.mutedNow ? l10n("NotificationSettings.Exceptions.MutedUntil", e.until) : l10n("NotificationSettings.Exceptions.AlwaysOn")) : ""
-func messageStatus(e) = e.mute == "muted" && e.forever ? l10n("NotificationSettings.Exceptions.AlwaysOff") : parts([muteStatus(e), e.sound ? l10n("NotificationSettings.Exceptions.CustomSound") : "", e.previews == "show" ? l10n("NotificationSettings.Exceptions.ShowPreview") : e.previews == "hide" ? l10n("NotificationSettings.Exceptions.HidePreview") : ""])
+func muteStatus(e) = mutedNow(e) ? l10n("NotificationSettings.Exceptions.MutedUntil", e.date) : e.mute == "default" ? "" : l10n("NotificationSettings.Exceptions.AlwaysOn")
+func messageStatus(e) = e.muteUntil >= 2147483646 ? l10n("NotificationSettings.Exceptions.AlwaysOff") : parts([muteStatus(e), e.tone != "default" ? l10n("NotificationSettings.Exceptions.CustomSound") : "", e.previews == "show" ? l10n("NotificationSettings.Exceptions.ShowPreview") : e.previews == "hide" ? l10n("NotificationSettings.Exceptions.HidePreview") : ""])
 func status(e) = e.automatic ? l10n("NotificationSettings.Exceptions.Automatic", l10n("NotificationSettings.Exceptions.AlwaysOn")) : stories ? storyStatus(e) : messageStatus(e)
-func showName(e) = e.hideSender == "default" ? settings.previews : e.hideSender == "show"
-func showPreview(e) = e.previews == "default" ? settings.previews : e.previews == "show"
+func showName(e) = e.hideSender == "default" ? categoryPreviews() : e.hideSender == "show"
+func showPreview(e) = e.previews == "default" ? categoryPreviews() : e.previews == "show"
 func muteItems() = [
     ["title": l10n("ChatList.Mute.1Hour"), "id": "mute1h", "icon": "menu_mute_for_1_hour"],
     ["title": l10n("ChatList.Mute.8Hours"), "id": "mute8h", "icon": "menu_mute_for_1_hour"],
@@ -34,7 +37,7 @@ func storyItems(e) = [
     ["title": l10n("NotificationSettings.Exceptions.AlwaysOff"), "id": "storyOff", "icon": e.storyMute == "muted" ? "menu_check_selected" : "menu_mute"],
     ["title": showName(e) ? l10n("NotificationSettings.Exceptions.HideName") : l10n("NotificationSettings.Exceptions.ShowName"), "id": "sender", "icon": "menu_eye"]
 ]
-func messageItems(e) = [e.mutedNow ? ["title": l10n("ChatList.Context.Unmute"), "id": "unmute", "icon": "menu_unmuted"] : ["title": l10n("ChatList.Context.Mute"), "icon": "menu_mute", "items": muteItems()], ["title": showPreview(e) ? l10n("NotificationSettings.Exceptions.HidePreview") : l10n("NotificationSettings.Exceptions.ShowPreview"), "id": "previews", "icon": "menu_eye"]]
+func messageItems(e) = [mutedNow(e) ? ["title": l10n("ChatList.Context.Unmute"), "id": "unmute", "icon": "menu_unmuted"] : ["title": l10n("ChatList.Context.Mute"), "icon": "menu_mute", "items": muteItems()], ["title": showPreview(e) ? l10n("NotificationSettings.Exceptions.HidePreview") : l10n("NotificationSettings.Exceptions.ShowPreview"), "id": "previews", "icon": "menu_eye"]]
 func exceptionMenu(e) = (stories ? storyItems(e) : messageItems(e)) + [["title": l10n("NotificationSettings.Category.Sound"), "id": "sound", "icon": "menu_music"]] + (e.automatic ? [] : [["separator": true], ["title": l10n("NotificationSettings.Exceptions.Remove"), "id": "remove", "destructive": true, "icon": "menu_delete"]])
 
 on appear() { if focus != "" { ui.reveal(focus) } }
@@ -94,12 +97,12 @@ SettingsScreen {
         if notifying() || count(settings.exceptions) > 0 {
             Header(text: l10n("NotificationSettings.Options"))
             Card {
-                SwitchRow(title: stories ? l10n("NotificationSettings.Category.ShowSender") : l10n("NotificationSettings.MessagesPreview"), on: settings.previews, id: "previews").onTap { notifications.toggleCategoryPreviews() }
+                SwitchRow(title: stories ? l10n("NotificationSettings.Category.ShowSender") : l10n("NotificationSettings.MessagesPreview"), on: categoryPreviews(), id: "previews").onTap { notifications.toggleCategoryPreviews() }
                 RowSeparator()
                 Row(id: "sound") {
                     RowTitle(text: l10n("NotificationSettings.Category.Sound"))
                     Spacer()
-                    RowValue(text: settings.sound).lineLimit(1).padding(leading: 16)
+                    RowValue(text: tones.categoryTitle(settings.tone, settings.appTone, settings.defaultCloud, settings.file)).lineLimit(1).padding(leading: 16)
                     RowNext()
                 }.onTap { notifications.categorySound() }
             }
@@ -119,7 +122,7 @@ SettingsScreen {
             List(spacing: 0) {
                 for r, i in list key r.id {
                     RowSeparator(inset: i == 0 ? 52 : 42)
-                    PeerRow(id: r.id, avatar: r.avatar, title: r.title, status: status(r), height: 46, photo: 32).onTap { notifications.editException(r.id, r.automatic) }
+                    PeerRow(id: r.id, avatar: "peer:" + r.id, title: r.title, status: status(r), height: 46, photo: 32).onTap { notifications.editException(r.id, r.automatic == true) }
                 }
             }
         }

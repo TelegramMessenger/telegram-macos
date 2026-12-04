@@ -20,11 +20,9 @@ struct AIAssistantSidebarSnapshot: Equatable {
     var inTab: Bool = false
     var query: String = ""
     var current: Int32 = AIAssistantConversation.mainId
-    var pinned: [AIAssistantConversation] = []
+    var conversations: [AIAssistantConversation] = []
     var projects: [String] = []
-    var projectChats: [String: [AIAssistantConversation]] = [:]
-    var recents: [AIAssistantConversation] = []
-    var fresh: Int32?
+    var blank: Set<Int32> = []
     var expanded: Set<String> = []
     var results: [AIAssistantConversation] = []
     var tasks: [LocalAgentTask] = []
@@ -33,14 +31,10 @@ struct AIAssistantSidebarSnapshot: Equatable {
     var hookTitles: [Int64: String] = [:]
     var agents: [LocalAgentCustomAgent] = []
     var agentPeers: [Int: PeerEquatable] = [:]
-    var currentAgent: Int?
-    var agentUnread: [Int: Int] = [:]
     var collapsed: Set<String> = AIAssistantSidebar.collapsedProjects
     var order: [String] = AIAssistantSidebar.sectionOrder
     var peers: [Int64: PeerEquatable] = [:]
-    var groups: [AIAssistantConversation] = []
     var groupPeers: [Int32: PeerEquatable] = [:]
-    var groupPreviews: [Int32: String] = [:]
     var groupAvatars: [Int32: LocalAgentAvatar] = [:]
     var groupsSupported = false
     var busy: Set<Int32> = []
@@ -86,7 +80,7 @@ enum AIAssistantSidebarLoomLibrary {
             if args[2].isTruthy {
                 if let drag {
                     NSCursor.pop()
-                    call.send("sectionDrop", [.string(drag.section), drag.target.map(Value.string) ?? .null])
+                    call.send("sectionDrop", [.string(drag.section), drag.geometry])
                 }
                 drag = nil
                 return
@@ -214,23 +208,19 @@ private final class AIAssistantSidebarSession {
         chats.settleLaunchChat()
         update { state in
             state.current = store.current
-            let current = store.conversation(store.current)
-            let fresh = current.flatMap { !$0.isDisposable || $0.project != nil || !chats.isBlank($0.id) ? nil : $0.id }
-            state.fresh = fresh
-            state.pinned = store.pinned.filter { !$0.isMain }
+            state.conversations = store.conversations
             state.projects = store.projects
-            state.projectChats = Dictionary(uniqueKeysWithValues: store.projects.map { ($0, store.inProject($0)) })
-            let recents = store.recents.filter { $0.id != fresh && ($0.unread > 0 || (!$0.isMain && $0.agent != nil) || !chats.isBlank($0.id)) }
-            state.recents = recents.filter { $0.unread > 0 } + recents.filter { $0.unread == 0 }
-            state.currentAgent = current?.agent
+            var historyIds = Set(store.recents.lazy.filter { $0.unread <= 0 }.map(\.id))
+            if let current = store.conversation(store.current), current.isDisposable, current.project == nil {
+                historyIds.insert(current.id)
+            }
+            state.blank = historyIds.filter { chats.isBlank($0) }
             state.hooks = chats.hooks
-            state.agentUnread = Dictionary(store.conversations.compactMap { conversation in conversation.agent.map { ($0, conversation.unread) } }, uniquingKeysWith: +)
             state.results = results(state.query)
-            state.groups = store.conversations.filter { $0.group != nil }.sorted { $0.updated > $1.updated }
-            state.groupPeers = Dictionary(state.groups.compactMap { conversation in chats.groupPeer(conversation).map { (conversation.id, PeerEquatable($0)) } }, uniquingKeysWith: { _, last in last })
-            state.groupPreviews = Dictionary(state.groups.map { ($0.id, $0.preview ?? "") }, uniquingKeysWith: { _, last in last })
+            let groups = store.conversations.filter { $0.group != nil }
+            state.groupPeers = Dictionary(groups.compactMap { conversation in chats.groupPeer(conversation).map { (conversation.id, PeerEquatable($0)) } }, uniquingKeysWith: { _, last in last })
             state.busy = Set(store.conversations.map(\.id).filter { chats.isBusy($0) })
-            state.groupAvatars = Dictionary(state.groups.compactMap { conversation in conversation.group.map { (conversation.id, chats.group(for: conversation)?.avatar ?? LocalAgentAvatar.default(for: $0, group: true)) } }, uniquingKeysWith: { _, last in last })
+            state.groupAvatars = Dictionary(groups.compactMap { conversation in conversation.group.map { (conversation.id, chats.group(for: conversation)?.avatar ?? LocalAgentAvatar.default(for: $0, group: true)) } }, uniquingKeysWith: { _, last in last })
         }
         prepareAvatarStickers()
         let missing = Set(store.conversations.compactMap(\.peer)).subtracting(snapshot.peers.keys)
@@ -243,7 +233,7 @@ private final class AIAssistantSidebarSession {
     }
 
     private func results(_ query: String) -> [AIAssistantConversation] {
-        query.isEmpty ? [] : chats.store.search(query).filter { !$0.isMain }
+        query.isEmpty ? [] : chats.store.search(query)
     }
 
     func search(_ query: String) {
@@ -305,69 +295,68 @@ private final class AIAssistantSidebarSession {
         images.update((Array(state.peers.values) + state.agentPeers.values + state.groupPeers.values).map(\.peer))
         var renderedAvatars: [String: LocalAgentAvatar] = [:]
 
-        func peerImage(_ peer: PeerEquatable?) -> Value {
-            peer.map { .string(LoomPeerAvatars.name($0.peer.id)) } ?? .null
+        func peerImage(_ peer: PeerEquatable?) -> Value? {
+            peer.map { .string(LoomPeerAvatars.name($0.peer.id)) }
         }
 
-        func chat(_ conversation: AIAssistantConversation, project: Bool = false, group: Bool = false) -> Value {
-            let id = conversation.id
-            let peer = group ? state.groupPeers[id] : conversation.peer.flatMap { state.peers[$0] } ?? (project ? nil : conversation.agent.flatMap { state.agentPeers[$0] } ?? state.groupPeers[id])
-            let avatar = "group:\(id)"
-            if group, peer != nil, let value = state.groupAvatars[id], state.animatedAvatars.contains(value.emoji) {
-                renderedAvatars[avatar] = value
-            }
-            return .record([
-                "id": .int(Int(id)), "title": .string(conversation.title), "project": conversation.project.map(Value.string) ?? .null,
-                "kind": .string(conversation.group != nil && !project ? "group" : "chat"), "main": .bool(conversation.isMain),
-                "pinned": .bool(conversation.pinned), "listed": .bool(offline ? conversation.chatList == true : chats.isInChatList(id)),
-                "unread": .int(conversation.unread), "busy": .bool(!project && state.busy.contains(id)),
-                "image": peerImage(peer), "avatar": renderedAvatars[avatar] == nil || !group ? .null : .string(avatar),
-                "detail": group ? .string(state.groupPreviews[id] ?? "") : .null,
-            ])
+        func avatar(_ key: String, peer: PeerEquatable?, value: LocalAgentAvatar?) -> Value? {
+            guard peer != nil, let value, state.animatedAvatars.contains(value.emoji) else { return nil }
+            renderedAvatars[key] = value
+            return .string(key)
         }
 
-        let projects: [Value] = state.projects.map { name in
-            .record(["id": .string(name), "title": .string(name), "kind": .string("project"), "chats": .list((state.projectChats[name] ?? []).map { chat($0, project: true) })])
+        let listed = offline ? [:] : Dictionary(chats.store.conversations.map { ($0.id, $0.chatList == true) }, uniquingKeysWith: { first, _ in first })
+
+        func conversation(_ chat: AIAssistantConversation) -> Value {
+            var fields: [String: Value] = [
+                "id": .int(Int(chat.id)), "title": .string(chat.title), "updated": .int(Int(chat.updated)),
+                "main": .bool(chat.isMain), "disposable": .bool(chat.isDisposable), "temporary": .bool(chat.isTemporary),
+                "pinned": .bool(chat.pinned), "listed": .bool(offline ? chat.chatList == true : listed[chat.id] == true),
+                "unread": .int(chat.unread), "blank": .bool(state.blank.contains(chat.id)), "busy": .bool(state.busy.contains(chat.id)),
+            ]
+            fields["project"] = chat.project.map(Value.string)
+            fields["agent"] = chat.agent.map(Value.int)
+            fields["group"] = chat.group.map(Value.int)
+            fields["peerImage"] = peerImage(chat.peer.flatMap { state.peers[$0] })
+            fields["agentImage"] = peerImage(chat.agent.flatMap { state.agentPeers[$0] })
+            let groupPeer = state.groupPeers[chat.id]
+            fields["groupImage"] = peerImage(groupPeer)
+            fields["groupAvatar"] = avatar("group:\(chat.id)", peer: groupPeer, value: state.groupAvatars[chat.id])
+            fields["preview"] = chat.preview.map(Value.string)
+            return .record(fields)
         }
+
+        let conversations = state.conversations.map(conversation)
+        let results = state.results.map(conversation)
         let agents: [Value] = state.agents.map { agent in
             let peer = state.agentPeers[agent.id]
-            let avatar = "agent:\(agent.id)"
-            if peer != nil, state.animatedAvatars.contains(agent.avatar.emoji) {
-                renderedAvatars[avatar] = agent.avatar
-            }
             return .record([
-                "id": .int(agent.id), "title": .string(agent.name), "kind": .string("agent"), "unread": .int(state.agentUnread[agent.id] ?? 0),
+                "id": .int(agent.id), "name": .string(agent.name),
                 "listed": .bool(!offline && chats.store.conversation(agent: agent.id)?.chatList == true),
-                "image": peerImage(peer), "avatar": renderedAvatars[avatar] == nil ? .null : .string(avatar),
+                "image": peerImage(peer) ?? .null, "avatar": avatar("agent:\(agent.id)", peer: peer, value: agent.avatar) ?? .null,
             ])
         }
         let tasks: [Value] = state.tasks.map { task in
-            let status: String
-            switch task.status {
-            case .running: status = "running"
-            case .finished: status = "finished"
-            case .failed: status = "failed"
-            case .stopped: status = "stopped"
-            }
-            return .record(["id": .int(task.id), "title": .string(task.title), "kind": .string("task"), "status": .string(status), "seconds": .int(task.seconds)])
+            .record(["id": .int(task.id), "title": .string(task.title), "status": .string(task.status.rawValue), "seconds": .int(task.seconds)])
         }
         let automations: [Value] = state.automations.map { automation in
-            .record(["id": .int(automation.id), "title": .string(automation.title), "kind": .string("automation"), "watch": .bool(automation.kind == .watch), "detail": .string(automation.schedule), "paused": .bool(automation.paused)])
+            .record([
+                "id": .int(automation.id), "title": .string(automation.title), "kind": .string(automation.kind.rawValue),
+                "everyMinutes": .int(automation.everyMinutes), "paused": .bool(automation.paused),
+                "nextRunText": !automation.paused && automation.everyMinutes <= 0 && automation.nextRun != nil ? .string(automation.schedule) : .null,
+            ])
         }
         let hooks: [Value] = state.hooks.map { hook in
-            let routine = LocalAgentRoutine.hook(hook)
-            return .record(["id": .int(hook.id), "title": .string(AIRoutineText.title(routine)), "kind": .string("hook"), "symbol": .string(AIRoutineText.symbol(routine)), "detail": .string(AIRoutineText.schedule(routine, titles: state.hookTitles)), "paused": .bool(hook.paused)])
+            .record([
+                "id": .int(hook.id), "title": .string(hook.title), "event": .string(hook.event), "paused": .bool(hook.paused),
+                "chatNames": .list((hook.chats ?? []).map { state.hookTitles[$0].map(Value.string) ?? .null }),
+            ])
         }
-        let groups = state.groups.map { chat($0, group: true) }
-        let pinned = state.pinned.map { chat($0) }
-        let recents = state.recents.map { chat($0) }
-        let results = state.results.map { chat($0) }
         avatars = renderedAvatars
         return .record([
-            "current": .int(Int(state.current)), "fresh": state.fresh.map { .int(Int($0)) } ?? .null,
-            "currentAgent": state.currentAgent.map(Value.int) ?? .null, "results": .list(results),
-            "groupsSupported": .bool(state.groupsSupported),
-            "sections": .record(["pinned": .list(pinned), "projects": .list(projects), "groups": .list(groups), "recents": .list(recents), "agents": .list(agents), "automations": .list(automations), "tasks": .list(tasks), "hooks": .list(hooks)]),
+            "current": .int(Int(state.current)), "conversations": .list(conversations), "projects": .list(state.projects.map(Value.string)),
+            "results": .list(results), "groupsSupported": .bool(state.groupsSupported),
+            "agents": .list(agents), "tasks": .list(tasks), "automations": .list(automations), "hooks": .list(hooks),
         ])
     }
 
@@ -471,9 +460,9 @@ private final class AIAssistantSidebarSession {
         case "agentRemovalInfo":
             guard let agent else { return }
             perform(operation, service.perform { $0.agentProfile(id: agent.id) }, next: { profile in
-                call.send("removalInfo", [item, .string(AIAgentRemovalText(name: agent.name, routines: profile.routines, groups: profile.groups))])
+                call.send("removalInfo", [item, aiAgentRemovalData(name: agent.name, routines: profile.routines, groups: profile.groups)])
             }, error: { _ in
-                call.send("removalInfo", [item, .string(AIAgentRemovalText(name: agent.name, routines: [], groups: []))])
+                call.send("removalInfo", [item, aiAgentRemovalData(name: agent.name, routines: [], groups: [])])
             })
         case "deleteAgent":
             guard let agent else { return }
@@ -621,27 +610,20 @@ private struct AIAssistantSidebarDrag {
     let section: String
     let frame: CGRect
     let startY: CGFloat?
-    var target: String?
+    private(set) var geometry: Value = .null
 
     mutating func update(in view: LoomView, dy: CGFloat, visible: [String], call: LoomCall) {
-        let point = (startY ?? frame.midY) + dy
-        let headers = visible.compactMap { key in view.element(id: "section:" + key).map { (key, view.rect(of: $0)) } }
-        var line: CGFloat?
-        if let index = headers.firstIndex(where: { point < $0.1.midY }) {
-            let (key, rect) = headers[index]
-            if key != section, index == 0 || headers[index - 1].0 != section {
-                target = key
-                line = rect.minY + 4
-            }
-        } else if headers.last?.0 != section, let end = view.element(id: "sidebar-end") {
-            line = view.rect(of: end).minY
-            target = nil
+        let headers: [Value] = visible.compactMap { key in
+            guard let header = view.element(id: "section:" + key) else { return nil }
+            let rect = view.rect(of: header)
+            return .record(["key": .string(key), "top": .double(rect.minY), "middle": .double(rect.midY)])
         }
-        if line == nil { target = section }
-        call.send("sectionDrag", [.record([
-            "section": .string(section), "y": .double(frame.minY + dy), "width": .double(frame.width),
-            "height": .double(frame.height), "line": line.map { .double($0) } ?? .null,
-        ])])
+        let endY = view.element(id: "sidebar-end").map { view.rect(of: $0).minY }
+        geometry = .record([
+            "section": .string(section), "top": .double(frame.minY), "width": .double(frame.width), "height": .double(frame.height),
+            "startY": .double(startY ?? frame.midY), "dy": .double(dy), "headers": .list(headers), "endY": endY.map { .double($0) } ?? .null,
+        ])
+        call.send("sectionDrag", [geometry])
     }
 }
 
@@ -719,4 +701,11 @@ private final class AIAssistantSidebarActivity: LoomNativeControl {
         let color = NSColor(cgColor: theme.color(element.style.foreground, default: "secondary")) ?? .secondaryLabelColor
         if activity.color != color { activity.color = color }
     }
+}
+
+private func aiAgentRemovalData(name: String, routines: [LocalAgentRoutine], groups: [LocalAgentGroup]) -> Value {
+    .record([
+        "name": .string(name), "routineKinds": .list(routines.map { .string($0.isHook ? "hook" : "automation") }),
+        "groups": .list(groups.map { .record(["name": .string($0.name), "members": .list($0.members.map(Value.int))]) }),
+    ])
 }

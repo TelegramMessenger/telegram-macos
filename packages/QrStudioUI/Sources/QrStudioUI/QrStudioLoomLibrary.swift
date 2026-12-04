@@ -5,7 +5,6 @@ import CoreGraphics
 import Foundation
 import InlineStickerLayer
 import InputDataUI
-import LocalAnimations
 import Localization
 import LoomCore
 import LoomTelegram
@@ -205,11 +204,21 @@ enum QrStudioLoomLibrary {
     }
 
     private struct ToastBanner: Equatable {
+        enum Kind: String {
+            case somethingWentWrong
+            case premiumEmoji
+            case codeExpiresInMinute
+            case codeFree
+            case codePermanent
+            case codeReset
+            case feeRestored
+            case linkCopied
+            case imageCopied
+        }
+
         let id: Int
         let icon: String
-        let text: String
-        let actionTitle: String
-        let action: String
+        let kind: Kind
     }
 
     private final class Session {
@@ -1309,11 +1318,11 @@ enum QrStudioLoomLibrary {
             }))
         }
 
-        private func showToast(_ icon: String, _ text: String, actionTitle: String = "", action: String = "") {
+        private func showToast(_ icon: String, _ kind: ToastBanner.Kind) {
             self.toastDismissItem?.cancel()
             self.toastSerial += 1
             let serial = self.toastSerial
-            self.toast = ToastBanner(id: serial, icon: icon, text: text, actionTitle: actionTitle, action: action)
+            self.toast = ToastBanner(id: serial, icon: icon, kind: kind)
             self.publish(animated: true)
             let dismiss = DispatchWorkItem { [weak self] in
                 guard let self, self.toast?.id == serial else { return }
@@ -1333,11 +1342,11 @@ enum QrStudioLoomLibrary {
         }
 
         private func presentNoPaidTokenError() {
-            self.showToast("info", L.qrStudio.controllerSomethingWentWrong)
+            self.showToast("info", .somethingWentWrong)
         }
 
         private func presentPremiumEmojiToast() {
-            self.showToast("stars", L.qrStudio.controllerPremiumEmoji, actionTitle: L.qrStudio.controllerSubscribe, action: "subscribe")
+            self.showToast("stars", .premiumEmoji)
         }
 
         private func performCodeAction(_ raw: String, fromPill: Bool) {
@@ -1371,16 +1380,16 @@ enum QrStudioLoomLibrary {
             switch action {
             case .expire:
                 if wasFree {
-                    self.showToast("timer", L.qrStudio.controllerCodeExpiresInMinute)
+                    self.showToast("timer", .codeExpiresInMinute)
                 } else {
-                    self.showToast("stars", L.qrStudio.controllerCodeFree)
+                    self.showToast("stars", .codeFree)
                 }
             case .permanent:
-                self.showToast("timer", L.qrStudio.controllerCodePermanent)
+                self.showToast("timer", .codePermanent)
             case .renew:
-                self.showToast("reload", L.qrStudio.controllerCodeReset)
+                self.showToast("reload", .codeReset)
             case .restore:
-                self.showToast("stars", L.qrStudio.controllerFeeRestored)
+                self.showToast("stars", .feeRestored)
             }
             switch action {
             case .expire:
@@ -1450,7 +1459,7 @@ enum QrStudioLoomLibrary {
             let link = self.link()
             guard !link.isEmpty else { return }
             copyToClipboard(link)
-            self.showToast("link", L.qrStudio.controllerLinkCopied)
+            self.showToast("link", .linkCopied)
         }
 
         private func exportCardImage(scale: CGFloat, plane: CGImage?) -> (image: CGImage, screenCard: CGRect)? {
@@ -1560,7 +1569,7 @@ enum QrStudioLoomLibrary {
             self.renderExportImage(canvas: canvas, completion: { [weak self, weak targetWindow] image in
                 guard let self, let targetWindow else { return }
                 guard let image, let url = qrStudioWriteTemporaryImage(image, name: "qr-code-\(UInt32.random(in: 0 ... UInt32.max)).jpg") else {
-                    self.showToast("info", L.qrStudio.controllerSomethingWentWrong)
+                    self.showToast("info", .somethingWentWrong)
                     return
                 }
                 AppActions.perform(.qrStudioShareImage, self.context, (url.path, link, targetWindow))
@@ -1573,12 +1582,12 @@ enum QrStudioLoomLibrary {
             self.renderExportImage(canvas: .story, completion: { [weak self, weak targetWindow] image in
                 guard let self, let targetWindow else { return }
                 guard let image else {
-                    self.showToast("info", L.qrStudio.controllerSomethingWentWrong)
+                    self.showToast("info", .somethingWentWrong)
                     return
                 }
                 qrStudioSaveImage(image, window: targetWindow, suggestedName: "qr-code", analyticsContext: analyticsContext, completion: { [weak self] success in
                     if !success {
-                        self?.showToast("info", L.qrStudio.controllerSomethingWentWrong)
+                        self?.showToast("info", .somethingWentWrong)
                     }
                 })
             })
@@ -1588,13 +1597,13 @@ enum QrStudioLoomLibrary {
             self.renderExportImage(canvas: .story, completion: { [weak self] image in
                 guard let self else { return }
                 guard let image else {
-                    self.showToast("info", L.qrStudio.controllerSomethingWentWrong)
+                    self.showToast("info", .somethingWentWrong)
                     return
                 }
                 let pasteboard = NSPasteboard.general
                 pasteboard.clearContents()
                 pasteboard.writeObjects([NSImage(cgImage: image, size: NSMakeSize(CGFloat(image.width), CGFloat(image.height)))])
-                self.showToast("image", L.qrStudio.controllerImageCopied)
+                self.showToast("image", .imageCopied)
             })
         }
 
@@ -1687,16 +1696,6 @@ enum QrStudioLoomLibrary {
             let inkLabel = QrStudioPillLabel(content: content, color: nil)
             self.pillEffects.update(state: self.codeState, ink: self.pillInk, isLight: self.pillIsLight, label: inkLabel)
 
-            let accessibility: String
-            if !self.codeState.removeFee {
-                accessibility = L.qrStudio.controllerPillRemoveFee("\(price)")
-            } else if self.codeState.expires {
-                let clock: String = QrStudioBurn.clock(self.codeState.remaining(at: time))
-                let expires: String = L.qrStudio.controllerPillExpiresIn(clock)
-                accessibility = L.qrStudio.controllerPillFree + ", " + expires
-            } else {
-                accessibility = "\(L.qrStudio.controllerPillFree), \(L.qrStudio.controllerPillPermanent)"
-            }
             let kind: Int
             if !content.slashed {
                 kind = 0
@@ -1733,7 +1732,11 @@ enum QrStudioLoomLibrary {
             fields["detailH"] = .double(Double(glyph.detail.size.height))
             fields["dotX"] = .double(Double(glyph.dotOrigin.x))
             fields["dotY"] = .double(Double(glyph.dotOrigin.y))
-            fields["accessibility"] = .string(accessibility)
+            if kind == 0 {
+                fields["price"] = .int(Int(price))
+            } else if kind == 2 {
+                fields["remainingSeconds"] = .int(Int(self.codeState.remaining(at: time).rounded(.up)))
+            }
             fields["bump"] = .int(self.pillBump)
             fields["fade"] = .double(fade)
             fields["smooth"] = .bool(self.pillEffects.scale == 1.0)
@@ -1890,7 +1893,6 @@ enum QrStudioLoomLibrary {
                     "image": .string("qrStudio:theme:\(item.id)"),
                     "ringColor": .string(qrStudioHex(ring)),
                     "selected": .bool(isSelected),
-                    "label": .string(item.id),
                 ])
             }
 
@@ -1909,7 +1911,6 @@ enum QrStudioLoomLibrary {
                     "image": .string("qrStudio:palette:\(key)"),
                     "ringColor": .string(qrStudioHex(ring)),
                     "selected": .bool(isSelected),
-                    "label": .string(L.voiceOver.commonColor),
                 ])
             }
 
@@ -1926,21 +1927,12 @@ enum QrStudioLoomLibrary {
                 ])
             }
 
-            let cardAccessibility: String
-            if let username, !username.isEmpty {
-                cardAccessibility = "\(L.voiceOver.commonQRCode), @\(username)"
-            } else {
-                cardAccessibility = L.voiceOver.commonQRCode
-            }
-
             let toastValue: Value
             if let toast = self.toast {
                 toastValue = .record([
                     "id": .int(toast.id),
                     "icon": .string(toast.icon),
-                    "text": .string(toast.text),
-                    "actionTitle": .string(toast.actionTitle),
-                    "action": .string(toast.action),
+                    "kind": .string(toast.kind.rawValue),
                 ])
             } else {
                 toastValue = .null
@@ -1956,7 +1948,6 @@ enum QrStudioLoomLibrary {
             let pillOpen: Double = Double(pillOpenY)
             let sheetHeight: Double = Double(sheetGeometry.sheet.height)
             let emojiPickerKey: String = "\(self.emojiPickerRevision)"
-            let paidPrice: Int = Int(self.paidPrice ?? 0)
             let themeRows: [Value] = qrStudioChunk(themeItems, size: 6).map(Value.list)
             let paletteRows: [Value] = qrStudioChunk(paletteItems, size: 6).map(Value.list)
             let giftRows: [Value] = qrStudioChunk(giftItems, size: 3).map(Value.list)
@@ -1996,13 +1987,9 @@ enum QrStudioLoomLibrary {
                 "fillColors": .list(fillColorValues),
                 "fillKey": .string(fillKey),
                 "emojiPickerKey": .string(emojiPickerKey),
-                "cardAccessibility": .string(cardAccessibility),
                 "hasPaidPrice": .bool(self.paidPrice != nil),
-                "paidPrice": .int(paidPrice),
                 "codeRemoveFee": .bool(self.codeState.removeFee),
                 "codeExpires": .bool(self.codeState.expires),
-                "colorsTitle": .string(L.qrStudio.colorsTabViewTitle.uppercased()),
-                "giftsTitle": .string(L.qrStudio.giftsTabViewTitle.uppercased()),
                 "themeRows": .list(themeRows),
                 "paletteRows": .list(paletteRows),
                 "giftsLoaded": .bool(self.areGiftsLoaded),

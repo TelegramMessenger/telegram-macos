@@ -24,6 +24,7 @@ enum L {
         static var usernameListInfoChannel: String { Localization.translate(key: "Channel.Username.List.Info.Channel", hash: 0xc075ffcbe90ac3fd) }
         static var usernameListInfoGroup: String { Localization.translate(key: "Channel.Username.List.Info.Group", hash: 0xa141bbf0d450b276) }
         static var usernameListTitle: String { Localization.translate(key: "Channel.Username.List.Title", hash: 0xa6dd722d259517dc) }
+        static var usernameUsernamePurchaseAvailable: String { Localization.translate(key: "Channel.Username.UsernamePurchaseAvailable", hash: 0x4b51c17dcdd582b3) }
     }
 
     enum channelMessages {
@@ -100,6 +101,15 @@ enum L {
         static var groupUnsetDescription: String { Localization.translate(key: "DiscussionController.Group.Unset.Description", hash: 0x56e3862a312ec7be) }
         static var privateChannel: String { Localization.translate(key: "DiscussionController.PrivateChannel", hash: 0xc3e316dbb895457d) }
         static var privateGroup: String { Localization.translate(key: "DiscussionController.PrivateGroup", hash: 0x0bac17b513a75e93) }
+    }
+
+    enum error {
+        static var usernameAlreadyTaken: String { Localization.translate(key: "Error.Username.AlreadyTaken", hash: 0x4bb9ed3f0deb1921) }
+        static var usernameInvalid: String { Localization.translate(key: "Error.Username.Invalid", hash: 0x07c717ed69f718eb) }
+        static var usernameMinimumLength: String { Localization.translate(key: "Error.Username.MinimumLength", hash: 0x103d9a1036bfd259) }
+        static var usernameNumberStart: String { Localization.translate(key: "Error.Username.NumberStart", hash: 0xfffb4fdc5b746f31) }
+        static var usernameUnderscopeEnd: String { Localization.translate(key: "Error.Username.UnderscopeEnd", hash: 0x4e98ed569acab0b5) }
+        static var usernameUnderscopeStart: String { Localization.translate(key: "Error.Username.UnderscopeStart", hash: 0x9e8013c5d54447d5) }
     }
 
     enum group {
@@ -183,6 +193,10 @@ enum L {
     enum username {
         static var active: String { Localization.translate(key: "Username.Active", hash: 0xf63059bebc40c162) }
         static var notActive: String { Localization.translate(key: "Username.NotActive", hash: 0x1fcb4751ae52cef1) }
+    }
+
+    enum usernameSettings {
+        static func available(_ p1: String) -> String { Localization.translate(key: "UsernameSettings.available", hash: 0x65b250ee1083c9c7, [p1]) }
     }
 
     enum voiceOver {

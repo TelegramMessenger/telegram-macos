@@ -1,6 +1,13 @@
 import AppAnalytics
 import SwiftSignalKit
 
+enum SharePickerActionStart {
+    case started
+    case busy
+    case closed
+    case cancelled
+}
+
 final class SharePickerAction {
     private let disposable = MetaDisposable()
     private var generation: UInt64 = 0
@@ -24,18 +31,26 @@ final class SharePickerAction {
         return true
     }
 
-    func start<Value, Failure>(context: AnalyticsContext, request: () -> Signal<Value, Failure>, next: @escaping (Value) -> Void, error: @escaping (Failure) -> Void, completed: @escaping () -> Void) {
-        guard !closed, pending == nil else { return }
+    private func interrupted(_ generation: UInt64) -> SharePickerActionStart? {
+        if closed { return .closed }
+        if pending != generation { return .cancelled }
+        return nil
+    }
+
+    @discardableResult
+    func start<Value, Failure>(context: AnalyticsContext, request: () -> Signal<Value, Failure>, next: @escaping (Value) -> Void, error: @escaping (Failure) -> Void, completed: @escaping () -> Void) -> SharePickerActionStart {
+        if closed { return .closed }
+        if pending != nil { return .busy }
         generation &+= 1
         let generation = self.generation
         pending = generation
         let subscription = MetaDisposable()
         disposable.set(subscription)
-        guard !closed, pending == generation else { return }
+        if let interrupted = interrupted(generation) { return interrupted }
         let presentation = context.beginPresentation()
         defer { presentation.end() }
         let signal = request()
-        guard !closed, pending == generation else { return }
+        if let interrupted = interrupted(generation) { return interrupted }
         subscription.set(context.preservingPresentation(signal |> take(1) |> deliverOnMainQueue).start(next: { [weak self] value in
             guard self?.finish(generation) == true else { return }
             next(value)
@@ -46,6 +61,7 @@ final class SharePickerAction {
             guard self?.finish(generation) == true else { return }
             completed()
         }))
+        return .started
     }
 
     deinit {

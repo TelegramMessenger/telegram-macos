@@ -1389,7 +1389,8 @@ public class ChatListController<Context: AccountContextProtocol> : PeersListCont
                 scrollToTop = nil
             }
             if update.scroll == nil { appliedLoomTopRequest = nil }
-            loomPreparation.prepare(entries.reversed(), width: initialSize.with { $0 }.width, animated: animated, scrollToTop: scrollToTop, makeItem: makeLoomItem)
+            let folderId = ChatListUIHooks.shared.chatListFilterId(filterData.filter)
+            loomPreparation.prepare(entries.reversed(), width: initialSize.with { $0 }.width, folderId: folderId, animated: animated, scrollToTop: scrollToTop, makeItem: makeLoomItem)
             _ = loomPreparedList.swap(update.list)
             return .single(Void())
         }
@@ -1590,7 +1591,7 @@ public class ChatListController<Context: AccountContextProtocol> : PeersListCont
     }
 
     public override func listChangeSelection(_ id: UIChatListEntryId?) {
-        loomRows?.select(id.map(ChatListLoomRows.key))
+        loomRows?.selectNavigationEntry(id)
     }
 
     private func openLoomRow(_ key: String) {

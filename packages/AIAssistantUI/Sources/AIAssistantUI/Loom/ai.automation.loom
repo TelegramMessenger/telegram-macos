@@ -4,6 +4,7 @@ meta button = "AIAssistant.AutomationController.Done"
 meta closeButton = true
 meta width = 420
 
+import "./ai.error.loom"
 import ai
 import format
 import navigate
@@ -37,11 +38,12 @@ on open(id) {
 }
 on pauseResult(error, value) {
     pending = false
-    if error == "" {
+    let message = assistantErrorText(error)
+    if message == "" {
         paused = value
         revision += 1
     } else {
-        ui.info(error)
+        ui.info(message)
     }
 }
 on deleteConfirmed() {
@@ -52,7 +54,8 @@ on deleteConfirmed() {
 }
 on deleteResult(error) {
     pending = false
-    if error == "" { ui.done("deleted") } else { ui.info(error) }
+    let message = assistantErrorText(error)
+    if message == "" { ui.done("deleted") } else { ui.info(message) }
 }
 
 component AutomationHeader(title, subtitle, symbol, paused) {

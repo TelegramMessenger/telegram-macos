@@ -38,9 +38,8 @@ state=controller[controller.index('public enum VideoAvatarGeneratorState'):contr
 if not args.baseline:
  library=(root/'packages/AvatarEditorUI/Sources/AvatarEditorUI/VideoAvatarLoomLibrary.swift').read_text()
  playback=(root/'packages/AvatarEditorUI/Sources/AvatarEditorUI/EditedAvatarVideoPlayback.swift').read_text()
- scrubber=(root/'packages/AvatarEditorUI/Sources/AvatarEditorUI/VideoEditorScrubbler.swift').read_text()
- selection += '\n' + block(scrubber, 'public struct VideoScrubberValues') + '\n' + block(playback, 'func initialAvatarVideoScrubberValues')
- selection += Path(__file__).with_name('LoomSelectionFixture.swift.in').read_text().replace('__PRESENT__',block(library, '    static func present'))
+ selection += '\n' + block(playback, 'func canStartAvatarVideo')
+ selection += '\n' + Path(__file__).with_name('LoomSelectionFixture.swift.in').read_text().replace('__PRESENT__',block(library, '    static func present'))
 with tempfile.TemporaryDirectory(prefix='avatar-video-composition-') as directory:
  directory=Path(directory)
  (directory/'Package.swift').write_text('''// swift-tools-version:5.9

@@ -9,12 +9,14 @@ import customEmoji
 import stickerPreview
 import ui
 
-state packs = ["ready": false, "items": []] from customEmoji.packs()
+state snapshot = ["ready": false, "items": []] from customEmoji.packs()
+state packs = ["ready": false, "items": []]
 state suggest = false from customEmoji.suggestion()
 state visible = false
 state removing = ""
 
 func moved(list, from, to) = from < to ? slice(list, 0, from) + slice(list, from + 1, to + 1) + [list[from]] + slice(list, to + 1, count(list)) : slice(list, 0, to) + [list[from]] + slice(list, to, from) + slice(list, from + 1, count(list))
+func shouldDismiss() = visible && packs.ready && count(packs.items) == 0
 
 on willAppear() {
     visible = true
@@ -24,12 +26,17 @@ on willDisappear() {
     visible = false
 }
 on change(name) {
-    if name == "packs" { emit("checkEmptyPacks") }
+    if name == "snapshot" {
+        let wasReady = packs.ready
+        let hadPacks = count(packs.items) > 0
+        packs = ["ready": snapshot.ready, "items": filter(snapshot.items, pack => pack.count > 0)]
+        if !wasReady || hadPacks { emit("checkEmptyPacks") }
+    }
 }
 on checkEmptyPacks() {
-    if visible && packs.ready && count(packs.items) == 0 {
+    if shouldDismiss() {
         debounce("emptyPacks", 0) {
-            if visible && packs.ready && count(packs.items) == 0 { ui.done() }
+            if shouldDismiss() { ui.done() }
         }
     }
 }
@@ -53,8 +60,13 @@ on removeConfirmed() {
 on reorder(from, to) {
     let items = packs.items
     if from != to && from >= 0 && to >= 0 && from < count(items) && to < count(items) {
+        let fromPack = items[from]
+        let toPack = items[to]
+        let source = findIndex(snapshot.items, pack => pack == fromPack)
+        let target = findIndex(snapshot.items, pack => pack == toPack)
+        snapshot["items"] = moved(snapshot.items, source, target)
         packs["items"] = moved(items, from, to)
-        customEmoji.movePack(items[from].id, items[to].id, from < to)
+        customEmoji.movePack(fromPack.id, toPack.id, from < to)
     }
 }
 

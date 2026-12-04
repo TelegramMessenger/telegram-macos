@@ -1,0 +1,78 @@
+[
+  {
+    "name": "backup-True-read-True",
+    "state": {
+      "backup": true
+    },
+    "functions": {
+      "wallet.revealWords": 12,
+      "wallet.lockedOrHidden": false,
+      "wallet.keepDisplayAwake": true,
+      "ui.after": true
+    },
+    "events": {
+      "primary": [],
+      "close": []
+    },
+    "observedSlots": [
+      "button"
+    ]
+  },
+  {
+    "name": "backup-True-read-False",
+    "state": {
+      "backup": true
+    },
+    "functions": {
+      "wallet.revealWords": 12,
+      "wallet.lockedOrHidden": false,
+      "wallet.keepDisplayAwake": true,
+      "ui.after": false
+    },
+    "events": {
+      "primary": [],
+      "close": []
+    },
+    "observedSlots": [
+      "button"
+    ]
+  },
+  {
+    "name": "backup-False-read-True",
+    "state": {
+      "backup": false
+    },
+    "functions": {
+      "wallet.revealWords": 12,
+      "wallet.lockedOrHidden": false,
+      "wallet.keepDisplayAwake": true,
+      "ui.after": true
+    },
+    "events": {
+      "primary": [],
+      "close": []
+    },
+    "observedSlots": [
+      "button"
+    ]
+  },
+  {
+    "name": "backup-False-read-False",
+    "state": {
+      "backup": false
+    },
+    "functions": {
+      "wallet.revealWords": 12,
+      "wallet.lockedOrHidden": false,
+      "wallet.keepDisplayAwake": true,
+      "ui.after": false
+    },
+    "events": {
+      "primary": [],
+      "close": []
+    },
+    "observedSlots": [
+      "button"
+    ]
+  }
+]

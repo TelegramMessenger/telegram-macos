@@ -42,6 +42,24 @@ if [ -z "${ssh_address:-}" ] || [ -z "${ssh_host:-}" ] || [ -z "$folder" ]; then
     echo "Dictator $version DMG is not uploaded: variables.sh needs ssh_address, ssh_host and $folder_variable"
     exit 0
 fi
-scp "$dmg" "$ssh_address/$folder/$name.partial"
-ssh "$ssh_host" "cd ~/$folder && mv -f '$name.partial' '$name' && ln -sfn '$name' Dictator.dmg && for old in \$(ls -t Dictator-*.dmg | tail -n +4); do rm -f \"\$old\"; done"
+remote_options=(-o ConnectTimeout=20 -o ServerAliveInterval=15 -o ServerAliveCountMax=4)
+remote() {
+    attempt=1
+    while :; do
+        status=0
+        "$@" || status=$?
+        if [ "$status" = 0 ] || { [ "$1" = ssh ] && [ "$status" != 255 ]; }; then
+            return "$status"
+        fi
+        if [ "$attempt" -ge 3 ]; then
+            echo "error: $1 to the update host failed $attempt times (last status $status), giving up; Dictator $version is not published" >&2
+            return "$status"
+        fi
+        echo "warning: $1 to the update host failed with status $status (attempt $attempt of 3), retrying in $((attempt * ${HARNESS_REMOTE_RETRY_DELAY:-10}))s" >&2
+        sleep "$((attempt * ${HARNESS_REMOTE_RETRY_DELAY:-10}))"
+        attempt=$((attempt + 1))
+    done
+}
+remote scp "${remote_options[@]}" "$dmg" "$ssh_address/$folder/$name.partial"
+remote ssh -n "${remote_options[@]}" "$ssh_host" "cd ~/$folder && if [ -e '$name.partial' ]; then mv -f '$name.partial' '$name'; fi && [ -f '$name' ] && ln -sfn '$name' Dictator.dmg && for old in \$(ls -t Dictator-*.dmg | tail -n +4); do rm -f \"\$old\"; done"
 echo "Dictator $version DMG is uploaded as $folder/$name and $folder/Dictator.dmg points to it"

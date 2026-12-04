@@ -8,7 +8,7 @@ import navigate
 import passport
 import ui
 
-state data = ["ready": false, "mode": "loading", "isRequest": false, "hasRecoveryEmail": false, "hasPendingEmail": false, "hasValues": false, "botName": "", "botAvatar": "", "passwordError": "", "temporaryPasswordMismatch": false, "pendingPattern": "", "pendingCodeLength": 0, "emailCodeError": "", "policyText": "", "termsUrl": "", "canAuthorize": false, "firstInvalidId": "", "savedFields": [], "fields": []] from passport.state()
+state data = ["ready": false, "mode": "loading", "isRequest": false, "hasRecoveryEmail": false, "hasPendingEmail": false, "hasValues": false, "botName": "", "botAvatar": "", "passwordError": "", "temporaryPasswordMismatch": false, "pendingPattern": "", "pendingCodeLength": 0, "emailCodeError": "", "botUsername": "", "hasTerms": false, "canAuthorize": false, "firstInvalidId": "", "saved": [:], "fields": []] from passport.state()
 state rightBar = []
 state pwdLength = 0
 state emailCodeLength = 0
@@ -18,6 +18,86 @@ func listStyle() = data.mode == "settings" || data.mode == "password"
 func barFor() = !data.ready ? [] : (data.hasPendingEmail || data.mode == "emailCode"
     ? [["id": "confirmEmail", "title": "Navigation.Done"]]
     : (data.mode == "loading" ? [] : [["id": "info", "image": "icon.passportInfo", "label": "SecureId.Info.Title"]]))
+
+func fieldName(kind) = l10n([
+    "personalDetails": "SecureId.Request.Permission.PersonalDetails",
+    "address": "SecureId.Request.Permission.ResidentialAddress",
+    "phone": "SecureId.Request.Permission.Phone",
+    "email": "SecureId.Request.Permission.Email",
+    "passport": "SecureId.Request.Permission.Passport",
+    "internalPassport": "SecureId.Request.Permission.InternalPassport",
+    "idCard": "SecureId.Request.Permission.IDCard",
+    "driversLicense": "SecureId.Request.Permission.DriversLicense",
+    "utilityBill": "SecureId.Request.Permission.UtilityBill",
+    "bankStatement": "SecureId.Request.Permission.BankStatement",
+    "rentalAgreement": "SecureId.Request.Permission.TenancyAgreement",
+    "passportRegistration": "SecureId.Request.Permission.PassportRegistration",
+    "temporaryRegistration": "SecureId.Request.Permission.TemporaryRegistration",
+][kind])
+
+func savedFields() {
+    let identity = join(map(data.saved.personalDetails, kind => fieldName(kind)), ", ")
+    let address = join(map(data.saved.address, kind => fieldName(kind)), ", ")
+    return [
+        ["id": "personalDetails", "icon": "passportIcon:identity", "title": l10n("SecureId.IdentityDocument"), "desc": identity == "" ? l10n("SecureId.Request.Permission.Identity.Empty") : identity],
+        ["id": "address", "icon": "passportIcon:address", "title": l10n("SecureId.ResidentialAddress"), "desc": address == "" ? l10n("SecureId.Request.Permission.Address.Empty") : address],
+        ["id": "phone", "icon": "passportIcon:phone", "title": l10n("SecureId.PhoneNumber"), "desc": data.saved.phone ?? l10n("SecureId.Request.Permission.Phone.Empty")],
+        ["id": "email", "icon": "passportIcon:email", "title": l10n("SecureId.Email"), "desc": data.saved.email ?? l10n("SecureId.Request.Permission.Email.Empty")],
+    ]
+}
+
+func requestTitle(field) {
+    let choices = field.choices
+    return count(choices) == 0 ? fieldName(field.primary)
+        : count(choices) == 1 ? fieldName(choices[0])
+        : count(choices) == 2 ? l10n("SecureId.Request.TwoDocuments.Title", fieldName(choices[0]), fieldName(choices[1]))
+        : field.primary == "address" ? l10n("SecureId.Request.Permission.ResidentialAddress")
+        : l10n("SecureId.Request.Permission.IdentityDocument")
+}
+
+func personalSummary(value) {
+    let gender = value.gender == "female" ? l10n("SecureId.Gender.Female") : l10n("SecureId.Gender.Male")
+    return join(filter([value.firstName + " " + value.lastName, gender, value.birthdate, value.country], part => part != ""), ", ")
+}
+
+func primarySummary(field) = field.primary == "address" ? join(filter(field.value.lines, part => part != ""), ", ")
+    : field.primary == "personalDetails" ? personalSummary(field.value) : field.value
+
+func emptyDescription(kind) = kind == "address" ? l10n("SecureId.EmptyDescription.Address")
+    : kind == "personalDetails" ? l10n("SecureId.EmptyDescription.PersonalDetails")
+    : kind == "email" ? l10n("SecureId.Request.Permission.Email.Empty") : l10n("SecureId.Request.Permission.Phone.Empty")
+
+func uploadScan(choices) {
+    let names = map(choices, kind => lower(fieldName(kind)))
+    return count(names) == 1 ? l10n("SecureId.UploadScan.Single", names[0])
+        : l10n("SecureId.UploadScan.Multi", join(slice(names, 0, count(names) - 1), ", "), last(names))
+}
+
+func documentDescription(field) {
+    let prefix = count(field.choices) > 1 && field.selected != nil ? fieldName(field.selected) + ", " : ""
+    let identifier = field.identifier == nil ? "" : field.identifier + ", "
+    let detail = field.value != nil ? identifier + primarySummary(field)
+        : field.scanCount != nil ? l10n("SecureId.Address.Scans_other", field.scanCount)
+        : field.identifier ?? uploadScan(field.choices)
+    return prefix + detail
+}
+
+func requestDescription(field) = field.error != "" ? field.error
+    : field.missing == "translation" ? l10n("SecureId.Request.Upload.Translation")
+    : field.missing == "selfie" ? l10n("SecureId.Request.Upload.Selfie")
+    : count(field.choices) > 0 ? documentDescription(field)
+    : field.value == nil ? emptyDescription(field.primary) : primarySummary(field)
+
+func policyText() {
+    let handle = "@" + data.botUsername
+    return data.hasTerms ? l10n("SecureId.Accept.Policy", handle) : l10n("SecureId.Accept.Help", handle, handle)
+}
+
+func passwordError(code) = code == "invalid" ? l10n("SecureId.Password.Error.Invalid") : (code == "limit" ? l10n("SecureId.Password.Error.Limit") : "")
+func emailError(code) = code == "invalidEmail" ? l10n("TwoStepAuth.EmailInvalid")
+    : code == "invalidCode" ? l10n("TwoStepAuth.EmailCodeInvalid")
+    : code == "expired" ? l10n("TwoStepAuth.EmailCodeExpired")
+    : code == "flood" ? l10n("TwoStepAuth.FloodError") : (code == "generic" ? l10n("UnknownError") : "")
 
 on appear() { rightBar = barFor() }
 on change(name) {
@@ -187,7 +267,7 @@ if !data.ready || data.mode == "loading" {
                 if data.mode == "settings" {
                     SectionGap()
                     Card {
-                        for item, i in data.savedFields key item.id {
+                        for item, i in savedFields() key item.id {
                             if i > 0 { RowSeparator(inset: 40) }
                             Row(id: item.id, height: 48) {
                                 Image(item.icon).frame(width: 30, height: 30).margin(trailing: 10)
@@ -216,7 +296,8 @@ if !data.ready || data.mode == "loading" {
                         }.padding(h: 20, v: 11).fillWidth()
                         Divider().padding(h: 20)
                     }.fillWidth()
-                    if data.emailCodeError != "" { InputError(text: data.emailCodeError) }
+                    let error = emailError(data.emailCodeError)
+                    if error != "" { InputError(text: error) }
                     Text(l10n("TwoStepAuth.ConfirmationTextNew") + "\n\n" + data.pendingPattern + "\n\n[" + l10n("TwoStepAuth.ConfirmationAbort") + "](abortVerification)").font(.caption).color(.listGray).markdown("links").onLink { emit("link", url) }.padding(leading: 20, top: 10, bottom: 2, trailing: 20).fillWidth()
                 } else if data.mode == "createPassword" {
                     SectionGap()
@@ -244,7 +325,7 @@ if !data.ready || data.mode == "loading" {
                     }
                     Spacer().frame(height: 12)
                     VStack(spacing: 0, alignment: .center) {
-                        let error = data.passwordError
+                        let error = passwordError(data.passwordError)
                         Spacer().frame(height: 12)
                         Text(error != "" ? error : (data.isRequest ? l10n("SecureId.InsertPassword.Description") : l10n("SecureId.InsertPassword.Settings.Description"))).font(.body).color(error != "" ? "red" : "secondary").textAlign(.center).padding(h: 50).fillWidth()
                         Spacer().frame(height: 12)
@@ -266,8 +347,8 @@ if !data.ready || data.mode == "loading" {
                         VStack(spacing: 0) {
                             HStack(spacing: 0) {
                                 VStack(spacing: 4, alignment: .leading) {
-                                    Text(field.title).font(.row).color(.text).lineLimit(1)
-                                    Text(field.desc).font(.body).color(field.isError ? "red" : "secondary").lineLimit(4)
+                                    Text(requestTitle(field)).font(.row).color(.text).lineLimit(1)
+                                    Text(requestDescription(field)).font(.body).color(field.isError ? "red" : "secondary").lineLimit(4)
                                 }.padding(top: 10, bottom: 6).fillWidth()
                                 if field.filled && !field.isError {
                                     RowCheck(on: true).padding(leading: 10)
@@ -276,7 +357,7 @@ if !data.ready || data.mode == "loading" {
                             Divider().padding(h: 20)
                         }.fillWidth()
                     }
-                    Text(data.policyText).font(.caption).color(.listGray).markdown().onLink { emit("link", url) }.padding(leading: 20, top: 10, bottom: 2, trailing: 20).fillWidth()
+                    Text(policyText()).font(.caption).color(.listGray).markdown().onLink { emit("link", url) }.padding(leading: 20, top: 10, bottom: 2, trailing: 20).fillWidth()
                     SectionGap()
                 }
                 Spacer().frame(height: 20)

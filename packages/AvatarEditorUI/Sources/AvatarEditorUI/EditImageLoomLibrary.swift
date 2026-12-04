@@ -505,8 +505,14 @@ private final class EditImageCanvasView: View {
         }
         let multiplierX = rendered.size.width / selectionRectView.frame.width
         let multiplierY = rendered.size.height / selectionRectView.frame.height
-        let rect = NSMakeRect(selectionRectView.selectedRect.minX, selectionRectView.selectedRect.minY, selectionRectView.selectedRect.width, selectionRectView.selectedRect.height)
-        return rect.apply(multiplier: NSMakeSize(multiplierX, multiplierY))
+        var pixels = selectionRectView.selectedRect.apply(multiplier: NSMakeSize(multiplierX, multiplierY))
+        if selectionRectView.dimensions == .square {
+            let side = min(pixels.width, pixels.height, rendered.size.width, rendered.size.height)
+            let x = min(max(0, round(pixels.midX - side / 2)), rendered.size.width - side)
+            let y = min(max(0, round(pixels.midY - side / 2)), rendered.size.height - side)
+            pixels = CGRect(x: x, y: y, width: side, height: side)
+        }
+        return pixels
     }
 
     var selectedImageSize: NSSize {
@@ -773,18 +779,18 @@ private final class EditImageSession {
         hostModal?.window ?? registeredWindow ?? context.window
     }
 
-    var supportsCutout: Bool {
-        if #available(macOS 14.0, *), canCutOut {
+    var cutoutAvailable: Bool {
+        if #available(macOS 14.0, *) {
             return true
         }
         return false
     }
 
-    var sizesDisabled: Bool {
-        if case .disableSizes = settings {
-            return true
+    var fixedDimensions: SelectionRectDimensions? {
+        if case let .disableSizes(dimensions, _) = settings {
+            return dimensions
         }
-        return false
+        return nil
     }
 
     func attach(modal: LoomModalController, screen: LoomScreenController) {
@@ -895,45 +901,22 @@ private final class EditImageSession {
     }
 
     private func publishState() {
-        var data = editState.with { $0 }
-        if !didApplyInitialSettings, case let .disableSizes(dimensions, _) = settings {
-            data.dimensions = dimensions
-        }
-        stateListener?(Self.stateValue(
-            data: data,
-            elementsHidden: elementsHidden,
-            sizesDisabled: sizesDisabled,
-            canCutOut: supportsCutout,
-            doneString: doneString ?? "",
-            isExporting: isExporting
-        ))
-    }
-
-    static func stateValue(
-        data: EditedImageData,
-        elementsHidden: Bool,
-        sizesDisabled: Bool,
-        canCutOut: Bool,
-        doneString: String,
-        isExporting: Bool
-    ) -> Value {
-        .record([
+        let data = editState.with { $0 }
+        stateListener?(.record([
             "ready": .bool(true),
-            "canReset": .bool(true),
             "elementsHidden": .bool(elementsHidden),
-            "isRotated": .bool(data.orientation != nil),
+            "orientation": data.orientation.map { .string(String(describing: $0)) } ?? .null,
             "isHorizontalFlipped": .bool(data.isHorizontalFlipped),
-            "hasDrawings": .bool(!data.paintings.isEmpty || !data.entities.isEmpty),
-            "hasDimensions": .bool(data.dimensions != .none),
+            "paintingCount": .int(data.paintings.count),
+            "entityCount": .int(data.entities.count),
             "dimensions": .string(selectionDimensionKey(data.dimensions)),
-            "sizesDisabled": .bool(sizesDisabled),
+            "fixedDimensions": fixedDimensions.map { .string(selectionDimensionKey($0)) } ?? .null,
+            "didApplyInitialSettings": .bool(didApplyInitialSettings),
             "canCutOut": .bool(canCutOut),
-            "doneString": .string(doneString),
+            "cutoutAvailable": .bool(cutoutAvailable),
+            "doneString": doneString.map(Value.string) ?? .null,
             "isExporting": .bool(isExporting),
-            "hasSelectedImage": .bool(data.selectedImage != nil),
-            "canUndo": .bool(!data.undo.isEmpty),
-            "canRedo": .bool(!data.redo.isEmpty),
-        ])
+        ]))
     }
 
     private func updateValue(applyToCanvas: Bool = true, forceSelectionDimensions: Bool = false, _ f: @escaping (EditedImageData) -> EditedImageData) {
@@ -1003,7 +986,7 @@ private final class EditImageSession {
     }
 
     func setDimensions(_ key: String) {
-        guard !sizesDisabled else { return }
+        guard fixedDimensions == nil else { return }
         let dimension = selectionDimensionValue(key)
         updateValue { current in
             var current = current
@@ -1013,11 +996,12 @@ private final class EditImageSession {
     }
 
     func reset() {
-        updateValue { current in
+        let dimensions = fixedDimensions ?? .none
+        updateValue(forceSelectionDimensions: true) { current in
             var current = current
             current.selectedRect = .zero
             current.isHorizontalFlipped = false
-            current.dimensions = .none
+            current.dimensions = dimensions
             current.orientation = nil
             current.paintings = []
             current.entities = []
