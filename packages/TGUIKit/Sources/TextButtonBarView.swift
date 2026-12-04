@@ -53,6 +53,7 @@ open class TextButtonBarView: BarView {
     public func set(image: CGImage, for state: ControlState) -> Void {
         button.set(image: image, for: state)
         (superview as? NavigationBarView)?.viewFrameChanged(Notification(name: NSView.frameDidChangeNotification))
+        (superview as? PersistentNavigationToolbarView)?.relayoutRightView()
     }
 
     public func set(color: NSColor, for state: ControlState) -> Void {
@@ -62,6 +63,7 @@ open class TextButtonBarView: BarView {
     public func set(font: NSFont, for state: ControlState) -> Void {
         button.set(font: font, for: state)
         (superview as? NavigationBarView)?.viewFrameChanged(Notification(name: NSView.frameDidChangeNotification))
+        (superview as? PersistentNavigationToolbarView)?.relayoutRightView()
     }
 
     public func set(text: String, for state: ControlState) -> Void {
@@ -73,6 +75,7 @@ open class TextButtonBarView: BarView {
             button.set(text: text, for: state)
         }
         (superview as? NavigationBarView)?.viewFrameChanged(Notification(name: NSView.frameDidChangeNotification))
+        (superview as? PersistentNavigationToolbarView)?.relayoutRightView()
     }
 
     public func removeImage(for state: ControlState) {

@@ -315,6 +315,21 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
 
     public var controllerDidChange:(()->Void)? = nil
 
+    public weak var toolbarHistoryProvider: NavigationToolbarHistoryProvider? {
+        didSet {
+            refreshPersistentToolbarHistory()
+        }
+    }
+
+    private let persistentToolbar = PersistentNavigationToolbarView(frame: .zero)
+    private let persistentEdgeBlur = EdgeEffectView(frame: .zero)
+    private var forwardStack: [ViewController] = []
+    private var persistentToolbarActive = false
+
+    public var hasForwardStack: Bool {
+        return !forwardStack.isEmpty
+    }
+
     public var cleanupAfterDeinit: Bool = true
 
     var lock:Bool = false {
@@ -534,14 +549,15 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
             if let customBackdrop {
                 transition.updateFrame(view: customBackdrop, frame: CGRect(origin: .zero, size: backdropFrame.size))
             }
+            let hidesOwnBar = controller?.usesPersistentToolbar == true && barHeight > 0
             transition.updateFrame(view: navigationBar, frame: NSMakeRect(slotLeadingInset, barOffset, max(0, rect.width - slotLeadingInset - slotTrailingInset), barHeight))
-            navigationBar.isHidden = barHeight == 0
+            navigationBar.isHidden = barHeight == 0 || hidesOwnBar
             transition.updateFrame(view: contentView, frame: NSMakeRect(0, contentTop, rect.width, max(0, rect.height - contentTop)))
             transition.updateFrame(view: trailingContentView, frame: NSMakeRect(0, -inset, rect.width, max(0, rect.height + inset)))
 
             edgeBlurLayout = (rect: NSMakeRect(0, 0, rect.width, max(0, barHeight + barOffset)), hasBar: barHeight > 0, barIsReal: barIsReal)
             transition.updateFrame(view: navigationEdgeBlur, frame: edgeBlurLayout.rect)
-            navigationEdgeBlur.isHidden = !edgeBlurLayout.hasBar
+            navigationEdgeBlur.isHidden = !edgeBlurLayout.hasBar || hidesOwnBar
             updateEdgeBlur(transition: transition)
 
             if let glassView {
@@ -676,6 +692,7 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
                 updateControllerLayout(owner, in: page, barHeight: owner.barHeight, transition: transition)
             }
         }
+        layoutPersistentToolbar(for: controller, transition: transition)
     }
 
     private func updateControllerLayout(_ owner: ViewController, in page: ControllerContainer, barHeight: CGFloat, transition: ContainedViewLayoutTransition) {
@@ -841,6 +858,7 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
     public var navigationBarLeftPosition: CGFloat = 0 {
         didSet {
             navigationBar.needsLayout = true
+            persistentToolbar.needsLayout = true
         }
     }
     
@@ -849,20 +867,22 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
 
 
         containerView.frame = bounds
-        //self.view.autoresizesSubviews = true
-        //containerView.autoresizesSubviews = true
-        //containerView.autoresizingMask = [.width, .height]
         self.view.addSubview(containerView, positioned: .below, relativeTo: self.view.subviews.first)
+        persistentToolbar.navigation = self
+        persistentToolbar.isHidden = true
+        persistentEdgeBlur.isEventLess = true
+        persistentEdgeBlur.isHidden = true
+        self.view.addSubview(persistentEdgeBlur, positioned: .above, relativeTo: containerView)
+        self.view.addSubview(persistentToolbar, positioned: .above, relativeTo: persistentEdgeBlur)
         controller._frameRect = controllerFrame(for: controller)
         if self.applyAppearOnLoad {
             controller.viewWillAppear(false)
         }
         controller.navigationController = self
 
-        // Each controller's container owns its own navigation bar; just create
-        // and lay out the active controller's container.
         setControllerFrame(controller, frame: controllerFrame(for: controller))
         containerView.addSubview(containerOf(controller))
+        syncPersistentToolbar(for: controller, style: .none, transition: .immediate)
 
         if self.applyAppearOnLoad {
             Queue.mainQueue().justDispatch {
@@ -924,6 +944,9 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
         }
         if let rightView = rightView {
             navigationBar.switchRightView(rightView, animation: animation)
+            if persistentToolbarActive {
+                persistentToolbar.hostRightView(rightView, ownerBar: navigationBar)
+            }
         }
     }
     
@@ -960,6 +983,7 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
             }
 
         }
+        layoutPersistentToolbar(for: controller, transition: .immediate)
 
     }
     
@@ -1031,11 +1055,121 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
     func removeNavigationTop() {
         loomNavigation.pop()
     }
+
+    public func clearForwardStack() {
+        guard !forwardStack.isEmpty else { return }
+        let stale = forwardStack
+        forwardStack.removeAll()
+        for controller in stale {
+            removeFromStack(controller)
+        }
+        refreshPersistentToolbarHistory()
+    }
+
+    public func refreshPersistentToolbarHistory() {
+        let canBack = (toolbarHistoryProvider?.canNavigateBack ?? false) || stackCount > 2
+        let canForward = !forwardStack.isEmpty || (toolbarHistoryProvider?.canNavigateForward ?? false)
+        persistentToolbar.updateHistoryState(canGoBack: canBack, canGoForward: canForward)
+    }
+
+    func refreshPersistentToolbarTitle(for target: ViewController) {
+        guard persistentToolbarActive, target === controller else { return }
+        let text = target.centerBarView.text?.string ?? target.defaultBarTitle
+        persistentToolbar.setTitle(text, style: .none)
+    }
+
+    private func layoutPersistentToolbar(for target: ViewController, transition: ContainedViewLayoutTransition) {
+        let active = target.usesPersistentToolbar && target.barHeight > 0
+        guard active else {
+            persistentEdgeBlur.isHidden = true
+            persistentToolbar.isHidden = true
+            return
+        }
+        let insets = target.insets
+        let keepLeft = frame.width == target.stake.keepLeft ? 0 : target.stake.keepLeft
+        let keepTop = frame.width == target.stake.keepLeft ? 0 : target.stake.keepTop()
+        let barOffset = headerInset(for: target) + keepTop + insets.top
+        let barWidth = max(0, bounds.width - keepLeft - insets.left - insets.right - slotLeadingInset - slotTrailingInset)
+        let barFrame = NSMakeRect(keepLeft + insets.left + slotLeadingInset, barOffset, barWidth, target.barHeight)
+        transition.updateFrame(view: persistentToolbar, frame: barFrame)
+        persistentToolbar.isHidden = false
+        persistentToolbar.layout()
+
+        let blurRect = NSMakeRect(keepLeft + insets.left, barOffset, max(0, bounds.width - keepLeft - insets.left - insets.right), target.barHeight)
+        transition.updateFrame(view: persistentEdgeBlur, frame: blurRect)
+        let blursContentUnderBar = !target.barIsReal && System.blurEnabled
+        let fadeSize = max(1, blurRect.height * 0.6)
+        let blur = blursContentUnderBar ? EdgeEffectView.Blur(rect: blurRect, edgeSize: fadeSize) : nil
+        persistentEdgeBlur.update(color: presentation.colors.listBackground, blur: blur, alpha: 0.6, edge: .bottom, edgeSize: fadeSize, rect: blurRect, transition: transition)
+        persistentEdgeBlur.isHidden = false
+
+        if persistentEdgeBlur.superview === self.view {
+            self.view.addSubview(persistentEdgeBlur, positioned: .above, relativeTo: containerView)
+        }
+        if persistentToolbar.superview === self.view {
+            self.view.addSubview(persistentToolbar, positioned: .above, relativeTo: persistentEdgeBlur)
+        }
+    }
+
+    private func syncPersistentToolbar(for target: ViewController, style: ViewControllerStyle, transition: ContainedViewLayoutTransition) {
+        let active = target.usesPersistentToolbar && target.barHeight > 0
+        persistentToolbarActive = active
+        if active {
+            let text = target.centerBarView.text?.string ?? target.defaultBarTitle
+            persistentToolbar.setTitle(text, style: style)
+            let ownerBar = existingContainerOf(target)?.navigationBar
+            persistentToolbar.hostRightView(target.rightBarView, ownerBar: ownerBar)
+            layoutPersistentToolbar(for: target, transition: transition)
+            refreshPersistentToolbarHistory()
+        } else {
+            persistentToolbar.releaseRightView()
+            persistentToolbar.isHidden = true
+            persistentEdgeBlur.isHidden = true
+        }
+    }
+
+    public func performPersistentToolbarBack() {
+        guard !isLocked else { return }
+        if stackCount > 2, controller.usesPersistentToolbar, stack[stackCount - 2].usesPersistentToolbar {
+            guard controller.invokeNavigationBack() else { return }
+            let popped = controller
+            removeNavigationTop()
+            forwardStack.append(popped)
+            if forwardStack.count > 12 {
+                let oldest = forwardStack.removeFirst()
+                removeFromStack(oldest)
+            }
+            show(stack[stackCount - 1], .pop)
+            return
+        }
+        if let provider = toolbarHistoryProvider, provider.canNavigateBack {
+            provider.navigateBack(in: self)
+            return
+        }
+        if stackCount > 1 {
+            back()
+        }
+    }
+
+    public func performPersistentToolbarForward() {
+        guard !isLocked else { return }
+        if !forwardStack.isEmpty {
+            let next = forwardStack.removeLast()
+            next.navigationController = self
+            appendNavigationController(next)
+            show(next, .push)
+            return
+        }
+        if let provider = toolbarHistoryProvider, provider.canNavigateForward {
+            provider.navigateForward(in: self)
+        }
+    }
     
     open func push(_ controller:ViewController, _ animated:Bool = true, style: ViewControllerStyle? = nil, clearStack: Bool = false) -> Void {
         if controller.abolishWhenNavigationSame, controller.navigationIdentity == self.controller.navigationIdentity {
             return
         }
+        clearForwardStack()
 
         controller.navigationController = self
         controller.loadViewIfNeeded(self.bounds)
@@ -1158,6 +1292,7 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
 
             previous.viewWillDisappear(false);
             controllerContainers[previous.internalId]?.removeFromSuperview()
+            controllerContainer.layer?.opacity = 1
             containerView.addSubview(controllerContainer)
 
             if let index = stack.firstIndex(of: previous) {
@@ -1170,11 +1305,12 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
                 }
             }
 
-            if !self.stack.contains(where: { $0 === previous }) {
+            if !self.stack.contains(where: { $0 === previous }) && !self.forwardStack.contains(where: { $0 === previous }) {
                 self.discardContainer(for: previous)
             }
 
             self.controller = controller
+            syncPersistentToolbar(for: controller, style: .none, transition: .immediate)
 
             controller.viewWillAppear(false);
             previous.viewDidDisappear(false);
@@ -1190,6 +1326,7 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
         }
 
         let previousContainer = containerOf(previous)
+        let persistentTransition = previous.usesPersistentToolbar && controller.usesPersistentToolbar
 
         switch style {
         case .push:
@@ -1206,18 +1343,21 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
                 pto = frame.maxX
             } else if keepLeft > 0 {
                 pto = 0
+            } else if persistentTransition {
+                pto = -round((frame.width - slotLeadingInset - slotTrailingInset) * 0.25)
             } else {
                 pto = LoomNavigationStage.retreat(width: frame.width - slotLeadingInset - slotTrailingInset, fullSlide: controller.fullSlideAnimation)
             }
 
-
-
-            if popInteractiveInset == nil {
+            if persistentTransition {
+                controllerContainer.layer?.opacity = 1
+                previousContainer.layer?.opacity = 1
+                controllerContainer.backdropView.layer?.opacity = 1
+                previousContainer.backdropView.layer?.opacity = 1
+            } else if popInteractiveInset == nil {
                 controllerContainer.backdropView.layer?.opacity = 0
                 previousContainer.backdropView.layer?.opacity = 1
             }
-
-
 
         case .pop:
 
@@ -1230,6 +1370,8 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
                 nfrom = popInteractiveInset
             } else if previous.stake.keepLeft > 0 && previous.stake.keepLeft != frame.width {
                 nfrom = 0
+            } else if persistentTransition {
+                nfrom = -round((frame.width - slotLeadingInset - slotTrailingInset) * 0.25)
             } else {
                 nfrom = LoomNavigationStage.retreat(width: frame.width - slotLeadingInset - slotTrailingInset, fullSlide: previous.fullSlideAnimation)
             }
@@ -1238,19 +1380,24 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
             pfrom = previousContainer.frame.minX
             pto = frame.width
 
-
-            if popInteractiveInset == nil {
+            if persistentTransition {
+                if popInteractiveInset == nil {
+                    controllerContainer.layer?.opacity = 0
+                }
+                previousContainer.layer?.opacity = 1
+                controllerContainer.backdropView.layer?.opacity = 1
+                previousContainer.backdropView.layer?.opacity = 1
+            } else if popInteractiveInset == nil {
                 controllerContainer.backdropView.layer?.opacity = 1
                 previousContainer.backdropView.layer?.opacity = 1
             }
-
-
 
         case .none:
             break
         }
 
         self.controller = controller
+        syncPersistentToolbar(for: controller, style: style, transition: .immediate)
 
 
         let prevBackgroundView: NSView? = !previous.isOpaque ? View(frame: containerView.frame) : nil
@@ -1298,27 +1445,25 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
 
         
         
-        let scaledDuration = self.scaledAnimationDuration(controller.animationStyle.duration)
+        let scaledDuration = self.scaledAnimationDuration(persistentTransition ? 0.30 : controller.animationStyle.duration)
+        let moveCurve: CAMediaTimingFunctionName = persistentTransition ? .easeOut : .spring
         let backdropCurve: CAMediaTimingFunctionName = .spring
-        if style == .push {
+        if persistentTransition {
+            if style == .push {
+                fadeNavigationView(previousContainer, to: 0, duration: scaledDuration * 0.85, curve: .easeOut)
+            } else if style == .pop {
+                fadeNavigationView(controllerContainer, to: 1, duration: scaledDuration * 0.85, curve: .easeOut)
+            }
+        } else if style == .push {
             fadeNavigationView(controllerContainer.backdropView, to: 1, duration: scaledDuration / 3, curve: backdropCurve)
         }
 
-        moveNavigationView(previousContainer, to: pto, duration: scaledDuration, completion: { [weak prevBackgroundView, weak self, weak previousContainer] _ in
-            // After the animation finishes (or is interrupted), tear down the
-            // previous container's stage state so it doesn't waste render memory.
-            // - In normal mode (`keepLeft == 0` or `previous.stake.keepLeft > 0`)
-            //   the previous container is detached from `containerView`. Its
-            //   controller is still alive in the stack — when the user navigates
-            //   back, `push(.pop)` re-adds the cached container.
-            // - If `previous` is no longer on the stack at all, the container is
-            //   fully discarded (entry removed + controller.view detached) so the
-            //   controller can be deinited.
+        moveNavigationView(previousContainer, to: pto, duration: scaledDuration, curve: moveCurve, completion: { [weak prevBackgroundView, weak self, weak previousContainer] _ in
             prevBackgroundView?.removeFromSuperview()
             guard let self = self else { return }
             if self.controller === previous { return }
 
-            let stillInStack = self.stack.contains(where: { $0 === previous })
+            let stillInStack = self.stack.contains(where: { $0 === previous }) || self.forwardStack.contains(where: { $0 === previous })
             let removeFromStage = (keepLeft == 0) || (previous.stake.keepLeft > 0)
 
             if !stillInStack {
@@ -1332,11 +1477,12 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
         });
 
 
-        moveNavigationView(controllerContainer, to: nto, duration: scaledDuration, completion: { [weak nextBackgroundView, weak controllerContainer, weak self] completed in
+        moveNavigationView(controllerContainer, to: nto, duration: scaledDuration, curve: moveCurve, completion: { [weak nextBackgroundView, weak controllerContainer, weak self] completed in
             guard let `self` = self else { return }
             nextBackgroundView?.removeFromSuperview()
             let isCurrent = self.controller === controller && self.transitionGeneration == generation
             if isCurrent {
+                controllerContainer?.layer?.opacity = 1
                 controller.viewDidAppear(true);
                 if let controllerContainer {
                     self.restoreNavigationFocus(for: controller, in: controllerContainer)
@@ -1348,7 +1494,7 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
 
         })
 
-        if style == .pop {
+        if !persistentTransition && style == .pop {
             fadeNavigationView(previousContainer.backdropView, to: 0, duration: scaledDuration / 3, curve: backdropCurve)
         }
 
@@ -1400,6 +1546,8 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
         for (_, container) in controllerContainers {
             container.updateLocalizationAndTheme(theme: theme)
         }
+        persistentToolbar.updateLocalizationAndTheme(theme: theme)
+        layoutPersistentToolbar(for: controller, transition: .immediate)
     }
     
 
@@ -1427,6 +1575,7 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
     
     public func to( index:Int? = nil) -> Void {
         if stackCount > 1, let index = index {
+            clearForwardStack()
             if index < 0 {
                 gotoEmpty(false)
             } else {
@@ -1455,6 +1604,7 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
     }
 
     private func popLoomToRoot(_ animated: Bool) {
+        clearForwardStack()
         if stack.first !== empty { stack.insert(empty, at: 0) }
         for removed in loomNavigation.popToRoot().reversed() {
             if removed === controller {
@@ -1514,6 +1664,7 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
     }
 
     public func removeAll() {
+        clearForwardStack()
         for controller in stack {
             loomNavigation.forgetFocus(for: controller)
             discardContainer(for: controller)
@@ -1569,9 +1720,21 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
             guard let self, let window = self.window, self.view.window === window,
                   !self.view.isHiddenOrHasHiddenAncestor, !self.navigationIsCovered(in: window) else { return .rejected }
             if (self.controller as? NavigationBackBehavior)?.commandBackKeyPassThrough == true { return .invokeNext }
+            if self.persistentToolbarActive {
+                self.performPersistentToolbarBack()
+                return .invoked
+            }
             if self is MajorNavigationController { return self.backKeyAction() }
             return self.invokeEmbeddedBack(self.controller.backKeyAction())
         }, with: self, for: .LeftBracket, priority: responderPriority, modifierFlags: [.command])
+
+        window?.set(handler: { [weak self] _ in
+            guard let self, let window = self.window, self.view.window === window,
+                  !self.view.isHiddenOrHasHiddenAncestor, !self.navigationIsCovered(in: window),
+                  self.persistentToolbarActive else { return .rejected }
+            self.performPersistentToolbarForward()
+            return .invoked
+        }, with: self, for: .RightBracket, priority: responderPriority, modifierFlags: [.command])
 
         if !(self is MajorNavigationController) {
             window?.set(handler: { [weak self] _ in
@@ -1626,9 +1789,12 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
                     let activeContainer = self.containerOf(self.controller)
 
                     let fullSlide = self.controller.fullSlideAnimation
-
-                    
-                    self.setControllerFrame(previous, frame: self.controllerFrame(for: previous, baseX: fullSlide ? -self.frame.width : 0))
+                    let persistentSwipe = self.controller.usesPersistentToolbar && previous.usesPersistentToolbar
+                    let startX = persistentSwipe ? -round(self.containerView.frame.width * 0.25) : (fullSlide ? -self.frame.width : 0)
+                    self.setControllerFrame(previous, frame: self.controllerFrame(for: previous, baseX: startX))
+                    if persistentSwipe {
+                        previousContainer.layer?.opacity = 0.15
+                    }
 
                     self.containerView.addSubview(previousContainer, positioned: .below, relativeTo: activeContainer)
 
@@ -1663,6 +1829,16 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
                     let activeRestX = keepLeft + activeInsetLeft
                     let width = self.containerView.frame.width
                     let fullSlide = self.controller.fullSlideAnimation
+                    if self.controller.usesPersistentToolbar && previous.usesPersistentToolbar {
+                        let startX = -round(width * 0.25)
+                        let swipe = LoomNavigationStage.swipePosition(delta: delta, width: width, activeX: activeRestX, previousX: startX, fullSlide: false)
+                        let progress = max(0, min(1, (swipe.position - activeRestX) / max(1, width)))
+                        activeContainer.setFrameOrigin(NSPoint(x: swipe.position, y: activeContainer.frame.minY))
+                        activeContainer.layer?.opacity = 1
+                        previousContainer.setFrameOrigin(NSPoint(x: startX * (1 - progress) + previousInsetLeft, y: previousContainer.frame.minY))
+                        previousContainer.layer?.opacity = Float(0.15 + 0.85 * progress)
+                        return .deltaUpdated(available: swipe.position - activeRestX)
+                    }
                     let previousStart = keepLeft > 0 ? 0 : LoomNavigationStage.retreat(width: width - self.slotLeadingInset - self.slotTrailingInset, fullSlide: fullSlide)
                     let swipe = LoomNavigationStage.swipePosition(delta: delta, width: width, activeX: activeRestX, previousX: previousStart, fullSlide: fullSlide)
                     activeContainer.setFrameOrigin(NSPoint(x: swipe.position, y: activeContainer.frame.minY))
@@ -1681,7 +1857,9 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
                         return .failed
                     }
                     let active = self.controller
-                    if (active as? NavigationBackBehavior)?.committedSwipeBackBypassesBackHandler == true {
+                    if active.usesPersistentToolbar && controller.usesPersistentToolbar && self.stackCount > 2 {
+                        self.performPersistentToolbarBack()
+                    } else if (active as? NavigationBackBehavior)?.committedSwipeBackBypassesBackHandler == true {
                         self.invokeBack(forceAnimated: true, checkLock: false)
                     } else {
                         self.back(forceAnimated: true)
@@ -1719,6 +1897,7 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
                         }
                         if completed, keepLeft == 0 {
                             if let previous {
+                                previousContainer?.layer?.opacity = 1
                                 if self?.controller !== previous { previousContainer?.removeFromSuperview() }
                                 previous.removeBackgroundCap()
                             }

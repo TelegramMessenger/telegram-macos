@@ -54,6 +54,10 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
     private var themeKey: ObjectIdentifier?
     private var generation = 0
     private let destination = ValuePromise<Value>(.null, ignoreRepeated: true)
+    private lazy var navigationHistory = SettingsNavigationHistory(
+        isSingleLayout: { [weak self] in self?.context.layout == .single },
+        openSection: { [weak self] id in self?.openSectionFromHistory(id) }
+    )
     private static var headerStableId: AnyHashable { AnyHashable("settings.header") }
 
     init(context: Context, data: SettingsRootData<Context>, host: SettingsRootHost) {
@@ -119,6 +123,7 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
     var loomView: LoomView? { screen?.loomView }
 
     func start() {
+        context.bindings.rootNavigation().toolbarHistoryProvider = navigationHistory
         let preferences = chatListFilterPreferences(engine: context.engine) |> map { folders in
             Value.record(["sidebar": .bool(folders.sidebar), "empty": .bool(folders.isEmpty)])
         }
@@ -161,6 +166,9 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
     }
 
     func select(openedController controller: ViewController) {
+        let navigation = context.bindings.rootNavigation()
+        navigationHistory.didSelect(controller: controller, in: navigation)
+        navigation.refreshPersistentToolbarHistory()
         if let screenId = (controller as? LoomScreenController)?.screenId {
             destination.set(.record(["screen": .string(screenId)]))
         } else if let controller = controller as? SettingsPeerInfoController, controller.peerId == context.peerId {
@@ -218,6 +226,7 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
     }
 
     func viewDidAppear() {
+        context.bindings.rootNavigation().toolbarHistoryProvider = navigationHistory
         updateBackingScale()
         observeBackingProperties()
     }
@@ -379,12 +388,22 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
         setStatus(anchor, peer)
     }
 
+    private func openSectionFromHistory(_ id: String) {
+        if id == "info" {
+            openEditAccount()
+            return
+        }
+        guard let source, let action = SettingsRootAction.resolve(id, source: source) else { return }
+        perform(action)
+    }
+
     private func open(_ id: String) {
         switch id {
         case "info-status":
             showStatusPopover()
             return
         case "headerEdit":
+            navigationHistory.recordSection("info")
             openEditAccount()
             return
         case "headerQr":
@@ -404,6 +423,7 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
             return
         }
         guard let source, let action = SettingsRootAction.resolve(id, source: source) else { return }
+        navigationHistory.recordSection(id)
         perform(action)
     }
 

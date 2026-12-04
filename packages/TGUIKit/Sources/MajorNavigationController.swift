@@ -50,6 +50,7 @@ open class MajorNavigationController: NavigationViewController {
         if controller.abolishWhenNavigationSame, controller.navigationIdentity == self.controller.navigationIdentity {
             return
         }
+        clearForwardStack()
 
         controller.navigationController = self
 

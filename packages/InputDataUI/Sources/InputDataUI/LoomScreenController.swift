@@ -990,8 +990,26 @@ open class LoomScreenController: ViewController {
         loomView?.firstScroll()?.contentSize.height ?? 0
     }
 
+    open override var usesPersistentToolbar: Bool {
+        guard !isModalScreen, modal == nil, bar.height > 0, let id = screenId, id != "settings.root" else { return false }
+        return id.hasPrefix("settings.")
+            || id.hasPrefix("storage.")
+            || id.hasPrefix("sessions.")
+            || id.hasPrefix("stickers.")
+            || id.hasPrefix("proxy.")
+            || id.hasPrefix("appearance.")
+            || id.hasPrefix("business.")
+            || id.hasPrefix("passport.")
+            || id.hasPrefix("hiddenchats.")
+            || id == "calls.settings"
+    }
+
     var contentTopInset: CGFloat {
-        isModalScreen ? modalTopInset : (modal == nil && bar.height > 0 ? NavigationBarView.contentTopInset.top : 0)
+        if isModalScreen {
+            return modalTopInset
+        }
+        guard modal == nil && bar.height > 0 else { return 0 }
+        return usesPersistentToolbar ? 62 : NavigationBarView.contentTopInset.top
     }
 
     private func applyInsets() {

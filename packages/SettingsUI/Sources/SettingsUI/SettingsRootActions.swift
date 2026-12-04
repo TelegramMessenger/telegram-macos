@@ -21,6 +21,106 @@ import ChatModeTypes
 import CurrencyFormat
 import HiddenChats
 
+final class SettingsNavigationHistory: NavigationToolbarHistoryProvider {
+    private static let trackableSections: Set<String> = [
+        "info", "general", "notifications", "privacy", "data",
+        "sessions", "appearance", "language", "stickers", "filters",
+        "proxy", "update", "passport"
+    ]
+
+    private static let screenToSection: [String: String] = [
+        "settings.editAccountInfo": "info",
+        "settings.general": "general",
+        "settings.notifications": "notifications",
+        "settings.privacy": "privacy",
+        "settings.data_storage": "data",
+        "settings.sessions": "sessions",
+        "settings.appearance": "appearance",
+        "settings.language": "language",
+        "stickers.installed": "stickers",
+        "settings.folders": "filters",
+        "proxy.list": "proxy",
+        "settings.appupdate": "update",
+    ]
+
+    private var sections: [String] = []
+    private var cursor: Int = -1
+    private var replaying = false
+
+    private let isSingleLayout: () -> Bool
+    private let openSection: (String) -> Void
+
+    init(isSingleLayout: @escaping () -> Bool, openSection: @escaping (String) -> Void) {
+        self.isSingleLayout = isSingleLayout
+        self.openSection = openSection
+    }
+
+    static func isSection(_ id: String) -> Bool {
+        trackableSections.contains(id)
+    }
+
+    func recordSection(_ id: String) {
+        guard !replaying, SettingsNavigationHistory.trackableSections.contains(id) else { return }
+        if cursor >= 0 && cursor < sections.count && sections[cursor] == id {
+            return
+        }
+        if cursor + 1 < sections.count {
+            sections.removeSubrange((cursor + 1)...)
+        }
+        sections.append(id)
+        if sections.count > 30 {
+            sections.removeFirst()
+        }
+        cursor = sections.count - 1
+    }
+
+    func didSelect(controller: ViewController, in navigation: NavigationViewController) {
+        if navigation.stackCount > 2 {
+            if !replaying && !navigation.hasForwardStack && cursor >= 0 && cursor + 1 < sections.count {
+                sections.removeSubrange((cursor + 1)...)
+            }
+            return
+        }
+        if let screenId = (controller as? LoomScreenController)?.screenId,
+           let section = SettingsNavigationHistory.screenToSection[screenId] {
+            recordSection(section)
+        }
+    }
+
+    var canNavigateBack: Bool {
+        cursor > 0 || isSingleLayout()
+    }
+
+    var canNavigateForward: Bool {
+        cursor >= 0 && cursor + 1 < sections.count
+    }
+
+    func navigateBack(in navigation: NavigationViewController) {
+        if cursor > 0 {
+            cursor -= 1
+            let target = sections[cursor]
+            replaying = true
+            openSection(target)
+            replaying = false
+            navigation.refreshPersistentToolbarHistory()
+            return
+        }
+        if isSingleLayout() {
+            navigation.back()
+        }
+    }
+
+    func navigateForward(in navigation: NavigationViewController) {
+        guard cursor >= 0 && cursor + 1 < sections.count else { return }
+        cursor += 1
+        let target = sections[cursor]
+        replaying = true
+        openSection(target)
+        replaying = false
+        navigation.refreshPersistentToolbarHistory()
+    }
+}
+
 enum SettingsRootAction {
     case editAccount
     case setStatus
