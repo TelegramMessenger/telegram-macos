@@ -36,6 +36,38 @@ func weeks(data, fit) {
     return data == nil ? [] : chunk(map(range(cells), i => dayCell(days[i - offset], i - offset + 1, maximum, today, future)), 7)
 }
 
+func enabledDays(data) {
+    let end = data.onlyFuture ? data.nextYearDay : data.today
+    let maximum = min(data.limit ?? end, end)
+    return data == nil ? [] : filter(data.days, day => day.date <= maximum && (!data.onlyFuture || day.date >= data.today))
+}
+
+func dayNumber(data, date) = max(1, findIndex(data.days, day => day.date == date) + 1)
+
+func focusInMonth(data, number) {
+    let days = enabledDays(data)
+    let requested = data.days[min(max(number, 1), count(data.days)) - 1].date
+    let day = max(first(days).date, min(requested, last(days).date))
+    return count(days) == 0 ? nil : ["month": data.start, "day": day, "number": dayNumber(data, day)]
+}
+
+func moveDay(data, before, after, focused, offset, byMonth) {
+    let current = focusInMonth(data, dayNumber(data, focused))
+    let monthTarget = focusInMonth(offset < 0 ? before : after, current.number)
+    let days = map(enabledDays(before), day => ["month": before.start, "day": day.date, "number": dayNumber(before, day.date)])
+        + map(enabledDays(data), day => ["month": data.start, "day": day.date, "number": dayNumber(data, day.date)])
+        + map(enabledDays(after), day => ["month": after.start, "day": day.date, "number": dayNumber(after, day.date)])
+    let index = findIndex(days, day => day.day == current.day)
+    return byMonth ? monthTarget : current == nil || index < 0 ? nil : days[min(max(index + offset, 0), count(days) - 1)]
+}
+
+func activatesControl(id) = contains(["previous", "next", "year", "month", "close", "done"], id)
+
+func keyOffset(name) = name == "left" ? -1 : name == "right" ? 1 : name == "up" ? -7 : name == "down" ? 7 : 0
+func unmodified(modifiers) = count(modifiers ?? []) == 0
+func monthModifier(modifiers) = modifiers == ["option"]
+func navigationKey(name, modifiers) = keyOffset(name) != 0 && (unmodified(modifiers) || (monthModifier(modifiers) && abs(keyOffset(name)) == 1))
+
 func yearSelection(data) {
     let hidden = hiddenYear(data.year, data.noYear)
     let allowed = hidden ? data.canBeNoYear : data.year >= data.lowYear && data.year <= data.currentYear

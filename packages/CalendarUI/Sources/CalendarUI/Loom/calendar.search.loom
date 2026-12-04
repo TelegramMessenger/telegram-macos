@@ -13,6 +13,8 @@ meta analytics = "app.calendar"
 
 state month = nil
 state selectedDay = nil
+state focusedDay = nil
+state keyboardFocus = nil
 state initialDates = nil
 state didPickDay = false
 state previews = [:] from calendarModal.previews(visibleMonth())
@@ -67,7 +69,8 @@ component SearchDay(day, picked) {
             .background(selected && image == "" ? "accent" : "").cornerRadius(16)
             .hoverColor(!selected && image == "" && day.enabled ? "surface" : "").pressOpacity(1)
             .disabled(!day.enabled)
-            .accessibility(day.title, role: "button", value: a11yValue)
+            .border(day.date == focusedDay ? "accent" : "clear", 1)
+            .accessibility(day.title, role: "button", value: a11yValue, selected: selected)
             .id("day." + str(day.number))
             .onTap { if day.enabled { emit("pickDay", day.date) } }
     }.pixelCenter().frame(width: 38, height: 38)
@@ -134,7 +137,10 @@ on step(forward) {
     let target = forward ? dates.next(grid) : dates.previous(grid)
     if target != nil {
         transitionDirection = forward ? "pushFromRight" : "pushFromLeft"
+        let focus = dates.focusInMonth(calendarSearch.month(target), dates.dayNumber(grid, focusedDay ?? pickedDay()))
         month = target
+        focusedDay = focus.day
+        if focus != nil { emit("focusDay", str(focus.number)) }
     }
 }
 
@@ -142,21 +148,59 @@ on monthPicked(target) {
     let currentMonth = visibleMonth()
     if target != nil && target != currentMonth {
         transitionDirection = target > currentMonth ? "pushFromRight" : "pushFromLeft"
+        let grid = calendarSearch.month(currentMonth)
+        let focus = dates.focusInMonth(calendarSearch.month(target), dates.dayNumber(grid, focusedDay ?? pickedDay()))
         month = target
+        focusedDay = focus.day
+        if focus != nil { emit("focusDay", str(focus.number)) }
     }
 }
 
 on pickDay(date) {
     selectedDay = date
+    focusedDay = date
     didPickDay = true
+    emit("focusDay", str(dates.dayNumber(calendarSearch.month(visibleMonth()), focusedDay)))
     if calendarSearch.clickCount() > 1 { emit("finish") }
 }
 
-on key(name) {
-    if name == "left" { emit("step", false) }
-    else if name == "right" { emit("step", true) }
-    else if name == "return" { emit("finish") }
-    else { ui.pass() }
+on appear() {
+    let grid = calendarSearch.month(visibleMonth())
+    let focus = dates.focusInMonth(grid, dates.dayNumber(grid, focusedDay ?? pickedDay()))
+    focusedDay = focus.day
+    if focus != nil { emit("focusDay", str(focus.number)) }
+}
+
+on key(name, modifiers) {
+    if dates.navigationKey(name, modifiers) || (name == "return" && dates.unmodified(modifiers)) {
+        keyboardFocus = nil
+        emit("readKeyboardFocus")
+        if keyboardFocus.control {
+            if name == "return" {
+                if dates.activatesControl(keyboardFocus.id) { emit("activateKeyboardFocus") }
+            } else { ui.pass() }
+            return
+        }
+        if keyboardFocus.number != nil {
+            let grid = calendarSearch.month(visibleMonth())
+            focusedDay = dates.focusInMonth(grid, keyboardFocus.number).day
+        }
+    }
+    if dates.navigationKey(name, modifiers) {
+        let grid = calendarSearch.month(visibleMonth())
+        let target = dates.moveDay(grid, calendarSearch.month(dates.previous(grid)), calendarSearch.month(dates.next(grid)), focusedDay ?? pickedDay(), dates.keyOffset(name), dates.monthModifier(modifiers))
+        if target != nil {
+            transitionDirection = ""
+            month = target.month
+            focusedDay = target.day
+            selectedDay = target.day
+            didPickDay = true
+            emit("focusDay", str(target.number))
+        }
+    } else if name == "return" && dates.unmodified(modifiers) {
+        if focusedDay != nil { selectedDay = focusedDay; didPickDay = true }
+        emit("finish")
+    } else { ui.pass() }
 }
 
 on finish() { ui.done(pickedDay()) }
