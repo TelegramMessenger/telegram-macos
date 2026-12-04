@@ -553,6 +553,7 @@ let telegramLoomLibraries: LoomLibraries = {
         _ = updateBaseAppSettingsInteractively(accountManager: context.sharedContext.accountManager, { $0.updateLiteMode(f) }).start(completed: {
             delay(0.1, closure: {
                 telegramUpdateTheme(theme.new(), animated: false)
+                appDelegate?.enumerateApplicationContexts { $0.applyNewTheme() }
             })
         })
     }
@@ -1648,11 +1649,9 @@ private final class LoomLiquidGlass: LoomHostedGlass {
     init(_ spec: LoomGlassSpec) {
         let force: LiquidGlassAppearance? = spec.appearance == "dark" ? .forceDark : spec.appearance == "light" ? .forceLight : nil
         glass = LiquidGlassView(frame: .zero, cornerRadius: spec.radius, hasShadow: spec.shadow, hasBorder: spec.border, tintAlpha: spec.tintAlpha, forceAppearance: force, customTint: spec.tint.flatMap { NSColor(cgColor: $0) }, forceBlur: spec.forceBlur)
-        if !spec.forceBlur {
-            glassSettingObserver = NotificationCenter.default.addObserver(forName: systemLiquidGlassDidChange, object: nil, queue: .main) { [weak self] _ in
-                DispatchQueue.main.async {
-                    self?.rebuildForGlassSetting()
-                }
+        glassSettingObserver = NotificationCenter.default.addObserver(forName: systemLiquidGlassDidChange, object: nil, queue: .main) { [weak self] _ in
+            DispatchQueue.main.async {
+                self?.rebuildForGlassSetting()
             }
         }
     }

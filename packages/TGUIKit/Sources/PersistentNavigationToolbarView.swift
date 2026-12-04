@@ -153,6 +153,7 @@ private final class BackForwardSegmentPill: Control {
     private let dragBlocker = WindowDragBlocker()
     private let backAccessibility = BackForwardAccessibilityButton()
     private let forwardAccessibility = BackForwardAccessibilityButton()
+    private var glassSettingObserver: NSObjectProtocol?
 
     var onBack: (() -> Void)?
     var onForward: (() -> Void)?
@@ -184,6 +185,16 @@ private final class BackForwardSegmentPill: Control {
         addSubview(contentView)
         interactiveGlassView = glassView
         interactiveGlassTransformView = self
+        glassSettingObserver = NotificationCenter.default.addObserver(forName: systemLiquidGlassDidChange, object: nil, queue: .main) { [weak self] _ in
+            guard let self else { return }
+            self.glassView.updateLocalizationAndTheme(theme: presentation)
+        }
+    }
+
+    deinit {
+        if let glassSettingObserver {
+            NotificationCenter.default.removeObserver(glassSettingObserver)
+        }
     }
 
     required init?(coder: NSCoder) {

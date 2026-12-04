@@ -326,6 +326,7 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
     private lazy var persistentTransitionBackdrop = View(frame: .zero)
     private lazy var persistentTransitionMaskLayer = CALayer()
     private var persistentChromeInstalled = false
+    private var persistentGlassObserver: NSObjectProtocol?
     private var forwardStack: [ViewController] = []
     private var persistentToolbarActive = false
 
@@ -1040,6 +1041,9 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
     }
     
     deinit {
+        if let persistentGlassObserver {
+            NotificationCenter.default.removeObserver(persistentGlassObserver)
+        }
         self.pushDisposable.dispose()
         if cleanupAfterDeinit {
             while !stack.isEmpty {
@@ -1077,6 +1081,14 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
         persistentEdgeBlur.isHidden = true
         view.addSubview(persistentEdgeBlur, positioned: .above, relativeTo: containerView)
         view.addSubview(persistentToolbar, positioned: .above, relativeTo: persistentEdgeBlur)
+        persistentGlassObserver = NotificationCenter.default.addObserver(forName: systemLiquidGlassDidChange, object: nil, queue: .main) { [weak self] _ in
+            guard let self else { return }
+            for (_, container) in self.controllerContainers {
+                container.updateLocalizationAndTheme(theme: presentation)
+            }
+            self.persistentToolbar.updateLocalizationAndTheme(theme: presentation)
+            self.layoutPersistentToolbar(for: self.controller, transition: .immediate)
+        }
     }
 
     private func raisePersistentToolbar() {
