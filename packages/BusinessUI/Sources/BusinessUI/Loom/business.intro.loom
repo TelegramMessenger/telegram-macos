@@ -8,6 +8,8 @@ meta priority = "medium"
 import ui
 import businessIntro
 
+component PageStyle() { SettingsStyle { slot use(s) { slot use(s) } } }
+
 state data = ["ready": false, "intro": nil, "random": nil, "titleLimit": 32, "messageLimit": 70] from businessIntro.state()
 state ready = false
 state title = ""

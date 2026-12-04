@@ -8,6 +8,8 @@ meta returnKey = "primary"
 import device
 import ui
 
+component PageStyle() { SettingsStyle { slot use(s) { slot use(s) } } }
+
 state name = ""
 state limit = 32
 state systemName = "" from device.systemName()

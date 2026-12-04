@@ -5,11 +5,12 @@ meta priority = "medium"
 import developer
 import ui
 
+component PageStyle() { SettingsStyle { slot use(s) { slot use(s) } } }
+
 state settings = ["ready": false, "logs": false, "animateInputEmoji": false, "nativeGraphicContext": false, "remoteVideo": true, "remoteAudio": true, "compactMemory": true, "debugWebApp": false, "network": false, "engine": "mtProtoKit", "activeEngine": "mtProtoKit", "downloads": false, "showPeerId": false, "newsSkipReadHistory": false, "accessibilityTree": true, "newsFeed": false, "debug": false, "loomTools": false, "loomDeveloper": false, "loomMockups": false, "loomOverrides": false, "loomPermissions": false, "inspectorAvailable": false, "inspector": false, "inspectorInput": false, "loomUpdates": ""] from developer.settings()
 
 component DevSwitch(title, on, id) {
-    HStack(spacing: 0) { Text(title).font(.row).color(.text).lineLimit(1).padding(bottom: 1, trailing: 8); Spacer(); RowSwitch(on: on) }
-        .padding(h: 14).frame(height: 40).fillWidth().pressColor(.highlight).onTap { emit("toggle", id) }.onMenu { emit("menu", id) }.id(id)
+    Row(id: id) { RowTitle(text: title).lineLimit(1).padding(trailing: 8); Spacer(); RowSwitch(on: on) }.onTap { emit("toggle", id) }.onMenu { emit("menu", id) }
 }
 
 func engineTitle(engine) = engine == "rust" ? l10n("Developer.Settings.EngineRust") : l10n("Developer.Settings.EngineMtProtoKit")

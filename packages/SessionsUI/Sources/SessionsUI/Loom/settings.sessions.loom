@@ -5,6 +5,8 @@ meta commandBackKeyPassThrough = true
 import sessions
 import ui
 
+component PageStyle() { SettingsStyle { slot use(s) { slot use(s) } } }
+
 state focus = ""
 state data = ["loaded": false, "current": nil, "incomplete": [], "others": [], "hasOthers": false, "ttlDays": 0] from sessions.list()
 
@@ -92,12 +94,12 @@ component SessionSkeletonRow(titleWidth, appWidth, locationWidth, id) {
 SettingsScreen {
     SectionGap()
     HStack(spacing: 0, alignment: .bottom) {
-        Text(l10n("Sessions.CurrentSessionHeader")).font(.caption).color(.listGray).lineLimit(1)
+        Header(text: l10n("Sessions.CurrentSessionHeader")).lineLimit(1).padding(0)
         Spacer()
         Text(l10n("RecentSessions.Controller.Rename")).font(size: 11, weight: .medium).color(.accent).lineLimit(1)
             .opacity(data.loaded ? 1 : 0.4)
             .pressOpacity(0.7).onTap { if data.loaded { sessions.rename("currentTitle") } }.accessibility(role: "button").id("rename")
-    }.padding(leading: 34, top: 0, bottom: 5, trailing: 34).fillWidth()
+    }.padding(leading: 30, top: 0, bottom: 6, trailing: 30).fillWidth()
     Card {
         if !data.loaded {
             SessionSkeletonRow(titleWidth: 136, appWidth: 196, locationWidth: 128, id: "session-skeleton-current")

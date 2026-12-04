@@ -9,6 +9,8 @@ meta priority = "medium"
 import notifications
 import ui
 
+component PageStyle() { SettingsStyle { slot use(s) { slot use(s) } } }
+
 state prefs = ["loaded": false] from notifications.preferences()
 state focus = ""
 
@@ -20,17 +22,14 @@ func storiesValue(mute) = mute == "default" ? l10n("NotificationSettings.TopChat
 
 component CategoryTitle(title, exceptions) {
     if exceptions > 0 {
-        VStack(spacing: 3, alignment: .leading) {
-            Text(title).font(.row).color(.text).padding(bottom: 1)
-            Text(l10n("NotificationSettings.Exceptions_other", exceptions)).font(.body).color(.secondary).padding(bottom: 1)
-        }.justify(.spaceBetween).padding(top: 3, bottom: 5).fillHeight().accessibility(title, help: l10n("NotificationSettings.Exceptions_other", exceptions))
+        RowTitleDesc(title: title, desc: l10n("NotificationSettings.Exceptions_other", exceptions), descColor: "secondary")
     } else {
         RowTitle(text: title)
     }
 }
 
 component CategoryRow(id, title, value, exceptions = 0) {
-    Row(id: id, height: exceptions > 0 ? 48 : 40) {
+    Row(id: id) {
         RowIcon(name: "icon.notify." + id)
         CategoryTitle(title: title, exceptions: exceptions)
         Spacer()

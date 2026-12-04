@@ -11,6 +11,8 @@ import editAccountInfo
 import account
 import ui
 
+component PageStyle() { SettingsStyle { slot use(s) { slot use(s) } } }
+
 state data = nil from editAccountInfo.state()
 state canAdd = false from account.canAdd()
 state focus = ""

@@ -10,6 +10,8 @@ import autoNight
 import ui
 import format
 
+component PageStyle() { SettingsStyle { slot use(s) { slot use(s) } } }
+
 state night = ["ready": false, "scheduled": false, "system": false, "sunrise": false, "from": 22, "to": 9, "geo": "", "hasSun": false, "sunset": nil, "sunriseAt": nil, "noLatitude": true, "noLongitude": true] from autoNight.settings()
 state themes = ["items": [], "selected": ""] from autoNight.themes()
 

@@ -9,6 +9,8 @@ import ui
 import navigate
 import text
 
+component PageStyle() { SettingsStyle { slot use(s) { slot use(s) } } }
+
 state savedKind = nil
 state kind = "socks5"
 state host = ""

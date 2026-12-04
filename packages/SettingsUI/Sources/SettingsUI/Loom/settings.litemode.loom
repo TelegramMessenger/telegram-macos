@@ -7,6 +7,8 @@ meta priority = "medium"
 import liteMode
 import ui
 
+component PageStyle() { SettingsStyle { slot use(s) { slot use(s) } } }
+
 state lite = ["enabled": false, "lowBattery": 10, "liquidGlass": false, "liquidGlassAvailable": false, "keys": []] from liteMode.state()
 
 SettingsScreen {

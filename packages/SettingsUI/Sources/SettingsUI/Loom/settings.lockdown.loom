@@ -1,6 +1,8 @@
 title "Lockdown.SettingsController.IntroTitle"
 
 import lockdown
+
+component PageStyle() { SettingsStyle { slot use(s) { slot use(s) } } }
 meta backKeyPassThrough = true
 meta priority = "medium"
 

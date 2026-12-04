@@ -9,6 +9,8 @@ import format
 import networkUsage
 import byteSize from "./byte-size.loom"
 
+component PageStyle() { SettingsStyle { slot use(s) { slot use(s) } } }
+
 state data = ["ready": false, "since": "", "items": []] from networkUsage.stats()
 state revealed = []
 state chartParticles = true
@@ -64,7 +66,7 @@ SettingsScreen {
                         RowIcon(name: r.kind == "sent" ? "icon.networkUsage.sent" : "icon.networkUsage.received")
                         RowTitle(text: r.kind == "sent" ? l10n("NetworkUsage.BytesSent") : l10n("NetworkUsage.BytesReceived"))
                         Spacer()
-                        Text(sizeLabel(r.kind == "sent" ? r.item.outgoing : r.item.incoming)).font(.row).color(.secondary).lineLimit(1).padding(leading: 16, top: 1)
+                        RowValue(text: sizeLabel(r.kind == "sent" ? r.item.outgoing : r.item.incoming)).lineLimit(1).padding(leading: 16)
                     }
                 }
                 if i < count(list) - 1 { RowSeparator(inset: r.inset) }

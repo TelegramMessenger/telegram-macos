@@ -7,6 +7,8 @@ meta returnKey = "ignoreReturn"
 
 import appupdate
 
+component PageStyle() { SettingsStyle { slot use(s) { slot use(s) } } }
+
 state update = ["status": "checking", "error": "", "progress": "", "version": "", "text": ""] from appupdate.state()
 
 on ignoreReturn() {}

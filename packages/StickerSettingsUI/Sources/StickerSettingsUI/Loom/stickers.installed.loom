@@ -6,6 +6,8 @@ meta swipeBackUsesDistanceThreshold = true
 import installedStickers
 import ui
 
+component PageStyle() { SettingsStyle { slot use(s) { slot use(s) } } }
+
 state data = ["ready": false, "suggest": "all", "loop": false, "dynamicOrder": false, "featuredCount": 0, "featuredUnread": -1, "hasEmoji": false, "quick": "", "quickLoading": true, "quickLabel": "", "packs": []] from installedStickers.state()
 state focus = ""
 state removing = ""
@@ -48,14 +50,6 @@ component IconRow(id, icon, title) {
         Spacer()
         content
     }
-}
-
-component TableHeader(text) {
-    Text(text).font(.caption).color(.listGray).markdown().padding(leading: 34, top: 4, bottom: 5, trailing: 20)
-}
-
-component TableFooter(text) {
-    Text(text).font(.caption).color(.listGray).markdown().padding(leading: 34, top: 5, bottom: 0, trailing: 20)
 }
 
 component PackRow(pack) {
@@ -153,9 +147,9 @@ SettingsScreen {
             RowSwitch(on: data.dynamicOrder)
         }.onTap { installedStickers.toggleDynamicOrder() }
     }
-    TableFooter(text: l10n("InstalledStickers.DynamicPackOrderInfo"))
-    SectionGap().frame(height: 16)
-    TableHeader(text: l10n("InstalledStickers.PacksTitle"))
+    Footer(text: l10n("InstalledStickers.DynamicPackOrderInfo"))
+    SectionGap()
+    Header(text: l10n("InstalledStickers.PacksTitle"))
     if !data.ready {
         Card(trailing: 0) {
             for row, i in [[148, 74], [184, 68], [132, 72], [168, 64], [140, 76]] key i {
@@ -177,6 +171,6 @@ SettingsScreen {
             }
         }
     }
-    TableFooter(text: l10n("InstalledStickers.Descrpiption"))
+    Footer(text: l10n("InstalledStickers.Descrpiption"))
     SectionGap()
 }

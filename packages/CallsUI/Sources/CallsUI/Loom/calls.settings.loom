@@ -8,6 +8,8 @@ meta priority = "medium"
 import calls
 import ui
 
+component PageStyle() { SettingsStyle { slot use(s) { slot use(s) } } }
+
 state devices = ["ready": false, "camera": [], "input": [], "output": [], "defaultCamera": "", "defaultInput": "", "selected": ["camera": "", "input": "", "output": ""]] from calls.devices()
 state visible = true
 state captions = nil from calls.captionState()
@@ -40,16 +42,16 @@ component DeviceCard(kind, value, active, activeTitle) {
 }
 
 component CameraPreview(id, title) {
-    Media("camera:\(id)").frame(height: 220).fillWidth().cornerRadius(20).accessibility(title, role: "image")
+    Media("camera:\(id)").frame(height: 220).fillWidth().cornerRadius(12, curve: "continuous").accessibility(title, role: "image")
 }
 
 component InputLevel() {
     HStack(spacing: 0) {
-        Text(l10n("CallSettings.InputLevel")).font(.row).color(.text).padding(top: 1); Spacer()
+        RowTitle(text: l10n("CallSettings.InputLevel")); Spacer()
         HStack(spacing: 4) {
             for i in range(20) key i { Image(i < floor(level * 20 / 36) ? "icon.callLevelOn" : "icon.callLevelOff").frame(width: 4, height: 12) }
         }.padding(v: 4, trailing: 4).accessibility(role: "none")
-    }.padding(h: 14).frame(height: 40).fillWidth().accessibility(l10n("CallSettings.InputLevel"), role: "staticText", value: "\(round(level * 100 / 36))%")
+    }.padding(h: 10).frame(height: 38).fillWidth().accessibility(l10n("CallSettings.InputLevel"), role: "staticText", value: "\(round(level * 100 / 36))%")
 }
 
 on appear() { calls.requestAccess() }

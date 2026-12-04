@@ -11,6 +11,8 @@ import text
 import time
 import twoStep
 
+component PageStyle() { SettingsStyle { slot use(s) { slot use(s) } } }
+
 state mode = "access"
 state config = ["set": nil, "resetAt": 0]
 state emailSet = false

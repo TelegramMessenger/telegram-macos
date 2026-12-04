@@ -5,6 +5,8 @@ meta commandBackKeyPassThrough = true
 import privacySecurity
 import ui
 
+component PageStyle() { SettingsStyle { slot use(s) { slot use(s) } } }
+
 state data = nil from privacySecurity.state()
 state focus = ""
 

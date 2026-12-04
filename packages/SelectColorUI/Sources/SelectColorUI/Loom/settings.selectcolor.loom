@@ -9,6 +9,8 @@ import navigate
 import selectColor
 import ui
 
+component PageStyle() { SettingsStyle { slot use(s) { slot use(s) } } }
+
 state screenWidth = 600
 state bar = ["title": "SelectColor.Apply", "enabled": false, "loading": false]
 state data = [

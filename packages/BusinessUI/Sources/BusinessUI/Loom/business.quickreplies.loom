@@ -7,6 +7,8 @@ meta priority = "medium"
 import ui
 import quickReplies
 
+component PageStyle() { SettingsStyle { slot use(s) { slot use(s) } } }
+
 state replies = ["ready": false, "limit": 18, "avatar": "", "items": []] from quickReplies.list()
 state editing = false
 state bar = ["title": "Navigation.Edit", "enabled": true]

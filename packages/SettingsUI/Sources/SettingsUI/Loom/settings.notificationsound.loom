@@ -8,6 +8,8 @@ meta priority = "medium"
 import notifications
 import ui
 
+component PageStyle() { SettingsStyle { slot use(s) { slot use(s) } } }
+
 state sounds = ["ready": false, "tone": "default", "listed": false, "canAdd": true, "cloud": [], "tones": []] from notifications.sounds()
 
 component ToneRow(title, on, id) {

@@ -12,6 +12,8 @@ meta analytics = "settings.devices.session"
 import session
 import ui
 
+component PageStyle() { SettingsStyle { slot use(s) { slot use(s) } } }
+
 state current = false
 state primaryButton = ["title": "Modal.OK", "destructive": false]
 state details = nil from session.details()

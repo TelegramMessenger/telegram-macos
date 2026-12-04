@@ -8,6 +8,8 @@ import tones from "./notification.tones.loom"
 import notifications
 import ui
 
+component PageStyle() { SettingsStyle { slot use(s) { slot use(s) } } }
+
 state peer = ""
 state stories = false
 state isNew = false

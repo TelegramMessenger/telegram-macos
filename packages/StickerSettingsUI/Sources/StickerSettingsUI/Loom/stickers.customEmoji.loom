@@ -9,6 +9,8 @@ import customEmoji
 import stickerPreview
 import ui
 
+component PageStyle() { SettingsStyle { slot use(s) { slot use(s) } } }
+
 state snapshot = ["ready": false, "items": []] from customEmoji.packs()
 state packs = ["ready": false, "items": []]
 state suggest = false from customEmoji.suggestion()

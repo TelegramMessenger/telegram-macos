@@ -10,6 +10,8 @@ import navigate
 import businessChatbot
 import peers
 
+component PageStyle() { SettingsStyle { slot use(s) { slot use(s) } } }
+
 state cfg = ["ready": false, "bot": nil, "access": "all", "include": [], "exclude": [], "rights": [], "saved": nil] from businessChatbot.settings()
 state username = ""
 state search = nil from businessChatbot.findBots(cfg.ready && cfg.bot == nil ? username : "")

@@ -7,6 +7,8 @@ meta analytics = "settings.privacy.exceptions"
 import ui
 import privacyExceptions
 
+component PageStyle() { SettingsStyle { slot use(s) { slot use(s) } } }
+
 state data = ["ready": false, "items": []] from privacyExceptions.list()
 state editing = false
 state bar = [["id": "edit", "title": "Navigation.Edit"]]

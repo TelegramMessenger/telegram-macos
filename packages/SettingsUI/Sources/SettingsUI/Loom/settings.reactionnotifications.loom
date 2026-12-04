@@ -2,6 +2,8 @@ title "NotificationSettings.Reactions"
 
 import notifications
 import ui
+
+component PageStyle() { SettingsStyle { slot use(s) { slot use(s) } } }
 meta backKeyPassThrough = true
 meta swipeBackUsesDistanceThreshold = true
 meta priority = "medium"

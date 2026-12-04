@@ -5,6 +5,8 @@ meta priority = "medium"
 import ui
 import businessLinks
 
+component PageStyle() { SettingsStyle { slot use(s) { slot use(s) } } }
+
 state links = ["ready": false, "limit": 5, "items": []] from businessLinks.list()
 state me = ["ready": false, "prefix": "", "displayPrefix": "", "phone": "", "username": ""] from businessLinks.me()
 state creating = false

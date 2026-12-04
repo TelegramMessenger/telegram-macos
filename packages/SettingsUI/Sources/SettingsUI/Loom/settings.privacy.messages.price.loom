@@ -12,6 +12,8 @@ import messagesPrivacy
 import text
 import ui
 
+component PageStyle() { SettingsStyle { slot use(s) { slot use(s) } } }
+
 state maximum = 10000
 state commission = 850
 state price = ""

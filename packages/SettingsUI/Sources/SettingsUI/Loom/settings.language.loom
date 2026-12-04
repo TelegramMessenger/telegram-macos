@@ -10,6 +10,8 @@ import language
 import navigate
 import ui
 
+component PageStyle() { SettingsStyle { slot use(s) { slot use(s) } } }
+
 state data = ["ready": false, "current": "", "loading": "", "saved": [], "official": [], "translateChats": false, "premium": false, "ignoreTitle": "", "codes": []] from language.list()
 state query = ""
 state searchResponding = false

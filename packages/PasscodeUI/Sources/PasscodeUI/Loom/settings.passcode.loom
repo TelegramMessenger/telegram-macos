@@ -8,6 +8,8 @@ import passcode
 import motion
 import ui
 
+component PageStyle() { SettingsStyle { slot use(s) { slot use(s) } } }
+
 state mode = "install"
 state interactive = false
 state bar = ["hidden": true]
@@ -203,12 +205,12 @@ component PasscodeForm() {
         VStack(spacing: 0) {
             NewPasscodeInput()
             RowSeparator()
-        }.background(.card).cornerRadius(topLeading: 20, topTrailing: 20).clip().fillWidth().margin(leading: 20, trailing: 20)
+        }.background(.card).cornerRadius(topLeading: 12, topTrailing: 12, curve: "continuous").clip().fillWidth().margin(leading: 20, trailing: 20)
         if newError != "" { InputError(text: newError) }
         VStack(spacing: 0) {
             RepeatPasscodeInput()
             Spacer().frame(height: 1)
-        }.background(.card).cornerRadius(bottomLeading: 20, bottomTrailing: 20).clip().fillWidth().margin(leading: 20, trailing: 20)
+        }.background(.card).cornerRadius(bottomLeading: 12, bottomTrailing: 12, curve: "continuous").clip().fillWidth().margin(leading: 20, trailing: 20)
         if repeatError != "" { InputError(text: repeatError) }
         StrengthMeter(level: level, previous: previous, reduce: reduce)
     }

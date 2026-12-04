@@ -6,6 +6,8 @@ meta priority = "medium"
 import appearance
 import ui
 
+component PageStyle() { SettingsStyle { slot use(s) { slot use(s) } } }
+
 state data = ["ready": false, "bubbled": false, "backdrop": "", "dark": false, "nameColor": ""] from appearance.state()
 state monochromeFirst = nil
 state focus = ""

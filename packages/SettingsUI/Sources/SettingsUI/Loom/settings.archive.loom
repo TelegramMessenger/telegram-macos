@@ -7,6 +7,8 @@ import archive
 import navigate
 import ui
 
+component PageStyle() { SettingsStyle { slot use(s) { slot use(s) } } }
+
 state settings = ["unmuted": false, "folders": false, "newChats": false] from archive.settings()
 state newChatsAvailable = true from archive.newChatsAvailable()
 state premium = false from account.isPremium()

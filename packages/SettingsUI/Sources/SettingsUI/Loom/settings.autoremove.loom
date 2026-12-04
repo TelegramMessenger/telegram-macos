@@ -10,6 +10,8 @@ import globalAutoremove
 import navigate
 import ui
 
+component PageStyle() { SettingsStyle { slot use(s) { slot use(s) } } }
+
 state timers = [] from globalAutoremove.timers()
 state current = -1 from globalAutoremove.current()
 
