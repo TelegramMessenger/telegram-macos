@@ -297,6 +297,33 @@ final class AppAppearanceFlowTests: XCTestCase {
         XCTAssertEqual(calls, ["dockIcon:Premium.icns"])
     }
 
+    func testMoreButtonVisibilityTracksTheActiveTheme() throws {
+        record = base()
+        record["activeParent"] = "system"
+        let runtime = try makeRuntime()
+        func hidden() -> Bool? {
+            guard case let .record(button)? = runtime.value(of: "more") else { return nil }
+            return button["hidden"]?.isTruthy
+        }
+        XCTAssertEqual(hidden(), true)
+        XCTAssertTrue(runtime.handle("rightButton"))
+        XCTAssertTrue(calls.isEmpty)
+        let publish = try XCTUnwrap(publish)
+        record["activeParent"] = "dayClassic"
+        publish(.record(record))
+        _ = runtime.flush()
+        XCTAssertEqual(hidden(), false)
+        XCTAssertTrue(runtime.handle("rightButton"))
+        XCTAssertEqual(calls, ["menu:moreMenu:new,export,reset"])
+        record["activeParent"] = "system"
+        publish(.record(record))
+        _ = runtime.flush()
+        XCTAssertEqual(hidden(), true)
+        calls = []
+        XCTAssertTrue(runtime.handle("rightButton"))
+        XCTAssertTrue(calls.isEmpty)
+    }
+
     func testMoreMenuCloudActionsAndSystemTheme() throws {
         record = base()
         record["activeCloud"] = "c7"

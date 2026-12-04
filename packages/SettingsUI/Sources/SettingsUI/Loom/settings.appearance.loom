@@ -9,7 +9,7 @@ import ui
 state data = ["ready": false, "bubbled": false, "backdrop": "", "dark": false, "nameColor": ""] from appearance.state()
 state monochromeFirst = nil
 state focus = ""
-state more = ["image": "icon.chatActions", "label": "VoiceOver.Common.More", "hidden": false]
+state more = ["image": "icon.chatActions", "label": "VoiceOver.Common.More", "hidden": true]
 state pendingTheme = ""
 state pendingRemove = ""
 
@@ -62,7 +62,10 @@ func dockIcon(d, i) {
 }
 
 on change(slot) {
-    if slot == "data" && data.ready && monochromeFirst == nil { monochromeFirst = monochromePending() }
+    if slot == "data" {
+        more["hidden"] = data.activeParent == nil || data.activeParent == "system"
+        if data.ready && monochromeFirst == nil { monochromeFirst = monochromePending() }
+    }
 }
 
 func cloudMenu(canEdit) = (canEdit ? [["title": l10n("Appearance.Theme.Edit"), "id": "edit", "icon": "menu_edit"]] : []) + [["title": l10n("Appearance.Theme.Share"), "id": "share", "icon": "menu_share"], ["separator": true], ["title": l10n("Appearance.Theme.Remove"), "id": "remove", "destructive": true, "icon": "menu_delete"]]
