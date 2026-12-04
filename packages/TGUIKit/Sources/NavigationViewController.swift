@@ -323,6 +323,8 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
 
     private let persistentToolbar = PersistentNavigationToolbarView(frame: .zero)
     private let persistentEdgeBlur = EdgeEffectView(frame: .zero)
+    private let persistentTransitionBackdrop = View(frame: .zero)
+    private let persistentTransitionMaskLayer = CALayer()
     private var forwardStack: [ViewController] = []
     private var persistentToolbarActive = false
 
@@ -868,6 +870,10 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
 
         containerView.frame = bounds
         self.view.addSubview(containerView, positioned: .below, relativeTo: self.view.subviews.first)
+        persistentTransitionBackdrop.frame = bounds
+        persistentTransitionBackdrop.isHidden = true
+        persistentTransitionBackdrop.isEventLess = true
+        self.view.addSubview(persistentTransitionBackdrop, positioned: .below, relativeTo: containerView)
         persistentToolbar.navigation = self
         persistentToolbar.isHidden = true
         persistentEdgeBlur.isEventLess = true
@@ -956,6 +962,10 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         containerView.frame = NSMakeRect(0, 0, size.width, size.height)
+        persistentTransitionBackdrop.frame = NSMakeRect(0, 0, size.width, size.height)
+        if containerView.layer?.mask === persistentTransitionMaskLayer {
+            updatePersistentTransitionMaskFrame()
+        }
         CATransaction.commit()
 
         let settings = self.controller.stake
@@ -1076,6 +1086,42 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
         guard persistentToolbarActive, target === controller else { return }
         let text = target.centerBarView.text?.string ?? target.defaultBarTitle
         persistentToolbar.setTitle(text, style: .none)
+    }
+
+    private func updatePersistentTransitionMaskFrame() {
+        let insetLeft = max(0, slotLeadingInset)
+        let insetRight = max(0, slotTrailingInset)
+        persistentTransitionMaskLayer.frame = CGRect(
+            x: insetLeft,
+            y: 0,
+            width: max(0, containerView.bounds.width - insetLeft - insetRight),
+            height: containerView.bounds.height
+        )
+    }
+
+    private func setPersistentTransitionBackdropActive(_ active: Bool, color: NSColor? = nil) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
+        if active {
+            persistentTransitionBackdrop.frame = bounds
+            persistentTransitionBackdrop.backgroundColor = color ?? controller.backdorColor
+            persistentTransitionBackdrop.isHidden = false
+            containerView.layer?.backgroundColor = nil
+            if slotLeadingInset > 0 || slotTrailingInset > 0 {
+                persistentTransitionMaskLayer.backgroundColor = NSColor.white.cgColor
+                updatePersistentTransitionMaskFrame()
+                containerView.layer?.mask = persistentTransitionMaskLayer
+            } else {
+                containerView.layer?.mask = nil
+            }
+        } else {
+            persistentTransitionBackdrop.isHidden = true
+            containerView.layer?.backgroundColor = nil
+            if containerView.layer?.mask === persistentTransitionMaskLayer {
+                containerView.layer?.mask = nil
+            }
+        }
     }
 
     private func layoutPersistentToolbar(for target: ViewController, transition: ContainedViewLayoutTransition) {
@@ -1297,7 +1343,7 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
             controllerContainer.backdropView.isHidden = false
             controller.setTransitionBackgroundHidden(false)
             controllerContainer.layer?.opacity = 1
-            containerView.layer?.backgroundColor = nil
+            setPersistentTransitionBackdropActive(false)
             containerView.addSubview(controllerContainer)
 
             if let index = stack.firstIndex(of: previous) {
@@ -1334,10 +1380,10 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
         let persistentTransition = previous.usesPersistentToolbar && controller.usesPersistentToolbar
         let paneWidth = max(1, frame.width - slotLeadingInset - slotTrailingInset)
         let persistentSlideDistance = min(paneWidth, 680)
-        let persistentDuration: Double = 0.42
+        let persistentDuration: Double = 0.34
 
         if persistentTransition {
-            containerView.layer?.backgroundColor = controller.backdorColor.cgColor
+            setPersistentTransitionBackdropActive(true, color: controller.backdorColor)
             controllerContainer.backdropView.isHidden = true
             previousContainer.backdropView.isHidden = true
             controller.setTransitionBackgroundHidden(true)
@@ -1347,7 +1393,7 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
             previousContainer.backdropView.isHidden = false
             controller.setTransitionBackgroundHidden(false)
             previous.setTransitionBackgroundHidden(false)
-            containerView.layer?.backgroundColor = nil
+            setPersistentTransitionBackdropActive(false)
         }
 
         switch style {
@@ -1476,14 +1522,14 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
                 if popInteractiveInset == nil {
                     controllerContainer.layer?.opacity = 0
                 }
-                fadeNavigationView(controllerContainer, to: 1, duration: 0.14, curve: .easeOut)
-                fadeNavigationView(previousContainer, to: 0, duration: 0.18, curve: .easeOut)
+                fadeNavigationView(controllerContainer, to: 1, duration: 0.12, curve: .easeOut)
+                fadeNavigationView(previousContainer, to: 0, duration: 0.15, curve: .easeOut)
             } else if style == .pop {
                 if popInteractiveInset == nil {
                     controllerContainer.layer?.opacity = 0
                 }
-                fadeNavigationView(controllerContainer, to: 1, duration: 0.22, curve: .easeOut)
-                fadeNavigationView(previousContainer, to: 0, duration: 0.22, curve: .easeOut)
+                fadeNavigationView(controllerContainer, to: 1, duration: 0.18, curve: .easeOut)
+                fadeNavigationView(previousContainer, to: 0, duration: 0.18, curve: .easeOut)
             }
         } else if style == .push {
             fadeNavigationView(controllerContainer.backdropView, to: 1, duration: scaledDuration / 3, curve: backdropCurve)
@@ -1521,7 +1567,7 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
                 if persistentTransition {
                     controllerContainer?.backdropView.isHidden = false
                     controller.setTransitionBackgroundHidden(false)
-                    self.containerView.layer?.backgroundColor = nil
+                    self.setPersistentTransitionBackdropActive(false)
                 }
                 controllerContainer?.layer?.opacity = 1
                 controller.viewDidAppear(true);
@@ -1593,8 +1639,8 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
             container.updateLocalizationAndTheme(theme: theme)
         }
         persistentToolbar.updateLocalizationAndTheme(theme: theme)
-        if containerView.layer?.backgroundColor != nil {
-            containerView.layer?.backgroundColor = controller.backdorColor.cgColor
+        if !persistentTransitionBackdrop.isHidden {
+            persistentTransitionBackdrop.backgroundColor = controller.backdorColor
         }
         layoutPersistentToolbar(for: controller, transition: .immediate)
     }
@@ -1844,7 +1890,7 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
                     let startX: CGFloat = persistentSwipe ? -persistentSlideDistance : (fullSlide ? -self.frame.width : 0)
                     self.setControllerFrame(previous, frame: self.controllerFrame(for: previous, baseX: startX))
                     if persistentSwipe {
-                        self.containerView.layer?.backgroundColor = self.controller.backdorColor.cgColor
+                        self.setPersistentTransitionBackdropActive(true, color: self.controller.backdorColor)
                         activeContainer.backdropView.isHidden = true
                         previousContainer.backdropView.isHidden = true
                         self.controller.setTransitionBackgroundHidden(true)
@@ -1917,7 +1963,7 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
                             self.containerOf(controller).backdropView.isHidden = false
                             active.setTransitionBackgroundHidden(false)
                             controller.setTransitionBackgroundHidden(false)
-                            self.containerView.layer?.backgroundColor = nil
+                            self.setPersistentTransitionBackdropActive(false)
                         }
                         window.abortSwiping()
                         return .failed
@@ -1939,7 +1985,7 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
                             controller.setTransitionBackgroundHidden(false)
                             activeContainer.layer?.opacity = 1
                             previousContainer.layer?.opacity = 1
-                            self.containerView.layer?.backgroundColor = nil
+                            self.setPersistentTransitionBackdropActive(false)
                         }
                         window.abortSwiping()
                     }
@@ -1956,7 +2002,7 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
                     let previousContainer = self.containerOf(previous)
                     let persistentSwipe = self.controller.usesPersistentToolbar && previous.usesPersistentToolbar
 
-                    let scaledDuration = persistentSwipe ? 0.36 : self.scaledAnimationDuration(animationStyle.duration)
+                    let scaledDuration = persistentSwipe ? 0.32 : self.scaledAnimationDuration(animationStyle.duration)
                     let curve: CAMediaTimingFunctionName = persistentSwipe ? .spring : animationStyle.function
                     self.moveNavigationView(activeContainer, to: keepLeft + activeInsetLeft, duration: scaledDuration, animated: animated, curve: curve)
 
@@ -1985,7 +2031,7 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
                             previousContainer?.backdropView.isHidden = false
                             self?.controller.setTransitionBackgroundHidden(false)
                             previous?.setTransitionBackgroundHidden(false)
-                            self?.containerView.layer?.backgroundColor = nil
+                            self?.setPersistentTransitionBackdropActive(false)
                         }
                         if completed, keepLeft == 0 {
                             if let previous {

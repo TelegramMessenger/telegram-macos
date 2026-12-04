@@ -312,11 +312,12 @@ private final class PersistentTitleLabel: View {
         var ascent: CGFloat = 0
         var descent: CGFloat = 0
         var leading: CGFloat = 0
-        CTLineGetTypographicBounds(line, &ascent, &descent, &leading)
+        let drawnWidth = CGFloat(CTLineGetTypographicBounds(line, &ascent, &descent, &leading))
         let baselineY = floorToScreenPixels(backingScaleFactor, (bounds.height + ascent - descent) / 2)
+        let x = floorToScreenPixels(backingScaleFactor, max(0, (bounds.width - drawnWidth) / 2))
 
         ctx.textMatrix = CGAffineTransform(scaleX: 1.0, y: -1.0)
-        ctx.textPosition = CGPoint(x: 0, y: baselineY)
+        ctx.textPosition = CGPoint(x: x, y: baselineY)
         CTLineDraw(line, ctx)
         ctx.restoreGState()
     }
@@ -332,7 +333,6 @@ public final class PersistentNavigationToolbarView: View {
     private let backForwardPill = BackForwardSegmentPill(frame: NSRect(origin: .zero, size: BackForwardSegmentPill.size))
     private let titleContainer = View(frame: .zero)
     private var titleLabel = PersistentTitleLabel(frame: .zero)
-    private var outgoingTitleLabel: PersistentTitleLabel?
     private weak var hostedRightView: BarView?
     private weak var hostedRightOwner: NavigationBarView?
 
@@ -377,82 +377,11 @@ public final class PersistentNavigationToolbarView: View {
         if title == currentTitle {
             return
         }
-        let previousText = currentTitle
         currentTitle = title
-
-        outgoingTitleLabel?.removeFromSuperview()
-        outgoingTitleLabel = nil
         titleLabel.layer?.removeAllAnimations()
-
-        guard style != .none, !previousText.isEmpty, bounds.width > 0 else {
-            titleLabel.title = title
-            titleLabel.frame = titleContainer.bounds
-            titleLabel.layer?.opacity = 1
-            return
-        }
-
-        let outgoing = titleLabel
-        outgoingTitleLabel = outgoing
-
-        let incoming = PersistentTitleLabel(frame: titleContainer.bounds)
-        incoming.title = title
-        titleContainer.addSubview(incoming)
-        titleLabel = incoming
-
-        let shift: CGFloat = style == .push ? 18 : -18
-        let duration: Double = 0.24
-        let outDuration: Double = 0.10
-        let timing = CAMediaTimingFunction(controlPoints: 0.22, 1.0, 0.36, 1.0)
-        let now = CACurrentMediaTime()
-
-        incoming.setFrameOrigin(NSPoint(x: shift, y: 0))
-        incoming.layer?.opacity = 0
-
-        CATransaction.begin()
-        CATransaction.setCompletionBlock { [weak self, weak outgoing] in
-            outgoing?.removeFromSuperview()
-            if self?.outgoingTitleLabel === outgoing {
-                self?.outgoingTitleLabel = nil
-            }
-        }
-
-        let outMove = CABasicAnimation(keyPath: "position.x")
-        outMove.fromValue = outgoing.layer?.position.x ?? 0
-        outMove.toValue = (outgoing.layer?.position.x ?? 0) - shift * 0.75
-        outMove.duration = outDuration
-        outMove.timingFunction = timing
-        outgoing.layer?.position.x -= shift * 0.75
-        outgoing.layer?.add(outMove, forKey: "titleOutX")
-
-        let outFade = CABasicAnimation(keyPath: "opacity")
-        outFade.fromValue = 1
-        outFade.toValue = 0
-        outFade.duration = outDuration
-        outFade.timingFunction = timing
-        outgoing.layer?.opacity = 0
-        outgoing.layer?.add(outFade, forKey: "titleOutOpacity")
-
-        let inMove = CABasicAnimation(keyPath: "position.x")
-        inMove.fromValue = shift
-        inMove.toValue = 0
-        inMove.beginTime = now + 0.04
-        inMove.duration = duration
-        inMove.fillMode = .backwards
-        inMove.timingFunction = timing
-        incoming.setFrameOrigin(.zero)
-        incoming.layer?.add(inMove, forKey: "titleInX")
-
-        let inFade = CABasicAnimation(keyPath: "opacity")
-        inFade.fromValue = 0
-        inFade.toValue = 1
-        inFade.beginTime = now + 0.04
-        inFade.duration = duration * 0.75
-        inFade.fillMode = .backwards
-        inFade.timingFunction = timing
-        incoming.layer?.opacity = 1
-        incoming.layer?.add(inFade, forKey: "titleInOpacity")
-
-        CATransaction.commit()
+        titleLabel.title = title
+        titleLabel.frame = titleContainer.bounds
+        titleLabel.layer?.opacity = 1
     }
 
     func hostRightView(_ rightView: BarView?, ownerBar: NavigationBarView?) {
@@ -495,7 +424,6 @@ public final class PersistentNavigationToolbarView: View {
         backgroundColor = .clear
         backForwardPill.updateLocalizationAndTheme(theme: theme)
         titleLabel.updateLocalizationAndTheme(theme: theme)
-        outgoingTitleLabel?.updateLocalizationAndTheme(theme: theme)
         hostedRightView?.updateLocalizationAndTheme(theme: theme)
     }
 
@@ -524,13 +452,17 @@ public final class PersistentNavigationToolbarView: View {
             rightView.updateLayout(size: rightFrame.size, transition: transition)
         }
 
-        let titleX = pillFrame.maxX + PersistentNavigationToolbarView.titleLeadingGap
-        let titleMaxX = rightWidth > 0 ? (bounds.width - rightWidth - edge - PersistentNavigationToolbarView.titleTrailingGap) : (bounds.width - edge)
-        let titleWidth = max(0, titleMaxX - titleX)
-        let titleFrame = NSRect(x: titleX, y: pillFrame.minY, width: titleWidth, height: pillFrame.height)
-        transition.updateFrame(view: titleContainer, frame: titleFrame)
-        if outgoingTitleLabel == nil {
-            titleLabel.frame = titleContainer.bounds
+        let leftOccupied = pillFrame.maxX + PersistentNavigationToolbarView.titleLeadingGap
+        let rightOccupied = rightWidth > 0 ? (rightWidth + edge + PersistentNavigationToolbarView.titleTrailingGap) : edge
+        let symmetricInset = max(leftOccupied, rightOccupied)
+        let titleFrame: NSRect
+        if bounds.width - symmetricInset * 2 >= 120 {
+            titleFrame = NSRect(x: symmetricInset, y: pillFrame.minY, width: max(0, bounds.width - symmetricInset * 2), height: pillFrame.height)
+        } else {
+            let titleMaxX = bounds.width - rightOccupied
+            titleFrame = NSRect(x: leftOccupied, y: pillFrame.minY, width: max(0, titleMaxX - leftOccupied), height: pillFrame.height)
         }
+        transition.updateFrame(view: titleContainer, frame: titleFrame)
+        titleLabel.frame = titleContainer.bounds
     }
 }
