@@ -1332,9 +1332,9 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
 
         let previousContainer = containerOf(previous)
         let persistentTransition = previous.usesPersistentToolbar && controller.usesPersistentToolbar
-        let persistentEnterOffset: CGFloat = 56
-        let persistentExitOffset: CGFloat = 36
-        let persistentDuration: Double = 0.25
+        let paneWidth = max(1, frame.width - slotLeadingInset - slotTrailingInset)
+        let persistentSlideDistance = min(paneWidth, 680)
+        let persistentDuration: Double = 0.42
 
         if persistentTransition {
             containerView.layer?.backgroundColor = controller.backdorColor.cgColor
@@ -1359,7 +1359,7 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
             controller.viewWillAppear(true);
 
             if persistentTransition {
-                nfrom = popInteractiveInset ?? (keepLeft + controller.insets.left + persistentEnterOffset)
+                nfrom = popInteractiveInset ?? (keepLeft + controller.insets.left + persistentSlideDistance)
             } else {
                 nfrom = popInteractiveInset != nil ? popInteractiveInset! : frame.width
             }
@@ -1370,9 +1370,9 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
             } else if keepLeft > 0 {
                 pto = 0
             } else if persistentTransition {
-                pto = -persistentExitOffset
+                pto = -persistentSlideDistance
             } else {
-                pto = LoomNavigationStage.retreat(width: frame.width - slotLeadingInset - slotTrailingInset, fullSlide: controller.fullSlideAnimation)
+                pto = LoomNavigationStage.retreat(width: paneWidth, fullSlide: controller.fullSlideAnimation)
             }
 
             if persistentTransition {
@@ -1395,15 +1395,15 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
             } else if previous.stake.keepLeft > 0 && previous.stake.keepLeft != frame.width {
                 nfrom = 0
             } else if persistentTransition {
-                nfrom = controller.insets.left - persistentExitOffset
+                nfrom = controller.insets.left - persistentSlideDistance
             } else {
-                nfrom = LoomNavigationStage.retreat(width: frame.width - slotLeadingInset - slotTrailingInset, fullSlide: previous.fullSlideAnimation)
+                nfrom = LoomNavigationStage.retreat(width: paneWidth, fullSlide: previous.fullSlideAnimation)
             }
 
             nto = controller.insets.left
             pfrom = previousContainer.frame.minX
             if persistentTransition {
-                pto = popInteractiveInset != nil ? max(pfrom + persistentEnterOffset, frame.width * 0.45) : persistentEnterOffset
+                pto = popInteractiveInset != nil ? max(pfrom + persistentSlideDistance * 0.5, persistentSlideDistance) : persistentSlideDistance
             } else {
                 pto = frame.width
             }
@@ -1469,14 +1469,22 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
         }
 
         let scaledDuration = persistentTransition ? persistentDuration : self.scaledAnimationDuration(controller.animationStyle.duration)
-        let moveCurve: CAMediaTimingFunctionName = persistentTransition ? .easeOut : .spring
+        let moveCurve: CAMediaTimingFunctionName = .spring
         let backdropCurve: CAMediaTimingFunctionName = .spring
         if persistentTransition {
-            if popInteractiveInset == nil {
-                controllerContainer.layer?.opacity = 0
+            if style == .push {
+                if popInteractiveInset == nil {
+                    controllerContainer.layer?.opacity = 0
+                }
+                fadeNavigationView(controllerContainer, to: 1, duration: 0.14, curve: .easeOut)
+                fadeNavigationView(previousContainer, to: 0, duration: 0.18, curve: .easeOut)
+            } else if style == .pop {
+                if popInteractiveInset == nil {
+                    controllerContainer.layer?.opacity = 0
+                }
+                fadeNavigationView(controllerContainer, to: 1, duration: 0.22, curve: .easeOut)
+                fadeNavigationView(previousContainer, to: 0, duration: 0.22, curve: .easeOut)
             }
-            fadeNavigationView(controllerContainer, to: 1, duration: scaledDuration, curve: .easeOut)
-            fadeNavigationView(previousContainer, to: 0, duration: scaledDuration * 0.72, curve: .easeOut)
         } else if style == .push {
             fadeNavigationView(controllerContainer.backdropView, to: 1, duration: scaledDuration / 3, curve: backdropCurve)
         }
@@ -1831,7 +1839,9 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
 
                     let fullSlide = self.controller.fullSlideAnimation
                     let persistentSwipe = self.controller.usesPersistentToolbar && previous.usesPersistentToolbar
-                    let startX: CGFloat = persistentSwipe ? -36 : (fullSlide ? -self.frame.width : 0)
+                    let paneWidth = max(1, self.containerView.frame.width - self.slotLeadingInset - self.slotTrailingInset)
+                    let persistentSlideDistance = min(paneWidth, 680)
+                    let startX: CGFloat = persistentSwipe ? -persistentSlideDistance : (fullSlide ? -self.frame.width : 0)
                     self.setControllerFrame(previous, frame: self.controllerFrame(for: previous, baseX: startX))
                     if persistentSwipe {
                         self.containerView.layer?.backgroundColor = self.controller.backdorColor.cgColor
@@ -1876,14 +1886,15 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
                     let width = self.containerView.frame.width
                     let fullSlide = self.controller.fullSlideAnimation
                     if self.controller.usesPersistentToolbar && previous.usesPersistentToolbar {
-                        let startX: CGFloat = -36
-                        let swipe = LoomNavigationStage.swipePosition(delta: delta, width: width, activeX: activeRestX, previousX: startX, fullSlide: false)
-                        let progress = max(0, min(1, (swipe.position - activeRestX) / max(1, width * 0.45)))
-                        activeContainer.setFrameOrigin(NSPoint(x: swipe.position, y: activeContainer.frame.minY))
-                        activeContainer.layer?.opacity = Float(max(0, 1 - progress * 0.85))
-                        previousContainer.setFrameOrigin(NSPoint(x: startX * (1 - progress) + previousInsetLeft, y: previousContainer.frame.minY))
-                        previousContainer.layer?.opacity = Float(progress)
-                        return .deltaUpdated(available: swipe.position - activeRestX)
+                        let paneWidth = max(1, width - self.slotLeadingInset - self.slotTrailingInset)
+                        let slideDistance = min(paneWidth, 680)
+                        let positive = max(0, min(delta, slideDistance))
+                        let progress = positive / slideDistance
+                        activeContainer.setFrameOrigin(NSPoint(x: activeRestX + positive, y: activeContainer.frame.minY))
+                        activeContainer.layer?.opacity = Float(max(0, 1 - progress * 0.65))
+                        previousContainer.setFrameOrigin(NSPoint(x: -slideDistance + positive + previousInsetLeft, y: previousContainer.frame.minY))
+                        previousContainer.layer?.opacity = Float(min(1, progress * 1.2))
+                        return .deltaUpdated(available: positive)
                     }
                     let previousStart = keepLeft > 0 ? 0 : LoomNavigationStage.retreat(width: width - self.slotLeadingInset - self.slotTrailingInset, fullSlide: fullSlide)
                     let swipe = LoomNavigationStage.swipePosition(delta: delta, width: width, activeX: activeRestX, previousX: previousStart, fullSlide: fullSlide)
@@ -1945,15 +1956,16 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
                     let previousContainer = self.containerOf(previous)
                     let persistentSwipe = self.controller.usesPersistentToolbar && previous.usesPersistentToolbar
 
-                    let scaledDuration = persistentSwipe ? 0.22 : self.scaledAnimationDuration(animationStyle.duration)
-                    let curve: CAMediaTimingFunctionName = persistentSwipe ? .easeOut : animationStyle.function
+                    let scaledDuration = persistentSwipe ? 0.36 : self.scaledAnimationDuration(animationStyle.duration)
+                    let curve: CAMediaTimingFunctionName = persistentSwipe ? .spring : animationStyle.function
                     self.moveNavigationView(activeContainer, to: keepLeft + activeInsetLeft, duration: scaledDuration, animated: animated, curve: curve)
 
                     let previousStart: CGFloat
                     if keepLeft > 0 {
                         previousStart = 0
                     } else if persistentSwipe {
-                        previousStart = -36
+                        let paneWidth = max(1, self.containerView.frame.width - self.slotLeadingInset - self.slotTrailingInset)
+                        previousStart = -min(paneWidth, 680)
                     } else if self.controller.fullSlideAnimation {
                         previousStart = -(self.containerView.frame.width - slotLeadingInset - slotTrailingInset)
                     } else {

@@ -74,7 +74,8 @@ private final class BackForwardSegmentContentView: View {
         ctx.addPath(capsule)
         ctx.clip()
 
-        let activePress = (pressed == .back && canGoBack) || (pressed == .forward && canGoForward)
+        let activeHighlight = (pressed == .back && canGoBack) || (pressed == .forward && canGoForward)
+            || (hovered == .back && canGoBack) || (hovered == .forward && canGoForward)
 
         func drawHighlight(_ segment: Segment, enabled: Bool) {
             guard enabled else { return }
@@ -82,16 +83,15 @@ private final class BackForwardSegmentContentView: View {
             if pressed == segment {
                 alpha = 0.14
             } else if hovered == segment {
-                alpha = 0.06
+                alpha = 0.08
             } else {
                 return
             }
-            let inset: CGFloat = 3
-            let pillH = h - inset * 2
-            let pillW = half - inset - 1
-            let x = segment == .back ? inset : (half + 1)
-            let rect = CGRect(x: x, y: inset, width: pillW, height: pillH)
-            let path = CGPath(roundedRect: rect, cornerWidth: pillH / 2, cornerHeight: pillH / 2, transform: nil)
+            let inset: CGFloat = 5
+            let diameter = h - inset * 2
+            let x = segment == .back ? inset : (w - inset - diameter)
+            let rect = CGRect(x: x, y: inset, width: diameter, height: diameter)
+            let path = CGPath(roundedRect: rect, cornerWidth: diameter / 2, cornerHeight: diameter / 2, transform: nil)
             ctx.setFillColor(text.withAlphaComponent(alpha).cgColor)
             ctx.addPath(path)
             ctx.fillPath()
@@ -100,7 +100,7 @@ private final class BackForwardSegmentContentView: View {
         drawHighlight(.back, enabled: canGoBack)
         drawHighlight(.forward, enabled: canGoForward)
 
-        if !activePress {
+        if !activeHighlight {
             let dividerHeight: CGFloat = 18
             let dividerRect = CGRect(x: floor(half) - 0.5, y: (h - dividerHeight) / 2, width: 1, height: dividerHeight)
             ctx.setFillColor(text.withAlphaComponent(0.18).cgColor)
@@ -399,9 +399,11 @@ public final class PersistentNavigationToolbarView: View {
         titleContainer.addSubview(incoming)
         titleLabel = incoming
 
-        let shift: CGFloat = style == .push ? 14 : -14
-        let duration: Double = 0.22
+        let shift: CGFloat = style == .push ? 18 : -18
+        let duration: Double = 0.24
+        let outDuration: Double = 0.10
         let timing = CAMediaTimingFunction(controlPoints: 0.22, 1.0, 0.36, 1.0)
+        let now = CACurrentMediaTime()
 
         incoming.setFrameOrigin(NSPoint(x: shift, y: 0))
         incoming.layer?.opacity = 0
@@ -416,16 +418,16 @@ public final class PersistentNavigationToolbarView: View {
 
         let outMove = CABasicAnimation(keyPath: "position.x")
         outMove.fromValue = outgoing.layer?.position.x ?? 0
-        outMove.toValue = (outgoing.layer?.position.x ?? 0) - shift
-        outMove.duration = duration
+        outMove.toValue = (outgoing.layer?.position.x ?? 0) - shift * 0.75
+        outMove.duration = outDuration
         outMove.timingFunction = timing
-        outgoing.layer?.position.x -= shift
+        outgoing.layer?.position.x -= shift * 0.75
         outgoing.layer?.add(outMove, forKey: "titleOutX")
 
         let outFade = CABasicAnimation(keyPath: "opacity")
         outFade.fromValue = 1
         outFade.toValue = 0
-        outFade.duration = duration * 0.75
+        outFade.duration = outDuration
         outFade.timingFunction = timing
         outgoing.layer?.opacity = 0
         outgoing.layer?.add(outFade, forKey: "titleOutOpacity")
@@ -433,7 +435,9 @@ public final class PersistentNavigationToolbarView: View {
         let inMove = CABasicAnimation(keyPath: "position.x")
         inMove.fromValue = shift
         inMove.toValue = 0
+        inMove.beginTime = now + 0.04
         inMove.duration = duration
+        inMove.fillMode = .backwards
         inMove.timingFunction = timing
         incoming.setFrameOrigin(.zero)
         incoming.layer?.add(inMove, forKey: "titleInX")
@@ -441,7 +445,9 @@ public final class PersistentNavigationToolbarView: View {
         let inFade = CABasicAnimation(keyPath: "opacity")
         inFade.fromValue = 0
         inFade.toValue = 1
-        inFade.duration = duration
+        inFade.beginTime = now + 0.04
+        inFade.duration = duration * 0.75
+        inFade.fillMode = .backwards
         inFade.timingFunction = timing
         incoming.layer?.opacity = 1
         incoming.layer?.add(inFade, forKey: "titleInOpacity")
