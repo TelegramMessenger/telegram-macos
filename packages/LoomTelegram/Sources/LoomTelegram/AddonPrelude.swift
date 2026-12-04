@@ -2,7 +2,7 @@ import Foundation
 
 public enum LoomAddonPrelude {
     public static let components: [String] = [
-        "Screen", "SettingsColumn", "SettingsScreen", "FillScreen", "SectionGap", "Header", "Footer", "Card",
+        "PageStyle", "Screen", "SettingsColumn", "SettingsScreen", "FillScreen", "SectionGap", "Header", "Footer", "Card",
         "Row", "RowIcon", "RowTitle", "RowTitleDesc", "RowValue", "RowNext", "RowCheck", "RowSwitch", "RowSeparator", "RowLoading",
         "Switch", "Checkbox", "Radio", "SwitchRow", "LinkRow", "SelectorRow", "ActionRow", "InputRow",
         "SegmentText", "SegmentRow", "StepSliderRow", "PeerRow",

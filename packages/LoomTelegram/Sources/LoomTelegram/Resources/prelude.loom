@@ -31,17 +31,36 @@ component EmptyState(text = "", header = "", icon = "icon.emptySearch", loading 
 component LoadingState() { EmptyState(loading: true) }
 component LoadingRow(height = 42) { HStack(spacing: 0) { Spinner().padding(leading: 1, top: 1) }.frame(height: height - 1).fillWidth() }
 component RowLoading() { Spinner().color(.grayIcon) }
-component SectionGap() { Spacer().frame(height: 20) }
+component PageStyle() { slot use(["settings": false, "radius": 20, "inset": 14]) }
+component SettingsStyle() { slot use(["settings": true, "radius": 12, "inset": 10]) }
+component SectionGap() {
+    PageStyle { slot use(s) { Spacer().frame(height: s.settings ? 10 : 20) } }
+}
 component Header(text, selectable = false, tight = false) {
-    Text(text).font(.caption).color(.listGray).markdown().onLink { emit("link", url) }.selectable(selectable).padding(leading: 34, top: tight ? 0 : 4, bottom: tight ? 5 : 7, trailing: 20)
+    PageStyle {
+        slot use(s) {
+            let words = s.settings && text == upper(text) ? split(lower(text), " ") : []
+            let minor = ["a", "an", "and", "as", "at", "but", "by", "for", "in", "nor", "of", "on", "or", "the", "to", "with"]
+            let title = s.settings && text == upper(text) ? (regexMatches(text, "[A-Z]") == true ? join(map(range(count(words)), i => i > 0 && contains(minor, words[i]) ? words[i] : upper(substring(words[i], 0, 1)) + substring(words[i], 1)), " ") : upper(substring(lower(text), 0, 1)) + substring(lower(text), 1)) : text
+            Text(title).font(s.settings ? "headline" : "caption").fontWeight(s.settings ? "bold" : nil).color(s.settings ? "text" : "listGray").smoothFonts(s.settings).markdown().onLink { emit("link", url) }.selectable(selectable).padding(leading: s.settings ? 30 : 34, top: s.settings ? 0 : (tight ? 0 : 4), bottom: s.settings ? 6 : (tight ? 5 : 7), trailing: s.settings ? 30 : 20)
+        }
+    }
 }
 component Footer(text, selectable = false, bold = true, tight = false) {
-    Text(text).font(.caption).color(.listGray).markdown(bold ? true : "links").onLink { emit("link", url) }.selectable(selectable).padding(leading: 34, top: tight ? 5 : 9, bottom: tight ? 0 : 2, trailing: 20)
+    PageStyle {
+        slot use(s) {
+            Text(text).font(s.settings ? "footnote" : "caption").color(.listGray).smoothFonts(s.settings).markdown(bold ? true : "links").onLink { emit("link", url) }.selectable(selectable).padding(leading: s.settings ? 30 : 34, top: s.settings ? 6 : (tight ? 5 : 9), bottom: s.settings ? 0 : (tight ? 0 : 2), trailing: s.settings ? 30 : 20)
+        }
+    }
 }
 component Card(trailing = 1) {
-    VStack(spacing: 0) {
-        VStack(spacing: 0) { content; Spacer().frame(height: trailing) }.background(.card).cornerRadius(20).clip().fillWidth()
-    }.padding(h: 20)
+    PageStyle {
+        slot use(s) {
+            VStack(spacing: 0) {
+                VStack(spacing: 0) { content; Spacer().frame(height: trailing) }.background(.card).cornerRadius(s.radius, curve: s.settings ? "continuous" : "circular").clip().fillWidth()
+            }.padding(h: 20)
+        }
+    }
 }
 component StatsChart(chart, detail = nil) {
     let active = detail.source == chart.source && detail.source != nil ? detail.data : chart
@@ -66,19 +85,51 @@ component StatsChart(chart, detail = nil) {
         }.padding(h: 14, v: 12)
     }
 }
-component RowSeparator(inset = 0) { Divider().padding(leading: 14 + inset, trailing: 14) }
+component RowSeparator(inset = 0) {
+    PageStyle {
+        slot use(s) {
+            Divider().padding(leading: s.settings ? 10 : 14 + inset, trailing: s.inset)
+        }
+    }
+}
 component Row(id, height = 40, enabled = true) {
-    HStack(spacing: 0) { content }.padding(h: 14).frame(minHeight: height).fillWidth().pressColor(.highlight).mask("row").disabled(!enabled).onTap { if enabled { emit("open", id) } else { emit("disabled", id) } }.onMenu { emit("menu", id) }.id(id)
+    PageStyle {
+        slot use(s) {
+            HStack(spacing: 0) { content }.padding(h: s.inset, v: s.settings ? 10 : 0).frame(minHeight: s.settings && height == 40 ? 38 : height).fillWidth().pressColor(.highlight).mask("row").disabled(!enabled).onTap { if enabled { emit("open", id) } else { emit("disabled", id) } }.onMenu { emit("menu", id) }.id(id)
+        }
+    }
 }
-component RowIcon(name) { Image(name).mask("thumb").padding(top: 2, trailing: 10) }
-component RowTitle(text, color = "text", enabled = true) { Text(text).font(.row).color(enabled ? color : "secondary").padding(bottom: 1) }
+component RowIcon(name) {
+    PageStyle {
+        slot use(s) {
+            Image(name).frame(width: s.settings ? 20 : nil, height: s.settings ? 20 : nil).contentMode(s.settings ? "fit" : "").mask("thumb").padding(top: s.settings ? 1.5 : 2, bottom: s.settings ? 1.5 : 0, trailing: 10)
+        }
+    }
+}
+component RowTitle(text, color = "text", enabled = true) {
+    PageStyle {
+        slot use(s) {
+            Text(text).font(s.settings ? "body" : "row").color(enabled ? color : "secondary").padding(bottom: s.settings ? 0 : 1).smoothFonts(s.settings)
+        }
+    }
+}
 component RowTitleDesc(title, desc, enabled = true, descColor = "text") {
-    VStack(spacing: 3, alignment: .leading) {
-        Text(title).font(.row).color(enabled ? "text" : "secondary").padding(bottom: 1)
-        Text(desc).font(.body).color(descColor).padding(bottom: 1)
-    }.justify(.spaceBetween).padding(top: 5, bottom: 3).fillHeight().accessibility(title, help: desc)
+    PageStyle {
+        slot use(s) {
+            VStack(spacing: 3, alignment: .leading) {
+                Text(title).font(s.settings ? "headline" : "row").color(enabled ? "text" : "secondary").padding(bottom: s.settings ? 0 : 1).smoothFonts(s.settings)
+                Text(desc).font(s.settings ? "footnote" : "body").color(s.settings && descColor == "text" ? "secondary" : descColor).padding(bottom: s.settings ? 0 : 1).smoothFonts(s.settings)
+            }.justify(s.settings ? .center : .spaceBetween).padding(top: s.settings ? 0 : 5, bottom: s.settings ? 0 : 3).frame(minHeight: s.settings ? 33 : nil, maxHeight: s.settings ? nil : "infinity").accessibility(title, help: desc)
+        }
+    }
 }
-component RowValue(text) { Text(text).font(.row).color(.secondary).padding(bottom: 1) }
+component RowValue(text) {
+    PageStyle {
+        slot use(s) {
+            Text(text).font(s.settings ? "body" : "row").color(.secondary).padding(bottom: s.settings ? 0 : 1).smoothFonts(s.settings)
+        }
+    }
+}
 component RowNext(gap = 6) { Image("next").padding(leading: gap) }
 component RowCheck(on) { Image("check").hidden(!on).accessibility(role: "radioButton", value: true); Spacer().frame(width: 0).hidden(on).accessibility(role: "radioButton", value: false) }
 component RowSwitch(on, enabled = true, controlled = false) { Toggle(value: on).disabled(!enabled).controlled(controlled) }
@@ -94,19 +145,30 @@ component SwitchRow(title, on, id, enabled = true, controlled = false) {
         .padding(h: 14).frame(height: 40).fillWidth().pressColor(.highlight).disabled(!enabled).onTap { if enabled { emit("toggle", id) } else { emit("disabled", id) } }.onMenu { emit("menu", id) }.id(id)
 }
 component SegmentText(title, subtitle) {
-    VStack(spacing: 4, alignment: .leading) { Text(title).font(.row).color(.text).lineLimit(2); Text(subtitle).font(.body).color(.secondary).lineLimit(2) }
+    PageStyle {
+        slot use(s) {
+            VStack(spacing: s.settings ? 3 : 4, alignment: .leading) {
+                Text(title).font(s.settings ? "headline" : "row").color(.text).lineLimit(2).smoothFonts(s.settings)
+                Text(subtitle).font(s.settings ? "footnote" : "body").color(.secondary).lineLimit(2).smoothFonts(s.settings)
+            }
+        }
+    }
 }
 component SegmentRow(title, subtitle, titles, selected, id, enabled = true) {
-    ViewThatFits {
-        HStack(spacing: 16) {
-            SegmentText(title: title, subtitle: subtitle).frame(minWidth: 180).fillWidth()
-            Segments(titles: titles, selected: selected, compact: true).frame(width: count(titles) * 68 + 6).disabled(!enabled).onChange { emit("select", id, newValue) }
-        }.pixelCenter()
-        VStack(spacing: 12, alignment: .trailing) {
-            SegmentText(title: title, subtitle: subtitle).fillWidth()
-            Segments(titles: titles, selected: selected, compact: true).frame(width: count(titles) * 68 + 6).disabled(!enabled).onChange { emit("select", id, newValue) }
+    PageStyle {
+        slot use(s) {
+            ViewThatFits {
+                HStack(spacing: 16) {
+                    SegmentText(title: title, subtitle: subtitle).frame(minWidth: 180).fillWidth()
+                    Segments(titles: titles, selected: selected, compact: true).frame(width: count(titles) * 68 + 6).disabled(!enabled).onChange { emit("select", id, newValue) }
+                }.pixelCenter()
+                VStack(spacing: 12, alignment: .trailing) {
+                    SegmentText(title: title, subtitle: subtitle).fillWidth()
+                    Segments(titles: titles, selected: selected, compact: true).frame(width: count(titles) * 68 + 6).disabled(!enabled).onChange { emit("select", id, newValue) }
+                }
+            }.padding(leading: s.inset, top: s.settings ? 10 : 12, bottom: s.settings ? 10 : 11, trailing: s.inset).fillWidth().id(id)
         }
-    }.padding(leading: 14, top: 12, bottom: 11, trailing: 14).fillWidth().id(id)
+    }
 }
 component StepSliderRow(value, steps, id, markers = []) {
     StepSlider(value: value, steps: steps, markers: markers).padding(h: 14, v: 12).fillWidth().onChange { emit("select", id, newValue) }
@@ -156,28 +218,36 @@ component ActionRow(title, id, color = "accent") {
     Row(id: id) { RowTitle(text: title, color: color); Spacer() }
 }
 component InputRow(text, id, placeholder = "", limit = 0, secure = false, counter = false, allow = "", prefix = "", suffix = "") {
-    ZStack(alignment: .bottomTrailing) {
-        HStack(spacing: 0) {
-            TextField(placeholder, text: text).secure(secure).limit(counter ? 0 : limit).allow(allow).prefix(prefix).suffix(suffix).id(id).fillWidth().onChange { emit("input", id, text) }.onTap { emit("submit", id) }
-        }.padding(trailing: counter ? 20 : 0).fillWidth()
-        if counter {
-            if utf16(text) >= floor(limit / 3) * 2 && utf16(text) != limit {
-                Text(str(limit - utf16(text))).font(size: 11).color(utf16(text) > limit ? "red" : "secondary").padding(trailing: 2)
-            }
+    PageStyle {
+        slot use(s) {
+            ZStack(alignment: .bottomTrailing) {
+                HStack(spacing: 0) {
+                    TextField(placeholder, text: text).secure(secure).limit(counter ? 0 : limit).allow(allow).prefix(prefix).suffix(suffix).id(id).fillWidth().onChange { emit("input", id, text) }.onTap { emit("submit", id) }
+                }.padding(trailing: counter ? 20 : 0).fillWidth()
+                if counter {
+                    if utf16(text) >= floor(limit / 3) * 2 && utf16(text) != limit {
+                        Text(str(limit - utf16(text))).font(size: 11).color(utf16(text) > limit ? "red" : "secondary").padding(trailing: 2)
+                    }
+                }
+            }.padding(leading: s.inset, top: s.settings ? 10 : 12, bottom: s.settings ? 10 : 11, trailing: s.inset).fillWidth()
         }
-    }.padding(leading: 14, top: 12, bottom: 11, trailing: 14).fillWidth()
+    }
 }
 component SecretInputRow(secret, id, length = 0, placeholder = "", limit = 0, counter = false) {
-    ZStack(alignment: .bottomTrailing) {
-        HStack(spacing: 0) {
-            TextField(placeholder).secure(true).secretField(secret).limit(counter ? 0 : limit).id(id).fillWidth().onChange { emit("input", id, newValue.length) }.onTap { emit("submit", id) }
-        }.padding(trailing: counter ? 20 : 0).fillWidth()
-        if counter {
-            if length >= floor(limit / 3) * 2 && length != limit {
-                Text(str(limit - length)).font(size: 11).color(length > limit ? "red" : "secondary").padding(trailing: 2)
-            }
+    PageStyle {
+        slot use(s) {
+            ZStack(alignment: .bottomTrailing) {
+                HStack(spacing: 0) {
+                    TextField(placeholder).secure(true).secretField(secret).limit(counter ? 0 : limit).id(id).fillWidth().onChange { emit("input", id, newValue.length) }.onTap { emit("submit", id) }
+                }.padding(trailing: counter ? 20 : 0).fillWidth()
+                if counter {
+                    if length >= floor(limit / 3) * 2 && length != limit {
+                        Text(str(limit - length)).font(size: 11).color(length > limit ? "red" : "secondary").padding(trailing: 2)
+                    }
+                }
+            }.padding(leading: s.inset, top: s.settings ? 10 : 12, bottom: s.settings ? 10 : 11, trailing: s.inset).fillWidth()
         }
-    }.padding(leading: 14, top: 12, bottom: 11, trailing: 14).fillWidth()
+    }
 }
 component ProfileIdentityField(text, id, placeholder) {
     VStack(spacing: 0) {
@@ -198,21 +268,33 @@ component ProfileIdentityCard(firstName, lastName, firstId, lastId, id) {
     }
 }
 component SearchRow(text, id = "search", placeholder = "") {
-    HStack(spacing: 0) {
-        SearchField(placeholder == "" ? l10n("SearchField.Search") : placeholder, text: text).id(id).fillWidth().onChange { emit("search", id, newValue) }
-    }.padding(h: 14, v: 10).frame(height: 50).fillWidth()
+    PageStyle {
+        slot use(s) {
+            HStack(spacing: 0) {
+                SearchField(placeholder == "" ? l10n("SearchField.Search") : placeholder, text: text).id(id).fillWidth().onChange { emit("search", id, newValue) }
+            }.padding(h: s.inset, v: 10).frame(height: 50).fillWidth()
+        }
+    }
 }
 component RichInputRow(text, id, entities = [], placeholder = "", limit = 0, counter = false, transforms = true, linkHosts = [], placeholderLines = 1, emoji = false, play = "loop") {
-    HStack(spacing: 0) {
-        TextField(placeholder, text: text).rich(["entities": entities, "transforms": transforms, "linkHosts": linkHosts, "counter": counter, "emoji": emoji, "play": play]).limit(limit).placeholderLines(placeholderLines).id(id).fillWidth()
-            .onChange { emit("input", id, text, newValue.entities ?? entities) }.onTap { emit("submit", id) }
-    }.padding(leading: 14, top: 12, bottom: 12, trailing: emoji ? 42 : 18).fillWidth()
+    PageStyle {
+        slot use(s) {
+            HStack(spacing: 0) {
+                TextField(placeholder, text: text).rich(["entities": entities, "transforms": transforms, "linkHosts": linkHosts, "counter": counter, "emoji": emoji, "play": play]).limit(limit).placeholderLines(placeholderLines).id(id).fillWidth()
+                    .onChange { emit("input", id, text, newValue.entities ?? entities) }.onTap { emit("submit", id) }
+            }.padding(leading: s.inset, top: s.settings ? 10 : 12, bottom: s.settings ? 10 : 12, trailing: emoji ? 42 : (s.settings ? 14 : 18)).fillWidth()
+        }
+    }
 }
 component ReactionInputRow(text, id, entities = [], placeholder = "", level = nil, builtin = []) {
-    HStack(spacing: 0) {
-        TextField(placeholder, text: text).rich(["entities": entities, "transforms": false, "reactions": true, "level": level, "builtin": builtin]).id(id).fillWidth()
-            .onChange { emit("input", id, text, newValue.entities ?? entities) }.onTap { emit("submit", id) }
-    }.padding(leading: 14, top: 12, bottom: 12).fillWidth()
+    PageStyle {
+        slot use(s) {
+            HStack(spacing: 0) {
+                TextField(placeholder, text: text).rich(["entities": entities, "transforms": false, "reactions": true, "level": level, "builtin": builtin]).id(id).fillWidth()
+                    .onChange { emit("input", id, text, newValue.entities ?? entities) }.onTap { emit("submit", id) }
+            }.padding(leading: s.inset, top: s.settings ? 10 : 12, bottom: s.settings ? 10 : 12, trailing: s.inset).fillWidth()
+        }
+    }
 }
 component PeerRow(id, avatar, title, status = "", statusColor = "secondary", value = "", badge = "", mark = "", markWidth = 16, leftMark = "", trust = "", selected = false, selectable = false, checked = false, height = 50, photo = 36, enabled = true, select = "", picked = false, passLeft = false, deleting = false, deletable = true, tag = "", tagColor = "accent", tagTap = false, switchable = false, on = false, actions = [], button = "", inset = 14, photoBadge = "", paidBadge = "", paidWidth = 0, monoforum = false, statusImage = "") {
     HStack(spacing: 0) {
@@ -435,7 +517,11 @@ component CodeBlock(code, language = "", color = "accent", fill = "", size = 13,
     }.padding(top: 3)
 }
 component InputError(text) {
-    Text(text).font(.body).color(.red).padding(leading: 34, top: 2, bottom: 2, trailing: 20).transition(.fade)
+    PageStyle {
+        slot use(s) {
+            Text(text).font(s.settings ? "footnote" : "body").color(.red).padding(leading: s.settings ? 30 : 34, top: 2, bottom: 2, trailing: 20).transition(.fade)
+        }
+    }
 }
 component ErrorLabel(text, shown = true) {
     HStack(spacing: 0) { if text != "" { Text(text).font(size: 13).color("#ff3b30").lineLimit(1).padding(leading: 2, trailing: 2) } }.justify(.center).pixelCenter("round").fillWidth().frame(height: 16).opacity(shown ? 1 : 0).animation(duration: 0.2, curve: "easeOut")

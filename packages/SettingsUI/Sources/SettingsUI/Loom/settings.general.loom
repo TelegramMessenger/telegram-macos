@@ -6,6 +6,8 @@ meta swipeBackUsesDistanceThreshold = true
 
 import generalSettings
 
+component PageStyle() { SettingsStyle { slot use(s) { slot use(s) } } }
+
 state data = ["ready": false, "liteMode": false, "spellWhileTyping": false, "spellGrammar": false, "spellAuto": false, "emojiReplacements": false, "predictEmoji": true, "bigEmoji": false, "showAssistant": false, "contactsTab": false, "callsTab": false, "statusBar": false, "previewChats": false, "rtf": false, "largePhotos": false, "forceTouch": "", "sending": "enter", "profileId": false, "plugins": false, "loomDeveloper": false] from generalSettings.state()
 
 on toggle(id) { generalSettings.toggle(id) }
@@ -14,18 +16,10 @@ component CheckRow(title, id, on) {
     Row(id: id) { RowTitle(text: title); Spacer(); RowCheck(on: on) }
 }
 
-component TableHeader(text) {
-    Text(text).font(.caption).color(.listGray).markdown().padding(leading: 34, top: 4, bottom: 5, trailing: 20)
-}
-
-component TableFooter(text) {
-    Text(text).font(.caption).color(.listGray).markdown().padding(leading: 34, top: 5, bottom: 0, trailing: 20)
-}
-
 SettingsScreen {
     if data.ready {
-        SectionGap().frame(height: 16)
-        TableHeader(text: l10n("GeneralSettings.EnergySaving"))
+        SectionGap()
+        Header(text: l10n("GeneralSettings.EnergySaving"))
         Card {
             Row(id: "liteMode") {
                 RowTitle(text: l10n("GeneralSettings.LiteMode"))
@@ -34,8 +28,8 @@ SettingsScreen {
                 RowNext()
             }.onTap { generalSettings.open("liteMode") }
         }
-        SectionGap().frame(height: 16)
-        TableHeader(text: l10n("GeneralSettings.Spelling.Title"))
+        SectionGap()
+        Header(text: l10n("GeneralSettings.Spelling.Title"))
         Card {
             SwitchRow(title: l10n("GeneralSettings.Spelling.CheckWhileTyping"), on: data.spellWhileTyping, id: "spellWhileTyping")
             RowSeparator()
@@ -43,8 +37,8 @@ SettingsScreen {
             RowSeparator()
             SwitchRow(title: l10n("GeneralSettings.Spelling.CheckSpellingAutomatically"), on: data.spellAuto, id: "spellAuto")
         }
-        SectionGap().frame(height: 16)
-        TableHeader(text: l10n("GeneralSettings.Emoji"))
+        SectionGap()
+        Header(text: l10n("GeneralSettings.Emoji"))
         Card {
             SwitchRow(title: l10n("GeneralSettings.EmojiReplacements"), on: data.emojiReplacements, id: "emojiReplacements")
             if !data.predictEmoji {
@@ -54,8 +48,8 @@ SettingsScreen {
             RowSeparator()
             SwitchRow(title: l10n("GeneralSettings.BigEmoji"), on: data.bigEmoji, id: "bigEmoji")
         }
-        SectionGap().frame(height: 16)
-        TableHeader(text: l10n("GeneralSettings.InterfaceHeader"))
+        SectionGap()
+        Header(text: l10n("GeneralSettings.InterfaceHeader"))
         Card {
             if !data.showAssistant {
                 SwitchRow(title: l10n("GeneralSettings.ShowContactsTab"), on: data.contactsTab, id: "contactsTab")
@@ -67,9 +61,9 @@ SettingsScreen {
             RowSeparator()
             SwitchRow(title: l10n("GeneralSettings.PreviewChats.Text"), on: data.previewChats, id: "previewChats")
         }
-        TableFooter(text: l10n("GeneralSettings.PreviewChats.Info"))
-        SectionGap().frame(height: 16)
-        TableHeader(text: l10n("GeneralSettings.ShortcutsHeader"))
+        Footer(text: l10n("GeneralSettings.PreviewChats.Info"))
+        SectionGap()
+        Header(text: l10n("GeneralSettings.ShortcutsHeader"))
         Card {
             Row(id: "shortcuts") {
                 RowTitle(text: l10n("GeneralSettings.Shortcuts"))
@@ -78,15 +72,15 @@ SettingsScreen {
                 RowNext()
             }.onTap { generalSettings.open("shortcuts") }
         }
-        SectionGap().frame(height: 16)
-        TableHeader(text: l10n("GeneralSettings.AdvancedHeader"))
+        SectionGap()
+        Header(text: l10n("GeneralSettings.AdvancedHeader"))
         Card {
             SwitchRow(title: l10n("GeneralSettings.CopyRTF"), on: data.rtf, id: "rtf")
             RowSeparator()
             SwitchRow(title: l10n("GeneralSettings.SendLargePhotos"), on: data.largePhotos, id: "largePhotos")
         }
-        SectionGap().frame(height: 16)
-        TableHeader(text: l10n("GeneralSettings.ForceTouchHeader"))
+        SectionGap()
+        Header(text: l10n("GeneralSettings.ForceTouchHeader"))
         Card {
             CheckRow(title: l10n("GeneralSettings.ForceTouch.Reply"), id: "forceTouchReply", on: data.forceTouch == "reply").onTap { generalSettings.setForceTouch("reply") }
             RowSeparator()
@@ -96,21 +90,21 @@ SettingsScreen {
             RowSeparator()
             CheckRow(title: l10n("GeneralSettings.ForceTouch.React"), id: "forceTouchReact", on: data.forceTouch == "react").onTap { generalSettings.setForceTouch("react") }
         }
-        SectionGap().frame(height: 16)
-        TableHeader(text: l10n("GeneralSettings.InputSettings"))
+        SectionGap()
+        Header(text: l10n("GeneralSettings.InputSettings"))
         Card {
             CheckRow(title: l10n("GeneralSettings.SendByEnter"), id: "sendEnter", on: data.sending == "enter").onTap { generalSettings.setSending("enter") }
             RowSeparator()
             CheckRow(title: l10n("GeneralSettings.SendByCmdEnter"), id: "sendCmdEnter", on: data.sending == "cmdEnter").onTap { generalSettings.setSending("cmdEnter") }
         }
-        SectionGap().frame(height: 16)
-        TableHeader(text: l10n("GeneralSettings.CallSettings.Header"))
+        SectionGap()
+        Header(text: l10n("GeneralSettings.CallSettings.Header"))
         Card { LinkRow(title: l10n("GeneralSettings.CallSettings.Text"), id: "calls").onTap { generalSettings.open("calls") } }
         SectionGap()
         Card { SwitchRow(title: l10n("GeneralSettings.ShowProfileId.Text"), on: data.profileId, id: "profileId") }
         if data.plugins || data.loomDeveloper {
-            SectionGap().frame(height: 16)
-            TableHeader(text: l10n("GeneralSettings.Customization"))
+            SectionGap()
+            Header(text: l10n("GeneralSettings.Customization"))
             Card {
                 if data.plugins {
                     LinkRow(title: l10n("Plugins.Manage"), id: "plugins").onTap { generalSettings.open("plugins") }
@@ -123,7 +117,7 @@ SettingsScreen {
                 }
             }
             if data.loomDeveloper {
-                TableFooter(text: l10n("GeneralSettings.LoomDeveloper.Info"))
+                Footer(text: l10n("GeneralSettings.LoomDeveloper.Info"))
             }
         }
     }
