@@ -499,10 +499,17 @@ public enum PrivacySecurityLoomImages {
 let hiddenChatsSettingsIcon: CGImage = {
     let side: CGFloat = 24
     return generateImage(NSMakeSize(side, side), contextGenerator: { size, ctx in
-        ctx.clear(CGRect(origin: CGPoint(), size: size))
-        ctx.addPath(CGPath(roundedRect: CGRect(origin: CGPoint(), size: size), cornerWidth: 6, cornerHeight: 6, transform: nil))
+        let bounds = CGRect(origin: CGPoint(), size: size)
+        ctx.clear(bounds)
+        ctx.addPath(CGPath(roundedRect: bounds, cornerWidth: 6.4, cornerHeight: 6.4, transform: nil))
+        ctx.clip()
         ctx.setFillColor(NSColor(red: 0x58 / 255.0, green: 0x56 / 255.0, blue: 0xD6 / 255.0, alpha: 1).cgColor)
-        ctx.fillPath()
+        ctx.fill(bounds)
+        ctx.setBlendMode(.plusLighter)
+        ctx.draw(TelegramThemeHooks.shared.image(.iconSettingsTileGradient).precomposed(flipVertical: true), in: bounds)
+        ctx.setBlendMode(.overlay)
+        ctx.draw(TelegramThemeHooks.shared.image(.iconSettingsTileBackdrop).precomposed(flipVertical: true), in: bounds)
+        ctx.setBlendMode(.normal)
         guard #available(macOS 11.0, *), let base = NSImage(systemSymbolName: "eye.slash.fill", accessibilityDescription: nil) else {
             return
         }
@@ -521,9 +528,9 @@ let hiddenChatsSettingsIcon: CGImage = {
         NSGraphicsContext.restoreGraphicsState()
         glyphContext.setBlendMode(.sourceIn)
         glyphContext.setFillColor(NSColor.white.cgColor)
-        glyphContext.fill(CGRect(origin: CGPoint(), size: size))
+        glyphContext.fill(bounds)
         if let glyph = glyphContext.makeImage() {
-            ctx.draw(glyph, in: CGRect(origin: CGPoint(), size: size))
+            ctx.draw(glyph, in: bounds)
         }
     }, scale: System.backingScale)!
 }()

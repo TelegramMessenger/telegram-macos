@@ -342,7 +342,7 @@ extension PremiumValue {
             ctx.clear(size.bounds)
             ctx.clip(to: size.bounds, mask: image)
             
-            let gradient: [NSColor] = business ? businessGradient(index) : gradient(index)
+            let gradient: [NSColor] = self == .message_privacy ? [NSColor(rgb: 0x8958ff)] : (business ? businessGradient(index) : gradient(index))
             
             let colors = gradient.compactMap { $0.cgColor }
 
@@ -354,13 +354,19 @@ extension PremiumValue {
                 
                 ctx.drawLinearGradient(gradient, start: CGPoint(x: 0, y: size.height), end: CGPoint(x: size.width, y: size.height), options: CGGradientDrawingOptions())
             }
+            ctx.setBlendMode(.plusLighter)
+            ctx.draw(TelegramThemeHooks.shared.image(.iconSettingsTileGradient).precomposed(), in: size.bounds)
+            ctx.setBlendMode(.overlay)
+            ctx.draw(TelegramThemeHooks.shared.image(.iconSettingsTileBackdrop).precomposed(), in: size.bounds)
+            ctx.setBlendMode(.normal)
         })!
         
         let result = generateImage(size, contextGenerator: { size, ctx in
             ctx.clear(size.bounds)
             
             ctx.setFillColor(NSColor.white.cgColor)
-            ctx.fill(size.bounds.insetBy(dx: 2, dy: 2))
+            ctx.addPath(CGPath(roundedRect: size.bounds.insetBy(dx: 0.5, dy: 0.5), cornerWidth: 5.9, cornerHeight: 5.9, transform: nil))
+            ctx.fillPath()
             
             ctx.draw(img, in: size.bounds)
         })!

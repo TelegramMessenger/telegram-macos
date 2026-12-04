@@ -597,6 +597,7 @@ public enum TelegramThemeImage {
     case iconPrivacySettingsActiveSessions
     case iconPrivacySettingsAutoDelete
     case iconPrivacySettingsBlocked
+    case iconPrivacySettingsPasscode
     case iconPrivacySettingsTwoStep
     case iconProfileAddMember
     case iconProfileArchive
@@ -666,6 +667,7 @@ public enum TelegramThemeImage {
     case iconSettingsNotifyPrivateChats
     case iconSettingsNotifyReactions
     case iconSettingsNotifyStories
+    case iconSettingsPassport
     case iconSettingsProfile
     case iconSettingsProxy
     case iconSettingsSecurity
@@ -673,6 +675,8 @@ public enum TelegramThemeImage {
     case iconSettingsStickers
     case iconSettingsStorage
     case iconSettingsStories
+    case iconSettingsTileBackdrop
+    case iconSettingsTileGradient
     case iconSettingsUpdate
     case iconSettingsWallet
     case iconStarCurrencyBigSize

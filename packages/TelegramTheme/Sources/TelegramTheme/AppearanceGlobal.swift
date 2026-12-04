@@ -47,7 +47,8 @@ public func generateSettingsIcon(_ icon: CGImage) -> CGImage {
     return generateImage(NSMakeSize(24, 24), contextGenerator: { size, ctx in
         ctx.clear(CGRect(origin: CGPoint(), size: size))
         ctx.setFillColor(.white)
-        ctx.fill(size.bounds.insetBy(dx: 3, dy: 3))
+        ctx.addPath(CGPath(roundedRect: size.bounds.insetBy(dx: 0.5, dy: 0.5), cornerWidth: 5.9, cornerHeight: 5.9, transform: nil))
+        ctx.fillPath()
         ctx.draw(icon, in: CGRect(origin: CGPoint(), size: size))
     }, scale: System.backingScale)!
 }
