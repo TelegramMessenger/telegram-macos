@@ -303,6 +303,7 @@ public final class StoryMediaController<Context: AccountContextProtocol> : Teleg
     
     public var parentToggleSelection: (()->Void)?
     public var onSelectionChanged: ((Bool) -> Void)?
+    public var menuItemsUpdated: (() -> Void)?
 
     private func updateState(_ f:(State) -> State) {
         statePromise.set(stateValue.modify (f))
@@ -1248,6 +1249,7 @@ public final class StoryMediaController<Context: AccountContextProtocol> : Teleg
             }
             self?.panelAnimated = true
             self?.onSelectionChanged?(state.selected != nil)
+            self?.menuItemsUpdated?()
         }))
         
     }

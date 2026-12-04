@@ -116,6 +116,23 @@ func peerMediaSearchKind(_ mode: PeerMediaCollectionMode?) -> PeerMediaSearchKin
     }
 }
 
+func peerMediaSupportsMessageSelection(_ mode: PeerMediaCollectionMode?) -> Bool {
+    switch mode {
+    case .photoOrVideo?, .gifs?, .file?, .webpage?, .music?, .voice?:
+        return true
+    default:
+        return false
+    }
+}
+
+func peerMediaDirectEditItem(_ items: [ContextMenuItem], supportsEditing: Bool) -> ContextMenuItem? {
+    guard supportsEditing else { return nil }
+    let actions = items.filter { !$0.isSeparatorItem }
+    guard actions.count == 1, let item = actions.first, item.title == L.chat.contextEdit1,
+          item.isEnabled, item.handler != nil, item.submenu == nil else { return nil }
+    return item
+}
+
 func peerMediaSelectionSurface(inProfile: Bool, rowTheme: PeerInfoRowTheme?) -> Value {
     guard inProfile, let rowTheme else { return .null }
     return .record([

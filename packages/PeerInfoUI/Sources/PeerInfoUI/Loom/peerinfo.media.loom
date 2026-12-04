@@ -10,7 +10,7 @@ meta sectionsBottom = "bottom"
 meta widthState = "width"
 
 state model = nil from peerMedia.tabs()
-state data = ["ids": [], "loaded": false, "bot": false, "channel": false, "initial": nil, "profile": false, "myStoriesOnly": false, "fallback": nil, "canSearch": false, "searching": false, "selecting": false, "panel": false, "selected": 0, "canDelete": false, "canForward": false, "selectionIcons": nil, "surface": nil]
+state data = ["ids": [], "loaded": false, "bot": false, "channel": false, "initial": nil, "profile": false, "myStoriesOnly": false, "fallback": nil, "canMore": false, "directEdit": false, "canSearch": false, "searching": false, "selecting": false, "panel": false, "selected": 0, "canDelete": false, "canForward": false, "selectionIcons": nil, "surface": nil]
 state tabs = ["titles": [], "ids": [], "selected": 0, "label": "PeerMedia.SharedMedia"]
 state tabInputs = nil
 state picked = false
@@ -23,16 +23,20 @@ state bar = [["id": "search", "image": "icon.chatSearch", "label": "VoiceOver.Co
 func presentation(model) {
     let stories = model.myStoriesOnly
     let mode = model.mode
-    let count = model.selected ?? 0
+    let selectedCount = model.selected ?? 0
+    let actions = filter(model.actions ?? [], item => !item.separator)
+    let action = actions[0]
     return [
         "ids": stories ? [mode] : model.ids, "loaded": stories || model.loaded,
         "initial": stories ? mode : model.initial, "fallback": model.fallback,
         "bot": model.bot, "channel": model.channel, "profile": model.profile, "myStoriesOnly": stories,
         "canSearch": mode == -3 || model.hasSearchablePage, "searching": model.searching,
-        "selecting": stories ? model.storySelecting : model.selected != nil,
-        "panel": model.hasMessageSelection && mode != -3 && mode != -6 && mode != -2,
-        "selected": count, "canDelete": model.reporting || model.canDelete,
-        "canForward": model.reporting ? count > 0 : model.canForward,
+        "canMore": stories || count(actions) > 0,
+        "directEdit": !stories && model.supportsEditing && count(actions) == 1 && action.edit && action.enabled && action.handler && !action.submenu,
+        "selecting": stories ? model.storySelecting : model.supportsEditing && model.selected != nil,
+        "panel": !stories && model.hasMessageSelection && model.supportsMessageSelection,
+        "selected": selectedCount, "canDelete": model.reporting || model.canDelete,
+        "canForward": model.reporting ? selectedCount > 0 : model.canForward,
         "surface": model.surface, "selectionIcons": model.selectionIcons
     ]
 }
@@ -62,7 +66,7 @@ func selectedIndex() = count(tabs.ids) == 0 ? -1 : findIndex(data.ids, x => "\(x
 func updateChrome() {
     bar = [
         ["id": "search", "image": "icon.chatSearch", "label": "VoiceOver.Common.Search", "hidden": !data.canSearch],
-        data.selecting ? ["id": "select", "title": "Navigation.Done", "hidden": count(data.ids) == 0] : ["id": "more", "image": "icon.chatActions", "label": "VoiceOver.Common.More", "menu": true, "hidden": count(data.ids) == 0]
+        data.selecting ? ["id": "select", "title": "Navigation.Done", "hidden": count(data.ids) == 0] : ["id": data.directEdit ? "edit" : "more", "image": data.directEdit ? "icon.composeNewChat" : "icon.chatActions", "label": data.directEdit ? "Chat.Context.Edit1" : "VoiceOver.Common.More", "menu": !data.directEdit, "hidden": count(data.ids) == 0 || !data.canMore]
     ]
     bottom = data.panel ? 70 : 0
     if searching != data.searching {
@@ -107,9 +111,11 @@ on change(name) {
 on barButton(id) {
     if id == "search" && data.canSearch {
         peerMedia.toggleSearch()
-    } else if id == "select" {
+    } else if id == "select" && data.selecting {
         peerMedia.toggleSelection()
-    } else if id == "more" {
+    } else if id == "edit" && data.directEdit && !data.selecting {
+        emit("directEdit")
+    } else if id == "more" && data.canMore && !data.directEdit && !data.selecting {
         peerMedia.more()
     }
 }
