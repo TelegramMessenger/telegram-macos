@@ -495,8 +495,10 @@ public enum RichTextEditorLoomLibrary {
             }
             call.send(event, [])
         }
-        libraries.implementAction("richTextEditor.handleReturn") { _, _ in
-            session.handleReturnKey()
+        libraries.implementAction("richTextEditor.handleReturn") { _, call in
+            session.handleReturnKey { id, kind in
+                call.send("sendReady", [.int(id), .string(kind)])
+            }
         }
         libraries.implementAction("richTextEditor.showMenu") { args, call in
             guard let kind = args.first?.text, let view = call.origin as? LoomView else { return }
