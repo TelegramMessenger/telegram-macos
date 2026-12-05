@@ -591,8 +591,17 @@ final class AccountContext {
                 return primary?.id == account.id
             }
             |> distinctUntilChanged
-            let networkAvailable = account.networkState
-            |> map { state -> Bool in
+            let walletAvailable = account.postbox.preferencesView(keys: [PreferencesKeys.appConfiguration])
+            |> map { view -> Bool in
+                let configuration = view.values[PreferencesKeys.appConfiguration]?.get(AppConfiguration.self) ?? AppConfiguration.defaultValue
+                return WalletConfiguration.with(appConfiguration: configuration).isAvailable
+            }
+            |> distinctUntilChanged
+            let walletNetworkUsable = combineLatest(account.networkState, walletAvailable)
+            |> map { state, isAvailable -> Bool in
+                guard isAvailable else {
+                    return false
+                }
                 if case .waitingForNetwork = state {
                     return false
                 } else {
@@ -606,7 +615,7 @@ final class AccountContext {
                 storageNamespace: "telegram.\(environment).\(UInt64(bitPattern: account.peerId.toInt64()))",
                 applicationInForeground: AccountContext.applicationIsVisible(),
                 accountIsCurrent: accountIsCurrent,
-                networkAvailable: networkAvailable,
+                networkAvailable: walletNetworkUsable,
                 applicationIsPasscodeLocked: (NSApp.delegate as? AppDelegate)?.isPasscodeLocked ?? .single(false),
                 log: { message in
                     Logger.shared.log("WalletContext", message)
