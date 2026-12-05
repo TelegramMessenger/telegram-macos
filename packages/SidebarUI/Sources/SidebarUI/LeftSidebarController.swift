@@ -97,6 +97,7 @@ public final class LeftSidebarView: LiquidGlassView {
     private var record: [String: Value] = [:]
     private var pushed: Value?
     private var contentHeight: CGFloat = 0
+    private var folderDrop: (any SidebarFolderDropTarget)?
 
     var loomView: LoomView? {
         screen?.view
@@ -133,10 +134,34 @@ public final class LeftSidebarView: LiquidGlassView {
         session.view = self
         let images = LeftSidebarImages(context: context, fallback: (context as? LoomUIContextProviding)?.loomImages)
         let libraries = LeftSidebarSession.libraries(session, context: context)
-        guard let screen = LoomEmbeddedScreen(.bundled(id: "sidebar.folders", bundle: .module), environment: loom, account: context as AnyObject, frame: listFrame, state: ["m": .record(LoomRecord(["w": .double(Double(bounds.width)), "rows": .list([]), "lo": .int(0)]))], libraries: libraries, images: images, hostTextRegistry: images.titles) else { return }
+        guard let screen = LoomEmbeddedScreen(.bundled(id: "sidebar.folders", bundle: .module), environment: loom, account: context as AnyObject, frame: listFrame, state: ["m": .record(LoomRecord(["w": .double(Double(bounds.width)), "rows": .list([]), "lo": .int(0)]))], libraries: libraries, images: images, rendersInitially: false, hostTextRegistry: images.titles) else { return }
+        screen.view.preferLayerBackedListRendering()
+        screen.view.updateNow()
         self.screen = screen
         self.images = images
         addSubview(screen.view, positioned: .below, relativeTo: edit)
+        registerForDraggedTypes(environment.folderDropTypes)
+        folderDrop = environment.makeFolderDropTarget(view: screen.view, targets: { [weak self] in
+            guard let self, let view = self.loomView else { return [] }
+            return self.session.entries.map { entry in
+                guard case let .folder(_, _, filter, unread, _) = entry else { preconditionFailure() }
+                let id = String(entry.stableId)
+                return (filter, "folder." + id, ["folder.icon." + id, unread > 0 && view.element(withId: "folder.badge." + id) != nil ? "folder.badge." + id : "", "folder.title." + id])
+            }
+        }, appearance: { [weak images] id, snapshots in
+            images?.folderDropAppearance(id, snapshots: snapshots)
+        }, selectionFrame: { [weak self] in
+            guard let self, let view = self.loomView, let scroll = view.element(withId: "folders.list") else { return nil }
+            var y = view.renderedFrame(scroll).minY - scroll.scrollOffset.y
+            for row in self.record["rows"]?.asList ?? [] {
+                guard case let .record(record) = row, let height = record["h"]?.asDouble else { continue }
+                if record["selected"]?.isTruthy == true, let id = Int32(record["id"]?.text ?? "") {
+                    return (id, view.convert(NSRect(x: 0, y: y, width: view.bounds.width, height: CGFloat(height)), to: nil))
+                }
+                y += CGFloat(height)
+            }
+            return nil
+        })
         needsLayout = true
     }
 
@@ -211,6 +236,22 @@ public final class LeftSidebarView: LiquidGlassView {
         motion.duration = 0.2
         motion.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
         layer.add(motion, forKey: "folderTopInset")
+    }
+
+    public override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation { folderDrop?.update(sender) ?? [] }
+    public override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation { folderDrop?.update(sender) ?? [] }
+    public override func draggingExited(_ sender: NSDraggingInfo?) { folderDrop?.exit() }
+    public override func draggingEnded(_ sender: NSDraggingInfo) { folderDrop?.exit() }
+    public override func prepareForDragOperation(_ sender: NSDraggingInfo) -> Bool { !(folderDrop?.update(sender).isEmpty ?? true) }
+    public override func performDragOperation(_ sender: NSDraggingInfo) -> Bool { folderDrop?.perform(sender) ?? false }
+
+    public override var isHidden: Bool {
+        didSet { if isHidden { folderDrop?.exit() } }
+    }
+
+    public override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if window == nil { folderDrop?.exit() }
     }
 
     private var listFrame: NSRect {

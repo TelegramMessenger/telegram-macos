@@ -26,6 +26,8 @@ final class LeftSidebarImages: LoomImageSource {
     private var titleIDs: Set<String> = []
     private var stickers: [String: (item: InlineStickerItem, color: NSColor)] = [:]
     private var generation = 0
+    private var dropTitles: [String: (NSAttributedString, LoomHostTextLayout, CGFloat)] = [:]
+    private var dropArtwork: [String: SidebarFolderDropArtwork] = [:]
 
     init(context: any AccountContextProtocol, fallback: LoomImageSource?) {
         self.context = context
@@ -36,6 +38,8 @@ final class LeftSidebarImages: LoomImageSource {
         generation += 1
         images.removeAll()
         stickers.removeAll()
+        dropTitles.removeAll()
+        dropArtwork.removeAll()
         let previous = titleIDs
         titleIDs.removeAll()
         return previous
@@ -45,6 +49,26 @@ final class LeftSidebarImages: LoomImageSource {
         for removed in previousTitles.subtracting(titleIDs) {
             titles.unregister(removed)
         }
+    }
+
+    func putDropTitle(_ id: String, drawable: NSAttributedString, layout: LoomHostTextLayout, width: CGFloat) {
+        dropTitles[id] = (drawable, layout, width)
+    }
+
+    func putDropArtwork(_ id: String, selected: Bool, icons: (CGImage, CGImage, CGImage), badge: CGImage?) {
+        guard let (drawable, layout, width) = dropTitles[id] else { return }
+        dropArtwork["folder." + id] = SidebarFolderDropArtwork(selected: selected, icons: icons, badge: badge, drawable: drawable,
+                                                             layout: layout, width: width, alternateColor: selected ? theme.colors.text : theme.colors.accent)
+    }
+
+    func folderDropAppearance(_ id: String, snapshots: () -> [CGImage?]) -> SidebarFolderDropAppearance? {
+        guard let artwork = dropArtwork[id] else { return nil }
+        let images = artwork.images(title: {
+            let images = snapshots()
+            return images.count == 3 ? images[2] : nil
+        })
+        guard images.count == 3 else { return nil }
+        return (artwork, artwork.selected, { images })
     }
 
     func putTitle(_ id: String, _ title: LoomHostTextLayout) -> Value {
@@ -135,6 +159,7 @@ enum LeftSidebarLoom {
             return (range, images.putSticker(key, item: item, color: color), rect)
         }
         let title = emojis.isEmpty ? base : (layout(emojis: emojis) ?? base)
+        images.putDropTitle(id, drawable: drawable, layout: title, width: width)
         return (shape.size, images.putTitle(id, title))
     }
 
@@ -179,6 +204,12 @@ enum LeftSidebarLoom {
         attr.append(string: folder.title, color: color, font: .medium(10))
         environment.applyInlineStickers(to: attr, entities: folder.entities, isPremium: context.isPremium, animated: folder.enableAnimations)
         let (textSize, spans) = title(attr, width: max(1, width - 10), color: color, id: id, animated: folder.enableAnimations, images: images)
+        let folderIcon = FolderIcon(folder)
+        func masked(_ icon: CGImage) -> CGImage { badgeImage.map { cutout(icon, badge: $0) } ?? icon }
+        let idleIcon = masked(folderIcon.icon(for: .sidebar, image: environment.folderImage))
+        let accentIcon = masked(folderIcon.icon(for: .sidebarActive, image: environment.folderImage))
+        let neutralIcon = masked(environment.folderImage(folderIcon.emoticon.iconName).precomposed(theme.colors.text.withAlphaComponent(0.95)))
+        images.putDropArtwork(id, selected: selected, icons: (idleIcon, accentIcon, neutralIcon), badge: badgeImage)
         let iconSize = icon.systemSize
         let ix = ((width - iconSize.width) / 2).rounded()
         let badgeSize = badgeImage?.systemSize ?? .zero

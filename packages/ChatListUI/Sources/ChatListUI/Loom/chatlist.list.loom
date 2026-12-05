@@ -1,4 +1,5 @@
 meta analytics = "chat_list"
+meta chatListFolderDrag = true
 meta background = "clear"
 meta scrollEndDistance = 1200
 meta accessibilityLinkFrames = true
@@ -336,14 +337,14 @@ component ChatCompact(chat, active, lit, selectedRow = false, lottie = "") {
             if chat.topicIcon != "" { TopicIcon(chat: chat, active: active, size: 30).margin(leading: 17, top: 17) }
             else if chat.ring != "" { ChatRingAvatar(chat: chat, lottie: lottie).margin(leading: 7, top: 7) }
             else if lottie != "" { Media(lottie).value(chat.animate ? 1 : 0).frame(width: 50, height: 50).margin(leading: 7, top: 7).disabled(true).accessibility(role: "none") }
-            else { Image(chat.avatar).frame(width: 50, height: 50).margin(leading: 7, top: 7) }
+            else { Image(chat.avatar).frame(width: 50, height: 50).margin(leading: 7, top: 7).id("avatar-" + chat.id) }
             ChatAvatarMarks(chat: chat, active: active, selectedRow: selectedRow, x: 7, y: 7)
             if chat.badge != "" {
                 ZStack(alignment: .bottomTrailing) {
                     CompactBadge(text: chat.badge, fill: active ? "chatBadgeSelected" : (chat.badgeMuted ? "chatBadgeMuted" : "chatBadge"), ink: active ? "chatBadgeSelectedText" : "card").margin(trailing: 7, bottom: 7)
                 }.frame(width: 64, height: 64).zIndex(1)
             } else if chat.online {
-                Image(active ? "icon.chatListOnlineActive" : "icon.chatListOnline").margin(leading: 42, top: 45)
+                Image(active ? "icon.chatListOnlineActive" : "icon.chatListOnline").margin(leading: 42, top: 45).id("folder-drag-mark-online-" + chat.id)
             }
             if !chat.hidden && focusPulse.id == chat.id {
                 ChatFocusPulse(height: 50, width: 50, radius: 25).margin(leading: 7, top: 7)
@@ -354,21 +355,21 @@ component ChatCompact(chat, active, lit, selectedRow = false, lottie = "") {
 }
 
 component ChatAvatarMarks(chat, active, selectedRow = false, x = 10, y = 10) {
-    if chat.live { ZStack(alignment: .top) { Image(active ? "icon.chatListLiveActive" : "icon.chatListLive") }.frame(width: 50).margin(leading: x, top: y - 10 + chat.liveTop).accessibility(role: "none") }
+    if chat.live { ZStack(alignment: .top) { Image(active ? "icon.chatListLiveActive" : "icon.chatListLive") }.frame(width: 50).margin(leading: x, top: y - 10 + chat.liveTop).accessibility(role: "none").id("folder-drag-mark-live-" + chat.id) }
     if chat.timer != "" && !chat.community && !chat.online && !chat.call {
-        Image(chat.compact && chat.badge != "" ? "" : "chatlist-timer:" + chat.peerId + ":" + chat.timer).frame(width: 21, height: 21).margin(leading: x + 32, top: y + 29).accessibility(role: "none")
+        Image(chat.compact && chat.badge != "" ? "" : "chatlist-timer:" + chat.peerId + ":" + chat.timer).frame(width: 21, height: 21).margin(leading: x + 32, top: y + 29).accessibility(role: "none").id("folder-drag-mark-timer-" + chat.id)
     }
     if chat.community && !chat.compact {
         ZStack(alignment: .bottomTrailing) {
             ZStack { Image("icon.chatListCommunityDropdown").accessibility(role: "none") }
                 .frame(width: 20, height: 20).glass(radius: 999, appearance: "light", interactive: true, shadow: true, border: true)
                 .id("community-" + chat.id).pressScale(1.03).onTap { emit("community", chat.id) }.accessibility(l10n("CommunityView.Title"), role: "button")
-        }.frame(width: 52, height: 52).margin(leading: x, top: y)
+        }.frame(width: 52, height: 52).margin(leading: x, top: y).id("folder-drag-mark-community-" + chat.id)
     }
-    if chat.star { ZStack(alignment: .bottomTrailing) { Image(active ? "icon.chatListStarActive" : "icon.chatListStar") }.frame(width: 54, height: 50).margin(leading: x, top: y).accessibility(role: "none") }
+    if chat.star { ZStack(alignment: .bottomTrailing) { Image(active ? "icon.chatListStarActive" : "icon.chatListStar") }.frame(width: 54, height: 50).margin(leading: x, top: y).accessibility(role: "none").id("folder-drag-mark-star-" + chat.id) }
     if chat.call && !(chat.compact && chat.badge != "") {
         Media(chat.compact ? "chatlist-call:compact" : "chatlist-call:normal").value(selectedRow ? 1 : 0)
-            .frame(width: 20, height: 20).margin(leading: x + 33, top: y + 32).disabled(true).accessibility(role: "none")
+            .frame(width: 20, height: 20).margin(leading: x + 33, top: y + 32).disabled(true).accessibility(role: "none").id("folder-drag-mark-call-" + chat.id)
     }
 }
 
@@ -403,12 +404,12 @@ component ChatRow(chat, selectedRow, highlighted = false, edge = false, press = 
             if chat.stack { Media("chatlist-stack").frame(width: 50, height: 50).margin(leading: 10, top: 10).disabled(true) }
             if chat.ring != "" && full { ChatAvatarRing(chat: chat) }
             else if chat.ring != "" { ChatRingAvatar(chat: chat).margin(leading: 10, top: 10) }
-            else if chat.community && full { Image(chat.avatar).frame(width: 50, height: 50).pressScale(1.03).pressOpacity(1).onTap { emit("community", chat.id) }.accessibility(l10n("VoiceOver.ChatList.OpenCommunity"), role: "button").margin(leading: 10, top: 10) }
-            else { Image(chat.avatar).frame(width: 50, height: 50).margin(leading: 10, top: 10) }
+            else if chat.community && full { Image(chat.avatar).frame(width: 50, height: 50).pressScale(1.03).pressOpacity(1).onTap { emit("community", chat.id) }.accessibility(l10n("VoiceOver.ChatList.OpenCommunity"), role: "button").margin(leading: 10, top: 10).id("avatar-" + chat.id) }
+            else { Image(chat.avatar).frame(width: 50, height: 50).margin(leading: 10, top: 10).id("avatar-" + chat.id) }
         }
         if chat.online && shown {
             let onlineIcon = active ? "icon.chatListOnlineActive" : "icon.chatListOnline"
-            Image(!peek && (full || chat.badge == "") ? onlineIcon : "").margin(leading: 45, top: 48)
+            Image(!peek && (full || chat.badge == "") ? onlineIcon : "").margin(leading: 45, top: 48).id("folder-drag-mark-online-" + chat.id)
         }
         if shown { ChatAvatarMarks(chat: chat, active: active, selectedRow: selectedRow) }
         if (chat.hidden || unhiding) && chat.badge != "" {

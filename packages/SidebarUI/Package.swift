@@ -45,6 +45,6 @@ let package = Package(
             .product(name: "LoomUI", package: "Loom"),
             .product(name: "LoomTelegram", package: "LoomTelegram"),
         ], exclude: ["Loom"], swiftSettings: benchSettings, plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
-        .testTarget(name: "SidebarUITests", dependencies: ["SidebarUI"])
+        .testTarget(name: "SidebarUITests", dependencies: ["SidebarUI", .product(name: "LoomCore", package: "Loom"), .product(name: "LoomCompiler", package: "Loom"), .product(name: "LoomUI", package: "Loom")])
     ]
 )

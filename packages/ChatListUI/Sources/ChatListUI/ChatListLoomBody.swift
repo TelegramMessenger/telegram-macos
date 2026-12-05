@@ -209,6 +209,7 @@ final class ChatListLoomBody {
             ChatListLoomRows.applyFolderTagTheme(&context.theme, presentation: theme)
             return context
         }
+        ChatListFolderLoomPointer.register()
         let hostText = LoomHostText(limit: 19, keepsTextForRegistration: true)
         guard let screen = try? LoomScreenController(.bundled(id: "chatlist.list", bundle: .module), environment: environment,
                                                      hostTextRegistry: hostText) else { return nil }
@@ -1063,6 +1064,54 @@ final class ChatListLoomBody {
             self.publishGraceBanner()
             self.publishSessionCard()
             self.updateStateCaptions()
+        }
+        loomView.plugin(ChatListFolderLoomPointer.self)?.candidate = { [weak self, weak loomView] point in
+            guard let self, let loomView,
+                  let avatar = loomView.deepestElement(at: point, where: { $0.style.id.hasPrefix("avatar-") }),
+                  let surface = ChatListFolderLoomSurface(view: loomView, element: avatar) else { return nil }
+            let key = String(avatar.style.id.dropFirst("avatar-".count))
+            var cachedEntry: AppearanceWrapperEntry<UIChatListEntry>?
+            var cachedItem: ChatListRowItem?
+            let item: () -> ChatListRowItem? = { [weak self] in
+                guard let self, let makeItem = self.makeItem else { return nil }
+                let current: ChatListRowItem?
+                if let legacy = self.legacy[key] {
+                    current = legacy as? ChatListRowItem
+                } else if let entry = self.entries[key] {
+                    if cachedEntry !== entry {
+                        cachedEntry = entry
+                        cachedItem = self.item(for: key, makeItem: makeItem) as? ChatListRowItem
+                    }
+                    current = cachedItem
+                } else { return nil }
+                guard let item = current, case .chat = item.mode, !item.isGroup, !item.isAd, !item.isSecret, !item.hideContent,
+                      !item.context.isFrozen, !self.isHiddenRow(key), item.peer?.id.namespace != Namespaces.Peer.SecretChat else { return nil }
+                return item
+            }
+            guard item() != nil else { return nil }
+            let decorations = loomView.elements(where: { $0.style.id.hasPrefix("folder-drag-mark-") && $0.style.id.hasSuffix("-" + key) }).compactMap {
+                ChatListFolderLoomSurface(view: loomView, element: $0)
+            }
+            return ChatListFolderLoomPointer.Candidate(avatar: surface, decorations: decorations, eligible: { [weak loomView] in
+                loomView?.window != nil && item() != nil
+            }, begin: { [weak loomView] event, candidate in
+                guard let loomView, let item = item(), let peer = item.peer, let frame = candidate.avatar.frame,
+                      let presentation = ChatListFolderDragPresentation(origin: candidate.avatar, decorations: candidate.decorations, shadowColor: theme.colors.text.withAlphaComponent(0.25), backgroundColor: theme.colors.background.withAlphaComponent(0)) else { return nil }
+                let source = ChatListFolderDragSource(context: item.context, peer: peer, validSurface: { [weak loomView] in
+                    guard let loomView, loomView.window != nil, !loomView.isRevealActive, !loomView.isReordering else { return false }
+                    return candidate.avatar.visibleFrame != nil && candidate.eligible()
+                })
+                source.presentation = presentation
+                let pasteboard = NSPasteboardItem()
+                pasteboard.setString(source.token, forType: ChatListFolderDrop.pasteboardType)
+                let dragging = NSDraggingItem(pasteboardWriter: pasteboard)
+                let inset: CGFloat = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 8 : 11
+                dragging.setDraggingFrame(frame.insetBy(dx: -inset, dy: -inset), contents: presentation.draggingImage)
+                presentation.lift()
+                let session = loomView.beginDraggingSession(with: [dragging], event: event, source: source)
+                session.animatesToStartingPositionsOnCancelOrFail = false
+                return ChatListFolderLoomPointer.Session(cancel: { source.consume() }, isPresenting: { presentation.isPresenting })
+            })
         }
         loomView.peerDropTargets = { [weak self] point in
             self?.peerDropTarget(atWindowPoint: point)
