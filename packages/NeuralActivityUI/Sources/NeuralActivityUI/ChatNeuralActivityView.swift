@@ -637,10 +637,16 @@ struct ChatNeuralCloud {
                     strand.inside += dt
                 }
                 let grip = ChatNeuralCloud.ramp(strand.inside, from: 0.05, to: 0.18)
-                strand.velocity -= offset * (well / pow(distance * distance + soft * soft, 1.5) * (1 - grip) * dt)
-                strand.velocity -= (strand.velocity - drift) * min(1, dt * (0.6 + 20 * depth))
+                let softened: Float = distance * distance + soft * soft
+                let pull: Float = well / pow(softened, 1.5) * (1 - grip) * dt
+                strand.velocity -= offset * pull
+                let damping: Float = min(1, dt * (0.6 + 20 * depth))
+                strand.velocity -= (strand.velocity - drift) * damping
                 if grip > 0 {
-                    strand.velocity += ((anchor - strand.position) * (18 * grip) + drift - strand.velocity) * min(1, dt * 24 * grip)
+                    let toAnchor: SIMD2<Float> = (anchor - strand.position) * (18 * grip)
+                    let correction: SIMD2<Float> = toAnchor + drift - strand.velocity
+                    let rate: Float = min(1, dt * 24 * grip)
+                    strand.velocity += correction * rate
                 }
                 strand.position += strand.velocity * dt
                 strand.trail.append(strand.position)
