@@ -75,7 +75,18 @@ public final class InstantViewBrowserSession {
         stack.observeFullScreen(window)
     }
 
+    public var isEditingFindText: Bool { stack.currentArticle?.isEditingFindText == true }
+
+    public func performPageFind(_ action: NSTextFinder.Action) -> Bool {
+        stack.currentArticle?.performPageFind(action) ?? false
+    }
+
+    public func dismissPageFind() -> Bool {
+        stack.currentArticle?.dismissPageFind() ?? false
+    }
+
     public func back() {
+        _ = dismissPageFind()
         stack.back()
     }
 
@@ -102,6 +113,7 @@ public final class InstantViewBrowserSession {
     }
 
     public func viewWillDisappear(_ animated: Bool) {
+        _ = dismissPageFind()
         stack.viewWillDisappear(animated)
     }
 

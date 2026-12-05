@@ -71,6 +71,14 @@ public final class InstantViewInBrowser: LoomScreenController, BrowserPage {
         return menu
     }
 
+    public func performPageFind(_ action: NSTextFinder.Action) -> Bool {
+        session.performPageFind(action)
+    }
+
+    public func dismissPageFind() -> Bool {
+        session.dismissPageFind()
+    }
+
     public func backButtonPressed() {
         session.back()
     }
@@ -132,7 +140,9 @@ public final class InstantViewInBrowser: LoomScreenController, BrowserPage {
         ]
         for (key, modifiers, priority, name) in keys {
             window?.set(handler: { [weak self] _ in
-                self?.handle("key", [.string(name)]) == true ? .invoked : .rejected
+                if name == "escape", self?.dismissPageFind() == true { return .invoked }
+                if self?.session.isEditingFindText == true { return .invokeNext }
+                return self?.handle("key", [.string(name)]) == true ? .invoked : .rejected
             }, with: self, for: key, priority: priority, modifierFlags: modifiers)
         }
     }

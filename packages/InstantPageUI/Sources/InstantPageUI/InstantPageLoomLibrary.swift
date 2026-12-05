@@ -97,6 +97,18 @@ public final class InstantPageArticle {
         session.screen = screen
     }
 
+    public var isEditingFindText: Bool { session.pageFind.isEditing }
+
+    @discardableResult
+    public func performPageFind(_ action: NSTextFinder.Action) -> Bool {
+        session.pageFind.perform(action)
+    }
+
+    @discardableResult
+    public func dismissPageFind() -> Bool {
+        session.pageFind.dismiss()
+    }
+
     public func scrollPage(direction: Direction) {
         let name = direction == .up ? "up" : "down"
         _ = screen?.handle("scrollPage", [.string(name)])
@@ -399,6 +411,15 @@ final class InstantPageSession {
     weak var article: InstantPageArticle?
     weak var screen: LoomScreenController?
     private weak var loomView: LoomView?
+    lazy var pageFind = InstantPageLoomFind(projection: LoomTextFindProjection(localize: { key, args in
+        Localization.translate(key: key, args.map { value -> CVarArg in
+            if let number = value.asInt { return number }
+            return value.text
+        })
+    }, evaluate: { name, args in
+        guard name == "instantPage.containsRTL" else { return nil }
+        return .bool(InstantPageDocumentBuilder.containsRTL(args.first?.asString ?? ""))
+    }))
     private var scrollObserverId: Int?
 
     private(set) var webPage: TelegramMediaWebpage {
@@ -585,6 +606,7 @@ final class InstantPageSession {
             scrollObserverId = nil
         }
         loomView = view
+        pageFind.attach(view)
         scrollObserverId = view.addScrollObserver { [weak self] scroll in
             self?.handleScroll(scroll)
         }

@@ -174,6 +174,9 @@ public protocol BrowserInstantViewSession: AnyObject {
     var fontSerif: Bool { get }
     var canGoBack: Bool { get }
     var currentArticle: BrowserInstantViewArticle? { get }
+    var isEditingFindText: Bool { get }
+    func performPageFind(_ action: NSTextFinder.Action) -> Bool
+    func dismissPageFind() -> Bool
     func attach(_ screen: LoomScreenController)
     func setWindow(_ window: Window?)
     func back()
@@ -182,6 +185,12 @@ public protocol BrowserInstantViewSession: AnyObject {
     func viewDidAppear(_ animated: Bool)
     func viewWillDisappear(_ animated: Bool)
     func viewDidDisappear(_ animated: Bool)
+}
+
+public extension BrowserInstantViewSession {
+    var isEditingFindText: Bool { false }
+    func performPageFind(_ action: NSTextFinder.Action) -> Bool { false }
+    func dismissPageFind() -> Bool { false }
 }
 
 public struct BrowserHooks {

@@ -536,6 +536,7 @@ private final class WebpageModalSession: NSObject, WKNavigationDelegate, WKUIDel
     private var webViewControl: WebpageWebViewControl?
     private var webViewHost: WebpageWebViewHostView?
     private var webView: NoScrollWebView?
+    var findWebView: WKWebView? { webView }
 
     private var needCloseConfirmation = false {
         didSet {
