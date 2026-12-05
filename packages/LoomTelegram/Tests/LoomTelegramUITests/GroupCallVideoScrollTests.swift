@@ -33,7 +33,8 @@ final class GroupCallVideoScrollTests: XCTestCase {
         videoHeight: Int = 320,
         memberCount: Int = 24,
         hasMultipleUnpinnedVideos: Bool = true,
-        isConference: Bool = false
+        isConference: Bool = false,
+        videoContentHeight: Int? = nil
     ) throws -> LoomView {
         let members: [Value] = (1...memberCount).map { index in
             .record([
@@ -50,7 +51,7 @@ final class GroupCallVideoScrollTests: XCTestCase {
                 "x": .int(index * 170),
                 "y": .int(0),
                 "w": .int(165),
-                "h": .int(videoHeight),
+                "h": .int(videoContentHeight ?? videoHeight),
             ])
         }
         let view = LoomView(document: try document(), initialState: [
@@ -62,6 +63,8 @@ final class GroupCallVideoScrollTests: XCTestCase {
                 "hasMainVideo": .bool(true),
                 "hasMultipleUnpinnedVideos": .bool(hasMultipleUnpinnedVideos),
                 "videoAreaHeight": .int(videoHeight),
+                "videoContentHeight": .int(videoContentHeight ?? videoHeight),
+                "videoOverflows": .bool(videoContentHeight != nil),
                 "videoTiles": .list(tiles),
                 "members": .list(members),
                 "isConference": .bool(isConference),
@@ -128,6 +131,18 @@ final class GroupCallVideoScrollTests: XCTestCase {
                 XCTAssertEqual(try frame("video-area", in: view), video)
             }
         }
+    }
+
+    func testWideVideoGridScrollsWhenTilesOverflowTheArea() throws {
+        let view = try makeView(width: 900, height: 600, videoHeight: 400, videoContentHeight: 1000)
+        let scroll = try XCTUnwrap(view.element(id: "video-scroll"))
+        let area = try frame("video-area", in: view)
+        XCTAssertEqual(area.height, 1000)
+        try wheel(view, delta: -300, y: 200)
+        XCTAssertEqual(scroll.scrollOffset.y, 300)
+        XCTAssertEqual(try frame("video-area", in: view), area.offsetBy(dx: 0, dy: -300))
+        try wheel(view, delta: 5000, y: 200)
+        XCTAssertEqual(scroll.scrollOffset.y, 0)
     }
 
     func testGridCanScrollOutWhenAllParticipantsFitAfterIt() throws {
