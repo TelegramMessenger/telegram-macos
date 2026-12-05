@@ -44,6 +44,16 @@ private final class AppBrowserInstantViewSession: BrowserInstantViewSession {
         }
     }
 
+    var isEditingFindText: Bool { session.isEditingFindText }
+
+    func performPageFind(_ action: NSTextFinder.Action) -> Bool {
+        session.performPageFind(action)
+    }
+
+    func dismissPageFind() -> Bool {
+        session.dismissPageFind()
+    }
+
     func attach(_ screen: LoomScreenController) {
         session.attach(screen)
     }

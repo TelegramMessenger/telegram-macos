@@ -6,6 +6,7 @@ import Foundation
 import FoundationUtils
 import InAppSettings
 import InputDataUI
+import KeyboardKey
 import LocalAnimations
 import Localization
 import LockdownMode
@@ -28,6 +29,7 @@ import WebKit
 public final class WebappBrowser: Window {
     private var hostedSize: NSSize = .zero
     private var onLayoutSize: ((NSSize) -> Void)?
+    fileprivate var findAction: ((NSTextFinder.Action) -> Bool)?
 
     public init(parent: Window) {
         let windowFrame = parent.frame
@@ -74,7 +76,20 @@ public final class WebappBrowser: Window {
         self.contentView?.layer?.animateScaleSpring(from: 0.8, to: 1.0, duration: 0.2)
     }
 
+    @discardableResult
+    public func performPageFindAction(_ action: NSTextFinder.Action) -> Bool {
+        findAction?(action) ?? false
+    }
+
+    public override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if let action = browserFindAction(character: event.charactersIgnoringModifiers, modifiers: event.modifierFlags), performPageFindAction(action) { return true }
+        if event.keyCode == 53, event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty,
+           performPageFindAction(.hideFindInterface) { return true }
+        return super.performKeyEquivalent(with: event)
+    }
+
     public override func close() {
+        _ = performPageFindAction(.hideFindInterface)
         super.close()
     }
 
@@ -298,6 +313,7 @@ enum WebappBrowserLoomLibrary {
 }
 
 final class WebappBrowserSession {
+    private let findHandlerOwner = NSObject()
     private struct Snapshot: Equatable {
         var tabs: [BrowserTabData] = []
         var fullscreen: Bool = false
@@ -430,11 +446,28 @@ final class WebappBrowserSession {
 
     deinit {
         actionsDisposable.dispose()
+        window?.removeAllHandlers(for: findHandlerOwner)
     }
 
     func attach(owner: WebappBrowserController, screen: LoomScreenController) {
         self.owner = owner
         self.screen = screen
+        window?.removeAllHandlers(for: findHandlerOwner)
+        window?.findAction = { [weak self] action in
+            guard let self, let selected = self.stateValue.with({ $0.selected }), let entry = self.pages[selected.unique] else { return false }
+            return entry.findHost?.performFind(action) ?? entry.page?.performPageFind(action) ?? false
+        }
+        for key in [KeyboardKey.F, .G] {
+            window?.set(handler: { [weak self] event in
+                guard let action = browserFindAction(character: event.charactersIgnoringModifiers, modifiers: event.modifierFlags) else { return .invokeNext }
+                return self?.window?.performPageFindAction(action) == true ? .invoked : .invokeNext
+            }, with: findHandlerOwner, for: key, priority: .modal)
+        }
+        window?.set(escape: { [weak self] event in
+            guard event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty,
+                  (self?.window?.firstResponder as? NSTextView)?.hasMarkedText() != true else { return .invokeNext }
+            return self?.window?.performPageFindAction(.hideFindInterface) == true ? .invoked : .invokeNext
+        }, with: findHandlerOwner, priority: .modal)
     }
 
     func start() {
@@ -463,6 +496,8 @@ final class WebappBrowserSession {
     }
 
     func teardown() {
+        window?.removeAllHandlers(for: findHandlerOwner)
+        window?.findAction = nil
         actionsDisposable.dispose()
         for page in pages.values {
             page.dispose()
@@ -932,7 +967,8 @@ final class WebappBrowserPageEntry {
     private let context: any AccountContextProtocol
     private weak var session: WebappBrowserSession?
     private(set) var controller: ViewController?
-    private var page: BrowserPage?
+    fileprivate var page: BrowserPage?
+    fileprivate weak var findHost: WebappBrowserPageHostView?
     private let disposable = MetaDisposable()
     private let externalStateDisposable = MetaDisposable()
     private var appeared: Bool = false
@@ -990,6 +1026,7 @@ final class WebappBrowserPageEntry {
 
     func updateLocalizationAndTheme(theme: PresentationTheme) {
         controller?.updateLocalizationAndTheme(theme: theme)
+        findHost?.pageFindBar?.updateLocalizationAndTheme(theme: theme)
     }
 
     func willAppear(_ animated: Bool) {
@@ -1209,8 +1246,62 @@ private final class WebappBrowserSiteImages: LoomImageSource {
     }
 }
 
-private final class WebappBrowserPageHostView: NSView {
+private final class WebappBrowserPageHostView: NSView, BrowserPageFindContainer {
+    let pageFind = BrowserPageFind()
+    weak var page: (any BrowserPage)?
+    weak var pageView: NSView?
+    var pageFindBar: PageFindBarView? {
+        didSet {
+            oldValue?.removeFromSuperview()
+            if let pageFindBar { addSubview(pageFindBar) }
+            needsLayout = true
+        }
+    }
+    var findBarView: NSView? {
+        didSet {
+            oldValue?.removeFromSuperview()
+            if let findBarView {
+                findBarView.isHidden = !isFindBarVisible
+                addSubview(findBarView)
+            }
+            needsLayout = true
+        }
+    }
+    var isFindBarVisible = false {
+        didSet {
+            findBarView?.isHidden = !isFindBarVisible
+            needsLayout = true
+        }
+    }
+    var contentView: NSView? { pageView }
+    func findBarViewDidChangeHeight() { needsLayout = true }
     override var isFlipped: Bool { true }
+
+    func performFind(_ action: NSTextFinder.Action) -> Bool {
+        if let webView = page?.findWebView {
+            pageFind.attach(webView: webView, container: self)
+            return pageFind.perform(action)
+        }
+        return page?.performPageFind(action) ?? false
+    }
+
+    @objc func performFindPanelAction(_ sender: Any?) {
+        guard let item = sender as? NSMenuItem, item.tag >= 0, let action = NSTextFinder.Action(rawValue: UInt(item.tag)) else { return }
+        _ = performFind(action)
+    }
+
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if let action = browserFindAction(character: event.charactersIgnoringModifiers, modifiers: event.modifierFlags), performFind(action) { return true }
+        return super.performKeyEquivalent(with: event)
+    }
+
+    override func layout() {
+        super.layout()
+        let bar: NSView? = pageFindBar ?? (isFindBarVisible ? findBarView : nil)
+        let height = min(bounds.height, bar?.frame.height ?? 0)
+        bar?.frame = NSRect(x: 0, y: 0, width: bounds.width, height: height)
+        pageView?.frame = browserFindContentFrame(bounds: bounds, findBarHeight: height, visible: bar != nil)
+    }
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -1235,6 +1326,9 @@ private final class WebappBrowserPageControl: LoomNativeControl {
     }
 
     deinit {
+        _ = hostView.pageFind.dismiss(restoreFocus: false)
+        _ = currentEntry?.page?.dismissPageFind()
+        currentEntry?.findHost = nil
         currentEntry?.willDisappear(false)
         currentPageView?.removeFromSuperview()
         currentEntry?.didDisappear(false)
@@ -1249,6 +1343,10 @@ private final class WebappBrowserPageControl: LoomNativeControl {
         let previousEntry = currentEntry
         let previousView = currentPageView
 
+        _ = hostView.pageFind.dismiss(restoreFocus: false)
+        _ = previousEntry?.page?.dismissPageFind()
+        hostView.page = entry?.page
+        previousEntry?.findHost = nil
         previousEntry?.willDisappear(animated)
         if let entry, let controller = entry.controller {
             controller._frameRect = hostView.bounds
@@ -1268,10 +1366,14 @@ private final class WebappBrowserPageControl: LoomNativeControl {
             entry.didAppear(animated)
             currentEntry = entry
             currentPageView = nextView
+            hostView.pageView = nextView
+            hostView.needsLayout = true
+            entry.findHost = hostView
         } else {
             previousView?.removeFromSuperview()
             currentEntry = nil
             currentPageView = nil
+            hostView.pageView = nil
         }
         previousEntry?.didDisappear(animated)
     }

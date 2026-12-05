@@ -126,6 +126,7 @@ private final class WebsiteSession: NSObject, BrowserPage, WKNavigationDelegate,
     private var oauthRequestID: UUID?
     private weak var escapeWindow: Window?
 
+    var findWebView: WKWebView? { webView }
     private lazy var webView = makeWebView()
     fileprivate lazy var control = WebsiteControl(webView: webView)
 

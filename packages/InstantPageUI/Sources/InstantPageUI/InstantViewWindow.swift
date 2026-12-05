@@ -33,9 +33,14 @@ public func closeInstantView() {
     instantViewWindow()?.dismiss()
 }
 
+public func instantPagePerformFindAction(in window: NSWindow, action: NSTextFinder.Action) -> Bool {
+    guard let presentation = instantViewWindow(), presentation.window === window else { return false }
+    return presentation.stack.currentArticle?.performPageFind(action) ?? false
+}
+
 final class InstantViewWindowPresentation {
     let stack: InstantPageStack
-    private var window: Window?
+    fileprivate var window: Window?
     private var screen: LoomScreenController?
     private let readiness = MetaDisposable()
     private let appearance = MetaDisposable()
@@ -137,19 +142,35 @@ final class InstantViewWindowPresentation {
     }
 
     private func routeKeyboard(from window: Window, to screen: LoomScreenController) {
+        for key in [KeyboardKey.F, .G] {
+            window.set(handler: { [weak self] event in
+                let modifiers = event.modifierFlags.intersection([.command, .shift, .option, .control])
+                let action: NSTextFinder.Action
+                switch event.charactersIgnoringModifiers?.lowercased() {
+                case "f" where modifiers == [.command]: action = .showFindInterface
+                case "g" where modifiers == [.command]: action = .nextMatch
+                case "g" where modifiers == [.command, .shift]: action = .previousMatch
+                default: return .invokeNext
+                }
+                return self?.stack.currentArticle?.performPageFind(action) == true ? .invoked : .invokeNext
+            }, with: screen, for: key, priority: .modal)
+        }
         let keys: [(KeyboardKey, NSEvent.ModifierFlags?, HandlerPriority, String)] = [
             (.Escape, nil, .low, "escape"),
             (.Space, nil, .low, "space"),
             (.Space, [.shift], .medium, "shiftSpace")
         ]
         for (key, modifiers, priority, name) in keys {
-            window.set(handler: { [weak screen] _ in
-                screen?.handle("key", [.string(name)]) == true ? .invoked : .rejected
+            window.set(handler: { [weak screen, weak self] _ in
+                if name == "escape", self?.stack.currentArticle?.dismissPageFind() == true { return .invoked }
+                if self?.stack.currentArticle?.isEditingFindText == true { return .invokeNext }
+                return screen?.handle("key", [.string(name)]) == true ? .invoked : .rejected
             }, with: screen, for: key, priority: priority, modifierFlags: modifiers)
         }
     }
 
     private func close() {
+        _ = stack.currentArticle?.dismissPageFind()
         guard let window else { return }
         readiness.dispose()
         if let screen {

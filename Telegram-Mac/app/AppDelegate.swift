@@ -67,6 +67,7 @@ import TelegramLinks
 import TelegramTheme
 import TelegramUtils
 import WebAppUI
+import InstantPageUI
 import ProxyUI
 import ProxyUtils
 import ChatModeTypes
@@ -2231,6 +2232,8 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
 
     }
     @IBAction func globalSearch(_ sender: Any) {
+        if let browser = NSApp.keyWindow as? WebappBrowser, browser.performPageFindAction(.showFindInterface) { return }
+        if let window = NSApp.keyWindow, instantPagePerformFindAction(in: window, action: .showFindInterface) { return }
         if let context = contextValue?.context {
             if NSApp.currentEvent?.type == .keyDown {
                 Analytics.shared.send(AnalyticsEvents.shortcutUse(shortcut: .globalSearch))

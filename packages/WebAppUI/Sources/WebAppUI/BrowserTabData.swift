@@ -1,5 +1,6 @@
 import AppAnalytics
 import Cocoa
+import WebKit
 import Foundation
 import Localization
 import LockdownMode
@@ -12,7 +13,10 @@ import TelegramTheme
 import TelegramUtils
 import TGUIKit
 
-public protocol BrowserPage {
+public protocol BrowserPage: AnyObject {
+    var findWebView: WKWebView? { get }
+    func performPageFind(_ action: NSTextFinder.Action) -> Bool
+    func dismissPageFind() -> Bool
     func contextMenu() -> ContextMenu
     func backButtonPressed()
     func reloadPage()
@@ -25,6 +29,9 @@ public protocol BrowserPage {
 }
 
 public extension BrowserPage {
+    var findWebView: WKWebView? { nil }
+    func performPageFind(_ action: NSTextFinder.Action) -> Bool { false }
+    func dismissPageFind() -> Bool { false }
     func cancelPendingInvoices() {}
     func cancelPendingPageActions() { cancelPendingInvoices() }
     func fullscreenChanged(_ isFullscreen: Bool) {}

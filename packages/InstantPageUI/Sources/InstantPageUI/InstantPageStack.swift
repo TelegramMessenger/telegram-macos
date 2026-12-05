@@ -273,6 +273,7 @@ final class InstantPageStack {
     }
 
     func viewWillDisappear(_ animated: Bool) {
+        _ = currentArticle?.dismissPageFind()
         awaitsInitialAppearance = false
         hostDidAppear = false
         current?.controller.stackWillDisappear(animated)
@@ -314,6 +315,7 @@ final class InstantPageStack {
     }
 
     func push(_ page: Page) {
+        _ = currentArticle?.dismissPageFind()
         prepare(page)
         readiness.set((page.controller.stackReady |> filter { $0 } |> take(1) |> deliverOnMainQueue).start(next: { [weak self] _ in
             self?.readiness.set(nil)
@@ -322,6 +324,7 @@ final class InstantPageStack {
     }
 
     func back() {
+        _ = currentArticle?.dismissPageFind()
         perform { [weak self] in self?.commitPop() }
     }
 
