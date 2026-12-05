@@ -47,7 +47,7 @@ on folderMenuPick(index) {
 component FolderBadge(tab) {
     ZStack(alignment: .topLeading) {
         Text(spans: tab.badgeSpans).frame(width: tab.badgeWidth, height: tab.badgeHeight)
-            .hardEdges().offsetY(tab.badgeTop).accessibility(role: "none")
+            .hardEdges().offsetY(tab.badgeTop).accessibility(role: "none").id("folder.badge." + tab.id)
     }.frame(width: tab.badgeWidth, height: 40)
 }
 
@@ -58,7 +58,7 @@ component FolderTab(tab, index, selected) {
                 if tab.titleWidth > 0 {
                     ZStack(alignment: .topLeading) {
                         Text(spans: tab.spans).smoothFonts(smoothText).color(selected ? "text" : "secondary").frame(width: tab.titleWidth, height: tab.titleHeight)
-                            .offsetY(round((40 - tab.titleHeight) / 2)).accessibility(role: "none")
+                            .offsetY(round((40 - tab.titleHeight) / 2)).accessibility(role: "none").id("folder.title." + tab.id)
                     }.frame(width: tab.titleWidth, height: 40)
                 }
                 if tab.badgeWidth > 0 {
