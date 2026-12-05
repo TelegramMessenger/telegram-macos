@@ -21,16 +21,18 @@ public class ChatListEmptyRowItem: ChatListRow {
     public let peer: Peer?
     public let layoutState: SplitViewState
     public let hideContent: Bool
+    public let hiddenByFocus: Bool
     public let openFilterSettings: (ChatListFilter)->Void
     public let createTopic:()->Void
     public let switchOffForum:()->Void
-    public init(_ initialSize: NSSize, stableId: AnyHashable, filter: ChatListFilter, mode: PeerListMode, peer: Peer?, layoutState: SplitViewState, hideContent: Bool = false, context: any AccountContextProtocol, openFilterSettings: @escaping(ChatListFilter)->Void, createTopic:@escaping()->Void, switchOffForum:@escaping()->Void) {
+    public init(_ initialSize: NSSize, stableId: AnyHashable, filter: ChatListFilter, mode: PeerListMode, peer: Peer?, layoutState: SplitViewState, hideContent: Bool = false, hiddenByFocus: Bool = false, context: any AccountContextProtocol, openFilterSettings: @escaping(ChatListFilter)->Void, createTopic:@escaping()->Void, switchOffForum:@escaping()->Void) {
         self.context = context
         self.filter = filter
         self.mode = mode
         self.peer = peer
         self.layoutState = layoutState
         self.hideContent = hideContent
+        self.hiddenByFocus = hiddenByFocus
         self.createTopic = createTopic
         self.switchOffForum = switchOffForum
         self._stableId = stableId
@@ -50,10 +52,10 @@ public class ChatListEmptyRowItem: ChatListRow {
         if shouldHideContent {
             return nil
         }
-        let text = ChatListChromeLoomLibrary.emptyText(filter: filter, mode: mode)
+        let text = ChatListChromeLoomLibrary.emptyText(filter: filter, mode: mode, hiddenByFocus: hiddenByFocus)
         return parseMarkdownIntoAttributedString(text, attributes: MarkdownAttributes(body: MarkdownAttributeSet(font: .normal(.title), textColor: theme.colors.text), bold: MarkdownAttributeSet(font: .medium(.title), textColor: theme.colors.text), link: MarkdownAttributeSet(font: .normal(.title), textColor: theme.colors.link), linkAttribute: { _ in
             return nil
-        })).string
+        })).detectBold(with: .medium(.title)).string
     }
 }
 

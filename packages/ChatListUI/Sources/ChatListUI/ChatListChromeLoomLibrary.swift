@@ -267,9 +267,9 @@ enum ChatListChromeLoomLibrary {
         ]
     }
 
-    static func emptyText(filter: ChatListFilter, mode: PeerListMode) -> String {
+    static func emptyText(filter: ChatListFilter, mode: PeerListMode, hiddenByFocus: Bool = false) -> String {
         if case .filter = filter {
-            return L.chatList.filterEmpty
+            return hiddenByFocus ? chatListFocusEmptyText() : chatListEmptyFolderText()
         }
         if case .forum = mode {
             return L.chatList.emptyForum
@@ -286,8 +286,8 @@ enum ChatListChromeLoomLibrary {
 
     static func stateRecord(entry: UIChatListEntry, item: ChatListRow? = nil, key: String? = nil) -> [String: Value]? {
         switch entry {
-        case let .empty(filter, mode, layout, peer, hideContent):
-            let text = emptyText(filter: filter, mode: mode)
+        case let .empty(filter, mode, layout, peer, hideContent, hiddenByFocus):
+            let text = emptyText(filter: filter, mode: mode, hiddenByFocus: hiddenByFocus)
             let forumButtons = showsEmptyForumActions(mode: mode, layout: layout, peer: peer?.peer)
             return [
                 "kind": .string("empty"),

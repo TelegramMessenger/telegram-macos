@@ -208,7 +208,7 @@ final class ChatListLoomRowsTests: XCTestCase {
         }
         XCTAssertEqual(ChatListLoomRows.route(try XCTUnwrap(ChatListLoomBench.sampleArchive(items, mix: "archive"))), .archive)
         XCTAssertEqual(ChatListLoomRows.route(.space), .space)
-        let states: [UIChatListEntry] = [.empty(.allChats, .plain, .dual, nil, hideContent: false), .loading(.allChats), .grace(true), .birthdays([]), .systemDeprecated(.allChats), .suspicious(NewSessionReview(id: 1, device: "Mac", location: "Here", timestamp: 0))]
+        let states: [UIChatListEntry] = [.empty(.allChats, .plain, .dual, nil, hideContent: false, hiddenByFocus: false), .loading(.allChats), .grace(true), .birthdays([]), .systemDeprecated(.allChats), .suspicious(NewSessionReview(id: 1, device: "Mac", location: "Here", timestamp: 0))]
         for entry in states {
             XCTAssertEqual(ChatListLoomRows.route(entry), .state)
         }
@@ -219,6 +219,28 @@ final class ChatListLoomRowsTests: XCTestCase {
         XCTAssertEqual(demo == nil, ChatListLoomBench.htmlDemoIds.isEmpty)
         if let demo {
             XCTAssertEqual(ChatListLoomRows.synthesized(demo)?.synthetic, ChatListLoomRows.Synthetic(title: nil, pinned: false, card: false))
+        }
+    }
+
+    func testFocusEmptyFolderUpdatesLoomTextAndRespectsHiddenContent() throws {
+        let data = ChatListFilterData(isShared: false, hasSharedLinks: false, categories: [], excludeMuted: false, excludeRead: false, excludeArchived: false, includePeers: ChatListFilterIncludePeers(), excludePeers: [], color: nil)
+        let folder = ChatListFilter.filter(id: 1, title: ChatFolderTitle(text: "Work", entities: [], enableAnimations: false), emoticon: nil, data: data)
+        let ordinary = UIChatListEntry.empty(folder, .plain, .dual, nil, hideContent: false, hiddenByFocus: false)
+        let focused = UIChatListEntry.empty(folder, .plain, .dual, nil, hideContent: false, hiddenByFocus: true)
+        XCTAssertNotEqual(ordinary, focused)
+        let ordinaryState = try XCTUnwrap(ChatListChromeLoomLibrary.stateRecord(entry: ordinary))
+        let focusState = try XCTUnwrap(ChatListChromeLoomLibrary.stateRecord(entry: focused))
+        XCTAssertEqual(ordinaryState["text"], .string(chatListEmptyFolderText()))
+        XCTAssertEqual(focusState["text"], .string(chatListFocusEmptyText()))
+        XCTAssertEqual(focusState["label"], .string(chatListFocusEmptyText()))
+        XCTAssertEqual(focusState["hidden"], .bool(false))
+        for entry in [
+            UIChatListEntry.empty(folder, .plain, .dual, nil, hideContent: true, hiddenByFocus: true),
+            UIChatListEntry.empty(folder, .plain, .minimisize, nil, hideContent: false, hiddenByFocus: true)
+        ] {
+            let state = try XCTUnwrap(ChatListChromeLoomLibrary.stateRecord(entry: entry))
+            XCTAssertEqual(state["hidden"], .bool(true))
+            XCTAssertEqual(state["label"], .string(""))
         }
     }
 

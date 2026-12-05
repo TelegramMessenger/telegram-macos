@@ -18,15 +18,13 @@ python3 "$SOURCE_DIR/buildbox/verify-no-labs.py" "$APP"
 python3 -I "$SOURCE_DIR/buildbox/verify-x86_64-loading.py" "$APP"
 python3 -I "$SOURCE_DIR/buildbox/loom-strip-sources.py" --check "$APP"
 
-expected_version=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$SOURCE_DIR/Telegram-Mac/Info.plist")
-built_version=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$APP/Contents/Info.plist")
-[ "$built_version" = "$expected_version" ] || fail "the built app is $built_version but this commit is $expected_version, so another build wrote into $BUILD_DIR"
-
-share_plist="$APP/Contents/PlugIns/TelegramShare.appex/Contents/Info.plist"
-if [ -f "$share_plist" ]; then
-    share_version=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$share_plist")
-    [ "$share_version" = "$expected_version" ] || fail "the share extension is $share_version but this commit is $expected_version"
+set -- "$APP/Contents/Info.plist" "$APP/Contents/Extensions/FocusIntents.appex/Contents/Info.plist"
+share="$APP/Contents/PlugIns/TelegramShare.appex"
+if [ -d "$share" ]; then
+    set -- "$@" "$share/Contents/Info.plist"
 fi
+python3 "$SOURCE_DIR/tools/bundle_version.py" verify "$SOURCE_DIR/Telegram-Mac/common.xcconfig" "$@"
+built_version=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$APP/Contents/Info.plist")
 
 root_items=$(ls -A "$APP")
 [ "$root_items" = "Contents" ] || fail "unexpected items at the root of Telegram.app: $(echo $root_items)"

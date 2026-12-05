@@ -6,10 +6,59 @@ import Postbox
 import TGUIKit
 import ApiCredentials
 import AppKit
+import HiddenChats
+import FocusFilterCore
 import AIAssistantUI
 import ChatUI
 
 
+
+enum HiddenChatNotificationPresentation {
+    case visible
+    case redacted
+    case suppressed
+
+    static func current(for userInfo: [AnyHashable: Any]) -> Self {
+        guard let peerId = UNUserNotifications.notificationPeerId(userInfo),
+              let rawAccountId = userInfo["accountId"] as? Int64,
+              let hidden = HiddenChatsContext.all().first(where: { $0.accountId == AccountRecordId(rawValue: rawAccountId) }) else {
+            return .visible
+        }
+        let visibility = hidden.current
+        guard visibility.allowsActivity(from: peerId) else { return .suppressed }
+        return visibility.hiddenPeerIds.contains(peerId) ? .redacted : .visible
+    }
+
+    func prepare(_ notification: NSUserNotification) -> Bool {
+        switch self {
+        case .visible:
+            return true
+        case .redacted:
+            notification.title = appName
+            notification.subtitle = nil
+            notification.informativeText = L.notification.lockedPreview
+            notification.contentImage = nil
+            notification.hasReplyButton = false
+            return true
+        case .suppressed:
+            return false
+        }
+    }
+
+    @available(macOS 10.14, *)
+    func allowsPresentation(of content: UNNotificationContent) -> Bool {
+        switch self {
+        case .visible:
+            return true
+        case .redacted:
+            return content.title == appName && content.subtitle.isEmpty &&
+                content.body == L.notification.lockedPreview &&
+                content.attachments.isEmpty && content.categoryIdentifier.isEmpty
+        case .suppressed:
+            return false
+        }
+    }
+}
 
 class UNUserNotifications : NSObject {
     
@@ -21,7 +70,7 @@ class UNUserNotifications : NSObject {
     }
     fileprivate let manager: SharedNotificationManager
     fileprivate let queue:Queue = Queue(name: "org.telegram.notifies")
-    internal required init(manager: SharedNotificationManager) {
+    internal required init(manager: SharedNotificationManager, focusPolicySource: any FocusFilterPolicySource) {
         self.manager = manager
         super.init()
         
@@ -37,11 +86,11 @@ class UNUserNotifications : NSObject {
        
     }
     static var _current:UNUserNotifications?
-    static func initialize(manager: SharedNotificationManager) {
+    static func initialize(manager: SharedNotificationManager, focusPolicySource: any FocusFilterPolicySource) {
         if #available(macOS 10.14, *) {
-            _current = UNUserNotificationsNew(manager: manager)
+            _current = UNUserNotificationsNew(manager: manager, focusPolicySource: focusPolicySource)
         } else {
-            _current = UNUserNotificationsOld(manager: manager)
+            _current = UNUserNotificationsOld(manager: manager, focusPolicySource: focusPolicySource)
         }
     }
     static var current:UNUserNotifications? {
@@ -207,8 +256,8 @@ final class UNUserNotificationsOld : UNUserNotifications, NSUserNotificationCent
         }
     }
     
-    required init(manager: SharedNotificationManager) {
-        super.init(manager: manager)
+    required init(manager: SharedNotificationManager, focusPolicySource: any FocusFilterPolicySource) {
+        super.init(manager: manager, focusPolicySource: focusPolicySource)
         NSUserNotificationCenter.default.delegate = self
     }
     
@@ -290,14 +339,27 @@ final class UNUserNotificationsOld : UNUserNotifications, NSUserNotificationCent
 final class UNUserNotificationsNew : UNUserNotifications, UNUserNotificationCenterDelegate {
     
     private var soundSettings: UNNotificationSetting? = nil
-    required init(manager: SharedNotificationManager) {
-        super.init(manager: manager)
+
+    private func focusChatIdentifier(userInfo: [AnyHashable: Any]) -> FocusChatIdentifier? {
+        guard let accountId = userInfo["accountId"] as? Int64,
+              let peerId = UNUserNotifications.notificationPeerId(userInfo) else { return nil }
+        return FocusChatIdentifier(accountId: accountId, peerId: peerId.toInt64())
+    }
+
+    private let focusResolver: FocusNotificationResolver
+
+    required init(manager: SharedNotificationManager, focusPolicySource: any FocusFilterPolicySource) {
+        self.focusResolver = FocusNotificationResolver(policySource: focusPolicySource, accounts: { manager.activeAccounts.accounts })
+        super.init(manager: manager, focusPolicySource: focusPolicySource)
         UNUserNotificationCenter.current().delegate = self
     }
-    
-    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification, withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
 
-        completionHandler([.alert, .sound])
+    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification, withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
+        let content = notification.request.content
+        focusResolver.resolve(identifier: focusChatIdentifier(userInfo: content.userInfo)) { decision in
+            let allowed = decision.allowsNotification && HiddenChatNotificationPresentation.current(for: content.userInfo).allowsPresentation(of: content)
+            completionHandler(allowed ? [.alert, .sound] : [])
+        }
     }
     
     
@@ -335,6 +397,14 @@ final class UNUserNotificationsNew : UNUserNotifications, UNUserNotificationCent
         }
     }
     override func add(_ notification: NSUserNotification) -> Void {
+        let userInfo = notification.userInfo ?? [:]
+        focusResolver.resolve(identifier: focusChatIdentifier(userInfo: userInfo)) { [weak self] decision in
+            guard decision.allowsNotification, HiddenChatNotificationPresentation.current(for: userInfo).prepare(notification) else { return }
+            self?.addNotification(notification, userInfo: userInfo, focusDecision: decision)
+        }
+    }
+
+    private func addNotification(_ notification: NSUserNotification, userInfo: [AnyHashable: Any], focusDecision: ResolvedFocusNotification) {
         let content = UNMutableNotificationContent()
         content.title = notification.title ?? ""
         content.body = notification.informativeText ?? ""
@@ -349,7 +419,10 @@ final class UNUserNotificationsNew : UNUserNotifications, UNUserNotificationCent
                 content.attachments = [attachment]
             }
         }
-        content.userInfo = notification.userInfo ?? [:]
+        content.userInfo = userInfo
+        if #available(macOS 13.0, *), let criteria = focusDecision.filterCriteria {
+            content.filterCriteria = criteria
+        }
         let soundSettings = self.soundSettings
         
         guard let containerUrl = ApiEnvironment.legacyContainerURL?.path else {

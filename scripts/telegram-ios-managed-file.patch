@@ -1,0 +1,10 @@
+diff --git a/submodules/ManagedFile/Package.swift b/submodules/ManagedFile/Package.swift
+--- a/submodules/ManagedFile/Package.swift
++++ b/submodules/ManagedFile/Package.swift
+@@ -16,5 +16,5 @@
+         // Dependencies declare other packages that this package depends on.
+         // .package(url: /* package url */, from: "1.0.0"),
+-        .package(name: "SSignalKit", path: "../../submodules/telegram-ios/submodules/SSignalKit"),
++        .package(name: "SSignalKit", path: "../SSignalKit"),
+     ],
+     targets: [

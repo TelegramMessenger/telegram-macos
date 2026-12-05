@@ -577,6 +577,23 @@
 		CC11FAB07FF8D44C77390F52 /* ColdStartStrings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20C3CFEC0110546E4A4109F0 /* ColdStartStrings.swift */; };
 		55E96F0E2B7226118561B014 /* DatabaseKeyRotation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1831E0E490D7F5382369C6ED /* DatabaseKeyRotation.swift */; };
 		4B9679F90FE2EF0F0FD21C7A /* PasscodeUIHooksInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = 47318F78978A06BD3FA4B985 /* PasscodeUIHooksInstall.swift */; };
+		F0C050000000000000000001 /* FocusFilterCore in Frameworks */ = {isa = PBXBuildFile; productRef = F0C05000000000000000001E /* FocusFilterCore */; };
+		F0C050000000000000000002 /* FocusFilterCore in Frameworks */ = {isa = PBXBuildFile; productRef = F0C05000000000000000001F /* FocusFilterCore */; };
+		F0C050000000000000000003 /* FocusFilterCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0C05000000000000000000D /* FocusFilterCoordinator.swift */; };
+		F0C050000000000000000004 /* FocusFilterIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0C05000000000000000000E /* FocusFilterIntent.swift */; };
+		F0C050000000000000000005 /* FocusIntentsExtension.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0C05000000000000000000F /* FocusIntentsExtension.swift */; };
+		F0C050000000000000000006 /* FocusIntents.appex in Embed ExtensionKit Extensions */ = {isa = PBXBuildFile; fileRef = F0C050000000000000000010 /* FocusIntents.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		F0C050000000000000000007 /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = F0C050000000000000000013 /* Localizable.strings */; };
+		F0C1EA00000000000000001E /* FocusCatalogProjection.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0C1EA00000000000000000A /* FocusCatalogProjection.swift */; };
+		F0C1EA00000000000000001F /* FocusAccountCatalogContext.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0C1EA00000000000000000B /* FocusAccountCatalogContext.swift */; };
+		F0C1EA000000000000000020 /* FocusNotificationMembership.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0C1EA00000000000000000C /* FocusNotificationMembership.swift */; };
+		F0C1EA000000000000000031 /* FocusFolderMembership.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0C1EA000000000000000030 /* FocusFolderMembership.swift */; };
+		F0C1EA000000000000000021 /* FocusNotificationPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0C1EA00000000000000000D /* FocusNotificationPolicy.swift */; };
+		F0C1EA000000000000000022 /* FocusNotificationResolver.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0C1EA00000000000000000E /* FocusNotificationResolver.swift */; };
+		F0C1EA000000000000000023 /* FocusEntities.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0C1EA00000000000000000F /* FocusEntities.swift */; };
+		F0C1EA000000000000000024 /* FocusIntentStorage.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0C1EA000000000000000010 /* FocusIntentStorage.swift */; };
+		F0C1EA000000000000000003 /* FocusFilterInfrastructure in Frameworks */ = {isa = PBXBuildFile; productRef = F0C1EA000000000000000001 /* FocusFilterInfrastructure */; };
+		F0C1EA000000000000000004 /* FocusFilterInfrastructure in Frameworks */ = {isa = PBXBuildFile; productRef = F0C1EA000000000000000002 /* FocusFilterInfrastructure */; };
 		C0DEBACC1000000000000001 /* AccountResetSupport in Frameworks */ = {isa = PBXBuildFile; productRef = C0DEBACC1000000000000003 /* AccountResetSupport */; };
 		C0DEBACC1000000000000002 /* AccountResetSupport in Frameworks */ = {isa = PBXBuildFile; productRef = C0DEBACC1000000000000004 /* AccountResetSupport */; };
 		A1F07F012785099447DB8445 /* main.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7EEE433AF227EE4899CEA34 /* main.swift */; };
@@ -719,6 +736,7 @@
 			remoteGlobalIDString = C232EA901E1D07E700C4D38C;
 			remoteInfo = TelegramShare;
 		};
+		F0C050000000000000000024 /* PBXContainerItemProxy */ = {isa = PBXContainerItemProxy; containerPortal = D098C70D1D7E175A007784E4 /* Project object */; proxyType = 1; remoteGlobalIDString = F0C050000000000000000020; remoteInfo = FocusIntents; };
 		4F9E46AC86E0B80EC6835F71 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = D098C70D1D7E175A007784E4 /* Project object */;
@@ -891,6 +909,15 @@
 			files = (
 				C23D0D7D1F1A692100AF5151 /* SFCompactRounded-Semibold.otf in CopyFiles */,
 			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		F0C050000000000000000018 /* Embed ExtensionKit Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "$(EXTENSIONS_FOLDER_PATH)";
+			dstSubfolderSpec = 16;
+			files = (F0C050000000000000000006 /* FocusIntents.appex in Embed ExtensionKit Extensions */, );
+			name = "Embed ExtensionKit Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		C283C17922F10230C5D04880 /* Embed XPC Services */ = {
@@ -1847,6 +1874,23 @@
 		345CA31BC0A2A11FA5B91D15 /* SelectColorUI */ = {isa = PBXFileReference; lastKnownFileType = folder; name = SelectColorUI; path = packages/SelectColorUI; sourceTree = "<group>"; };
 		DC03D85B85DFD13971D4E5B3 /* GiftCraftingUI */ = {isa = PBXFileReference; lastKnownFileType = folder; name = GiftCraftingUI; path = packages/GiftCraftingUI; sourceTree = "<group>"; };
 		7EFAFFDDB86A365C817F7F0A /* PasscodeCore */ = {isa = PBXFileReference; lastKnownFileType = folder; name = PasscodeCore; path = "submodules/telegram-ios/submodules/PasscodeCore"; sourceTree = "<group>"; };
+		F0C05000000000000000000D /* FocusFilterCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FocusFilterCoordinator.swift; sourceTree = "<group>"; };
+		F0C05000000000000000000E /* FocusFilterIntent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FocusFilterIntent.swift; sourceTree = "<group>"; };
+		F0C05000000000000000000F /* FocusIntentsExtension.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FocusIntentsExtension.swift; sourceTree = "<group>"; };
+		F0C050000000000000000010 /* FocusIntents.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.extensionkit-extension"; includeInIndex = 0; path = FocusIntents.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		F0C050000000000000000011 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		F0C050000000000000000012 /* FocusIntents.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = FocusIntents.entitlements; sourceTree = "<group>"; };
+		F0C050000000000000000014 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/Localizable.strings; sourceTree = "<group>"; };
+		F0C050000000000000000015 /* ru */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ru; path = ru.lproj/Localizable.strings; sourceTree = "<group>"; };
+		F0C050000000000000000016 /* FocusFilterCore */ = {isa = PBXFileReference; lastKnownFileType = folder; name = FocusFilterCore; path = packages/FocusFilterCore; sourceTree = "<group>"; };
+		F0C1EA00000000000000000A /* FocusCatalogProjection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FocusCatalogProjection.swift; sourceTree = "<group>"; };
+		F0C1EA00000000000000000B /* FocusAccountCatalogContext.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FocusAccountCatalogContext.swift; sourceTree = "<group>"; };
+		F0C1EA00000000000000000C /* FocusNotificationMembership.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FocusNotificationMembership.swift; sourceTree = "<group>"; };
+		F0C1EA000000000000000030 /* FocusFolderMembership.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FocusFolderMembership.swift; sourceTree = "<group>"; };
+		F0C1EA00000000000000000D /* FocusNotificationPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FocusNotificationPolicy.swift; sourceTree = "<group>"; };
+		F0C1EA00000000000000000E /* FocusNotificationResolver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FocusNotificationResolver.swift; sourceTree = "<group>"; };
+		F0C1EA00000000000000000F /* FocusEntities.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FocusEntities.swift; sourceTree = "<group>"; };
+		F0C1EA000000000000000010 /* FocusIntentStorage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FocusIntentStorage.swift; sourceTree = "<group>"; };
 		BA0F7C5D0E2393517FE68382 /* ModelPreviewService.xpc */ = {isa = PBXFileReference; explicitFileType = "wrapper.xpc-service"; includeInIndex = 0; path = ModelPreviewService.xpc; sourceTree = BUILT_PRODUCTS_DIR; };
 		EE33B7C73BDB4C46953F275B /* LoomAssetService.xpc */ = {isa = PBXFileReference; explicitFileType = "wrapper.xpc-service"; includeInIndex = 0; path = LoomAssetService.xpc; sourceTree = BUILT_PRODUCTS_DIR; };
 		2A94B69D079C41C19D323EE8 /* LoomCMSVerifier.xpc */ = {isa = PBXFileReference; explicitFileType = "wrapper.xpc-service"; includeInIndex = 0; path = LoomCMSVerifier.xpc; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -1990,6 +2034,8 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				F0C1EA000000000000000003 /* FocusFilterInfrastructure in Frameworks */,
+				F0C050000000000000000001 /* FocusFilterCore in Frameworks */,
 				AB43812C4595323370148413 /* WidgetEngineXPC in Frameworks */,
 				F559A8A10A00C6505351DA8E /* LottieRenderXPC in Frameworks */,
 				54B89C79357F9F95DE333F12 /* LoomCompilerXPC in Frameworks */,
@@ -2225,6 +2271,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		F0C050000000000000000019 /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (F0C1EA000000000000000004 /* FocusFilterInfrastructure in Frameworks */, F0C050000000000000000002 /* FocusFilterCore in Frameworks */, ); runOnlyForDeploymentPostprocessing = 0; };
 		5EA70A6030C51489F235F47E /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
@@ -2712,6 +2759,7 @@
 		27F3B7592739300C00B81F10 /* Packages */ = {
 			isa = PBXGroup;
 			children = (
+				F0C050000000000000000016 /* FocusFilterCore */,
 				034E633B44698C8E570D4232 /* SharedCore */,
 				4DC0434B47892A4E54633FA7 /* WidgetEngineXPC */,
 				3D51A8C1FF9355E47E6D28B0 /* LottieRenderXPC */,
@@ -2976,6 +3024,13 @@
 		9F7D422822240235007B68BB /* account */ = {
 			isa = PBXGroup;
 			children = (
+				F0C1EA00000000000000000E /* FocusNotificationResolver.swift */,
+				F0C1EA00000000000000000D /* FocusNotificationPolicy.swift */,
+				F0C1EA00000000000000000C /* FocusNotificationMembership.swift */,
+				F0C1EA000000000000000030 /* FocusFolderMembership.swift */,
+				F0C1EA00000000000000000B /* FocusAccountCatalogContext.swift */,
+				F0C1EA00000000000000000A /* FocusCatalogProjection.swift */,
+				F0C05000000000000000000D /* FocusFilterCoordinator.swift */,
 				9F7D422922240403007B68BB /* AccountContext.swift */,
 				1F23E8BB864BDAF5DC25E351 /* AccountContext+UIActions.swift */,
 				E41694621D15F7EA8DE34EC3 /* DockControl.swift */,
@@ -3353,6 +3408,7 @@
 		D098C70C1D7E175A007784E4 = {
 			isa = PBXGroup;
 			children = (
+				F0C050000000000000000017 /* FocusIntents */,
 				1D6D661E780392CB693F9F2E,
 				CA2FD5732CFD8EB29810DDDE,
 				6B2C99EA4D7BE31B50E290CB,
@@ -3382,6 +3438,7 @@
 		D098C7161D7E175A007784E4 /* Products */ = {
 			isa = PBXGroup;
 			children = (
+				F0C050000000000000000010 /* FocusIntents.appex */,
 				B4B29ED75ADB016C3F729E5F,
 				967B2632C7B8F526050BEC44 /* LottieRenderService.xpc */,
 				27C24D49C5572899006D2518 /* LiveCaptionsService.xpc */,
@@ -3634,6 +3691,12 @@
 			name = "Recovered References";
 			sourceTree = "<group>";
 		};
+		F0C050000000000000000017 /* FocusIntents */ = {
+			isa = PBXGroup;
+			children = (F0C1EA000000000000000010 /* FocusIntentStorage.swift */, F0C1EA00000000000000000F /* FocusEntities.swift */, F0C05000000000000000000E /* FocusFilterIntent.swift */, F0C05000000000000000000F /* FocusIntentsExtension.swift */, F0C050000000000000000011 /* Info.plist */, F0C050000000000000000012 /* FocusIntents.entitlements */, F0C050000000000000000013 /* Localizable.strings */, );
+			path = FocusIntents;
+			sourceTree = "<group>";
+		};
 		4D2554880ADF7D9426C5C009 /* ModelPreviewService */ = {
 			isa = PBXGroup;
 			children = (
@@ -3819,6 +3882,7 @@
 			isa = PBXNativeTarget;
 			buildConfigurationList = D098C7221D7E175A007784E4 /* Build configuration list for PBXNativeTarget "Telegram" */;
 			buildPhases = (
+				F0C050000000000000000018 /* Embed ExtensionKit Extensions */,
 				CE4D72C9B2A34D84A52D6A02 /* Check TelegramApi Sources */,
 				C21D16A00100000000000005 /* Build On-Device Speech */,
 				161B8B778DC5A90FA234F9E6 /* Check Wallet Engine Bindings */,
@@ -3836,6 +3900,7 @@
 			buildRules = (
 			);
 			dependencies = (
+				F0C050000000000000000025 /* PBXTargetDependency */,
 				9F182CF79582216B3DD600A4,
 				B06355FE9D31E7CDE8631BC8 /* PBXTargetDependency */,
 				8845DA22CE3F64E54FA4A8BA /* PBXTargetDependency */,
@@ -3857,6 +3922,8 @@
 			);
 			name = Telegram;
 			packageProductDependencies = (
+				F0C1EA000000000000000001 /* FocusFilterInfrastructure */,
+				F0C05000000000000000001E /* FocusFilterCore */,
 				44ADA01DFCFE7374EA00FD45 /* WidgetEngineXPC */,
 				B4A096E9CB00017C7C8872F4 /* LottieRenderXPC */,
 				3F1F110E1FBDB14184F1E6C1 /* LoomCompilerXPC */,
@@ -4041,6 +4108,18 @@
 			productName = "Telegram-Mac";
 			productReference = D098C7151D7E175A007784E4 /* Telegram.app */;
 			productType = "com.apple.product-type.application";
+		};
+		F0C050000000000000000020 /* FocusIntents */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = F0C050000000000000000023 /* Build configuration list for PBXNativeTarget FocusIntents */;
+			buildPhases = (F0C05000000000000000001A /* Sources */, F0C050000000000000000019 /* Frameworks */, F0C05000000000000000001B /* Resources */, );
+			buildRules = ();
+			dependencies = ();
+			name = FocusIntents;
+			packageProductDependencies = (F0C1EA000000000000000002 /* FocusFilterInfrastructure */, F0C05000000000000000001F /* FocusFilterCore */, );
+			productName = FocusIntents;
+			productReference = F0C050000000000000000010 /* FocusIntents.appex */;
+			productType = "com.apple.product-type.extensionkit-extension";
 		};
 		3B2B5C8B376E125714DBD804 /* ModelPreviewService */ = {
 			isa = PBXNativeTarget;
@@ -4433,6 +4512,7 @@
 			);
 			mainGroup = D098C70C1D7E175A007784E4;
 			packageReferences = (
+				F0C05000000000000000001D /* XCLocalSwiftPackageReference "packages/FocusFilterCore" */,
 				8412CCD8FD1ED53B957DC5A9 /* XCLocalSwiftPackageReference "packages/AvatarUI" */,
 				C21D16A00100000000000004 /* XCLocalSwiftPackageReference "packages/OnDeviceSpeech" */,
 				F0255D56305311A9001994C2 /* XCLocalSwiftPackageReference "packages/TelegramUtils" */,
@@ -4451,6 +4531,7 @@
 			);
 			projectRoot = "";
 			targets = (
+				F0C050000000000000000020 /* FocusIntents */,
 				78130D7791DAE9364031633D,
 				417B16DE3641C7FC7EC3C75E /* LottieRenderService */,
 				C4E47DBCBEBFC3BD8F8F14AB /* LiveCaptionsService */,
@@ -4695,6 +4776,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		F0C05000000000000000001B /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (F0C050000000000000000007 /* Localizable.strings in Resources */, ); runOnlyForDeploymentPostprocessing = 0; };
 		E3792E8112742F484F98A7DE /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -4961,6 +5043,13 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				F0C1EA000000000000000022 /* FocusNotificationResolver.swift in Sources */,
+				F0C1EA000000000000000021 /* FocusNotificationPolicy.swift in Sources */,
+				F0C1EA000000000000000020 /* FocusNotificationMembership.swift in Sources */,
+				F0C1EA000000000000000031 /* FocusFolderMembership.swift in Sources */,
+				F0C1EA00000000000000001F /* FocusAccountCatalogContext.swift in Sources */,
+				F0C1EA00000000000000001E /* FocusCatalogProjection.swift in Sources */,
+				F0C050000000000000000003 /* FocusFilterCoordinator.swift in Sources */,
 				E3EADDEC0A52A07998191E2D /* Strings+Telegram.swift in Sources */,
 				4E29D9BCA23EC764A8C52357 /* WidgetEngineInstall.swift in Sources */,
 				2A390AFA8E0D523EDB2E6319 /* AgentScripting.swift in Sources */,
@@ -5089,6 +5178,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		F0C05000000000000000001A /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (F0C1EA000000000000000024 /* FocusIntentStorage.swift in Sources */, F0C1EA000000000000000023 /* FocusEntities.swift in Sources */, F0C050000000000000000004 /* FocusFilterIntent.swift in Sources */, F0C050000000000000000005 /* FocusIntentsExtension.swift in Sources */, ); runOnlyForDeploymentPostprocessing = 0; };
 		2B727F91659B493E97489496 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -5224,6 +5314,7 @@
 			target = C232EA901E1D07E700C4D38C /* TelegramShare */;
 			targetProxy = 275E4B3E2EEC24B700BC1A68 /* PBXContainerItemProxy */;
 		};
+		F0C050000000000000000025 /* PBXTargetDependency */ = {isa = PBXTargetDependency; target = F0C050000000000000000020 /* FocusIntents */; targetProxy = F0C050000000000000000024 /* PBXContainerItemProxy */; };
 		3E80E95F17A0D9C5E4196839 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			target = 3B2B5C8B376E125714DBD804 /* ModelPreviewService */;
@@ -5390,6 +5481,7 @@
 			name = MainMenu.xib;
 			sourceTree = "<group>";
 		};
+		F0C050000000000000000013 /* Localizable.strings */ = {isa = PBXVariantGroup; children = (F0C050000000000000000014 /* en */, F0C050000000000000000015 /* ru */, ); name = Localizable.strings; sourceTree = "<group>"; };
 /* End PBXVariantGroup section */
 
 /* Begin XCBuildConfiguration section */
@@ -5456,7 +5548,6 @@
 				CODE_SIGN_IDENTITY = "";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 278481;
 				DEAD_CODE_STRIPPING = YES;
 				DEVELOPMENT_TEAM = 6N38VWS5BX;
 				ENABLE_BITCODE = NO;
@@ -5497,7 +5588,6 @@
 					"$(PROJECT_DIR)/core-xprojects/tde2e/build/tde2e/lib",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 10.13;
-				MARKETING_VERSION = 13.4.0;
 				ONLY_ACTIVE_ARCH = NO;
 				OTHER_CODE_SIGN_FLAGS = "";
 				OTHER_LDFLAGS = (
@@ -5532,7 +5622,6 @@
 				CODE_SIGN_IDENTITY = "Apple Development";
 				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "Apple Development";
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 278481;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				DEVELOPMENT_TEAM = 6N38VWS5BX;
 				ENABLE_DEBUG_DYLIB = YES;
@@ -5558,7 +5647,6 @@
 					"$(PROJECT_DIR)/core-xprojects/dav1d/build/dav1d/lib",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 10.13;
-				MARKETING_VERSION = 13.4.0;
 				ONLY_ACTIVE_ARCH = YES;
 				OTHER_CODE_SIGN_FLAGS = "";
 				OTHER_LDFLAGS = "";
@@ -5584,7 +5672,6 @@
 				CODE_SIGN_IDENTITY = "";
 				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "";
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 278481;
 				DEAD_CODE_STRIPPING = YES;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				DEVELOPMENT_TEAM = 6N38VWS5BX;
@@ -5611,7 +5698,6 @@
 					"$(PROJECT_DIR)/core-xprojects/dav1d/build/dav1d/lib",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 10.13;
-				MARKETING_VERSION = 13.4.0;
 				ONLY_ACTIVE_ARCH = NO;
 				OTHER_CODE_SIGN_FLAGS = "";
 				OTHER_LDFLAGS = (
@@ -5698,7 +5784,6 @@
 				CODE_SIGN_INJECT_BASE_ENTITLEMENTS = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 278481;
 				DEAD_CODE_STRIPPING = YES;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				DEVELOPMENT_TEAM = 6N38VWS5BX;
@@ -5740,7 +5825,6 @@
 					"$(PROJECT_DIR)/core-xprojects/tde2e/build/tde2e/lib",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 10.13;
-				MARKETING_VERSION = 13.4.0;
 				ONLY_ACTIVE_ARCH = YES;
 				OTHER_CODE_SIGN_FLAGS = "";
 				OTHER_LDFLAGS = (
@@ -5762,6 +5846,60 @@
 				SWIFT_VERSION = 5.0;
 			};
 			name = Debug;
+		};
+		F0C050000000000000000021 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 278926CE27551B5600923087 /* Debug.xcconfig */;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ONLY_ACTIVE_ARCH = YES;
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = FocusIntents/FocusIntents.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = 6N38VWS5BX;
+				ENABLE_APP_SANDBOX = YES;
+				FOCUS_APP_GROUP = 6N38VWS5BX.ru.keepcoder.Telegram;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = FocusIntents/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/../Frameworks", "@executable_path/../../../../Frameworks", );
+				MACOSX_DEPLOYMENT_TARGET = 13.0;
+				PRODUCT_BUNDLE_IDENTIFIER = ru.keepcoder.Telegram.FocusIntents;
+				PRODUCT_NAME = "Telegram Focus Filters";
+				PRODUCT_MODULE_NAME = FocusIntents;
+				WRAPPER_NAME = FocusIntents.appex;
+				SDKROOT = macosx;
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		F0C050000000000000000022 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 278926CF2755222700923087 /* Release.xcconfig */;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ONLY_ACTIVE_ARCH = NO;
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = FocusIntents/FocusIntents.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = 6N38VWS5BX;
+				ENABLE_APP_SANDBOX = YES;
+				FOCUS_APP_GROUP = 6N38VWS5BX.ru.keepcoder.Telegram;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = FocusIntents/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/../Frameworks", "@executable_path/../../../../Frameworks", );
+				MACOSX_DEPLOYMENT_TARGET = 13.0;
+				PRODUCT_BUNDLE_IDENTIFIER = ru.keepcoder.Telegram.FocusIntents;
+				PRODUCT_NAME = "Telegram Focus Filters";
+				PRODUCT_MODULE_NAME = FocusIntents;
+				WRAPPER_NAME = FocusIntents.appex;
+				SDKROOT = macosx;
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
 		};
 		2CD109C9A01B408282B73D0A /* Debug */ = {
 			isa = XCBuildConfiguration;
@@ -6928,6 +7066,7 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Debug;
 		};
+		F0C050000000000000000023 /* Build configuration list for PBXNativeTarget FocusIntents */ = {isa = XCConfigurationList; buildConfigurations = (F0C050000000000000000021 /* Debug */, F0C050000000000000000022 /* Release */, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Debug; };
 		8619BF4480D6BCCA58E42B93 /* Build configuration list for PBXNativeTarget "ModelPreviewService" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
@@ -7089,6 +7228,7 @@
 			isa = XCLocalSwiftPackageReference;
 			relativePath = packages/TelegramUtils;
 		};
+		F0C05000000000000000001D /* XCLocalSwiftPackageReference "packages/FocusFilterCore" */ = {isa = XCLocalSwiftPackageReference; relativePath = packages/FocusFilterCore; };
 		C21D16A00100000000000004 /* XCLocalSwiftPackageReference "packages/OnDeviceSpeech" */ = {
 			isa = XCLocalSwiftPackageReference;
 			relativePath = packages/OnDeviceSpeech;
@@ -7788,6 +7928,10 @@
 			isa = XCSwiftPackageProductDependency;
 			productName = GiftCraftingUI;
 		};
+		F0C05000000000000000001E /* FocusFilterCore */ = {isa = XCSwiftPackageProductDependency; package = F0C05000000000000000001D /* XCLocalSwiftPackageReference packages/FocusFilterCore */; productName = FocusFilterCore; };
+		F0C05000000000000000001F /* FocusFilterCore */ = {isa = XCSwiftPackageProductDependency; package = F0C05000000000000000001D /* XCLocalSwiftPackageReference packages/FocusFilterCore */; productName = FocusFilterCore; };
+		F0C1EA000000000000000001 /* FocusFilterInfrastructure */ = {isa = XCSwiftPackageProductDependency; package = F0C05000000000000000001D; productName = FocusFilterInfrastructure; };
+		F0C1EA000000000000000002 /* FocusFilterInfrastructure */ = {isa = XCSwiftPackageProductDependency; package = F0C05000000000000000001D; productName = FocusFilterInfrastructure; };
 		C0DEBACC1000000000000003 /* AccountResetSupport */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = AccountResetSupport;

@@ -21,6 +21,7 @@ import ChatUI
 import ChatModeTypes
 import InlineStickerLayer
 import InputDataUI
+import FocusFilterCore
 import LoomCore
 import HTMLBubbles
 import AppAnalytics
@@ -355,7 +356,7 @@ public enum UIChatListEntry : Identifiable, Comparable {
     
     case chat(EngineChatList.Item, [PeerListState.InputActivities.Activity], UIChatAdditionalItem?, filter: ChatListFilter, generalStatus: ItemHideStatus?, selectedForum: PeerId?, appearMode: PeerListState.AppearMode, hideContent: Bool, folders: FilterData?, communityCategories: [PeerId: ChatListFilterPeerCategories], canPreviewChat: Bool, assistantReply: Bool)
     case group(Int, EngineChatList.GroupItem, Bool, ItemHideStatus, PeerListState.AppearMode, Bool, EngineStorySubscriptions?)
-    case empty(ChatListFilter, PeerListMode, SplitViewState, PeerEquatable?, hideContent: Bool)
+    case empty(ChatListFilter, PeerListMode, SplitViewState, PeerEquatable?, hideContent: Bool, hiddenByFocus: Bool)
     case systemDeprecated(ChatListFilter)
     case auction(ChatListAuctionInfo)
     case sharedFolderUpdated(ChatFolderUpdates)
@@ -382,8 +383,8 @@ public enum UIChatListEntry : Identifiable, Comparable {
             } else {
                 return false
             }
-        case let .empty(filter, mode, state, peer, hideContent):
-            if case .empty(filter, mode, state, peer, hideContent) = rhs {
+        case let .empty(filter, mode, state, peer, hideContent, hiddenByFocus):
+            if case .empty(filter, mode, state, peer, hideContent, hiddenByFocus) = rhs {
                 return true
             } else {
                 return false
@@ -613,8 +614,8 @@ fileprivate func makeChatListEntryItem(_ entry: AppearanceWrapperEntry<UIChatLis
             messages.append(message._asMessage())
         }
         return ChatListRowItem(initialSize, context: arguments.context, stableId: entry.entry.stableId, pinnedType: .none, groupId: item.id, groupItems: item.items, messages: messages, unreadCount: item.unreadCount, animateGroup: animated, hideStatus: hideStatus, appearMode: appearMode, hideContent: hideContent, getHideProgress: arguments.getHideProgress, openStory: arguments.openStory, storyState: storyState)
-    case let .empty(filter, mode, state, peer, hideContent):
-        return ChatListEmptyRowItem(initialSize, stableId: entry.stableId, filter: filter, mode: mode, peer: peer?.peer, layoutState: state, hideContent: hideContent, context: arguments.context, openFilterSettings: arguments.openFilterSettings, createTopic: arguments.createTopic, switchOffForum: arguments.switchOffForum)
+    case let .empty(filter, mode, state, peer, hideContent, hiddenByFocus):
+        return ChatListEmptyRowItem(initialSize, stableId: entry.stableId, filter: filter, mode: mode, peer: peer?.peer, layoutState: state, hideContent: hideContent, hiddenByFocus: hiddenByFocus, context: arguments.context, openFilterSettings: arguments.openFilterSettings, createTopic: arguments.createTopic, switchOffForum: arguments.switchOffForum)
     case .systemDeprecated:
         return ChatListSystemDeprecatedItem(initialSize, stableId: entry.stableId, hideAction: arguments.hideDeprecatedSystem)
     case let .sharedFolderUpdated(updates):
@@ -1048,31 +1049,34 @@ public class ChatListController<Context: AccountContextProtocol> : PeersListCont
 
         
         let hiddenChats = HiddenChatsContext.context(for: context.account)
-        let chatHistoryView: Signal<(ChatListViewUpdate, FilterData, Bool, ChatFolderUpdates?), NoError> = combineLatest(filterSignal |> distinctUntilChanged(isEqual: { lhs, rhs in
+        let focusPolicies = ChatListFocusHooks.shared.policies()
+        let focusSelection = chatListFocusSelection(accountId: context.account.id.int64, policies: focusPolicies)
+        let chatHistoryView: Signal<(ChatListFocusViewUpdate, FilterData, Bool, ChatFolderUpdates?), NoError> = combineLatest(filterSignal |> distinctUntilChanged(isEqual: { lhs, rhs in
             return lhs.filter == rhs.filter && lhs.request == rhs.request
-        }), hiddenChats.visibility) |> mapToSignal { data, visibility in
-            
+        }), hiddenChats.visibility, focusSelection) |> mapToSignal { data, visibility, selection in
             let baseFilter: ChatListFilter? = ChatListAgentsFolder.isAgents(data.filter) ? .allChats : data.filter
-            let filtersHiddenChats: Bool
+            let listVisibility: HiddenChatsVisibility
             switch mode.location {
             case .chatList, .savedMessagesChats:
-                filtersHiddenChats = true
+                listVisibility = visibility
             default:
-                filtersHiddenChats = false
+                listVisibility = .unfiltered
             }
-            let archiveState: Signal<HiddenChatsArchiveState, NoError> = filtersHiddenChats && mode.groupId == .root ? hiddenChats.archivedHiddenState(visibility) : .single(.unaffected)
-            let updates: Signal<ChatFolderUpdates?, NoError>
-            if case let .filter(folderId, _, _, folder) = data.filter, folder.isShared {
-                updates = (.single(nil) |> then(context.engine.peers.subscribedChatFolderUpdates(folderId: folderId))) |> distinctUntilChanged
-            } else {
-                updates = .single(nil)
-            }
-            let signal = combineLatest(archiveState, updates, chatListViewForLocation(chatListLocation: mode.location, location: data.request, filter: filtersHiddenChats ? visibility.apply(to: baseFilter) : baseFilter, account: context.account))
-            return  signal |> map { archiveState, updates, view in
-                var view = view
-                if filtersHiddenChats {
-                    view.list = visibility.apply(to: view.list, archive: archiveState)
+            let archive = Promise<HiddenChatsArchiveState>(initializeOnFirstAccess: mode.groupId == .root ? hiddenChats.archivedHiddenState(listVisibility) : .single(.unaffected))
+            let visibleUpdates: ChatListVisibilityTransform = { updates in
+                combineLatest(updates, archive.get()) |> map { update, archiveState in
+                    update.withUpdatedList(listVisibility.apply(to: update.list, archive: archiveState))
                 }
+            }
+            let list = focusFilteredChatListView(chatListLocation: mode.location, location: data.request, filter: listVisibility.apply(to: baseFilter), account: context.account, selection: selection, policies: focusPolicies, visibleUpdates: visibleUpdates)
+            let folderUpdates: Signal<ChatFolderUpdates?, NoError>
+            if case let .filter(folderId, _, _, folder) = data.filter, folder.isShared {
+                folderUpdates = (.single(nil) |> then(context.engine.peers.subscribedChatFolderUpdates(folderId: folderId))) |> distinctUntilChanged
+            } else {
+                folderUpdates = .single(nil)
+            }
+            return combineLatest(list, folderUpdates) |> map { view, updates in
+                let view = ChatListFocusViewUpdate(view: view.view, hiddenByFocus: view.hiddenByFocus && !listVisibility.isPrivate)
                 return (view, data, false, updates)
             }
         }
@@ -1143,7 +1147,7 @@ public class ChatListController<Context: AccountContextProtocol> : PeersListCont
             guard filterData.filter == state.filterData.filter else { return .complete() }
             let rowFolders = FilterData(filter: .allChats, tabs: state.filterData.tabs.filter { !ChatListAgentsFolder.isAgents($0) }, sidebar: false, showTags: state.filterData.showTags, request: .Initial(50, nil), badges: .init(total: 0, filters: []), requestTimestamp: 0, isTop: true)
             let folderUpdates = value.3
-            let update = value.0
+            let update = value.0.view
             let removeNextAnimation = update.removeNextAnimation
             let previous = first.swap((hasEarlier: update.list.hasEarlier,
                                        hasLater: update.list.hasLater))
@@ -1252,7 +1256,7 @@ public class ChatListController<Context: AccountContextProtocol> : PeersListCont
             
             if mapped.isEmpty {
                 if !update.list.isLoading {
-                    mapped.append(.empty(filterData.filter, mode, state.splitState, .init(state.forumPeer?.peer), hideContent: state.appear == .short))
+                    mapped.append(.empty(filterData.filter, mode, state.splitState, .init(state.forumPeer?.peer), hideContent: state.appear == .short, hiddenByFocus: value.0.hiddenByFocus))
                 } else {
                     mapped.append(.loading(filterData.filter))
                 }

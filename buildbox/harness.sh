@@ -201,10 +201,10 @@ if [ -n "${HARNESS_DICTATOR_ONLY:-}" ]; then
     set -u
 else
     TELEGRAM_DSYMS="$BUILD_OUTPUT"
-    TELEGRAM_BASE_BUILD=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" Telegram-Mac/Info.plist)
+    TELEGRAM_BASE_BUILD=$(python3 tools/bundle_version.py get Telegram-Mac/common.xcconfig CURRENT_PROJECT_VERSION)
     TELEGRAM_HARNESS_BUILD="${TELEGRAM_BASE_BUILD%%.*}.$HARNESS_VERSION"
-    trap 'git checkout -q -- Telegram-Mac/Info.plist TelegramShare/Info.plist' EXIT
-    for plist in Telegram-Mac/Info.plist TelegramShare/Info.plist; do
+    trap 'git checkout -q -- Telegram-Mac/Info.plist TelegramShare/Info.plist FocusIntents/Info.plist' EXIT
+    for plist in Telegram-Mac/Info.plist TelegramShare/Info.plist FocusIntents/Info.plist; do
         /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $TELEGRAM_HARNESS_BUILD" "$plist"
     done
     echo "Telegram harness build $TELEGRAM_HARNESS_BUILD"

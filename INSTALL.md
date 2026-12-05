@@ -2,8 +2,9 @@
 
 The app is an Xcode workspace (`Telegram-Mac.xcworkspace`) that links a set of native
 libraries built once from `core-xprojects/` and a collection of local Swift packages
-from `packages/` and `submodules/telegram-ios/submodules/`. There are no remote Swift
-package dependencies, so once the submodules are checked out the build is offline.
+from `packages/` and `submodules/telegram-ios/submodules/`. Swift packages resolve
+from local paths. Initial native preparation still needs network access to download
+OpenSSL sources, Rust toolchains and Cargo dependencies.
 
 ## Requirements
 
@@ -11,15 +12,20 @@ package dependencies, so once the submodules are checked out the build is offlin
   build compiles an x86_64 code-generation tool and runs it.
 - Full Xcode 16 or newer (Command Line Tools alone are not enough). Xcode 26 is what the
   team builds with. Xcode 27 supports macOS 12.0 and newer only, so it needs the local
-  changes in [XCODE27.md](XCODE27.md) before anything builds. Make it the active
-  developer directory:
+  changes in [XCODE27.md](XCODE27.md) before building. Setup uses the Xcode selected
+  by `xcode-select`. To select another installation for this terminal session, set
+  its developer directory before running any setup or build commands:
   ```
-  sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
+  export DEVELOPER_DIR=/Applications/Xcode-27.app/Contents/Developer
+  xcodebuild -version
+  xcrun --sdk macosx --show-sdk-path
   ```
 - Homebrew and these packages:
   ```
-  brew install cmake ninja meson nasm yasm openssl@1.1 zlib autoconf libtool automake pkg-config
+  brew install cmake ninja meson nasm yasm zlib autoconf libtool automake pkg-config
   ```
+  OpenSSL is built from source by `core-xprojects/openssl`; the removed Homebrew
+  `openssl@1.1` formula is not a build prerequisite.
 - A Rust toolchain via rustup. The TON wallet engine (`wallet-engine`) and the tlottie
   sticker renderer are Rust libraries; their build scripts pick up `cargo` from `PATH` or
   `~/.cargo/bin` and rustup installs the toolchain pinned in the engine's
@@ -30,30 +36,22 @@ package dependencies, so once the submodules are checked out the build is offlin
   `nova_*` functions are exported).
   ```
   curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+  . "$HOME/.cargo/env"
   ```
-- Git access to `github.com` and `gitlab.com` for the submodules. The `.gitmodules`
-  URLs use SSH. If you only have HTTPS access, add rewrites before cloning:
-  ```
-  git config --global url."https://github.com/".insteadOf "git@github.com:"
-  git config --global url."https://gitlab.com/".insteadOf "git@gitlab.com:"
-  ```
+- GitHub and GitLab access for the submodules. Setup uses HTTPS for GitHub and
+  your configured Git transport for GitLab. The pinned Telegram-iOS repository
+  (`gitlab.com/peter-iakovlev/telegram-ios`) requires read access for both local
+  builds and CI jobs that use Postbox. Its default URL uses SSH.
 
-## 1. Clone with submodules
+## 1. Clone the repository
 
 ```
-git clone --recurse-submodules https://github.com/macosswift/telegram.git
-cd telegram
+git clone https://github.com/TelegramMessenger/telegram-macos.git
+cd telegram-macos
 ```
 
-For an existing checkout:
-
-```
-git submodule update --init --recursive
-```
-
-`--recursive` matters: `submodules/telegram-ios` has nested submodules that the native
-libraries are built from (`third-party/td`, `third-party/dav1d`, `third-party/libvpx`,
-`third-party/webrtc`, `third-party/wallet-engine`, and others).
+For an existing checkout, run the following steps from its root. Step 2 initializes
+both top-level and nested submodules at their pinned commits.
 
 Two of the submodules are this app's own projects:
 
@@ -67,23 +65,31 @@ Two of the submodules are this app's own projects:
 ## 2. Prepare the machine
 
 ```
-sh scripts/setup_build_env.sh
+bash scripts/setup_build_env.sh
 ```
 
 The script is idempotent and does everything from the requirements list that can be
 automated: installs Homebrew and the packages, installs Rosetta 2 on Apple Silicon,
 checks that full Xcode is selected, initialises the submodules recursively, and patches
 `ABSL_ATTRIBUTE_LIFETIME_BOUND` in `tg_owt`'s abseil copy, which recent clang rejects.
-It does not install Rust; do that yourself (see above).
+It does not install Rust; do that yourself (see above). A failed submodule checkout
+stops preparation rather than reporting that the environment is ready.
 
-Run it with `--build` to continue straight into step 3.
+On Xcode 27, finish [the compatibility preparation](XCODE27.md) after this step and
+before building libraries. On older Xcode versions, `--build` continues straight
+into step 3.
+
+The preparation scripts can be checked with temporary fixtures, without installing
+tools or building Telegram:
+
+```
+python3 -m unittest discover -s tools/tests/build-setup -p 'test_*.py' -v
+```
 
 ## 3. Build the native libraries (once)
 
 ```
-DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer \
-CMAKE_POLICY_VERSION_MINIMUM=3.5 \
-sh scripts/configure_frameworks.sh
+CMAKE_POLICY_VERSION_MINIMUM=3.5 bash scripts/configure_frameworks.sh
 ```
 
 This takes a while, mostly because of WebRTC. The script:
@@ -102,6 +108,7 @@ This takes a while, mostly because of WebRTC. The script:
    OpusBinding, FFMpegBinding, OpenSSLEncryptionProvider, libwebp and Mozjpeg packages
    expect.
 4. Runs the `td` macOS cleanup for `TdBinding`.
+5. Builds the tlottie Rust sticker renderer using the MTProto engine's Rust toolchain.
 
 Framework preparation compares source, toolchain and dependency fingerprints and
 checks required libraries, headers and Rust binding outputs before reusing a build.
@@ -162,6 +169,7 @@ Schemes:
 |---|---|
 | `Telegram` | Day-to-day development, Debug configuration (`Telegram-Mac/Debug.xcconfig`) |
 | `TelegramShare` | The share extension on its own |
+| `FocusIntents` | The embedded Focus filter extension on its own |
 | `Release` | Release archives (`Telegram-Mac/Release.xcconfig`) |
 
 From the command line:
@@ -170,8 +178,39 @@ From the command line:
 xcodebuild -workspace Telegram-Mac.xcworkspace -scheme Telegram -configuration Debug build
 ```
 
-The main app and share extension target macOS 10.13. Swift packages are
+After completing steps 1–3, you can build the unsigned Debug app and check the
+release version and build number in the host and both embedded extensions.
+
+```sh
+derived_data=$(mktemp -d)
+xcodebuild -workspace Telegram-Mac.xcworkspace -scheme Telegram -configuration Debug \
+  -derivedDataPath "$derived_data" CODE_SIGNING_ALLOWED=NO build
+app="$derived_data/Build/Products/Debug/Telegram.app"
+python3 tools/bundle_version.py verify Telegram-Mac/common.xcconfig \
+  "$app/Contents/Info.plist" \
+  "$app/Contents/Extensions/FocusIntents.appex/Contents/Info.plist" \
+  "$app/Contents/PlugIns/TelegramShare.appex/Contents/Info.plist"
+```
+
+The Focus macOS tests workflow can run the same full build on demand. For a
+same-repository pull request in a fork, add `Focus-Full-Build: true` as a Git
+trailer on the head commit when the PR touches a Focus workflow path. For manual
+workflow runs, select **Build the complete unsigned Telegram Debug app**. GitHub
+enables manual runs once the workflow is present on the default branch. The
+`focus-full-debug-build-logs` artifact contains build and disk-usage logs.
+
+The Telegram and TelegramShare targets specify macOS 10.13. The FocusIntents target
+requires macOS 13.0. The local Xcode 27 preparation raises Telegram and TelegramShare
+to 12.0 and keeps FocusIntents at 13.0. Swift packages are
 resolved from the local paths in the workspace; no network access is needed.
+
+### Focus Postbox preparation
+
+Framework setup applies the Focus unread-state patch to the pinned Telegram-iOS
+checkout. If native libraries are already built, run
+`sh scripts/prepare-telegram-ios.sh` before opening Xcode or resolving packages.
+Run `sh scripts/prepare-telegram-ios.sh --reverse` before switching submodule
+revisions to remove local preparation changes.
 
 ### Generated Lean sync sources
 
@@ -316,12 +355,11 @@ actual archive script against a small unsigned universal app, checking its chann
 condition and dSYM with default settings and with compilation caching enabled.
 It does not replace validation of a signed Telegram archive on the release runner.
 
-Version numbers are bumped manually at release time, not per build: run
-`tools/bump_build_number.sh Telegram-Mac/Info.plist` to increment `CFBundleVersion`, then
-`tools/sync_share_version.sh Telegram-Mac/Info.plist TelegramShare/Info.plist` so the share
-extension matches (App Store validation requires it). These used to run from a build phase on the
-`Telegram` target, which rewrote `Info.plist` on every build and so made every incremental build
-re-package and re-link the app.
+Telegram, FocusIntents and TelegramShare use the release version and build number
+from `Telegram-Mac/common.xcconfig` in every build configuration. Set
+`MARKETING_VERSION` there when changing the release version. Run
+`sh tools/bump_build_number.sh` once when preparing a release to increment
+`CURRENT_PROJECT_VERSION`. Commit the updated configuration.
 
 ## Localized strings
 
@@ -365,8 +403,8 @@ cd packages/TGUIKit && swift build
 - **clang error about `lifetimebound` in abseil** while building webrtc: run
   `scripts/setup_build_env.sh` again; it applies the patch.
 - **Xcode reports a missing library or `SharedHeaders` directory**: a library was skipped
-  because a stale `core-xprojects/<lib>/build` directory existed. Delete it and rerun
-  `configure_frameworks.sh`.
+  or its outputs are incomplete. Rerun `configure_frameworks.sh`; its fingerprint and
+  output checks rebuild incomplete frameworks and restore shared headers.
 - **`wallet_engineFFI.xcframework` not found**: Rust was not available when the frameworks
   were built. Install rustup, then rerun `configure_frameworks.sh` or the wallet engine
   build script above.

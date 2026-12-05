@@ -993,7 +993,7 @@ final class ChatListLoomBody {
             screen.set("emptyForumActions", forumActions ?? .null)
         }
         let text = row.flatMap { row in
-            !row.shouldHideContent ? ChatListChromeLoomLibrary.emptyText(filter: row.filter, mode: row.mode) : nil
+            !row.shouldHideContent ? ChatListChromeLoomLibrary.emptyText(filter: row.filter, mode: row.mode, hiddenByFocus: row.hiddenByFocus) : nil
         }
         let empty = emptyCaption.update(text: text, width: width, appearance: appearance)
         if publishedEmptyCaption != empty {
