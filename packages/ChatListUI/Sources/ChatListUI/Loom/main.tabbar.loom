@@ -6,6 +6,7 @@ meta acceptsFocus = false
 meta structuralAnimation = 0
 meta tabGroup = "tabs"
 meta tabGroupState = "group"
+meta tabGroupElasticSelection = true
 
 state viewport = ["width": 0, "height": 0, "hidden": false, "empty": true]
 state loomCapsule = false
