@@ -329,7 +329,7 @@ class MainViewController: TelegramGenericViewController<MainController_View> {
                 settingsLoomScreen("settings.general").cancelBundledDocumentPrewarm(ignoring: "settings.root")
             }, for: .Normal)
         }
-        tabController.allowsTabReordering = true
+        tabController.allowsTabReordering = false
         tabController.didReorderTabs = { [weak self] in
             self?.saveTabOrder()
         }
