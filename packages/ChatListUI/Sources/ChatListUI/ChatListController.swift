@@ -763,6 +763,7 @@ public class ChatListController<Context: AccountContextProtocol> : PeersListCont
         }
         
         var changedFolder = false
+        var changedPollTarget = false
         
         updateState { previous in
             var previous = previous
@@ -771,6 +772,9 @@ public class ChatListController<Context: AccountContextProtocol> : PeersListCont
                 current = current.withUpdatedRequest(.Initial(max(Int(context.window.frame.height / 70) + 3, 12), nil), removeAnimation: false).withUpdatedIsTop(true)
                 changedFolder = true
             }
+            if chatListFolderUpdatesPollId(for: previous.filterData.filter) != chatListFolderUpdatesPollId(for: current.filter) {
+                changedPollTarget = true
+            }
             previous.filterData = current
             return previous
         }
@@ -778,12 +782,14 @@ public class ChatListController<Context: AccountContextProtocol> : PeersListCont
         if changedFolder {
             self.removeRevealStateIfNeeded(nil)
             loomRows?.scrollToTop()
-            if ChatListAgentsFolder.isAgents(data.filter) {
-                self.folderUpdatesDisposable.set(nil)
-            } else {
-                self.folderUpdatesDisposable.set(context.engine.peers.pollChatFolderUpdates(folderId: ChatListUIHooks.shared.chatListFilterId(data.filter)).start())
-            }
             self.genericView.searchView.change(state: .None,  true)
+        }
+        if changedPollTarget {
+            if let folderId = chatListFolderUpdatesPollId(for: data.filter) {
+                self.folderUpdatesDisposable.set(context.engine.peers.pollChatFolderUpdates(folderId: folderId).start())
+            } else {
+                self.folderUpdatesDisposable.set(nil)
+            }
         }
 
         setCenterTitle(self.defaultBarTitle)

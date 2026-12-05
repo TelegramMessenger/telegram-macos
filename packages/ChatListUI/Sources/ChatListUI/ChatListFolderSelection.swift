@@ -7,3 +7,10 @@ func chatListFolderSelectionIsLocked(_ data: FilterData, selectsAnotherFolder: B
     }
     return index > freeLimit
 }
+
+func chatListFolderUpdatesPollId(for filter: ChatListFilter) -> Int32? {
+    guard case let .filter(folderId, _, _, data) = filter, data.isShared else {
+        return nil
+    }
+    return folderId
+}
