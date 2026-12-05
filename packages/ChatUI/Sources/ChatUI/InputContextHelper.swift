@@ -350,8 +350,11 @@ public class InputContextViewController : GenericViewController<InputContextView
             return self.loomResultKind == "emoji" ? .rejected : .invokeNext
         }, with: self, for: .RightArrow, priority: .modal)
 
-        window.set(handler: { [weak self] _ -> KeyHandlerResult in
+        window.set(handler: { [weak self] event -> KeyHandlerResult in
             guard let self else { return .invokeNext }
+            if self.isHostedByChatComposer, ChatSilentSendShortcut.matches(event) {
+                return .rejected
+            }
             if self.context.isInGlobalSearch || !self.showsLoom {
                 return .rejected
             }

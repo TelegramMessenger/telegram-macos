@@ -109,7 +109,7 @@ public final class LoomContextMenuRecords {
         }
         func convert(_ items: [ContextMenuItem]) -> [Value]? {
             var out: [Value] = []
-            for item in items {
+            for item in items where !item.isHidden {
                 if type(of: item) == ContextSeparatorItem.self {
                     out.append(.record(["separator": .bool(true)]))
                     continue
@@ -118,7 +118,11 @@ public final class LoomContextMenuRecords {
                     guard var record = custom?(item) else { return reject(item, "\(type(of: item))") }
                     let id = handlers.count
                     record["id"] = .int(id)
-                    handlers.append(item.handler ?? {})
+                    let handler = item.handler
+                    handlers.append { [item] in
+                        guard item.isEnabled, !item.isHidden else { return }
+                        handler?()
+                    }
                     out.append(.record(LoomRecord(record)))
                     continue
                 }
@@ -141,8 +145,9 @@ public final class LoomContextMenuRecords {
                 if !item.isEnabled {
                     record["enabled"] = .bool(false)
                 }
-                if item.keyEquivalentValue != .none {
-                    record["key"] = .string(item.keyEquivalentValue.rawValue)
+                let key = LoomMenuNavigation.returnKeyEquivalent(key: item.keyEquivalent, modifiers: item.keyEquivalentModifierMask) ?? item.keyEquivalentValue.rawValue
+                if !key.isEmpty {
+                    record["key"] = .string(key)
                 }
                 if !item.removeTail, let width = item.overrideWidth {
                     record["wrap"] = .int(Int(width))
@@ -155,7 +160,11 @@ public final class LoomContextMenuRecords {
                 } else {
                     let id = handlers.count
                     record["id"] = .int(id)
-                    handlers.append(item.handler ?? {})
+                    let handler = item.handler
+                    handlers.append { [item] in
+                        guard item.isEnabled, !item.isHidden else { return }
+                        handler?()
+                    }
                     if let hover = item.hover {
                         record["hover"] = .bool(true)
                         hovers[id] = hover

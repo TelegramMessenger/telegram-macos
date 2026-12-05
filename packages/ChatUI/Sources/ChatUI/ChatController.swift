@@ -3334,10 +3334,10 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
                     submission?.restrict(to: analyticsContext)
                     let analyticsPresentation = analyticsContext.beginPresentation()
                     defer { analyticsPresentation.end() }
-                    let sendObservation = strongSelf.makeMessageSendObservation(.text, analyticsContext: analyticsContext, scheduled: date != nil, silent: false)
+                    let sendObservation = strongSelf.makeMessageSendObservation(.text, analyticsContext: analyticsContext, scheduled: date != nil, silent: silent)
                     ci.setRichTextDraft(nil)
                     var attributes = attributes
-                    if silent, ci.peerId.namespace == Namespaces.Peer.SecretChat {
+                    if silent {
                         attributes.append(NotificationInfoMessageAttribute(flags: [.muted]))
                     }
                     if let price = takePaidMessageStars() {
@@ -9976,6 +9976,9 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
     }
     
     public override func returnKeyAction() -> KeyHandlerResult {
+        if chatInteraction.presentation.recordingState != nil, let event = NSApp.currentEvent, ChatSilentSendShortcut.matches(event) {
+            return .invoked
+        }
         if let transcription = chatInteraction.voiceTranscription, transcription.isActive, chatInteraction.presentation.recordingState != nil {
             transcription.perform(.edit)
             return .invoked
