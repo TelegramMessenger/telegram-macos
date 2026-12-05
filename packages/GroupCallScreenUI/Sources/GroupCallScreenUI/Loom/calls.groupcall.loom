@@ -50,6 +50,8 @@ state data = [
     "videoLimitPlaceholder": false,
     "videoLimitAvatar": "",
     "videoAreaHeight": 200,
+    "videoContentHeight": 200,
+    "videoOverflows": false,
     "isFullScreen": false,
     "windowIsFullscreen": false,
     "windowPinned": false,
@@ -718,6 +720,12 @@ component ScrollingVideoParticipants(viewportHeight) {
     }.fillWidth().fillHeight().id("participants-scroll")
 }
 
+component ScrollingFullscreenVideo() {
+    ScrollView {
+        VideoArea().frame(height: data.videoContentHeight).fillWidth()
+    }.fillWidth().fillHeight().cornerRadius(10, curve: "continuous").clip().id("video-scroll")
+}
+
 component CallActionButton(id, icon, label, bg, showLabel, accessibilityLabel, accessibilityValue = "", animatedIcon = "") {
     let buttonSize = 48
     let labelWidth = 100
@@ -1001,7 +1009,11 @@ ZStack(alignment: .topLeading) {
             } else if fullscreenVideo {
                 HStack(spacing: 5, alignment: .top) {
                     ZStack(alignment: .top) {
-                        VideoArea()
+                        if data.videoOverflows {
+                            ScrollingFullscreenVideo()
+                        } else {
+                            VideoArea()
+                        }
                         if data.isConference && !showSidebar && !data.showConferenceKey {
                             ConferenceKeyPill(compact: false)
                                 .offset(y: -2)

@@ -558,6 +558,10 @@ public enum GroupCallLoomLibrary {
             videoAreaHeight = Double(videoAreaSize.height)
         }
 
+        let tilesBottom = pinnedIndex == nil ? Double(tileFrames.last?.rect.maxY ?? 0) : 0
+        let videoOverflows = tilesBottom - Double(videoAreaSize.height) >= 4
+        let videoContentHeight = videoOverflows ? tilesBottom : Double(videoAreaSize.height)
+
         let hasVerticalPeers = state.memberDatas.contains(where: { $0.isVertical })
         var canInvite = !state.isStream && !hasVerticalPeers
         if canInvite, state.isConference, state.memberDatas.count == Int(conferenceLimit) {
@@ -706,6 +710,8 @@ public enum GroupCallLoomLibrary {
             "videoLimitPlaceholder": .bool(videoLimitPlaceholder),
             "videoLimitAvatar": .string(videoLimitAvatar),
             "videoAreaHeight": .double(videoAreaHeight),
+            "videoContentHeight": .double(videoContentHeight),
+            "videoOverflows": .bool(videoOverflows),
             "isFullScreen": .bool(state.isFullScreen),
             "windowIsFullscreen": .bool(state.windowIsFullscreen),
             "windowPinned": .bool(windowPinned),
