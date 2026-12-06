@@ -1210,10 +1210,15 @@ final class AuthorizedApplicationContext: NSObject, LoomSplitViewDelegate {
         }
 
         let leadingFolderWidth = folderAtWindowEdge ? foldersSidebarWidth(for: state) : 0
-        let windowButtonsOverContent = !window.isFullScreen && !(state == .single && !hasFolders)
-        let controlsInset = windowButtonsOverContent ? Window.controlsInset : 0
+        let windowButtonsOverContent = !window.isFullScreen && windowChromeMode(for: state) == .standard
+        let inlineSingleColumn = state == .single && !hasFolders && windowButtonsOverContent
+        var controlsInset = windowButtonsOverContent ? Window.controlsInset : 0
+        if inlineSingleColumn, let zoomButton = window.standardWindowButton(.zoomButton) {
+            controlsInset = max(controlsInset, ceil(zoomButton.convert(zoomButton.bounds, to: nil).maxX))
+        }
         let listInset = chatListOnRight ? 0 : max(0, controlsInset - leadingFolderWidth - leftController.insets.left)
-        leftController.chatList.setFolderSidebarWindowControlsInset(hasFolders ? listInset : nil)
+        let reserveHeaderSpace = hasFolders || inlineSingleColumn
+        leftController.chatList.setFolderSidebarWindowControlsInset(reserveHeaderSpace ? listInset : nil)
         let pushedPageInset = state == .minimisize ? 0 : listInset
         if leftController.navigation.navigationBarLeftPosition != pushedPageInset {
             leftController.navigation.navigationBarLeftPosition = pushedPageInset
@@ -1239,7 +1244,10 @@ final class AuthorizedApplicationContext: NSObject, LoomSplitViewDelegate {
 
     private func updateFoldersSidebar(with folders: ChatListFolders, layout: SplitViewState) {
         let previousSidebar = self.folders.map { !$0.isEmpty && $0.sidebar }
+        let state = view.splitView.layoutState
+        let previousChromeMode = windowChromeMode(for: state)
         self.folders = folders
+        let chromeModeChanged = previousChromeMode != windowChromeMode(for: state)
         let currentSidebar = hasFoldersSidebar
         if currentSidebar != previousSidebar {
             let readySignal: Signal<Bool, NoError>
@@ -1277,7 +1285,9 @@ final class AuthorizedApplicationContext: NSObject, LoomSplitViewDelegate {
                 }
                 self.updateMinMaxWindowSize(layout: state)
             }))
-            applyWindowChrome(forState: self.view.splitView.layoutState)
+        }
+        if chromeModeChanged {
+            scheduleWindowChromeUpdate()
         }
     }
     
@@ -1550,7 +1560,7 @@ final class AuthorizedApplicationContext: NSObject, LoomSplitViewDelegate {
 
         updateMinMaxWindowSize(layout: state)
         context.layout = state
-        applyWindowChrome(forState: state)
+        scheduleWindowChromeUpdate()
     }
 
     @available(macOS 10.15, *)
@@ -1817,18 +1827,30 @@ final class AuthorizedApplicationContext: NSObject, LoomSplitViewDelegate {
         }
     }
 
+    private func windowChromeMode(for state: SplitViewState) -> Window.ChromeMode {
+        state == .single && folders?.isEmpty == true ? .compact : .standard
+    }
+
+    private func scheduleWindowChromeUpdate() {
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.applyWindowChrome(forState: self.view.splitView.layoutState)
+        }
+    }
+
     private func applyWindowChrome(forState state: SplitViewState) {
         if isInFullScreenTransition {
             pendingApplyWindowChrome = true
             return
         }
-        let mode: Window.ChromeMode = (state == .single && !hasFoldersSidebar) ? .compact : .standard
+        let mode = windowChromeMode(for: state)
         if appliedChromeMode == mode {
             return
         }
         appliedChromeMode = mode
         leftController.genericView.compactCorners = (mode == .compact)
         window.applyChrome(mode)
+        updateSplitChrome(for: state)
         window.applyCornerRadius(for: mode)
         window.clampToScreen()
     }

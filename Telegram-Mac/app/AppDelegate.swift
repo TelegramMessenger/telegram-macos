@@ -344,10 +344,8 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
         
        // NSApplication.shared.applicationIconImage = NSImage(resource: .premiumBlack)
       
-        let singleColumnThreshold: CGFloat = 650
-        let chromeMode: Window.ChromeMode = window.frame.width < singleColumnThreshold ? .compact : .standard
-        window.applyChrome(chromeMode)
-        window.applyCornerRadius(for: chromeMode)
+        window.applyChrome(.standard)
+        window.applyCornerRadius(for: .standard)
 
 //        window.styleMask.insert(.unifiedTitleAndToolbar)
         //window.styleMask.insert(.borderless)
@@ -970,8 +968,6 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
         let rootPath = containerUrl!
         let window = self.window!
         System.updateScaleFactor(window.backingScaleFactor)
-                
-        window.applyChrome(.standard)
         
         window.minSize = NSMakeSize(400, 550)
         
