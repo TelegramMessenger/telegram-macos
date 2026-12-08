@@ -1,5 +1,4 @@
-import CoreGraphics
-import Foundation
+import AppKit
 import InputDataUI
 import LoomCore
 import LoomUI
@@ -16,8 +15,20 @@ public struct MainSplitLoomLayout: Equatable {
     public let foldersCollapsedWidth: CGFloat
     public let foldersUnderWindowButtons: Bool
 
+    let search: SidebarSearchLayout
+    let header: SidebarHeaderLayout
+    private let insets: SidebarContainerInsets
+
+    public func sidebarInsets(single: Bool, folders: Bool, rtl: Bool) -> NSEdgeInsets {
+        insets.resolve(single: single, folders: folders, rtl: rtl)
+    }
+
     init(document: Document?, layoutDocument: Document?) {
-        let layout = layoutDocument.map { LayoutResult.resolve($0, metadata: document?.meta ?? LoomRecord()) } ?? LoomRecord()
+        let meta = document?.meta ?? LoomRecord()
+        search = SidebarSearchLayout(meta: meta)
+        header = SidebarHeaderLayout(meta: meta)
+        insets = SidebarContainerInsets(meta: meta)
+        let layout = layoutDocument.map { LayoutResult.resolve($0, metadata: meta) } ?? LoomRecord()
         sidebarSide = layout["layout"]?.asString.flatMap(LoomSplitSidebarSide.init(rawValue:)) ?? .leading
         foldersSide = layout["foldersSide"]?.asString.flatMap(LoomSplitSidebarSide.init(rawValue:)) ?? .leading
         foldersWidth = CGFloat(layout["foldersWidth"]?.asFiniteDouble ?? 90)

@@ -70,14 +70,12 @@ test "grace fallback preserves strings and close availability" {
     expect(!element("grace-close").exists)
 }
 
-test "session fallback formats RTL and missing account details and preserves action arguments" {
+test "session fallback formats RTL and opens protected review with the row id" {
     set(rows: ["head": [["id": "session", "kind": "session", "height": 120, "device": "Mac", "location": "دبي",
                          "fill": "card", "stroke": "separator", "acceptColor": "accent", "revokeColor": "destructive"]], "pinned": [], "rest": []])
     expect(element("session").text == "Someone just got access to your messages! We detected a new login to your account from Mac, دبي. Is it you? Yes, it's me No, it's not me!")
-    handle("sessionAccept", args: ["session"])
-    handle("sessionRevoke", args: ["session"])
-    expectCall("chatListChrome.sessionAccept", args: ["session"])
-    expectCall("chatListChrome.sessionRevoke", args: ["session"])
+    handle("reviewSession", args: ["session"])
+    expectCall("chatListChrome.reviewSession", args: ["session"])
     set(rows: ["head": [["id": "session", "kind": "session", "height": 120, "device": "", "location": "",
                          "fill": "card", "stroke": "separator", "acceptColor": "accent", "revokeColor": "destructive"]], "pinned": [], "rest": []])
     expect(contains(element("session").text, "We detected a new login to your account from , . Is it you?"))

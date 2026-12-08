@@ -1,4 +1,4 @@
-component ChatListHeaderButton(image, label, id, spinning = false, retina = false) {
+component ChatListHeaderButton(image, label, id, spinning = false, retina = false, size = 30) {
     Button {
         ZStack {
             Image(image).accessibility(role: "none")
@@ -7,7 +7,7 @@ component ChatListHeaderButton(image, label, id, spinning = false, retina = fals
                 Spinner().frame(width: 11, height: 11).color(.accentIcon).offset(x: adjustment, y: adjustment)
                     .animation(duration: 0.2, curve: "easeOut").transition(.fade).accessibility(role: "none")
             }
-        }.pixelCenter("round").frame(width: 30, height: 30)
-    }.frame(width: 30, height: 30).justify(.center)
+        }.pixelCenter("round").frame(width: size, height: size)
+    }.frame(width: size, height: size).justify(.center)
         .pressOpacity(1).pressScale(1.03).id(id).accessibility(label, role: "button")
 }

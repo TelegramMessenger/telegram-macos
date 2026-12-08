@@ -1,0 +1,30 @@
+title "NewSessionReview.Item.Title"
+meta presentation = "modal"
+meta sensitive = true
+meta closeButton = true
+meta width = 360
+meta height = 190
+
+import chatListChrome
+import ui
+
+state device = ""
+state location = ""
+state finished = false
+
+on decide(accept) {
+    if !finished {
+        finished = true
+        if accept { chatListChrome.sessionAccept("suspicious") }
+        else { chatListChrome.sessionRevoke("suspicious") }
+        ui.done()
+    }
+}
+
+VStack(spacing: 16, alignment: .center) {
+    Text(l10n("NewSessionReview.Item.Text", device, location)).font(.body).color(.text).textAlign(.center).fillWidth()
+    HStack(spacing: 16) {
+        TextButton(title: l10n("NewSession.ItsMe"), color: "accent").onTap { emit("decide", true) }.id("accept")
+        TextButton(title: l10n("NewSession.IsntMe"), color: "red").onTap { emit("decide", false) }.id("revoke")
+    }.justify(.center).fillWidth()
+}.padding(16).fillWidth()

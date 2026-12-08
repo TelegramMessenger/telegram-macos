@@ -448,6 +448,10 @@ package struct TelegramLibraryCatalog {
                                                            sensitive: sensitive, summary: "Handles the \(action.rawValue) action in the header part identified by namespace."))
                     }
                 }
+                if libName == "chatListChrome" && !builtFunctions.contains(where: { $0.name == "chatListChrome.reviewSession" }) {
+                    builtFunctions.append(LoomFunction("chatListChrome.reviewSession", ["id"], kind: .action, access: .app,
+                                                       summary: "Opens the protected new-login review for the pending session."))
+                }
                 let library = LoomLibrary(name: libName, summary: libSummary, sensitive: sensitive, functions: builtFunctions)
                 byName[libName] = library
                 switch scope {

@@ -21,7 +21,7 @@ public final class ChatListSearchField: View {
         super.init(frame: frameRect)
         loom.autoresizingMask = [.width, .height]
         addSubview(loom)
-        loom.layer?.cornerRadius = 15
+
         loom.onState = { [weak self, weak loom] state, request, animated in
             guard let self, let loom else { return }
             let value = SearchState(state: state == .focus ? .Focus : .None, request: request, responder: loom.isResponder)
@@ -75,10 +75,17 @@ public final class ChatListSearchField: View {
 
     public var searchImageScale: CGFloat = System.backingScale
 
+    var cornerRadius: CGFloat = 15 {
+        didSet {
+            guard oldValue != cornerRadius else { return }
+            loom.style.cornerRadius = cornerRadius
+        }
+    }
+
     public var searchTheme: SearchTheme? {
         didSet {
             if let searchTheme {
-                loom.style = ChatListSearchField.style(searchTheme, imageScale: searchImageScale)
+                loom.style = ChatListSearchField.style(searchTheme, imageScale: searchImageScale, cornerRadius: cornerRadius)
             }
         }
     }
@@ -90,6 +97,7 @@ public final class ChatListSearchField: View {
     }
 
     public func change(state: SearchFieldState, _ animated: Bool) {
+        if state == .Focus { isHidden = false }
         loom.change(state: state == .Focus ? .focus : .none, animated: animated)
     }
 
@@ -155,7 +163,7 @@ public final class ChatListSearchField: View {
         handlersWindow = nil
     }
 
-    static func style(_ theme: SearchTheme, imageScale: CGFloat = System.backingScale) -> LoomSearchView.Style {
-        return LoomSearchView.Style(background: theme.backgroundColor.cgColor, searchImage: theme.searchImage, clearImage: theme.clearImage, placeholder: theme.placeholder(), textColor: theme.textColor, placeholderColor: theme.placeholderColor, font: .normal(.text), cornerRadius: 15, imageScale: imageScale)
+    static func style(_ theme: SearchTheme, imageScale: CGFloat = System.backingScale, cornerRadius: CGFloat = 15) -> LoomSearchView.Style {
+        return LoomSearchView.Style(background: theme.backgroundColor.cgColor, searchImage: theme.searchImage, clearImage: theme.clearImage, placeholder: theme.placeholder(), textColor: theme.textColor, placeholderColor: theme.placeholderColor, font: .normal(.text), cornerRadius: cornerRadius, imageScale: imageScale)
     }
 }

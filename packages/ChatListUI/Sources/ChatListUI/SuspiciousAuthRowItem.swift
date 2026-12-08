@@ -5,6 +5,9 @@ import Localization
 import TelegramContext
 import TelegramTheme
 import LoomUI
+import InputDataUI
+import LoomCore
+import LoomTelegram
 
 public final class SuspiciousAuthRowItem: ChatListRow {
     fileprivate let context: any AccountContextProtocol
@@ -66,13 +69,23 @@ public final class SuspiciousAuthRowItem: ChatListRow {
         return true
     }
 
-    public func _revoke() {
-        self.revoke(self.session)
+    var sessionId: Int64 { session.id }
+
+    func review(isCurrent: @escaping () -> Bool) -> LoomModalController? {
+        guard let environment = (context as? LoomUIContextProviding)?.loomUI else { return nil }
+        let libraries = LoomLibraries([LoomTelegramLibraries.chatListChrome])
+        libraries.implementAction("chatListChrome.sessionAccept") { _, _ in
+            guard isCurrent() else { return }
+            self.accept(self.session)
+        }
+        libraries.implementAction("chatListChrome.sessionRevoke") { _, _ in
+            guard isCurrent() else { return }
+            self.revoke(self.session)
+        }
+        return LoomScreens.make(.bundled(id: "auth.session-review", bundle: .module), environment: environment, account: context,
+                                state: ["device": .string(session.device), "location": .string(session.location)], libraries: libraries) as? LoomModalController
     }
-    public func _accept() {
-        self.accept(self.session)
-    }
-    
+
     public override var accessibilityLabel: String? {
         return TGUIKitAccessibility.spokenText(NSAttributedString(string: captions?.title.text ?? L.newSessionReview.itemTitle))
     }

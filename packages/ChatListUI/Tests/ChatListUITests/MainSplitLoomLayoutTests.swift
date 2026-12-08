@@ -72,6 +72,62 @@ final class MainSplitLoomLayoutTests: XCTestCase {
         XCTAssertNil(debugger.pausedAction)
     }
 
+    func testAutomaticSidebarInsetsPreserveTheEdgeToEdgeLayout() {
+        let auto = Document(meta: LoomRecord([
+            "sidebarInsetTop": "auto", "sidebarInsetBottom": "auto",
+            "sidebarInsetLeading": "auto", "sidebarInsetTrailing": "auto"
+        ]))
+        for layout in [MainSplitLoomLayout(document: nil), MainSplitLoomLayout(document: auto)] {
+            for rtl in [false, true] {
+                XCTAssertTrue(NSEdgeInsetsEqual(layout.sidebarInsets(single: false, folders: false, rtl: rtl), NSEdgeInsets()))
+                XCTAssertTrue(NSEdgeInsetsEqual(layout.sidebarInsets(single: false, folders: true, rtl: rtl), NSEdgeInsets()))
+                XCTAssertTrue(NSEdgeInsetsEqual(layout.sidebarInsets(single: true, folders: false, rtl: rtl), NSEdgeInsets()))
+                XCTAssertTrue(NSEdgeInsetsEqual(layout.sidebarInsets(single: true, folders: true, rtl: rtl), NSEdgeInsets(top: 8, left: 8, bottom: 8, right: 8)))
+            }
+        }
+    }
+
+    func testCustomSidebarInsetsRespectLayoutDirectionAndAcceptZero() {
+        let custom = MainSplitLoomLayout(document: Document(meta: LoomRecord([
+            "sidebarInsetTop": -4, "sidebarInsetLeading": 2, "sidebarInsetBottom": 0, "sidebarInsetTrailing": 6
+        ])))
+        XCTAssertTrue(NSEdgeInsetsEqual(custom.sidebarInsets(single: false, folders: false, rtl: false), NSEdgeInsets(top: 0, left: 2, bottom: 0, right: 6)))
+        XCTAssertTrue(NSEdgeInsetsEqual(custom.sidebarInsets(single: false, folders: false, rtl: true), NSEdgeInsets(top: 0, left: 6, bottom: 0, right: 2)))
+        XCTAssertTrue(NSEdgeInsetsEqual(custom.sidebarInsets(single: true, folders: true, rtl: false), NSEdgeInsets(top: 8, left: 2, bottom: 0, right: 6)))
+    }
+
+    func testCollapsedSearchReclaimsTheWholeRowAndFocusRestoresIt() {
+        let layout = SidebarSearchLayout(meta: LoomRecord([
+            "searchMode": "pull", "searchInsetTop": 4, "searchInsetBottom": 6,
+            "searchInsetLeading": 8, "searchInsetTrailing": 12, "searchHeight": 34,
+            "searchWidth": 100, "searchMinWidth": 120, "searchCornerRadius": 9
+        ]))
+        XCTAssertEqual(layout.rowHeight(fraction: 0), 0)
+        XCTAssertEqual(layout.rowHeight(fraction: 0.5), 22)
+        XCTAssertEqual(layout.fraction(focused: true, pull: 0), 1)
+        XCTAssertEqual(layout.fraction(focused: false, pull: 0.5), 0.5)
+        XCTAssertEqual(layout.frame(width: 310, y: 50, leadingReserve: 0, trailingReserve: 0, fraction: 1), CGRect(x: 8, y: 54, width: 120, height: 34))
+        XCTAssertEqual(layout.frame(width: 90, y: 50, leadingReserve: 20, trailingReserve: 25, fraction: 1).width, 45)
+        XCTAssertEqual(layout.cornerRadius, 9)
+        let hidden = SidebarSearchLayout(meta: LoomRecord(["searchMode": "hidden"]))
+        XCTAssertEqual(hidden.fraction(focused: false, pull: 1), 0)
+        XCTAssertEqual(hidden.fraction(focused: true, pull: 0), 1)
+        let baseline = SidebarSearchLayout(meta: LoomRecord())
+        XCTAssertEqual(baseline.fraction(focused: false, pull: 0), 1)
+        XCTAssertEqual(baseline.rowHeight(fraction: 1), 40)
+        XCTAssertEqual(baseline.frame(width: 300, y: 50, leadingReserve: 0, trailingReserve: 0, fraction: 1), CGRect(x: 10, y: 50, width: 280, height: 30))
+    }
+
+    func testTitleAlignmentUsesAvailableHeaderSpaceAndOffsets() {
+        let frame = CGRect(x: 137, y: 13, width: 45, height: 20)
+        let baseline = SidebarHeaderLayout(meta: LoomRecord())
+        XCTAssertEqual(baseline.titleFrame(frame, leading: 80, trailing: 300), frame)
+        for (alignment, x) in [("leading", 84), ("center", 171.5), ("trailing", 259)] {
+            let layout = SidebarHeaderLayout(meta: LoomRecord(["titleAlignment": .string(alignment), "titleOffsetX": 4, "titleOffsetY": -2]))
+            XCTAssertEqual(layout.titleFrame(frame, leading: 80, trailing: 300), CGRect(x: x, y: 11, width: 45, height: 20))
+        }
+    }
+
     #if DEBUG
     func testCheckoutRevisionUpdatesOpenSplitSettings() {
         let previous = LoomScreenSource.liveDocuments

@@ -8,6 +8,7 @@ import navigate
 import time
 import ui
 
+state showsRightBorder = true
 state visible = false
 state openOnPress = false
 state data = ["ready": false, "items": []] from contactsList.rows(visible)
@@ -124,4 +125,4 @@ ScrollView {
             ContactRow(peer: peer, selected: peer.id == selection, showsDivider: index + 1 < count(data.items))
         }
     }
-}.border("separator", trailing: 1).fillHeight()
+}.border("separator", trailing: showsRightBorder ? 1 : 0).fillHeight()

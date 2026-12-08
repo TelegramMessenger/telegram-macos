@@ -10,6 +10,10 @@ import ui
 
 state data = ["ready": false, "calls": []] from recentCalls.state()
 state width = 380
+state titleAlignment = "center"
+state titleOffsetX = -0.5
+state titleOffsetY = -0.5
+state showsRightBorder = true
 
 func call(id) = first(data.calls, c => c.id == id)
 
@@ -52,13 +56,13 @@ on callFailed(code) {
 component CallsHeader() {
     ZStack(alignment: .bottom) {
         Text(l10n("RecentCalls.RecentCalls")).font(size: 14, weight: .medium).color(.text).lineLimit(1)
-            .textAlign(.center).fillWidth().frame(height: 50).pixelCenter().offset(x: -0.5, y: -0.5)
+            .id("calls-title").textAlign(titleAlignment).fillWidth().frame(height: 50).pixelCenter().offset(x: titleOffsetX, y: titleOffsetY)
         Rect().fill(.separator).frame(height: 1).fillWidth()
     }.frame(height: 50).fillWidth().accessibility(role: "heading")
 }
 
-component RightBorder() {
-    Rect().fill(.separator).frame(width: 1).fillHeight()
+component RightBorder(id) {
+    Rect().fill(.separator).frame(width: 1).fillHeight().id(id)
 }
 
 component CallRow(c, separator) {
@@ -82,7 +86,7 @@ component CallRow(c, separator) {
         if separator {
             ZStack { Rect().fill(.separator).frame(height: 1).fillWidth() }.padding(leading: 56).fillWidth()
         }
-        RightBorder()
+        if showsRightBorder { RightBorder(id: c.id + "-right-border") }
     }.frame(height: 46).fillWidth().pressColor("#00000000")
         .onTap { emit("open", c.id) }.onMenu { emit("menu", c) }.id(c.id)
         .accessibilityAction(l10n("RecentCalls.Delete")) { emit("deleteGroup", c) }
@@ -102,7 +106,7 @@ VStack(spacing: 0) {
                     TextButton(title: l10n("RecentCalls.NewCall"), size: 13, color: "accentText", background: "accent", radius: 10, width: max(0, min(260, width - 40)), height: buttonHeight, scale: 1.03).onTap { emit("newCall") }.id("emptyNewCall")
                 }.padding(top: buttonHeight + buttonSpacing).fillWidth().pixelCenter("round")
             }.fillWidth().fillHeight().pixelCenter("round")
-            RightBorder()
+            if showsRightBorder { RightBorder(id: "sidebar-right-border") }
         }.fillWidth().fillHeight()
     } else {
         ScrollView {
