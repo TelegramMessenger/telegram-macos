@@ -1051,7 +1051,10 @@ private func installBrowserAppActions() {
                 context.window.makeKeyAndOrderFront(nil)
             }
             navigatedAway()
-        }, hashtag: nil, command: nil, applyProxy: nil, confirm: confirm)
+        }, hashtag: nil, command: nil, applyProxy: { proxy in
+            context.window.makeKeyAndOrderFront(nil)
+            applyExternalProxy(proxy, accountManager: context.sharedContext.accountManager)
+        }, confirm: confirm)
         execute(inapp: link, window: window)
     }
     AppActions.register(.browserResolveInstantView) { context, url in
