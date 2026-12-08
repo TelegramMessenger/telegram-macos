@@ -79,7 +79,7 @@ public enum NotificationSoundLoomLibrary {
     private static let builtIn: [PeerMessageSound] = [.default, .none] + (0 ..< 12).map { .bundledModern(id: Int32($0)) } + (0 ..< 8).map { .bundledClassic(id: Int32($0)) }
 
     public static func id(_ sound: PeerMessageSound) -> String {
-        switch sound {
+        switch sound.resolvingBuiltinCloudSound {
         case .none:
             return "none"
         case .`default`:

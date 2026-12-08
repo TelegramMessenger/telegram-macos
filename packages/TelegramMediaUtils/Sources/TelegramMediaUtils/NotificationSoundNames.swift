@@ -59,7 +59,7 @@ private func soundName(sound: PeerMessageSound) -> String {
 }
 
 public func localizedPeerNotificationSoundString(sound: PeerMessageSound, default: PeerMessageSound? = nil, list: [NotificationSoundList.NotificationSound]? = nil) -> String {
-    switch sound {
+    switch sound.resolvingBuiltinCloudSound {
     case .`default`:
         if let defaultSound = `default` {
             let name = soundName(sound: defaultSound)
@@ -87,8 +87,27 @@ public func localizedPeerNotificationSoundString(sound: PeerMessageSound, defaul
     }
 }
 
+public extension PeerMessageSound {
+    /// TelegramCore decodes a stored bundled sound as the iOS cloud copy of it
+    /// (`PeerMessageSound.decodeInline` → `getCloudSoundOrDefault`). macOS has no such
+    /// cloud file, so turn it back into the bundled sound it stands for.
+    var resolvingBuiltinCloudSound: PeerMessageSound {
+        guard case let .cloud(fileId) = self, let (id, category) = getCloudLegacySound(id: fileId) else {
+            return self
+        }
+        switch category {
+        case .modern where (0 ..< 12).contains(id):
+            return .bundledModern(id: id)
+        case .classic where (0 ..< 8).contains(id):
+            return .bundledClassic(id: id)
+        default:
+            return self
+        }
+    }
+}
+
 public func fileNameForNotificationSound(postbox: Postbox, sound: PeerMessageSound, defaultSound: PeerMessageSound?, list: [NotificationSoundList.NotificationSound]? = nil) -> Signal<TelegramMediaResource?, NoError> {
-    switch sound {
+    switch sound.resolvingBuiltinCloudSound {
     case .none:
         return .single(nil)
     case .`default`:

@@ -1740,7 +1740,7 @@ public class ChatListRowItem: ChatListRow {
                     
                     let selectedSound: PeerMessageSound
                     if let peerNotificationSettings = soundsData.2 {
-                        selectedSound = peerNotificationSettings.messageSound
+                        selectedSound = peerNotificationSettings.messageSound.resolvingBuiltinCloudSound
                     } else {
                         selectedSound = .default
                     }
