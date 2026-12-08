@@ -15,11 +15,16 @@ public struct StickerFrame {
 }
 
 public protocol StickerFramesCollector {
+    var showMoreFrame: NSRect? { get }
     func collect() -> [StickerFrame]
     func revealDidStart()
 }
 
 public extension StickerFramesCollector {
+    var showMoreFrame: NSRect? {
+        nil
+    }
+
     func revealDidStart() {
     }
 }

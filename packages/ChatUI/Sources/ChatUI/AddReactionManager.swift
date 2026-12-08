@@ -153,7 +153,9 @@ public final class ContextAddReactionsListView : View, StickerFramesCollector, A
                     })
                 case .stoped:
                     delay(0.016, closure: {
-                        self?.imageView?.removeFromSuperview()
+                        if self?.player.layer?.sublayers?.last?.contents != nil {
+                            self?.imageView?.removeFromSuperview()
+                        }
                     })
                 default:
                     break
@@ -379,27 +381,23 @@ public final class ContextAddReactionsListView : View, StickerFramesCollector, A
             previous = state
         }
         
-        private var timestamp: TimeInterval? = Date().timeIntervalSince1970
-        
         func playAppearAnimation() {
             guard self.visibleRect != .zero && !self.isLite else {
                 return
             }
-          
-            
-            
+
+            let requestedAt = Date().timeIntervalSince1970
+
             if let appearAnimation = reaction.selectedAnimation {
                 let signal = context.account.postbox.mediaBox.resourceData(appearAnimation.resource, attemptSynchronously: true)
                 |> filter {
                     $0.complete
                 } |> take(1)
                 |> deliverOnMainQueue
-                
-//                self.imageView?.removeFromSuperview()
-                            
+
                 appearDisposable.set(signal.start(next: { [weak self] resourceData in
                     if let data = resourceData.read() {
-                        if let timestamp = self?.timestamp, Date().timeIntervalSince1970 - timestamp > 0.1 {
+                        if Date().timeIntervalSince1970 - requestedAt > 0.1 {
                             return
                         }
                         self?.apply(data, key: "appear", policy: .toEnd(from: 0))
@@ -676,6 +674,7 @@ public final class ContextAddReactionsListView : View, StickerFramesCollector, A
             y += aboveText.layoutSize.height + 2
         }
         
+        let visibleWidth = barRect(size: frame.size).width
         for reaction in list {
             let add:(ContextReaction)->Void = { reaction in
                 let itemSize = size.bounds
@@ -684,7 +683,7 @@ public final class ContextAddReactionsListView : View, StickerFramesCollector, A
                 self.documentView.addSubview(reaction)
                 x += size.width + 3
             }
-            if x < frame.width {
+            if x < visibleWidth {
                 add(reaction)
             } else {
                 DispatchQueue.main.async {
@@ -713,6 +712,10 @@ public final class ContextAddReactionsListView : View, StickerFramesCollector, A
         updateScroll()
     }
     
+    public var showMoreFrame: NSRect? {
+        showMore.isHidden ? nil : showMore.frame
+    }
+
     public func revealDidStart() {
         guard let superview = self.superview else {
             return
@@ -763,9 +766,10 @@ public final class ContextAddReactionsListView : View, StickerFramesCollector, A
     
     private var previousRange: [Int] = []
     private func updateScroll() {
-        
-        self.topGradient.isHidden = self.scrollView.documentOffset.x == 0
-        self.bottomGradient.isHidden = self.scrollView.documentOffset.x == self.scrollView.documentSize.width - self.scrollView.frame.width
+
+        let maxOffset = max(0, self.scrollView.documentSize.width - self.scrollView.frame.width)
+        self.topGradient.isHidden = self.scrollView.documentOffset.x <= 0.5
+        self.bottomGradient.isHidden = maxOffset <= 0.5 || self.scrollView.documentOffset.x >= maxOffset - 0.5
 
         let range = visibleRange(self.scrollView.documentOffset)
         if previousRange != range, !previousRange.isEmpty {
@@ -905,14 +909,15 @@ public final class ContextAddReactionsListView : View, StickerFramesCollector, A
         isAppearing = true
         layer?.masksToBounds = false
         glassContainer.frame = NSMakeRect(0, 0, frame.width, frame.height + AppMenuCursorAppearanceExtraHeight)
-        let savedMask = backgroundView.layer?.mask
-        backgroundView.layer?.mask = nil
-        backgroundView.layer?.masksToBounds = false
-        scrollView.layer?.masksToBounds = false
-        scrollView.contentView.layer?.masksToBounds = false
 
-        var revealed: [(NSView, CGFloat)] = documentView.subviews.map { ($0, documentView.convert($0.frame, to: self).midX) }
-        revealed.append((showMore, showMore.frame.midX))
+        var revealed: [(NSView, CGFloat)] = documentView.subviews.compactMap { subview in
+            let midX = documentView.convert(subview.frame, to: self).midX
+            guard midX <= bar.maxX else { return nil }
+            return (subview, midX)
+        }
+        if !showMore.isHidden {
+            revealed.append((showMore, showMore.frame.midX))
+        }
         let textMask = CAGradientLayer()
         let hint = aboveTextView
         if let aboveTextView {
@@ -952,10 +957,7 @@ public final class ContextAddReactionsListView : View, StickerFramesCollector, A
             }
             self.aboveTextView?.layer?.mask = nil
             self.aboveTextView?.layer?.opacity = 1
-            self.backgroundView.layer?.mask = savedMask
-            self.backgroundView.layer?.masksToBounds = true
-            self.scrollView.layer?.masksToBounds = true
-            self.scrollView.contentView.layer?.masksToBounds = true
+            self.layer?.masksToBounds = true
             self.updateLayout(size: self.frame.size, transition: .immediate)
             self.updateScroll()
         }
@@ -1063,9 +1065,10 @@ public final class ContextAddReactionsListView : View, StickerFramesCollector, A
         
         let documentRect = NSMakeSize(ContextAddReactionsListView.width(for: self.list.count), rect.height).bounds
         var scrollRect = rect
-        if documentRect.width < scrollRect.width, self.list.count < 6 {
+        let availableWidth = revealReactions != nil ? max(0, rect.width - showMore.frame.width - ContextAddReactionsListView.showMoreInset * 2) : rect.width
+        if documentRect.width < availableWidth, self.list.count < 6 {
             scrollRect.size.width = documentRect.width
-            scrollRect.origin.x = rect.minX + (rect.width - documentRect.width) / 2
+            scrollRect.origin.x = rect.minX + (availableWidth - documentRect.width) / 2
         }
         transition.updateFrame(view: self.documentView, frame: documentRect)
         transition.updateFrame(view: self.scrollView, frame: scrollRect)

@@ -103,6 +103,7 @@ enum EmojiesLoomLibrary {
         var color: NSColor?
         var ignorePremium: Bool
         var orderedTags: [RecentReactionItem]?
+        var allowedReactions: [ContextReaction]?
         var glass: Bool
         var glassSurface: Bool
         var bottomInset: CGFloat
@@ -438,6 +439,7 @@ final class EmojiesLoomSession {
     let presentation: TelegramPresentationTheme?
     let ignorePremium: Bool
     let orderedTags: [RecentReactionItem]?
+    let allowedReactions: [ContextReaction]?
     let defersFullSetUntilShown: Bool
     let staticEmojiFilter: ((String) -> Bool)?
 
@@ -475,6 +477,8 @@ final class EmojiesLoomSession {
     private let dataDisposable = MetaDisposable()
     private let publishDisposable = MetaDisposable()
     private let themeDisposable = MetaDisposable()
+    private let allowedFilesDisposable = MetaDisposable()
+    private var resolvedAllowedFiles: [Int64: TelegramMediaFile] = [:]
     private let emojiStatusAction = EmojiStatusMenuAction()
     private let scrollToOnNextTransaction = Atomic<StickerPackCollectionInfo?>(value: nil)
     private let scrollToOnNextAppear = Atomic<StickerPackCollectionInfo?>(value: nil)
@@ -515,6 +519,7 @@ final class EmojiesLoomSession {
         self.presentation = options.presentation
         self.ignorePremium = options.ignorePremium
         self.orderedTags = options.orderedTags
+        self.allowedReactions = options.allowedReactions
         self.defersFullSetUntilShown = options.defersFullSetUntilShown
         self.staticEmojiFilter = options.staticEmojiFilter
         let windowed = EntertainmentWindowedPanels.isEnabled && EmojiPanelWindowData.supports(mode)
@@ -536,12 +541,32 @@ final class EmojiesLoomSession {
         if panel.peerId != nil {
             panelChanged(.chat)
         }
+        if let allowedReactions, !allowedReactions.isEmpty {
+            let missingIds = allowedReactions.compactMap { reaction -> Int64? in
+                if case let .custom(_, fileId, file, _) = reaction, file == nil {
+                    return fileId
+                }
+                return nil
+            }
+            if !missingIds.isEmpty {
+                allowedFilesDisposable.set((context.engine.stickers.resolveInlineStickers(fileIds: missingIds) |> deliverOnMainQueue).start(next: { [weak self] files in
+                    guard let self, !files.isEmpty else { return }
+                    self.resolvedAllowedFiles.merge(files, uniquingKeysWith: { _, new in new })
+                    self.mutateState { next in
+                        var updated = next
+                        updated.filterRevision += 1
+                        return updated
+                    }
+                }))
+            }
+        }
     }
 
     deinit {
         dataDisposable.dispose()
         publishDisposable.dispose()
         themeDisposable.dispose()
+        allowedFilesDisposable.dispose()
         dataLifecycle.invalidate()
         emojiStatusAction.reset()
     }
@@ -2106,11 +2131,12 @@ final class EmojiesLoomSession {
             ])
         }
 
+        let isRestrictedReactions = !(allowedReactions?.isEmpty ?? true)
         let tabTintColor: NSColor? = state.color ?? (mode == .emoji ? theme.colors.text : nil)
         let isTopicTab = mode == .forumTopic || mode == .backgroundIcon
         var installedTabs: [Value] = []
         var featuredTabs: [Value] = []
-        for section in state.sections {
+        for section in isRestrictedReactions ? [] : state.sections {
             let packId = String(section.info.id.id)
             packLookup[packId] = section
             let isPackPremium = (section.hasPremium ?? section.items.contains(where: { $0.isPremium })) && mode != .channelReactions && !ignorePremium
@@ -2254,23 +2280,34 @@ final class EmojiesLoomSession {
         } else if state.hasData {
             for key in segList {
                 if key == .Recent && (mode == .reactions || mode == .quickReaction || mode == .defaultTags) {
-                    let (popular, recent, containsCustom) = buildReactionBuckets(state: state)
-                    if !popular.isEmpty {
-                        let records = popular.map { item in
-                            let isLocked = mode == .reactions && !userIsPremium && item.file._parse().stickerText == nil && item.getStringRepresentationsOfIndexKeys().isEmpty
-                            return makeAnimatedRecord(item, selectedItems: state.selectedItems, color: cellColor, locked: isLocked)
+                    if isRestrictedReactions {
+                        let allowedItems = buildAllowedReactionItems(state: state)
+                        if !allowedItems.isEmpty {
+                            let records = allowedItems.map { item in
+                                makeAnimatedRecord(item, selectedItems: state.selectedItems, color: cellColor, locked: false)
+                            }
+                            let h = CGFloat((records.count + normalCols - 1) / normalCols) * 34
+                            appendRow(makeAnimatedBlockRecord(id: "reactions_allowed", packId: "", revealId: "", lockedHeader: false, actionKind: "", isBig: false, isRecent: false, isCollectibles: false, collapsible: false, isStatusCap: false, collapseRows: 0, totalCount: records.count, items: records), id: "reactions_allowed", tabId: "recent", segmentId: 0, height: h)
                         }
-                        let h = CGFloat((records.count + normalCols - 1) / normalCols) * 34
-                        appendRow(makeAnimatedBlockRecord(id: "reactions_popular", packId: "", revealId: "", lockedHeader: false, actionKind: "", isBig: false, isRecent: false, isCollectibles: false, collapsible: false, isStatusCap: false, collapseRows: 0, totalCount: records.count, items: records), id: "reactions_popular", tabId: "recent", segmentId: 0, height: h)
-                    }
-                    if !recent.isEmpty {
-                        appendRow(.record(["id": .string("reactions_recent_header"), "kind": .string("stickyHeader"), "clearable": .bool(containsCustom)]), id: "reactions_recent_header", tabId: "recent", segmentId: 0, height: 30)
-                        let records = recent.map { item in
-                            let isLocked = mode == .reactions && !userIsPremium && item.file._parse().stickerText == nil && item.getStringRepresentationsOfIndexKeys().isEmpty
-                            return makeAnimatedRecord(item, selectedItems: state.selectedItems, color: cellColor, locked: isLocked)
+                    } else {
+                        let (popular, recent, containsCustom) = buildReactionBuckets(state: state)
+                        if !popular.isEmpty {
+                            let records = popular.map { item in
+                                let isLocked = mode == .reactions && !userIsPremium && item.file._parse().stickerText == nil && item.getStringRepresentationsOfIndexKeys().isEmpty
+                                return makeAnimatedRecord(item, selectedItems: state.selectedItems, color: cellColor, locked: isLocked)
+                            }
+                            let h = CGFloat((records.count + normalCols - 1) / normalCols) * 34
+                            appendRow(makeAnimatedBlockRecord(id: "reactions_popular", packId: "", revealId: "", lockedHeader: false, actionKind: "", isBig: false, isRecent: false, isCollectibles: false, collapsible: false, isStatusCap: false, collapseRows: 0, totalCount: records.count, items: records), id: "reactions_popular", tabId: "recent", segmentId: 0, height: h)
                         }
-                        let h = CGFloat((records.count + normalCols - 1) / normalCols) * 34
-                        appendRow(makeAnimatedBlockRecord(id: "reactions_recent", packId: "", revealId: "", lockedHeader: false, actionKind: "", isBig: false, isRecent: false, isCollectibles: false, collapsible: false, isStatusCap: false, collapseRows: 0, totalCount: records.count, items: records), id: "reactions_recent", tabId: "recent", segmentId: 0, height: h)
+                        if !recent.isEmpty {
+                            appendRow(.record(["id": .string("reactions_recent_header"), "kind": .string("stickyHeader"), "clearable": .bool(containsCustom)]), id: "reactions_recent_header", tabId: "recent", segmentId: 0, height: 30)
+                            let records = recent.map { item in
+                                let isLocked = mode == .reactions && !userIsPremium && item.file._parse().stickerText == nil && item.getStringRepresentationsOfIndexKeys().isEmpty
+                                return makeAnimatedRecord(item, selectedItems: state.selectedItems, color: cellColor, locked: isLocked)
+                            }
+                            let h = CGFloat((records.count + normalCols - 1) / normalCols) * 34
+                            appendRow(makeAnimatedBlockRecord(id: "reactions_recent", packId: "", revealId: "", lockedHeader: false, actionKind: "", isBig: false, isRecent: false, isCollectibles: false, collapsible: false, isStatusCap: false, collapseRows: 0, totalCount: records.count, items: records), id: "reactions_recent", tabId: "recent", segmentId: 0, height: h)
+                        }
                     }
                 }
 
@@ -2341,7 +2378,7 @@ final class EmojiesLoomSession {
             }
         }
 
-        if state.search == nil && !state.uniqueStarGiftsItems.isEmpty {
+        if !isRestrictedReactions && state.search == nil && !state.uniqueStarGiftsItems.isEmpty {
             let items: [StickerPackItem] = state.uniqueStarGiftsItems.compactMap { gift in
                 guard let file = gift.starGift.file else { return nil }
                 return StickerPackItem(index: .init(index: 0, id: 0), file: file, indexKeys: [])
@@ -2356,7 +2393,7 @@ final class EmojiesLoomSession {
             }
         }
 
-        let displayedSections = panelEmojiDisplayedSections(isSearching: state.search != nil, isMessageEffects: mode == .messageEffects, browsing: state.sections, matching: state.searchSections)
+        let displayedSections = isRestrictedReactions ? [] : panelEmojiDisplayedSections(isSearching: state.search != nil, isMessageEffects: mode == .messageEffects, browsing: state.sections, matching: state.searchSections)
         var placeholders: [Value] = []
         var freshPackBlocks: [String: PackBlockEntry] = [:]
         for (i, section) in displayedSections.enumerated() {
@@ -2456,6 +2493,7 @@ final class EmojiesLoomSession {
             "showsGlassSurface": .bool(state.showsGlassSurface),
             "blackChrome": .bool(blackChrome),
             "isFocusSearch": .bool(mode.isFocusSearch),
+            "isRestrictedReactions": .bool(isRestrictedReactions),
             "canDrag": .bool(state.canDrag),
             "canSendLarge": .bool(state.canSendLarge),
             "debugFocusFilter": .bool(debugFocusFilter),
@@ -2532,6 +2570,30 @@ final class EmojiesLoomSession {
             return key
         }
         return ""
+    }
+
+    private func buildAllowedReactionItems(state: Snapshot) -> [StickerPackItem] {
+        guard let allowedReactions else { return [] }
+        return allowedReactions.compactMap { reaction in
+            switch reaction {
+            case .stars:
+                return nil
+            case let .builtin(value, _, selectFile, _, _):
+                if let builtin = state.reactions?.enabled.first(where: { $0.value == value }) {
+                    return .init(index: .init(index: 0, id: 0), file: builtin.selectAnimation._parse(), indexKeys: [])
+                }
+                return .init(index: .init(index: 0, id: 0), file: selectFile, indexKeys: [])
+            case let .custom(_, fileId, file, _):
+                let resolved = file ?? resolvedAllowedFiles[fileId] ?? state.topReactionsItems.lazy.compactMap { item -> TelegramMediaFile? in
+                    if case let .custom(topFile) = item.content, topFile.fileId.id == fileId {
+                        return topFile._parse()
+                    }
+                    return nil
+                }.first
+                guard let resolved else { return nil }
+                return .init(index: .init(index: -1, id: 0), file: resolved, indexKeys: [])
+            }
+        }
     }
 
     private func buildReactionBuckets(state: Snapshot) -> (popular: [StickerPackItem], recent: [StickerPackItem], containsCustom: Bool) {

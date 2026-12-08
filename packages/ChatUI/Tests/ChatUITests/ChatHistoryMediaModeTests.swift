@@ -83,7 +83,7 @@ final class ChatHistoryMediaModeTests: XCTestCase {
                 XCTFail("A preview reaction must not change the message")
                 return []
             },
-            makeReactionsWindow: { _, _, _, _, _, _ in fatalError() },
+            makeReactionsWindow: { _, _, _, _, _, _, _ in fatalError() },
             currencyAmount: { _, amount, _ in amount },
             currentCountriesConfiguration: { _ in fatalError() },
             reactionSettings: { _ in .default },

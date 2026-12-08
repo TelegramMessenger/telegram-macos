@@ -28,6 +28,8 @@ public final class ReactionsWindowController : NSObject {
     
     private var keyDisposable: Disposable?
     private var panelKeyDisposable: Disposable?
+    private let readyDisposable = MetaDisposable()
+    private var isClosed: Bool = false
 
     private func makeView(_ content: NSView, _ initialView: NSView, _ initialRect: NSRect, animated: Bool, theme: TelegramPresentationTheme, moveTop: Bool) -> (Window, ReactionsPopup) {
         
@@ -35,8 +37,8 @@ public final class ReactionsWindowController : NSObject {
         
         var wAdd: CGFloat = 0
         if initialView.frame.height != 60 {
-            let offset = initialView.subviews[1].frame.minY - 8
-            wAdd = (initialView.frame.height - 60) + offset // (18 is reaction offset y in parent)
+            let offset = (initialView as? StickerFramesCollector)?.showMoreFrame.map { $0.minY - 8 } ?? 0
+            wAdd = (initialView.frame.height - 60) + offset
             
             if moveTop {
                 wAdd += 46
@@ -74,7 +76,7 @@ public final class ReactionsWindowController : NSObject {
     
     private let parentWindow: Window
     private let analyticsScreen: AnalyticsScreen?
-    public init<Context: AccountContextProtocol>(_ context: Context, peerId: PeerId, selectedItems: [EmojiesSectionRowItem.SelectedItem], react: @escaping(StickerPackItem, NSRect?)->Void, reactLarge: ((StickerPackItem, NSRect?)->Void)? = nil, onClose:(()->Void)? = nil, presentation: TelegramPresentationTheme = theme, name: String = "", moveTop: Bool = false, mode: EmojiesControllerMode = .reactions, parentWindow: Window? = nil, orderedTags: [RecentReactionItem]? = nil) {
+    public init<Context: AccountContextProtocol>(_ context: Context, peerId: PeerId, selectedItems: [EmojiesSectionRowItem.SelectedItem], react: @escaping(StickerPackItem, NSRect?)->Void, reactLarge: ((StickerPackItem, NSRect?)->Void)? = nil, onClose:(()->Void)? = nil, presentation: TelegramPresentationTheme = theme, name: String = "", moveTop: Bool = false, mode: EmojiesControllerMode = .reactions, parentWindow: Window? = nil, orderedTags: [RecentReactionItem]? = nil, allowedReactions: [ContextReaction]? = nil) {
         self.parentWindow = parentWindow ?? context.window
         self.context = context
         self.presentation = presentation
@@ -83,7 +85,7 @@ public final class ReactionsWindowController : NSObject {
         self.moveTop = moveTop
         let emojiPanel = EmojiesPanel(selectedItems: selectedItems)
         self.emojiPanel = emojiPanel
-        self.emojies = EmojiesController(context, mode: context.peerId == peerId ? .defaultTags : mode, panel: emojiPanel, presentation: presentation, orderedTags: orderedTags, popupMaterial: ReactionsPopup.material)
+        self.emojies = EmojiesController(context, mode: context.peerId == peerId ? .defaultTags : mode, panel: emojiPanel, presentation: presentation, orderedTags: orderedTags, allowedReactions: allowedReactions, popupMaterial: ReactionsPopup.material)
         switch context.peerId == peerId ? .defaultTags : mode {
         case .reactions, .defaultTags:
             self.analyticsScreen = AnalyticsScreen.chatReactionPicker
@@ -117,10 +119,7 @@ public final class ReactionsWindowController : NSObject {
 
     public func show(_ initialView: NSView & StickerFramesCollector, animated: Bool = true) {
         guard emojies != nil else { return }
-        reactions?.panel?.orderOut(nil)
-        if let previous = reactions {
-            Analytics.shared.screens.hideStandalone(owner: previous)
-        }
+        reactions?.close(animated: false)
         
         reactions = self
         
@@ -130,11 +129,9 @@ public final class ReactionsWindowController : NSObject {
     
     private func ready(_ initialView: NSView & StickerFramesCollector, animated: Bool) {
         
-        guard NSScreen.main != nil, let emojies else {
+        guard NSScreen.main != nil, let emojies, let initialWindow = initialView.window else {
             return
         }
-        
-        let initialWindow = initialView.window!
         let initialScreenRect = initialWindow.convertToScreen(initialView.convert(initialView.bounds, to: nil))
         
                 
@@ -145,7 +142,11 @@ public final class ReactionsWindowController : NSObject {
         self.popup = popup
         panel.makeKeyAndOrderFront(nil)
         
-        panel.order(.below, relativeTo: initialWindow.windowNumber)
+        if parentWindow.level.rawValue >= NSWindow.Level.popUpMenu.rawValue {
+            panel.order(.above, relativeTo: parentWindow.windowNumber)
+        } else {
+            panel.order(.below, relativeTo: initialWindow.windowNumber)
+        }
         
         self.panel = panel
         if let analyticsScreen {
@@ -225,13 +226,14 @@ public final class ReactionsWindowController : NSObject {
         let barInScreen = initialWindow.convertToScreen(initialView.convert(barInInitial, to: nil))
         popup.initFake(popup.panel.convert(panel.convertFromScreen(barInScreen), from: nil))
 
-        overlay.frame = context.window.bounds
-        context.window.contentView?.addSubview(overlay)
+        overlay.frame = parentWindow.bounds
+        overlay.autoresizingMask = [.width, .height]
+        parentWindow.contentView?.addSubview(overlay)
 
         
         let ready = emojies.ready.get() |> take(1)
-        _ = ready.start(next: { [weak popup, weak initialView, weak self, weak emojies] _ in
-            guard let popup, let initialView, let self, let emojies, let panel = self.panel else {
+        readyDisposable.set(ready.start(next: { [weak popup, weak initialView, weak self, weak emojies] _ in
+            guard let popup, let initialView, initialView.window != nil, let self, !self.isClosed, let emojies, let panel = self.panel else {
                 return
             }
             if panel.isVisible {
@@ -263,17 +265,21 @@ public final class ReactionsWindowController : NSObject {
                 }
             }
             
-        })
+        }))
         
     }
     
     deinit {
+        readyDisposable.dispose()
         panelKeyDisposable?.dispose()
         keyDisposable?.dispose()
     }
     
     private func close(animated: Bool = false) {
-        
+        guard !isClosed else { return }
+        isClosed = true
+        readyDisposable.dispose()
+
         self.onClose?()
         Analytics.shared.screens.hideStandalone(owner: self)
         

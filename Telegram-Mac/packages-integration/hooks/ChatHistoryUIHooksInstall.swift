@@ -377,8 +377,8 @@ func installChatHistoryUIHooks() {
         navigateToChat(navigation: navigation, context: context as! AccountContext, chatLocation: chatLocation, mode: .scheduled)
     }, messageNewReactions: { message, reaction, isTags in
         return message.newReactions(with: reaction, isTags: isTags)
-    }, makeReactionsWindow: { context, peerId, selectedItems, orderedTags, react, reactLarge in
-        return ReactionsWindowController(context as! AccountContext, peerId: peerId, selectedItems: selectedItems.map(mapChatHistoryEmojiSelectedItem), react: react, reactLarge: reactLarge, orderedTags: orderedTags)
+    }, makeReactionsWindow: { context, peerId, selectedItems, orderedTags, allowedReactions, react, reactLarge in
+        return ReactionsWindowController(context as! AccountContext, peerId: peerId, selectedItems: selectedItems.map(mapChatHistoryEmojiSelectedItem), react: react, reactLarge: reactLarge, orderedTags: orderedTags, allowedReactions: allowedReactions)
     }, currencyAmount: { context, amount, comission in
         return (context as! AccountContext).amount(amount: amount, comission: comission)
     }, currentCountriesConfiguration: { context in

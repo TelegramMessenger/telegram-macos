@@ -371,7 +371,7 @@ public struct ChatHistoryUIHooks {
     public let checkForUpdates: () -> Void
     public let navigateToScheduledChat: (NavigationViewController?, any AccountContextProtocol, ChatLocation) -> Void
     public let messageNewReactions: (Message, UpdateMessageReaction, Bool) -> [UpdateMessageReaction]
-    public let makeReactionsWindow: (any AccountContextProtocol, PeerId, [ChatHistoryEmojiSelectedItem], [RecentReactionItem]?, @escaping (StickerPackItem, NSRect?) -> Void, ((StickerPackItem, NSRect?) -> Void)?) -> ChatHistoryReactionsWindow
+    public let makeReactionsWindow: (any AccountContextProtocol, PeerId, [ChatHistoryEmojiSelectedItem], [RecentReactionItem]?, [ContextReaction]?, @escaping (StickerPackItem, NSRect?) -> Void, ((StickerPackItem, NSRect?) -> Void)?) -> ChatHistoryReactionsWindow
     public let currencyAmount: (any AccountContextProtocol, CurrencyAmount, Double) -> CurrencyAmount
     public let currentCountriesConfiguration: (any AccountContextProtocol) -> Atomic<CountriesConfiguration>
     public let reactionSettings: (any AccountContextProtocol) -> ReactionSettings
@@ -417,7 +417,7 @@ public struct ChatHistoryUIHooks {
                 checkForUpdates: @escaping () -> Void,
                 navigateToScheduledChat: @escaping (NavigationViewController?, any AccountContextProtocol, ChatLocation) -> Void,
                 messageNewReactions: @escaping (Message, UpdateMessageReaction, Bool) -> [UpdateMessageReaction],
-                makeReactionsWindow: @escaping (any AccountContextProtocol, PeerId, [ChatHistoryEmojiSelectedItem], [RecentReactionItem]?, @escaping (StickerPackItem, NSRect?) -> Void, ((StickerPackItem, NSRect?) -> Void)?) -> ChatHistoryReactionsWindow,
+                makeReactionsWindow: @escaping (any AccountContextProtocol, PeerId, [ChatHistoryEmojiSelectedItem], [RecentReactionItem]?, [ContextReaction]?, @escaping (StickerPackItem, NSRect?) -> Void, ((StickerPackItem, NSRect?) -> Void)?) -> ChatHistoryReactionsWindow,
                 currencyAmount: @escaping (any AccountContextProtocol, CurrencyAmount, Double) -> CurrencyAmount,
                 currentCountriesConfiguration: @escaping (any AccountContextProtocol) -> Atomic<CountriesConfiguration>,
                 reactionSettings: @escaping (any AccountContextProtocol) -> ReactionSettings,

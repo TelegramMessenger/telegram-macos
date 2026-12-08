@@ -46,30 +46,33 @@ open class HorizontalScrollView : ScrollView {
             return
         }
 
-        if documentSize == self.frame.size {
+        guard let documentView else {
             superview?.scrollWheel(with: event)
             return
         }
 
+        let maxOffset = documentView.frame.width - frame.width
+        if maxOffset <= 0 {
+            superview?.scrollWheel(with: event)
+            return
+        }
 
         var scrollPoint = contentView.bounds.origin
         let isInverted: Bool = System.isScrollInverted
-        if event.scrollingDeltaY != 0 {
+        if event.scrollingDeltaY != 0 && event.scrollingDeltaX == 0 {
             if isInverted {
-                scrollPoint.x += -event.scrollingDeltaY
-            } else {
                 scrollPoint.x -= event.scrollingDeltaY
+            } else {
+                scrollPoint.x += event.scrollingDeltaY
             }
-            scrollPoint.x = min(max(0, floorToScreenPixels(backingScaleFactor, scrollPoint.x)), documentView!.frame.width - frame.width)
+            scrollPoint.x = min(max(0, scrollPoint.x), maxOffset)
             clipView.scroll(to: scrollPoint)
             window?.scrollWheel(with: event)
             return
         }
 
-        if documentView!.frame.width > frame.width {
-            if event.scrollingDeltaY != 0 || event.scrollingDeltaX != 0 {
-                super.scrollWheel(with: event)
-            }
+        if event.scrollingDeltaY != 0 || event.scrollingDeltaX != 0 {
+            super.scrollWheel(with: event)
         } else {
             superview?.scrollWheel(with: event)
         }

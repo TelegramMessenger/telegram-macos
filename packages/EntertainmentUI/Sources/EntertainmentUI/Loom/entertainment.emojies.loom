@@ -46,6 +46,7 @@ state data = [
     "showsGlassSurface": false,
     "blackChrome": false,
     "isFocusSearch": false,
+    "isRestrictedReactions": false,
     "canDrag": false,
     "canSendLarge": false,
     "debugFocusFilter": false,
@@ -77,7 +78,7 @@ func animatedTitle(section) = section.isCollectibles ? l10n("Emoji.Collectibles"
     : data.mode == "messageEffects" && section.isBig ? l10n("Emojies.MessageEffects.Title")
     : section.title
 func inSearch() = searchFocused || query != "" || selectedCategory != ""
-func hideTabs() = inSearch() || data.mode == "messageEffects"
+func hideTabs() = inSearch() || data.mode == "messageEffects" || (data.isRestrictedReactions ?? false)
 func isClearBg() = data.isTransparent || data.isGlass
 func popupFill() = popupMaterial == "glass" ? "clear" : popupMaterial == "blur" ? "#ffffff@0.45|card@0.35" : "card"
 func rootFill() = popupMaterial != "" ? popupFill() : isClearBg() ? "clear" : "card"
@@ -691,7 +692,7 @@ component PickerBody() {
         }
         ZStack {
             ScrollView {
-                if !inSearch() {
+                if !inSearch() && !(data.isRestrictedReactions ?? false) {
                     SearchBar()
                 }
                 List(spacing: 0) {

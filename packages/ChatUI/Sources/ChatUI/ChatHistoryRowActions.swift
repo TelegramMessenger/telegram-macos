@@ -499,6 +499,7 @@ extension ChatHistoryRowActions {
                     accessToAll = true
                 }
                 
+                let topReactions = reactions
                 if !accessToAll {
                     if let reactions = builtin {
                         if let allowed = allowed {
@@ -508,7 +509,7 @@ extension ChatHistoryRowActions {
                                     .builtin(value: $0.value, staticFile: $0.staticIcon._parse(), selectFile: $0.selectAnimation._parse(), appearFile: $0.appearAnimation._parse(), isSelected: isSelected($0.value))
                                 }
                             case let .limited(array):
-                                available = array.compactMap { reaction in
+                                available = array.compactMap { reaction -> ContextReaction? in
                                     switch reaction {
                                     case .builtin:
                                         if let first = reactions.enabled.first(where: { $0.value == reaction }) {
@@ -517,7 +518,14 @@ extension ChatHistoryRowActions {
                                             return nil
                                         }
                                     case let .custom(fileId):
-                                        return .custom(value: reaction, fileId: fileId, nil, isSelected: isSelected(reaction))
+                                        let mediaId = MediaId(namespace: Namespaces.Media.CloudFile, id: fileId)
+                                        let resolvedFile: TelegramMediaFile? = (message.associatedMedia[mediaId] as? TelegramMediaFile) ?? topReactions.compactMap { item -> TelegramMediaFile? in
+                                            if case let .custom(file) = item.content, file.fileId.id == fileId {
+                                                return file._parse()
+                                            }
+                                            return nil
+                                        }.first
+                                        return .custom(value: reaction, fileId: fileId, resolvedFile, isSelected: isSelected(reaction))
                                     case .stars:
                                         return nil
                                     }
@@ -560,12 +568,8 @@ extension ChatHistoryRowActions {
                     available = reactions.compactMap { reaction in
                         switch reaction.value {
                         case let .custom(fileId):
-                            if !accessToAll {
-                                let mediaId = MediaId(namespace: Namespaces.Media.CloudFile, id: fileId)
-                                return .custom(value: reaction.value, fileId: fileId, message.associatedMedia[mediaId] as? TelegramMediaFile, isSelected: isSelected(reaction.value))
-                            } else {
-                                return nil
-                            }
+                            let mediaId = MediaId(namespace: Namespaces.Media.CloudFile, id: fileId)
+                            return .custom(value: reaction.value, fileId: fileId, message.associatedMedia[mediaId] as? TelegramMediaFile, isSelected: isSelected(reaction.value))
                         case .builtin:
                             if let generic = enabled.first(where: { $0.value == reaction.value }) {
                                 return .builtin(value: generic.value, staticFile: generic.staticIcon._parse(), selectFile: generic.selectAnimation._parse(), appearFile: generic.appearAnimation._parse(), isSelected: isSelected(reaction.value))
@@ -588,16 +592,19 @@ extension ChatHistoryRowActions {
                 }
                 
                 
-                if accessToAll {
-                    available = Array(available.prefix(7))
-                }
-                
                 if isTags, !context.isPremium {
                    accessToAll = false
                 }
-                
-                
-                let width = ContextAddReactionsListView.width(for: available.count, maxCount: 7, allowToAll: accessToAll)
+
+                let canExpandLimited = !accessToAll && available.count > 7 && !(isTags && !context.isPremium)
+                let canExpand = accessToAll || canExpandLimited
+                let expandedAllowed: [ContextReaction]? = canExpandLimited ? available.filter { $0.value != .stars } : nil
+
+                if canExpand {
+                    available = Array(available.prefix(7))
+                }
+
+                let width = ContextAddReactionsListView.width(for: available.count, maxCount: 7, allowToAll: canExpand)
                 let aboveText: String?
                 if isTags {
                     if context.isPremium {
@@ -662,7 +669,7 @@ extension ChatHistoryRowActions {
                 
                 let orderedTagItems: [RecentReactionItem]? = isTags ? reactions : nil
 
-                if accessToAll {
+                if canExpand {
                     var preparedWindow: ChatHistoryReactionsWindow?
                     let prepareWindow: () -> ChatHistoryReactionsWindow = {
                         if let preparedWindow {
@@ -703,7 +710,7 @@ extension ChatHistoryRowActions {
                                 }
                             }
                         }
-                        let window = ChatHistoryUIHooks.shared.makeReactionsWindow(context, message.id.peerId, selectedItems, orderedTagItems, { sticker, fromRect in
+                        let window = ChatHistoryUIHooks.shared.makeReactionsWindow(context, message.id.peerId, selectedItems, orderedTagItems, expandedAllowed, { sticker, fromRect in
                             react(sticker, fromRect, false)
                         }, isTags ? nil : { sticker, fromRect in
                             react(sticker, fromRect, true)
