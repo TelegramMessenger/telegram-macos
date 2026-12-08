@@ -12,12 +12,17 @@ state name = ""
 state limit = 32
 state systemName = "" from device.systemName()
 
-on submit(id) {
-    if utf16(name) > limit { ui.shake("name") } else { device.rename(name); ui.done() }
+func saveName() {
+    if utf16(name) > limit {
+        ui.shake("name")
+    } else {
+        device.rename(name)
+        ui.done()
+    }
 }
-on primary() {
-    if utf16(name) > limit { ui.shake("name") } else { device.rename(name); ui.done() }
-}
+
+on submit(id) { saveName() }
+on primary() { saveName() }
 
 Screen {
     SectionGap().frame(height: 10)

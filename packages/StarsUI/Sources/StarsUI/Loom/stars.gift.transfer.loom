@@ -10,15 +10,32 @@ import giftTransfer
 import time
 import ui
 
-state recipients = ["ready": false, "birthdays": [], "frequent": [], "contacts": []] from giftTransfer.recipients()
+state recipients = ["ready": false, "frequent": [], "contacts": []] from giftTransfer.recipients()
 state destination = nil from giftTransfer.destination()
 state now = 0 from time.now(1000, destination != nil)
 state query = ""
-state search = ["query": "", "searching": false, "peers": []] from giftTransfer.search(query)
+state search = ["query": "", "complete": false, "peers": []] from giftTransfer.search(query)
 state confirming = false
 
 func unlockDays() = ceil((destination.unlockAt - now) / 86400)
 func unlockPending() = destination != nil && (now == 0 || now < destination.unlockAt)
+
+func recipientSections(contacts, frequent) {
+    let birthdays = filter(contacts, "birthday")
+    let others = filter(contacts, peer => !peer.frequent)
+    let groups = groupBy(others, "initial")
+    let letters = unique(map(others, "initial"))
+    let ordered = filter(letters, key => key != "") + (groups[""] == nil ? [] : [""])
+    let birthdaySection = count(birthdays) == 0 ? [] : [
+        ["id": "birthday", "title": l10n("Birthday.Separator.Today"), "peers": birthdays, "prefix": "birthday."]
+    ]
+    let frequentSection = count(frequent) == 0 ? [] : [
+        ["id": "frequent", "title": l10n("Gift.TransferController.FrequentContacts"), "peers": frequent, "prefix": "frequent."]
+    ]
+    return birthdaySection + frequentSection + map(ordered, key => [
+        "id": key == "" ? "#" : key, "title": key == "" ? "#" : key, "peers": groups[key], "prefix": "contact."
+    ])
+}
 
 on open(id) {
     if !confirming {
@@ -42,12 +59,14 @@ on blockchain() {
     }
 }
 
-component Recipients(items, section) {
+component Recipients(items, prefix) {
     Card {
         List(spacing: 0) {
             for peer, i in items key peer.id {
                 if i > 0 { RowSeparator(inset: 40) }
-                PeerRow(id: section + "." + peer.id, avatar: peer.avatar, title: peer.title, status: peer.status, statusColor: peer.statusColor, height: 44, photo: 30)
+                PeerRow(id: prefix + peer.id, avatar: peer.avatar, title: peer.title,
+                        status: peer.presence ?? (peer.address == "" ? "" : "@" + peer.address),
+                        statusColor: peer.accent ? "accent" : "secondary", height: 44, photo: 30)
                     .onTap { emit("open", peer.id) }
             }
         }
@@ -79,26 +98,16 @@ FillScreen(bottom: 20) {
                         .pressColor(.highlight).id("blockchain").onTap { emit("blockchain") }
                 }
             }
-            if count(recipients.birthdays) > 0 {
+            for section in recipientSections(recipients.contacts, recipients.frequent) key section.id {
                 SectionGap().frame(height: 12)
-                Header(text: l10n("Birthday.Separator.Today"))
-                Recipients(items: recipients.birthdays, section: "birthday")
-            }
-            if count(recipients.frequent) > 0 {
-                SectionGap().frame(height: 12)
-                Header(text: l10n("Gift.TransferController.FrequentContacts"))
-                Recipients(items: recipients.frequent, section: "frequent")
-            }
-            for section in recipients.contacts key section.letter {
-                SectionGap().frame(height: 12)
-                Header(text: section.letter)
-                Recipients(items: section.peers, section: "contact")
+                Header(text: section.title)
+                Recipients(items: section.peers, prefix: section.prefix)
             }
         } else if search.query == query {
             if count(search.peers) > 0 {
                 SectionGap().frame(height: 12)
-                Recipients(items: search.peers, section: "search")
-            } else if !search.searching {
+                Recipients(items: search.peers, prefix: "search.")
+            } else if search.complete {
                 SectionGap().frame(height: 12)
                 EmptyState().id("empty").accessibility(l10n("RequestJoin.List.SearchEmpty.Header"), role: "staticText")
             }

@@ -1,5 +1,6 @@
 import AppAnalytics
 import TelegramContext
+import TelegramTheme
 import Cocoa
 import TGUIKit
 import TelegramCore
@@ -146,6 +147,31 @@ func installFeatureNavigationHooks() {
     }
     FeatureNavigationHooks.install(hooks)
     installBusinessLocationHooks()
+    installStatisticsBoostHooks()
+}
+
+private func installStatisticsBoostHooks() {
+    var hooks = StatisticsBoostHooks()
+    hooks.showGiveaway = { context, peerId, prepaid, isGroup in
+        if let giveaway = GiveawayModalController(context: context, peerId: peerId, prepaid: prepaid, isGroup: isGroup) {
+            showModal(with: giveaway, for: context.window)
+        }
+    }
+    hooks.showBoostChannel = { context, peer, status, myStatus, onlyFeatures in
+        if let boost = BoostChannelModalController(context: context, peer: peer, boosts: status, myStatus: myStatus, onlyFeatures: onlyFeatures) {
+            showModal(with: boost, for: context.window)
+        }
+    }
+    hooks.counterBadgeWidth = { count in
+        return BoostLoomLibrary.counterBadgeWidth(count)
+    }
+    hooks.lightningIcon = {
+        return BoostHooks.shared.iconBoostLighting().precomposed()
+    }
+    hooks.giveawayTypeImage = { index in
+        return generateGiveawayTypeImage(TelegramThemeHooks.shared.image(.iconGiveawayRandom), colorIndex: index)
+    }
+    StatisticsBoostHooks.install(hooks)
 }
 
 private final class BusinessLocationPickerAdapter: LocationChatInteraction {

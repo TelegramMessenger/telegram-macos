@@ -12,10 +12,11 @@ public func AiStylePreviewModalController(context: any AccountContextProtocol, s
         account: context,
         title: " ",
         state: [
-            "styleTitle": .string(info.title),
-            "description": .string(info.description),
-            "emojiId": info.emojiFileId.map { .string(String($0)) } ?? .null,
-            "author": .string(info.authorUsername ?? ""),
+            "slug": .string(slug),
+            "styleTitle": info.title.map(Value.string) ?? .null,
+            "description": info.description.map(Value.string) ?? .null,
+            "emojiFileIds": .list(info.emojiFileIds.map { $0.map { .int(Int($0)) } ?? .null }),
+            "author": info.authorUsername.map(Value.string) ?? .null,
         ],
         libraries: screen.libraries,
         modal: screen.modal

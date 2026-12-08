@@ -62,15 +62,13 @@ final class PeerCallChromeFlowTests: XCTestCase {
             "statusText": .string("Ringing..."),
             "statusTextHeight": .int(17),
             "timerStart": .double(0),
-            "timerRowX": .int(0),
+            "timerTextWidth": .int(0),
             "timerTextHeight": .int(16),
             "reception": .int(4),
-            "avatarVisible": .bool(true),
             "insertingAvatar": .bool(false),
             "metal": .bool(false),
             "backgroundColors": .list([.string("#568fd6"), .string("#626ed5"), .string("#a667d5"), .string("#7664da")]),
             "avatar": .string(""),
-            "blobColor": .string("#568fd6"),
             "statusTooltip": .string(""),
             "statusTooltipWidth": .int(0),
             "statusTooltipHeight": .int(0),
@@ -79,27 +77,25 @@ final class PeerCallChromeFlowTests: XCTestCase {
             "microWidth": .int(24),
             "microHeight": .int(24),
             "actions": .list([]),
-            "declines": .bool(false),
-            "settingsVisible": .bool(true),
-            "inviteVisible": .bool(true),
-            "controlsEnabled": .bool(true),
+            "isConference": .bool(false),
+            "supportsConferenceCalls": .bool(true),
+            "isActive": .bool(true),
             "hideOutside": .bool(false),
             "settingsWidth": .int(24),
             "settingsHeight": .int(20),
             "inviteWidth": .int(20),
             "inviteHeight": .int(20),
             "secretKey": .string(""),
-            "secretKeyRevealed": .bool(false),
+            "keyRevealed": .bool(false),
             "largeVideo": .bool(false),
             "keyAnimationDuration": .double(0),
-            "secretKeyInfo": .list([]),
+            "compactTitle": .string("Alice"),
             "secretKeyOKColor": .string("clear"),
         ]
         var video: [String: Value] = [
             "width": .double(720),
             "height": .double(560),
             "duration": .double(0),
-            "largeVideo": .bool(false),
             "corner": .string("bottomRight"),
             "videos": .list([]),
         ]
@@ -124,6 +120,9 @@ final class PeerCallChromeFlowTests: XCTestCase {
                 box?.pushCaptions = update
                 return { box?.pushCaptions = nil }
             }
+            libraries.implement("peerCallChrome.participantTextSize") { args in
+                .record(["width": .int(args[0].text.count * 7), "height": 17])
+            }
             libraries.implement("peerCallChrome.captionLayout") { args in
                 let width = args[1].asDouble ?? 0
                 let height = args[2].asDouble ?? 0
@@ -146,15 +145,6 @@ final class PeerCallChromeFlowTests: XCTestCase {
                     box?.disposedTimers += 1
                 }
             }
-            libraries.implement("peerCallChrome.duration") { args in
-                let elapsed = Int(args.first?.asDouble ?? 0)
-                let hours = elapsed / 3600
-                let minutes = (elapsed / 60) % 60
-                let seconds = elapsed % 60
-                return .string(hours > 0
-                    ? String(format: "%d:%02d:%02d", hours, minutes, seconds)
-                    : String(format: "%02d:%02d", minutes, seconds))
-            }
             for name in ["action", "settings", "invite", "toggleSecretKey"] {
                 libraries.implementAction("peerCallChrome.\(name)") { args, _ in
                     box?.calls.append((name, args))
@@ -169,7 +159,13 @@ final class PeerCallChromeFlowTests: XCTestCase {
             let document = try Document(data: compiled.encoded())
             XCTAssertEqual(document.meta["background"]?.asString, "clear")
             XCTAssertEqual(document.meta["acceptsFocus"], .bool(false), PeerCallChromeFlowTests.legacyBehaviors[10])
-            runtime = LoomRuntime(document: document, initialState: [:], libraries: libraries, trust: .app)
+            let strings = [
+                "Call.Toast.MicroOff.Your": "Your microphone is off",
+                "Call.Toast.MicroOff": "%@'s microphone is off",
+                "Chat.GroupCall.Members_other": "%d participants",
+                "PeerCall.Screen.E2E.Info": "If emoji on **%1$@** screen are the same, this call is %2$@ secure.",
+            ]
+            runtime = LoomRuntime(document: document, environment: DefaultEnvironment(strings: strings), initialState: [:], libraries: libraries, trust: .app)
             box = self
             runtime.activateSources()
             if sendInitialData {
@@ -263,19 +259,15 @@ final class PeerCallChromeFlowTests: XCTestCase {
         floor(height / 3.0 * Double(scale)) / Double(scale) - 78.0 + 152.0
     }
 
-    private static func smallVideo(_ width: Int = 190, _ height: Int = 190) -> Value {
-        .list([.record(["id": .string("v1"), "media": .string("peerCall:video:v1"), "small": .bool(true), "smallWidth": .int(width), "smallHeight": .int(height)])])
-    }
-
     private static func action(_ id: String, title: String, active: Bool = false, enabled: Bool = true, loading: Bool = false, attractSince: Double? = nil) -> Value {
-        .record(["id": .string(id), "key": .string("\(id):1"), "title": .string(title), "titleWidth": .int(min(title.count * 7, 100)), "active": .bool(active), "interactive": .bool(true), "enabled": .bool(enabled), "loading": .bool(loading), "attract": .bool(attractSince != nil), "attractSince": attractSince.map(Value.double) ?? .null])
+        .record(["id": .string(id), "hasActiveImage": .bool(true), "title": .string(title), "titleWidth": .int(min(title.count * 7, 100)), "active": .bool(active), "interactive": .bool(true), "enabled": .bool(enabled), "loading": .bool(loading), "attract": .bool(attractSince != nil), "attractSince": attractSince.map(Value.double) ?? .null])
     }
 
-    private static func participants(_ ids: [Int], textWidth: Int = 81, drawsAvatars: Bool = true) -> Value {
+    private static func participants(_ ids: [Int], drawsAvatars: Bool = true) -> Value {
         let avatars: [Value] = ids.prefix(3).enumerated().map { index, id in
             .record(["id": .string(String(id)), "image": .string(drawsAvatars ? "peerContent:24:15:\(index == 0 ? 0 : 1):\(id)" : "")])
         }
-        return .record(["title": .string("\(ids.count) members"), "textWidth": .int(textWidth), "textHeight": .int(17), "avatars": .list(avatars)])
+        return .record(["count": .int(ids.count), "avatars": .list(avatars)])
     }
 
     func testCaptionsRespectChromeAndPictureInPictureWithoutAnEncryptionKey() throws {
@@ -285,23 +277,25 @@ final class PeerCallChromeFlowTests: XCTestCase {
         XCTAssertEqual(try h.frame("callCaptions"), CGRect(x: 260, y: 386, width: 200, height: 54))
         XCTAssertEqual(h.element("callCaptionText")?.style.text, "Alice: Hello")
 
-        h.sendVideo(["corner": .string("bottomRight"), "videos": Self.smallVideo()])
+        h.sendVideo(["corner": "bottomRight", "videos": [[
+            "id": "v1", "small": true, "resolution": ["width": 640, "height": 640],
+        ]]])
         XCTAssertEqual(try h.frame("callCaptions"), CGRect(x: 164, y: 386, width: 200, height: 54))
         h.sendVideo(["corner": .string("bottomLeft")])
         XCTAssertEqual(try h.frame("callCaptions"), CGRect(x: 356, y: 386, width: 200, height: 54))
         h.sendVideo(["corner": .string("topRight")])
         XCTAssertEqual(try h.frame("callCaptions"), CGRect(x: 260, y: 386, width: 200, height: 54))
-        h.send(["tooltips": [["id": 0, "text": "Your mic is off", "textWidth": 90, "textHeight": 16]]])
+        h.send(["tooltips": [["id": 0, "textWidth": 90, "textHeight": 16]]])
         XCTAssertEqual(try h.frame("callCaptions"), CGRect(x: 260, y: 350, width: 200, height: 54))
         h.send(["statusTooltip": "Weak connection", "statusTooltipHeight": 55, "hideOutside": true])
         XCTAssertNil(h.element("callCaptions"))
         h.send(["tooltips": []])
         XCTAssertEqual(try h.frame("callCaptions"), CGRect(x: 260, y: 406, width: 200, height: 34))
 
-        h.send(["secretKey": "🐱🐶🐭🐹", "secretKeyRevealed": true])
+        h.send(["secretKey": "🐱🐶🐭🐹", "keyRevealed": true])
         XCTAssertNil(h.element("callCaptions"))
         h.pushCaptions?("Alice: Updated")
-        h.send(["secretKeyRevealed": false])
+        h.send(["keyRevealed": false])
         XCTAssertEqual(h.element("callCaptionText")?.style.text, "Alice: Updated")
         h.pushCaptions?("")
         XCTAssertNil(h.element("callCaptions"))
@@ -318,9 +312,10 @@ final class PeerCallChromeFlowTests: XCTestCase {
         for scale in [1, 2] {
             h.send(["backingScale": .int(scale)])
             for count in [1, 2, 3, 5] {
-                let textWidth = 80 + count
+                let title = "\(count) participants"
+                let textWidth = title.count * 7
                 let ids = Array(401..<(401 + count))
-                h.send(["participants": Self.participants(ids, textWidth: textWidth)])
+                h.send(["participants": Self.participants(ids)])
                 let pill = try XCTUnwrap(h.element("participantsPill"))
                 let width = 3 + 24 * min(count, 3) + 5 + textWidth + 8
                 let x = (Double(720 - width) / 2).rounded()
@@ -346,7 +341,7 @@ final class PeerCallChromeFlowTests: XCTestCase {
                 XCTAssertEqual(elements.filter { $0.style.id.hasPrefix("participantAvatar_") }.count, min(count, 3))
                 let text = try XCTUnwrap(h.element("participantsText")?.style)
                 XCTAssertEqual(try h.frame("participantsText"), CGRect(x: x + Double(3 + 24 * min(count, 3) + 5), y: y + 7, width: Double(textWidth), height: 17))
-                XCTAssertEqual(text.text, "\(count) members", Self.legacyBehaviors[18])
+                XCTAssertEqual(text.text, title, Self.legacyBehaviors[18])
                 XCTAssertEqual(text.font.size, 13)
                 XCTAssertEqual(text.font.weight, "medium")
                 XCTAssertEqual(text.foreground, ColorRef(string: "#ffffff"))
@@ -354,7 +349,7 @@ final class PeerCallChromeFlowTests: XCTestCase {
             }
         }
         let unchanged = try XCTUnwrap(h.element("participantAvatar_401"))
-        h.send(["participants": Self.participants([401, 406, 403, 404, 405], textWidth: 85), "hideOutside": .bool(true)])
+        h.send(["participants": Self.participants([401, 406, 403, 404, 405]), "hideOutside": .bool(true)])
         XCTAssertTrue(h.element("participantAvatar_401") === unchanged)
         XCTAssertNil(h.element("participantAvatar_402"))
         XCTAssertEqual(h.element("participantAvatar_406")?.style.image, "peerContent:24:15:1:406")
@@ -367,7 +362,7 @@ final class PeerCallChromeFlowTests: XCTestCase {
         let frame = try h.frame("participantsPill")
         h.click(at: CGPoint(x: frame.midX, y: frame.midY))
         XCTAssertTrue(h.calls.isEmpty, Self.legacyBehaviors[17])
-        h.send(["participants": Self.participants([401, 406, 403, 404, 405], textWidth: 85, drawsAvatars: false)])
+        h.send(["participants": Self.participants([401, 406, 403, 404, 405], drawsAvatars: false)])
         XCTAssertEqual(try h.frame("participantsPill"), frame)
         XCTAssertFalse(h.elements().contains { $0.style.id.hasPrefix("participantAvatar_") })
     }
@@ -409,7 +404,7 @@ final class PeerCallChromeFlowTests: XCTestCase {
         XCTAssertEqual(h.element("callStatus")?.style.transition, "softGrow@0.01/0.2|shrink@0.01")
         XCTAssertEqual(try h.frame("callStatus"), CGRect(x: 343, y: Self.statusTop(scale: 2) + 35, width: 35, height: 17))
 
-        h.send(["statusKind": .string("timer"), "timerStart": .double(1000.25), "timerRowX": .int(119), "reception": .int(2), "avatarVisible": .bool(false)])
+        h.send(["statusKind": .string("timer"), "timerStart": .double(1000.25), "timerTextWidth": .int(35), "reception": .int(2), "largeVideo": .bool(true)])
         XCTAssertEqual(h.timerStart, 1000.25)
         XCTAssertNil(h.element("callStatus"), Self.legacyBehaviors[0])
         XCTAssertEqual(h.element("callDuration")?.style.text, "01:05", Self.legacyBehaviors[0])
@@ -436,7 +431,7 @@ final class PeerCallChromeFlowTests: XCTestCase {
         XCTAssertEqual(h.element("callDuration")?.style.text, "01:06")
         XCTAssertEqual(try h.frame("callTimer"), CGRect(x: 329, y: 45, width: 64, height: 20))
         XCTAssertEqual(try h.frame("callDuration"), CGRect(x: 357, y: 47, width: 36, height: 16))
-        h.send(["timerRowX": .int(118), "reception": .int(4), "backingScale": .int(1)])
+        h.send(["timerTextWidth": .int(36), "reception": .int(4), "backingScale": .int(1)])
         XCTAssertEqual(try h.frame("callTimer"), CGRect(x: 328, y: 45, width: 64, height: 20))
         XCTAssertEqual(try h.frame("signalBars").minX, 328)
         XCTAssertEqual(h.element("signalBar_3")?.style.opacity, 1)
@@ -444,7 +439,7 @@ final class PeerCallChromeFlowTests: XCTestCase {
         XCTAssertEqual(h.element("callDuration")?.style.text, "1:00:00")
         XCTAssertEqual(try h.frame("callTimer"), CGRect(x: 328, y: 45, width: 77, height: 20))
         XCTAssertEqual(h.disposedTimers, 0)
-        h.send(["timerStart": .double(4599), "timerRowX": .int(119)])
+        h.send(["timerStart": .double(4599), "timerTextWidth": .int(35)])
         XCTAssertEqual(h.disposedTimers, 1)
         XCTAssertEqual(h.element("callDuration")?.style.text, "00:01")
         XCTAssertEqual(try h.frame("callTimer").minX, 329)
@@ -561,7 +556,7 @@ final class PeerCallChromeFlowTests: XCTestCase {
     func testAcceptAndAttract() throws {
         let h = try Harness()
         let accept = Self.action("accept", title: "Accept", attractSince: 42.25)
-        h.send(["declines": .bool(true), "actions": .list([
+        h.send(["actions": .list([
             Self.action("end", title: "Decline"),
             accept,
         ])])
@@ -615,15 +610,15 @@ final class PeerCallChromeFlowTests: XCTestCase {
         XCTAssertEqual(h.calls.map(\.0), ["settings", "invite"], Self.legacyBehaviors[3])
 
         h.calls.removeAll()
-        h.send(["controlsEnabled": .bool(false)])
+        h.send(["isActive": .bool(false)])
         try h.tap("settings")
         try h.tap("invite")
         XCTAssertTrue(h.calls.isEmpty, Self.legacyBehaviors[3])
 
-        h.send(["inviteVisible": .bool(false)])
+        h.send(["supportsConferenceCalls": .bool(false)])
         XCTAssertNil(h.element("invite"), Self.legacyBehaviors[3])
         XCTAssertNotNil(h.element("settings"), Self.legacyBehaviors[3])
-        h.send(["settingsVisible": .bool(false)])
+        h.send(["isConference": .bool(true)])
         XCTAssertNil(h.element("settings"), Self.legacyBehaviors[3])
     }
 
@@ -635,8 +630,8 @@ final class PeerCallChromeFlowTests: XCTestCase {
             "statusTooltipWidth": .int(127),
             "statusTooltipHeight": .int(15),
             "tooltips": .list([
-                .record(["id": .int(0), "text": .string("Your microphone is off"), "textWidth": .int(131), "textHeight": .int(15)]),
-                .record(["id": .int(1), "text": .string("Alice's microphone is off"), "textWidth": .int(154), "textHeight": .int(15)]),
+                .record(["id": .int(0), "textWidth": .int(131), "textHeight": .int(15)]),
+                .record(["id": .int(1), "textWidth": .int(154), "textHeight": .int(15)]),
             ]),
         ])
         let tooltipTop = Self.statusTop(scale: 2) + 58 + 12
@@ -715,7 +710,7 @@ final class PeerCallChromeFlowTests: XCTestCase {
 
     func testNewMicrophoneTooltipSlidesFromItsCollapsedCentre() throws {
         let h = try Harness()
-        let tooltip: [String: Value] = ["id": .int(0), "text": .string("Your microphone is off"), "textWidth": .int(131), "textHeight": .int(15)]
+        let tooltip: [String: Value] = ["id": .int(0), "textWidth": .int(131), "textHeight": .int(15)]
         var collapsed = tooltip
         collapsed["maskPath"] = .string("M 0 0 L 34 0 L 34 25 L 0 25 Z")
         collapsed["collapsed"] = .bool(true)
@@ -747,7 +742,7 @@ final class PeerCallChromeFlowTests: XCTestCase {
         for id in ids {
             XCTAssertNil(h.element(id), Self.legacyBehaviors[7])
         }
-        h.send(["secretKey": .string("😀🐶🚗🍎"), "secretKeyRevealed": .bool(true)])
+        h.send(["secretKey": .string("😀🐶🚗🍎"), "keyRevealed": .bool(true)])
         for id in ids {
             XCTAssertNotNil(h.element(id), Self.legacyBehaviors[11])
         }
@@ -775,9 +770,9 @@ final class PeerCallChromeFlowTests: XCTestCase {
         h.send(["largeVideo": .bool(true), "keyAnimationDuration": .double(0.2)])
         XCTAssertTrue(element === h.element("secretKey"))
         XCTAssertEqual(try h.frame("secretKey"), CGRect(x: 561, y: 10, width: 100, height: 25))
-        h.send(["inviteVisible": .bool(false)])
+        h.send(["supportsConferenceCalls": .bool(false)])
         XCTAssertEqual(try h.frame("secretKey"), CGRect(x: 586, y: 10, width: 100, height: 25))
-        h.send(["inviteVisible": .bool(true)])
+        h.send(["supportsConferenceCalls": .bool(true)])
         XCTAssertEqual(element.style.animation, 0.2)
         XCTAssertEqual(element.style.animationCurve?.kind, .spring(mass: 3, stiffness: 1000, damping: 500, springDuration: 0.5))
         XCTAssertEqual(element.style.opacity, 1)
@@ -799,7 +794,7 @@ final class PeerCallChromeFlowTests: XCTestCase {
             .record(["text": .string("Alice"), "weight": .string("medium")]),
             .record(["text": .string(" screen are the same, this call is 100% secure.")]),
         ])
-        h.send(["secretKeyRevealed": .bool(true), "keyAnimationDuration": .double(0.2), "secretKeyInfo": info, "secretKeyOKColor": .string("#757676")])
+        h.send(["keyRevealed": .bool(true), "keyAnimationDuration": .double(0.2), "compactTitle": .string("Alice"), "secretKeyOKColor": .string("#757676")])
         XCTAssertTrue(key === h.element("secretKey"))
         XCTAssertEqual(try h.frame("secretKey"), CGRect(x: 260, y: 225, width: 200, height: 50))
 
@@ -869,11 +864,11 @@ final class PeerCallChromeFlowTests: XCTestCase {
 
         for id in ["secretKeyOK", "secretKeyOverlay", "secretKey"] {
             try h.tap(id)
-            h.send(["secretKeyRevealed": .bool(false)])
+            h.send(["keyRevealed": .bool(false)])
             XCTAssertNil(h.element("secretKeyPanel"))
             XCTAssertNil(h.element("secretKeyOverlay"))
             XCTAssertEqual(try h.frame("secretKey"), CGRect(x: 561, y: 10, width: 100, height: 25))
-            h.send(["secretKeyRevealed": .bool(true)])
+            h.send(["keyRevealed": .bool(true)])
         }
         XCTAssertEqual(h.calls.map(\.0), Array(repeating: "toggleSecretKey", count: 4))
         XCTAssertEqual(h.calls.map(\.1), [[.bool(true)], [], [], [.bool(true)]])
@@ -882,10 +877,10 @@ final class PeerCallChromeFlowTests: XCTestCase {
     func testWindowResizeRepositionsChromeElements() throws {
         let h = try Harness()
         h.send([
-            "avatarVisible": .bool(true),
+            "largeVideo": .bool(false),
             "secretKey": .string("😀🐶🚗🍎"),
             "actions": .list([Self.action("mute", title: "Mute"), Self.action("end", title: "End")]),
-            "participants": Self.participants([401, 402], textWidth: 72),
+            "participants": Self.participants([401, 402]),
         ])
         let initialAvatarTop = floor(560.0 / 3.0 * 2.0) / 2.0 - 78.0
         XCTAssertEqual(try h.avatarFrame(), CGRect(x: 300, y: initialAvatarTop, width: 120, height: 120))

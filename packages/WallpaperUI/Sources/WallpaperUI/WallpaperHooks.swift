@@ -1,6 +1,7 @@
 import Cocoa
 import TGUIKit
 import TelegramCore
+import SwiftSignalKit
 import TelegramContext
 import TelegramTheme
 import ChatHistoryModel
@@ -30,13 +31,16 @@ public struct WallpaperHooks {
     public let makeChatPreview: (any AccountContextProtocol) -> (any WallpaperChatPreview)?
     public let boostLevelBadgeImage: (String) -> CGImage
     public let generateTheme: (ColorPalette, TelegramTheme?, Bool, CGFloat, ThemeWallpaper, NSSize) -> TelegramPresentationTheme
+    public let animatedEmojies: (any AccountContextProtocol, Set<String>) -> Signal<[String: StickerPackItem], NoError>
 
     public init(makeChatPreview: @escaping (any AccountContextProtocol) -> (any WallpaperChatPreview)?,
                 boostLevelBadgeImage: @escaping (String) -> CGImage,
-                generateTheme: @escaping (ColorPalette, TelegramTheme?, Bool, CGFloat, ThemeWallpaper, NSSize) -> TelegramPresentationTheme) {
+                generateTheme: @escaping (ColorPalette, TelegramTheme?, Bool, CGFloat, ThemeWallpaper, NSSize) -> TelegramPresentationTheme,
+                animatedEmojies: @escaping (any AccountContextProtocol, Set<String>) -> Signal<[String: StickerPackItem], NoError> = { _, _ in .single([:]) }) {
         self.makeChatPreview = makeChatPreview
         self.boostLevelBadgeImage = boostLevelBadgeImage
         self.generateTheme = generateTheme
+        self.animatedEmojies = animatedEmojies
     }
 
     private static var _shared: WallpaperHooks?

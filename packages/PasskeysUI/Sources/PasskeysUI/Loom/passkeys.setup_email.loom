@@ -27,6 +27,11 @@ state verifyResult = nil from loginEmail.verifyCode(activeVerify)
 state button = ["title": "Login.Next", "enabled": true, "destructive": false]
 state titleKey = "LoginEmail.Title"
 
+func validEmail(address) {
+    let matches = regexMatches(address, "[A-Z0-9a-z._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z][A-Za-z]")
+    return matches == nil ? loginEmail.isValid(address) : matches && loginEmail.hasURLHostOrScheme(address) == false
+}
+
 func titleFor() = stage == "code" ? "Login.Header.Code" : (hasPattern ? "Login.EnterNewEmailTitle" : "LoginEmail.Title")
 func buttonFor() = stage == "code"
     ? ["title": "Modal.Cancel", "enabled": true, "destructive": true]
@@ -79,7 +84,7 @@ on primary() {
     if !closed {
         if stage == "email" {
             if activeSend == 0 {
-                if loginEmail.isValid(email) {
+                if validEmail(email) {
                     nextAttempt += 1
                     activeSend = nextAttempt
                     sendEmail = email

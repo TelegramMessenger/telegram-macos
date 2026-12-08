@@ -29,6 +29,9 @@ final class GiftingFlowTests: XCTestCase {
             let source = try String(contentsOf: root.appendingPathComponent("StarsUI/Sources/StarsUI/Loom/stars.gifting.loom"), encoding: .utf8)
             let libraries = LoomTelegramLibraries.registry()
             let document = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
+            libraries.implement("gifting.intro") { args in
+                .list([.record(["text": .string(args[0].text.replacingOccurrences(of: "NAME", with: args[1].text))])])
+            }
             libraries.implementSource("gifting.catalog") { [weak self] _, _, update in
                 self?.updateCatalog = update
                 return {}
@@ -60,7 +63,7 @@ final class GiftingFlowTests: XCTestCase {
                 "user": .bool(!channel), "channel": .bool(channel), "balance": .int(balance),
                 "rejectsAll": .bool(rejectsAll), "noUnique": .bool(noUnique),
                 "gifts": .list(gifts), "resale": .list(resale), "collectibles": .list(owned), "products": .list(products),
-                "premiumIntro": .list([]), "starsIntro": .list([]),
+                "introMarker": "NAME",
             ]))
             _ = runtime.flush()
         }
@@ -291,12 +294,17 @@ final class GiftingFlowTests: XCTestCase {
         XCTAssertTrue(fixture.giftIDs.isEmpty)
     }
 
-    func testConfirmationBodiesAndActions() throws {
+    private func confirmationDocument(_ libraries: LoomLibraries) throws -> Document {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0..<4 { root.deleteLastPathComponent() }
-        let source = try String(contentsOf: root.appendingPathComponent("StarsUI/Sources/StarsUI/Loom/stars.gifting.confirm.loom"), encoding: .utf8)
+        let file = root.appendingPathComponent("StarsUI/Sources/StarsUI/Loom/stars.gifting.confirm.loom")
+        let prelude = try LoomCompiler.PreparedPrelude(LoomPrelude.telegram)
+        return try Document(data: XCTUnwrap(LoomScreenBuild.compile(file: file, prelude: prelude, libraries: libraries).binary))
+    }
+
+    func testConfirmationBodiesAndActions() throws {
         let libraries = LoomTelegramLibraries.registry()
-        let document = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
+        let document = try confirmationDocument(libraries)
         var results: [[Value]] = []
         libraries.implementAction("ui.done") { args, _ in results.append(args) }
 
@@ -306,10 +314,10 @@ final class GiftingFlowTests: XCTestCase {
             return result
         }
 
-        let transfer = LoomRuntime(document: document, initialState: [
+        let transfer = LoomRuntime(document: document, environment: try EnglishFlowEnvironment(), initialState: [
             "width": 340, "info": "Transfer this gift?", "confirmTitle": "Transfer", "cancelTitle": "Cancel",
-            "transfer": ["header": ["title": "Confirm Transfer", "label": "Gift #1, Alice", "avatar": "peer:1", "backdrop": "", "sticker": ""],
-                         "rows": [["id": "model", "left": "Model", "value": "Calendar", "valueWidth": 54, "height": 40, "badge": ""]], "leftWidth": 60],
+            "transfer": ["header": ["withdraw": false, "label": "Gift #1, Alice", "avatar": "peer:1", "backdrop": "", "sticker": ""],
+                         "rows": [["id": "model", "value": "Calendar", "valueWidth": 54, "height": 40, "badge": ""]], "leftWidth": 60],
         ], lazy: false, libraries: libraries, trust: .app)
         let layout = LayoutEngine(measurer: TextSystem(theme: .light))
         layout.layout(transfer.root, in: CGSize(width: 340, height: 300))
@@ -336,11 +344,8 @@ final class GiftingFlowTests: XCTestCase {
     }
 
     func testConfirmationButtonsUseExactNativeFrames() throws {
-        var root = URL(fileURLWithPath: #filePath)
-        for _ in 0..<4 { root.deleteLastPathComponent() }
-        let source = try String(contentsOf: root.appendingPathComponent("StarsUI/Sources/StarsUI/Loom/stars.gifting.confirm.loom"), encoding: .utf8)
         let libraries = LoomTelegramLibraries.registry()
-        let document = try LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app)
+        let document = try confirmationDocument(libraries)
         let layout = LayoutEngine(measurer: TextSystem(theme: .light))
         let cases: [(width: Int, confirm: Int, cancel: Int, primary: CGRect, secondary: CGRect)] = [
             (260, 68, 63, CGRect(x: 135, y: 0, width: 105, height: 40), CGRect(x: 20, y: 0, width: 105, height: 40)),
@@ -371,11 +376,8 @@ final class GiftingFlowTests: XCTestCase {
     }
 
     func testConfirmationOverlapKeepsCancelInFrontWithoutChangingAccessibilityOrder() throws {
-        var root = URL(fileURLWithPath: #filePath)
-        for _ in 0..<4 { root.deleteLastPathComponent() }
-        let source = try String(contentsOf: root.appendingPathComponent("StarsUI/Sources/StarsUI/Loom/stars.gifting.confirm.loom"), encoding: .utf8)
         let libraries = LoomTelegramLibraries.registry()
-        let document = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
+        let document = try confirmationDocument(libraries)
         let frame = CGRect(x: 0, y: 0, width: 340, height: 260)
         let window = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: true)
         var context = LoomUIContext(theme: .light, localize: { $0 })

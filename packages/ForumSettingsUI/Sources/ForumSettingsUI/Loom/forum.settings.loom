@@ -5,8 +5,15 @@ meta priority = "medium"
 
 import forumSettings
 
-state data = ["ready": false, "isForum": false, "mode": "tabs"] from forumSettings.state()
+state data = ["ready": false, "channel": nil] from forumSettings.state()
 state pending = nil
+
+func topicsEnabled() = data.channel?.isForum ?? false
+
+func displayMode() {
+    let channel = data.channel
+    return channel == nil ? "tabs" : (channel.displayForumAsSidebar ? "sidebar" : (channel.displayForumAsTabs ? "tabs" : "list"))
+}
 
 component DisplayChoice(id, title, image, selected) {
     ZStack(alignment: .topLeading) {
@@ -27,11 +34,11 @@ component DisplayChoice(id, title, image, selected) {
 }
 
 on toggle(id) {
-    if id == "toggle" && data.ready && pending == nil { emit("save", !data.isForum, data.mode) }
+    if id == "toggle" && data.ready && pending == nil { emit("save", !topicsEnabled(), displayMode()) }
 }
 
 on chooseMode(mode) {
-    if data.isForum && pending == nil { emit("save", true, mode) }
+    if topicsEnabled() && pending == nil { emit("save", true, mode) }
 }
 
 on save(isForum, mode) {
@@ -44,7 +51,7 @@ on saved() { pending = nil }
 FillScreen(bottom: 0) {
     VStack(spacing: 0, alignment: .leading) {
         if data.ready {
-            let settings = pending == nil ? data : pending
+            let settings = pending == nil ? ["isForum": topicsEnabled(), "mode": displayMode()] : pending
             SectionGap()
             StickerHeader(source: "lottie:topics", text: l10n("ForumSettings.TopicInfo"))
             SectionGap()

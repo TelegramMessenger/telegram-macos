@@ -56,6 +56,7 @@ public struct LocalAgentStatus: Equatable {
     public var deepMemory: Bool?
     public var hooks: Int
     public var hooksVersion: Int
+    public var editableTurnQueue = false
     public var features: Set<String>
     public var localModel: LocalAgentModelHealth?
 
@@ -103,6 +104,7 @@ public struct LocalAgentStatus: Equatable {
             features: Set(object["features"] as? [String] ?? []),
             localModel: LocalAgentModelHealth(object["modelStatus"])
         )
+        self.editableTurnQueue = object["editableTurnQueue"] as? Bool == true
         self.appUpdate = LocalAgentAppUpdate(object["appUpdate"])
         self.lockdown = object["lockdown"] as? Bool
         self.pairing = (object["pairing"] as? String).flatMap(Pairing.init(rawValue:))

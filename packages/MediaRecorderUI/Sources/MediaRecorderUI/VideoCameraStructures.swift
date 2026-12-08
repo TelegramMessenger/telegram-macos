@@ -12,7 +12,6 @@ import TelegramUtils
 import TelegramMedia
 import TelegramMediaUtils
 import ObjcUtils
-import TGVideoCameraMovie
 import AVFoundation
 
 public struct VideoRecorderPreviewCommand {

@@ -1,0 +1,8 @@
+func transferTitle(header) = header.withdraw == nil ? "" : l10n(header.withdraw ? "Gift.Withdraw.Title" : "Gift.Transfer.Confirmation.Title")
+
+func transferAttributeTitle(id) = l10n([
+    "model": "Gift.Unique.Model",
+    "pattern": "Gift.Unique.Symbol",
+    "backdrop": "Gift.Unique.Backdrop",
+    "value": "StarGift.Value.Row.Label"
+][id] ?? "")

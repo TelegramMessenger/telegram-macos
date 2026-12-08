@@ -85,14 +85,10 @@ final class IconScaleSizingTests: XCTestCase {
         let document = try Document(data: try LoomScreenBuild.binary(at: url, profile: .telegram))
 
         let data: Value = .record(LoomRecord([
-            "ready": .bool(true), "g": .int(1), "user": .bool(false), "headerHeight": .int(90), "premium": .bool(false), "statusSet": .bool(false), "show2Fa": .bool(false),
-            "support": .bool(false), "accounts": .list([]), "canAdd": .bool(false), "wallet": .bool(true), "walletTitle": .string("Money"), "walletText": .string("28.64"),
-            "bots": .list([.record(["id": .string("bot:1"), "title": .string("Suggested Attach Bot"), "icon": .string("bot:1"), "isNew": .bool(true)])]),
-            "hasProxy": .bool(false), "proxy": .string(""), "notificationsDenied": .bool(true), "lockdown": .bool(false), "lockdownText": .string(""),
-            "sessions": .int(17), "language": .string("English"), "filters": .bool(true), "update": .bool(false), "updateText": .string(""),
-            "passport": .bool(false), "premiumBlocked": .bool(true), "stars": .bool(false), "starsText": .string(""), "ton": .bool(false),
-            "tonTitle": .string(""), "tonText": .string(""), "dictator": .bool(false), "dictatorTitle": .string(""), "dictatorText": .string(""),
-            "version": .string("Telegram 12.0"),
+            "ready": true, "g": 1, "accounts": [], "wallet": true, "walletBalance": 28640000000,
+            "walletAmount": "28.64", "decimalSeparator": ".", "notificationsDenied": true,
+            "bots": [["id": "bot:1", "title": "Suggested Attach Bot", "icon": "bot:1", "notActivated": true]],
+            "sessions": 17, "language": "English", "showsPremium": false, "version": "Telegram 12.0",
         ]))
 
         let source2x = try AssetIconSource([
@@ -143,7 +139,7 @@ final class IconScaleSizingTests: XCTestCase {
         for scale in [CGFloat(1), CGFloat(2)] {
             var theme = LoomTheme.light
             theme.imageScale = scale
-            var context = LoomUIContext(theme: theme, localize: { $0 })
+            var context = LoomUIContext(theme: theme, localize: { $0 == "Account.ViewController.Money" ? "Money" : $0 })
             context.libraries = LoomTelegramLibraries.registry()
             let view = LoomView(document: document, context: context, initialState: ["data": data],
                                 frame: NSRect(x: 0, y: 0, width: 320, height: 800), images: source1x, trust: .app, startsSources: false)
@@ -224,9 +220,9 @@ final class IconScaleSizingTests: XCTestCase {
         let document = try Document(data: try LoomScreenBuild.binary(at: url, profile: .telegram))
         let data: Value = .record([
             "status": .record(["level": .int(1), "boosts": .int(5), "current": .int(3), "next": .int(10), "counterWidth": .int(74), "levelLabelWidth": .int(43), "premiumCount": .int(2), "premiumFraction": .double(0.2)]),
-            "boosters": .list([.record(["id": .string("a"), "title": .string("Alice"), "subtitle": .string("Soon"), "avatar": .string(""), "multiplier": .int(4), "reason": .string("")])]),
+            "boosters": .list([.record(["id": .string("a"), "peerId": "42", "name": "Alice", "expires": "May 20", "avatar": .string(""), "multiplier": .int(4)])]),
             "boosterCount": .int(1),
-            "prepaid": .list([.record(["id": .string("1"), "title": .string("Giveaway"), "subtitle": .string("3 months"), "art": .string("boostStats:stars"), "countArt": .string("boostStats:prepaidCount:4")])]),
+            "prepaid": .list([.record(["id": .string("1"), "stars": 1000, "quantity": 3, "art": .string("boostStats:stars"), "countArt": .string("boostStats:prepaidCount:4")])]),
             "giftsAvailable": .bool(true),
             "link": .string(""),
             "premiumColors": .list([.string("#6B93FF"), .string("#976FFF"), .string("#E46ACE")]),

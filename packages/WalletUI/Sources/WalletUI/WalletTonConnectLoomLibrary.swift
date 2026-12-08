@@ -56,6 +56,7 @@ final class WalletTonConnectLoomSession {
     private weak var modal: LoomModalController?
 
     private let showConnectionSuccess: Bool
+    private let requestingBotName: String?
     private let requestingBot: Peer?
     private let inputDelay: TimeInterval
     private let approveRequest: (@escaping (Result<Void, WalletContext.WalletError>) -> Void) -> Void
@@ -85,6 +86,7 @@ final class WalletTonConnectLoomSession {
         self.walletContext = walletContext
         self.subject = subject
         self.showConnectionSuccess = showConnectionSuccess
+        self.requestingBotName = requestingBot.map { environment.peerTitle($0, compact: false) }
         self.requestingBot = requestingBot
         self.inputDelay = inputDelay
         self.approveRequest = approve
@@ -116,13 +118,7 @@ final class WalletTonConnectLoomSession {
             return nil
         }
         images.register("walletTC:preview:") { name, _, _, deliver in
-            let kind: WalletTransferPreviewIconKind
-            switch name.dropFirst("walletTC:preview:".count) {
-            case "incoming": kind = .incoming
-            case "outgoing": kind = .outgoing
-            case "contract": kind = .contract
-            default: kind = .transfer
-            }
+            let kind = WalletTransferPreviewIconKind(rawValue: name) ?? .transfer
             deliver(walletTransferPreviewIcon(kind), true)
             return nil
         }
@@ -245,25 +241,6 @@ final class WalletTonConnectLoomSession {
         transferCardControl?.apply()
     }
 
-    var acceptTitle: String {
-        switch subject {
-        case .connection: return "Wallet.Controller.Connect"
-        case .operation: return isSigning ? "Wallet.Controller.Sign" : "Wallet.Controller.Confirm"
-        }
-    }
-
-    var headerTitle: String {
-        guard showsRootHeaderIcon else { return "" }
-        if let requestingBot {
-            return environment.peerTitle(requestingBot, compact: false)
-        }
-        return isSigning ? L.wallet.controllerSignData : L.wallet.controllerConfirmAction
-    }
-
-    var headerSubtitle: String {
-        return showsRootHeaderIcon ? subject.domain : ""
-    }
-
     var showsRootHeaderIcon: Bool {
         isSigning || requestingBot != nil
     }
@@ -295,36 +272,30 @@ final class WalletTonConnectLoomSession {
     func record() -> Value {
         var fields: [String: Value] = [
             "ready": .bool(true),
-            "button": .record(["title": .string(acceptTitle)]),
-            "inputLocked": .bool(!inputOpen),
+            "inputOpen": .bool(inputOpen),
             "processing": .bool(processing),
-            "appIcon": .string("walletTC:appIcon:\(iconVersion)"),
+            "iconVersion": .int(iconVersion),
+            "botName": requestingBotName.map(Value.string) ?? .null,
             "domain": .string(subject.domain),
         ]
         switch subject {
         case let .connection(request):
-            var permissions: [String] = [L.wallet.controllerPermissionViewWallet]
-            for permission in request.permissions {
-                if case let .proof(domain) = permission {
-                    permissions.append(L.wallet.controllerPermissionProof(domain))
+            fields["kind"] = .string("connection")
+            fields["applicationName"] = .string(request.applicationName)
+            fields["permissions"] = .list(request.permissions.map { permission in
+                switch permission {
+                case .address: return .record(["kind": .string("address")])
+                case let .proof(domain): return .record(["kind": .string("proof"), "domain": .string(domain)])
                 }
-            }
-            fields["mode"] = .string("connection")
-            fields["appTitle"] = .string(L.wallet.controllerConnectTo(subject.applicationName))
-            fields["permission"] = .string(permissions.joined(separator: "\n\n"))
-            fields["notice"] = .string(L.wallet.controllerNoFundsWithoutPermission(request.applicationName))
+            })
         case let .operation(request):
+            fields["kind"] = .string("operation")
             let presentation = WalletTransferPresentation(request: request, walletState: walletState)
-            if let signing = presentation.signingContent {
-                fields["mode"] = .string("signing")
-                fields["signing"] = WalletTonConnectLoomSession.signingRecord(signing)
-                fields["footer"] = .string([signing.explanation, presentation.submissionText, presentation.feeText].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n\n"))
-            } else {
-                fields["mode"] = .string("operation")
-                fields["appTitle"] = .string(L.wallet.controllerConfirmAction)
-                fields["fee"] = .string(presentation.feeText)
-            }
-            fields["preview"] = WalletTonConnectLoomSession.previewRecord(request: request, presentation: presentation)
+            fields["signing"] = presentation.signingContent.map(Self.signingRecord) ?? .null
+            fields["submissionDate"] = presentation.submissionDate.map(Value.string) ?? .null
+            fields["feeAmount"] = request.feeNanograms.map { .string(formatTonConnectNanograms($0)) } ?? .null
+            fields["fiatFee"] = presentation.fiatFee.map(Value.string) ?? .null
+            fields["preview"] = Self.previewRecord(request: request, presentation: presentation)
         }
         return .record(fields)
     }
@@ -343,7 +314,7 @@ final class WalletTonConnectLoomSession {
     }
 
     static func signingRecord(_ content: WalletTransferPresentation.SigningContent) -> Value {
-        func fields(_ groups: [[WalletTransferPresentation.SigningField]]) -> Value {
+        func fields(_ kind: String, _ groups: [[WalletTransferPresentation.SigningField]]) -> Value {
             var text = ""
             var position = 0
             var runs: [LoomRun] = []
@@ -368,62 +339,41 @@ final class WalletTonConnectLoomSession {
                 }
             }
             let spans = LoomParsedSpans(LoomRichText(string: text, runs: runs))
-            return .record(["kind": .string("fields"), "spans": .spans(spans)])
+            return .record(["kind": .string(kind), "spans": .spans(spans)])
         }
         switch content {
         case let .text(value):
             return .record(["kind": .string("text"), "text": .string(value)])
         case let .cell(list):
-            return fields([list])
+            return fields("cell", [list])
         case let .message(groups):
-            return fields(groups)
+            return fields("message", groups)
         case .binary:
             return .record(["kind": .string("binary")])
         }
     }
 
+    private static let messageShape = LoomShape.builder(["id", "shortAddress", "title"])
+    private static let itemShape = LoomShape.builder(["amount", "comment", "direction", "icon", "id", "subtitle", "succeeded", "title"])
+
     static func previewRecord(request: WalletContext.TonConnectOperationRequest, presentation: WalletTransferPresentation) -> Value {
-        let messages: [Value] = request.messages.enumerated().map { index, message in
+        let messages = request.messages.enumerated().map { index, message in
             let destination = WalletContext.transferAddress(from: message.destination) ?? message.destination
-            return .record([
-                "id": .string("message_\(index)"),
-                "title": .string(formatTonConnectGrams(message.amountNanograms)),
-                "subtitle": .string(L.wallet.controllerToAddress(walletTransferShortAddress(destination))),
-            ])
+            return messageShape.make(.string("message_\(index)"), .string(walletTransferShortAddress(destination)),
+                                     .string(formatTonConnectGrams(message.amountNanograms)))
         }
-        let items: [Value] = presentation.previewItems.map { item in
-            let content = walletTransferPreviewRowContent(item, fallbackDestination: request.messages.first?.destination)
-            var amount = ""
-            var amountColor = "text"
-            if let value = item.amount, let direction = item.direction {
-                amount = (direction == .incoming ? "+" : "−") + formatTonConnectNanograms(value)
-                amountColor = direction == .incoming ? "green" : "text"
-            }
-            let comment = item.comment?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            let icon: String
-            switch content.icon {
-            case .incoming: icon = "walletTC:preview:incoming"
-            case .outgoing: icon = "walletTC:preview:outgoing"
-            case .contract: icon = "walletTC:preview:contract"
-            case .transfer: icon = "walletTC:preview:transfer"
-            }
-            return .record([
-                "id": .string("preview_" + item.id),
-                "icon": .string(icon),
-                "title": .string(content.title),
-                "subtitle": .string(content.subtitle ?? ""),
-                "failed": .bool(!item.succeeded),
-                "amount": .string(amount),
-                "amountColor": .string(amountColor),
-                "comment": .string(comment),
-            ])
+        let fallback = request.messages.first?.destination
+        let items = presentation.previewItems.map { item in
+            let content = walletTransferPreviewRowContent(item, fallbackDestination: fallback)
+            return itemShape.make(
+                item.amount.map { .string(formatTonConnectNanograms($0)) } ?? .null,
+                item.comment.map(Value.string) ?? .null,
+                item.direction.map { .string($0.rawValue) } ?? .null,
+                .string(content.icon.rawValue), .string("preview_" + item.id),
+                .string(content.subtitle ?? ""), .bool(item.succeeded), .string(content.title)
+            )
         }
-        return .record([
-            "transfersTitle": .string(request.messages.count == 1 ? L.wallet.controllerTransferHeader : L.wallet.controllerTransfersHeader),
-            "messages": .list(messages),
-            "items": .list(items),
-            "footer": .string([presentation.submissionText, presentation.feeText].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n\n")),
-        ])
+        return .record(["messages": .list(messages), "items": .list(items)])
     }
 
     func approve() {

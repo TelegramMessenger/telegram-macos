@@ -1387,7 +1387,7 @@ func loomNamedImages(check: CGImage?, icons: TelegramIconsTheme, upright: @escap
         "check": { check },
         "icon.premiumLockGray": { icons.premium_lock_gray },
         "icon.premiumLock": { icons.premium_lock },
-        "icon.contactSetPhoto": { icons.contact_set_photo },
+        "icon.contactSetPhoto": { upright(icons.contact_set_photo) },
         "icon.settingsQrCode": { icons.wallet_qr },
         "icon.messagePriceStar": { TelegramThemeHooks.shared.image(.iconStarCurrency).precomposed(zoom: 0.75) },
         "icon.starCurrency": { TelegramThemeHooks.shared.image(.iconStarCurrency).precomposed() },

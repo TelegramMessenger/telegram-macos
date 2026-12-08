@@ -1,3 +1,4 @@
+import IdentifiedEquatable
 import Cocoa
 import TGUIKit
 import TelegramCore
@@ -39,7 +40,7 @@ public struct PeerStatusStringTheme {
     }
 }
 
-public struct PeerStatusStringResult : Equatable {
+public struct PeerStatusStringResult : ValueEquatable {
     public let title:NSAttributedString
     public let status:NSAttributedString
     public let presence:TelegramUserPresence?
@@ -60,21 +61,22 @@ public struct PeerStatusStringResult : Equatable {
         status.replaceCharacters(in: status.range, with: string)
         return PeerStatusStringResult(self.title, status, presence: self.presence)
     }
-}
 
-public func ==(lhs: PeerStatusStringResult, rhs: PeerStatusStringResult) -> Bool {
-    if !lhs.title.isEqual(to: rhs.title) {
-        return false
+    public func isValueEqual(to rhs: PeerStatusStringResult) -> Bool {
+        let lhs = self
+        if !lhs.title.isEqual(to: rhs.title) {
+            return false
+        }
+        if !lhs.status.isEqual(to: rhs.status) {
+            return false
+        }
+        if let lhsPresence = lhs.presence, let rhsPresence = rhs.presence, !lhsPresence.isEqual(to: rhsPresence) {
+            return false
+        } else if (lhs.presence != nil) != (rhs.presence != nil)  {
+            return false
+        }
+        return true
     }
-    if !lhs.status.isEqual(to: rhs.status) {
-        return false
-    }
-    if let lhsPresence = lhs.presence, let rhsPresence = rhs.presence, !lhsPresence.isEqual(to: rhsPresence) {
-        return false
-    } else if (lhs.presence != nil) != (rhs.presence != nil)  {
-        return false
-    }
-    return true
 }
 
 public func stringStatus(for peerView:PeerView, context: any AccountContextProtocol, theme:PeerStatusStringTheme = PeerStatusStringTheme(), onlineMemberCount: Int32? = nil, memberCount preciseMemberCount: Int32? = nil, expanded: Bool = false, ignoreActivity: Bool = false) -> PeerStatusStringResult {

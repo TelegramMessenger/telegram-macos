@@ -10,8 +10,24 @@ meta closable = false
 import coldStartLock
 import ui
 
-state lock = ["entry": true, "logout": false, "touchId": false, "verifying": false, "recovery": "", "retry": "", "actions": []] from coldStartLock.state()
-state look = ["bubbled": false, "serviceLink": true] from coldStartLock.appearance()
+state lock = ["coldStart": false, "logout": false, "touchId": false, "verifying": false, "recovery": nil, "canRetry": false, "actions": []] from coldStartLock.state()
+state look = ["bubbled": false, "sameColors": false] from coldStartLock.appearance()
+
+func usesServiceLinkStyle(look) = look.backgroundMode == "gradient" || look.backgroundMode == "background" || look.sameColors == false
+
+func recoveryText(reason, coldStart) =
+    reason == "waiting" ? l10n("DeviceKeyRecovery.Waiting") + "\n\n" + l10n("DeviceKeyRecovery.AutomaticContinuation") :
+    reason == "opening" ? l10n("ColdStart.Recovery.Opening") :
+    reason == "deviceKeyUnavailable" ? l10n("ColdStart.PasslockController.KeyUnavailable") :
+    reason == "databaseUnavailable" ? l10n("ColdStart.PasslockController.DiskUnavailable") :
+    reason == "deviceKeyMissing" ? l10n(coldStart ? "ColdStart.PasslockController.KeyMissing" : "Passcode.LockController.KeyMissing") :
+    reason == "deviceKeyMismatch" ? l10n(coldStart ? "ColdStart.PasslockController.KeyMismatch" : "Passcode.LockController.KeyMismatch") :
+    reason == "deviceKeyDamaged" ? l10n(coldStart ? "ColdStart.PasslockController.KeyDamaged" : "Passcode.LockController.KeyDamaged") :
+    reason == "damaged" ? l10n(coldStart ? "ColdStart.PasslockController.EncryptionKeyDamaged" : "Passcode.LockController.EncryptionKeyDamaged") :
+    l10n("ColdStart.Recovery.NotReady")
+
+func retryTitle(coldStart, canRetry) = canRetry ? l10n(coldStart ? "ColdStart.PasslockController.TryAgain" : "Passcode.LockController.TryAgain") : ""
+func recoveryActionTitle(kind) = l10n(kind == "reset" ? "ColdStart.Recovery.Reset" : "AppDelegate.Quit")
 
 on lockRejected() {
     ui.shake("passcode")
@@ -101,7 +117,7 @@ ZStack {
     } else {
         Rect().background(.emptyChatBackground).id("background").fillWidth().fillHeight().accessibility(role: "none")
     }
-    if lock.entry {
+    if lock.recovery == nil {
         VStack(spacing: 0, alignment: .center) {
             Spacer()
             if lock.touchId {
@@ -113,16 +129,16 @@ ZStack {
             }
             Spacer()
             if lock.logout {
-                LogoutLink(bubbled: look.bubbled, serviceLink: look.serviceLink)
+                LogoutLink(bubbled: look.bubbled, serviceLink: usesServiceLinkStyle(look))
             }
         }.fillWidth().fillHeight()
     } else {
         VStack(spacing: 0, alignment: .center) {
             Spacer()
-            RecoveryPanel(text: lock.recovery, retry: lock.retry, actions: lock.actions)
+            RecoveryPanel(text: recoveryText(lock.recovery, lock.coldStart), retry: retryTitle(lock.coldStart, lock.canRetry), actions: map(lock.actions, kind => recoveryActionTitle(kind)))
             Spacer()
             if lock.logout {
-                LogoutLink(bubbled: look.bubbled, serviceLink: look.serviceLink)
+                LogoutLink(bubbled: look.bubbled, serviceLink: usesServiceLinkStyle(look))
             }
         }.fillWidth().fillHeight()
     }

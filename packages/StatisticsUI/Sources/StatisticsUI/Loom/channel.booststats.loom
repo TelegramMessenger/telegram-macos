@@ -178,29 +178,37 @@ component BoostLink(link) {
     Card(trailing: 0) { InviteLinkBox(id: "link", text: linkLabel(link), url: url, copy: url) }
 }
 
+func boosterTitle(booster) = booster.peerId != nil ? booster.name
+    : booster.stars != nil ? l10n("ChannelBoost.Booster.Stars_other", booster.stars)
+    : booster.unclaimed ? l10n("ChannelBoost.Booster.Unclaimed")
+    : booster.giveaway ? l10n("ChannelBoost.Booster.ToBeDistributed") : l10n("VoiceOver.Chat.Unknown")
+
 component Booster(booster) {
+    let title = boosterTitle(booster)
+    let subtitle = booster.months != nil ? l10n("ChannelBoost.Booster.Duration", booster.months) + " • " + booster.expires : l10n("Stats.Boosts.ExpiresOn", booster.expires)
+    let reason = booster.giveaway ? l10n("Giveaway.Booster.Reason.Giveaway") : booster.gift ? l10n("Giveaway.Booster.Reason.Gift") : ""
     let actionable = booster.slug != nil || booster.peerId != nil
     HStack(spacing: 10) {
         Image(booster.avatar).frame(width: 36, height: 36).accessibility(role: "none")
         VStack(spacing: 0, alignment: .leading) {
             HStack(spacing: 5, alignment: .top) {
-                Text(booster.title).font(size: 13, weight: .medium).lineLimit(1)
+                Text(title).font(size: 13, weight: .medium).lineLimit(1)
                 HStack(spacing: 2) {
                     Image("boostStats:multiplier").frame(width: 8, height: 12)
                     Text(str(booster.multiplier)).font(size: 11, weight: .bold, design: .rounded).color(.white)
                 }.padding(leading: 3, trailing: 5).frame(height: 17).background(.premiumAccent).cornerRadius(8.5, curve: "drawn").pixelCenter().accessibility(role: "none")
             }
             Spacer()
-            Text(booster.subtitle).font(.body).color(.secondary).lineLimit(1)
+            Text(subtitle).font(.body).color(.secondary).lineLimit(1)
         }.frame(height: 36).grow()
-        if booster.reason != "" {
-            Text(booster.reason).font(size: 13, weight: .medium).color(.accent).lineLimit(1)
+        if reason != "" {
+            Text(reason).font(size: 13, weight: .medium).color(.accent).lineLimit(1)
                 .padding(h: 8, v: 4).background(.accent, opacity: 0.1).cornerRadius(999, curve: "drawn")
                 .accessibility(role: "none")
         }
     }.padding(h: 10).frame(height: 50).fillWidth().pixelCenter().pressColor(actionable ? "highlight" : "")
         .id("booster." + booster.id)
-        .accessibility(booster.title, value: "x" + str(booster.multiplier) + ", " + (booster.reason != "" ? booster.reason + ", " : "") + booster.subtitle, role: actionable ? "button" : "staticText")
+        .accessibility(title, value: "x" + str(booster.multiplier) + ", " + (reason != "" ? reason + ", " : "") + subtitle, role: actionable ? "button" : "staticText")
         .onTap {
             if booster.slug != nil { channelBoostStats.openGift(booster.slug) }
             else if booster.peerId != nil { channelBoostStats.openProfile(booster.peerId) }
@@ -222,9 +230,11 @@ FillScreen(bottom: 0) {
                     Card {
                         for prize, i in data.prepaid key prize.id {
                             if i > 0 { RowSeparator(inset: 46) }
+                            let title = prize.stars != nil ? l10n("Giveaway.Stars.Prepaid.Title", prize.stars) : l10n("Giveaway.Type.Prepaid.Title", prize.quantity)
+                            let subtitle = prize.stars != nil ? l10n("Giveaway.Stars.Prepaid.Desc_other", prize.quantity) : l10n("Giveaway.Type.Prepaid.Desc", prize.months)
                             Row(id: "prepaid." + prize.id, height: 48) {
                                 RowIcon(name: prize.art)
-                                RowTitleDesc(title: prize.title, desc: prize.subtitle, descColor: "secondary").grow()
+                                RowTitleDesc(title: title, desc: subtitle, descColor: "secondary").grow()
                                 Image(prize.countArt)
                             }.onTap { channelBoostStats.giveaway(prize.id) }
                         }

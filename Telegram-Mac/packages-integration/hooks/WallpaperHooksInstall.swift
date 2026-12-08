@@ -9,6 +9,7 @@ import ChatUI
 import ColorPalette
 import ThemeSettings
 import TelegramTheme
+import DiceCache
 
 extension ChatLoomAppearancePreview: @retroactive WallpaperChatPreview {}
 
@@ -24,5 +25,7 @@ func installWallpaperUIHooks() {
         return generateDisclosureActionBoostLevelBadgeImage(text: text)
     }, generateTheme: { palette, cloudTheme, bubbled, fontSize, wallpaper, backgroundSize in
         return generateTheme(palette: palette, cloudTheme: cloudTheme, bubbled: bubbled, fontSize: fontSize, wallpaper: wallpaper, backgroundSize: backgroundSize)
+    }, animatedEmojies: { context, emojis in
+        return context.diceCache.animatedEmojies(for: emojis)
     }))
 }

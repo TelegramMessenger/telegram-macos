@@ -274,7 +274,7 @@ component NavPreview(side, preview) {
         .opacity(hoveredPreview == side ? 1 : 0)
         .pressScale(1.03)
         .id(side + "Preview")
-        .accessibility(preview.spoken)
+        .accessibility(preview.title + ", " + l10n("VoiceOver.Common.Story"))
         .onHover { hoveredPreview = hovering ? side : (hoveredPreview == side ? "" : hoveredPreview) }
         .onTap {
             if side == "next" {
@@ -321,6 +321,30 @@ component NavButton(side, x, hasGroup, preview) {
     }
 }
 
+func tooltipText(tooltip) = tooltip.kind == "reactionSent" ? l10n("Story.Tooltip.ReactionSent")
+    : tooltip.kind == "stickerSent" ? l10n("Story.Tooltip.StickerSent")
+    : tooltip.kind == "gifSent" ? l10n("Story.Tooltip.GifSent")
+    : tooltip.kind == "videoSent" ? l10n("Story.Tooltip.VideoSent")
+    : tooltip.kind == "audioSent" ? l10n("Story.Tooltip.AudioSent")
+    : tooltip.kind == "mediaSent" ? l10n("Story.Tooltip.MediaSent")
+    : tooltip.kind == "photoSent" ? l10n("Story.Tooltip.PhotoSent")
+    : tooltip.kind == "messageSent" ? l10n("Story.Tooltip.MessageSent")
+    : tooltip.kind == "savedToProfileChannel" ? l10n("Story.Tooltip.SavedToProfile.Channel")
+    : tooltip.kind == "savedToProfile" ? l10n("Story.Tooltip.SavedToProfile")
+    : tooltip.kind == "removedFromProfileChannel" ? l10n("Story.Tooltip.RemovedFromProfile.Channel")
+    : tooltip.kind == "removedFromProfile" ? l10n("Story.Tooltip.RemovedFromProfile")
+    : tooltip.kind == "linkCopied" ? l10n("Story.Tooltip.LinkCopied")
+    : tooltip.kind == "noViews" ? l10n("Story.Alert.NoViews")
+    : tooltip.kind == "saveToGalleryPremium" ? l10n("Story.Tooltip.SaveToGallery.Premium")
+    : tooltip.kind == "archive" ? l10n("Story.Tooltip.Archive", tooltip.argument)
+    : tooltip.kind == "unarchive" ? l10n("Story.Tooltip.Unarchive", tooltip.argument)
+    : tooltip.kind == "closeFriends" ? l10n("Story.Tooltip.CloseFriends", tooltip.argument)
+    : tooltip.kind == "contacts" ? l10n("Story.Tooltip.Contacts", tooltip.argument)
+    : tooltip.kind == "selectedContacts" ? l10n("Story.Tooltip.SelectedContacts", tooltip.argument)
+    : tooltip.kind == "stealthModeActive" ? l10n("Story.Tooltip.StealthMode.Active", tooltip.argument)
+    : tooltip.kind == "stealthModeActivate" ? l10n("Story.Tooltip.StealthMode.Activate", "5", "25")
+    : (tooltip.argument ?? "")
+
 component ViewerTooltip(layer) {
     let tooltip = layer.tooltip
     let dismissal = layer.dismissal
@@ -341,7 +365,7 @@ component ViewerTooltip(layer) {
                     if tooltip.icon != "" {
                         Media(tooltip.icon).frame(width: 24, height: 24).accessibilityRole("none").id("tooltipIcon" + suffix)
                     }
-                    Text(tooltip.text).font(size: 13).color(.text).markdown().disabled(leaving).id("tooltipText" + suffix)
+                    Text(tooltipText(tooltip)).font(size: 13).color(.text).markdown().disabled(leaving).id("tooltipText" + suffix)
                         .accessibilityRole(leaving ? "none" : "")
                         .onLink { if !leaving { storyViewer.openTooltipLink(url) } }
                     if tooltip.hasButton {

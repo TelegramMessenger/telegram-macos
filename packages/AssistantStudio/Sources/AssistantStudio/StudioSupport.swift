@@ -1,9 +1,10 @@
 import Foundation
 import LoomCore
 
-public struct StudioError: Error, CustomStringConvertible {
+public struct StudioError: LocalizedError, CustomStringConvertible {
     public let description: String
     public let kind: String
+    public var errorDescription: String? { description }
 
     public init(_ description: String, kind: String = "invalid") {
         self.description = description

@@ -1,8 +1,10 @@
+import IdentifiedEquatable
 import Foundation
 import TelegramCore
 
-extension RequestWebViewResult : @retroactive Equatable {
-    public static func == (lhs: RequestWebViewResult, rhs: RequestWebViewResult) -> Bool {
+extension RequestWebViewResult : @retroactive ValueEquatable {
+    public func isValueEqual(to rhs: RequestWebViewResult) -> Bool {
+        let lhs = self
         return lhs.queryId == rhs.queryId  && lhs.flags == rhs.flags && lhs.url == rhs.url
     }
 }

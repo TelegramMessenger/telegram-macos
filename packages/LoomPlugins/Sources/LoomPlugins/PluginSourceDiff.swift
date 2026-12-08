@@ -1,0 +1,141 @@
+import Foundation
+
+public enum LoomPluginSourceDiff {
+    static let contextLines = 3
+    static let maxCells = 1_000_000
+    static let maxOutput = 400_000
+
+    enum Edit: Equatable {
+        case same(String)
+        case removed(String)
+        case added(String)
+    }
+
+    public static func unified(from old: [String: Data], to new: [String: Data]) -> String {
+        var out: [String] = []
+        var size = 0
+        for path in Set(old.keys).union(new.keys).sorted() where !LoomPluginRegistry.unsignedMembers.contains(path) {
+            let before = old[path]
+            let after = new[path]
+            guard before != after else { continue }
+            var section: [String]
+            if path.hasPrefix("assets/") || !isText(before) || !isText(after) {
+                section = ["Binary " + path + (before == nil ? " added" : after == nil ? " removed" : " changed")]
+            } else {
+                section = ["--- " + (before == nil ? "/dev/null" : "a/" + path), "+++ " + (after == nil ? "/dev/null" : "b/" + path)]
+                section += hunks(lines(before), lines(after))
+            }
+            for line in section {
+                size += line.utf8.count + 1
+                guard size <= maxOutput else {
+                    out.append("…")
+                    return out.joined(separator: "\n")
+                }
+                out.append(line)
+            }
+        }
+        return out.joined(separator: "\n")
+    }
+
+    static func hunks(_ old: [String], _ new: [String]) -> [String] {
+        let all = edits(old, new)
+        let changed = all.indices.filter { all[$0] != .same(text(all[$0])) }
+        guard let first = changed.first else { return [] }
+        var groups: [Range<Int>] = []
+        var start = max(0, first - contextLines)
+        var end = min(all.count, first + contextLines + 1)
+        for index in changed.dropFirst() {
+            if index - contextLines <= end {
+                end = min(all.count, index + contextLines + 1)
+            } else {
+                groups.append(start..<end)
+                start = max(0, index - contextLines)
+                end = min(all.count, index + contextLines + 1)
+            }
+        }
+        groups.append(start..<end)
+        var oldLines: [Int] = []
+        var newLines: [Int] = []
+        var oldLine = 1
+        var newLine = 1
+        for edit in all {
+            oldLines.append(oldLine)
+            newLines.append(newLine)
+            switch edit {
+            case .same: oldLine += 1; newLine += 1
+            case .removed: oldLine += 1
+            case .added: newLine += 1
+            }
+        }
+        var out: [String] = []
+        for group in groups {
+            let slice = all[group]
+            let oldCount = slice.filter { if case .added = $0 { return false } else { return true } }.count
+            let newCount = slice.filter { if case .removed = $0 { return false } else { return true } }.count
+            out.append("@@ -\(oldLines[group.lowerBound]),\(oldCount) +\(newLines[group.lowerBound]),\(newCount) @@")
+            for edit in slice {
+                switch edit {
+                case let .same(line): out.append(" " + line)
+                case let .removed(line): out.append("-" + line)
+                case let .added(line): out.append("+" + line)
+                }
+            }
+        }
+        return out
+    }
+
+    static func edits(_ old: [String], _ new: [String]) -> [Edit] {
+        var prefix = 0
+        while prefix < old.count, prefix < new.count, old[prefix] == new[prefix] { prefix += 1 }
+        var suffix = 0
+        while suffix < old.count - prefix, suffix < new.count - prefix, old[old.count - 1 - suffix] == new[new.count - 1 - suffix] { suffix += 1 }
+        let removed = Array(old[prefix..<(old.count - suffix)])
+        let added = Array(new[prefix..<(new.count - suffix)])
+        var middle: [Edit] = []
+        if !removed.isEmpty, !added.isEmpty, removed.count * added.count <= maxCells {
+            let width = added.count + 1
+            var table = [Int32](repeating: 0, count: (removed.count + 1) * width)
+            for i in stride(from: removed.count - 1, through: 0, by: -1) {
+                for j in stride(from: added.count - 1, through: 0, by: -1) {
+                    table[i * width + j] = removed[i] == added[j] ? table[(i + 1) * width + j + 1] + 1
+                        : max(table[(i + 1) * width + j], table[i * width + j + 1])
+                }
+            }
+            var i = 0
+            var j = 0
+            while i < removed.count, j < added.count {
+                if removed[i] == added[j] {
+                    middle.append(.same(removed[i]))
+                    i += 1
+                    j += 1
+                } else if table[(i + 1) * width + j] >= table[i * width + j + 1] {
+                    middle.append(.removed(removed[i]))
+                    i += 1
+                } else {
+                    middle.append(.added(added[j]))
+                    j += 1
+                }
+            }
+            middle += removed[i...].map(Edit.removed) + added[j...].map(Edit.added)
+        } else {
+            middle = removed.map(Edit.removed) + added.map(Edit.added)
+        }
+        return old[..<prefix].map(Edit.same) + middle + old[(old.count - suffix)...].map(Edit.same)
+    }
+
+    private static func text(_ edit: Edit) -> String {
+        switch edit {
+        case let .same(line), let .removed(line), let .added(line): return line
+        }
+    }
+
+    private static func isText(_ data: Data?) -> Bool {
+        guard let data else { return true }
+        return String(data: data, encoding: .utf8) != nil
+    }
+
+    private static func lines(_ data: Data?) -> [String] {
+        guard let data, !data.isEmpty else { return [] }
+        return String(decoding: data, as: UTF8.self).components(separatedBy: "\n")
+    }
+}

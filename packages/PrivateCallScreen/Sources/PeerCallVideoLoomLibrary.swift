@@ -38,14 +38,26 @@ final class PeerCallVideoLoomLibrary {
         let isIncoming: Bool
     }
 
+    private struct Layout: Equatable {
+        struct Placement: Equatable {
+            let id: String
+            let small: Bool
+            let fittedSize: CGSize
+        }
+
+        let size: CGSize
+        let corner: String
+        let videos: [Placement]
+    }
+
     static let corners = ["topLeft", "topRight", "bottomLeft", "bottomRight"]
     static let snapDuration: Double = 0.35
 
-    private let state = ValuePromise<Value>(ignoreRepeated: true)
+    private let state = ValuePromise<Value>()
     private var ids: [ObjectIdentifier: String] = [:]
     private var videos: [String: Video] = [:]
     private var nextId = 0
-    private var layout: LoomRecord?
+    private var published: (layout: Layout, duration: Double)?
     var onSwap: ((Bool) -> Void)?
     var onSnap: ((String) -> Void)?
 
@@ -66,14 +78,15 @@ final class PeerCallVideoLoomLibrary {
     }
 
     func control(for media: String) -> LoomNativeControl? {
-        guard let video = videos.first(where: { PeerCallVideoLoomLibrary.mediaName($0.key) == media })?.value else { return nil }
+        let prefix = "peerCall:video:"
+        guard media.hasPrefix(prefix), let video = videos[String(media.dropFirst(prefix.count))] else { return nil }
         return PeerCallVideoControl(video: video.view)
     }
 
     func update(size: NSSize, duration: Double, corner: String, large: Video?, small: Video?, force: Bool) {
         var next: [String: Video] = [:]
         var nextIds: [ObjectIdentifier: String] = [:]
-        var entries: [(id: String, video: Video, small: Bool)] = []
+        var entries: [(id: String, small: Bool, resolution: CGSize?)] = []
         for (video, isSmall) in [(large, false), (small, true)] {
             guard let video else { continue }
             let key = ObjectIdentifier(video.view)
@@ -86,44 +99,31 @@ final class PeerCallVideoLoomLibrary {
             }
             nextIds[key] = id
             next[id] = video
-            entries.append((id, video, isSmall))
+            entries.append((id, isSmall, video.view.videoMetrics?.displayResolution))
         }
         ids = nextIds
         videos = next
-        let record = PeerCallVideoLoomLibrary.record(size: size, duration: duration, corner: corner, videos: entries.map { ($0.id, $0.small, peerCallSmallVideoSize($0.video.view.videoMetrics?.displayResolution)) })
-        guard let layout = PeerCallVideoLoomLibrary.changedLayout(record, previous: self.layout, force: force) else { return }
-        self.layout = layout
-        state.set(.record(record))
-    }
-
-    static func changedLayout(_ record: LoomRecord, previous: LoomRecord?, force: Bool) -> LoomRecord? {
-        var layout = record
-        layout["duration"] = nil
-        guard force || layout != previous else { return nil }
-        return layout
-    }
-
-    static func mediaName(_ id: String) -> String {
-        "peerCall:video:\(id)"
-    }
-
-    static func record(size: NSSize, duration: Double, corner: String, videos: [(id: String, small: Bool, smallSize: NSSize)]) -> LoomRecord {
-        [
+        let layout = Layout(size: size, corner: corner, videos: entries.map {
+            .init(id: $0.id, small: $0.small, fittedSize: peerCallSmallVideoSize($0.resolution))
+        })
+        guard published?.layout != layout || (force && published?.duration != duration) else { return }
+        published = (layout, duration)
+        state.set(.record([
             "width": .double(Double(size.width)),
             "height": .double(Double(size.height)),
             "duration": .double(duration),
-            "largeVideo": .bool(videos.contains { !$0.small }),
             "corner": .string(corner),
-            "videos": .list(videos.map { video in
-                .record([
+            "videos": .list(entries.map { video in
+                let resolution: Value = video.resolution.map {
+                    .record(["width": .double(Double($0.width)), "height": .double(Double($0.height))])
+                } ?? .null
+                return .record([
                     "id": .string(video.id),
-                    "media": .string(mediaName(video.id)),
                     "small": .bool(video.small),
-                    "smallWidth": .double(Double(video.smallSize.width)),
-                    "smallHeight": .double(Double(video.smallSize.height)),
+                    "resolution": resolution,
                 ])
             }),
-        ]
+        ]))
     }
 
     static func transition(_ curve: LoomCurve?) -> ContainedViewLayoutTransition {

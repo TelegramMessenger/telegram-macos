@@ -4,10 +4,7 @@ meta analytics = "stories.media.album_name"
 
 import ui
 
-state info = ""
-state ok = ""
-state cancel = ""
-state placeholder = ""
+state renaming = false
 state infoColor = "secondary"
 state cancelColor = "secondary"
 state bgColor = "background"
@@ -39,16 +36,16 @@ on secondary() {
 ScrollView {
     VStack(spacing: 0, alignment: .leading) {
         VStack(spacing: 0, alignment: .center) {
-            Text(info).font(.body).color(infoColor).textAlign(.center).id("info")
+            Text(l10n(renaming ? "StoryMedia.Album.Update.Info" : "StoryMedia.Album.New.Info")).font(.body).color(infoColor).textAlign(.center).id("info")
         }.pixelCenter().padding(h: 20).fillWidth()
         Spacer().frame(height: 20)
         Card {
-            InputRow(text: $name, id: "name", placeholder: placeholder, limit: 16)
+            InputRow(text: $name, id: "name", placeholder: l10n(renaming ? "StoryMedia.Album.Update.Placeholder" : "StoryMedia.Album.New.Placeholder"), limit: 16)
         }
         Spacer().frame(height: 20)
         HStack(spacing: 10) {
-            ModalWideButton(title: cancel, color: cancelColor).glass(radius: 999).onTap { emit("secondary") }.id("secondary")
-            ModalWideButton(title: ok, color: "accentText").glass(radius: 999, tint: "accent").onTap { emit("primary") }.id("primary")
+            ModalWideButton(title: l10n("Modal.Cancel"), color: cancelColor).glass(radius: 999).onTap { emit("secondary") }.id("secondary")
+            ModalWideButton(title: l10n(renaming ? "StoryMedia.Album.Update.Ok" : "StoryMedia.Album.New.Ok"), color: "accentText").glass(radius: 999, tint: "accent").onTap { emit("primary") }.id("primary")
         }.justify(.start).padding(leading: 20, trailing: 20, bottom: 20).fillWidth()
     }.fillWidth()
 }.background(bgColor).fillHeight()

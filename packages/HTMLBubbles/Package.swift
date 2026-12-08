@@ -22,7 +22,6 @@ let package = Package(
     dependencies: [
         .package(name: "twidget", path: "../../third-party/twidget"),
         .package(name: "WidgetSandbox", path: "../../third-party/widget-sandbox"),
-        .package(name: "WidgetEngineXPC", path: "../WidgetEngineXPC"),
         .package(name: "WidgetRenderXPC", path: "../WidgetRenderXPC"),
         .package(name: "Loom", path: "../Loom"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
@@ -31,7 +30,6 @@ let package = Package(
             name: "HTMLBubbles",
             dependencies: [
                 .product(name: "WidgetSandbox", package: "WidgetSandbox", condition: nil),
-                .product(name: "WidgetEngineXPC", package: "WidgetEngineXPC"),
                 .product(name: "WidgetRenderXPC", package: "WidgetRenderXPC", condition: nil),
                 .product(name: "LoomCore", package: "Loom", condition: nil),
                 .product(name: "LoomAssetClient", package: "Loom"),

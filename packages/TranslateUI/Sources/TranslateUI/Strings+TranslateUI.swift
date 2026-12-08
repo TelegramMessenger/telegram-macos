@@ -34,7 +34,9 @@ enum L {
     }
 
     enum copyRestricted {
+        static var channel: String { Localization.translate(key: "CopyRestricted.Channel", hash: 0x5c1ef280629e328f) }
         static var chat: String { Localization.translate(key: "CopyRestricted.Chat", hash: 0x2842cca075dd6a58) }
+        static var group: String { Localization.translate(key: "CopyRestricted.Group", hash: 0x790db0039f35e3df) }
     }
 
     enum modal {

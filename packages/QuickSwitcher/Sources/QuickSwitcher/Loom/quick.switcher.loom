@@ -162,12 +162,13 @@ on leaveForum() {
 }
 
 component PeerItem(item, selected) {
+    let title = item.saved ? l10n("Peer.SavedMessages") : item.title
     ZStack(alignment: .bottom) {
         HStack(spacing: 0) {
             Image(item.avatar).frame(width: 30, height: 30)
             HStack(spacing: 0, alignment: .top) {
                 if item.leftMark != "" { ZStack { Media(selected ? "\(item.leftMark):selected" : item.leftMark).frame(width: 16, height: 16) }.padding(top: 1, trailing: 2) }
-                Text(item.title).font(size: 13, weight: .medium).color(selected ? "accentText" : (item.secret ? "accent" : "text")).lineLimit(1)
+                Text(title).font(size: 13, weight: .medium).color(selected ? "accentText" : (item.secret ? "accent" : "text")).lineLimit(1)
                 if item.mark != "" { ZStack { Media(selected ? "\(item.mark):selected" : item.mark).frame(width: item.markWidth, height: 16) }.padding(leading: 2, top: 1) }
             }.padding(leading: 10)
             Spacer()
@@ -177,7 +178,7 @@ component PeerItem(item, selected) {
         }
     }.frame(height: 40).fillWidth().background(selected ? "accentSelect" : "card")
         .id("row_\(item.id)")
-        .accessibility(item.title, role: "button")
+        .accessibility(title, role: "button")
         .onTap { emit("pick", item.id, "peers") }
 }
 

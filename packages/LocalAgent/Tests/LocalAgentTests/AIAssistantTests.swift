@@ -285,6 +285,16 @@ final class AIAssistantHistoryTests: LocalAgentTestCase {
 }
 
 final class AIAssistantConnectionTests: LocalAgentTestCase {
+    func testAssistantContactLookupsKeepApproximatePresence() {
+        let now: Int32 = 1000
+        for hidden in [true, false] {
+            let presence = EnginePeer.Presence(status: .recently(isHidden: hidden), lastActivity: now)
+            XCTAssertEqual(TelegramAgentEnvironment.lastSeen(presence, now: now), "recently")
+        }
+        let online = EnginePeer.Presence(status: .present(until: now + 30), lastActivity: now)
+        XCTAssertEqual(TelegramAgentEnvironment.lastSeen(online, now: now), "online")
+    }
+
     func testStatusTextFollowsHarnessPhase() {
         XCTAssertEqual(AIAssistantConnection.notRunning.statusText, "Dictator isn't running")
         XCTAssertEqual(AIAssistantConnection.connected(LocalAgentStatus(paired: false, pairingRequested: true)).statusText, "waiting for approval")
@@ -292,7 +302,9 @@ final class AIAssistantConnectionTests: LocalAgentTestCase {
         XCTAssertEqual(AIAssistantConnection.connected(LocalAgentStatus(phase: .provisioning, detail: "Downloading Debian", paired: true, hasKey: true)).statusText, "setting up · downloading debian")
         XCTAssertEqual(AIAssistantConnection.connected(LocalAgentStatus(phase: .ready, ready: false, paired: true, hasKey: true)).statusText, "connecting…")
         let online = AIAssistantConnection.connected(LocalAgentStatus(phase: .ready, ready: true, paired: true, hasKey: true))
+        XCTAssertEqual(online.chatStatusText, "AI assistant")
         XCTAssertEqual(online.statusText, "online")
+        XCTAssertEqual(AIAssistantConnection.connected(LocalAgentStatus(phase: .ready, ready: true, paired: true)).chatStatusText, "choose a model in Dictator")
         XCTAssertTrue(online.isOnline)
         XCTAssertEqual(online.settingsText, "Online")
     }

@@ -173,7 +173,7 @@ private func addStickerToPack(context: any AccountContextProtocol, info: Sticker
 }
 
 func showNewStickerPackTitle(context: any AccountContextProtocol, analyticsContext: AnalyticsContext, journey: AnalyticsStickerJourney?, apply: @escaping (String) -> Void) {
-    if let controller = StickerPackTitleController(context: context, title: L.stickerPack.editingNewSet, text: L.stickerPack.editingNewSetText, value: "", analyticsContext: analyticsContext, journey: journey, apply: apply) {
+    if let controller = StickerPackTitleController(context: context, title: L.stickerPack.editingNewSet, renaming: false, value: "", analyticsContext: analyticsContext, journey: journey, apply: apply) {
         showModal(with: controller, for: context.window)
     }
 }

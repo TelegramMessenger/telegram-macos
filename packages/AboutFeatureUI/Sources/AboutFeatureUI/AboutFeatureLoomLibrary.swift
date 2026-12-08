@@ -52,24 +52,20 @@ public enum AboutFeatureLoomLibrary {
         }
         var images: [String: CGImage] = [:]
         func image(_ name: String, _ image: CGImage?) -> Value {
-            guard let image else { return .record(["name": .string(""), "width": .int(0), "height": .int(0)]) }
+            guard let image else { return .null }
             images[name] = image
             let size = image.backingSize
             return .record(["name": .string(name), "width": .double(Double(size.width)), "height": .double(Double(size.height))])
         }
-        let headerColor = configuration.headerBackgroundColor
-        let tinted = headerColor.alphaComponent != 0
-        var about: [String: Value] = [
-            "header": image("about:header", configuration.headerSticker == nil ? configuration.headerImage : nil),
-            "sticker": .string(configuration.headerSticker.map { "lottie:" + $0.rawValue } ?? ""),
-            "headerColor": .string(tinted ? hex(headerColor) : ""),
-            "headerLight": .bool(tinted && headerColor.lightness > 0.8),
+        let about: [String: Value] = [
+            "header": image("about:header", configuration.headerImage),
+            "sticker": configuration.headerSticker.map { .string($0.rawValue) } ?? .null,
+            "headerTint": headerTint(configuration.headerBackgroundColor),
             "title": .string(configuration.title),
             "description": .string(configuration.description),
-            "footer": .string(configuration.footerText ?? ""),
+            "footer": configuration.footerText.map(Value.string) ?? .null,
             "features": .list(configuration.features.enumerated().map { index, feature in
                 .record([
-                    "index": .int(index),
                     "icon": image("about:feature:\(index)", feature.icon),
                     "title": .string(feature.title),
                     "text": .string(feature.description),
@@ -79,16 +75,13 @@ public enum AboutFeatureLoomLibrary {
                 .record([
                     "icon": image("about:toggle", toggle.icon),
                     "title": .string(toggle.title),
-                    "text": .string(toggle.description ?? ""),
+                    "text": toggle.description.map(Value.string) ?? .null,
+                    "isOn": .bool(toggle.isOn),
                 ])
             } ?? .null,
+            "buttonImage": buttonImage.map(Value.string) ?? .null,
         ]
-        let state: [String: Value] = [
-            "about": .record(about),
-            "toggleOn": .bool(configuration.toggle?.isOn ?? false),
-            "button": .record(["image": .string(buttonImage ?? ""), "imageInset": .int(buttonImage == nil ? 0 : -5)]),
-        ]
-        return Screen(libraries: libraries, state: state, images: AboutFeatureImages(images))
+        return Screen(libraries: libraries, state: ["about": .record(about)], images: AboutFeatureImages(images))
     }
 
     public static func makeModal(_ screen: LoomScreenController, interactions: ModalInteractions?, size: NSSize, images: LoomImageSource, origin: AnalyticsContext?) -> LoomModalController {
@@ -101,10 +94,11 @@ public enum AboutFeatureLoomLibrary {
         return modal
     }
 
-    private static func hex(_ color: NSColor) -> String {
-        let c = color.usingColorSpace(.sRGB) ?? color
-        let parts = [c.redComponent, c.greenComponent, c.blueComponent, c.alphaComponent].map { Int(($0 * 255).rounded()) }
-        return "#" + parts.map { String(format: "%02x", max(0, min(255, $0))) }.joined()
+    private static func headerTint(_ color: NSColor) -> Value {
+        guard color.alphaComponent != 0 else { return .null }
+        let rgb = color.usingColorSpace(.sRGB) ?? color
+        let components = [rgb.redComponent, rgb.greenComponent, rgb.blueComponent, rgb.alphaComponent]
+        return .list(components.map { .double(Double($0)) })
     }
 }
 

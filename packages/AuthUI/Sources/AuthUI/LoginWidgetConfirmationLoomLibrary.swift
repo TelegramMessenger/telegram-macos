@@ -33,6 +33,7 @@ enum LoginWidgetConfirmationLoomLibrary {
             url = nil
         }
         let initialPrompt = prompt(domain: data.domain, bot: data.bot._asPeer(), client: data.clientData, flags: data.flags, codes: data.matchCodes, images: images)
+        let permissionBotMarker = UUID().uuidString
         var accounts: [AccountWithInfo] = []
         var emojiFiles: [String: TelegramMediaFile] = [:]
 
@@ -137,7 +138,7 @@ enum LoginWidgetConfirmationLoomLibrary {
 
         libraries.implement("loginWidget.permissionSpans") { args in
             let values = MarkdownTemplateValues()
-            let info = L.loginWidget.permissionApplyTo(values.insert(args[0].text))
+            let info = args[1].text.replacingOccurrences(of: permissionBotMarker, with: values.insert(args[0].text))
             let weight = NSFont.bold(11.5)
             let attributed = values.render(info, attributes: MarkdownAttributes(
                 body: MarkdownAttributeSet(font: .normal(11.5), textColor: theme.colors.listGrayText),
@@ -225,6 +226,7 @@ enum LoginWidgetConfirmationLoomLibrary {
 
         return ([
             "prompt": initialPrompt,
+            "permissionBotMarker": .string(permissionBotMarker),
             "accountId": .string(originalAccount),
             "urlAuth": .bool(url != nil),
             "reportsResult": .bool(reportsResult),

@@ -7,10 +7,10 @@ meta swipeBackUsesDistanceThreshold = true
 import passcodeSettings
 import ui
 
-state data = ["ready": false, "hasPasscode": false, "timeout": -1, "biometric": false, "useTouchId": false, "walletAvailable": false, "walletEditable": false, "walletProtection": false, "walletBiometrics": false, "showWalletBiometrics": false] from passcodeSettings.state()
+state data = ["ready": false, "hasPasscode": false, "timeout": nil, "biometric": false, "useTouchId": false, "walletAvailable": false, "walletProtection": nil, "walletBiometricsAvailable": false] from passcodeSettings.state()
 
 func duration(t) = t < 60 ? l10n("Timer.Seconds_other", t) : t < 3600 ? l10n("Timer.Minutes_other", floor(t / 60)) : t < 86400 ? l10n("Timer.Hours_other", floor(t / 3600)) : l10n("Timer.Days_other", floor(t / 86400))
-func autoLock(t) = t < 0 ? l10n("Passcode.AutoLock.Disabled") : l10n("Passcode.AutoLock.IfAway", duration(t))
+func autoLock(t) = t == nil || t < 0 ? l10n("Passcode.AutoLock.Disabled") : l10n("Passcode.AutoLock.IfAway", duration(t))
 func autoLockMenu() = [
     ["title": l10n("Passcode.AutoLock.Disabled"), "id": -1],
     ["title": autoLock(60), "id": 60],
@@ -18,6 +18,9 @@ func autoLockMenu() = [
     ["title": autoLock(3600), "id": 3600],
     ["title": autoLock(18000), "id": 18000]
 ]
+func walletEditable() = data.walletProtection != nil
+func walletProtected() = data.walletProtection.enabled == true
+func walletBiometricsEnabled() = data.walletProtection.biometricsEnabled == true
 
 on timeoutPicked(seconds) { passcodeSettings.setTimeout(seconds) }
 
@@ -51,12 +54,12 @@ SettingsScreen {
                 SectionGap()
                 Header(text: l10n("Passcode.SettingsViewController.LockWallet"), tight: true)
                 Card {
-                    SwitchRow(title: l10n("Passcode.SettingsViewController.ConfirmWithPasscode"), on: data.walletProtection, id: "walletProtection", enabled: data.walletEditable, controlled: true)
-                        .onTap { if data.walletEditable { passcodeSettings.open("walletProtection", !data.walletProtection) } }
-                    if data.showWalletBiometrics {
+                    SwitchRow(title: l10n("Passcode.SettingsViewController.ConfirmWithPasscode"), on: walletProtected(), id: "walletProtection", enabled: walletEditable(), controlled: true)
+                        .onTap { if walletEditable() { passcodeSettings.open("walletProtection", !walletProtected()) } }
+                    if walletProtected() && (data.walletBiometricsAvailable || walletBiometricsEnabled()) {
                         RowSeparator()
-                        SwitchRow(title: l10n("Passcode.SettingsViewController.ConfirmWithTouchId"), on: data.walletBiometrics, id: "walletBiometrics", enabled: data.walletEditable, controlled: true)
-                            .onTap { if data.walletEditable { passcodeSettings.open("walletBiometrics", !data.walletBiometrics) } }
+                        SwitchRow(title: l10n("Passcode.SettingsViewController.ConfirmWithTouchId"), on: walletBiometricsEnabled(), id: "walletBiometrics", enabled: walletEditable(), controlled: true)
+                            .onTap { if walletEditable() { passcodeSettings.open("walletBiometrics", !walletBiometricsEnabled()) } }
                     }
                 }
                 Footer(text: l10n("Passcode.SettingsViewController.WalletInfo"), tight: true)

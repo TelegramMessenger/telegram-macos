@@ -10,23 +10,22 @@ import ui
 state data = [
     "ready": false,
     "loading": false,
-    "access": false,
+    "ownProfile": false,
+    "creator": false,
     "hasAddressName": false,
     "selectedCollection": -1,
     "count": 0,
     "collectionGiftsLimit": 500,
-    "liquidGlass": false,
+    "collectionsLimit": 0,
+    "allGiftCount": 0,
     "inProfile": false,
-    "transparent": false,
-    "chipTextColor": "text",
-    "chipSelectionFill": "listGray@0.15",
-    "emptyTitleColor": "text",
-    "emptyTextColor": "secondary",
-    "panelTint": "accent",
-    "panelInk": "#ffffffff",
-    "hasCollections": false,
+    "liquidGlass": false,
+    "profileCardColor": nil,
+    "profileLabelColor": nil,
+    "accentColor": nil,
+    "themeTextColor": nil,
     "collections": [],
-    "allCollections": [],
+    "wornGiftId": nil,
     "gifts": []
 ] from peerMediaGifts.state()
 state width = 0
@@ -34,10 +33,32 @@ state pendingDeleteCollection = -1
 state menuGiftKey = ""
 state menuCollectionId = -1
 
+func hasAccess() = data.ownProfile || data.creator
+func visibleChips() {
+    let access = hasAccess()
+    let all = access || data.allGiftCount > 0 ? [["kind": "all", "id": -1]] : []
+    let loaded = filter(data.collections, c => c.giftCount != nil && (access || c.giftCount > 0))
+    let albums = map(loaded, c => ["kind": "collection", "id": c.id, "title": c.title, "hasIcon": c.hasIcon])
+    let add = access && count(data.collections) < data.collectionsLimit ? [["kind": "add", "id": 2147483647]] : []
+    return count(data.collections) == 0 ? [] : all + albums + add
+}
+func hexByte(channel) = padStart(hex(clamp(round(channel * 255), 0, 255)), 2, "0")
+func rgba(color, opacity) = hexByte(color.red) + hexByte(color.green) + hexByte(color.blue) + hexByte(color.alpha * opacity)
+func colorToken(color, fallback) = color == nil ? fallback : "#" + rgba(color, 1)
+func profileTextColor() = data.profileLabelColor == nil ? "text" : "#ffffffff"
+func chipSelectionFill() = data.profileLabelColor == nil ? "listGray@0.15" : "#" + rgba(data.profileLabelColor, 0.15)
+func chipEmoji(chip) = chip.kind == "add"
+    ? "giftCollAdd." + (data.profileLabelColor == nil ? rgba(data.themeTextColor, 1) : "ffffffff")
+    : (chip.hasIcon ? "giftColl." + str(chip.id) : "")
+func panelInk() {
+    let tint = data.profileCardColor ?? data.accentColor
+    let lightness = 0.2126 * tint.red + 0.7152 * tint.green + 0.0722 * tint.blue
+    return colorToken(data.profileLabelColor, data.liquidGlass ? (lightness > 0.8 ? "#000000ff" : "#ffffffff") : "text")
+}
 func perRow(w) = w == 0 ? 3 : (max(380, w) >= 411 ? 3 : 2)
 func moved(l, from, to) = from < to ? slice(l, 0, from) + slice(l, from + 1, to + 1) + [l[from]] + slice(l, to + 1, count(l)) : slice(l, 0, to) + [l[from]] + slice(l, to, from) + slice(l, from + 1, count(l))
 func findGift(key) = first(data.gifts, g => g.key == key)
-func findCollection(id) = first(data.allCollections, c => c.id == id)
+func findCollection(id) = first(data.collections, c => c.id == id)
 func collectionMenuItems() = [
     ["title": l10n("PeerMedia.Gifts.Collection.Context.AddGifts"), "id": "addGifts", "icon": "menu_add"],
     ["title": l10n("PeerMedia.Gifts.Collection.Context.Rename"), "id": "rename", "icon": "menu_edit"]
@@ -50,7 +71,7 @@ func collectionMenuItems() = [
 func addSubmenuItems(gift) = [
     ["title": l10n("PeerMedia.Gifts.Collection.Context.NewCollection"), "id": "newCollection", "icon": "menu_folder_add"],
     ["separator": true]
-] + map(data.allCollections, c => [
+] + map(data.collections, c => [
     "title": c.title,
     "id": "c:\(c.id)",
     "checked": contains(gift.collectionIds, c.id)
@@ -60,13 +81,13 @@ func giftMenuItems(gift) = [
     ["separator": true]
 ] + (gift.isUnique ? (
     (data.selectedCollection == -1 ? [
-        ["title": gift.pinnedToTop ? l10n("ChatList.Context.Unpin") : l10n("ChatList.Context.Pin"), "id": "pin", "icon": gift.pinnedToTop ? "menu_unpin" : "menu_pin"]
+        ["title": gift.pinned ? l10n("ChatList.Context.Unpin") : l10n("ChatList.Context.Pin"), "id": "pin", "icon": gift.pinned ? "menu_unpin" : "menu_pin"]
     ] : []) + [
-        ["title": gift.weared ? l10n("Gift.Context.TakeOff") : l10n("Gift.Context.Wear"), "id": "wear", "icon": gift.weared ? "menu_wearoff" : "menu_wear"],
+        ["title": gift.giftId == data.wornGiftId ? l10n("Gift.Context.TakeOff") : l10n("Gift.Context.Wear"), "id": "wear", "icon": gift.giftId == data.wornGiftId ? "menu_wearoff" : "menu_wear"],
         ["title": l10n("Modal.CopyLink"), "id": "copy", "icon": "menu_copy"]
     ]
 ) : []) + [
-    ["title": gift.savedToProfile ? l10n("Gift.Context.Hide") : l10n("Gift.Context.Show"), "id": "visibility", "icon": gift.savedToProfile ? "menu_show" : "menu_hide"]
+    ["title": gift.invisible ? l10n("Gift.Context.Show") : l10n("Gift.Context.Hide"), "id": "visibility", "icon": gift.invisible ? "menu_hide" : "menu_show"]
 ] + (gift.isUnique ? [
     ["title": l10n("Gift.Context.Transfer"), "id": "transfer", "icon": "menu_transfer"]
 ] : [])
@@ -104,7 +125,7 @@ on giftMenuPicked(action) {
         } else if action == "transfer" {
             peerMediaGifts.transferGift(gift.key)
         } else {
-            let col = first(data.allCollections, c => "c:\(c.id)" == action)
+            let col = first(data.collections, c => "c:\(c.id)" == action)
             if col != nil {
                 peerMediaGifts.toggleGiftInCollection(col.id, gift.key)
                 if contains(gift.collectionIds, col.id) {
@@ -126,7 +147,7 @@ on collectionTap(kind, id) {
 }
 
 on collectionMenu(kind, id) {
-    if kind == "collection" && data.access {
+    if kind == "collection" && hasAccess() {
         let col = findCollection(id)
         if col != nil {
             menuCollectionId = id
@@ -152,8 +173,8 @@ on collectionMenuPicked(action) {
 }
 
 on moveCollection(from, to) {
-    if from != to && data.access {
-        peerMediaGifts.reorderCollections(map(filter(moved(data.collections, from, to), c => c.kind == "collection"), "id"))
+    if from != to && hasAccess() {
+        peerMediaGifts.reorderCollections(map(filter(moved(visibleChips(), from, to), c => c.kind == "collection"), "id"))
     }
 }
 
@@ -165,20 +186,22 @@ on deleteCollectionConfirmed() {
 }
 
 component CollectionChip(chip, selected) {
+    let emoji = chipEmoji(chip)
+    let ink = profileTextColor()
     let label = chip.kind == "all" ? l10n("PeerMedia.Gifts.Collection.All") : (chip.kind == "add" ? l10n("PeerMedia.Gifts.Collection.Add") : chip.title)
     let chipId = chip.kind == "all" ? "collection.all" : (chip.kind == "add" ? "collection.add" : "collection.\(chip.id)")
     VStack(spacing: 0) {
         HStack(spacing: 0) {
-            if chip.emoji != "" {
+            if emoji != "" {
                 Text {
-                    Span("🤡").emoji(chip.emoji).color(data.chipTextColor)
-                    Span("  " + label).color(data.chipTextColor)
-                }.font(size: 14, weight: .medium).color(data.chipTextColor).lineLimit(1)
+                    Span("🤡").emoji(emoji).color(ink)
+                    Span("  " + label).color(ink)
+                }.font(size: 14, weight: .medium).color(ink).lineLimit(1)
             } else {
-                Text(label).font(size: 14, weight: .medium).color(data.chipTextColor).lineLimit(1)
+                Text(label).font(size: 14, weight: .medium).color(ink).lineLimit(1)
             }
         }.padding(h: 10, v: 5)
-            .background(selected ? data.chipSelectionFill : "clear")
+            .background(selected ? chipSelectionFill() : "clear")
             .cornerRadius(999, curve: "continuous")
     }.padding(h: 2).justify(.center).frame(height: 40).pixelCenter("round")
         .pressOpacity(1)
@@ -192,9 +215,9 @@ component CollectionStrip() {
     HStack(spacing: 0) {
         ScrollView(.horizontal) {
             HStack(spacing: 0) {
-                for chip in data.collections key chip.id {
+                for chip in visibleChips() key chip.id {
                     CollectionChip(chip: chip, selected: chip.kind != "add" && chip.id == data.selectedCollection)
-                        .moveDisabled(!data.access || chip.kind != "collection")
+                        .moveDisabled(!hasAccess() || chip.kind != "collection")
                 }.onMove { emit("moveCollection", from, to) }
             }.justify(.center).frame(minWidth: max(0, width - 40), height: 40).pixelCenter("round")
         }.frame(height: 40).fillWidth()
@@ -209,11 +232,11 @@ component EmptyCollection() {
         VStack(spacing: 0) {
             Spacer()
             Text(l10n("PeerMedia.Gifts.Collection.Empty.Header"))
-                .font(size: 15).color(data.emptyTitleColor).textAlign(.center)
+                .font(size: 15).color(profileTextColor()).textAlign(.center)
                 .padding(h: 30, bottom: 10).fillWidth()
         }.grow()
         Text(l10n("PeerMedia.Gifts.Collection.Empty.Text"))
-            .font(.row).color(data.emptyTextColor).textAlign(.center)
+            .font(.row).color(colorToken(data.profileLabelColor, "secondary")).textAlign(.center)
             .padding(h: 30).fillWidth()
         VStack(spacing: 0) {
             TextButton(
@@ -235,10 +258,10 @@ component EmptyCollection() {
 ZStack(alignment: .bottom) {
     let n = perRow(width)
     let sideInset = data.inProfile ? 0 : 10
-    let showAddPanel = data.ready && data.access && data.selectedCollection != -1 && count(data.gifts) > 0 && data.count < data.collectionGiftsLimit
+    let showAddPanel = data.ready && hasAccess() && data.selectedCollection != -1 && count(data.gifts) > 0 && data.count < data.collectionGiftsLimit
     ScrollView {
         if data.ready {
-            if !data.hasCollections {
+            if count(data.collections) == 0 {
                 SectionGap().frame(height: 8)
             } else {
                 SectionGap().frame(height: 1)
@@ -270,19 +293,19 @@ ZStack(alignment: .bottom) {
                         }.frame(width: gridW, height: tile)
                     }
                 }.frame(width: gridW).margin(leading: sideInset).id("gifts-skeleton")
-            } else if data.access && data.selectedCollection != -1 {
+            } else if hasAccess() && data.selectedCollection != -1 {
                 EmptyCollection().padding(top: 2)
             }
             SectionGap()
         }
-    }.background(data.transparent ? "clear" : "background").fillWidth().fillHeight()
+    }.background(data.inProfile || data.profileCardColor != nil ? "clear" : "background").fillWidth().fillHeight()
     if showAddPanel {
         VStack(spacing: 0) {
             ModalWideButton(
                 title: l10n("PeerMedia.Gifts.Collection.Panel.AddGifts"),
-                color: data.panelInk,
+                color: panelInk(),
                 height: 40
-            ).glass(radius: 999, tint: data.panelTint)
+            ).glass(radius: 999, tint: colorToken(data.profileCardColor, "accent"))
                 .id("add-gifts-panel")
                 .onTap { peerMediaGifts.openAddGifts(data.selectedCollection) }
         }.padding(leading: 10, trailing: 10, bottom: 10).fillWidth().transition(.slide)

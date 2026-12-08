@@ -1,6 +1,7 @@
 import Cocoa
 import ColorPalette
 import ObjcUtils
+import IdentifiedEquatable
 
 public enum LiquidGlassAppearance {
     case automatic
@@ -265,14 +266,16 @@ open class LiquidGlassView: View {
     /// resubscription, allocator churn, lost `customTint` overlay), and
     /// the call sites (init, theme change, forceAppearance didSet) fire
     /// far more often than the underlying inputs actually change.
-    private struct RebuildState: Equatable {
+    private struct RebuildState: ValueEquatable {
         let usesGlass: Bool
         let blurEnabled: Bool
         let forceAppearance: LiquidGlassAppearance
         let customTint: NSColor?
         let parked: Bool
 
-        static func == (lhs: RebuildState, rhs: RebuildState) -> Bool {
+        func isValueEqual(to rhs: RebuildState) -> Bool {
+
+            let lhs = self
             guard lhs.usesGlass == rhs.usesGlass,
                   lhs.blurEnabled == rhs.blurEnabled,
                   lhs.forceAppearance == rhs.forceAppearance,

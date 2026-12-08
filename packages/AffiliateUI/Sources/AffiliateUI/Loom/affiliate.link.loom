@@ -22,13 +22,18 @@ state connecting = false
 func recipient() = selected ?? recipients.initial
 func canPickRecipient() = any(recipients.choices, id => id != recipient().id)
 func commissionText() = format.percent(commission / 1000.0, 1)
+func substitute(template, placeholder, value) {
+    let literal = count(template) == utf16(template) ? replace(template, placeholder, value) : nil
+    return literal ?? affiliateLink.replacePlaceholder(template, placeholder, value)
+}
+func linkText(template, fee) = substitute(substitute(template, "{commission}", fee), "{bot}", bot)
 func subtitleTemplate() = months == 2147483647 ? l10n("AffiliateProgram.LinkSubtitleLifetime") :
     (months == 1 ? l10n("AffiliateProgram.LinkSubtitleMonths_1") :
     (months == 12 ? l10n("AffiliateProgram.LinkSubtitleYears_1") :
     (months < 12 || months % 12 != 0 ? l10n("AffiliateProgram.LinkSubtitleMonths_any", months) :
     l10n("AffiliateProgram.LinkSubtitleYears_any", floor(months / 12)))))
 func openedText(n) = n == 0 ? l10n("AffiliateProgram.UserCountFooter_ZeroValueHolder", bot) :
-    (n == 1 ? affiliateLink.linkText(l10n("AffiliateProgram.UserCountFooter_1"), "", bot) :
+    (n == 1 ? linkText(l10n("AffiliateProgram.UserCountFooter_1"), "") :
     l10n("AffiliateProgram.UserCountFooter_other", n, bot))
 
 on openRecipientMenu() {
@@ -92,7 +97,7 @@ FillScreen {
                 }.padding(top: 20)
                 Text(l10n("AffiliateProgram.LinkTitle")).font(size: 15, weight: .medium).lineLimit(1)
                     .textAlign(.center).padding(h: 40, top: 20, bottom: 1)
-                Text(affiliateLink.linkText(subtitleTemplate(), commissionText(), bot)).font(.body).markdown("medium")
+                Text(linkText(subtitleTemplate(), commissionText())).font(.body).markdown("medium")
                     .textAlign(.center).padding(h: 40, top: 11, bottom: 1)
                 VStack(spacing: 0) {
                     if canPickRecipient() {

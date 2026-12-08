@@ -6,6 +6,9 @@ import ui
 
 state ws = ["templates": [], "projects": [], "project": [:], "diagnostics": [], "issues": [], "log": [], "journal": [], "notice": "", "runError": ""] from loomdev.state()
 state navigatorOpen = true
+state toolsOpen = false
+state copiedClient = ""
+state copiedJob = nil
 state debugOpen = true
 state assistantOpen = false
 state navigator = "project"
@@ -30,8 +33,16 @@ state openGroup = ""
 state menuFile = ""
 state renamingFile = ""
 state fileName = ""
+state promoExpanded = false
+state welcomeBox = [:]
 
 func hasProject() = (ws.project.key ?? "") != ""
+func copyToolSetup(client) {
+    loomdev.copyToolSetup(client)
+    copiedJob.cancel()
+    withAnimation(0.15) { copiedClient = client }
+    copiedJob = after(2) { withAnimation(0.2) { copiedClient = "" } }
+}
 func project() = ws.project
 func errorCount() = count(ws.diagnostics)
 func hasPreview() = ws.preview.available ?? false
@@ -82,8 +93,26 @@ func accessItems() = [
 ]
 func appItems() = (ws.project.appAvailable ?? false) ? [["title": l10n("LoomDeveloper.AccessAppMenu"), "id": "access:app", "checked": ws.project.access == "app"]] : []
 func grantItems() = count(ws.project.grants ?? []) > 0 ? [["separator": true]] + map(ws.project.grants ?? [], g => ["title": g.id, "id": "grant:\(g.id)", "checked": g.allowed]) : []
-func schemeMenu() = isAddon() ? accessItems() + appItems() + grantItems() : kindMenu()
+func schemeMenu() = isAddon() ? ((ws.project.toolManaged ?? false) ? [["title": l10n("LoomDeveloper.ReturnToManual"), "id": "access:manual"]] + grantItems() : accessItems() + appItems() + grantItems()) : kindMenu()
 func screenRows() = navFilter == "" ? [] : slice(filter(ws.screens ?? [], s => matches(s.id + " " + s.group, navFilter)), 0, 200)
+func promoItems() = [
+    ["id": "addons", "icon": "puzzlepiece.extension", "title": l10n("LoomDeveloper.Promo.Addons.Title"), "text": l10n("LoomDeveloper.Promo.Addons.Text")],
+    ["id": "screens", "icon": "macwindow", "title": l10n("LoomDeveloper.Promo.Screens.Title"), "text": l10n("LoomDeveloper.Promo.Screens.Text")],
+    ["id": "assistant", "icon": "sparkles", "title": l10n("LoomDeveloper.Promo.Assistant.Title"), "text": l10n("LoomDeveloper.Promo.Assistant.Text")],
+    ["id": "games", "icon": "gamecontroller", "title": l10n("LoomDeveloper.Promo.Games.Title"), "text": l10n("LoomDeveloper.Promo.Games.Text")],
+    ["id": "run", "icon": "play.circle", "title": l10n("LoomDeveloper.Promo.Run.Title"), "text": l10n("LoomDeveloper.Promo.Run.Text")],
+    ["id": "background", "icon": "bell.badge", "title": l10n("LoomDeveloper.Promo.Background.Title"), "text": l10n("LoomDeveloper.Promo.Background.Text")],
+    ["id": "privacy", "icon": "lock.shield", "title": l10n("LoomDeveloper.Promo.Privacy.Title"), "text": l10n("LoomDeveloper.Promo.Privacy.Text")],
+    ["id": "examples", "icon": "square.on.square", "title": l10n("LoomDeveloper.Promo.Examples.Title"), "text": l10n("LoomDeveloper.Promo.Examples.Text")],
+    ["id": "export", "icon": "square.and.arrow.up", "title": l10n("LoomDeveloper.Promo.Export.Title"), "text": l10n("LoomDeveloper.Promo.Export.Text")]
+]
+func promoShown() = promoExpanded ? promoItems() : slice(promoItems(), 0, 4)
+func dictator() = ws.assistant ?? ["ready": true]
+func dictatorStage(d) = !(d.supported ?? true) ? "unsupported" : (!(d.installed ?? false) ? "install" : (!(d.enabled ?? false) ? "connect" : "stopped"))
+func dictatorTitle(stage) = stage == "unsupported" ? l10n("LoomDeveloper.Dictator.UnsupportedTitle") : (stage == "install" ? l10n("LoomDeveloper.Dictator.InstallTitle") : (stage == "connect" ? l10n("LoomDeveloper.Dictator.ConnectTitle") : l10n("LoomDeveloper.Dictator.StoppedTitle")))
+func dictatorText(stage) = stage == "unsupported" ? l10n("LoomDeveloper.Dictator.UnsupportedText") : (stage == "install" ? l10n("LoomDeveloper.Dictator.InstallText") : (stage == "connect" ? l10n("LoomDeveloper.Dictator.ConnectText") : l10n("LoomDeveloper.Dictator.StoppedText")))
+func dictatorTask(d) = d.task == "downloading" ? l10n("LoomDeveloper.Dictator.Downloading", "\(d.progress)%") : (d.task == "checking" ? l10n("LoomDeveloper.Dictator.Preparing") : l10n("LoomDeveloper.Dictator.Installing"))
+func dictatorButton(stage, d) = (d.task ?? "") != "" && stage == "install" ? dictatorTask(d) : (stage == "install" ? l10n("LoomDeveloper.Dictator.Install") : l10n("LoomDeveloper.Dictator.Open"))
 
 component IconButton(image, identifier, tip, selected = false, enabled = true) {
     Button { Image(image).color(selected ? .accent : .secondary).frame(width: 16, height: 16) }
@@ -158,6 +187,186 @@ component FilterChip(title, identifier, selected) {
         .id("libraryFilter:\(identifier)")
 }
 
+component PromoRow(item) {
+    HStack(spacing: 0, alignment: .top) {
+        Image(item.icon).color(.accent).frame(width: 22, height: 22).accessibility("", role: "none")
+        Spacer().frame(width: 18)
+        VStack(spacing: 3, alignment: .leading) {
+            Text(item.title).font(size: 13, weight: .medium).color(.text)
+            Text(item.text).font(size: 13).color(.secondary).fillWidth()
+        }.grow(1)
+    }.frame(minHeight: 24).fillWidth().accessibility("\(item.title). \(item.text)").id("promo:\(item.id)")
+}
+
+component PromoList(items, expanded) {
+    VStack(spacing: 16, alignment: .leading) {
+        for item in slice(items, 0, 12) key item.id {
+            PromoRow(item: item).transition(.fade)
+        }
+        Button {
+            HStack(spacing: 5) {
+                Text(expanded ? l10n("LoomDeveloper.Promo.ShowLess") : l10n("LoomDeveloper.Promo.ShowMore")).font(size: 13, weight: .medium).color(.accent).contentTransition("textMorph")
+                Image(expanded ? "chevron.up" : "chevron.down").color(.accent).frame(width: 9, height: 9)
+            }.padding(leading: 40)
+        }.onTap { emit("promoToggle") }.accessibility(label: expanded ? l10n("LoomDeveloper.Promo.ShowLess") : l10n("LoomDeveloper.Promo.ShowMore")).id("promoMore")
+    }.frame(width: 480).id("promo")
+}
+
+component DictatorEmptyState(d) {
+    let stage = dictatorStage(d)
+    let busy = (d.task ?? "") != ""
+    VStack(spacing: 0, alignment: .center) {
+        Spacer()
+        Image(stage == "unsupported" ? "desktopcomputer" : "sparkles").color(.accent).frame(width: 44, height: 44).accessibility("", role: "none")
+        Spacer().frame(height: 16)
+        Text(dictatorTitle(stage)).font(size: 17, weight: .semibold).color(.text).textAlign(.center).fillWidth().id("dictatorTitle")
+        Spacer().frame(height: 6)
+        Text(dictatorText(stage)).font(size: 13).color(.secondary).textAlign(.center).fillWidth().id("dictatorText")
+        if stage != "unsupported" {
+            Spacer().frame(height: 20)
+            Button(dictatorButton(stage, d)) { loomdev.dictator(stage == "install" ? "install" : "open") }
+                .font(size: 13, weight: .semibold).color(.accentText).padding(h: 18, v: 7).background(.accent).cornerRadius(8)
+                .opacity(busy ? 0.6 : 1).disabled(busy).id("dictatorAction")
+            if (d.error ?? "") != "" && !busy && stage == "install" {
+                Spacer().frame(height: 10)
+                Text(d.error).font(size: 12).color(.red).textAlign(.center).fillWidth().id("dictatorError")
+            }
+            Spacer().frame(height: 12)
+            Button(l10n("LoomDeveloper.Dictator.Settings")) { loomdev.dictator("settings") }
+                .font(size: 13, weight: .medium).color(.accent).background(.clear).id("dictatorSettings")
+        }
+        Spacer()
+    }.padding(h: 32, v: 24).fillWidth().fillHeight().id("dictatorEmpty")
+}
+
+component ToolClientRow(icon, tint, title, detail, button, client, primary = false, doneText = "", done = false) {
+    HStack(spacing: 12, alignment: .center) {
+        ZStack {
+            Image(icon).color("#ffffff").frame(width: 16, height: 16).accessibility("", role: "none")
+        }.frame(width: 32, height: 32).background(tint).cornerRadius(8)
+        VStack(spacing: 2, alignment: .leading) {
+            Text(title).font(size: 13, weight: .semibold).color(.text).lineLimit(1)
+            Text(detail).font(size: 11).color(.secondary).lineLimit(1)
+        }.grow(1)
+        ZStack {
+            Text(button).font(size: 12, weight: .semibold).color(primary ? .accentText : .accent).lineLimit(1)
+                .opacity(done ? 0 : 1).scale(done ? 0.9 : 1).animation(duration: 0.25, curve: "easeOut")
+            HStack(spacing: 5, alignment: .center) {
+                Image("checkmark").color(.secondary).frame(width: 10, height: 10).accessibility("", role: "none")
+                Text(doneText).font(size: 12, weight: .semibold).color(.secondary).lineLimit(1)
+            }.opacity(done ? 1 : 0).scale(done ? 1 : 0.9).animation(duration: 0.25, curve: "easeOut")
+        }.padding(h: 14).frame(height: 26).background(done ? .card : (primary ? .accent : .card)).cornerRadius(13).border(done || !primary ? .separator : "clear", 1)
+            .animation(duration: 0.25, curve: "easeOut")
+            .onTap { if !done { if client == "claude" { loomdev.addToClaude() } else { copyToolSetup(client) } } }
+            .cursor(done ? "arrow" : "pointingHand").accessibility(done ? doneText : button, role: "button").id("toolSetup:\(client)")
+    }.padding(h: 14).frame(height: 56).fillWidth()
+}
+
+component AIToolsSheet(tools) {
+    ZStack {
+        Rect().fill("#000000").opacity(0.45).fillWidth().fillHeight().onTap { withAnimation(0.2) { toolsOpen = false } }.id("aiToolsScrim")
+        VStack(spacing: 0, alignment: .leading) {
+            ZStack(alignment: .topLeading) {
+                VStack(spacing: 0, alignment: .center) {
+                    ZStack {
+                        Image("link").color(.accentText).frame(width: 20, height: 20).accessibility("", role: "none")
+                    }.frame(width: 48, height: 48).background(.accent).cornerRadius(14)
+                    Text(l10n("LoomDeveloper.ToolSetup.Title")).font(size: 17, weight: .semibold).color(.text).textAlign(.center).lineLimit(1).padding(top: 12)
+                    Text(l10n("LoomDeveloper.ToolSetup.Text")).font(size: 12).color(.secondary).textAlign(.center).lineLimit(2).padding(h: 40, top: 4)
+                }.padding(top: 24, bottom: 18).fillWidth()
+                GlassButton(image: "icon.modalClose", size: 36)
+                    .accessibility(l10n("Navigation.Close"), role: "button")
+                    .onTap { withAnimation(0.2) { toolsOpen = false } }.margin(leading: 12, top: 12).id("aiToolsClose")
+            }.fillWidth()
+            VStack(spacing: 0) {
+            VStack(spacing: 0) {
+                ToolClientRow(icon: "sparkle", tint: "#D97757", title: l10n("LoomDeveloper.ToolSetup.ClaudeDesktop"), detail: l10n("LoomDeveloper.ToolSetup.ClaudeDesktop.Detail"), button: l10n("LoomDeveloper.ToolSetup.Add"), client: "claude", primary: true, doneText: l10n("LoomDeveloper.ToolSetup.Added"), done: ws.bridge.claudeAdded ?? false)
+                Divider().padding(leading: 58)
+                ToolClientRow(icon: "terminal", tint: "#3C3C43", title: l10n("LoomDeveloper.ToolSetup.ClaudeCode"), detail: l10n("LoomDeveloper.ToolSetup.Command.Detail"), button: l10n("LoomDeveloper.ToolSetup.CopyCommand"), client: "claudeCode", doneText: l10n("LoomDeveloper.ToolSetup.Copied"), done: copiedClient == "claudeCode")
+                Divider().padding(leading: 58)
+                ToolClientRow(icon: "chevron.left.forwardslash.chevron.right", tint: "#10A37F", title: l10n("LoomDeveloper.ToolSetup.Codex"), detail: l10n("LoomDeveloper.ToolSetup.Command.Detail"), button: l10n("LoomDeveloper.ToolSetup.CopyCommand"), client: "codex", doneText: l10n("LoomDeveloper.ToolSetup.Copied"), done: copiedClient == "codex")
+                Divider().padding(leading: 58)
+                ToolClientRow(icon: "puzzlepiece.extension", tint: "#8E8E93", title: l10n("LoomDeveloper.ToolSetup.Other"), detail: l10n("LoomDeveloper.ToolSetup.Other.Detail"), button: l10n("LoomDeveloper.ToolSetup.CopyJSON"), client: "json", doneText: l10n("LoomDeveloper.ToolSetup.Copied"), done: copiedClient == "json")
+            }.background(.background).cornerRadius(12).fillWidth().id("aiToolsClients")
+            }.padding(h: 20).fillWidth()
+            Text(l10n("LoomDeveloper.ToolSetup.Connected")).font(size: 11, weight: .semibold).color(.secondary).lineLimit(1).padding(h: 34, top: 18, bottom: 6)
+            VStack(spacing: 0) {
+            VStack(spacing: 0) {
+                if count(tools) == 0 {
+                    Text(l10n("LoomDeveloper.NoConnectedTools")).font(size: 12).color(.secondary).padding(h: 14).frame(height: 44, alignment: .leading).fillWidth().id("aiToolsNone")
+                } else {
+                    ScrollView {
+                        VStack(spacing: 0) {
+                            for tool in tools key tool.name {
+                                HStack(spacing: 10, alignment: .center) {
+                                    Image("checkmark.circle.fill").color(.green).frame(width: 14, height: 14).accessibility("", role: "none")
+                                    VStack(spacing: 1, alignment: .leading) {
+                                        Text(tool.name).font(size: 13, weight: .medium).color(.text).lineLimit(1)
+                                        Text(tool.date).font(size: 11).color(.secondary).lineLimit(1)
+                                    }.grow(1)
+                                    Text(l10n("Modal.Remove")).font(size: 12, weight: .medium).color(.red).padding(h: 8).frame(height: 24)
+                                        .onTap { loomdev.removeTool(tool.name) }.cursor("pointingHand").accessibility(l10n("Modal.Remove"), role: "button").id("removeTool:\(tool.name)")
+                                }.padding(h: 14).frame(height: 48).fillWidth()
+                            }
+                        }.fillWidth()
+                    }.frame(height: min(144, 48 * count(tools))).fillWidth()
+                }
+            }.background(.background).cornerRadius(12).fillWidth().id("aiToolsConnected")
+            }.padding(h: 20).fillWidth()
+            Text(l10n("LoomDeveloper.ToolSetup.Footer")).font(size: 11).color(.secondary).padding(h: 34, top: 10, bottom: 20).fillWidth()
+        }.frame(width: 500).background(.card).cornerRadius(16).border(.separator, 1).shadow(radius: 30, opacity: 0.35).pressOpacity(1).onTap { }.id("aiToolsSheet")
+    }.fillWidth().fillHeight().aboveNatives().transition(.fade).id("aiTools")
+}
+
+component AssistantNoProject() {
+    VStack(spacing: 0, alignment: .center) {
+        Spacer()
+        Image("sparkles").color(.accent).frame(width: 44, height: 44).accessibility("", role: "none")
+        Spacer().frame(height: 16)
+        Text(l10n("LoomDeveloper.AssistantNoProject.Title")).font(size: 17, weight: .semibold).color(.text).textAlign(.center).fillWidth().id("assistantNoProjectTitle")
+        Spacer().frame(height: 6)
+        Text(l10n("LoomDeveloper.AssistantNoProject.Text")).font(size: 13).color(.secondary).textAlign(.center).fillWidth().id("assistantNoProjectText")
+        Spacer().frame(height: 20)
+        Button(l10n("LoomDeveloper.CreateNew")) { emit("tool", "new") }
+            .font(size: 13, weight: .semibold).color(.accentText).padding(h: 18, v: 7).background(.accent).cornerRadius(8).id("assistantNoProjectNew")
+        Spacer().frame(height: 12)
+        Button(l10n("LoomDeveloper.OpenExisting")) { emit("tool", "open") }
+            .font(size: 13, weight: .medium).color(.accent).background(.clear).id("assistantNoProjectOpen")
+        Spacer()
+    }.padding(h: 32, v: 24).fillWidth().fillHeight().id("assistantNoProject")
+}
+
+component WelcomeActions(screens) {
+    VStack(spacing: 6, alignment: .leading) {
+        Button {
+            HStack(spacing: 10) {
+                Image("plus.square").color(.accent).frame(width: 18, height: 18)
+                Text(l10n("LoomDeveloper.CreateNew")).font(size: 13, weight: .medium).color(.text)
+            }.padding(h: 12).frame(width: 280, height: 40, alignment: .leading).background(.background).cornerRadius(8)
+        }.onTap { emit("tool", "new") }.id("welcomeNew")
+        Button {
+            HStack(spacing: 10) {
+                Image("folder").color(.accent).frame(width: 18, height: 18)
+                Text(l10n("LoomDeveloper.OpenExisting")).font(size: 13, weight: .medium).color(.text)
+            }.padding(h: 12).frame(width: 280, height: 40, alignment: .leading).background(.background).cornerRadius(8)
+        }.onTap { emit("tool", "open") }.id("welcomeOpen")
+        if screens {
+            Button {
+                HStack(spacing: 10) {
+                    Image("macwindow").color(.accent).frame(width: 18, height: 18)
+                    Text(l10n("LoomDeveloper.BrowseScreens")).font(size: 13, weight: .medium).color(.text)
+                }.padding(h: 12).frame(width: 280, height: 40, alignment: .leading).background(.background).cornerRadius(8)
+            }.onTap { emit("tool", "browseScreens") }.id("welcomeScreens")
+        }
+        Button {
+            HStack(spacing: 10) {
+                Image("sparkles").color(.accent).frame(width: 18, height: 18)
+                Text(l10n("LoomDeveloper.BrowseDemos")).font(size: 13, weight: .medium).color(.text)
+            }.padding(h: 12).frame(width: 280, height: 40, alignment: .leading).background(.background).cornerRadius(8)
+        }.onTap { emit("browse", "demos") }.id("welcomeDemos")
+    }
+}
+
 component Section(text) {
     Text(text).font(size: 11, weight: .semibold).color(.secondary).lineLimit(1).padding(top: 10, bottom: 4)
 }
@@ -175,6 +384,7 @@ component FieldRow(label, value, identifier, editable = true) {
 }
 
 on tool(id) {
+    if id == "pairedTools" { withAnimation(0.2) { toolsOpen = !toolsOpen } }
     if id == "navigatorToggle" { withAnimation(0.2) { navigatorOpen = !navigatorOpen } }
     if id == "debugToggle" { withAnimation(0.2) { debugOpen = !debugOpen } }
     if id == "inspectorToggle" || id == "assistantToggle" { withAnimation(0.2) { assistantOpen = !assistantOpen } }
@@ -205,7 +415,7 @@ on shortcut(name) {
     if name == "navigator" { withAnimation(0.2) { navigatorOpen = !navigatorOpen } }
     if name == "debug" { withAnimation(0.2) { debugOpen = !debugOpen } }
     if name == "inspector" || name == "assistant" { withAnimation(0.2) { assistantOpen = !assistantOpen } }
-    if name == "escape" && assistantOpen { withAnimation(0.2) { assistantOpen = false } }
+    if name == "escape" && toolsOpen { withAnimation(0.2) { toolsOpen = false } } else if name == "escape" && assistantOpen { withAnimation(0.2) { assistantOpen = false } }
     if name == "new" { creating = true; newName = "" }
     if name == "save" { loomdev.save() }
     if name == "preview" { withAnimation(0.2) { previewOpen = !previewOpen } }
@@ -217,6 +427,7 @@ on navigator(id) {
     navigatorOpen = true
     if id == "library" { loomdev.searchLibrary(libQuery, libFilter) }
 }
+on promoToggle() { withAnimation(0.2) { promoExpanded = !promoExpanded } }
 on openDemo(id) { loomdev.openDemo(id) }
 on selectLibrary(id) { loomdev.selectLibrary(id) }
 on insertLibrary(id) { loomdev.insertLibrary(id) }
@@ -241,6 +452,7 @@ on addPermission(id) { loomdev.togglePermission(id) }
 on addEntry(id) { loomdev.addEntry(id) }
 
 on scheme(id) {
+    if id == "access:manual" { loomdev.setAccess("manual") }
     if id == "access:full" { loomdev.setAccess("full") }
     if id == "access:user" { loomdev.setAccess("user") }
     if id == "access:app" { loomdev.setAccess("app") }
@@ -351,6 +563,9 @@ VStack(spacing: 0, alignment: .leading) {
         }.onTap { emit("tool", "status") }.glass(radius: 999, interactive: true).frame(minWidth: 116, maxWidth: 340).grow(1).tooltip(l10n("LoomDeveloper.TipStatus")).accessibility(label: statusText()).id("status")
         Spacer().frame(minWidth: 8)
         HStack(spacing: 6) {
+            if ws.bridge.available ?? false {
+                ToolbarButton(image: "link", identifier: "pairedTools", tip: l10n("LoomDeveloper.ConnectedTools"), selected: toolsOpen)
+            }
             ToolbarButton(image: "plus", identifier: "new", tip: l10n("LoomDeveloper.TipNew"))
             ToolbarButton(image: "square.on.square", identifier: "library", tip: l10n("LoomDeveloper.TipLibrary"))
         }.frame(height: 32).priority(3).id("addGroup")
@@ -371,6 +586,13 @@ VStack(spacing: 0, alignment: .leading) {
             Text(l10n("LoomDeveloper.AppNotice")).font(size: 11, weight: .medium).color(.red).fillWidth().id("appNotice")
         }.padding(h: 12, v: 5).fillWidth().background(.card)
         Divider()
+    }
+    if (ws.bridge.pairing ?? "") != "" {
+        HStack(spacing: 12) {
+            Text(l10n("LoomDeveloper.ToolPairRequest", ws.bridge.pairing) + ((ws.bridge.replacing ?? false) ? " " + l10n("LoomDeveloper.ToolPairReplacement") : "")).font(size: 13).color(.text).grow(1).id("pairPrompt")
+            Button(l10n("LoomDeveloper.ToolDeny")) { loomdev.decidePairing(ws.bridge.ticket, false) }.id("denyTool")
+            Button(l10n("LoomDeveloper.ToolAllow")) { loomdev.decidePairing(ws.bridge.ticket, true) }.disabled(!(ws.bridge.allowReady ?? false)).id("allowTool")
+        }.padding(h: 12, v: 8).fillWidth().background(.card)
     }
     if ws.notice != "" {
         Text(ws.notice).font(size: 11).color(.red).padding(h: 12, v: 5).fillWidth().background(.card).id("notice")
@@ -403,42 +625,30 @@ VStack(spacing: 0, alignment: .leading) {
     }
     if !hasProject() && !browsing {
         HStack(spacing: 8, alignment: .top) {
-            VStack(spacing: 14, alignment: .center) {
-                Spacer()
-                Image("hammer.circle.fill").color(.accent).frame(width: 64, height: 64)
-                Text(l10n("LoomDeveloper.Title")).font(size: 24, weight: .semibold).color(.text).id("welcomeTitle")
-                Text(l10n("LoomDeveloper.Welcome")).font(size: 13).color(.secondary)
-                Text(l10n("LoomDeveloper.AssistantHint")).font(size: 12).color(.secondary).id("assistantHint")
-                VStack(spacing: 6, alignment: .leading) {
-                    Button {
-                        HStack(spacing: 10) {
-                            Image("plus.square").color(.accent).frame(width: 18, height: 18)
-                            Text(l10n("LoomDeveloper.CreateNew")).font(size: 13, weight: .medium).color(.text)
-                        }.padding(h: 12).frame(width: 280, height: 40, alignment: .leading).background(.background).cornerRadius(8)
-                    }.onTap { emit("tool", "new") }.id("welcomeNew")
-                    Button {
-                        HStack(spacing: 10) {
-                            Image("folder").color(.accent).frame(width: 18, height: 18)
-                            Text(l10n("LoomDeveloper.OpenExisting")).font(size: 13, weight: .medium).color(.text)
-                        }.padding(h: 12).frame(width: 280, height: 40, alignment: .leading).background(.background).cornerRadius(8)
-                    }.onTap { emit("tool", "open") }.id("welcomeOpen")
-                    if ws.screensAvailable ?? false {
-                        Button {
-                            HStack(spacing: 10) {
-                                Image("macwindow").color(.accent).frame(width: 18, height: 18)
-                                Text(l10n("LoomDeveloper.BrowseScreens")).font(size: 13, weight: .medium).color(.text)
-                            }.padding(h: 12).frame(width: 280, height: 40, alignment: .leading).background(.background).cornerRadius(8)
-                        }.onTap { emit("tool", "browseScreens") }.id("welcomeScreens")
+            ScrollView {
+                VStack(spacing: 0, alignment: .center) {
+                    Spacer()
+                    Image("hammer.circle.fill").color(.accent).frame(width: 64, height: 64)
+                    Spacer().frame(height: 14)
+                    Text(l10n("LoomDeveloper.Title")).font(size: 24, weight: .semibold).color(.text).id("welcomeTitle")
+                    Spacer().frame(height: 6)
+                    Text(l10n("LoomDeveloper.Welcome")).font(size: 13).color(.secondary).textAlign(.center)
+                    Spacer().frame(height: 32)
+                    ViewThatFits {
+                        HStack(spacing: 48, alignment: .top) {
+                            PromoList(items: promoShown(), expanded: promoExpanded)
+                            WelcomeActions(screens: ws.screensAvailable ?? false)
+                        }.frame(minWidth: 808)
+                        VStack(spacing: 30, alignment: .center) {
+                            PromoList(items: promoShown(), expanded: promoExpanded)
+                            WelcomeActions(screens: ws.screensAvailable ?? false)
+                        }
                     }
-                    Button {
-                        HStack(spacing: 10) {
-                            Image("sparkles").color(.accent).frame(width: 18, height: 18)
-                            Text(l10n("LoomDeveloper.BrowseDemos")).font(size: 13, weight: .medium).color(.text)
-                        }.padding(h: 12).frame(width: 280, height: 40, alignment: .leading).background(.background).cornerRadius(8)
-                    }.onTap { emit("browse", "demos") }.id("welcomeDemos")
-                }.padding(top: 10)
-                Spacer()
-            }.grow(1).fillHeight().background(.card).cornerRadius(12).clip()
+                    Spacer().frame(height: 24)
+                    Text(l10n("LoomDeveloper.AssistantHint")).font(size: 12).color(.secondary).id("assistantHint")
+                    Spacer()
+                }.padding(h: 20, v: 32).frame(minHeight: welcomeBox.height ?? 0).fillWidth()
+            }.geometry($welcomeBox).contentInsets(top: 0, bottom: 0).grow(1).fillHeight().background(.card).cornerRadius(12).clip().id("welcomeScroll")
             VStack(spacing: 2, alignment: .leading) {
                 Section(text: l10n("LoomDeveloper.Recent"))
                 if count(ws.projects) == 0 {
@@ -847,9 +1057,18 @@ VStack(spacing: 0, alignment: .leading) {
         HStack(spacing: 0) {
             Spacer()
             VStack(spacing: 0, alignment: .leading) {
-                Media("loomdev:assistant").grow(1).fillWidth().id("assistant")
-            }.frame(width: 380).fillHeight().background(.card).cornerRadius(12).border(.separator, 1).clip().shadow(radius: 24, opacity: 0.35).transition(.slide).id("inspector")
+                if !(dictator().ready ?? true) {
+                    DictatorEmptyState(d: dictator())
+                } else if !hasProject() {
+                    AssistantNoProject()
+                } else {
+                    Media("loomdev:assistant").grow(1).fillWidth().id("assistant")
+                }
+            }.frame(width: 380).fillHeight().background(.card).cornerRadius(12).border(.separator, 1).clip().shadow(radius: 24, opacity: 0.35).aboveNatives().transition(.slide).id("inspector")
         }.padding(top: 54, bottom: 8, trailing: 8).fillWidth().fillHeight().id("assistantOverlay")
+    }
+    if toolsOpen && (ws.bridge.available ?? false) {
+        AIToolsSheet(tools: ws.bridge.tools ?? [])
     }
     if (ws.toast.text ?? "") != "" {
         HStack(spacing: 10) {

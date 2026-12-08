@@ -29,13 +29,30 @@ state recordVideo = true
 state portrait = false
 state hideKey = true
 state editingShortcut = false
-state now = 0 from time.now(500, visible && call.recordable && call.recordingStart != nil)
+state now = 0 from time.now(500, visible && canRecord() && call.recordingStart != nil)
 
 func microphone() = devices.selected.input == "" ? first(devices.input) : find(devices.input, d => d.id == devices.selected.input)
 func inputValue() = devices.selected.input == "" ? l10n("CallSettings.Device.Default") : (microphone() != nil ? microphone().title : l10n("CallSettings.Device.Default"))
 func outputValue() = find(devices.output, d => d.id == devices.selected.output) != nil ? find(devices.output, d => d.id == devices.selected.output).title : l10n("CallSettings.Device.Default")
 func peerStatus(p) = p.subscribers != nil ? (p.kind == "channel" ? l10n("VoiceChat.JoinAs.Channel_other", p.subscribers) : (p.kind == "group" ? l10n("VoiceChat.JoinAs.Group_other", p.subscribers) : "")) : ""
-func recordTitle() = call.recordKind == "live" ? l10n("VoiecChat.Settings.Record.Live.Title") : (call.recordKind == "video" ? l10n("VoiecChat.Settings.Record.Video.Title") : l10n("VoiecChat.Settings.Record.Title"))
+func canRecord() = call.canManage && call.scheduledAt == nil && call.peer != nil && call.callPeer != nil
+func recordTitle() = (call.callPeer.isChannel || call.callPeer.isGigagroup) ? l10n("VoiecChat.Settings.Record.Live.Title") : (call.hasActiveVideo ? l10n("VoiecChat.Settings.Record.Video.Title") : l10n("VoiecChat.Settings.Record.Title"))
+func longRecordingDuration(seconds) {
+    let days = floor(seconds / 86400)
+    return days < 7 ? l10n("Timer.Days_other", days)
+        : days < 30 ? l10n("Timer.Weeks_other", floor(days / 7))
+        : days < 360 ? l10n("Timer.Months_other", floor(days / 30))
+        : l10n("Timer.Years_other", max(1, floor(days / 365)))
+}
+func recordingDuration(seconds) {
+    let hours = floor(seconds / 3600)
+    let minutes = padStart(str(floor(seconds / 60) % 60), 2, "0")
+    let remainder = padStart(str(seconds % 60), 2, "0")
+    let clock = minutes + ":" + remainder
+    return hours >= 24 ? longRecordingDuration(seconds)
+        : hours > 0 ? padStart(str(hours), 2, "0") + ":" + clock
+        : clock
+}
 func deviceMenu(list) = [["title": l10n("CallSettings.Device.Default"), "id": ""]] + map(list, d => ["title": d.title, "id": d.id])
 
 on change(name) {
@@ -59,7 +76,7 @@ on focusEmptyField() {
         didFocus = true
         if call.canManage && title == "" {
             ui.focus("title")
-        } else if call.recordable && call.recordingStart == nil && recordName == "" {
+        } else if canRecord() && call.recordingStart == nil && recordName == "" {
             ui.focus("recordName")
         }
     }
@@ -89,14 +106,14 @@ on submit(id) {
 }
 
 on toggle(id) {
-    if id == "comments" { groupcall.setComments(!call.comments) }
+    if id == "comments" { groupcall.setComments(!(call.messagesEnabled.isEnabled == true)) }
     if id == "recordVideo" { recordVideo = !recordVideo }
     if id == "ptt" {
         if call.mode == "none" { groupcall.checkPermission() }
         groupcall.setMode(call.mode == "none" ? "pushToTalk" : "none")
     }
     if id == "noise" { groupcall.setNoise(!call.noise) }
-    if id == "captions" && captions != nil { groupcall.setCaptions(!captions) }
+    if id == "captions" && captions.available { groupcall.setCaptions(!captions.enabled) }
 }
 
 on open(id) {
@@ -222,7 +239,7 @@ component RecorderRow() {
                 HStack(spacing: 4) {
                     Spacer().frame(width: 8, height: 8).background(.red).cornerRadius(4)
                         .keyframes(opacity: [0.5, 1], duration: 1, repeat: true, autoreverse: true, curve: "easeInEaseOut")
-                    Text(calls.countdown(max(0, floor(now) - call.recordingStart))).font(size: 12).color(.secondary)
+                    Text(recordingDuration(max(0, floor(now) - (call.recordingStart - call.timeOffset)))).font(size: 12).color(.secondary)
                 }
             }
         }.padding(v: recording ? 5 : 0).justify(recording ? .start : .center).fillHeight()
@@ -267,11 +284,13 @@ component CredentialRow(id, title, value, canHide = false) {
 Screen {
     if call.ready {
         let showTitle = call.canManage
-        let showJoin = call.peers != nil ? (count(call.peers) > 0 && !call.isStream) : call.hasPeer
-        let showMute = call.canManage && call.mutedByDefault != nil && !call.isStream && call.hasPeer
+        let showJoin = call.peers != nil ? (count(call.peers) > 0 && !call.isStream) : call.peer != nil
+        let showComments = call.messagesEnabled.canChange == true
+        let showRecording = canRecord()
+        let showMute = call.canManage && call.mutedByDefault != nil && !call.isStream && call.peer != nil
         let before3 = showTitle || showJoin
-        let before4 = before3 || call.canComments
-        let before5 = before4 || call.recordable
+        let before4 = before3 || showComments
+        let before5 = before4 || showRecording
         let before6 = before5 || showMute
         let before7 = before6 || !call.isStream
         let mic = microphone()
@@ -294,11 +313,11 @@ Screen {
                 Card { LoadingRow().id("loading") }
             }
         }
-        if call.canComments {
+        if showComments {
             if before3 { SectionGap() }
-            Card { SwitchRow(title: l10n("GroupCall.Settings.EnableMessages"), on: call.comments, id: "comments") }
+            Card { SwitchRow(title: l10n("GroupCall.Settings.EnableMessages"), on: call.messagesEnabled.isEnabled, id: "comments") }
         }
-        if call.recordable {
+        if showRecording {
             if before4 { SectionGap() }
             Header(text: recordTitle())
             Card(trailing: 0) {
@@ -366,7 +385,7 @@ Screen {
             Card { SwitchRow(title: l10n("VoiceChat.Settings.NoiseSuppression"), on: call.noise, id: "noise") }
             Footer(text: l10n("VoiceChat.Settings.Performance.Desc"))
         }
-        if call.hasPeer && call.canManage && call.creator {
+        if call.peer != nil && call.canManage && call.peer.isCreator {
             SectionGap()
             if !call.isStream {
                 Card {
@@ -390,9 +409,9 @@ Screen {
                 Card { ActionRow(title: l10n("VoiceChat.Settings.End"), id: "end", color: "red") }
             }
         }
-        if captions != nil {
+        if captions.available {
             SectionGap()
-            Card { SwitchRow(title: l10n("GroupCall.TitleView.LiveCaptions"), on: captions, id: "captions") }
+            Card { SwitchRow(title: l10n("GroupCall.TitleView.LiveCaptions"), on: captions.enabled, id: "captions") }
         }
     }
 }

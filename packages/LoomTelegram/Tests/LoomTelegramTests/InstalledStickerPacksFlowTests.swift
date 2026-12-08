@@ -27,9 +27,9 @@ final class InstalledStickerPacksFlowTests: XCTestCase {
         runtime.perform(action: try XCTUnwrap(row.style.onTap), on: row)
     }
 
-    private static func state(featuredCount: Int = 3, featuredUnread: Int = 2, hasEmoji: Bool = true, quick: String = "emoji:5", packs: [String] = ["1", "2", "3"]) -> Value {
+    private static func state(suggest: String = "installed", featuredCount: Int = 3, featuredUnread: Int = 2, hasEmoji: Bool = true, quick: String = "emoji:5", packs: [String] = ["1", "2", "3"]) -> Value {
         .record([
-            "ready": .bool(true), "suggest": .string("installed"), "loop": .bool(true), "dynamicOrder": .bool(false),
+            "ready": .bool(true), "suggest": .string(suggest), "loop": .bool(true), "dynamicOrder": .bool(false),
             "featuredCount": .int(featuredCount), "featuredUnread": .int(featuredUnread), "hasEmoji": .bool(hasEmoji),
             "quick": .string(quick), "quickLabel": .string(""),
             "packs": .list(packs.map { .record(["id": .string($0), "title": .string("Pack " + $0), "shortName": .string("s" + $0), "count": .int(10), "thumbnail": .string("")]) }),
@@ -58,7 +58,11 @@ final class InstalledStickerPacksFlowTests: XCTestCase {
                 self.confirm = { call.send(args[0].text, []) }
             }
             libraries.implementAction("ui.menu") { [unowned self] args, call in
-                self.calls.append("menu " + String((args[1].asList ?? []).count))
+                let choices = (args[1].asList ?? []).compactMap { item -> String? in
+                    guard case let .record(fields) = item else { return nil }
+                    return fields["title"]?.asString
+                }
+                self.calls.append("menu " + choices.joined(separator: ", "))
                 self.menu = { value in call.send(args[0].text, [value]) }
             }
             libraries.implementAction("ui.reveal") { [unowned self] args, _ in
@@ -69,7 +73,7 @@ final class InstalledStickerPacksFlowTests: XCTestCase {
 
     private func runtime(_ h: Harness, focus: String = "") throws -> LoomRuntime {
         let doc = try Document(data: LoomCompiler.compile(try source(), prelude: LoomPrelude.telegram, libraries: h.libraries, trust: .app).encoded())
-        let runtime = LoomRuntime(document: doc, initialState: ["focus": .string(focus)], lazy: false, libraries: h.libraries, trust: .app)
+        let runtime = LoomRuntime(document: doc, environment: try EnglishFlowEnvironment(), initialState: ["focus": .string(focus)], lazy: false, libraries: h.libraries, trust: .app)
         runtime.activateSources()
         _ = runtime.flush()
         return runtime
@@ -87,6 +91,12 @@ final class InstalledStickerPacksFlowTests: XCTestCase {
     func testPaintsStaticRowsAndSkeletonBeforeSourceEmits() throws {
         let h = Harness()
         let runtime = try runtime(h)
+        XCTAssertEqual(renderedFlowTexts(runtime), [
+            "Suggest Stickers by Emoji", "All Sets", "Loop Animated Stickers", "Trending Stickers",
+            "Archived Stickers", "Custom Emoji", "Quick Reaction", "Dynamic Pack Order",
+            "Recently used sticker sets will be displayed above the older ones.", "STICKER SETS",
+            "Create your own sticker sets using the @stickers bot.\n\nClick on a sticker to view and add the whole set.",
+        ])
         let before = ids(runtime)
         XCTAssertTrue(before.contains("suggest"))
         XCTAssertTrue(before.contains("loopAnimatedStickers"))
@@ -110,9 +120,19 @@ final class InstalledStickerPacksFlowTests: XCTestCase {
         h.push?(Self.state())
         let all = ids(runtime)
         XCTAssertEqual(all.filter { !$0.hasPrefix("remove-") }, ["suggest", "loopAnimatedStickers", "trending", "archived", "customEmoji", "quickReaction", "quickReactionIcon", "dynamicPackOrder", "pack-1", "pack-2", "pack-3"])
-        XCTAssertTrue(elements(runtime, { $0.kind == .text }).map { $0.style.text }.contains("Stickers.SuggestAdded"))
-        h.push?(Self.state(featuredCount: 0, hasEmoji: false, quick: "", packs: []))
+        let orderInfo = "Recently used sticker sets will be displayed above the older ones."
+        let packInfo = "Create your own sticker sets using the @stickers bot.\n\nClick on a sticker to view and add the whole set."
+        XCTAssertEqual(renderedFlowTexts(runtime), [
+            "Suggest Stickers by Emoji", "My Sets", "Loop Animated Stickers", "Trending Stickers", "2",
+            "Archived Stickers", "Custom Emoji", "Quick Reaction", "Dynamic Pack Order", orderInfo, "STICKER SETS",
+            "Pack 1", "10 stickers", "Pack 2", "10 stickers", "Pack 3", "10 stickers", packInfo,
+        ])
+        h.push?(Self.state(suggest: "none", featuredCount: 0, hasEmoji: false, quick: "", packs: []))
         XCTAssertEqual(ids(runtime), ["suggest", "loopAnimatedStickers", "archived", "dynamicPackOrder"])
+        XCTAssertEqual(renderedFlowTexts(runtime), [
+            "Suggest Stickers by Emoji", "None", "Loop Animated Stickers", "Archived Stickers",
+            "Dynamic Pack Order", orderInfo, "STICKER SETS", packInfo,
+        ])
         h.push?(Self.state(featuredUnread: -1))
         XCTAssertEqual(elements(runtime, { $0.style.id == "trendingLoading" }).count, 1)
     }
@@ -129,7 +149,7 @@ final class InstalledStickerPacksFlowTests: XCTestCase {
         h.calls = []
         try tap(runtime, "suggest")
         pump(runtime)
-        XCTAssertEqual(h.calls, ["menu 3"])
+        XCTAssertEqual(h.calls, ["menu All Sets, My Sets, None"])
         try XCTUnwrap(h.menu)(.string("none"))
         pump(runtime)
         XCTAssertEqual(h.calls.last, "setSuggest none")
@@ -141,7 +161,7 @@ final class InstalledStickerPacksFlowTests: XCTestCase {
         h.push?(Self.state())
         try tap(runtime, "remove-3")
         pump(runtime)
-        XCTAssertEqual(h.calls, ["confirm InstalledStickers.Remove.Description InstalledStickers.Remove.Delete"])
+        XCTAssertEqual(h.calls, ["confirm This sticker set will be archived. You can quickly restore it later from the Archived Stickers section. Delete"])
         try XCTUnwrap(h.confirm)()
         pump(runtime)
         XCTAssertEqual(h.calls.last, "removePack 3")

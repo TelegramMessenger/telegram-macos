@@ -18,8 +18,12 @@ func isTrimChar(c) = c == ":" || c == "#" || c == "*" || trim(c) == ""
 func trimTitle(s) = count(s) == 0 ? "" : isTrimChar(substring(s, 0, 1)) ? trimTitle(substring(s, 1)) : isTrimChar(substring(s, count(s) - 1)) ? trimTitle(substring(s, 0, count(s) - 1)) : s
 func cutAt(s, i) = i >= 0 ? substring(s, 0, i) : s
 func revenueTitle(raw) = trimTitle(trim(cutAt(raw, findIndex(range(count(raw)), i => substring(raw, i, i + 1) == "\n"))))
-func durationText(months) = months == nil ? l10n("AffiliateProgram.DurationLifetime") : months < 12 ? l10n("Timer.Months_other", months) : l10n("Timer.Years_other", floor(months / 12))
+func durationText(months) = months == 2147483647 ? l10n("AffiliateProgram.DurationLifetime") : months < 12 ? l10n("Timer.Months_other", months) : l10n("Timer.Years_other", floor(months / 12))
 func subtitleText(p) = l10n("AffiliateProgram.JoinSubtitle", p.botName, "\(fixed(p.commission / 10, 1))%", durationText(p.duration))
+func revenueText(amount) {
+    let total = amount.nanos == 0 ? amount.whole : (amount.whole * 1000000000.0 + amount.nanos) / 1000000000.0
+    return fixed(total, total % 1 == 0 ? 0 : 2)
+}
 
 on join() {
     if preview != nil && !joining {
@@ -40,7 +44,7 @@ on joinFinished(status) {
 
 ScrollView {
     VStack(spacing: 0, alignment: .leading) {
-        if preview != nil && preview.hasPeer {
+        if preview.peerAvatar != nil {
             ZStack(alignment: .topLeading) {
                 VStack(spacing: 0, alignment: .center) {
                     Spacer().frame(height: 20)
@@ -69,6 +73,7 @@ ScrollView {
         SectionGap()
         if preview != nil {
             let revLabel = revenueTitle(l10n("AffiliateProgram.DailyRevenueText", "\n"))
+            let revenue = revenueText(preview.revenue)
             VStack(spacing: 0) {
                 HStack(spacing: 0, alignment: .top) {
                     VStack(spacing: 0, alignment: .stretch) {
@@ -88,10 +93,10 @@ ScrollView {
                             }.justify(.start).padding(h: 10).frame(height: 40).fillWidth().border(.separator, bottom: 1)
                         }
                         HStack(spacing: 4) {
-                            Text(preview.revenue).font(.body).color(.text).lineLimit(1).padding(bottom: 1)
+                            Text(revenue).font(.body).color(.text).lineLimit(1).padding(bottom: 1)
                             Media("lottie:star_currency_new").frame(width: 20, height: 20).accessibility(role: "none")
                         }.justify(.start).padding(h: 10).frame(height: 40).fillWidth()
-                            .accessibility("\(preview.revenue) \(l10n("VoiceOver.Common.Stars"))", role: "staticText")
+                            .accessibility("\(revenue) \(l10n("VoiceOver.Common.Stars"))", role: "staticText")
                     }.grow()
                 }.fillWidth().background(.card).cornerRadius(20, curve: "continuous").border(.separator, 1).clip()
             }.padding(h: 20).fillWidth().id("stats")

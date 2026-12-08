@@ -264,7 +264,7 @@ final class GiftCatalogGridTests: XCTestCase {
             "user": .bool(true), "channel": .bool(false), "balance": .int(balance), "birthday": .bool(false),
             "rejectsAll": .bool(false), "noUnique": .bool(false), "noLimited": .bool(false), "noUnlimited": .bool(false), "noPremium": .bool(false),
             "gifts": .list(cards), "resale": .list(zip(list, cards).compactMap { $0.resale ? $1 : nil }), "collectibles": .list([]), "products": .list([]),
-            "premiumIntro": .list([]), "starsIntro": .list([.record(["text": .string("Send a gift")])]),
+            "introMarker": "NAME",
         ])
     }
 
@@ -274,6 +274,9 @@ final class GiftCatalogGridTests: XCTestCase {
         let source = try String(contentsOf: root.appendingPathComponent("StarsUI/Sources/StarsUI/Loom/stars.gifting.loom"), encoding: .utf8)
         let libraries = LoomTelegramLibraries.registry()
         var push: ((Value) -> Void)?
+        libraries.implement("gifting.intro") { args in
+            .list([.record(["text": .string(args[0].text.replacingOccurrences(of: "NAME", with: args[1].text))])])
+        }
         libraries.implementSource("gifting.catalog") { _, _, update in push = update; return {} }
         libraries.implementSource("account.isPremium") { _, _, update in update(.bool(true)); return {} }
         let doc = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())

@@ -12,49 +12,70 @@ import wallet
 import walletCollectible
 
 state viewportWidth = 400
-state data = [
-    "ready": false,
-    "hasCollectible": false,
-    "isGift": false,
-    "allowsTrading": false,
-    "hasListing": false,
-    "ownListing": false,
-    "usesGlass": false,
-    "address": "",
-    "displayAddress": "",
-    "ownerDisplayAddress": "",
-    "walletAddress": "",
-    "needsTopUp": false,
-    "transferRoute": "unavailable",
-    "titleSpans": [],
-    "titleSpoken": "",
-    "subtitle": "",
-    "subtitleSpans": [],
-    "giftStatusSpoken": "",
-    "giftStatusTextHeight": 0,
-    "giftStatusTint": [],
-    "collectionUrl": "",
-    "description": "",
-    "descriptionSpans": [],
-    "giftLink": "",
-    "fragmentUrl": "",
-    "explorerUrl": "",
-    "displayedOnProfile": nil,
-    "backdropImage": "",
-    "mediaKey": "",
-    "mediaSide": 136,
-    "mediaY": 20,
-    "titleTop": 177,
-    "heroHeight": 290,
-    "actionHeight": 60,
-    "headerTint": "",
-    "actionTint": "",
-    "giftActionDarkInk": false,
-    "actions": [],
-    "cardActions": [],
-    "tableColumnWidth": 0,
-    "rows": []
-] from walletCollectible.state(viewportWidth)
+state data = ["ready": false, "kind": nil, "walletAddress": ""] from walletCollectible.state()
+
+func isGift() = data.kind == "gift"
+func allowsTrading() = data.kind != nil && !data.tradingRestricted
+func giftLink() = isGift() && data.giftSlug != nil ? "https://t.me/nft/" + data.giftSlug : ""
+func ownerAddress(d) = d.kind != "gift" ? nil
+    : d.ownListing ? ((d.isMySale ? d.nftOwner : nil) ?? d.walletOwner)
+    : d.hasListing ? d.listingOwner : d.walletOwner
+
+func cardActions(card) {
+    let color = card.hasStyle ? ["removeColor"] : card.colorRestricted ? ["restrictedColor"] : card.canApplyColor ? ["applyColor"] : []
+    return card == nil ? [] : color + [card.hasSticker ? "removeFromCard" : "addToCard"]
+}
+
+func actionIds(d, card) = d.tradingRestricted ? card
+    : d.kind == "gift" && d.hasListing ? [d.ownListing ? "manageListing" : "viewOnFragment"] + card
+    : ["transfer"] + (count(card) == 0 ? ["sell"] : card)
+
+func actionTitle(id) {
+    let titles = ["transfer": "Wallet.CollectibleDetailsController.ActionTransfer", "sell": "Wallet.CollectibleDetailsController.ActionSell",
+                  "manageListing": "Wallet.CollectibleDetailsController.ManageListing", "viewOnFragment": "Wallet.CollectibleDetailsController.ViewOnFragment",
+                  "applyColor": "Wallet.Collectible.Header.ApplyColor", "restrictedColor": "Wallet.Collectible.Header.ApplyColor",
+                  "removeColor": "Wallet.Collectible.Header.RemoveColor", "addToCard": "Wallet.Collectible.Header.AddToCard",
+                  "removeFromCard": "Wallet.Collectible.Header.RemoveFromCard"]
+    return l10n(titles[id])
+}
+
+func actionLayout(button, metrics, index, width, height, gift, ink, scale) {
+    let left = (gift ? 10 : 20) + index * (width + 10)
+    let iconTop = gift ? 5 : floor((height - metrics.iconHeight - 4 - metrics.textHeight) / 2)
+    return [...metrics, ...button, "width": width, "offset": left - round(left * scale) / scale,
+            "icon": "icon.walletCollectible." + button.id + "." + (gift ? (ink ? "black" : "white") : "accent"),
+            "restricted": button.id == "restrictedColor", "iconTop": iconTop,
+            "textTop": gift ? height - metrics.textHeight - 10 : iconTop + metrics.iconHeight + 4]
+}
+
+func collectibleActions(d, contentWidth) {
+    let buttons = map(actionIds(d, cardActions(d.card)), id => ["id": id, "title": actionTitle(id)])
+    let gift = d.kind == "gift"
+    let darkInk = d.actionLightness > 0.8
+    let available = max(0, contentWidth - (gift ? 20 : 40) - max(0, count(buttons) - 1) * 10) / max(1, count(buttons))
+    let width = gift ? available : floor(available)
+    let metrics = walletCollectible.actionMetrics(buttons, width, gift, darkInk, d.themeRevision)
+    let height = gift ? reduce(metrics, 60, (h, m) => max(h, 19 + m.iconHeight + m.textHeight)) : 76
+    return ["height": height, "darkInk": darkInk,
+            "buttons": map(buttons, (b, i) => actionLayout(b, metrics[i], i, width, height, gift, darkInk, d.scale))]
+}
+
+func titleSpan(text, size, color) = ["text": text, "size": size, "weight": "medium", "color": color]
+
+func headerText(d, gift, width) {
+    let mainColor = gift ? "white" : "text"
+    let serial = d.serial
+    let prefix = serial == nil ? d.name : serial.prefix
+    let runs = (prefix != "" ? [titleSpan(prefix, 20, mainColor)] : [])
+        + (serial != nil ? [titleSpan(serial.suffix, gift && serial.number >= 1000 ? 15 : 20, gift ? "white@0.6" : "secondary")] : [])
+    let trailing = (serial.tail ?? "") != "" ? [titleSpan(serial.tail, 20, mainColor)] : []
+    let description = gift ? nil : trim(d.description ?? "")
+    let shaped = walletCollectible.headerText(runs + trailing, description, width, d.themeRevision)
+    return ["title": shaped.title ?? runs, "height": shaped.height, "description": description, "descriptionSpans": shaped.description ?? []]
+}
+
+func mediaKey(d, gift, side) = "walletCollectible:artwork:\(d.address):\(gift ? 1 : 0):\(side):\(d.backdropRevision)"
+func backdropKey(d) = "walletCollectible:backdrop:\(d.address):\(d.hasListing ? 1 : 0):\(d.backdropRevision):\(d.themeRevision)"
 
 func captionSpans(spans, text) = count(spans) > 0 ? spans : [["text": text]]
 
@@ -66,17 +87,20 @@ func cardMenuTitle(id) = id == "applyColor" || id == "restrictedColor" ? l10n("W
 func cardMenuId(id) = id == "restrictedColor" ? "card_restrictedColor"
     : (id == "applyColor" || id == "removeColor" ? "card_color" : "card_card")
 
-func cardMenuItems() = map(data.cardActions, a => ["id": cardMenuId(a), "title": cardMenuTitle(a)])
+func cardMenuItems(actions) = map(actions, a => ["id": cardMenuId(a), "title": cardMenuTitle(a)])
 
 func sellMenuTitle() = !data.hasListing ? l10n("Wallet.CollectibleDetailsController.ContextSell") : (data.ownListing ? l10n("Wallet.CollectibleDetailsController.ManageListing") : l10n("Wallet.CollectibleDetailsController.ViewOnFragment"))
 
-func menuItems() = cardMenuItems()
-    + (count(data.cardActions) > 0 ? [["separator": true]] : [])
-    + (data.isGift && data.giftLink != "" ? [["id": "copyLink", "title": l10n("Modal.CopyLink")], ["id": "shareLink", "title": l10n("Modal.Share")]] : [])
-    + (data.displayedOnProfile != nil ? [["id": "toggleProfile", "title": l10n(data.displayedOnProfile ? "Gift.View.Context.HideFromProfile" : "Gift.View.Context.ShowOnProfile")]] : [])
-    + (data.isGift && data.allowsTrading && !data.hasListing ? [["id": "transfer", "title": l10n("Gift.Context.Transfer")]] : [])
-    + (data.explorerUrl != "" ? [["id": "explorer", "title": l10n("Wallet.CollectibleDetailsController.ViewInExplorer")]] : [])
-    + (data.isGift && data.allowsTrading ? [["id": "sell", "title": sellMenuTitle()]] : [])
+func menuItems() {
+    let card = cardActions(data.card)
+    return cardMenuItems(card)
+        + (count(card) > 0 ? [["separator": true]] : [])
+        + (isGift() && giftLink() != "" ? [["id": "copyLink", "title": l10n("Modal.CopyLink")], ["id": "shareLink", "title": l10n("Modal.Share")]] : [])
+        + (data.displayedOnProfile != nil ? [["id": "toggleProfile", "title": l10n(data.displayedOnProfile ? "Gift.View.Context.HideFromProfile" : "Gift.View.Context.ShowOnProfile")]] : [])
+        + (isGift() && allowsTrading() && !data.hasListing ? [["id": "transfer", "title": l10n("Gift.Context.Transfer")]] : [])
+        + ((data.explorerUrl ?? "") != "" ? [["id": "explorer", "title": l10n("Wallet.CollectibleDetailsController.ViewInExplorer")]] : [])
+        + (isGift() && allowsTrading() ? [["id": "sell", "title": sellMenuTitle()]] : [])
+}
 
 on primary() { ui.done() }
 
@@ -95,10 +119,10 @@ on swipe(direction) {
 }
 
 on runTransfer() {
-    if data.hasCollectible && data.allowsTrading && !data.hasListing {
-        if data.needsTopUp {
+    if allowsTrading() && !data.hasListing {
+        if data.hasWallet && data.balance != nil && data.balance < 100000000 {
             wallet.confirm("topUpConfirmed", l10n("Wallet.TransactionController.NotEnoughGramsTitle"), l10n("Wallet.TransactionController.CollectibleTopUpInfo"), l10n("Wallet.SettingsController.TopUp"), l10n("Wallet.SettingsController.Cancel"))
-        } else if data.transferRoute == "unavailable" {
+        } else if !data.hasWallet {
             ui.toast(l10n("Wallet.CollectibleDetailsController.StillSyncing"))
         } else {
             walletCollectible.transfer("transferDone")
@@ -110,7 +134,7 @@ on topUpConfirmed() { walletCollectible.openTopUp(data.walletAddress) }
 on transferDone(address) { ui.done(address) }
 
 on runSell() {
-    if data.hasCollectible && data.allowsTrading {
+    if allowsTrading() {
         if data.ownListing {
             ui.done()
             walletCollectible.openOwnListing()
@@ -149,15 +173,16 @@ on profileToggled(outcome) {
 
 on rowTap(kind, arg) {
     if kind == "copyAddress" {
-        walletCollectible.copy(data.displayAddress)
+        walletCollectible.copy(data.displayAddress ?? "")
         ui.toast(l10n("Wallet.Format.AddressCopied"))
     } else if kind == "copyOwner" {
-        if data.ownerDisplayAddress != "" {
-            walletCollectible.copy(data.ownerDisplayAddress)
+        let owner = ownerAddress(data) ?? ""
+        if owner != "" {
+            walletCollectible.copy(owner)
             ui.toast(l10n("Wallet.Format.AddressCopied"))
         }
     } else if kind == "openCollection" {
-        if data.collectionUrl != "" {
+        if (data.collectionUrl ?? "") != "" {
             wallet.openUrl(data.collectionUrl)
         }
     } else if kind == "openTrait" {
@@ -175,20 +200,20 @@ on menuPicked(id) {
     } else if id == "card_restrictedColor" {
         walletCollectible.restrictColor("", "closeForStore")
     } else if id == "copyLink" {
-        if data.giftLink != "" {
-            walletCollectible.copy(data.giftLink)
+        if giftLink() != "" {
+            walletCollectible.copy(giftLink())
             ui.toast(l10n("Share.Link.Copied"))
         }
     } else if id == "shareLink" {
-        if data.giftLink != "" {
-            walletCollectible.shareLink(data.giftLink)
+        if giftLink() != "" {
+            walletCollectible.shareLink(giftLink())
         }
     } else if id == "toggleProfile" {
         walletCollectible.toggleProfile("profileToggled")
     } else if id == "transfer" {
         emit("runTransfer")
     } else if id == "explorer" {
-        if data.explorerUrl != "" {
+        if (data.explorerUrl ?? "") != "" {
             wallet.openUrl(data.explorerUrl)
         }
     } else if id == "sell" {
@@ -236,89 +261,169 @@ component PlainActionButton(action) {
 }
 
 
-component GiftStatus() {
-    let textHeight = data.giftStatusTextHeight
+func collectibleSubtitle(d) = !d.hasListing ? (d.kind == "other" ? (d.collectionName ?? "") : "")
+    : (d.salePrice ?? 0) <= 0 ? l10n("Wallet.CollectibleDetailsController.OnSale")
+    : l10n("Star.Nft.OnSaleFor", l10n(d.saleAmount == "1" ? "TonAmountFormat.Gram" : "TonAmountFormat.Grams", d.saleAmount))
+
+func collectibleKindTitle(kind) {
+    let keys = ["gift": "Wallet.CollectibleDetailsController.CollectibleGift", "username": "Wallet.CollectibleDetailsController.Username",
+                "anonymousNumber": "Wallet.CollectibleDetailsController.AnonymousNumber", "other": "Wallet.CollectibleDetailsController.Collectible"]
+    return l10n(keys[kind])
+}
+
+func rarityText(rarity) = rarity == nil ? nil
+    : rarity == "rare" ? l10n("Gift.Unique.Rarity.Rare")
+    : rarity == "epic" ? l10n("Gift.Unique.Rarity.Epic")
+    : rarity == "legendary" ? l10n("Gift.Unique.Rarity.Legendary")
+    : rarity == "uncommon" ? l10n("Gift.Unique.Rarity.Uncommon")
+    : rarity == 0 ? "<0.1%" : fixed(rarity / 10, rarity % 10 == 0 ? 0 : 1) + "%"
+
+func traitRow(key, d) {
+    let labels = ["model": "Wallet.CollectibleDetailsController.Model", "backdrop": "Wallet.CollectibleDetailsController.Backdrop",
+                  "symbol": "Wallet.CollectibleDetailsController.Symbol"]
+    let trait = d.giftTraits[key]
+    return ["id": "trait_" + key, "label": l10n(labels[key]), "value": trait.name ?? first(d.attributes, a => a.key == key).value ?? "—",
+            "badgeText": rarityText(trait.rarity), "badgeColor": trait.rarity == nil ? "" : (trait.badgeColor ?? "accent"),
+            "tapKind": d.availability != nil || d.hasNftGift ? "openTrait" : "", "tapArg": key]
+}
+
+func collectibleRows(d) {
+    let gift = d.kind == "gift"
+    let owner = ownerAddress(d)
+    let traits = ["model", "backdrop", "symbol"]
+    let extra = sort(gift ? filter(d.attributes, a => !contains(traits, a.key)) : d.attributes, "key")
+    return [["id": "type", "label": l10n("Wallet.CollectibleDetailsController.Type"), "value": collectibleKindTitle(d.kind)],
+            ["id": "address", "label": l10n("Wallet.CollectibleDetailsController.Address"), "value": d.displayAddress, "isAddress": true, "tapKind": "copyAddress"]]
+        + ((d.collectionName ?? "") != "" ? [["id": "collection", "label": l10n("Wallet.CollectibleDetailsController.Collection"),
+            "value": d.collectionName, "tapKind": d.collectionUrl != "" ? "openCollection" : ""]] : [])
+        + (owner != nil ? [["id": "owner", "label": l10n(d.ownListing ? "Wallet.CollectibleDetailsController.SellerAddress" : "Wallet.CollectibleDetailsController.Owner"),
+            "value": owner, "isAddress": true, "tapKind": "copyOwner"]] : [])
+        + (gift ? map(traits, key => traitRow(key, d)) : [])
+        + map(extra, a => ["id": "attr_" + a.key, "label": a.label, "value": a.value])
+        + (gift && d.availability != nil ? [["id": "availability", "label": l10n("Gift.Unique.Availability"),
+            "value": l10n("Gift.Unique.Issued", d.availability.issued + "/" + d.availability.total)]] : [])
+        + (gift && d.availability != nil && d.giftValue != nil ? [["id": "value", "label": l10n("StarGift.Value.Row.Label"),
+            "value": "~" + d.giftValue, "tapKind": "openValue", "actionTitle": l10n("Generic.ErrorMoreInfo")]] : [])
+}
+
+func addressSpan(address, i) {
+    let group = floor(i / 2)
+    let column = group % 4
+    return i % 2 == 0
+        ? ["text": substring(address, group * 4, group * 4 + 4), "color": (floor(group / 4) + column) % 2 == 0 ? "text" : "secondary"]
+        : ["text": column == 3 ? "\n" : " ", "color": "text"]
+}
+
+func addressSpans(address) = map(range(max(0, ceil(count(address) / 4) * 2 - 1)), i => addressSpan(address, i))
+
+component GiftStatus(caption) {
+    let textHeight = caption.height
     let height = data.hasListing ? max(20, textHeight + 4) : textHeight
     let textTop = round((height - textHeight) / 2)
     let radius = height / 2
     ZStack(alignment: .topLeading) {
         HStack(spacing: 0) {
-            Text(spans: captionSpans(data.subtitleSpans, data.subtitle)).font(size: data.hasListing ? 12 : 13)
+            Text(spans: captionSpans(caption.spans, caption.text)).font(size: data.hasListing ? 12 : 13)
                 .color(data.hasListing ? "white" : "white@0.6").lineLimit(data.hasListing ? 0 : 1).textAlign(.center)
                 .accessibility(role: "none")
         }.padding(h: data.hasListing ? 8 : 0, top: textTop, bottom: height - textHeight - textTop).frame(height: height)
-            .backdrop(data.hasListing ? ["material": "glass", "radius": radius, "tint": data.giftStatusTint,
+            .backdrop(data.hasListing ? ["material": "glass", "radius": radius, "tint": (data.actionRGB == nil ? [] : data.actionRGB + [0.55]),
                 "customTint": true, "tintAlpha": 0.2, "appearance": "dark", "shadow": false, "border": true, "reuse": false] : nil)
     }.frame(height: height).cornerRadius(data.hasListing ? radius : 0, curve: "continuous").clip()
-        .accessibility(data.giftStatusSpoken, role: "button")
+        .accessibility(caption.spoken, role: "button")
         .id("collectible_status")
 }
 
+func measuredCaption(d, gift, width) = walletCollectible.caption(trim(collectibleSubtitle(d)), gift, d.hasListing, width, d.themeRevision)
+
 component GiftHero() {
+    let width = max(1, viewportWidth - 88)
+    let header = headerText(data, true, width)
+    let caption = measuredCaption(data, true, width)
+    let actions = collectibleActions(data, viewportWidth)
+    let side = data.hasListing ? 122 : 136
+    let mediaY = (data.hasListing ? 83 : 88) - side / 2
+    let titleTop = floor(((data.hasListing ? 164 : 190) - header.height / 2) * data.scale) / data.scale
+    let baseHeight = data.hasListing ? max(222, 199 + caption.height) : (caption.text == "" ? 220 : 248)
+    let heroHeight = baseHeight + (count(actions.buttons) > 0 ? actions.height + 10 : 0)
     ZStack(alignment: .topLeading) {
-        Rect().background(.accent).frame(height: data.heroHeight).fillWidth()
-        if data.backdropImage != "" {
-            Image(data.backdropImage).contentMode("stretch").frame(height: data.heroHeight).fillWidth()
+        Rect().background(.accent).frame(height: heroHeight).fillWidth()
+        if data.hasBackdrop {
+            Image(backdropKey(data)).contentMode("stretch").frame(height: heroHeight).fillWidth()
         }
         HStack(spacing: 0) {
-            Media(data.mediaKey).frame(width: data.mediaSide, height: data.mediaSide).id("collectible_model")
-        }.justify(.center).pixelCenter().padding(top: data.mediaY).fillWidth()
+            Media(mediaKey(data, true, side)).frame(width: side, height: side).id("collectible_model")
+        }.justify(.center).pixelCenter().padding(top: mediaY).fillWidth()
         VStack(spacing: 6, alignment: .center) {
-            if count(data.titleSpans) > 0 {
+            if count(header.title) > 0 {
                 HStack(spacing: 0) {
-                    Text(spans: data.titleSpans).font(size: 20, weight: "medium").lineLimit(2).textAlign(.center)
-                        .accessibility(data.titleSpoken, role: "staticText")
+                    Text(spans: header.title).font(size: 20, weight: "medium").lineLimit(2).textAlign(.center)
+                        .accessibility(data.name, role: "staticText")
                 }.justify(.center).pixelCenter("round").padding(h: 44).fillWidth()
             } else {
                 Spacer().frame(height: 0)
             }
-            if data.subtitle != "" {
+            if caption.text != "" {
                 HStack(spacing: 0) {
-                    GiftStatus()
+                    GiftStatus(caption: caption)
                 }.justify(.center).pixelCenter("round").fillWidth()
             }
-        }.padding(top: data.titleTop).fillWidth()
-        if count(data.actions) > 0 {
+        }.padding(top: titleTop).fillWidth()
+        if count(actions.buttons) > 0 {
             VStack(spacing: 0) {
                 Spacer()
                 HStack(spacing: 10) {
-                    for action in data.actions key action.id {
-                        GiftActionButton(action: action, height: data.actionHeight, usesGlass: data.usesGlass, tint: data.actionTint, darkInk: data.giftActionDarkInk)
+                    for action in actions.buttons key action.id {
+                        GiftActionButton(action: action, height: actions.height, usesGlass: data.usesGlass, tint: data.actionTint, darkInk: actions.darkInk)
                     }
                 }.padding(h: 10, bottom: 10).fillWidth()
-            }.frame(height: data.heroHeight).fillWidth()
+            }.frame(height: heroHeight).fillWidth()
         }
-    }.frame(height: data.heroHeight).fillWidth().id("collectible_header")
+    }.frame(height: heroHeight).fillWidth().id("collectible_header")
 }
 
 component PlainHero() {
+    let width = max(1, viewportWidth - 88)
+    let header = headerText(data, false, width)
+    let caption = measuredCaption(data, false, width)
     VStack(spacing: 0, alignment: .center) {
-        Media(data.mediaKey).frame(width: data.mediaSide, height: data.mediaSide).id("collectible_model")
-        if count(data.titleSpans) > 0 {
-            Text(spans: data.titleSpans).font(size: 20, weight: "medium").lineLimit(2).textAlign(.center)
+        Media(mediaKey(data, false, 164)).frame(width: 164, height: 164).id("collectible_model")
+        if count(header.title) > 0 {
+            Text(spans: header.title).font(size: 20, weight: "medium").lineLimit(2).textAlign(.center)
                 .padding(h: 44).margin(top: 18)
-                .accessibility(data.titleSpoken, role: "staticText")
+                .accessibility(data.name, role: "staticText")
         } else {
             Spacer().frame(height: 18)
         }
-        if data.subtitle != "" {
-            if data.collectionUrl != "" {
+        if caption.text != "" {
+            if (data.collectionUrl ?? "") != "" {
                 Button {
                     HStack(spacing: 2, alignment: .center) {
-                        Text(spans: captionSpans(data.subtitleSpans, data.subtitle)).font(size: 13).color(.secondary).lineLimit(1).clip()
+                        Text(spans: captionSpans(caption.spans, caption.text)).font(size: 13).color(.secondary).lineLimit(1).clip()
                         Image("icon.walletCollectible.generalNext")
                     }.pixelCenter("round")
                 }.spacing(0).pressScale(1.03).pressOpacity(1).margin(top: 6).id("collectible_collection")
-                    .accessibility(data.subtitle, role: "button")
+                    .accessibility(caption.text, role: "button")
                     .onTap { wallet.openUrl(data.collectionUrl) }
             } else {
-                Text(spans: captionSpans(data.subtitleSpans, data.subtitle)).font(size: 13).color(.secondary).lineLimit(1).textAlign(.center).padding(h: 44).margin(top: 6).clip()
+                Text(spans: captionSpans(caption.spans, caption.text)).font(size: 13).color(.secondary).lineLimit(1).textAlign(.center).padding(h: 44).margin(top: 6).clip()
             }
         }
-        if data.description != "" {
-            Text(spans: captionSpans(data.descriptionSpans, data.description)).font(size: 13).color(.secondary).textAlign(.center).padding(h: 44).margin(top: 12)
+        if header.description != "" {
+            Text(spans: captionSpans(header.descriptionSpans, header.description)).font(size: 13).color(.secondary).textAlign(.center).padding(h: 44).margin(top: 12)
         }
     }.pixelCenter("round").padding(top: 56).fillWidth().id("collectible_header")
+}
+
+component PlainActions() {
+    let actions = collectibleActions(data, viewportWidth)
+    if count(actions.buttons) > 0 {
+        HStack(spacing: 10) {
+            for action in actions.buttons key action.id {
+                PlainActionButton(action: action)
+            }
+        }.justify(.start).padding(leading: 20, top: 28, trailing: 20).frame(height: 104).fillWidth().id("collectible_actions")
+    }
 }
 
 component DetailsRow(row, columnWidth, showSeparator) {
@@ -333,7 +438,7 @@ component DetailsRow(row, columnWidth, showSeparator) {
             }.padding(leading: 12, top: 11, trailing: 12).frame(width: columnWidth)
             HStack(spacing: 6, alignment: .top) {
                 if row.isAddress {
-                    Text(spans: row.valueSpans).font(size: 13, weight: "medium").monospaced().frame(maxWidth: row.valueWidth)
+                    Text(spans: addressSpans(row.value)).font(size: 13, weight: "medium").monospaced().frame(maxWidth: row.valueWidth)
                 } else {
                     Text(row.value).font(size: 13).color(.text).frame(maxWidth: row.valueWidth)
                 }
@@ -368,13 +473,14 @@ component DetailsRow(row, columnWidth, showSeparator) {
 }
 
 component DetailsTable() {
+    let table = walletCollectible.table(collectibleRows(data), data.scale, data.themeRevision)
     VStack(spacing: 0) {
         ZStack(alignment: .topLeading) {
-            Rect().background(color(light: "background", dark: "surface")).frame(width: data.tableColumnWidth).fillHeight()
-            Rect().background(color(light: "track", dark: "text@0.1")).frame(width: 1).fillHeight().margin(leading: data.tableColumnWidth)
+            Rect().background(color(light: "background", dark: "surface")).frame(width: table.column).fillHeight()
+            Rect().background(color(light: "track", dark: "text@0.1")).frame(width: 1).fillHeight().margin(leading: table.column)
             VStack(spacing: 0, alignment: .leading) {
-                for row, index in data.rows key row.id {
-                    DetailsRow(row: row, columnWidth: data.tableColumnWidth, showSeparator: index > 0)
+                for row, index in table.rows key row.id {
+                    DetailsRow(row: row, columnWidth: table.column, showSeparator: index > 0)
                 }
             }.fillWidth()
         }.background(.card).cornerRadius(20, curve: "continuous").clip()
@@ -395,18 +501,12 @@ component HeaderChromeButton(image, label, id, isGift, tint, tapOnPress = false)
 ZStack(alignment: .topLeading) {
     ScrollView {
         VStack(spacing: 0, alignment: .leading) {
-            if data.ready && data.hasCollectible {
-                if data.isGift {
+            if data.ready && data.kind != nil {
+                if isGift() {
                     GiftHero()
                 } else {
                     PlainHero()
-                    if count(data.actions) > 0 {
-                        HStack(spacing: 10) {
-                            for action in data.actions key action.id {
-                                PlainActionButton(action: action)
-                            }
-                        }.justify(.start).padding(leading: 20, top: 28, trailing: 20).frame(height: 104).fillWidth().id("collectible_actions")
-                    }
+                    PlainActions()
                 }
                 SectionGap().frame(height: 30)
                 DetailsTable()
@@ -421,21 +521,21 @@ ZStack(alignment: .topLeading) {
             }
         }.fillWidth()
     }.background(.background).fillWidth().fillHeight()
-    if data.ready && data.hasCollectible {
+    if data.ready && data.kind != nil {
         HStack(spacing: 0) {
             HeaderChromeButton(
-                image: data.isGift ? "icon.walletCollectible.close.white" : "icon.walletCollectible.close",
+                image: isGift() ? "icon.walletCollectible.close.white" : "icon.walletCollectible.close",
                 label: l10n("VoiceOver.Common.Close"),
                 id: "collectible_close",
-                isGift: data.isGift,
+                isGift: isGift(),
                 tint: data.headerTint
             ).onTap { ui.done() }
             Spacer()
             HeaderChromeButton(
-                image: data.isGift ? "icon.walletCollectible.more.white" : "icon.walletCollectible.more",
+                image: isGift() ? "icon.walletCollectible.more.white" : "icon.walletCollectible.more",
                 label: l10n("VoiceOver.Common.More"),
                 id: "collectible_menu",
-                isGift: data.isGift,
+                isGift: isGift(),
                 tint: data.headerTint,
                 tapOnPress: true
             ).onTap {

@@ -15,19 +15,58 @@ state gifts = nil
 state showGiftButton = false
 state saved = false
 
+func ruleHeader(kind) = l10n([
+    "presence": "PrivacySettingsController.LastSeenHeader",
+    "groupInvitations": "PrivacySettingsController.GroupHeader",
+    "voiceCalls": "PrivacySettingsController.PhoneCallHeader",
+    "voiceMessages": "PrivacySettingsController.VoiceMessagesHeader",
+    "profilePhoto": "PrivacySettingsController.ProfilePhoto.WhoCanSeeMyPhoto",
+    "bio": "PrivacySettingsController.Bio.WhoCanSee",
+    "birthday": "PrivacySettingsController.Birthday.WhoCanSee",
+    "savedMusic": "PrivacySettingsController.SavedMusic.WhoCanSee",
+    "forwards": "PrivacySettingsController.Forwards.WhoCanForward",
+    "phoneNumber": "PrivacySettingsController.PhoneNumber.WhoCanSeePhoneNumber",
+    "gifts": "PrivacySettingsController.Gifts.WhoCanSee"
+][kind])
+
+func ruleInfo(kind, premium) = kind == "voiceMessages" && !premium ? l10n("PrivacySettingsController.VoiceMessagesDescription.NonPremium") : l10n([
+    "presence": "PrivacySettingsController.LastSeenDescription",
+    "groupInvitations": "PrivacySettingsController.GroupDescription",
+    "voiceCalls": "PrivacySettingsController.PhoneCallDescription",
+    "voiceMessages": "PrivacySettingsController.VoiceMessagesDescription",
+    "profilePhoto": "PrivacySettingsController.ProfilePhoto.CustomHelp",
+    "bio": "PrivacySettingsController.Bio.CustomHelp",
+    "birthday": "PrivacySettingsController.Birthday.CustomHelp",
+    "savedMusic": "PrivacySettingsController.SavedMusic.CustomHelp",
+    "forwards": "PrivacySettingsController.Forwards.CustomHelp",
+    "phoneNumber": "PrivacySettingsController.PhoneNumber.CustomHelp",
+    "gifts": "PrivacySettingsController.Gifts.CustomHelp"
+][kind])
+
+func exceptionTitle(kind, enable) {
+    let allow = kind == "groupInvitations" || kind == "voiceCalls" || kind == "voiceMessages" || kind == "forwards" || kind == "gifts"
+    return kind == "savedMusic" ? l10n(enable ? "PrivacySettingsController.SavedMusic.AlwaysShareWith.Title" : "PrivacySettingsController.SavedMusic.NeverShareWith.Title")
+        : allow ? l10n(enable ? "PrivacySettingsController.AlwaysAllow" : "PrivacySettingsController.NeverAllow")
+        : l10n(enable ? "PrivacySettingsController.AlwaysShareWith" : "PrivacySettingsController.NeverShareWith")
+}
+
+func exceptionValue(users, premiumUsers, bots) = users == 0
+    ? (bots ? l10n("PrivacySettings.Gifts.EnableForBots") : premiumUsers ? l10n("PrivacySettings.PremiumUsers") : l10n("PrivacySettingsController.AddUsers"))
+    : l10n("PrivacySettingsController.UserCount_other", users) + (premiumUsers ? ", " + l10n("PrivacySettings.PremiumUsers") : "")
+
 func allGiftsDisallowed(g) = g.unlimited && g.limited && g.unique && g.premium && !g.channel
 func modesEnabled() = !(data.kind == "gifts" && allGiftsDisallowed(gifts))
 func modesLocked() = data.kind == "voiceMessages" && !data.premium
-func photoSection() = data.kind == "profilePhoto" && (setting == "contacts" || setting == "nobody" || !data.disableEmpty)
+func photoSection() = data.kind == "profilePhoto" && (setting == "contacts" || setting == "nobody" || data.disablePeerCount > 0)
 
 on change(name) {
     if name == "data" && data != nil && setting == nil {
         setting = data.initial.setting
         p2p = data.initial.p2p
         discovery = data.initial.discovery
-        hideReadTime = data.initial.hideReadTime
-        gifts = data.initial.gifts
-        showGiftButton = data.initial.showGiftButton
+        hideReadTime = data.kind == "presence" ? data.initial.hideReadTime : nil
+        gifts = data.initial.gifts ?? ["unlimited": false, "limited": false, "unique": false, "premium": false, "channel": false]
+        showGiftButton = data.initial.showGiftButton ?? false
     }
 }
 
@@ -93,11 +132,11 @@ component Choice(title, id, selected, locked = false, enabled = true) {
     }
 }
 
-component Exceptions(title, id, value, enabled = true) {
+component Exceptions(id, enable, users, enabled = true, premiumUsers = false, bots = false) {
     Row(id: id, enabled: enabled) {
-        RowTitle(text: title, enabled: enabled)
+        RowTitle(text: exceptionTitle(data.kind, enable), enabled: enabled)
         Spacer()
-        RowValue(text: value).lineLimit(1).padding(leading: 16).offset(y: 1)
+        RowValue(text: exceptionValue(users, premiumUsers, bots)).lineLimit(1).padding(leading: 16).offset(y: 1)
     }
 }
 
@@ -135,7 +174,7 @@ SettingsScreen {
                 .padding(leading: 34, top: 9, bottom: 2, trailing: 34)
             SectionGap()
         }
-        Header(text: data.texts.header, tight: true).markdown(false)
+        Header(text: ruleHeader(data.kind), tight: true).markdown(false)
         Card {
             Choice(title: l10n("PrivacySettingsController.Everbody"), id: "everybody", selected: setting == "everybody", enabled: modesEnabled())
             RowSeparator()
@@ -144,7 +183,7 @@ SettingsScreen {
             Choice(title: l10n("PrivacySettingsController.Nobody"), id: "nobody", selected: setting == "nobody", locked: modesLocked(), enabled: modesEnabled())
         }
         if data.kind != "phoneNumber" || setting != "nobody" {
-            Footer(text: data.texts.info).id("info")
+            Footer(text: ruleInfo(data.kind, data.premium)).id("info")
         }
         SectionGap()
         if data.kind == "phoneNumber" && setting == "nobody" {
@@ -160,11 +199,11 @@ SettingsScreen {
         if !modesLocked() {
             Card {
                 if setting != "nobody" {
-                    Exceptions(title: data.texts.disable, id: "disable", value: data.counts.disable, enabled: modesEnabled())
+                    Exceptions(id: "disable", enable: false, users: data.counts.disable, enabled: modesEnabled())
                 }
                 if setting == "contacts" { RowSeparator() }
                 if setting != "everybody" {
-                    Exceptions(title: data.texts.enable, id: "enable", value: data.counts.enable, enabled: modesEnabled())
+                    Exceptions(id: "enable", enable: true, users: data.counts.enable, enabled: modesEnabled(), premiumUsers: data.enableForPremium, bots: data.enableForBots)
                 }
             }
             Footer(text: l10n("PrivacySettingsController.PeerInfo"), tight: true).markdown(false)
@@ -183,11 +222,11 @@ SettingsScreen {
             SectionGap()
             Card {
                 if p2p != "nobody" {
-                    Exceptions(title: data.texts.disable, id: "p2p.disable", value: data.counts.p2pDisable)
+                    Exceptions(id: "p2p.disable", enable: false, users: data.counts.p2pDisable)
                 }
                 if p2p == "contacts" { RowSeparator() }
                 if p2p != "everybody" {
-                    Exceptions(title: data.texts.enable, id: "p2p.enable", value: data.counts.p2pEnable)
+                    Exceptions(id: "p2p.enable", enable: true, users: data.counts.p2pEnable)
                 }
             }
             Footer(text: l10n("PrivacySettingsController.PeerInfo"), tight: true).markdown(false)

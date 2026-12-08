@@ -1,0 +1,34 @@
+[
+  {
+    "name": "no country configured",
+    "events": { "primary": [] },
+    "observedSlots": ["submitted"]
+  },
+  {
+    "name": "country with localized copy",
+    "state": { "country": "GB" },
+    "events": { "primary": [] },
+    "observedSlots": ["submitted"]
+  },
+  {
+    "name": "unknown country",
+    "state": { "country": "ZZ" },
+    "events": { "primary": [] }
+  },
+  {
+    "name": "country in lowercase",
+    "state": { "country": "gb" },
+    "events": { "primary": [] }
+  },
+  {
+    "name": "unexpected long country name",
+    "state": { "country": "United Kingdom of Great Britain and Northern Ireland" },
+    "events": { "primary": [] }
+  },
+  {
+    "name": "already submitted",
+    "state": { "country": "GB", "submitted": true },
+    "events": { "primary": [] },
+    "observedSlots": ["submitted"]
+  }
+]

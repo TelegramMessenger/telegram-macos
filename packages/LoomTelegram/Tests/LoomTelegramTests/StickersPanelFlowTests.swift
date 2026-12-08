@@ -54,6 +54,16 @@ final class StickersPanelFlowTests: XCTestCase {
         XCTAssertEqual(flow.find("cell.pack.1_2.22")?.style.margin?.top, 14)
     }
 
+    func testGridAddsAColumnOnlyAboveTheExactWidthBoundary() throws {
+        let flow = try Flow()
+        flow.publishPacks()
+        for (width, columns) in [(280.0, 5), (350, 5), (415, 5), (415.5, 6), (485, 6)] {
+            flow.runtime.set("width", .double(width))
+            _ = flow.runtime.flush()
+            XCTAssertEqual(flow.stub.columns, columns, "width \(width)")
+        }
+    }
+
     func testFeaturedTabOnlyInCommonMode() throws {
         let flow = try Flow(state: ["mode": .string("intro")])
         flow.publishPacks()
@@ -164,7 +174,7 @@ final class StickersPanelFlowTests: XCTestCase {
         XCTAssertEqual(flow.menuIds(), ["favorite", "silent", "schedule"])
         try flow.menu("cell.specific.41")
         XCTAssertEqual(flow.menuIds(), ["silent", "schedule"])
-        flow.stub.chat?(.record(["restriction": .string(""), "canSchedule": .bool(false)]))
+        flow.stub.chat?(.record(["restriction": .string(""), "paidMessageStars": .int(0)]))
         flow.drain()
         try flow.menu("cell.pack.1_3.31")
         XCTAssertEqual(flow.menuIds(), ["favorite", "silent"])
@@ -256,7 +266,7 @@ final class StickersPanelFlowTests: XCTestCase {
     func testCategories() throws {
         let flow = try Flow()
         flow.publishPacks()
-        flow.stub.categories?(.list([.record(["id": .string("7"), "title": .string("Love"), "media": .string("emoji:7"), "premium": .bool(false), "request": .string("❤️😍")])]))
+        flow.stub.categories?(.list([.record(["id": .string("7"), "title": .string("Love"), "identifiers": ["❤️", "😍"], "premium": false])]))
         flow.drain()
         try flow.tap("category.7")
         XCTAssertEqual(flow.stub.searches.last, "1|❤️😍|7")
@@ -288,7 +298,7 @@ final class StickersPanelFlowTests: XCTestCase {
             relayout()
         }
         func publishCategories(_ count: Int) {
-            flow.stub.categories?(.list((1 ... count).map { .record(["id": .string("\($0)"), "title": .string("\($0)"), "media": .string("stickerPanel:g:\($0)"), "premium": .bool(false), "request": .string("\($0)")]) }))
+            flow.stub.categories?(.list((1 ... count).map { .record(["id": .string("\($0)"), "title": .string("\($0)"), "identifiers": [.string("\($0)")], "premium": false]) }))
             flow.drain()
             relayout()
         }
@@ -370,10 +380,10 @@ final class StickersPanelFlowTests: XCTestCase {
         let flow = try Flow()
         flow.publishPacks()
         XCTAssertNil(flow.find("restriction"))
-        flow.stub.chat?(.record(["restriction": .string("Stickers are restricted"), "canSchedule": .bool(true)]))
+        flow.stub.chat?(.record(["restriction": .string("Stickers are restricted")]))
         flow.drain()
         XCTAssertNotNil(flow.find("restriction"))
-        flow.stub.chat?(.record(["restriction": .string(""), "canSchedule": .bool(true)]))
+        flow.stub.chat?(.record(["restriction": .string("")]))
         flow.drain()
         XCTAssertNil(flow.find("restriction"))
     }
@@ -464,6 +474,7 @@ final class StickersPanelFlowTests: XCTestCase {
         var searchReplies: [(Value) -> Void] = []
         var packs: ((Value) -> Void)?
         var packsLive: [Bool] = []
+        var columns: Int?
         var featured: ((Value) -> Void)?
         var categories: ((Value) -> Void)?
         var chat: ((Value) -> Void)?
@@ -499,7 +510,7 @@ final class StickersPanelFlowTests: XCTestCase {
             }
             libraries.implementSource("stickerPanel.chat") { _, _, update in
                 stub.chat = update
-                update(.record(["restriction": .string(""), "canSchedule": .bool(true)]))
+                update(.record(["restriction": .string("")]))
                 return {}
             }
             libraries.implementSource("stickerPanel.released") { _, _, update in
@@ -522,18 +533,13 @@ final class StickersPanelFlowTests: XCTestCase {
             }
             libraries.implementAction("stickerPanel.cancelSearch") { _, _ in stub.calls.append("cancelSearch") }
             libraries.implement("stickerPanel.rows") { args in
+                stub.columns = args[1].asInt
                 var rows: [Value] = []
-                for case let .record(section) in args[0].asList ?? [] {
-                    let id = section["id"]?.text ?? ""
-                    var head = section
-                    head["items"] = nil
-                    var cells: [Value] = []
-                    if section["create"]?.isTruthy == true {
-                        cells.append(.record(["create": .bool(true), "id": .string("create." + id), "x": .int(5), "y": .int(0)]))
-                    }
-                    cells.append(contentsOf: section["items"]?.asList ?? [])
-                    rows.append(.record(["id": .string("h." + id), "kind": .string("header"), "height": .int(35), "section": .record(head)]))
-                    rows.append(.record(["id": .string("l." + id + ".0"), "kind": .string("line"), "height": .int(65), "section": .record(head), "cells": .list(cells)]))
+                for case let .record(group) in args[0].asList ?? [] {
+                    guard let header = group["header"], case let .record(fields) = header,
+                          let id = fields["id"]?.text, let items = group["items"]?.asList, !items.isEmpty else { continue }
+                    rows.append(["id": .string("h." + id), "height": group["height"] ?? .null, "section": header])
+                    rows.append(["id": .string("l." + id + ".0"), "height": args[2], "section": header, "cells": .list(items)])
                 }
                 return .list(rows)
             }
@@ -588,34 +594,20 @@ final class StickersPanelFlowTests: XCTestCase {
             .record(["id": .string(id), "media": .string(media), "premium": .bool(premium), "w": .int(60), "h": .int(height), "label": .string(""), "set": .bool(set)])
         }
 
-        static func section(_ id: String, kind: String, title: String = "", packId: String = "", installed: Bool = false, create: Bool = false, subtitle: String = "", items: [Value]) -> Value {
-            .record(["id": .string(id), "kind": .string(kind), "title": .string(title), "packId": .string(packId), "installed": .bool(installed), "create": .bool(create), "subtitle": .string(subtitle), "items": .list(items)])
-        }
-
-        static func tab(_ id: String, kind: String, packId: String = "") -> Value {
-            .record(["id": .string(id), "kind": .string(kind), "label": .string(id), "packId": .string(packId), "media": .string(kind == "pack" ? "stickerPanel:t:" + packId : "")])
-        }
-
         static func found(installed: Bool) -> Value {
-            section("found.1_9", kind: "found", title: "Cats", packId: "1_9", installed: installed, subtitle: "5 stickers", items: [item("91", media: "m.found.91")])
+            ["packId": "1_9", "title": "Cats", "shortName": "cats", "installed": .bool(installed), "count": 5, "items": ["regular": [item("91", media: "m.found.91")], "premium": []]]
         }
 
         func publishPacks(savedIds: [String] = [], favLimit: Int = 5, create: Bool = false) {
+            runtime.set("canCreate", .bool(create))
             stub.packs?(.record([
-                "sections": .list([
-                    Flow.section("saved", kind: "saved", items: [Flow.item("1", media: "m.saved.1")]),
-                    Flow.section("recent", kind: "recent", create: create, items: [Flow.item("11", media: "m.recent.11")]),
-                    Flow.section("specific", kind: "specific", title: "Group", packId: "1_4", items: [Flow.item("41", media: "m.specific.41")]),
-                    Flow.section("pack.1_2", kind: "pack", title: "Cats", packId: "1_2", installed: true, items: [Flow.item("21", media: "m.pack.21"), Flow.item("22", media: "m.pack.22", premium: true, height: 31)]),
-                    Flow.section("pack.1_3", kind: "pack", title: "Dogs", packId: "1_3", installed: true, items: [Flow.item("31", media: "m.pack.31")]),
-                ]),
-                "tabs": .list([
-                    Flow.tab("saved", kind: "saved"),
-                    Flow.tab("recent", kind: "recent"),
-                    Flow.tab("specific", kind: "specific", packId: "1_4"),
-                    Flow.tab("pack.1_2", kind: "pack", packId: "1_2"),
-                    Flow.tab("pack.1_3", kind: "pack", packId: "1_3"),
-                ]),
+                "saved": [Flow.item("1", media: "m.saved.1")],
+                "recent": [Flow.item("11", media: "m.recent.11")],
+                "group": ["title": "Group", "packId": "1_4", "avatar": "avatar:42", "items": ["regular": [Flow.item("41", media: "m.specific.41")], "premium": []]],
+                "installed": [
+                    ["packId": "1_2", "title": "Cats", "shortName": "cats", "items": [Flow.item("21", media: "m.pack.21"), Flow.item("22", media: "m.pack.22", premium: true, height: 31)]],
+                    ["packId": "1_3", "title": "Dogs", "shortName": "dogs", "items": [Flow.item("31", media: "m.pack.31")]],
+                ],
                 "savedIds": .list(savedIds.map { .string($0) }),
                 "favLimit": .int(favLimit),
                 "favPremiumLimit": .int(5),
@@ -624,12 +616,12 @@ final class StickersPanelFlowTests: XCTestCase {
         }
 
         func publishFeatured(show: Bool, unread: Bool) {
-            stub.featured?(.record(["show": .bool(show), "unread": .bool(unread)]))
+            stub.featured?(.record(["loaded": true, "count": .int(show ? 1 : 0), "unread": .bool(unread)]))
             drain()
         }
 
         func replySearch(_ index: Int, sections: [Value], loading: Bool = false) {
-            stub.searchReplies[index](.record(["loading": .bool(loading), "sections": .list(sections)]))
+            stub.searchReplies[index](.record(["relatedFinal": .bool(!loading), "remoteReady": true, "categorySearch": false, "entryCount": .int(sections.count), "relatedCount": 0, "premiumCount": 0, "found": .list(sections)]))
             drain()
         }
 

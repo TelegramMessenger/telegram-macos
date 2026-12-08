@@ -2,11 +2,11 @@ import Cocoa
 import LockdownMode
 import LoomCore
 import TelegramTheme
-import WidgetEngineXPC
 import WidgetRenderXPC
 import WidgetSandbox
 
 public final class HTMLWidgetSnapshot {
+    public static var previewHostFactory: ((String, WidgetTheme, CGFloat, WidgetHost.Options, Renderer) -> WidgetHost?)?
     private struct Request {
         let html: String
         let data: String?
@@ -72,7 +72,7 @@ public final class HTMLWidgetSnapshot {
         options.features = HTMLBubbleState.sandboxFeatures
         options.policy = .strict
         options.visible = false
-        guard let host = WidgetEngineXPC.makePreviewHost(html: request.html, theme: request.appearance.widgetTheme, width: request.width, options: options, renderer: renderer) else {
+        guard let host = Self.previewHostFactory?(request.html, request.appearance.widgetTheme, request.width, options, renderer) else {
             renderer.destroy()
             finish(nil)
             return

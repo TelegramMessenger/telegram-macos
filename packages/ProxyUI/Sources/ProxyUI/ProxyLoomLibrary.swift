@@ -109,63 +109,40 @@ final class ProxyServerIds {
     }
 }
 
-private func proxyServerRecord(_ proxy: ProxyServerSettings, id: String, settings: ProxySettings, connection: ConnectionStatus, status: ProxyServerStatus?) -> Value {
-    let current = proxy == settings.effectiveActiveServer
-    var connectionValue = ""
-    if current {
-        switch connection {
-        case .connecting, .waitingForNetwork:
-            connectionValue = "connecting"
-        case .online, .updating:
-            connectionValue = "online"
-        }
+private func proxyServerRecord(_ server: ProxyServerSettings, id: String, settings: ProxySettings, network: String, status: ProxyServerStatus?) -> Value {
+    let availability: Value
+    var seconds = Value.null
+    switch status {
+    case .checking?: availability = .string("checking")
+    case .notAvailable?: availability = .string("unavailable")
+    case let .available(value)?:
+        availability = .string("available")
+        seconds = .double(value)
+    case nil: availability = .null
     }
-    var availability = ""
-    var ping = 0
-    if let status = status {
-        switch status {
-        case .checking:
-            availability = "checking"
-        case .notAvailable:
-            availability = "unavailable"
-        case let .available(value):
-            availability = "available"
-            ping = Int(value * 1000)
-        }
-    }
+    let active = server == settings.effectiveActiveServer
     return .record([
-        "id": .string(id),
-        "kind": .string(proxy.loomKind),
-        "host": .string(proxy.host),
-        "port": .string("\(proxy.port)"),
-        "address": .string(proxy.webProxyAddress ?? ""),
-        "current": .bool(current),
-        "waiting": .bool(!settings.enabled && settings.activeServer == proxy),
-        "connection": .string(connectionValue),
-        "availability": .string(availability),
-        "ping": .int(ping),
+        "id": .string(id), "kind": .string(server.loomKind), "host": .string(server.host),
+        "port": .int(Int(server.port)), "address": .string(server.webProxyAddress ?? ""), "availability": availability, "seconds": seconds,
+        "selected": .bool(server == settings.activeServer), "active": .bool(active), "network": active ? .string(network) : .null,
     ])
+}
+
+private func proxyNetworkState(_ connection: ConnectionStatus) -> String {
+    switch connection {
+    case .connecting: return "connecting"
+    case .waitingForNetwork: return "waitingForNetwork"
+    case .online: return "online"
+    case .updating: return "updating"
+    }
 }
 
 private func proxySettingsRecord(_ settings: ProxySettings) -> Value {
-    var callsAllowed = true
-    if let server = settings.effectiveActiveServer {
-        switch server.connection {
-        case .mtp, .web:
-            callsAllowed = false
-        default:
-            break
-        }
-    }
     return .record([
-        "enabled": .bool(settings.enabled),
-        "active": .bool(settings.effectiveActiveServer != nil),
-        "hasServers": .bool(!settings.servers.isEmpty),
-        "calls": .bool(settings.useForCalls),
-        "callsAllowed": .bool(callsAllowed),
+        "enabled": .bool(settings.enabled), "selectedKind": settings.activeServer.map { .string($0.loomKind) } ?? .null,
+        "serverCount": .int(settings.servers.count), "calls": .bool(settings.useForCalls),
     ])
 }
-
 
 func proxyType(_ connection: ProxyServerConnection) -> ProxyType {
     switch connection {
@@ -227,7 +204,7 @@ final class ProxyEditorDraft {
         savedPassword = passwordText ?? ""
         original = settings == nil || originalServer.isEmpty ? "" : originalServer.link
         state = [
-            "canChangeKind": .bool(settings == nil),
+            "savedKind": settings.map { .string($0.loomKind) } ?? .null,
             "kind": .string(kind),
             "host": .string(new.host),
             "port": .string(port),
@@ -315,7 +292,7 @@ final class ProxyEditorDraft {
             currentLink = link
             qrId += 1
         }
-        return .record(["shown": .bool(!link.isEmpty), "qr": .string(link.isEmpty ? "" : qrPrefix + "\(qrId)")])
+        return .record(["qr": .string(link.isEmpty ? "" : qrPrefix + "\(qrId)")])
     }
 
     func imageLink(_ name: String) -> String? {
@@ -325,44 +302,29 @@ final class ProxyEditorDraft {
 
     func check(_ args: [Value]) -> Value {
         let current = server(args, from: 1)
-        var fails: [Value] = []
-        if current.host.isEmpty {
-            fails.append(.string("host"))
-        }
-        if current.port == 0 {
-            fails.append(.string("port"))
-        }
+        let converted = current.withDataHextString()
+        var fields: [String: Value] = ["kind": .string(current.loomKind), "host": .string(current.host), "port": .int(Int(current.port))]
         switch current.connection {
         case let .mtp(secret):
-            if secret.isEmpty {
-                fails.append(.string("secret"))
-            }
+            fields["secretEmpty"] = .bool(secret.isEmpty)
         case let .web(secret, _):
-            if parseWebProxySecret(String(data: secret, encoding: .utf8) ?? "") == nil {
-                fails.append(.string("secret"))
-            }
-            if canonicalWebProxyAddress(current.host) == nil, !fails.contains(.string("host")) {
-                fails.append(.string("host"))
-            }
-        default:
+            fields["secretParsed"] = .bool(parseWebProxySecret(String(data: secret, encoding: .utf8) ?? "") != nil)
+            fields["addressParsed"] = .bool(canonicalWebProxyAddress(current.host) != nil)
+        case .socks5:
             break
         }
-        let converted = current.withDataHextString()
-        var problem = ""
         switch converted.connection {
         case let .mtp(secret):
-            problem = secret.isEmpty ? "ProxySettings.IncorrectSecret" : ""
+            fields["convertedSecretValid"] = .bool(!secret.isEmpty)
         case let .web(secret, _):
-            if converted.webProxyAddress.flatMap(canonicalWebProxyAddress) == nil {
-                problem = "ProxySettings.Web.InvalidHost"
-            } else if parseWebProxySecret(webProxySecretString(secret)) == nil {
-                problem = "ProxySettings.Web.InvalidSecret"
-            }
-        default:
+            fields["convertedAddressValid"] = .bool(converted.webProxyAddress.flatMap(canonicalWebProxyAddress) != nil)
+            fields["convertedSecretValid"] = .bool(parseWebProxySecret(webProxySecretString(secret)) != nil)
+        case .socks5:
             break
         }
         let link = converted.isEmpty ? "" : converted.link
-        return .record(["invalid": .list(fails), "problem": .string(problem), "changed": .bool(link != original)])
+        fields["changed"] = .bool(link != original)
+        return .record(fields)
     }
 }
 
@@ -421,7 +383,10 @@ func proxyListLibrary(accountManager: AccountManager<TelegramAccountManagerTypes
     libraries.implementSource("proxy.servers") { _, _, send in
         let disposable = (combineLatest(queue: .mainQueue(), settingsSignal, network.connectionStatus, statuses.statuses())).start(next: { settings, connection, statuses in
             _ = current.swap(settings)
-            send(.list(proxyServerList(settings).map { proxyServerRecord($0, id: ids.id(for: $0), settings: settings, connection: connection, status: statuses[$0]) }))
+            let network = proxyNetworkState(connection)
+            send(.list(proxyServerList(settings).map { server in
+                proxyServerRecord(server, id: ids.id(for: server), settings: settings, network: network, status: statuses[server])
+            }))
         })
         return { disposable.dispose() }
     }

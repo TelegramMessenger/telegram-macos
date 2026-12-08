@@ -1,6 +1,7 @@
 import Cocoa
 import SwiftSignalKit
 import ColorPalette
+import IdentifiedEquatable
 
 private var _theme:Atomic<PresentationTheme> = Atomic(value: defaultPresentation)
 private let presentationThemeUpdates = ValuePipe<PresentationTheme>()
@@ -37,7 +38,7 @@ public func updateTheme(_ theme:PresentationTheme) {
     presentationThemeUpdates.putNext(theme)
 }
 
-open class PresentationTheme : Equatable {
+open class PresentationTheme : ValueEquatable {
     
     public let colors:ColorPalette
     public let search: SearchTheme
@@ -59,7 +60,9 @@ open class PresentationTheme : Equatable {
         return presentation
     }
     
-    public static func ==(lhs: PresentationTheme, rhs: PresentationTheme) -> Bool {
+    public func isValueEqual(to rhs: PresentationTheme) -> Bool {
+    
+        let lhs = self
         // Dispatch via an overridable instance method so subclasses
         // (TelegramPresentationTheme) can define value-based equality —
         // a `static func ==` on a subclass would only shadow this one and

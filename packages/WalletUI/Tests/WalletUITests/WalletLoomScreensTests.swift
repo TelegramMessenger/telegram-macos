@@ -7,6 +7,7 @@ import LoomTelegram
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
+import WalletContext
 @testable import WalletUI
 
 final class WalletLoomScreensTests: WalletUITestCase {
@@ -52,19 +53,22 @@ final class WalletLoomScreensTests: WalletUITestCase {
 
     @available(macOS 10.15, *)
     func testImportRecordHoldsNoRecoveryWordNorSuggestion() {
-        var input = WalletImportState(words: ["abandon", "ability", "able"] + Array(repeating: "zoo", count: 9), displayNumbers: Array(1 ... 12))
+        var input = WalletImportState(words: ["abandon", "ability", "able"] + Array(repeating: "zoo", count: 9))
         input.suggestions = WalletWordSuggestions(index: 1, words: ["ability", "able"])
-        let record = WalletImportLoomLibrary.record(input, mode: .importWallet, canSubmit: false, invalidIndices: [2])
+        let walletState = WalletContext.State(phase: .empty, balance: .idle,
+                                             transactions: .init(items: [], offset: 0, canLoadMore: false, isLoadingMore: false, error: nil),
+                                             pendingTransfers: [], activeOperation: nil)
+        let record = WalletImportLoomLibrary.record(input, mode: .importWallet, verificationIndices: [], walletState: walletState,
+                                                    didCompleteVerification: false, isMnemonicWord: { $0 != "able" })
         let text = String(describing: record)
         for word in ["abandon", "ability", "able", "zoo"] {
             XCTAssertFalse(text.contains(word), word)
         }
-        guard case let .record(fields) = record, case let .record(suggestions)? = fields["suggestions"], case let .list(words)? = fields["words"], case let .record(first)? = words.first else {
+        guard case let .record(fields) = record, case let .record(suggestions)? = fields["suggestions"], case let .list(words)? = fields["words"] else {
             return XCTFail("record shape")
         }
         XCTAssertEqual(suggestions["chips"], .int(2))
-        XCTAssertEqual(first["empty"], .bool(false))
-        XCTAssertEqual(Set(first.dictionary.keys), ["index", "number", "empty", "mismatched", "invalid"])
+        XCTAssertEqual(words, ["mnemonic", "mnemonic", "unknown"] + Array(repeating: "mnemonic", count: 9))
     }
 
     @available(macOS 10.15, *)

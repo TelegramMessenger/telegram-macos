@@ -1,7 +1,6 @@
 import Cocoa
 import ColorPalette
 import InputDataUI
-import Localization
 import LoomCore
 import LoomUI
 import TelegramTheme
@@ -117,7 +116,6 @@ func walletGiftReviewState(_ review: WalletGiftReview, compact: Bool, width: CGF
         "infoCentering": .string(compact ? "round" : "floor"),
         "bottomInset": .double(compact ? 20 : 0),
         "ok": .string(review.confirmationTitle),
-        "cancel": .string(L.modal.cancel),
         "glassAppearance": .string(theme.colors.isDark ? "dark" : "light"),
     ]
     if !review.rows.isEmpty {

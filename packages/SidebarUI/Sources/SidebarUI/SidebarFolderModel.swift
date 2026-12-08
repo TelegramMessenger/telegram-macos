@@ -21,13 +21,13 @@ extension ChatListFilter {
         }
     }
 
+    var customTitle: ChatFolderTitle? {
+        guard case let .filter(_, title, _, _) = self else { return nil }
+        return title
+    }
+
     var title: String {
-        switch self {
-        case .allChats:
-            return L.chatList.filterAllChats
-        case let .filter(_, title, _, _):
-            return title.text
-        }
+        customTitle?.text ?? L.chatList.filterAllChats
     }
 
     var entities: [MessageTextEntity] {

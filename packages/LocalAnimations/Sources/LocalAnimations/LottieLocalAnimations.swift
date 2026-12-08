@@ -2,6 +2,7 @@ import Cocoa
 import TelegramCore
 import TelegramMedia
 import Postbox
+import SwiftSignalKit
 import TelegramMediaResources
 
 public enum LocalAnimatedSticker : String {
@@ -383,13 +384,18 @@ public enum LocalAnimatedSticker : String {
     }
     
     
-    private static var cachedData:[String: Data] = [:]
+    private static let cachedData = Atomic<[String: Data]>(value: [:])
     public var data: Data? {
-        if let data = LocalAnimatedSticker.cachedData[self.rawValue] {
+        let name = self.rawValue
+        if let data = LocalAnimatedSticker.cachedData.with({ $0[name] }) {
             return data
         }
-        if let data = LocalBundleResources.bytes(name: self.rawValue, ext: "tgs") {
-            LocalAnimatedSticker.cachedData[self.rawValue] = data
+        if let data = LocalBundleResources.bytes(name: name, ext: "tgs") {
+            _ = LocalAnimatedSticker.cachedData.modify { current in
+                var current = current
+                current[name] = data
+                return current
+            }
             return data
         }
         return nil

@@ -11,61 +11,72 @@ final class PremiumBoardingFeaturesFlowTests: XCTestCase {
     private func screen(_ calls: Calls, initial: String, accept: Int = 40, width: Int = 380, enabled: Bool = true, shimmer: Bool = true) throws -> LoomRuntime {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0..<4 { root.deleteLastPathComponent() }
-        let source = try String(contentsOf: root.appendingPathComponent("PremiumUI/Sources/PremiumUI/Loom/premium.features.loom"), encoding: .utf8)
+        let folder = root.appendingPathComponent("PremiumUI/Sources/PremiumUI/Loom")
+        let source = try String(contentsOf: folder.appendingPathComponent("premium.features.loom"), encoding: .utf8)
         let libraries = LoomTelegramLibraries.registry()
         libraries.implementAction("premiumFeatures.back") { _, _ in calls.events.append("back") }
         libraries.implementAction("premiumFeatures.accept") { _, _ in calls.events.append("accept") }
         libraries.implementAction("ui.pass") { _, _ in calls.events.append("pass") }
-        let document = try LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app)
+        libraries.implement("premiumFeatures.limitInfoSpans") { args in
+            guard args.first == .string("Reserve up to 20 t.me/username links") else { return .null }
+            return .list([
+                .record(["text": .string("Reserve up to 20 ")]),
+                .record(["text": .string("t.me/username"), "color": .string("#2481cc")]),
+                .record(["text": .string(" links")]),
+            ])
+        }
+        let document = try LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app, modules: LoomScreenBuild.moduleFiles(root: folder))
         XCTAssertEqual(document.meta["analytics"], .string("premium.feature"))
         XCTAssertEqual(document.meta["background"], .string("clear"))
-        let runtime = LoomRuntime(document: try Document(data: document.encoded()), environment: DefaultEnvironment(strings: [:]), libraries: libraries, trust: .app)
+        let strings = [
+            "Premium.Boarding.Download.Title": "Faster Download Speed",
+            "Premium.Boarding.Download.Info": "No more limits on the speed.",
+            "Premium.Boarding.Stories.Title": "Upgraded Stories",
+            "Premium.Boarding.Stories.Info": "Priority order, stealth mode and more.",
+            "PremiumBoarding.Business.TelegramBusiness": "Telegram Business",
+            "PremiumBoarding.Business.TelegramBusiness.Info": "Upgrade your account with business features.",
+            "Premium.Boarding.Double.GroupsAndChannels": "Groups and Channels",
+            "Premium.Boarding.Double.GroupsAndChannels.Info": "Join up to %@ channels",
+            "Premium.Boarding.Double.PinnedChats": "Pinned Chats",
+            "Premium.Boarding.Double.PinnedChats.Info": "Pin up to %@ chats",
+            "Premium.Boarding.Double.PublicLinks": "Public Links",
+            "Premium.Boarding.Double.PublicLinks.Info": "Reserve up to %@ t.me/username links",
+            "PremiumBoarding.Stories.PriorityOrder.Title": "Priority Order",
+            "PremiumBoarding.Stories.PriorityOrder.Info": "Get more views as your stories are always displayed first.",
+            "PremiumBoarding.Stories.StealthMode.Title": "Stealth Mode",
+            "PremiumBoarding.Stories.StealthMode.Info": "Hide the fact that you viewed other people's stories.",
+            "PremiumBoarding.Business.Location": "Location",
+            "PremiumBoarding.Business.Location.Info": "Display the location of your business on your account.",
+        ]
+        let runtime = LoomRuntime(document: try Document(data: document.encoded()), environment: DefaultEnvironment(strings: strings), libraries: libraries, trust: .app)
         runtime.set("data", .record([
             "width": .int(width),
             "height": .int(530),
             "initial": .string(initial),
-            "accept": .int(accept),
-            "acceptTitle": .string("Subscribe for $4.99 per month"),
-            "acceptEnabled": .bool(enabled),
-            "acceptShimmer": .bool(shimmer),
-            "demo": .record([
-                "top": .record(["px": .double(72), "py": .double(20), "pw": .double(236), "ph": .double(486)]),
-                "bottom": .record(["px": .double(72), "py": .double(-150), "pw": .double(236), "ph": .double(486)]),
+            "accept": .record([
+                "height": .int(accept),
+                "title": .string("Subscribe for $4.99 per month"),
+                "enabled": .bool(enabled),
+                "kind": .string(shimmer ? "subscribe" : "ok"),
             ]),
+            "phone": .record(["x": .double(72), "width": .double(236), "height": .double(486)]),
             "text": .string("#000000ff"),
             "background": .string("#ffffffff"),
             "dots": .string("#999999cc"),
-            "slides": .record([
-                "faster_download": .record(["title": .string("Faster Download Speed"), "info": .string("No more limits on the speed.")]),
-                "stories": .record(["title": .string("Upgraded Stories"), "info": .string("Priority order, stealth mode and more.")]),
-                "business": .record(["title": .string("Telegram Business"), "info": .string("Upgrade your account with business features.")]),
+            "limits": .record([
+                "channels": .int(1000), "pins": .int(10), "publicLinks": .int(20), "savedGifs": .int(200),
+                "favoriteStickers": .int(200), "bio": .int(140), "captions": .int(2048),
+                "folders": .int(20), "chatsInFolder": .int(200), "uploadBytes": .int(2097152000),
             ]),
-            "limits": .list([
-                .record(["title": .string("Groups and Channels"), "info": .string("Join up to 1000 channels"), "free": .string("500"), "premium": .string("1000"), "color": .string("#5ba0ff")]),
-                .record(["title": .string("Pinned Chats"), "info": .string("Pin up to 10 chats"), "free": .string("5"), "premium": .string("10"), "color": .string("#798aff")]),
-                .record([
-                    "title": .string("Public Links"),
-                    "info": .string("Reserve up to 20 t.me/username links"),
-                    "infoSpans": .list([
-                        .record(["text": .string("Reserve up to 20 ")]),
-                        .record(["text": .string("t.me/username"), "color": .string("#2481cc")]),
-                        .record(["text": .string(" links")]),
-                    ]),
-                    "free": .string("10"), "premium": .string("20"), "color": .string("#ad83fa"),
-                ]),
+            "free": .record([
+                "channels": .int(500), "pins": .int(5), "publicLinks": .int(10), "savedGifs": .int(25),
+                "favoriteStickers": .int(5), "bio": .int(70), "captions": .int(1024),
+                "folders": .int(10), "chatsInFolder": .int(100), "accounts": .int(3),
             ]),
+            "limitColors": .record(["channels": .string("#5ba0ff"), "pinnedChats": .string("#798aff"), "publicLinks": .string("#ad83fa")]),
             "surface": .string("#f4f4f4ff"),
             "gray": .string("#999999ff"),
             "border": .string("#eeeeeeff"),
-            "extras": .record([
-                "stories": .list([
-                    .record(["title": .string("Priority Order"), "info": .string("Get more views as your stories are always displayed first."), "icon": .string("premium-features:extra:priority")]),
-                    .record(["title": .string("Stealth Mode"), "info": .string("Hide the fact that you viewed other people's stories."), "icon": .string("premium-features:extra:stealth")]),
-                ]),
-                "business": .list([
-                    .record(["title": .string("Location"), "info": .string("Display the location of your business on your account."), "icon": .string("premium-features:extra:business_location")]),
-                ]),
-            ]),
         ]))
         runtime.activateSources()
         _ = runtime.flush()
@@ -160,7 +171,11 @@ final class PremiumBoardingFeaturesFlowTests: XCTestCase {
         let runtime = try screen(Calls(), initial: "stories")
         XCTAssertTrue(ids(runtime).contains("extra"))
         XCTAssertEqual(media(runtime), [])
-        XCTAssertEqual(images(runtime).filter { $0.hasPrefix("premium-features:extra:") }, ["premium-features:extra:priority", "premium-features:extra:stealth"])
+        XCTAssertEqual(images(runtime).filter { $0.hasPrefix("premium-features:extra:") }, [
+            "premium-features:extra:priority", "premium-features:extra:stealth", "premium-features:extra:highQuality",
+            "premium-features:extra:permanentViews", "premium-features:extra:expiratationDuration", "premium-features:extra:saveToGallery",
+            "premium-features:extra:longerCaption", "premium-features:extra:linksAndFormating",
+        ])
         let stories = texts(runtime)
         for text in ["Upgraded Stories", "Priority Order", "Get more views as your stories are always displayed first.", "Stealth Mode", "Hide the fact that you viewed other people's stories."] {
             XCTAssertTrue(stories.contains(text), text)
@@ -168,7 +183,11 @@ final class PremiumBoardingFeaturesFlowTests: XCTestCase {
         let row = try XCTUnwrap(elements(runtime.root).first { $0.style.accessibilityLabel == "Priority Order" })
         XCTAssertEqual(row.style.accessibilityValue, .string("Get more views as your stories are always displayed first."))
         XCTAssertTrue(runtime.handle("next", [.string("slides"), .int(0)]))
-        XCTAssertEqual(images(runtime).filter { $0.hasPrefix("premium-features:extra:") }, ["premium-features:extra:business_location"])
+        XCTAssertEqual(images(runtime).filter { $0.hasPrefix("premium-features:extra:") }, [
+            "premium-features:extra:business_location", "premium-features:extra:business_hours", "premium-features:extra:business_quick_replies",
+            "premium-features:extra:business_greeting_messages", "premium-features:extra:business_away_messages",
+            "premium-features:extra:business_intro", "premium-features:extra:business_links",
+        ])
         XCTAssertTrue(texts(runtime).contains("Telegram Business"))
         XCTAssertFalse(texts(runtime).contains("Priority Order"))
     }

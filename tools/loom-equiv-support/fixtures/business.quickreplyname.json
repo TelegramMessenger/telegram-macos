@@ -1,0 +1,6 @@
+[
+  {"name": "Add an empty name", "events": {"primary": []}},
+  {"name": "Add a duplicate", "state": {"name": "hello", "names": ["hello"]}, "events": {"primary": []}},
+  {"name": "Keep the existing name", "state": {"name": "hello", "initial": "hello", "names": ["hello"]}, "events": {"primary": []}},
+  {"name": "Submit a new name", "state": {"name": "thanks", "initial": "hello", "names": ["hello"]}, "events": {"submit": ["name"]}}
+]

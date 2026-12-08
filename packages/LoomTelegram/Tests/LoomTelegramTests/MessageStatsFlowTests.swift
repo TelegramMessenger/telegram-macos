@@ -25,7 +25,7 @@ final class MessageStatsFlowTests: XCTestCase {
         var stopped: Bool { stub.stopped }
         let runtime: LoomRuntime
 
-        init(isStory: Bool = false) throws {
+        init(isStory: Bool = false, environment: LoomEnvironment? = nil) throws {
             let libraries = LoomTelegramLibraries.registry()
             let stub = self.stub
             libraries.implementSource("messageStats.data") { [weak stub] args, _, update in
@@ -43,7 +43,7 @@ final class MessageStatsFlowTests: XCTestCase {
             for _ in 0..<4 { source.deleteLastPathComponent() }
             source.appendPathComponent("StatisticsUI/Sources/StatisticsUI/Loom/statistics.message.loom")
             let document = try LoomCompiler.compile(String(contentsOf: source, encoding: .utf8), prelude: LoomPrelude.telegram, libraries: libraries, trust: .app)
-            runtime = LoomRuntime(document: try Document(data: document.encoded()), initialState: ["isStory": .bool(isStory)], lazy: false, libraries: libraries, trust: .app)
+            runtime = LoomRuntime(document: try Document(data: document.encoded()), environment: environment, initialState: ["isStory": .bool(isStory)], lazy: false, libraries: libraries, trust: .app)
             runtime.activateSources()
             _ = runtime.flush()
         }
@@ -112,7 +112,7 @@ final class MessageStatsFlowTests: XCTestCase {
         .record([
             "id": .string(id), "title": .string("Public channel"), "date": .string("Nov 21, 2026"),
             "avatar": .string("peer:42"), "kind": .string(kind), "live": .bool(false),
-            "views": .string("78 views"), "shares": .int(shares), "reactions": .int(reactions),
+            "views": .int(78), "shares": .int(shares), "reactions": .int(reactions),
         ])
     }
 
@@ -148,7 +148,7 @@ final class MessageStatsFlowTests: XCTestCase {
     }
 
     func testForwardsOpenExactMessageAndStoryAndIgnoreStaleIDs() throws {
-        let screen = try Scenario(isStory: true)
+        let screen = try Scenario(isStory: true, environment: EnglishFlowEnvironment())
         let message = "message:12:0:7"
         let story = "story:23:7"
         let otherStory = "story:24:7"
@@ -160,8 +160,10 @@ final class MessageStatsFlowTests: XCTestCase {
         try screen.show(loaded)
         XCTAssertNotNil(screen.row("publicShares"))
         let privateShares = try XCTUnwrap(screen.row("privateShares"))
-        XCTAssertTrue(screen.texts(in: privateShares).contains("Stats.MessagePrivateForwardsTitle"))
-        XCTAssertTrue(screen.texts(in: try XCTUnwrap(screen.row(story))).contains("78 views"))
+        XCTAssertTrue(screen.texts(in: privateShares).contains("Private Shares"))
+        let storyRow = try XCTUnwrap(screen.row(story))
+        XCTAssertTrue(screen.texts(in: storyRow).contains("78 views"))
+        XCTAssertEqual(storyRow.style.accessibilityValue, .string("Nov 21, 2026, 78 views, 2, 6"))
         try screen.tap(message)
         try screen.tap(story)
         try screen.tap(otherStory)
@@ -191,6 +193,10 @@ final class MessageStatsFlowTests: XCTestCase {
         XCTAssertNotNil(findChart(screen, "chart:interactions#2"))
         XCTAssertNotNil(findChart(screen, "chart:reactions#2"))
         XCTAssertNotNil(screen.row("reactions"))
+
+        try screen.show(data(charts: [chart("reactions", "Stats.MessageReactionsTitle", "unavailable", version: 3)]))
+        let unavailable = try XCTUnwrap(findChart(screen, "chart:reactions#3"))
+        XCTAssertEqual(ChartOptions.parse(unavailable.style.chartOptions).error, "UnknownError")
 
         try screen.show(data(charts: [chart("reactions", "Stats.MessageReactionsTitle", "chart", version: 3)]))
         XCTAssertNil(screen.row("interactions"))

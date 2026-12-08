@@ -8,7 +8,6 @@ let benchSettings: [SwiftSetting] = ProcessInfo.processInfo.environment["LOOM_BE
 let deps: [(String, String)] = [
     ("AppAnalytics", "../AppAnalytics"),
     ("SharedCore", "../SharedCore"),
-    ("EmojiData", "../EmojiData"),
     ("TelegramTheme", "../TelegramTheme"),
     ("TelegramContext", "../TelegramContext"),
     ("DiceCache", "../DiceCache"),

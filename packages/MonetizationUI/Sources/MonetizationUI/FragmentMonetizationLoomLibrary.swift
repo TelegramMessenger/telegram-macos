@@ -8,7 +8,6 @@ import LoomUI
 import Postbox
 import ShortPeerRow
 import StarsUI
-import StatisticsUI
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -98,7 +97,7 @@ enum FragmentMonetizationLoomLibrary {
 
 private final class RevenueService {
     let avatars: LoomPeerAvatars
-    let charts: StatisticsLoomCharts
+    let charts: (any MonetizationChartBuilder)?
     private let images: LoomMediaImages
     private let context: any AccountContextProtocol
     private let peerId: PeerId
@@ -123,7 +122,7 @@ private final class RevenueService {
         self.peerId = peerId
         self.images = LoomMediaImages(fallback: (context as? LoomUIContextProviding)?.loomImages)
         self.avatars = LoomPeerAvatars(account: context.account, fallback: images, placeholderFont: { _ in .avatar(20) })
-        self.charts = StatisticsLoomCharts()
+        self.charts = AppActions.perform(.monetizationMakeChartBuilder, context)
         self.tonStats = onlyTonContext ?? StarsRevenueStatsContext(account: context.account, peerId: peerId, ton: true)
         self.tonTransactions = context.engine.payments.peerStarsTransactionsContext(subject: .peer(peerId: peerId, ton: true), mode: .all)
         self.starStats = onlyTonContext == nil ? StarsRevenueStatsContext(account: context.account, peerId: peerId, ton: false) : nil
@@ -178,7 +177,7 @@ private final class RevenueService {
 
         if ton != nil {
             for id in ["topHoursSkeleton", "adRevenueSkeleton"] where skeletonValues.removeValue(forKey: id) != nil {
-                charts.set(id, nil)
+                charts?.clear(id)
             }
         }
         let tonStats = self.tonStats
@@ -212,17 +211,18 @@ private final class RevenueService {
         ])
     }
 
-    private func chart(_ id: String, title: String, graph: StatsGraph?, type: ChartItemType, rate: Double, load: @escaping (StatsGraph, Int64) -> Signal<StatsGraph?, NoError>) -> Value? {
+    private func chart(_ id: String, title: String, graph: StatsGraph?, type: MonetizationChartKind, rate: Double, load: @escaping (StatsGraph, Int64) -> Signal<StatsGraph?, NoError>) -> Value? {
         guard let graph, !graph.isEmpty else {
-            charts.set(id, nil)
+            charts?.clear(id)
             return nil
         }
-        return .record(["title": .string(title), "chart": charts.update(id, graph: graph, type: type, seriesCount: 1, rate: rate, loadDetails: load)])
+        let value = charts?.update(id, graph: graph, kind: type, seriesCount: 1, rate: rate, loadDetails: load) ?? .record(["id": .string(id), "state": .string("unavailable")])
+        return .record(["title": .string(title), "chart": value])
     }
 
     private func skeleton(_ id: String, seriesCount: Int) -> Value {
         if let current = skeletonValues[id] { return current }
-        let value = charts.set(id, .skeleton(seriesCount: seriesCount))
+        let value = charts?.setSkeleton(id, seriesCount: seriesCount) ?? .record(["id": .string(id), "state": .string("skeleton"), "seriesCount": .int(seriesCount)])
         skeletonValues[id] = value
         return value
     }

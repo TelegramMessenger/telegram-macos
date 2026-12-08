@@ -421,5 +421,5 @@ ZStack {
         }
     }.fillWidth().alignSelf(.bottom).id("composerContainer")
 
-    Media("previewSender.dropzone").fillWidth().fillHeight().id("dropzone")
+    Media("previewSender.dropzone").fillWidth().fillHeight().hitThrough().aboveNatives().id("dropzone")
 }.fillWidth().fillHeight().background(.card)

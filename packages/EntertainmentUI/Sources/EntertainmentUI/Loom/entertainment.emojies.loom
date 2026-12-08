@@ -50,7 +50,6 @@ state data = [
     "canSendLarge": false,
     "debugFocusFilter": false,
     "bottomInset": 0,
-    "statusExpiryText": "",
     "searchActive": false,
     "searchLoading": false,
     "hasMoreSearch": false,
@@ -65,10 +64,22 @@ state data = [
     "sections": []
 ] from emojies.state()
 
+func segmentTitle(id) = l10n([
+    "0": "Emoji.RecentNew", "1": "Emoji.SmilesAndPeople", "2": "Emoji.AnimalsAndNature",
+    "3": "Emoji.FoodAndDrink", "4": "Emoji.ActivityAndSport", "5": "Emoji.TravelAndPlaces",
+    "6": "Emoji.Objects", "7": "Emoji.Symbols", "8": "Emoji.Flags", "100": "Emoji.Recent"
+][str(id)])
+func stickyTitle(section) = section.id == "search_e_stick" ? l10n("Emoji.Search.Emoji")
+    : section.id == "search_ae_stick" ? l10n("Emoji.Search.AnimatedEmoji")
+    : section.id == "reactions_recent_header" ? l10n(section.clearable ? "Reactions.RecentlyUsed" : "Reactions.Popular")
+    : segmentTitle(section.segmentId)
+func animatedTitle(section) = section.isCollectibles ? l10n("Emoji.Collectibles")
+    : data.mode == "messageEffects" && section.isBig ? l10n("Emojies.MessageEffects.Title")
+    : section.title
 func inSearch() = searchFocused || query != "" || selectedCategory != ""
 func hideTabs() = inSearch() || data.mode == "messageEffects"
 func isClearBg() = data.isTransparent || data.isGlass
-func popupFill() = popupMaterial == "glass" ? "card@0.35" : popupMaterial == "blur" ? "#ffffff@0.45|card@0.35" : "card"
+func popupFill() = popupMaterial == "glass" ? "clear" : popupMaterial == "blur" ? "#ffffff@0.45|card@0.35" : "card"
 func rootFill() = popupMaterial != "" ? popupFill() : isClearBg() ? "clear" : "card"
 func usesPickerStyle() = data.isTransparent || menuPanel
 func selectionFill() = usesPickerStyle() || data.isGlass ? color(light: "#858e99", dark: "#808080", opacity: 0.22) : color(.surface)
@@ -76,7 +87,10 @@ func segmentsSelectionFill() = usesPickerStyle() || data.isGlass ? color(light: 
 func tabBorderColor() = data.mode == "reactions" || data.isGlass ? color(.grayIcon, opacity: 0.1) : color(.separator)
 func searchPillBg() = isClearBg() || usesPickerStyle() ? color(.pickerSearch) : color(.surface)
 func unicodeColumns() = max(1, floor(max(300, width - 20) / 41))
-func animatedColumns(isBig) = max(1, floor(max(300, width - 20) / (isBig ? 66 : 40)))
+func isPopup() = popupMaterial != ""
+func animatedCellWidth(isBig) = isBig ? (isPopup() ? 64 : 66) : 40
+func animatedColumns(isBig) = max(1, floor(max(300, width - (isPopup() ? 0 : 20)) / animatedCellWidth(isBig)))
+func tabHighlightSize() = isPopup() ? 28 : 36
 func hasResults() = any(data.sections, s => (s.kind == "unicodeBlock" || s.kind == "animatedBlock") && count(s.items) > 0)
 func isRevealed(section) = section.revealId == "" || (revealed[section.revealId] ?? false)
 func collapseThreshold(section) = section.collapseRows > 0 ? animatedColumns(section.isBig) * section.collapseRows : 0
@@ -387,7 +401,7 @@ component PackTabButton(tab, removable) {
     let selected = activeTab == "pack_" + tab.id
     ZStack {
         if selected {
-            Rect().fill(selectionFill()).frame(width: 36, height: 36).cornerRadius(10, curve: "continuous").matchedGeometry("packsel").animation(duration: 0.2, curve: "easeOut")
+            Rect().fill(selectionFill()).frame(width: tabHighlightSize(), height: tabHighlightSize()).cornerRadius(isPopup() ? 8 : 10, curve: "continuous").matchedGeometry("packsel").animation(duration: 0.2, curve: "easeOut")
         }
         Media(tab.media).frame(width: 26, height: 26)
         if tab.badge != "" {
@@ -404,12 +418,12 @@ component PackTabButton(tab, removable) {
 component TabsBar() {
     VStack(spacing: 0) {
         ScrollView(.horizontal, reveal: activeTab) {
-            Spacer().frame(width: 6, height: 36)
+            Spacer().frame(width: isPopup() ? 4 : 6, height: 36)
             if data.hasRecentTab {
                 let selected = activeTab == "recent"
                 ZStack {
                     if selected {
-                        Rect().fill(selectionFill()).frame(width: 36, height: 36).cornerRadius(18).matchedGeometry("packsel").animation(duration: 0.2, curve: "easeOut")
+                        Rect().fill(selectionFill()).frame(width: tabHighlightSize(), height: tabHighlightSize()).cornerRadius(tabHighlightSize() / 2).matchedGeometry("packsel").animation(duration: 0.2, curve: "easeOut")
                     }
                     Image(selected ? data.recentTabActiveIcon : data.recentTabIcon).frame(width: 26, height: 26)
                 }.frame(width: 36, height: 36).pixelCenter().id("recent")
@@ -433,7 +447,7 @@ component TabsBar() {
                                     Image(segSelected ? seg.activeIcon : seg.icon).frame(width: 24, height: 24)
                                 }.frame(width: 36, height: 36).pixelCenter().id("segTab." + str(seg.id))
                                     .pressOpacity(1)
-                                    .accessibility(l10n(seg.titleKey), role: "radioButton", value: segSelected ? "1" : "0")
+                                    .accessibility(segmentTitle(seg.id), role: "radioButton", value: segSelected ? "1" : "0")
                                     .onTap { emit("selectSegment", seg.id) }
                             }
                         }.frame(width: min(count(data.segments), 4) * 36, height: 36).cornerRadius(18).clip()
@@ -529,7 +543,7 @@ component UnicodeCell(item, isRecent) {
 component AnimatedCell(sectionId, packId, isBig, isRecent, item, order) {
     let cellId = "a." + sectionId + "." + item.id
     let carried = carriedReactions[cellId] ?? false
-    let cellW = isBig ? 66 : 40
+    let cellW = animatedCellWidth(isBig)
     let cellH = isBig ? 60 : 34
     let selected = item.selected != ""
     let popupReaction = popupMaterial != "" && sectionId == "reactions_popular"
@@ -547,7 +561,7 @@ component AnimatedCell(sectionId, packId, isBig, isRecent, item, order) {
         if item.placeholder {
             Rect().fill(color(.grayIcon, opacity: 0.2)).frame(width: mediaW - 4, height: mediaH - 4).cornerRadius(4)
         } else {
-            Media(item.media).frame(width: mediaW, height: mediaH).margin(leading: popupReaction ? 1 : 0)
+            Media(item.media).frame(width: mediaW, height: mediaH).margin(trailing: popupReaction ? 1 : 0)
                 .cornerRadius(selected ? 4 : 0, curve: "continuous").clip(!carried).scale(selected && !popupReaction ? 0.8 : 1)
         }
         if item.locked {
@@ -566,15 +580,15 @@ component AnimatedCell(sectionId, packId, isBig, isRecent, item, order) {
         .onDrag { emit("animatedDrag", item, dx, dy, ended) }
 }
 
-component AnimatedSectionHeader(section) {
+component AnimatedSectionHeader(section, title) {
     HStack(spacing: 4) {
         HStack(spacing: 4) {
             if section.lockedHeader {
                 Image("emojies:badge:headerLock").frame(width: 12, height: 12)
             }
-            Text(upper(section.title)).font(size: 12).color(.secondary).lineLimit(1)
-            if section.groupLabel != "" {
-                Text(section.groupLabel).font(size: 12).color(.secondary).lineLimit(1)
+            Text(upper(title)).font(size: 12).color(.secondary).lineLimit(1)
+            if section.groupEmojiPack {
+                Text(l10n("EmojiSection.GroupEmoji")).font(size: 12).color(.secondary).lineLimit(1)
             }
         }.id("packHeader." + section.packId).onTap { if section.packId != "" { emojies.viewSet(section.packId) } }
         Spacer()
@@ -592,19 +606,20 @@ component AnimatedSectionHeader(section) {
                 .pressScale(1.03).pressOpacity(1).id("headerAction." + section.packId)
                 .onTap { emit("headerAction", section) }
         }
-    }.padding(leading: 20, trailing: 15, top: 5, bottom: section.actionKind != "" ? 10 : 7).fillWidth()
+    }.padding(leading: isPopup() ? 10 : 20, trailing: isPopup() ? 10 : 15, top: 5, bottom: section.actionKind != "" ? 10 : 7).fillWidth()
 }
 
 component AnimatedSectionBlock(section, order) {
+    let title = animatedTitle(section)
     let cols = animatedColumns(section.isBig)
     let visibleCount = min(count(section.items), shownCount(section))
     let more = moreCount(section)
     let rowCount = ceil((visibleCount + (more > 0 ? 1 : 0)) / cols)
-    let cellW = section.isBig ? 66 : 40
+    let cellW = animatedCellWidth(section.isBig)
     let cellH = section.isBig ? 60 : 34
     VStack(spacing: 0, alignment: .leading) {
-        if section.title != "" {
-            AnimatedSectionHeader(section: section)
+        if title != "" {
+            AnimatedSectionHeader(section: section, title: title)
         }
         LazyGrid(columns: 1, spacing: 0, cellHeight: cellH) {
             for row in range(rowCount) key row {
@@ -623,7 +638,7 @@ component AnimatedSectionBlock(section, order) {
                     }
                 }.justify(.start).frame(height: cellH)
             }
-        }.padding(leading: 10, bottom: section.title != "" ? 7 : 0)
+        }.padding(leading: isPopup() ? 0 : 10, bottom: title != "" ? 7 : 0)
     }.fillWidth().id(section.id)
 }
 
@@ -684,12 +699,12 @@ component PickerBody() {
                         if section.kind == "statusBanner" {
                             HStack {
                                 Spacer()
-                                Text(upper(section.text)).font(size: 13).color(.secondary).textAlign(.center)
+                                Text(upper(section.remainingSeconds != nil ? l10n("CustomStatus.Expires", emojies.duration(section.remainingSeconds)) : l10n("CustomStatus.Expires.Promo"))).font(size: 13).color(.secondary).textAlign(.center)
                                 Spacer()
                             }.padding(h: 16, v: 10).fillWidth().id(section.id)
                         } else if section.kind == "stickyHeader" {
                             HStack(spacing: 8) {
-                                Text(upper(section.title)).font(size: 12, weight: .medium).color(.secondary).lineLimit(1)
+                                Text(upper(stickyTitle(section))).font(size: 12, weight: .medium).color(.secondary).lineLimit(1)
                                 Spacer()
                                 if section.clearable {
                                     Button {
@@ -699,7 +714,7 @@ component PickerBody() {
                                         .accessibility(l10n("VoiceOver.Common.Clear"), role: "button")
                                         .onTap { emojies.clearRecentReactions() }
                                 }
-                            }.padding(leading: 20, trailing: 16).frame(height: 30).fillWidth()
+                            }.padding(leading: isPopup() ? 10 : 20, trailing: isPopup() ? 8 : 16).frame(height: 30).fillWidth()
                                 .background(isClearBg() || usesPickerStyle() ? "clear" : "card")
                                 .id(section.id)
                         } else if section.kind == "unicodeBlock" {
@@ -712,7 +727,7 @@ component PickerBody() {
                     }
                 }.loadMore(threshold: 200, hasMore: data.hasMoreSearch, loading: data.searchLoading, token: count(data.sections))
                 Rect().fill("clear").frame(height: 56 + data.bottomInset).fillWidth()
-            }.fillWidth().fillHeight()
+            }.fillWidth().fillHeight().bendsBottom(popupMaterial != "")
             if data.searchActive && !hasResults() {
                 SearchStatusOverlay()
             }

@@ -10,7 +10,6 @@ import InputDataUI
 import Localization
 import SceneEffects
 import ShortPeerRow
-import SelectPeersUI
 import LoomCore
 import LoomTelegram
 import LoomUI
@@ -302,25 +301,24 @@ enum GiveawayLoomLibrary {
 
         func pickRecipients(_ values: Value, window: Window, reply: @escaping (Value) -> Void) {
             let selected = Set(peerIds(values))
-            let behavior = SelectChannelMembersBehavior(peerId: peerId, peerChannelMemberContextsManager: context.peerChannelMemberCategoriesContextsManager, limit: 10, settings: [.remote, .excludeBots])
-            if !selected.isEmpty {
-                behavior.additionTopItem = .init(title: L.giveaway.starChooseRandomly, color: theme.colors.accent, icon: BoostHooks.shared.iconGiveawayRandomResult().precomposed(theme.colors.accent), callback: {
+            let chooseRandomly: BoostGiveawayChooseRandomlyItem? = selected.isEmpty ? nil : BoostGiveawayChooseRandomlyItem(
+                title: L.giveaway.starChooseRandomly,
+                color: theme.colors.accent,
+                icon: BoostHooks.shared.iconGiveawayRandomResult().precomposed(theme.colors.accent),
+                action: {
                     reply(.list([]))
-                    closeSelectModalPeers(in: window)
-                })
-            }
+                }
+            )
             let postbox = context.account.postbox
-            let selection = selectModalPeers(window: window, context: context, title: L.giveaway.typeSpecificModalSelectUsers, behavior: behavior, selectedPeerIds: selected)
+            let selection = BoostHooks.shared.selectGiveawayRecipients(window, context, peerId, L.giveaway.typeSpecificModalSelectUsers, selected, chooseRandomly)
             |> mapToSignal { ids in postbox.transaction { transaction in ids.compactMap { transaction.getPeer($0) } } }
             |> deliverOnMainQueue
             picker.set(selection.start(next: { reply(.list($0.map(peerRecord))) }))
         }
 
         func pickChannel(_ values: Value, window: Window, reply: @escaping (Value) -> Void) {
-            let settings: SelectPeerSettings = isGroup ? [.channels, .groups] : [.channels]
-            let behavior = SelectChatsBehavior(settings: settings, excludePeerIds: peerIds(values), limit: 1)
             let postbox = context.account.postbox
-            let selection = selectModalPeers(window: window, context: context, title: L.giveaway.channelsAddSelectChannel, behavior: behavior)
+            let selection = BoostHooks.shared.selectGiveawayChannel(window, context, isGroup, peerIds(values), L.giveaway.channelsAddSelectChannel)
             |> mapToSignal { ids in postbox.transaction { transaction in ids.first.flatMap(transaction.getPeer) } }
             |> deliverOnMainQueue
             picker.set(selection.start(next: { [weak self] peer in

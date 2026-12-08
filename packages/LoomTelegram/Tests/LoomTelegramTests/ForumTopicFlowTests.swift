@@ -52,13 +52,7 @@ final class ForumTopicFlowTests: XCTestCase {
         XCTAssertEqual(doc.meta["doneEnabled"]?.asString, "canSave")
         XCTAssertEqual(doc.meta["ready"]?.asString, "editor")
         XCTAssertEqual(doc.meta["analytics"]?.asString, "chat.forum_topic_editor")
-        let environment = DefaultEnvironment(strings: environmentStrings ?? [
-            "ForumTopic.New.TopicName": "ENTER TOPIC NAME",
-            "ForumTopic.New.TopicIcon": "SELECT TOPIC ICON",
-            "ForumTopic.Edit.TopicName": "TOPIC NAME",
-            "ForumTopic.Edit.TopicIcon": "TOPIC ICON",
-            "ForumTopic.Edit.General.Show": "Show in Topics",
-        ])
+        let environment = try DefaultEnvironment(strings: environmentStrings ?? englishScreenStrings())
         let runtime = LoomRuntime(document: doc, environment: environment, initialState: state, libraries: libraries, trust: .app)
         runtime.activateSources()
         _ = runtime.flush()
@@ -95,6 +89,7 @@ final class ForumTopicFlowTests: XCTestCase {
         XCTAssertEqual(media(runtime, "forumTopic:icon:"), ["letter:0:A"])
         XCTAssertEqual(media(runtime, "forumTopic:picker:"), ["letter:0:"])
         XCTAssertEqual(find(runtime) { $0.kind == .text }.map { $0.style.text }, ["ENTER TOPIC NAME", "SELECT TOPIC ICON"])
+        XCTAssertEqual(find(runtime) { $0.kind == .textField }.map { $0.style.placeholder }, ["Topic Name"])
         XCTAssertTrue(find(runtime) { $0.kind == .toggle }.isEmpty)
 
         calls = []
@@ -117,7 +112,7 @@ final class ForumTopicFlowTests: XCTestCase {
         XCTAssertEqual(calls, ["open:-1001,77"])
         calls = []
         handle(runtime, "created", [.string(""), .string("generic")])
-        XCTAssertEqual(calls, ["info:ForumTopic.Error.Create"])
+        XCTAssertEqual(calls, ["info:Couldn't create the topic: generic"])
     }
 
     func testPickerPicksRespectPremiumAndSwitchTheIcon() throws {
@@ -179,7 +174,7 @@ final class ForumTopicFlowTests: XCTestCase {
         XCTAssertEqual(calls, ["back"])
         calls = []
         handle(runtime, "saved", [.string("generic")])
-        XCTAssertEqual(calls, ["info:ForumTopic.Error.Edit"])
+        XCTAssertEqual(calls, ["info:Couldn't save the topic: generic"])
 
         handle(runtime, "input", [.string("name"), .string("Topic")])
         XCTAssertFalse(bar(runtime).1)
@@ -214,7 +209,10 @@ final class ForumTopicFlowTests: XCTestCase {
         XCTAssertEqual(calls, ["editor:-1001,true"])
         XCTAssertTrue(media(runtime, "forumTopic:picker:").isEmpty)
         XCTAssertEqual(media(runtime, "forumTopic:icon:"), ["general"])
-        XCTAssertEqual(find(runtime) { $0.kind == .text }.map { $0.style.text }.prefix(3), ["TOPIC NAME", "TOPIC ICON", "Show in Topics"])
+        XCTAssertEqual(find(runtime) { $0.kind == .text }.map { $0.style.text }, [
+            "TOPIC NAME", "TOPIC ICON", "Show in Topics",
+            "If the 'General' topic is hidden, group members can pull down in the topic list to view it.",
+        ])
         let toggle = try XCTUnwrap(find(runtime) { $0.kind == .toggle }.first)
         XCTAssertTrue(toggle.style.value > 0.5, "Show is on while the topic is visible")
         XCTAssertTrue(toggle.style.disabled, "disabled until the manage right is known")

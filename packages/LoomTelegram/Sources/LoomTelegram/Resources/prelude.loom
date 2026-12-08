@@ -260,22 +260,27 @@ component PeerRow(id, avatar, title, status = "", statusColor = "secondary", val
         .onMenu { emit("menu", id) }.id(id)
         .accessibilityAction(deleting && deletable && enabled ? l10n("VoiceOver.Common.Remove") : (button != "" ? button : "")) { if deleting && deletable { emit("remove", id) } else { emit("button", id) } }
 }
-component ChatListRow(id, avatar, title, text = "", date = "", pinned = false, muted = false, label = "") {
+component ChatListRowHighlight(fill = "listSelection") {
+    HStack(spacing: 0) { Spacer() }.frame(height: 64).fillWidth().background(fill)
+        .cornerRadius(14, curve: "continuous").margin(leading: 3, top: 3, trailing: 4).transition("none")
+}
+component ChatListRow(id, avatar, title, text = "", date = "", pinned = false, muted = false, label = "", selected = false) {
     ZStack(alignment: .topLeading) {
+        if selected { ChatListRowHighlight() }
         Image(avatar).frame(width: 50, height: 50).margin(leading: 10, top: 10)
         VStack(spacing: 0, alignment: .leading) {
             HStack(spacing: 0, alignment: .center) {
-                Text(title).font(size: 14, weight: .medium).color(.text).lineLimit(1)
+                Text(title).font(size: 14, weight: .medium).color(selected ? "listSelectionText" : "text").lineLimit(1)
                 if muted { Image("icon.chatListMuted").margin(leading: 4) }
                 Spacer()
-                Text(date).font(size: 12).color(.secondary).lineLimit(1).margin(leading: 3).priority(1)
+                Text(date).font(size: 12).color(selected ? "listSelectionGray" : "secondary").lineLimit(1).margin(leading: 3).priority(1)
             }.pixelCenter("round").padding(trailing: 2).fillWidth()
-            if text != "" { Text(text).font(size: 13).color(.secondary).lineLimit(2).margin(top: 2, trailing: pinned ? 20 : 0) }
+            if text != "" { Text(text).font(size: 13).color(selected ? "listSelectionGray" : "secondary").lineLimit(2).margin(top: 2, trailing: pinned ? 20 : 0) }
         }.padding(leading: 70, top: 8, trailing: 7).fillWidth()
         if pinned { VStack(spacing: 0, alignment: .trailing) { Spacer(); Image("icon.chatListPinned") }.padding(trailing: 10, bottom: 10).fillWidth().fillHeight() }
-        VStack(spacing: 0) { Spacer(); Divider() }.padding(leading: 70, trailing: 1).fillWidth().fillHeight()
+        if !selected { VStack(spacing: 0) { Spacer(); Divider() }.padding(leading: 70, trailing: 1).fillWidth().fillHeight().transition("none") }
     }.frame(height: 70).fillWidth().pressColor("#00000000")
-        .onTap { emit("open", id) }.onMenu { emit("menu", id) }.id(id).accessibility(label != "" ? label : title)
+        .onTap { emit("open", id) }.onMenu { emit("menu", id) }.id(id).accessibility(label != "" ? label : title, selected: selected ? true : nil)
 }
 component StickerHeader(source, text, size = 120, color = "listGray") {
     StickerHeaderContent(source: source, size: size) {
@@ -460,7 +465,9 @@ component ThemeStrip(themes, selected) {
     VStack(spacing: 0) {
         ScrollView(.horizontal, reveal: "theme." + selected) {
             Spacer().frame(width: 5)
-            for t in themes key t.id { ThemeCard(id: t.id, title: t.title, image: t.image, selected: t.id == selected, loading: t.loading == true, platform: t.platform == true, isNew: t.isNew == true) }
+            for t in themes key t.id {
+                slot card(t) { ThemeCard(id: t.id, title: t.title, image: t.image, selected: t.id == selected, loading: t.loading == true, platform: t.platform == true, isNew: t.isNew == true) }
+            }
             Spacer().frame(width: 10)
         }.accessibility(l10n("VoiceOver.Common.Theme"), role: "group")
     }.padding(v: 12).fillWidth()
@@ -602,14 +609,14 @@ component SegmentBarItem(title, selected, separator, width, height) {
         }
     }.spacing(0).frame(width: width, height: height).pressScale(1.03).pressOpacity(1).accessibility(title, role: "radioButton", value: selected ? "1" : "0")
 }
-component MenuRow(title, icon = "", key = "", checked = false, submenu = false, destructive = false, enabled = true, iconSpace = false, selected = false, pick = -1, lottie = "", hot = false, spans = nil, wrap = 0, badge = "", badgeSpace = false, nameMark = nil, lock = "", lockWidth = 9, checkImage = "icon.menuSelected", drawable = nil, custom = nil, height = 26, accessory = nil, extra = 0, loading = "", afterName = nil, minTitle = 0, hoverText = "", hoverLottie = "", textTop = 2, spansTop = 2) {
+component MenuRow(title, icon = "", key = "", checked = false, submenu = false, destructive = false, enabled = true, iconSpace = false, selected = false, pick = -1, lottie = "", hot = false, spans = nil, wrap = 0, badge = "", badgeSpace = false, nameMark = nil, lock = "", lockWidth = 9, checkImage = "icon.menuSelected", drawable = nil, custom = nil, height = 26, accessory = nil, extra = 0, loading = "", afterName = nil, minTitle = 0, fixedTitle = false, arrowSpace = false, hoverText = "", hoverLottie = "", textTop = 2, spansTop = 2) {
     VStack(spacing: 0) {
         Button {
-            if drawable != nil { Media(drawable.source + (hot ? ":hot" : "")).frame(width: drawable.width, height: drawable.height) Spacer().frame(width: 6) } else if lottie != "" { Media("lottie:" + lottie + (hot ? ":menu:hot" : ":menu")).frame(width: 18, height: 18).color(enabled ? (destructive ? "red" : "text") : "secondary@0.75") Spacer().frame(width: 6) } else if icon != "" { Image(icon).frame(width: 18, height: 18).contentMode("stretch").opacity(enabled ? 1 : 0.4) Spacer().frame(width: 6) } else if iconSpace { Spacer().frame(width: 24) }
+            if drawable != nil { Media(drawable.source + (hot ? ":hot" : "")).frame(width: drawable.width, height: drawable.height) Spacer().frame(width: 6) } else if lottie != "" { Media("lottie:" + lottie + (hot ? ":menu:hot" : ":menu")).frame(width: 18, height: 18).color(enabled ? (destructive ? "red" : "text@0.85") : "secondary@0.75") Spacer().frame(width: 6) } else if icon != "" { Image(icon).frame(width: 18, height: 18).contentMode("stretch").opacity(enabled ? 1 : 0.4) Spacer().frame(width: 6) } else if iconSpace { Spacer().frame(width: 24) }
             if minTitle > 0 {
                 ZStack(alignment: .leading) {
                     HStack(spacing: 0) {
-                        Text(title).font(size: 13).color(enabled ? (destructive ? "red" : "text") : "secondary@0.75").lineLimit(1).smoothFonts().padding(top: 2)
+                        Text(title).font(size: 13).color(enabled ? (destructive ? "red" : "text@0.85") : "secondary@0.75").lineLimit(1).smoothFonts().padding(top: 2)
                         if nameMark != nil {
                             Spacer().frame(width: 2)
                             Media(nameMark.source).frame(width: nameMark.width, height: nameMark.height).opacity(enabled ? 1 : 0.6)
@@ -620,7 +627,7 @@ component MenuRow(title, icon = "", key = "", checked = false, submenu = false, 
                             Image(afterName.image).frame(width: afterName.width, height: afterName.height).accessibility(role: "none")
                         }
                         Spacer()
-                    }.frame(minWidth: minTitle).offset(y: hot && hoverText != "" ? -26 : 0).opacity(hot && hoverText != "" ? 0 : 1).animation(.spring)
+                    }.frame(width: fixedTitle ? minTitle : nil, minWidth: minTitle).offset(y: hot && hoverText != "" ? -26 : 0).opacity(hot && hoverText != "" ? 0 : 1).animation(.spring)
                     if hoverText != "" {
                         HStack(spacing: 0) {
                             Spacer().frame(width: 2)
@@ -631,7 +638,7 @@ component MenuRow(title, icon = "", key = "", checked = false, submenu = false, 
                     }
                 }
             } else {
-                if custom != nil { Media(custom.source).frame(width: custom.width, height: custom.height) } else if spans != nil { Text(spans: spans).font(size: 13).color(enabled ? (destructive ? "red" : "text") : "secondary@0.75").lineLimit(1).padding(top: spansTop) } else if wrap > 0 { Text(title).font(size: 13).color(enabled ? (destructive ? "red" : "text") : "secondary@0.75").smoothFonts().frame(maxWidth: wrap - 28).padding(top: 4, bottom: 2) } else { Text(title).font(size: 13).color(enabled ? (destructive ? "red" : "text") : "secondary@0.75").lineLimit(1).smoothFonts().padding(top: textTop) }
+                if custom != nil { Media(custom.source).frame(width: custom.width, height: custom.height) } else if spans != nil { Text(spans: spans).font(size: 13).color(enabled ? (destructive ? "red" : "text@0.85") : "secondary@0.75").lineLimit(1).padding(top: spansTop) } else if wrap > 0 { Text(title).font(size: 13).color(enabled ? (destructive ? "red" : "text@0.85") : "secondary@0.75").smoothFonts().frame(maxWidth: wrap - 28).padding(top: 4, bottom: 2) } else { Text(title).font(size: 13).color(enabled ? (destructive ? "red" : "text@0.85") : "secondary@0.75").lineLimit(1).smoothFonts().padding(top: textTop) }
                 if nameMark != nil {
                     Spacer().frame(width: 2)
                     Media(nameMark.source).frame(width: nameMark.width, height: nameMark.height).opacity(enabled ? 1 : 0.6)
@@ -646,11 +653,15 @@ component MenuRow(title, icon = "", key = "", checked = false, submenu = false, 
                 Rect().background(loading).cornerRadius(3, curve: "circular").frame(minWidth: extra > 10 ? extra - 10 : 0, height: 6).fillWidth()
                 Spacer().frame(width: 10)
             } else {
-                Spacer().frame(minWidth: (key != "" ? 20 : 0) + (submenu ? 23 : 0) + (checked ? 9 : 0) + (lock != "" ? 27 - lockWidth - (checked ? 4 : 0) : 0) + extra)
+                Spacer().frame(minWidth: (key != "" ? 20 : 0) + (submenu || arrowSpace ? 23 : 0) + (checked ? 9 : 0) + (lock != "" ? 27 - lockWidth - (checked ? 4 : 0) : 0) + extra)
             }
             if accessory != nil {
                 if accessory.text != nil {
                     HStack(spacing: 0) { Text(accessory.text).font(size: 11, weight: "medium").color(accessory.color).lineLimit(1) }.justify(.center).padding(leading: 4, trailing: 4).frame(minWidth: 16, height: 16).background("accent").cornerRadius(8)
+                } else if accessory.slot != nil {
+                    ZStack(alignment: .trailing) {
+                        if accessory.image != nil { Image(accessory.image).frame(width: accessory.width, height: accessory.height).transition(.fade).animation(duration: 0.2, curve: "easeOut") }
+                    }.frame(width: accessory.slot, height: accessory.height)
                 } else if accessory.image != nil {
                     Image(accessory.image).frame(width: accessory.width, height: accessory.height).opacity(hoverText != "" && hot ? 0 : 1).animation(.spring)
                 } else if accessory.spinner != nil {
@@ -660,8 +671,8 @@ component MenuRow(title, icon = "", key = "", checked = false, submenu = false, 
                 }
                 if (accessory.gap ?? 0) > 0 { Spacer().frame(width: accessory.gap) }
             }
-            if key != "" { Text(key).font(size: 13).color("secondary@0.75").lineLimit(1).opacity(enabled ? 1 : 0.8).smoothFonts().padding(top: 1) }
-            if submenu { Image("icon.menuMore").opacity(enabled ? 1 : 0.4).padding(leading: 2) }
+            if key != "" { Text(key).font(size: 13).color("text@0.25").lineLimit(1).opacity(enabled ? 1 : 0.8).smoothFonts().padding(top: 1) }
+            if submenu || arrowSpace { Image("icon.menuMore").opacity(!submenu ? 0 : enabled ? 0.85 : 0.4).padding(leading: 2) }
             if lock != "" && checked { Image(lock).padding(trailing: 4) } else if lock != "" { Image(lock).offset(x: (lockWidth - 9) / 2) }
             if checked { Image(checkImage).frame(width: 9, height: 18).contentMode("center").opacity(enabled ? 1 : 0.4) }
             if badgeSpace {
@@ -739,7 +750,7 @@ component MenuPeerRow(title, avatar, status = "", ring = false, lock = false, en
     }.padding(leading: 5, trailing: 5, top: 1, bottom: 1).fillWidth()
 }
 component MenuSeparator() {
-    VStack(spacing: 0) { Rect().background("grayIcon@0.14").frame(height: 1).fillWidth().hardEdges() }.padding(leading: 14, trailing: 14, top: 2, bottom: 2).fillWidth()
+    VStack(spacing: 0) { Rect().background("text@0.14").frame(height: 1).fillWidth().hardEdges() }.padding(leading: 14, trailing: 14, top: 2, bottom: 2).fillWidth()
 }
 component Menu(items = [], selected = -1, hovered = -1) {
     VStack(spacing: 0) {
@@ -755,7 +766,7 @@ component Menu(items = [], selected = -1, hovered = -1) {
             } else if (items[i].avatar ?? "") != "" {
                 MenuPeerRow(title: items[i].title, avatar: items[i].avatar, status: items[i].status ?? "", ring: items[i].ring == true, lock: items[i].lock == true, enabled: items[i].enabled != false, selected: i == selected, pick: i, lockImage: items[i].lockImage ?? "").id("menu." + str(i))
             } else {
-                MenuRow(title: (items[i].wrap ?? 0) == 0 && items[i].full != true && substring(items[i].title, 30) != "" ? substring(items[i].title, 0, 27) + "..." : items[i].title, icon: items[i].image ?? "", key: items[i].key ?? "", checked: items[i].checked == true, submenu: items[i].more == true || count(items[i].items ?? []) > 0, destructive: items[i].destructive == true, enabled: items[i].enabled != false, iconSpace: count(lit) > 0 && contains(lit, blocks[i]), selected: i == selected, pick: i, lottie: items[i].lottie ?? "", hot: i == hovered && items[i].enabled != false, spans: items[i].spans, wrap: items[i].wrap ?? 0, badge: items[i].badge ?? "", badgeSpace: items[i].badgeSpace == true, nameMark: items[i].nameMark, lock: items[i].lock ?? "", lockWidth: items[i].lockWidth ?? 9, checkImage: items[i].checkImage ?? "icon.menuSelected", drawable: items[i].drawable, custom: items[i].custom, height: items[i].height ?? 26, accessory: items[i].accessory, extra: items[i].extra ?? 0, loading: items[i].loading ?? "", afterName: items[i].afterName, minTitle: items[i].minTitle ?? 0, hoverText: items[i].hoverText ?? "", hoverLottie: items[i].hoverLottie ?? "", textTop: items[i].textTop ?? 2, spansTop: items[i].spansTop ?? 2).id("menu." + str(i))
+                MenuRow(title: (items[i].wrap ?? 0) == 0 && items[i].full != true && substring(items[i].title, 30) != "" ? substring(items[i].title, 0, 27) + "..." : items[i].title, icon: items[i].image ?? "", key: items[i].key ?? "", checked: items[i].checked == true, submenu: items[i].more == true || count(items[i].items ?? []) > 0, destructive: items[i].destructive == true, enabled: items[i].enabled != false, iconSpace: count(lit) > 0 && contains(lit, blocks[i]), selected: i == selected, pick: i, lottie: items[i].lottie ?? "", hot: i == hovered && items[i].enabled != false, spans: items[i].spans, wrap: items[i].wrap ?? 0, badge: items[i].badge ?? "", badgeSpace: items[i].badgeSpace == true, nameMark: items[i].nameMark, lock: items[i].lock ?? "", lockWidth: items[i].lockWidth ?? 9, checkImage: items[i].checkImage ?? "icon.menuSelected", drawable: items[i].drawable, custom: items[i].custom, height: items[i].height ?? 26, accessory: items[i].accessory, extra: items[i].extra ?? 0, loading: items[i].loading ?? "", afterName: items[i].afterName, minTitle: items[i].minTitle ?? 0, fixedTitle: items[i].fixedTitle == true, arrowSpace: items[i].arrowSpace == true, hoverText: items[i].hoverText ?? "", hoverLottie: items[i].hoverLottie ?? "", textTop: items[i].textTop ?? 2, spansTop: items[i].spansTop ?? 2).id("menu." + str(i))
             }
         }
     }.padding(top: 5, bottom: 5).fillWidth()
@@ -1139,25 +1150,30 @@ component GiftTransferHeaderBody(h) {
 }
 component GiftTransferHeader(h) {
     ZStack(alignment: .topLeading) {
+        let key = ["transfer": "Gift.Transfer.Confirmation.Title", "withdraw": "Gift.Withdraw.Title",
+            "buy": "StarGift.Sell.Alert.Title.ConfirmPayment", "sell": "StarGift.Nft.ConfirmSale",
+            "resetTheme": "ChatTheme.UniqueGift.Replace.Title"][h.kind]
+        let title = key != nil ? l10n(key) : h.title
+        let onlyTon = h.showsOnlyTon ? l10n("StarGift.Sell.Alert.OnlyTon") : (h.onlyTon ?? "")
         VStack(spacing: 0, alignment: .center) {
-            if h.onlyTon != "" {
-                Text(h.onlyTon).font(.body).color(.muted).textAlign(.center).frame(maxWidth: 200).id("header.onlyTon")
+            if onlyTon != "" {
+                Text(onlyTon).font(.body).color(.muted).textAlign(.center).frame(maxWidth: 200).id("header.onlyTon")
             }
             if h.buy {
                 HStack(spacing: 0, alignment: .center) {
-                    GiftTransferHeaderBuyChip(title: h.buyStars, selected: h.starsSelected, kind: "stars")
-                    GiftTransferHeaderBuyChip(title: h.buyTon, selected: !h.starsSelected, kind: "ton")
+                    GiftTransferHeaderBuyChip(title: h.buyStars ?? l10n("StarGift.Sell.Alert.PayInStars"), selected: h.starsSelected, kind: "stars")
+                    GiftTransferHeaderBuyChip(title: h.buyTon ?? l10n("StarGift.Sell.Alert.PayInTon"), selected: !h.starsSelected, kind: "ton")
                 }.frame(height: 26)
             }
             Spacer().frame(height: 15)
             GiftTransferHeaderBody(h: h)
             Spacer()
             if h.bold {
-                Text(h.title).font(size: 14, weight: .bold).color(.text).lineLimit(1).padding(bottom: 10).id("header.title")
+                Text(title).font(size: 14, weight: .bold).color(.text).lineLimit(1).padding(bottom: 10).id("header.title")
             } else {
-                Text(h.title).font(size: 14, weight: .medium).color(.text).lineLimit(1).padding(bottom: 10).id("header.title")
+                Text(title).font(size: 14, weight: .medium).color(.text).lineLimit(1).padding(bottom: 10).id("header.title")
             }
-        }.pixelCenter("round").frame(height: h.height).fillWidth().accessibility(h.title, role: "groupWithChildren", value: h.label).id("header")
+        }.pixelCenter("round").frame(height: h.height).fillWidth().accessibility(title, role: "groupWithChildren", value: h.label).id("header")
         if h.close {
             ImageButton(image: "icon.glassClose", width: 36, height: 36, scale: 1.03)
                 .glass(radius: 18).margin(top: 10, leading: 10)
@@ -1283,7 +1299,7 @@ component WalletCollectibleHero(hero, art, width) {
         content
     }.frame(width: width, height: h.height).accessibility(h.titleSpoken ?? "", role: h.titleSpoken == nil ? "group" : h.titleSpoken == "" ? "" : "groupWithChildren")
 }
-component WalletDetailsTable(table, receipt = false, label = "", intro = ["phase": "", "tick": 0, "reveal": 0], colors = nil, id = "") {
+component WalletDetailsTable(table, receipt = false, label = "", intro = ["phase": "", "tick": 0, "reveal": 0], colors = nil, id = "", spoken = nil) {
     let line = colors.line ?? "track|text@0.1"
     let background = colors.background ?? "card"
     let labelBackground = colors.label ?? (receipt ? "text@0.043|text@0.157" : "background|surface")
@@ -1321,7 +1337,7 @@ component WalletDetailsTable(table, receipt = false, label = "", intro = ["phase
                                 }
                                 if row.action != "" && row.showAction {
                                     ZStack { Text(row.action).font(size: 11).color(.accent).lineLimit(1).offset(y: 1) }.frame(width: row.actionWidth, height: 18)
-                                        .background(.accent, opacity: 0.1).cornerRadius(9, curve: "continuous").pressScale(1.03).accessibility(row.actionLabel, role: "button")
+                                        .background(.accent, opacity: 0.1).cornerRadius(9, curve: "continuous").pressScale(1.03).accessibility(row.actionLabel ?? ((row.label ?? "") + " " + l10n("VoiceOver.Common.Info")), role: "button")
                                         .id("detail_action_" + row.id).onTap { emit("detailAction", row.id) }.margin(leading: 6).offset(y: row.actionY)
                                 }
                             }.padding(leading: 12)
@@ -1332,7 +1348,7 @@ component WalletDetailsTable(table, receipt = false, label = "", intro = ["phase
             }.fillWidth()
             Rect().fill(.clear).border(line, 1).cornerRadius(20, curve: "continuous").fillWidth().fillHeight()
         }.font(size: 13).cornerRadius(20, curve: "path").clip().fillWidth()
-            .accessibility(label, value: t.spoken, role: "group")
+            .accessibility(label, value: spoken ?? t.spoken, role: "group")
     }.padding(h: 20).id(id)
 }
 component TrimTimeline(t, id = "timeline", label = l10n("VoiceOver.Media.TrimmedRange")) {

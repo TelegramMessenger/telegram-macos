@@ -2,17 +2,6 @@ import SwiftSignalKit
 import AppKit
 import ColorPalette
 public final class AppMenu {
-    @available(macOS 26.0, *)
-    public static func makeGlassBackdrop(cornerRadius: CGFloat = 12) -> NSGlassEffectView {
-        let glass = NSGlassEffectView(frame: .zero)
-        glass.style = .regular
-        glass.cornerRadius = cornerRadius
-        glass.tintColor = nil
-        glass.wantsLayer = true
-        return glass
-    }
-
-    
     public enum ItemMode {
         case normal
         case destruct
@@ -47,7 +36,19 @@ public final class AppMenu {
         public var backgroundColor: NSColor {
             return colors.background.withAlphaComponent(0.7)
         }
+        private var usesPlainGlass: Bool {
+            return [systemPalette.name, whitePalette.name].contains(colors.name)
+        }
+        public var glassTintColor: NSColor? {
+            if usesPlainGlass {
+                return nil
+            }
+            return colors.background.withAlphaComponent(0.4)
+        }
         public func backdropColor(nativeGlass: Bool, blur: Bool) -> NSColor {
+            if nativeGlass && usesPlainGlass {
+                return .clear
+            }
             if nativeGlass || (blur && colors.isDark) {
                 return colors.background.withAlphaComponent(0.35)
             }
@@ -148,7 +149,6 @@ public let AppMenuCursorAppearanceExtraHeight: CGFloat = 40
 public protocol AppMenuCursorAppearance: AnyObject {
     var canAppearFromCursor: Bool { get }
     func appearFromCursor(_ point: NSPoint)
-    func setMenuBackdropHeight(_ height: CGFloat)
 }
 
 public extension NSColor {

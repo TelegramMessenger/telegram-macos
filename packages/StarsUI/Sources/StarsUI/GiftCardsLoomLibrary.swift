@@ -60,12 +60,12 @@ public final class GiftCardsLoom {
     private let backdrops: UniqueGiftLoomImages
 
     private static let cardRecordShape = LoomShape.of(sorted: [
-        "avatar", "backdrop", "backdropCenter", "clip", "dark", "giftId", "glass", "height", "id",
+        "avatar", "backdrop", "clip", "dark", "giftId", "glass", "height", "id",
         "invisible", "key", "label", "locked", "market", "patternOnly", "payment", "pinned",
         "premiumBorder", "price", "priceBadge", "ribbon", "starsLine", "sticker", "surface", "text",
         "tint", "toggle", "ton", "value",
     ])
-    private static let ribbonShape = LoomShape.of(sorted: ["art", "glass", "outline", "text"])
+    private static let ribbonShape = LoomShape.of(sorted: ["art", "outline", "text"])
     private static let tonShape = LoomShape.of(sorted: ["blur", "fill", "glass"])
 
     public init(context: any AccountContextProtocol, fallback: LoomImageSource? = nil) {
@@ -131,7 +131,6 @@ public final class GiftCardsLoom {
         let ribbonValue: Value = option.badge.map { badge in
             .record(LoomRecord(shape: Self.ribbonShape, values: [
                 .string("giftRibbon:" + key),
-                .bool(usesGlass),
                 .bool(badge.outline && !usesGlass),
                 .string("giftLettering:" + key),
             ]))
@@ -150,7 +149,6 @@ public final class GiftCardsLoom {
         return .record(LoomRecord(shape: Self.cardRecordShape, values: [
             .string(option.peer != nil ? "giftAvatar:" + key : ""),
             .string(backdrop.map { backdrops.backdrop($0, style: .item(giftCenterY: center > 0 ? center : backdropHeight / 2, cornerRadius: 16, patternOnly: patternOnly)) } ?? ""),
-            .double(Double(center)),
             .bool(!usesGlass && option.badge == nil),
             .bool(surface != nil ? true : theme.colors.isDark),
             .string(option.gift.map { String($0.id) } ?? key),
@@ -188,14 +186,12 @@ public final class GiftCardsLoom {
         cards[key] = Card(option: option, usesGlass: usesGlass, crafting: true)
         return .record([
             "id": .string(key),
-            "label": .string("\(gift.title) #\(gift.number)"),
-            "unlockAt": .int(Int(unlockAt ?? 0)),
-            "chance": .int(Int((gift.craftChancePermille ?? 0) / 10)),
-            "sticker": .string("giftSticker:" + key),
+            "title": .string(gift.title),
+            "number": .int(Int(gift.number)),
+            "unlockAt": unlockAt.map { .int(Int($0)) } ?? .null,
+            "chancePermille": gift.craftChancePermille.map { .int(Int($0)) } ?? .null,
             "backdrop": .string(backdrop.map { backdrops.backdrop($0, style: .item(giftCenterY: 44, cornerRadius: 10)) } ?? ""),
-            "tint": .string(usesGlass ? backdrop.map { Self.hex($0.colors.cardGlassTint) } ?? "" : ""),
-            "ribbonArt": .string("giftRibbon:" + key),
-            "ribbonText": .string("giftLettering:" + key),
+            "tint": .string(backdrop.map { Self.hex($0.colors.cardGlassTint) } ?? ""),
         ])
     }
 

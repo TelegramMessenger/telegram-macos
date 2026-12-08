@@ -80,24 +80,16 @@ enum NetworkUsageStatsLoomLibrary {
     }
 
     static func record(resetTimestamp: Int32, directions: (NetworkUsageCategory) -> NetworkUsageStatsDirectionsEntry) -> Value {
-        let entries = NetworkUsageCategory.allCases.map { ($0, directions($0)) }
-        let total = entries.reduce(Int64(0)) { total, entry in
-            total + (entry.1.incoming + entry.1.outgoing)
-        }
-        let items = entries.map { (category, directions) -> Value in
-            let bytes = directions.incoming + directions.outgoing
+        let items = NetworkUsageCategory.allCases.map { category -> Value in
+            let bytes = directions(category)
             return .record([
                 "id": .string(category.rawValue),
-                "count": .int(Int(bytes)),
-                "size": .string(String.prettySized(with: bytes, round: true)),
-                "sentSize": .string(String.prettySized(with: directions.outgoing, round: true)),
-                "receivedSize": .string(String.prettySized(with: directions.incoming, round: true)),
+                "incoming": .int(Int(bytes.incoming)),
+                "outgoing": .int(Int(bytes.outgoing)),
             ])
         }
         return .record([
             "ready": .bool(true),
-            "total": .int(Int(total)),
-            "totalSize": .string(String.prettySized(with: total, round: true)),
             "since": .string(resetDate(resetTimestamp)),
             "items": .list(items),
         ])

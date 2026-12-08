@@ -30,6 +30,11 @@ public struct MediaRenderHooks {
     public let cancelInteractiveFetches: (any AccountContextProtocol, MediaFetchCategory, MessageId, MediaResource) -> Void
     public let toggleInteractiveFetchPaused: (any AccountContextProtocol, String, Bool) -> Void
     public let fetchStatus: (any AccountContextProtocol, MediaFetchCategory, MessageId, MediaResource) -> Signal<MediaResourceStatus, NoError>
+    public let presentStickerPreview: (ModalPreviewProtocol, Window, any AccountContextProtocol, (QuickPreviewMedia, NSView?)?, Bool) -> Bool
+    public let wallpaperSVGImage: (Data, CGSize, (CGImage, CGSize)?, CGFloat, @escaping (CGImage?) -> Void) -> Disposable
+    public let wallpaperSVGMetadata: (Data, CGSize, @escaping (Data?) -> Void) -> Disposable
+    public let requiresPDFService: (Data, Bool) -> Bool
+    public let renderReceivedPDFPreview: (Data, @escaping (NSImage?) -> Void) -> Disposable
 
     public init(themePreview: @escaping (ColorPalette, Wallpaper, TableBackgroundMode) -> CGImage,
                 drawBackground: @escaping (TableBackgroundMode, ColorPalette, Bool, NSRect, CGContext) -> Void,
@@ -43,7 +48,12 @@ public struct MediaRenderHooks {
                 interactivelyFetched: @escaping (any AccountContextProtocol, MediaFetchCategory, MessageId, AnyMediaReference, MediaResourceReference, IndexSet, MediaResourceStatsCategory, Bool) -> Signal<Void, NoError> = { _, _, _, _, _, _, _, _ in .complete() },
                 cancelInteractiveFetches: @escaping (any AccountContextProtocol, MediaFetchCategory, MessageId, MediaResource) -> Void = { _, _, _, _ in },
                 toggleInteractiveFetchPaused: @escaping (any AccountContextProtocol, String, Bool) -> Void = { _, _, _ in },
-                fetchStatus: @escaping (any AccountContextProtocol, MediaFetchCategory, MessageId, MediaResource) -> Signal<MediaResourceStatus, NoError> = { _, _, _, _ in .single(.Local) }) {
+                fetchStatus: @escaping (any AccountContextProtocol, MediaFetchCategory, MessageId, MediaResource) -> Signal<MediaResourceStatus, NoError> = { _, _, _, _ in .single(.Local) },
+                presentStickerPreview: @escaping (ModalPreviewProtocol, Window, any AccountContextProtocol, (QuickPreviewMedia, NSView?)?, Bool) -> Bool = { _, _, _, _, _ in false },
+                wallpaperSVGImage: @escaping (Data, CGSize, (CGImage, CGSize)?, CGFloat, @escaping (CGImage?) -> Void) -> Disposable = { _, _, _, _, completion in completion(nil); return EmptyDisposable },
+                wallpaperSVGMetadata: @escaping (Data, CGSize, @escaping (Data?) -> Void) -> Disposable = { _, _, completion in completion(nil); return EmptyDisposable },
+                requiresPDFService: @escaping (Data, Bool) -> Bool = { _, _ in false },
+                renderReceivedPDFPreview: @escaping (Data, @escaping (NSImage?) -> Void) -> Disposable = { _, completion in completion(nil); return EmptyDisposable }) {
         self.themePreview = themePreview
         self.drawBackground = drawBackground
         self.topicIcon = topicIcon
@@ -57,6 +67,11 @@ public struct MediaRenderHooks {
         self.cancelInteractiveFetches = cancelInteractiveFetches
         self.toggleInteractiveFetchPaused = toggleInteractiveFetchPaused
         self.fetchStatus = fetchStatus
+        self.presentStickerPreview = presentStickerPreview
+        self.wallpaperSVGImage = wallpaperSVGImage
+        self.wallpaperSVGMetadata = wallpaperSVGMetadata
+        self.requiresPDFService = requiresPDFService
+        self.renderReceivedPDFPreview = renderReceivedPDFPreview
     }
 
     public init(themePreview: @escaping (ColorPalette, Wallpaper, TableBackgroundMode) -> CGImage,

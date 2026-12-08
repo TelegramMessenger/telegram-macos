@@ -17,7 +17,7 @@ state againLength = 0
 state level = 0
 state previous = 0
 state reduce = false from motion.reduced()
-state walletProtectionEnabled = false from passcode.walletProtectionEnabled()
+state walletProtectionEnabled = false from passcode.walletProtectionEnabled(mode == "disable")
 state currentError = ""
 state newError = ""
 state repeatError = ""
@@ -91,9 +91,11 @@ on apply(walletResetConfirmed) {
     }
 }
 
-on checked(newEmpty, againEmpty, mismatch, reserved, walletResetConfirmed) {
+on checked(newEmpty, againEmpty, different, matchesDefaultKey, walletResetConfirmed) {
     busy = false
     if !editedDuringRequest {
+        let mismatch = !newEmpty && !againEmpty && different
+        let reserved = !newEmpty && matchesDefaultKey
         if newEmpty || againEmpty || mismatch || reserved {
             newError = reserved ? invalidCode() : ""
             repeatError = mismatch ? l10n("PasscodeController.Error.Different") : ""

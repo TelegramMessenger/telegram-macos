@@ -23,7 +23,7 @@ final class LocationPickerFlowTests: XCTestCase {
         "16. Business opened at a coordinate focuses there with the pin raised, titles Set This Location; select titles Select My/This Location; neither shows the nearby bar: testBusinessAndSelectTitles",
         "17. The close button closes without a result: testCloseButtonClosesWithoutResult",
         "18. The capabilities are app-only: testCapabilitiesRequireAppTrust",
-        "19. Venue search (Swift session, no unit test: LoomTests cannot import LocationUI): resolves @foursquare once, asks requestChatContextResults with the chat peer at the search location, caches answers per query (per coordinate and query in a story), keeps the previous answer while a new one loads (not in a story), waits 0.2 s before an uncached non-empty query; the .loom contract (venues(location, query, ready) and the loading, searching, items record) is asserted in testUserLocationFocusesAndFixesSearchLocation, testNearbyExpandsAndCollapses, testSearchQueriesVenues, testStoryOpensAtCoordinate",
+        "19. Venue search (Swift session, no unit test: LoomTests cannot import LocationUI): resolves @foursquare once, asks requestChatContextResults with the chat peer at the search location, caches answers per query (per coordinate and query in a story), keeps the previous answer while a new one loads (not in a story), waits 0.2 s before an uncached non-empty query; the .loom contract (venues(location, query, ready) and the loading, query, items record) is asserted in testUserLocationFocusesAndFixesSearchLocation, testNearbyExpandsAndCollapses, testSearchQueriesVenues, testStoryOpensAtCoordinate",
         "20. Result routing (Swift onResult, no unit test): a venue id hands back that place's TelegramMediaMap (nothing if the id is unknown), otherwise a plain map at the location; select and poll callers get selectCallback(map), chat and business sendPickedLocation(coordinate, venue), before the modal closes; story results reach the selection after the close; the result records are asserted in testSendCurrentConfirmsThenSendsOnce, testVenueTapSendsTheVenue, testStorySendPreparesTheSticker, testStoryChoicesPickOnce",
         "21. Story sticker (Swift storyVenue, no unit test): reverse geocode with a 2 s timeout, title from the place, street, city, country or Location, address from the place or the placemark, queryId and resultId of a tapped place; the call and its reply are asserted in testStorySendPreparesTheSticker",
         "22. The location permission request runs when the map opens; success shows the user on the map, failure reports denied with request true: testDeniedLocationPicksThePin",
@@ -46,7 +46,7 @@ final class LocationPickerFlowTests: XCTestCase {
     }
 
     private static func venue(_ id: String, sendable: Bool = true) -> Value {
-        .record(["id": .string(id), "title": .string("T " + id), "address": .string("A " + id), "icon": .string(""), "color": .string("#008df2"), "sendable": .bool(sendable)])
+        .record(["id": .string(id), "reference": "external", "title": .string("T " + id), "address": .string("A " + id), "color": .string("#008df2"), "message": sendable ? .string("mapLocation") : .null])
     }
 
     private final class Harness {
@@ -208,8 +208,8 @@ final class LocationPickerFlowTests: XCTestCase {
             map(["event": .string("did"), "latitude": .double(lat), "longitude": .double(lon)])
         }
 
-        func venues(_ items: [Value], loading: Bool = false, searching: Bool = false) {
-            venuesUpdate?(.record(["loading": .bool(loading), "searching": .bool(searching), "items": .list(items)]))
+        func venues(_ items: [Value], loading: Bool = false, query: String = "") {
+            venuesUpdate?(.record(["loading": .bool(loading), "query": .string(query), "items": .list(items)]))
             _ = runtime.flush()
         }
 
@@ -299,10 +299,10 @@ final class LocationPickerFlowTests: XCTestCase {
         XCTAssertEqual(Harness.describe(h.pickLocation), "12.0,22.0")
         XCTAssertEqual(h.mapKey, "locationPicker:normal:dropped:locate:500")
         XCTAssertEqual(Harness.describe(h.addressArgs.last ?? .null), "12.0,22.0")
-        h.addressUpdate?(.string("1 Main St, Town"))
+        h.addressUpdate?(.record(["street": "1 Main St", "city": "Town"]))
         _ = h.runtime.flush()
         XCTAssertEqual(h.texts("current"), ["Location.Send.ThisLocation", "1 Main St, Town"])
-        h.addressUpdate?(.string(""))
+        h.addressUpdate?(.record([:]))
         _ = h.runtime.flush()
         XCTAssertEqual(h.texts("current"), ["Location.Send.ThisLocation", "Location.Send.ThisLocation.Unknown"])
         h.user(10.5, 20.5)
@@ -341,7 +341,7 @@ final class LocationPickerFlowTests: XCTestCase {
         XCTAssertEqual(h.venueArgs.last?[0], .null)
         XCTAssertTrue(h.venueArgs.last?[2].isTruthy ?? false)
 
-        let s = try Harness(self, state: ["destination": .string("story"), "story": .bool(true)])
+        let s = try Harness(self, state: ["destination": .string("story")])
         s.user(10, 20)
         s.tap("nearby")
         XCTAssertEqual(s.state("mode").text, "expanded")
@@ -378,7 +378,7 @@ final class LocationPickerFlowTests: XCTestCase {
         h.runtime.set("query", .string("pizza"))
         _ = h.runtime.flush()
         XCTAssertEqual(h.venueArgs.last?[1].text, "pizza")
-        h.venues([], searching: true)
+        h.venues([], query: "pizza")
         XCTAssertNotNil(h.find("empty"))
         h.tap("nearby")
         XCTAssertEqual(h.state("mode").text, "normal")
@@ -396,7 +396,7 @@ final class LocationPickerFlowTests: XCTestCase {
         XCTAssertEqual(h.state("mode").text, "normal")
         XCTAssertEqual(h.pickKind, "user")
 
-        let s = try Harness(self, state: ["destination": .string("story"), "story": .bool(true)])
+        let s = try Harness(self, state: ["destination": .string("story")])
         s.user(10, 20)
         s.drag(to: 12, 22)
         s.tap("nearby")
@@ -417,7 +417,7 @@ final class LocationPickerFlowTests: XCTestCase {
         _ = h.runtime.flush()
         XCTAssertEqual(h.venueArgs.last?[1].text, "cafe")
         XCTAssertEqual(Harness.describe(h.venueArgs.last?[0] ?? .null), "10.0,20.0")
-        h.venues([], searching: true)
+        h.venues([], query: "cafe")
         XCTAssertNotNil(h.find("empty"))
         XCTAssertNotNil(h.find("nearby"))
     }
@@ -463,7 +463,7 @@ final class LocationPickerFlowTests: XCTestCase {
     }
 
     func testStorySendPreparesTheSticker() throws {
-        let h = try Harness(self, state: ["destination": .string("story"), "story": .bool(true)])
+        let h = try Harness(self, state: ["destination": .string("story")])
         h.drag(to: 12, 22)
         XCTAssertEqual(Harness.describe(h.choiceArgs.last ?? .null), "12.0,22.0")
         h.tap("current")
@@ -477,19 +477,20 @@ final class LocationPickerFlowTests: XCTestCase {
     }
 
     func testStoryChoicesPickOnce() throws {
-        let h = try Harness(self, state: ["destination": .string("story"), "story": .bool(true)])
+        let h = try Harness(self, state: ["destination": .string("story")])
         h.drag(to: 12, 22)
-        let exact: Value = .record(["id": .string("exact"), "title": .string("Main St, Town"), "subtitle": .string("Street"), "latitude": .double(12), "longitude": .double(22)])
-        let city: Value = .record(["id": .string("city"), "title": .string("Town, Land"), "subtitle": .string("City"), "latitude": .double(12.5), "longitude": .double(22.5)])
-        h.choicesUpdate?(.record(["exact": .record(["id": .string("exact"), "title": .string("x"), "subtitle": .string("y"), "latitude": .double(1), "longitude": .double(2)]), "city": .null]))
+        let exact: Value = .record(["id": .string("exact"), "placemark": .record(["street": "Main St", "city": "Town"]), "latitude": .double(12), "longitude": .double(22)])
+        let city: Value = .record(["id": .string("city"), "placemark": .record(["city": "Town", "country": "Land"]), "latitude": .double(12.5), "longitude": .double(22.5)])
+        h.choicesUpdate?(.record(["exact": .record(["id": .string("exact"), "latitude": .double(1), "longitude": .double(2)]), "city": .null]))
         _ = h.runtime.flush()
         XCTAssertNotNil(h.find("current"))
         h.choicesUpdate?(.record(["exact": exact, "city": city]))
         _ = h.runtime.flush()
         XCTAssertNil(h.find("current"))
-        XCTAssertEqual(h.texts("choice-city"), ["Town, Land", "City"])
-        XCTAssertEqual(h.texts("choice-exact"), ["Main St, Town", "Street"])
+        XCTAssertEqual(h.texts("choice-city"), ["Town, Land", "Story.LocationChoices.City"])
+        XCTAssertEqual(h.texts("choice-exact"), ["Main St, Town", "Story.LocationChoices.Street"])
         h.tap("choice-city")
+        XCTAssertEqual(h.state("selectedChoiceTitle").text, "Town, Land")
         XCTAssertEqual(h.calls.last, "done:id=city;kind=choice")
         h.tap("choice-exact")
         XCTAssertEqual(h.results.count, 1)
@@ -497,9 +498,7 @@ final class LocationPickerFlowTests: XCTestCase {
 
     func testStoryOpensAtCoordinate() throws {
         let h = try Harness(self, state: [
-            "destination": .string("story"), "story": .bool(true), "pinRaised": .bool(true), "locateHidden": .bool(false),
-            "initialFocus": Self.spot(12, 22),
-            "pick": .record(["kind": .string("custom"), "location": Self.spot(12, 22, accuracy: 0)]),
+            "destination": .string("story"), "initialFocus": Self.spot(12, 22),
         ])
         XCTAssertEqual(h.calls, ["focus:12.0,22.0"])
         XCTAssertEqual(h.mapKey, "locationPicker:normal:dropped:locate:500")
@@ -517,7 +516,7 @@ final class LocationPickerFlowTests: XCTestCase {
     }
 
     func testBusinessAndSelectTitles() throws {
-        let b = try Harness(self, state: ["destination": .string("business"), "pinRaised": .bool(true), "initialFocus": Self.spot(12, 22)])
+        let b = try Harness(self, state: ["destination": .string("business"), "initialFocus": Self.spot(12, 22)])
         XCTAssertEqual(b.calls, ["focus:12.0,22.0"])
         XCTAssertEqual(b.texts("current").first, "Location.Set.Location")
         b.map(["event": .string("will")])

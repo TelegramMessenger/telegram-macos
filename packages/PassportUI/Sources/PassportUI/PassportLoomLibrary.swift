@@ -3,7 +3,6 @@ import TGUIKit
 import TelegramCore
 import Postbox
 import SwiftSignalKit
-import Localization
 import ColorPalette
 import TelegramTheme
 import TelegramContext
@@ -625,25 +624,20 @@ private final class PassportSession {
             hasPendingEmail = pendingEmail != nil
         }
         if isSettingsView {
-            let pdKeys: [SecureIdValueKey] = [.personalDetails, .idCard, .passport, .driversLicense, .internalPassport]
-            let pdDesc = values.map(\.value).filter { pdKeys.contains($0.key) }.map { $0.key.requestFieldType.rawValue }.joined(separator: ", ")
-            let aKeys: [SecureIdValueKey] = [.address, .rentalAgreement, .utilityBill, .bankStatement, .passportRegistration, .temporaryRegistration]
-            let aDesc = values.map(\.value).filter { aKeys.contains($0.key) }.map { $0.key.requestFieldType.rawValue }.joined(separator: ", ")
-            let pValue: String? = values.first(where: { $0.value.key == .phone }).flatMap {
-                if case let .phone(v) = $0.value { return formatPhoneNumber(v.phone) }
-                return nil
-            }
-            let eValue: String? = values.first(where: { $0.value.key == .email }).flatMap {
-                if case let .email(v) = $0.value { return v.email }
-                return nil
-            }
-            let saved: [Value] = [
-                .record(["id": .string("personalDetails"), "title": .string(L.secureId.identityDocument), "desc": .string(pdDesc.isEmpty ? L.secureId.requestPermissionIdentityEmpty : pdDesc), "icon": .string("passportIcon:identity")]),
-                .record(["id": .string("address"), "title": .string(L.secureId.residentialAddress), "desc": .string(aDesc.isEmpty ? L.secureId.requestPermissionAddressEmpty : aDesc), "icon": .string("passportIcon:address")]),
-                .record(["id": .string("phone"), "title": .string(L.secureId.phoneNumber), "desc": .string(pValue ?? L.secureId.requestPermissionPhoneEmpty), "icon": .string("passportIcon:phone")]),
-                .record(["id": .string("email"), "title": .string(L.secureId.email), "desc": .string(eValue ?? L.secureId.requestPermissionEmailEmpty), "icon": .string("passportIcon:email")]),
+            let keys = values.map { $0.value.key }
+            let identityKeys: [SecureIdValueKey] = [.personalDetails, .idCard, .passport, .driversLicense, .internalPassport]
+            let addressKeys: [SecureIdValueKey] = [.address, .rentalAgreement, .utilityBill, .bankStatement, .passportRegistration, .temporaryRegistration]
+            var saved: [String: Value] = [
+                "personalDetails": .list(keys.filter(identityKeys.contains).map { .string(PassportLoomLibrary.fieldKind($0)) }),
+                "address": .list(keys.filter(addressKeys.contains).map { .string(PassportLoomLibrary.fieldKind($0)) }),
             ]
-            return PassportLoomLibrary.mainRecord(mode: "settings", isRequest: false, hasPendingEmail: hasPendingEmail, hasValues: !values.isEmpty, savedFields: saved)
+            if case let .phone(phone)? = searchValue(.phone) {
+                saved["phone"] = .string(formatPhoneNumber(phone.phone))
+            }
+            if case let .email(email)? = searchValue(.email) {
+                saved["email"] = .string(email.email)
+            }
+            return PassportLoomLibrary.mainRecord(mode: "settings", isRequest: false, hasPendingEmail: hasPendingEmail, hasValues: !values.isEmpty, saved: .record(saved))
         }
         if passwordSettings == nil {
             switch passwordData {
@@ -667,9 +661,28 @@ private final class PassportSession {
         }
         let (fieldValues, canAuthorize, firstInvalidId, map) = buildRequestFields(form: form)
         requestMap = map
-        let handle = "@\(botPeer.addressName ?? "")"
-        let policyText = encryptedForm?.termsUrl != nil ? L.secureId.acceptPolicy(handle) : L.secureId.acceptHelp(handle, handle)
-        return PassportLoomLibrary.mainRecord(mode: "request", isRequest: true, hasPendingEmail: hasPendingEmail, botName: botPeer.displayTitle, botAvatar: LoomPeerAvatars.name(botPeer.id), policyText: policyText, termsUrl: encryptedForm?.termsUrl ?? "", canAuthorize: canAuthorize, firstInvalidId: firstInvalidId, fields: fieldValues)
+        return PassportLoomLibrary.mainRecord(mode: "request", isRequest: true, hasPendingEmail: hasPendingEmail, botName: botPeer.displayTitle, botAvatar: LoomPeerAvatars.name(botPeer.id), botUsername: botPeer.addressName ?? "", hasTerms: encryptedForm?.termsUrl != nil, canAuthorize: canAuthorize, firstInvalidId: firstInvalidId, fields: fieldValues)
+    }
+
+    private func fieldValue(_ value: SecureIdValue) -> Value {
+        switch value {
+        case let .address(address):
+            let country = passportCountryManager.item(bySmallCountryName: address.countryCode)?.shortName ?? address.countryCode
+            return .record(["lines": .list([address.street1, address.city, address.state, country].map(Value.string))])
+        case let .personalDetails(details):
+            let country = passportCountryManager.item(bySmallCountryName: details.countryCode)?.shortName ?? details.countryCode
+            return .record([
+                "firstName": .string(details.latinName.firstName), "lastName": .string(details.latinName.lastName),
+                "gender": .string(details.gender == .female ? "female" : "male"),
+                "birthdate": .string(details.birthdate.stringValue), "country": .string(country),
+            ])
+        case let .phone(phone):
+            return .string(formatPhoneNumber(phone.phone))
+        case let .email(email):
+            return .string(email.email)
+        default:
+            return .null
+        }
     }
 
     private func buildRequestFields(form: SecureIdForm) -> ([Value], Bool, String, [String: PassportFieldRequest]) {
@@ -711,98 +724,74 @@ private final class PassportSession {
         var filledCount = 0
         var firstInvalidId = ""
 
-        func addField(title: String, desc: String, filled: Bool, isError: Bool, req: PassportFieldRequest) {
+        func addField(_ req: PassportFieldRequest, choices: [SecureIdRequestedFormFieldValue] = [], missing: String = "", error: String = "", filled: Bool, isError: Bool) {
             let rowId = "req_\(out.count)"
             map[rowId] = req
             if (!filled || isError), firstInvalidId.isEmpty {
                 firstInvalidId = rowId
             }
-            out.append(.record([
+            var row: [String: Value] = [
                 "id": .string(rowId),
-                "title": .string(title),
-                "desc": .string(desc),
+                "primary": .string(PassportLoomLibrary.fieldKind(req.primary.valueKey)),
+                "choices": .list(choices.map { .string(PassportLoomLibrary.fieldKind($0.valueKey)) }),
                 "filled": .bool(filled),
                 "isError": .bool(isError),
-            ]))
+                "error": .string(error),
+                "missing": .string(missing),
+            ]
+            if error.isEmpty && missing.isEmpty {
+                if req.fillPrimary, let primary = req.value {
+                    row["value"] = fieldValue(primary)
+                }
+                if let document = req.relativeValue {
+                    if choices.count > 1 {
+                        row["selected"] = .string(PassportLoomLibrary.fieldKind(document.key))
+                    }
+                    if req.primary.valueKey == .address {
+                        if row["value"] == nil {
+                            row["scanCount"] = document.verificationDocuments.map { .int($0.count) }
+                        }
+                    } else {
+                        row["identifier"] = .string(document.identifier ?? "")
+                    }
+                }
+            }
+            out.append(.record(row))
         }
 
         for field in requestedFields {
             switch field {
             case let .just(f):
+                if f.valueKey == .address && !isAddressIndepend { continue }
+                if f.valueKey == .personalDetails && !isDetailsIndepend { continue }
+                var value = searchValue(f.valueKey)
+                var error = ""
                 switch f {
-                case .address:
-                    if isAddressIndepend {
-                        let fieldErrors = errors[.address] ?? [:]
-                        if let value = searchValue(f.valueKey), case let .address(address) = value {
-                            let errorText = fieldErrors[""] ?? fieldErrors.values.first ?? ""
-                            let desc = errorText.isEmpty ? [address.street1, address.city, address.state, passportCountryManager.item(bySmallCountryName: address.countryCode)?.shortName ?? address.countryCode].filter { !$0.isEmpty }.joined(separator: ", ") : errorText
-                            addField(title: L.secureId.requestPermissionResidentialAddress, desc: desc, filled: true, isError: !errorText.isEmpty, req: PassportFieldRequest(primary: f, secondary: nil, fillPrimary: true, relative: [], value: value, relativeValue: nil))
-                            filledCount += 1
-                        } else {
-                            addField(title: L.secureId.requestPermissionResidentialAddress, desc: f.emptyDescription, filled: false, isError: emptyErrors, req: PassportFieldRequest(primary: f, secondary: nil, fillPrimary: true, relative: [], value: nil, relativeValue: nil))
-                        }
+                case .personalDetails, .address:
+                    if f.valueKey == .personalDetails, hasNativeName, value?.personalDetails?.nativeName == nil {
+                        value = nil
                     }
-                case .personalDetails:
-                    if isDetailsIndepend {
-                        let fieldErrors = errors[.personalDetails] ?? [:]
-                        let errorText = fieldErrors[""] ?? fieldErrors.values.first ?? ""
-                        if let value = searchValue(f.valueKey), case let .personalDetails(details) = value, (!hasNativeName || details.nativeName != nil) {
-                            let desc = errorText.isEmpty ? [details.latinName.firstName + " " + details.latinName.lastName, details.gender.stringValue, details.birthdate.stringValue, passportCountryManager.item(bySmallCountryName: details.countryCode)?.shortName ?? details.countryCode].filter { !$0.isEmpty }.joined(separator: ", ") : errorText
-                            addField(title: L.secureId.requestPermissionPersonalDetails, desc: desc, filled: true, isError: !errorText.isEmpty, req: PassportFieldRequest(primary: f, secondary: nil, fillPrimary: true, relative: [], value: value, relativeValue: nil))
-                            filledCount += 1
-                        } else {
-                            addField(title: L.secureId.requestPermissionPersonalDetails, desc: f.emptyDescription, filled: false, isError: emptyErrors, req: PassportFieldRequest(primary: f, secondary: nil, fillPrimary: true, relative: [], value: nil, relativeValue: nil))
-                        }
+                    if value != nil {
+                        let fieldErrors = errors[f.valueKey] ?? [:]
+                        error = fieldErrors[""] ?? fieldErrors.values.first ?? ""
                     }
-                case .email:
-                    if let value = searchValue(f.valueKey), case let .email(email) = value {
-                        addField(title: f.rawValue, desc: email.email, filled: true, isError: false, req: PassportFieldRequest(primary: f, secondary: nil, fillPrimary: true, relative: [], value: value, relativeValue: nil))
-                        filledCount += 1
-                    } else {
-                        addField(title: f.rawValue, desc: f.emptyDescription, filled: false, isError: emptyErrors, req: PassportFieldRequest(primary: f, secondary: nil, fillPrimary: true, relative: [], value: nil, relativeValue: nil))
-                    }
-                case .phone:
-                    if let value = searchValue(f.valueKey), case let .phone(phone) = value {
-                        addField(title: f.rawValue, desc: formatPhoneNumber(phone.phone), filled: true, isError: false, req: PassportFieldRequest(primary: f, secondary: nil, fillPrimary: true, relative: [], value: value, relativeValue: nil))
-                        filledCount += 1
-                    } else {
-                        addField(title: f.rawValue, desc: f.emptyDescription, filled: false, isError: emptyErrors, req: PassportFieldRequest(primary: f, secondary: nil, fillPrimary: true, relative: [], value: nil, relativeValue: nil))
-                    }
-                default:
+                case .email, .phone:
                     break
+                default:
+                    continue
                 }
+                let req = PassportFieldRequest(primary: f, secondary: nil, fillPrimary: true, relative: [], value: value, relativeValue: nil)
+                addField(req, error: error, filled: value != nil, isError: value == nil ? emptyErrors : !error.isEmpty)
+                if value != nil { filledCount += 1 }
             case let .oneOf(fields):
                 guard !fields.isEmpty else { continue }
-                var descText: String
-                if fields.count == 1 {
-                    descText = L.secureId.uploadScanSingle(fields[0].rawValue.lowercased())
-                } else {
-                    let all = fields.prefix(fields.count - 1).map { $0.rawValue.lowercased() }.joined(separator: ", ")
-                    descText = L.secureId.uploadScanMulti(all, fields[fields.count - 1].rawValue.lowercased())
-                }
                 switch fields[0] {
                 case .bankStatement, .rentalAgreement, .utilityBill, .passportRegistration, .temporaryRegistration:
                     let secondary = fields.compactMap { searchValue($0.valueKey) }.first
                     let address = hasAddress ? searchValue(.address) : nil
-                    let title: String = fields.count == 1 ? fields[0].rawValue : (fields.count == 2 ? L.secureId.requestTwoDocumentsTitle(fields[0].rawValue, fields[1].rawValue) : L.secureId.requestPermissionResidentialAddress)
-                    if let docs = secondary?.verificationDocuments {
-                        descText = L.secureId.addressScans(docs.count)
-                    }
-                    if let value = address, case let .address(addr) = value, hasAddress && !isAddressIndepend {
-                        let addrText = [addr.street1, addr.city, addr.state, passportCountryManager.item(bySmallCountryName: addr.countryCode)?.shortName ?? addr.countryCode].filter { !$0.isEmpty }.joined(separator: ", ")
-                        descText = addrText
-                    }
-                    if fields.count > 1, let secondary {
-                        descText = secondary.requestFieldType.rawValue + ", " + descText
-                    }
-                    var isUnfilled = false
-                    if let secondary, let matched = fields.first(where: { secondary.requestFieldType.valueKey == $0.valueKey }) {
-                        if matched.hasTranslation && (secondary.translations?.isEmpty ?? true) {
-                            isUnfilled = true
-                            descText = L.secureId.requestUploadTranslation
-                        }
-                    }
-                    let relative: [SecureIdRequestedFormFieldValue] = secondary.flatMap { s in fields.first(where: { s.requestFieldType.valueKey == $0.valueKey }).map { [$0] } } ?? fields
+                    let matched = secondary.flatMap { value in fields.first(where: { $0.valueKey == value.key }) }
+                    let missingTranslation = matched?.hasTranslation == true && (secondary?.translations?.isEmpty ?? true)
+                    let relative = matched.map { [$0] } ?? fields
                     var mergedErrors: [String: String] = [:]
                     if hasAddress && !isAddressIndepend {
                         for (k, v) in errors[.address] ?? [:] { mergedErrors[k] = v }
@@ -811,41 +800,19 @@ private final class PassportSession {
                         for (k, v) in errors[f.valueKey] ?? [:] { mergedErrors[k] = v }
                     }
                     let errorText = mergedErrors[""] ?? mergedErrors.values.first ?? ""
-                    if !errorText.isEmpty { descText = errorText }
                     let addressField = requestedFields.first(where: { $0.valueKey == .address })?.fieldValue ?? .address
                     let req = PassportFieldRequest(primary: addressField, secondary: relative[0], fillPrimary: hasAddress && !isAddressIndepend, relative: relative, value: address, relativeValue: secondary)
-                    if secondary != nil, (!hasAddress || isAddressIndepend || address != nil), !isUnfilled {
-                        addField(title: title, desc: descText, filled: true, isError: !errorText.isEmpty, req: req)
-                        if errorText.isEmpty { filledCount += 1 }
-                    } else {
-                        addField(title: title, desc: descText, filled: false, isError: emptyErrors, req: req)
-                    }
+                    let filled = secondary != nil && (!hasAddress || isAddressIndepend || address != nil) && !missingTranslation
+                    addField(req, choices: fields, missing: missingTranslation ? "translation" : "", error: errorText, filled: filled, isError: filled ? !errorText.isEmpty : emptyErrors)
+                    if filled && errorText.isEmpty { filledCount += 1 }
                 case .passport, .idCard, .driversLicense, .internalPassport:
                     let secondary = fields.compactMap { searchValue($0.valueKey) }.first
                     let details = hasDetails ? searchValue(.personalDetails) : nil
-                    let title: String = fields.count == 1 ? fields[0].rawValue : (fields.count == 2 ? L.secureId.requestTwoDocumentsTitle(fields[0].rawValue, fields[1].rawValue) : L.secureId.requestPermissionIdentityDocument)
-                    if let secondary {
-                        descText = secondary.identifier ?? ""
-                    }
-                    if let value = details, case let .personalDetails(d) = value, hasDetails && !isDetailsIndepend {
-                        let detailText = [d.latinName.firstName + " " + d.latinName.lastName, d.gender.stringValue, d.birthdate.stringValue, passportCountryManager.item(bySmallCountryName: d.countryCode)?.shortName ?? d.countryCode].filter { !$0.isEmpty }.joined(separator: ", ")
-                        descText = (secondary != nil ? descText + ", " : "") + detailText
-                    }
-                    if fields.count > 1, let secondary {
-                        descText = secondary.requestFieldType.rawValue + ", " + descText
-                    }
-                    var isUnfilled = false
-                    if let secondary, let matched = fields.first(where: { secondary.requestFieldType.valueKey == $0.valueKey }) {
-                        if matched.hasSelfie && secondary.selfieVerificationDocument == nil {
-                            isUnfilled = true
-                            descText = L.secureId.requestUploadSelfie
-                        }
-                        if matched.hasTranslation && (secondary.translations?.isEmpty ?? true) {
-                            isUnfilled = true
-                            descText = L.secureId.requestUploadTranslation
-                        }
-                    }
-                    let relative: [SecureIdRequestedFormFieldValue] = secondary.flatMap { s in fields.first(where: { s.requestFieldType.valueKey == $0.valueKey }).map { [$0] } } ?? fields
+                    let matched = secondary.flatMap { value in fields.first(where: { $0.valueKey == value.key }) }
+                    let missingSelfie = matched?.hasSelfie == true && secondary?.selfieVerificationDocument == nil
+                    let missingTranslation = matched?.hasTranslation == true && (secondary?.translations?.isEmpty ?? true)
+                    let missing = missingTranslation ? "translation" : (missingSelfie ? "selfie" : "")
+                    let relative = matched.map { [$0] } ?? fields
                     var mergedErrors: [String: String] = [:]
                     if hasDetails && !isDetailsIndepend {
                         for (k, v) in errors[.personalDetails] ?? [:] { mergedErrors[k] = v }
@@ -854,15 +821,11 @@ private final class PassportSession {
                         for (k, v) in errors[f.valueKey] ?? [:] { mergedErrors[k] = v }
                     }
                     let errorText = mergedErrors[""] ?? mergedErrors.values.first ?? ""
-                    if !errorText.isEmpty { descText = errorText }
                     let personalField = requestedFields.first(where: { $0.valueKey == .personalDetails })?.fieldValue ?? .personalDetails(nativeName: true)
                     let req = PassportFieldRequest(primary: personalField, secondary: relative[0], fillPrimary: hasDetails && !isDetailsIndepend, relative: relative, value: details, relativeValue: secondary)
-                    if secondary != nil, (!hasDetails || isDetailsIndepend || details != nil), !isUnfilled, (!hasNativeName || details?.personalDetails?.nativeName != nil) {
-                        addField(title: title, desc: descText, filled: true, isError: !errorText.isEmpty, req: req)
-                        if errorText.isEmpty { filledCount += 1 }
-                    } else {
-                        addField(title: title, desc: descText, filled: false, isError: emptyErrors, req: req)
-                    }
+                    let filled = secondary != nil && (!hasDetails || isDetailsIndepend || details != nil) && missing.isEmpty && (!hasNativeName || details?.personalDetails?.nativeName != nil)
+                    addField(req, choices: fields, missing: missing, error: errorText, filled: filled, isError: filled ? !errorText.isEmpty : emptyErrors)
+                    if filled && errorText.isEmpty { filledCount += 1 }
                 default:
                     break
                 }
@@ -896,11 +859,11 @@ private final class PassportSession {
         return .record(base.merging(phoneFields.stateValues()) { $1 })
     }
 
-    private func documentRecord(_ doc: SecureIdVerificationDocument, header: String, errorText: String?) -> Value {
+    private func documentRecord(_ doc: SecureIdVerificationDocument, errorText: String?) -> Value {
         let id = passportDocId(doc)
         let status: String
         let isError: Bool
-        let uploading: Bool
+        var uploadPercent: Int?
         let progress: Double
         switch doc {
         case let .remote(file):
@@ -911,29 +874,27 @@ private final class PassportSession {
                 status = timestampFormatter.string(from: Date(timeIntervalSince1970: TimeInterval(file.timestamp)))
                 isError = false
             }
-            uploading = false
             progress = 1
         case let .local(local):
             switch local.state {
             case .uploaded:
                 status = timestampFormatter.string(from: Date())
                 isError = false
-                uploading = false
                 progress = 1
             case let .uploading(p):
-                status = L.secureId.fileUploadProgress("\(Int(p * 100.0))%")
+                uploadPercent = Int(p * 100.0)
+                status = ""
                 isError = false
-                uploading = true
                 progress = Double(p)
             }
         }
         return .record([
             "id": .string(id),
             "thumb": .string(LoomMediaImages.name("passport_\(id)")),
-            "header": .string(header),
             "status": .string(status),
             "isError": .bool(isError),
-            "uploading": .bool(uploading),
+            "uploading": .bool(uploadPercent != nil),
+            "uploadPercent": uploadPercent.map(Value.int) ?? .null,
             "progress": .double(progress),
         ])
     }
@@ -953,11 +914,11 @@ private final class PassportSession {
 
         let fileDocs = active.relative.flatMap { files[$0.valueKey] } ?? []
         let transDocs = active.relative.flatMap { translations[$0.valueKey] } ?? []
-        let fileRecords = fileDocs.enumerated().map { idx, doc in
-            documentRecord(doc, header: L.secureId.scanNumber(idx + 1), errorText: rErrors[passportDocErrorKey(doc)])
+        let fileRecords = fileDocs.map { doc in
+            documentRecord(doc, errorText: rErrors[passportDocErrorKey(doc)])
         }
-        let transRecords = transDocs.enumerated().map { idx, doc in
-            documentRecord(doc, header: L.secureId.scanNumber(idx + 1), errorText: rErrors[passportDocErrorKey(doc)])
+        let transRecords = transDocs.map { doc in
+            documentRecord(doc, errorText: rErrors[passportDocErrorKey(doc)])
         }
         let countryCode = address?.countryCode ?? ""
         let countryName = countryCode.isEmpty ? "" : passportCountryName(for: countryCode, countries: countries)
@@ -968,9 +929,7 @@ private final class PassportSession {
             "hasRelative": .bool(active.relative != nil),
             "hasTranslation": .bool(active.relative?.hasTranslation ?? false),
             "canDelete": .bool(canDelete),
-            "deleteTitle": .string(relativeValue != nil ? L.secureId.deleteIdentity : L.secureId.deleteAddress),
-            "deleteConfirm": .string(active.relative == nil ? L.secureId.confirmDeleteAddress : L.secureId.confirmDeleteDocument),
-            "deleteOption": .string(active.hasMainField ? L.secureId.confirmDeleteAddress : ""),
+            "hasSavedDocument": .bool(relativeValue != nil),
             "street1": .string(address?.street1 ?? ""),
             "street2": .string(address?.street2 ?? ""),
             "city": .string(address?.city ?? ""),
@@ -1020,75 +979,29 @@ private final class PassportSession {
         )
 
         let effectiveResidence = active.residenceOverride ?? draft.residence
-        var showNativeName = false
-        var nativeTitle = L.secureId.nameNativeHeaderEmpty
-        var nativeDesc = ""
-        if let primary = active.primary, case let .personalDetails(nativeName) = primary, nativeName, !effectiveResidence.isEmpty {
-            if configuration?.nativeLanguageByCountry[effectiveResidence] != "en" {
-                showNativeName = true
-                let countryTitle = passportCountryName(for: effectiveResidence, countries: countries)
-                if let lang = configuration?.nativeLanguageByCountry[effectiveResidence] {
-                    let key = "Passport.Language.\(lang)"
-                    let localized = localizedString(key)
-                    if localized == key {
-                        nativeDesc = L.secureId.nameNativeDescLanguage(countryTitle)
-                    } else {
-                        nativeTitle = L.secureId.nameNativeHeader(localized.uppercased())
-                        nativeDesc = L.secureId.nameNativeDescEmpty
-                    }
-                } else {
-                    nativeDesc = L.secureId.nameNativeDescLanguage(countryTitle)
-                }
-            }
+        let language = configuration?.nativeLanguageByCountry[effectiveResidence]
+        let showNativeName: Bool
+        if case let .personalDetails(nativeName)? = active.primary {
+            showNativeName = nativeName && !effectiveResidence.isEmpty && language != "en"
+        } else {
+            showNativeName = false
         }
 
-        var idTitle = ""
-        var idPlaceholder = ""
-        var frontUploadIcon = "icon.passportPassport"
-        if let rel = active.relative {
-            switch rel {
-            case .passport, .internalPassport:
-                idTitle = L.secureId.identityPassportPlaceholder
-                idPlaceholder = L.secureId.identityPassportInputPlaceholder
-                frontUploadIcon = "icon.passportPassport"
-            case .idCard:
-                idTitle = L.secureId.identityCardIdPlaceholder
-                idPlaceholder = L.secureId.identityCardIdInputPlaceholder
-                frontUploadIcon = "icon.passportIdCard"
-            case .driversLicense:
-                idTitle = L.secureId.identityLicensePlaceholder
-                idPlaceholder = L.secureId.identityLicenseInputPlaceholder
-                frontUploadIcon = "icon.passportDriverLicense"
-            default:
-                break
-            }
-        }
-
-        let isMainNotFront = !(active.relative?.hasBacksideDocument ?? false)
         let frontDoc = active.relative.flatMap { frontSideFile[$0.valueKey] }.map {
-            documentRecord($0, header: isMainNotFront ? L.secureId.uploadTitleMainPage : L.secureId.uploadTitleFrontSide, errorText: rErrors["front_side"])
+            documentRecord($0, errorText: rErrors["front_side"])
         }
         let backDoc = active.relative.flatMap { backSideFile[$0.valueKey] }.map {
-            documentRecord($0, header: L.secureId.uploadTitleReverseSide, errorText: rErrors["reverse_side"])
+            documentRecord($0, errorText: rErrors["reverse_side"])
         }
         let selfieDoc = active.relative.flatMap { selfies[$0.valueKey] }.map {
-            documentRecord($0, header: L.secureId.identitySelfie, errorText: rErrors["selfie"])
+            documentRecord($0, errorText: rErrors["selfie"])
         }
         let transDocs = active.relative.flatMap { translations[$0.valueKey] } ?? []
-        let transRecords = transDocs.enumerated().map { idx, doc in
-            documentRecord(doc, header: L.secureId.scanNumber(idx + 1), errorText: rErrors[passportDocErrorKey(doc)])
+        let transRecords = transDocs.map { doc in
+            documentRecord(doc, errorText: rErrors[passportDocErrorKey(doc)])
         }
 
-        let genderLabel: String = draft.gender == "male" ? L.secureId.genderMale : (draft.gender == "female" ? L.secureId.genderFemale : "")
         let canDelete = details != nil || relativeValue != nil
-        let deleteConfirm: String
-        if active.primary != nil && active.relative != nil {
-            deleteConfirm = L.secureId.confirmDeleteDocument
-        } else if active.primary != nil {
-            deleteConfirm = L.secureId.deleteConfirmPersonalDetails
-        } else {
-            deleteConfirm = L.secureId.confirmDeleteDocument
-        }
 
         return .record([
             "ready": .bool(true),
@@ -1098,19 +1011,11 @@ private final class PassportSession {
             "hasBackside": .bool(active.relative?.hasBacksideDocument ?? false),
             "hasSelfie": .bool(active.relative?.hasSelfie ?? false),
             "hasTranslation": .bool(active.relative?.hasTranslation ?? false),
-            "isMainNotFront": .bool(isMainNotFront),
-            "idTitle": .string(idTitle),
-            "idPlaceholder": .string(idPlaceholder),
-            "frontUploadDesc": .string(active.relative?.uploadFrontTitleText ?? ""),
-            "backUploadDesc": .string(active.relative?.uploadBackTitleText ?? ""),
-            "frontUploadIcon": .string(frontUploadIcon),
+            "documentKind": .string(active.relative.map { PassportLoomLibrary.fieldKind($0.valueKey) } ?? ""),
             "showNativeName": .bool(showNativeName),
-            "nativeTitle": .string(nativeTitle),
-            "nativeDesc": .string(nativeDesc),
+            "nativeLanguage": language.map(Value.string) ?? .null,
             "canDelete": .bool(canDelete),
-            "deleteTitle": .string(relativeValue != nil ? L.secureId.deleteIdentity : L.secureId.deletePersonalDetails),
-            "deleteConfirm": .string(deleteConfirm),
-            "deleteOption": .string(active.primary != nil && active.relative != nil ? L.secureId.deletePersonalDetails : ""),
+            "hasSavedDocument": .bool(relativeValue != nil),
             "firstName": .string(draft.firstName),
             "middleName": .string(draft.middleName),
             "lastName": .string(draft.lastName),
@@ -1118,7 +1023,6 @@ private final class PassportSession {
             "middleNameNative": .string(draft.middleNameNative),
             "lastNameNative": .string(draft.lastNameNative),
             "gender": .string(draft.gender),
-            "genderLabel": .string(genderLabel),
             "birthDay": .string(draft.birthDay),
             "birthMonth": .string(draft.birthMonth),
             "birthYear": .string(draft.birthYear),
@@ -1168,9 +1072,9 @@ private final class PassportSession {
                     completion("secretMismatch")
                 case let .passwordError(err):
                     if case .limitExceeded = err {
-                        self.passwordError = L.secureId.passwordErrorLimit
+                        self.passwordError = "limit"
                     } else {
-                        self.passwordError = L.secureId.passwordErrorInvalid
+                        self.passwordError = "invalid"
                     }
                     self.notifyMain()
                     completion("invalid")
@@ -1225,17 +1129,17 @@ private final class PassportSession {
         emailCodeError = nil
         emailActivationDisposable.set(showModalProgress(signal: context.engine.auth.confirmTwoStepRecoveryEmail(code: code) |> deliverOnMainQueue, for: window).start(error: { [weak self] error in
             guard let self else { return }
-            let text: String
+            let errorCode: String
             switch error {
-            case .invalidEmail: text = L.twoStepAuth.emailInvalid
-            case .invalidCode: text = L.twoStepAuth.emailCodeInvalid
-            case .expired: text = L.twoStepAuth.emailCodeExpired
-            case .flood: text = L.twoStepAuth.floodError
-            case .generic: text = L.unscoped.unknownError
+            case .invalidEmail: errorCode = "invalidEmail"
+            case .invalidCode: errorCode = "invalidCode"
+            case .expired: errorCode = "expired"
+            case .flood: errorCode = "flood"
+            case .generic: errorCode = "generic"
             }
-            self.emailCodeError = text
+            self.emailCodeError = errorCode
             self.notifyMain()
-            completion(text)
+            completion(errorCode)
         }, completed: { [weak self] in
             guard let self else { return }
             let savedPwd: String?
@@ -2286,7 +2190,7 @@ private final class PassportSession {
                 ValuesSelectorValue(localized: L.secureId.genderFemale, value: "female"),
             ]
             if let modal = ValuesSelectorModalController(values: items, selected: items.first(where: { $0.value == selected }), title: L.secureId.identityPlaceholderGender, onComplete: { picked in
-                call.send(event, [.string(picked.value), .string(picked.localized)])
+                call.send(event, [.string(picked.value)])
             }) { showModal(with: modal, for: window(for: call)) }
         }
         libraries.implementAction("passport.setResidence") { args, _ in
@@ -2357,6 +2261,24 @@ private final class PassportSession {
 }
 
 enum PassportLoomLibrary {
+    static func fieldKind(_ key: SecureIdValueKey) -> String {
+        switch key {
+        case .personalDetails: return "personalDetails"
+        case .passport: return "passport"
+        case .internalPassport: return "internalPassport"
+        case .driversLicense: return "driversLicense"
+        case .idCard: return "idCard"
+        case .address: return "address"
+        case .utilityBill: return "utilityBill"
+        case .bankStatement: return "bankStatement"
+        case .rentalAgreement: return "rentalAgreement"
+        case .passportRegistration: return "passportRegistration"
+        case .temporaryRegistration: return "temporaryRegistration"
+        case .phone: return "phone"
+        case .email: return "email"
+        }
+    }
+
     static func mapFieldKey(_ raw: String) -> String {
         switch raw {
         case "street_line1": return "street1"
@@ -2432,7 +2354,7 @@ enum PassportLoomLibrary {
         ])
     }
 
-    static func mainRecord(mode: String, isRequest: Bool, hasRecoveryEmail: Bool = false, hasPendingEmail: Bool = false, hasValues: Bool = false, botName: String = "", botAvatar: String = "", passwordError: String = "", temporaryPasswordMismatch: Bool = false, pendingPattern: String = "", pendingCodeLength: Int = 0, emailCodeError: String = "", policyText: String = "", termsUrl: String = "", canAuthorize: Bool = false, firstInvalidId: String = "", savedFields: [Value] = [], fields: [Value] = []) -> Value {
+    static func mainRecord(mode: String, isRequest: Bool, hasRecoveryEmail: Bool = false, hasPendingEmail: Bool = false, hasValues: Bool = false, botName: String = "", botAvatar: String = "", passwordError: String = "", temporaryPasswordMismatch: Bool = false, pendingPattern: String = "", pendingCodeLength: Int = 0, emailCodeError: String = "", botUsername: String = "", hasTerms: Bool = false, canAuthorize: Bool = false, firstInvalidId: String = "", saved: Value = .record([:]), fields: [Value] = []) -> Value {
         .record([
             "ready": .bool(true),
             "mode": .string(mode),
@@ -2447,11 +2369,11 @@ enum PassportLoomLibrary {
             "pendingPattern": .string(pendingPattern),
             "pendingCodeLength": .int(pendingCodeLength),
             "emailCodeError": .string(emailCodeError),
-            "policyText": .string(policyText),
-            "termsUrl": .string(termsUrl),
+            "botUsername": .string(botUsername),
+            "hasTerms": .bool(hasTerms),
             "canAuthorize": .bool(canAuthorize),
             "firstInvalidId": .string(firstInvalidId),
-            "savedFields": .list(savedFields),
+            "saved": saved,
             "fields": .list(fields),
         ])
     }

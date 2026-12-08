@@ -24,6 +24,10 @@ final class SetupEmailFlowTests: XCTestCase {
             let email = args.first?.text ?? ""
             return .bool(email.contains("@") && email.contains(".") && !email.contains("://"))
         }
+        libraries.implement("loginEmail.hasURLHostOrScheme") { args in
+            guard let url = URL(string: args.first?.text ?? "") else { return .bool(false) }
+            return .bool(url.host != nil || url.scheme != nil)
+        }
         libraries.implementSource("loginEmail.sendCode") { args, _, update in
             let attempt = args[0].asInt ?? 0
             let email = args[1].text

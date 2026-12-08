@@ -33,10 +33,10 @@ state data = [
     "hasTranslateEntireChat": false,
     "isRich": false,
     "mode": "translate",
-    "copyRestriction": "",
+    "copyRestrictionKind": "",
     "canCopy": true,
     "fromCode": "",
-    "fromName": "",
+    "fromLanguageKey": nil,
     "fromHeaderSpans": nil,
     "fromBodySpans": nil,
     "fromMoreSpans": nil,
@@ -48,10 +48,10 @@ state data = [
     "fromRevealed": true,
     "fromCanReveal": false,
     "toCode": "",
-    "toName": "",
+    "toLanguageKey": nil,
     "toneId": "neutral",
     "isDefaultTone": true,
-    "toneName": "",
+    "savedTone": nil,
     "tones": [],
     "styles": [],
     "styleId": "",
@@ -78,7 +78,28 @@ func primaryButton() = [
     "imageInset": data.limitExceeded ? 6 : 0
 ]
 
-func toneMenuItems() = [["title": l10n("ChatHeader.Tone.Neutral"), "id": "tone:neutral", "checked": data.isDefaultTone]] + map(filter(data.tones, t => t.id != "neutral"), t => ["title": t.title, "id": "tone:" + t.id, "checked": data.toneId == t.id])
+func languageName(key) = key == nil ? l10n("Translate.Language.auto") : l10n(key)
+
+func styleTitle(style) = style.title ?? (
+    style.id == "formal" ? l10n("Translate.Style.Formal") :
+    style.id == "short" ? l10n("Translate.Style.Short") :
+    style.id == "savage" ? l10n("Translate.Style.Savage") :
+    style.id == "biblical" ? l10n("Translate.Style.Biblical") :
+    style.id == "posh" ? l10n("Translate.Style.Posh") :
+    style.id == "prompt" ? l10n("TranslateModal.PromptStyle") : ""
+)
+
+func toneName() {
+    let tone = first(data.tones, t => t.id == data.toneId) ?? data.tones[0]
+    return data.savedTone != nil ? (data.savedTone.title ?? l10n("Translate.ModalController.SavedStyle"))
+        : tone == nil ? "Neutral" : styleTitle(tone)
+}
+
+func copyRestrictionText(kind) = kind == "chat" ? l10n("CopyRestricted.Chat")
+    : kind == "group" ? l10n("CopyRestricted.Group")
+    : kind == "channel" ? l10n("CopyRestricted.Channel") : ""
+
+func toneMenuItems() = [["title": l10n("ChatHeader.Tone.Neutral"), "id": "tone:neutral", "checked": data.isDefaultTone]] + map(filter(data.tones, t => t.id != "neutral"), t => ["title": styleTitle(t), "id": "tone:" + t.id, "checked": data.toneId == t.id])
 
 func toMenuItems() = [["title": l10n("Translate.Tone"), "icon": "menu_tune_fork", "items": toneMenuItems()], ["separator": true]] + map(translate.languageMenu(data.toCode), l => ["title": l.title, "id": "lang:" + l.id, "checked": l.checked])
 
@@ -88,7 +109,11 @@ func tabIndex(mode) = mode == "style" ? 1 : (mode == "fix" ? 2 : 0)
 
 func resultHeaderLabel() = data.limitExceeded ? l10n("Translate.Original") : ((!data.isInputMode || data.mode == "translate") ? l10n("Translate.To") : ((data.mode == "style" && data.styleId == "" && !data.emojify) ? l10n("Translate.Original") : l10n("Translate.Result")))
 
-func toLanguageLabel() = (data.limitExceeded || (data.isInputMode && data.mode != "translate")) ? "" : (!data.isDefaultTone ? data.toName + " (" + data.toneName + ")" : data.toName)
+func toLanguageLabel() {
+    let name = languageName(data.toLanguageKey)
+    return data.limitExceeded || (data.isInputMode && data.mode != "translate") ? ""
+        : data.isDefaultTone ? name : name + " (" + toneName() + ")"
+}
 
 on change(name) {
     if name == "data" && data.ready {
@@ -240,6 +265,7 @@ component TranslateTabs(mode) {
 }
 
 component StyleChip(style, selected, itemW) {
+    let title = styleTitle(style)
     Button {
         VStack(spacing: 4, alignment: .center) {
             HStack(spacing: 0) {
@@ -250,14 +276,14 @@ component StyleChip(style, selected, itemW) {
                 }
             }.frame(width: itemW).justify(.center).pixelCenter("round")
             ZStack {
-                HStack(spacing: 0) { Text(style.title).font(size: 11, weight: .medium).color(.text).lineLimit(1) }.frame(width: itemW).justify(.center).pixelCenter("round").opacity(selected ? 1 : 0).animation(duration: 0.2, curve: "easeOut")
-                HStack(spacing: 0) { Text(style.title).font(size: 11).color(.secondary).lineLimit(1) }.frame(width: itemW).justify(.center).pixelCenter("round").opacity(selected ? 0 : 1).animation(duration: 0.2, curve: "easeOut")
+                HStack(spacing: 0) { Text(title).font(size: 11, weight: .medium).color(.text).lineLimit(1) }.frame(width: itemW).justify(.center).pixelCenter("round").opacity(selected ? 1 : 0).animation(duration: 0.2, curve: "easeOut")
+                HStack(spacing: 0) { Text(title).font(size: 11).color(.secondary).lineLimit(1) }.frame(width: itemW).justify(.center).pixelCenter("round").opacity(selected ? 0 : 1).animation(duration: 0.2, curve: "easeOut")
             }.frame(width: itemW)
         }.justify(.center).pixelCenter().frame(width: itemW, height: 60)
     }.spacing(0).frame(width: itemW, height: 60).pressScale(1.03).pressOpacity(1)
         .onTap { translate.setStyle(style.id) }
         .onMenu { if style.isCustom { ui.menu("styleMenu", styleMenuItems(style)) } }
-        .accessibility(style.title, role: "radioButton", value: selected ? "1" : "0")
+        .accessibility(title, role: "radioButton", value: selected ? "1" : "0")
         .id("style." + style.id)
 }
 
@@ -339,12 +365,14 @@ Screen {
             SectionGap()
         }
 
-        if data.copyRestriction != "" {
-            Header(text: data.copyRestriction)
+        let restriction = copyRestrictionText(data.copyRestrictionKind)
+        if restriction != "" {
+            Header(text: restriction)
         }
 
         TranslateCard() {
             if showOriginal {
+                let fromName = languageName(data.fromLanguageKey)
                 ZStack(alignment: .bottomLeading) {
                     ZStack(alignment: .bottomTrailing) {
                         VStack(spacing: 6, alignment: .leading) {
@@ -356,12 +384,12 @@ Screen {
                                             Image("icon.translateChevron")
                                         }.pixelCenter()
                                     } else {
-                                        HeaderMenuLabel(label: l10n("Translate.From"), language: data.fromName)
+                                        HeaderMenuLabel(label: l10n("Translate.From"), language: fromName)
                                     }
                                 }.spacing(0).pressScale(1.03).pressOpacity(1).tapOnPress()
                                     .onTap { ui.menu("pickFrom", translate.languageMenu(data.fromCode)) }
                                     .onMenu { ui.menu("pickFrom", translate.languageMenu(data.fromCode)) }
-                                    .accessibility(l10n("Translate.From") + " " + data.fromName, role: "button")
+                                    .accessibility(l10n("Translate.From") + " " + fromName, role: "button")
                                     .id("from_header")
                                 Spacer()
                             }.frame(height: data.fromHeaderHeight ?? 16).fillWidth()

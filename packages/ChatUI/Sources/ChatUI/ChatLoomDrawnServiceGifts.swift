@@ -1,6 +1,8 @@
 import Cocoa
 import ChatHistoryModel
 import HostedRows
+import LoomCore
+import LoomUI
 import TGUIKit
 
 extension ChatLoomDrawnService {
@@ -51,5 +53,51 @@ extension ChatLoomDrawnService {
             guard let item = entry.item as? ChatHistoryMessageRow, let view = entry.view as? ChatWalletTransferView else { return nil }
             return (item, view)
         }
+    }
+}
+
+@available(macOS 10.15, *)
+final class ChatLoomWalletTransferControl: LoomNativeControl {
+    private weak var owner: ChatLoomDrawnRows?
+    private let key: Int
+    private let card: ChatWalletTransferView
+    private weak var displayedItem: ChatLoomHistoryServiceItem?
+
+    var view: NSView { card }
+
+    init(owner: ChatLoomDrawnRows, key: Int, item: ChatLoomHistoryServiceItem,
+         data: ChatServicePayloads.WalletTransferData, size: NSSize) {
+        self.owner = owner
+        self.key = key
+        self.card = ChatWalletTransferView(frame: CGRect(origin: .zero, size: size))
+        card.set(handler: { [weak owner] control in
+            guard let item = owner?.rowItem?(key) as? ChatLoomHistoryServiceItem,
+                  let data = item.walletTransferData, !item.chatInteraction.presentation.isSelecting else { return }
+            let decrypt = data.hasEncryptedComment && (control as? ChatWalletTransferView)?.isMouseInsideCaption == true
+            item.openWalletTransfer(decryptComment: decrypt, morphSource: { [weak owner] in
+                guard let current = owner?.rowItem?(key),
+                      let view = ChatLoomDrawnService.walletRows.view(for: current) as? ChatWalletTransferView,
+                      view.window != nil else { return nil }
+                return view.morphSourceView
+            })
+        }, for: .Click)
+        apply(item, data: data, animated: false)
+    }
+
+    func update(_ element: Element, theme: LoomTheme, animated: Bool) {
+        guard let item = owner?.rowItem?(key) as? ChatLoomHistoryServiceItem,
+              let data = item.walletTransferData else { return }
+        if card.frame.size != element.frame.size {
+            card.setFrameSize(element.frame.size)
+        }
+        apply(item, data: data, animated: animated)
+    }
+
+    private func apply(_ item: ChatLoomHistoryServiceItem, data: ChatServicePayloads.WalletTransferData, animated: Bool) {
+        card.isEventLess = item.chatInteraction.presentation.isSelecting
+        guard displayedItem !== item else { return }
+        displayedItem = item
+        ChatLoomDrawnService.walletRows.register(card, item: item)
+        card.update(item: item, data: data, animated: animated)
     }
 }

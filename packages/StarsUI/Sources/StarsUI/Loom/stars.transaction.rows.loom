@@ -1,0 +1,113 @@
+import starTransaction
+import "./stars.transaction.header.loom"
+
+func plainRow(id, left, right) = ["id": id, "left": left, "right": right]
+func withBadge(row, title, action, payload) = [...row, "badgeText": title, "badgeAction": action, "badgePayload": payload]
+func valueRow(amount) = [...plainRow("value", l10n("Star.Transaction.Value"), starTransaction.groupedNumber(amount)),
+    "icon": "icon.starCurrency", "iconSize": 18, "iconFill": true]
+func peerIcon(m, peer) = peer.id == m.serviceId ? "icon.starTxAnonymous" : "starTxPeer:" + peer.id + ":20"
+func peerLink(id) = "peer:" + id
+func peerLabel(m) = m.resale ? l10n(m.value < 0 ? "Star.Transaction.From" : "Star.Transaction.To")
+    : m.uniqueNumber != nil ? l10n("Star.Transaction.Owner")
+    : m.commission != nil && m.messageCount == nil ? l10n(m.hasStarrefId ? "Star.Transaciton.ReferredUser" : "Star.Transaction.MiniApp")
+    : m.giveawayId != nil || (m.peer.user && m.value > 0) || (m.value < 0 && m.hasStarGift) ? l10n("Star.Transaction.From") : l10n("Star.Transaction.To")
+
+func personRow(id, left, name, link, icon) {
+    let span = ["text": name, "weight": "medium", "color": link == "" ? "text" : "accent"]
+    return [...plainRow(id, left, name), "rightLines": 1, "icon": icon, "iconSize": 20, "font": "medium",
+        "color": link == "" ? "text" : "accentIcon", "span": link == "" ? span : [...span, "link": link]]
+}
+
+func transactionPeerRow(m) {
+    let p = m.peer
+    let label = peerLabel(m)
+    let anonymous = m.giveawayId == nil && p.id == m.serviceId
+    let name = anonymous ? l10n("Star.Transaction.UnknwonUser") : p.compact
+    let link = m.giveawayId != nil ? m.urlPrefix + "c/" + p.internalId + "/" + str(m.giveawayId)
+        : anonymous ? "" : peerLink(p.id)
+    let row = personRow("peer", label, name, link, peerIcon(m, p))
+    let send = label == l10n("Star.Transaction.From") && m.hasStarGift && p.id != m.accountId
+        && m.ownerPeer != nil && !m.ownerPeer.channel && p.id != m.serviceId
+    return m.uniqueOwner == m.accountId ? withBadge(row, l10n("Gift.Unique.Transfer"), "transferUnique", "")
+        : send ? withBadge(row, l10n("Star.Transaction.SendGift"), "sendGift", p.id) : row
+}
+
+func messageRow(m) {
+    let peer = m.paidPeer
+    let link = m.urlPrefix + (peer.address ?? ("c/" + peer.internalId)) + "/" + str(m.messageId)
+    return [...plainRow("messageId", l10n(m.reaction ? "Star.Transaction.ReactionId" : "Star.Transaction.MessageId"), link),
+            "color": "accent", "span": ["text": link, "color": "accent", "link": link]]
+}
+
+func peerRows(m) {
+    let commission = str(m.commission / 10) + "%"
+    let affiliate = m.commission != nil && m.messageCount == nil
+    let reason = m.resale ? [plainRow("reason", l10n("Star.Transaction.Reason"), l10n(m.value > 0 ? "Star.Transaction.GiftSale" : "Star.Transaction.GiftPurchase"))]
+        : affiliate ? [[...plainRow("affiliate", l10n("Star.Transaction.Reason"), l10n("Star.Transaction.ReasonAffiliate")), "style": "affiliate", "rightLines": 1]] : []
+    let resale = m.commission != nil && m.value > 0 && m.resale ? [plainRow("resaleCommission", l10n("Star.Transaction.Commission"), commission)] : []
+    let p = m.starrefPeer
+    let referral = p != nil && m.messageCount == nil && !m.resale
+        ? [personRow("starrefPeer", l10n("Star.Transaction.MiniApp"), p.compact, peerLink(p.id), "starTxPeer:" + p.id + ":20")]
+            + (m.commission == nil ? [] : [plainRow("commission", l10n("Star.Transaction.Commission"), commission)]) : []
+    return m.peer != nil ? reason + [transactionPeerRow(m)] + resale + referral + (m.messageId != nil && m.paidPeer != nil ? [messageRow(m)] : [])
+        : m.flagGift && m.purpose != "unavailableGift" ? [personRow("anonymous", l10n("Star.Transaction.From"), l10n("Star.Transaction.UnknwonUser"), "", "icon.starTxAnonymous")] : []
+}
+
+func identifierRows(m) {
+    let id = count(m.txId) > 30 ? substring(m.txId, 0, 13) + "..." + substring(m.txId, count(m.txId) - 14) : m.txId
+    let url = count(m.url) > 40 ? substring(m.url, 0, 37) + "..." : m.url
+    return m.txId == "" || m.giveawayId != nil ? [] : [
+        [...plainRow("txId", l10n("Star.Transaction.Id"), id), "font": "code", "span": ["text": id, "color": "text", "mono": true, "link": "copy:" + m.idTarget]]
+    ] + (m.url != nil ? [[...plainRow("txUrl", l10n("Star.Transaction.TransactionUrl"), url), "color": "link",
+        "span": ["text": url, "color": "link", "link": m.urlTarget]]] : [])
+}
+
+func dateRows(m) {
+    let outgoing = isOutgoingTon(m)
+    let status = outgoing && m.failed ? l10n("Monetization.Transaction.Failed")
+        : outgoing && m.pending ? l10n("Monetization.Transaction.Pending") : nil
+    return m.purpose == "unavailableGift" ? [] : [plainRow("date", l10n("Star.Transaction.Date"), m.date + (status == nil ? "" : " — " + status))]
+}
+
+func stockRows(stock) = stock == nil ? [] : (stock.firstSale == nil ? [] : [
+    plainRow("firstSale", l10n("Star.Transaction.FirstSale"), stock.firstSale),
+    plainRow("lastSale", l10n("Star.Transaction.LastSale"), stock.lastSale)
+]) + [valueRow(stock.price)]
+
+func genericRows(m) {
+    let g = m.gift
+    let item = g.generic
+    let value = item.price + max(0, g.upgradeStars ?? 0)
+    let convert = conversionAmount(m)
+    let sale = convert == nil ? "" : l10n("Star.Transaction.SaleFor_other", convert)
+    return item == nil || g.upgraded ? [] : [withBadge(valueRow(value), sale, sale == "" ? "" : "convertStars", "")]
+        + (item.total == nil ? [] : [plainRow("availability", l10n("Star.Transaction.Availability"),
+            l10n("Star.Transaction.Availability.OfLeft", starTransaction.groupedNumber(item.remains), starTransaction.groupedNumber(item.total)))])
+        + (g.saved && managesGift(m) ? [withBadge(plainRow("visibility", l10n("Star.Transaction.Visibility"), l10n("Star.Transaction.Visibility.Info")),
+            l10n("Star.Transaction.Visibility.Hide"), "displayOnMyPage", "")] : [])
+}
+
+func rarityText(r) = r == "rare" ? l10n("Gift.Unique.Rarity.Rare") : r == "epic" ? l10n("Gift.Unique.Rarity.Epic")
+    : r == "legendary" ? l10n("Gift.Unique.Rarity.Legendary") : r == "uncommon" ? l10n("Gift.Unique.Rarity.Uncommon")
+    : r == 0 ? "<0.1%" : str(r / 10) + "%"
+
+func attributeRow(a) {
+    let label = l10n(a.kind == "model" ? "Gift.Unique.Model" : a.kind == "pattern" ? "Gift.Unique.Symbol" : "Gift.Unique.Backdrop")
+    let row = plainRow("attr." + a.kind + "." + str(a.index), label, a.name)
+    return [...withBadge(row, rarityText(a.rarity), "", ""), "rarity": a.rarity]
+}
+
+func giftRows(m) {
+    let g = m.gift
+    let u = g.unique
+    let uniqueRows = u == nil ? [] : map(filter(u.attributes, a => a.kind != "other"), a => attributeRow(a)) + [plainRow("availability", l10n("Star.Transaction.Availability"),
+        l10n("Star.Transaction.GiftUpgrade.Issued", starTransaction.groupedNumber(u.issued), starTransaction.groupedNumber(u.total)))]
+    let status = g.generic.upgradeStars != nil && !g.upgraded && m.value > 0 && (m.ownerPeer.id == m.accountId || m.ownerPeer.creator || m.transactionPeer.creator)
+    return genericRows(m) + uniqueRows + (status ? [plainRow("status", l10n("Gift.View.Status"), l10n("Gift.View.Status.NonUnique"))] : [])
+        + (g.text == nil ? [] : [["id": "comment", "style": "comment"]])
+}
+
+func transactionRows(m) = peerRows(m) + identifierRows(m) + (m.giveawayId == nil ? [] : [
+    plainRow("giveawayGift", l10n("Star.Transaction.Gift"), l10n("Star.List.Item.Count_other", m.value)),
+    plainRow("giveawayReason", l10n("Star.Transaction.Reason"), l10n("Star.Transaction.Reason.Giveaway"))
+]) + dateRows(m) + (m.purpose == "unavailableGift" ? stockRows(m.stock) : m.gift != nil ? giftRows(m) : [])

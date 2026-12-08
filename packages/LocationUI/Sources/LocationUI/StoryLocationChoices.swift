@@ -1,21 +1,16 @@
-import Localization
 import CoreLocation
 import SwiftSignalKit
 import TelegramCore
 
 struct StoryLocationChoice: Equatable {
-    let title: String
-    let subtitle: String
+    let placemark: ReverseGeocodedPlacemark?
     let venue: MediaArea.Venue
 
     static func exact(_ location: CLLocation, placemark: ReverseGeocodedPlacemark? = nil) -> Self {
-        let name = [placemark?.street, placemark?.city].compactMap { $0 }.joined(separator: ", ")
-        let title = name.isEmpty ? placemark?.country ?? L.story.locationChoicesLocation : name
-        let subtitle = placemark?.street == nil ? L.story.locationChoicesLocation : L.story.locationChoicesStreet
         let address = placemark.flatMap { placemark in
             placemark.countryCode.map { MapGeoAddress(country: $0, state: placemark.state, city: placemark.city, street: placemark.street) }
         }
-        return Self(title: title, subtitle: subtitle,
+        return Self(placemark: placemark,
                     venue: .init(latitude: location.coordinate.latitude, longitude: location.coordinate.longitude,
                         venue: nil, address: address, queryId: nil, resultId: nil))
     }
@@ -24,9 +19,8 @@ struct StoryLocationChoice: Equatable {
         let cityLocation = CLLocation(latitude: coordinate.0, longitude: coordinate.1)
         guard CLLocationCoordinate2DIsValid(cityLocation.coordinate), cityLocation.distance(from: location) < 1_000_000,
               let city = placemark.city, !city.isEmpty else { return nil }
-        let title = [city, placemark.country].compactMap { $0 }.joined(separator: ", ")
         let address = placemark.countryCode.map { MapGeoAddress(country: $0, state: placemark.state, city: city, street: nil) }
-        return Self(title: title, subtitle: L.story.locationChoicesCity,
+        return Self(placemark: placemark,
                     venue: .init(latitude: cityLocation.coordinate.latitude, longitude: cityLocation.coordinate.longitude,
                         venue: nil, address: address, queryId: nil, resultId: nil))
     }

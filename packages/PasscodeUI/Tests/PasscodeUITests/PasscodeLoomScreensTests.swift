@@ -39,13 +39,19 @@ final class PasscodeLoomScreensTests: XCTestCase {
         let config = try XCTUnwrap(entry.makeConfiguration?(environment, nil, LoomScreenArguments()))
         let libraries = try XCTUnwrap(config.libraries)
         let document = try entry.source.bundledDocument()
-        let runtime = LoomRuntime(document: document, environment: DefaultEnvironment(strings: [:]), libraries: libraries, trust: .app)
-        _ = runtime.flush()
-        XCTAssertTrue(runtime.handle("input", [.string("new"), .string("x7k2m9")]))
-        _ = runtime.flush()
-        XCTAssertEqual(runtime.value(of: "level"), .int(1))
-        XCTAssertTrue(runtime.handle("input", [.string("new"), .string("x7k2m9p")]))
-        _ = runtime.flush()
-        XCTAssertEqual(runtime.value(of: "level"), .int(2))
+        var native = LoomUIContext(theme: .light, localize: { $0 })
+        native.libraries = libraries
+        let view = LoomView(document: document, frame: .init(x: 0, y: 0, width: 480, height: 640), native: native, trust: .app)
+        let field = view.secretField("passcode.new")
+        XCTAssertTrue(field.isAttached)
+        for (passcode, level) in [("x7k2m9", 1), ("x7k2m9p", 2)] {
+            field.set(passcode)
+            XCTAssertTrue(view.handle("input", [.string("new"), .int(passcode.utf16.count)]))
+            let delivered = expectation(description: "strength result")
+            DispatchQueue.main.async { delivered.fulfill() }
+            wait(for: [delivered], timeout: 2)
+            _ = view.runtime.flush()
+            XCTAssertEqual(view.runtime.value(of: "level"), .int(level))
+        }
     }
 }

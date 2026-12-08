@@ -1,0 +1,19 @@
+[
+  {
+    "name": "idle",
+    "events": {
+      "open": [
+        "create"
+      ]
+    }
+  },
+  {
+    "name": "creating",
+    "state": {
+      "creating": true
+    },
+    "events": {
+      "createFailed": []
+    }
+  }
+]

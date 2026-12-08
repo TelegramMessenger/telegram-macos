@@ -43,6 +43,7 @@ enum ChatLoomHistoryItems {
         if let widget = ChatCompactAssistantWidgetItem.make(size, entry: entry, interaction: interaction, presentation: presentation) { return widget }
         if let widget = ChatCompactLoomWidgetItem.make(size, entry: entry, interaction: interaction, presentation: presentation) { return widget }
         if let activity = ChatCompactActivityItem.make(size, entry: entry, interaction: interaction, presentation: presentation) { return activity }
+        if let widget = ChatCompactWidgetMediaItem.makeWidget(size, entry: entry, interaction: interaction, presentation: presentation) { return widget }
         if let audio = ChatCompactGroupedAudioItem.make(size, entry: entry, interaction: interaction, presentation: presentation) { return audio }
         if let audio = ChatCompactMediaAudioItem.make(size, entry: entry, interaction: interaction, presentation: presentation) { return audio }
         if let sticker = ChatCompactStickerItem.make(size, entry: entry, interaction: interaction, presentation: presentation) { return sticker }

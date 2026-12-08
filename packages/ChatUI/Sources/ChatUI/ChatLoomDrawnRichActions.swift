@@ -195,14 +195,10 @@ enum ChatLoomDrawnRichActions {
         if parent.autoclearTimeout != nil, parent.id.peerId.namespace != Namespaces.Peer.SecretChat {
             report(parameters.media, parent: parent, parameters: parameters)
             showSingleTimeMedia(context: context, message: parent)
-        } else if toggleAudio(parent, isSingle: parameters.isWebpage, resource: parameters.resource.id, context: context) {
+        } else if parameters.toggleAudio(parent, resource: parameters.resource.id, context: context) {
         } else {
-            let controller: APController
-            if parameters.isWebpage {
-                controller = APSingleResourceController(context: context, wrapper: APSingleWrapper(resource: parameters.resource, name: L.audioController.voiceMessage, performer: parent.author?.displayTitle, duration: parameters.duration, id: parent.chatStableId, file: parameters.media as? TelegramMediaFile), streamable: false, volume: FastSettings.volumeRate)
-            } else {
-                controller = APChatVoiceController(context: context, chatLocationInput: parameters.chatLocationInput(parent), mode: parameters.chatMode, index: MessageIndex(parent), volume: FastSettings.volumeRate)
-            }
+            guard let file = parameters.media as? TelegramMediaFile else { return }
+            let controller = parameters.audioController(for: parent, file: file, context: context)
             report(parameters.media, parent: parent, parameters: parameters)
             parameters.showPlayer(controller)
             controller.start()
@@ -210,28 +206,13 @@ enum ChatLoomDrawnRichActions {
     }
 
     static func openMusic(_ parameters: ChatMediaMusicLayoutParameters, parent: Message, context: any AccountContextProtocol) {
-        if toggleAudio(parent, isSingle: parameters.isWebpage, resource: parameters.resource.id, context: context) {
+        if parameters.toggleAudio(parent, resource: parameters.resource.id, context: context) {
         } else {
-            let controller: APController
-            if parameters.isWebpage {
-                controller = APSingleResourceController(context: context, wrapper: APSingleWrapper(resource: parameters.resource, mimeType: parameters.file.mimeType, name: parameters.title, performer: parameters.performer, duration: parameters.file.duration, id: parent.chatStableId, file: parameters.file), streamable: true, volume: FastSettings.volumeRate)
-            } else {
-                controller = APChatMusicController(context: context, chatLocationInput: parameters.chatLocationInput(parent), mode: parameters.chatMode, index: MessageIndex(parent), volume: FastSettings.volumeRate)
-            }
+            let controller = parameters.audioController(for: parent, file: parameters.file, context: context)
             report(parameters.media, parent: parent, parameters: parameters)
             parameters.showPlayer(controller)
             controller.start()
         }
-    }
-
-    private static func toggleAudio(_ message: Message, isSingle: Bool, resource: MediaResourceId, context: any AccountContextProtocol) -> Bool {
-        guard let controller = ChatMediaUIHooks.shared.getAudioPlayer(context) else { return false }
-        if isSingle {
-            guard let song = controller.currentSong,
-                  ChatLoomDrawnRichPlayback.matches(song, stableId: message.chatStableId, resource: resource) else { return false }
-            return controller.playOrPause()
-        }
-        return controller.playOrPause(message.id)
     }
 
     static func article(_ layout: WPArticleLayout) -> Bool {

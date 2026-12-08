@@ -605,14 +605,13 @@ public class EntertainmentViewController<Context: AccountContextProtocol>: Teleg
         guard isLoaded() else {
             return
         }
-        let appearance = presentation.map { $0.colors.isDark ? "dark" : "light" } ?? ""
         let current = tabsTheme ?? presentation ?? theme
-        tabsState.set(EntertainmentPanelLoomLibrary.record(tabs: tabs, edge: genericView.showsTabsEdge, backing: current.colors.background, appearance: appearance, dark: current.colors.isDark))
+        tabsState.set(EntertainmentPanelLoomLibrary.record(tabs: tabs, edge: genericView.showsTabsEdge, backing: current.colors.background, overrideDark: presentation?.colors.isDark, dark: current.colors.isDark))
     }
 
     private func previewPremium(_ file: TelegramMediaFile) {
         premiumShown = true
-        premiumState.set(premiumPreview.record(file: file, width: genericView.frame.width, dark: theme.colors.isDark))
+        premiumState.set(premiumPreview.rawRecord(file: file, width: genericView.frame.width, dark: theme.colors.isDark))
     }
 
     private func closePremium() {
@@ -628,27 +627,20 @@ public class EntertainmentViewController<Context: AccountContextProtocol>: Teleg
         guard isLoaded() else {
             return
         }
-        shellState.set(.string(shellMaterial))
+        shellState.set(shellSettings.value)
     }
 
     private func warmShellMaterial() {
-        guard shellMaterial == "menu" else {
+        let settings = shellSettings
+        guard settings.floating, !settings.liquidGlass, settings.blurEnabled, !settings.liteBlur else {
             return
         }
         LoomMaterialWarmup.warm("menu", dark: (tabsTheme ?? presentation ?? theme).colors.isDark)
     }
 
-    private var shellMaterial: String {
-        guard genericView.showsGlassBackground else {
-            return "off"
-        }
-        if #available(macOS 26.0, *), System.liquidGlass, System.liquidGlassAvailable, !TelegramUtilsHooks.shared.isLite(.blur) {
-            return "glass"
-        }
-        if System.blurEnabled, !TelegramUtilsHooks.shared.isLite(.blur) {
-            return "menu"
-        }
-        return "plain"
+    private var shellSettings: EntertainmentPanelLoomLibrary.ShellSettings {
+        .init(floating: genericView.showsGlassBackground, liquidGlass: System.liquidGlassAvailable && System.liquidGlass,
+              blurEnabled: System.blurEnabled, liteBlur: TelegramUtilsHooks.shared.isLite(.blur))
     }
 
     private func installPanel() {

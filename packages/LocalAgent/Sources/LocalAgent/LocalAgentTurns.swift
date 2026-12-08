@@ -187,9 +187,49 @@ extension LocalAgentClient {
         return follow(first, stream: stream, onTranscript: onTranscript)
     }
 
+    public func queueTurn(chat: String, after: String, clientTurn: String, text: String, own: String, prefix: String, suffix: String, agent: Int?, history: [(role: String, text: String)], title: String?) -> Result<LocalAgentTurnInfo?, LocalAgentError> {
+        var input: [String: Any] = ["chat": chat, "after": after, "client_turn": clientTurn, "stream": true, "text": prefix + text + suffix, "own": own, "prefix": prefix, "suffix": suffix]
+        input["agent"] = agent
+        input["title"] = title
+        input["temporary"] = AIAssistantConversation.isTemporary(chatKey: chat)
+        input["history"] = history.map { ["role": $0.role, "text": $0.text] }
+        return request(method: "POST", path: "/v1/turns/queue", json: input, timeout: 10).flatMap { status, object in
+            switch status {
+            case 200:
+                guard let turn = LocalAgentTurnInfo(object) else { return .failure(.transport("Missing turn receipt")) }
+                return .success(turn)
+            case 400, 404, 409, 413:
+                return .success(nil)
+            default:
+                return .failure(.agent(object["error"] as? String ?? "HTTP \(status)"))
+            }
+        }
+    }
+
+    public enum QueueChange {
+        case applied
+        case started
+        case missing
+    }
+
+    public func changeQueuedTurn(chat: String, turn: String, revision: String, text: String?) -> Result<QueueChange, LocalAgentError> {
+        var input: [String: Any] = ["chat": chat, "turn": turn, "revision": revision, "remove": text == nil]
+        input["text"] = text
+        return request(method: "POST", path: "/v1/turns/change", json: input, timeout: 10).flatMap { status, object in
+            if status == 404 { return .success(.missing) }
+            guard status == 200, let changed = object["changed"] as? Bool else { return .failure(.agent(object["error"] as? String ?? "HTTP \(status)")) }
+            return .success(changed ? .applied : .started)
+        }
+    }
+
+    public func acknowledgeQueuedTurn(chat: String, turn: String) -> Result<Void, LocalAgentError> {
+        return request(method: "POST", path: "/v1/turns/ack", json: ["chat": chat, "turn": turn], timeout: 5).map { _ in () }
+    }
+
     public func turns(chat: String) -> Result<[LocalAgentTurnInfo], LocalAgentError> {
         let query = chat.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? chat
         return request(method: "GET", path: "/v1/turns?chat=\(query)", json: nil, timeout: 5).flatMap { status, object in
+            if status == 404 { return .success([]) }
             guard status == 200 else {
                 return .failure(.agent(object["error"] as? String ?? "HTTP \(status)"))
             }

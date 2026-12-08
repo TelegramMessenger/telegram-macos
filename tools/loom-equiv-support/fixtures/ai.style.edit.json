@@ -1,0 +1,14 @@
+[
+  {
+    "name": "create",
+    "events": { "primary": [], "picked": ["123"], "toggle": ["displayAuthor"] }
+  },
+  {
+    "name": "edit",
+    "state": {
+      "name": "Pirate", "instructions": "Talk like a pirate", "fileId": "123",
+      "canDelete": true, "displayAuthor": true, "button": { "title": "AIStyleModal.Save" }
+    },
+    "events": { "primary": [], "saved": [true], "deleteConfirmed": [false] }
+  }
+]

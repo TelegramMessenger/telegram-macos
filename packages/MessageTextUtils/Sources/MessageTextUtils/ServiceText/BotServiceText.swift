@@ -1,6 +1,5 @@
 import Cocoa
 import TelegramCore
-import TGCurrencyFormatter
 import Postbox
 import LoomNative
 import SwiftSignalKit
@@ -13,7 +12,6 @@ import TelegramUtils
 import TelegramMediaUtils
 import MessageUtils
 import TelegramContext
-import SecureIdUtils
 import InlineStickerLayer
 
 extension ServiceTextContext {
@@ -71,5 +69,38 @@ extension ServiceTextContext {
             break
         }
         return (text, entities)
+    }
+}
+
+public extension SentSecureValueType {
+    var rawValue: String {
+        switch self {
+        case .email:
+            return L.secureId.requestPermissionEmail
+        case .phone:
+            return L.secureId.requestPermissionPhone
+        case .passport:
+            return L.secureId.requestPermissionPassport
+        case .address:
+            return L.secureId.requestPermissionResidentialAddress
+        case .personalDetails:
+            return L.secureId.requestPermissionPersonalDetails
+        case .driversLicense:
+            return L.secureId.requestPermissionDriversLicense
+        case .utilityBill:
+            return L.secureId.requestPermissionUtilityBill
+        case .rentalAgreement:
+            return L.secureId.requestPermissionTenancyAgreement
+        case .idCard:
+            return L.secureId.requestPermissionIDCard
+        case .bankStatement:
+            return L.secureId.requestPermissionBankStatement
+        case .internalPassport:
+            return L.secureId.requestPermissionInternalPassport
+        case .passportRegistration:
+            return L.secureId.requestPermissionPassportRegistration
+        case .temporaryRegistration:
+            return L.secureId.requestPermissionTemporaryRegistration
+        }
     }
 }

@@ -72,6 +72,29 @@ final class LoomCompilerXPCTests: XCTestCase {
         listener.invalidate()
     }
 
+    #if !APP_STORE
+    func testDeveloperRequestCrossesXPCWithValidatedFields() {
+        let parsed = expectation(description: "parsed")
+        let valid = #"{"v":1,"id":"42","method":"read_file","token":"example","params":{"project":"demo","path":"plugin.json"}}"#
+        client.parseDeveloperRequest(Data(valid.utf8)) { id, method, token, params in
+            XCTAssertEqual(id, "42")
+            XCTAssertEqual(method, "read_file")
+            XCTAssertEqual(token, "example")
+            XCTAssertEqual(params, ["project": "demo", "path": "plugin.json"])
+            parsed.fulfill()
+        }
+        let refused = expectation(description: "unsupported version")
+        client.parseDeveloperRequest(Data(valid.replacingOccurrences(of: #""v":1"#, with: #""v":2"#).utf8)) { id, method, token, params in
+            XCTAssertNil(id)
+            XCTAssertNil(method)
+            XCTAssertNil(token)
+            XCTAssertNil(params)
+            refused.fulfill()
+        }
+        wait(for: [parsed, refused], timeout: 5)
+    }
+    #endif
+
     @MainActor
     func testUserSourceRejectsExternalBytecodeAndRunsWithRestrictedTrust() throws {
         let source = "Text(\"Loom\")"
@@ -92,6 +115,30 @@ final class LoomCompilerXPCTests: XCTestCase {
         XCTAssertEqual(doc.encoded(), local.document.encoded())
         XCTAssertEqual(map, local.sourceMap)
     }
+
+    #if !APP_STORE
+    func testDeveloperDiagnosticsKeepTheImportedFileAndPosition() throws {
+        let main = "documents/main.loom"
+        let module = "documents/parts.loom"
+        let source = "import \"./parts.loom\"\nstate items = []\nVStack { Tile(items: items) }"
+        func check(_ body: String) throws -> [[String: Any]] {
+            try client.diagnoseDeveloperPlugin(source, sourceID: main) { _, _ in LoomModuleSource(id: module, text: body) }
+        }
+        let warning = try XCTUnwrap(try check("component Tile(items) {\n\n\nfor row in items { Text(row) }\n}").first)
+        XCTAssertEqual(warning["severity"] as? String, "warning")
+        XCTAssertEqual(warning["file"] as? String, module)
+        XCTAssertEqual(warning["line"] as? Int, 4)
+        XCTAssertGreaterThan(warning["column"] as? Int ?? 0, 0)
+        let errors = try client.diagnoseDeveloperPlugin("VStack {\nMissingComponent()\n}", sourceID: main) { _, _ in
+            throw LoomCompilation.Failure(message: "Unexpected import")
+        }
+        let error = try XCTUnwrap(errors.last)
+        XCTAssertEqual(error["severity"] as? String, "error")
+        XCTAssertEqual(error["file"] as? String, main)
+        XCTAssertEqual(error["line"] as? Int, 2)
+        XCTAssertGreaterThan(error["column"] as? Int ?? 0, 0)
+    }
+    #endif
 
     func testPluginCompilerUsesTheRestrictedRegistryAndInMemoryModules() throws {
         let source = """

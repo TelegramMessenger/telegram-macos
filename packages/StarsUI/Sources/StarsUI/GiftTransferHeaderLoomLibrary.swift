@@ -46,12 +46,10 @@ enum GiftTransferHeaderLoomLibrary {
         let toPeer: EnginePeer?
         let context: any AccountContextProtocol
         let transferType: TransferUniqueGiftHeaderItem.TransferType
-        let title: String
         let label: String
         let height: CGFloat
-        let onlyTonText: String?
-        let buyForTonText: String?
-        let buyForStarsText: String?
+        let showsOnlyTon: Bool
+        let hasBuyToggle: Bool
         var buyForSelected: CurrencyAmount.Currency
         let hasClose: Bool
 
@@ -63,42 +61,22 @@ enum GiftTransferHeaderLoomLibrary {
             self.buyForSelected = buyForSelected
             self.hasClose = hasClose
             self.label = [gift.title + " #\(gift.number)", toPeer?._asPeer().displayTitle].compactMap { $0 }.joined(separator: ", ")
-            switch transferType {
-            case .transfer:
-                self.title = toPeer?.id == context.peerId ? L.gift.withdrawTitle : L.gift.transferConfirmationTitle
-            case .buy:
-                self.title = L.starGift.sellAlertTitleConfirmPayment
-            case .resetTheme:
-                self.title = L.chatTheme.uniqueGiftReplaceTitle
-            case let .onchainConfirmation(title):
-                self.title = title
-            case .sell:
-                self.title = L.starGift.nftConfirmSale
-            }
-
-            var onlyTonText: String?
-            var buyForTonText: String?
-            var buyForStarsText: String?
             if case let .buy(onlyTon) = transferType, !StarsHooks.shared.restrictGiftResaleToStars {
-                if onlyTon {
-                    onlyTonText = L.starGift.sellAlertOnlyTon
-                } else {
-                    buyForTonText = L.starGift.sellAlertPayInTon
-                    buyForStarsText = L.starGift.sellAlertPayInStars
-                }
+                self.showsOnlyTon = onlyTon
+                self.hasBuyToggle = !onlyTon
+            } else {
+                self.showsOnlyTon = false
+                self.hasBuyToggle = false
             }
-            self.onlyTonText = onlyTonText
-            self.buyForTonText = buyForTonText
-            self.buyForStarsText = buyForStarsText
 
             var height: CGFloat = 120
             if case .onchainConfirmation = transferType {
                 height += StarGiftOnchainOfferCard.artworkSize - 60
             }
-            if let onlyTonText {
-                let caption = NSAttributedString.initialize(string: onlyTonText, color: theme.colors.listGrayText, font: .normal(.text))
+            if showsOnlyTon {
+                let caption = NSAttributedString.initialize(string: L.starGift.sellAlertOnlyTon, color: theme.colors.listGrayText, font: .normal(.text))
                 height += TextSystem.shapeAttributedText(caption, maxWidth: 200, alignment: .center)?.size.height ?? 0
-            } else if buyForTonText != nil {
+            } else if hasBuyToggle {
                 height += 20
             }
             self.height = height
@@ -111,8 +89,19 @@ enum GiftTransferHeaderLoomLibrary {
             return false
         }
 
-        var hasBuyToggle: Bool {
-            buyForTonText != nil && buyForStarsText != nil
+        var title: String {
+            switch transferType {
+            case .transfer:
+                return toPeer?.id == context.peerId ? L.gift.withdrawTitle : L.gift.transferConfirmationTitle
+            case .buy:
+                return L.starGift.sellAlertTitleConfirmPayment
+            case .resetTheme:
+                return L.chatTheme.uniqueGiftReplaceTitle
+            case let .onchainConfirmation(title):
+                return title
+            case .sell:
+                return L.starGift.nftConfirmSale
+            }
         }
     }
 
@@ -124,13 +113,23 @@ enum GiftTransferHeaderLoomLibrary {
         let ribbon = giftOnly ? Ribbon(gift: inputs.gift) : nil
         let backdrop = UniqueGiftBackgroundContent(gift: inputs.gift).map { images.backdrop($0, giftCenterY: artwork / 2, cornerRadius: radius) } ?? ""
 
+        let kind: String
         let chevron: String
         switch inputs.transferType {
-        case .buy, .transfer, .sell:
+        case .buy:
+            kind = "buy"
+            chevron = "icon.giftTransferChevron"
+        case .transfer:
+            kind = inputs.toPeer?.id == inputs.context.peerId ? "withdraw" : "transfer"
+            chevron = "icon.giftTransferChevron"
+        case .sell:
+            kind = "sell"
             chevron = "icon.giftTransferChevron"
         case .resetTheme:
+            kind = "resetTheme"
             chevron = undoKey
         case .onchainConfirmation:
+            kind = "onchain"
             chevron = ""
         }
 
@@ -149,11 +148,9 @@ enum GiftTransferHeaderLoomLibrary {
         let sticker: String = inputs.gift.file != nil ? stickerKey : ""
         let ribbonArt: String = ribbon?.artKey ?? ""
         let ribbonText: String = ribbon?.textKey ?? ""
-        let onlyTon: String = inputs.onlyTonText ?? ""
-        let buyTon: String = inputs.buyForTonText ?? ""
-        let buyStars: String = inputs.buyForStarsText ?? ""
         let fields: [String: Value] = [
-            "title": .string(inputs.title),
+            "kind": .string(kind),
+            "title": giftOnly ? .string(inputs.title) : .null,
             "bold": .bool(giftOnly),
             "label": .string(inputs.label),
             "height": .double(Double(inputs.height)),
@@ -171,10 +168,8 @@ enum GiftTransferHeaderLoomLibrary {
             "ribbonGlass": .bool(System.liquidGlass),
             "chevron": .string(chevron),
             "avatar": .string(avatar),
-            "onlyTon": .string(onlyTon),
+            "showsOnlyTon": .bool(inputs.showsOnlyTon),
             "buy": .bool(inputs.hasBuyToggle),
-            "buyTon": .string(buyTon),
-            "buyStars": .string(buyStars),
             "starsSelected": .bool(inputs.buyForSelected == .stars),
             "close": .bool(inputs.hasClose),
         ]

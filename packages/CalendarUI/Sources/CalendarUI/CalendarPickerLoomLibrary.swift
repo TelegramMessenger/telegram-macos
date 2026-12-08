@@ -34,7 +34,7 @@ final class CalendarPickerLoomLibrary {
         let libraries = LoomLibraries([LoomTelegramLibraries.calendarPicker])
         libraries.implement("calendarPicker.month") { args in
             guard let month = CalendarPickerDates.date(args[0]) else { return .null }
-            return dates.month(month, fitsWeeks: false)
+            return dates.month(month)
         }
         libraries.implement("calendarPicker.changeYear") { args in
             guard let month = CalendarPickerDates.date(args[0]), let day = CalendarPickerDates.date(args[1]) else { return .null }
@@ -82,7 +82,7 @@ struct CalendarPickerDates {
         Int(date.timeIntervalSince1970)
     }
 
-    func month(_ month: Date, fitsWeeks: Bool, now: Date = Date()) -> Value {
+    func month(_ month: Date, now: Date = Date()) -> Value {
         let calendar = Calendar(identifier: .gregorian)
         let today = calendar.startOfDay(for: now)
         let currentMonth = calendar.dateInterval(of: .month, for: today)?.start ?? today
@@ -95,77 +95,67 @@ struct CalendarPickerDates {
         formatter.dateFormat = "LLLL"
         let monthName = formatter.string(from: start)
         formatter.dateFormat = "yyyy"
-        let year = calendar.component(.year, from: start)
-        let hiddenYear = CalendarUtils.isYearHidden(year)
-        let title = monthName + " " + (hiddenYear ? "—" : formatter.string(from: start))
-
-        let symbols = formatter.shortWeekdaySymbols ?? []
-        let weekdays = Array(symbols.dropFirst()) + Array(symbols.prefix(1))
-        var years: [Value] = []
-        if !onlyFuture {
-            if canBeNoYear { years.append(["title": "—", "id": .int(CalendarUtils.yearForNoYear)]) }
-            if currentYear >= lowYear {
-                years += stride(from: currentYear, through: lowYear, by: -1).map { year in
-                    ["title": .string(String(year)), "id": .int(year)]
-                }
-            }
-        }
-
-        let monthNumber = calendar.component(.month, from: start)
-        let lastFutureMonth = calendar.date(byAdding: .year, value: 1, to: currentMonth) ?? currentMonth
-        let previous = onlyFuture ? start > currentMonth : (hiddenYear ? monthNumber > 1 : year > lowYear || (year == lowYear && monthNumber > 1))
-        let next = onlyFuture ? start < lastFutureMonth : (hiddenYear ? monthNumber < 12 : start < currentMonth)
-        let offset = (calendar.component(.weekday, from: start) + 5) % 7
-        let numberOfDays = CalendarUtils.lastDay(ofTheMonth: start)
-        let weeks = fitsWeeks ? (offset + numberOfDays + 6) / 7 : 6
         let accessibility = DateFormatter()
         accessibility.dateStyle = .full
         accessibility.timeStyle = .none
-        let limit = limitedBy.map { calendar.startOfDay(for: $0) } ?? .distantFuture
-        let futureLimit = calendar.date(byAdding: .year, value: 1, to: today) ?? today
-        let maximum = min(limit, onlyFuture ? futureLimit : today)
-        let rows = (0 ..< weeks).map { week -> Value in
-            .list((0 ..< 7).map { column -> Value in
-                let number = week * 7 + column - offset + 1
-                guard number >= 1, number <= numberOfDays, let date = CalendarUtils.monthDay(number, date: start) else { return .null }
-                return [
-                    "number": .int(number),
-                    "date": .int(Self.timestamp(date)),
-                    "title": .string(accessibility.string(from: date)),
-                    "enabled": .bool(date <= maximum && (!onlyFuture || date >= today)),
-                    "today": .bool(date == today),
-                ]
-            })
+        var dayCalendar = calendar
+        dayCalendar.locale = .current
+        var components = dayCalendar.dateComponents([.year, .month], from: start)
+        let days = (0 ..< CalendarUtils.lastDay(ofTheMonth: start)).map { index -> Value in
+            components.day = index + 1
+            guard let day = dayCalendar.date(from: components) else { return .null }
+            return ["date": .int(Self.timestamp(day)), "title": .string(accessibility.string(from: day))]
         }
-
         return [
-            "title": .string(title),
-            "previous": previous ? .int(Self.timestamp(CalendarUtils.stepMonth(-1, date: start))) : .null,
-            "next": next ? .int(Self.timestamp(CalendarUtils.stepMonth(1, date: start))) : .null,
-            "weekdays": .list(weekdays.map { .string($0.uppercased()) }),
-            "years": .list(years),
-            "weeks": .list(rows),
-            "showsYearMenu": .bool(!onlyFuture),
+            "start": .int(Self.timestamp(start)),
+            "monthName": .string(monthName),
+            "yearName": .string(formatter.string(from: start)),
+            "monthNumber": .int(calendar.component(.month, from: start)),
+            "year": .int(calendar.component(.year, from: start)),
+            "weekday": .int(calendar.component(.weekday, from: start)),
+            "symbols": .list((formatter.shortWeekdaySymbols ?? []).map(Value.string)),
+            "days": .list(days),
+            "previousMonth": CalendarUtils.stepMonth(-1, date: start).map { .int(Self.timestamp($0)) } ?? .null,
+            "nextMonth": CalendarUtils.stepMonth(1, date: start).map { .int(Self.timestamp($0)) } ?? .null,
+            "currentMonth": .int(Self.timestamp(currentMonth)),
+            "currentYear": .int(currentYear),
+            "today": .int(Self.timestamp(today)),
+            "nextYearMonth": onlyFuture ? .int(Self.timestamp(calendar.date(byAdding: .year, value: 1, to: currentMonth) ?? currentMonth)) : .null,
+            "nextYearDay": onlyFuture ? .int(Self.timestamp(calendar.date(byAdding: .year, value: 1, to: today) ?? today)) : .null,
+            "limit": limitedBy.map { .int(Self.timestamp(calendar.startOfDay(for: $0))) } ?? .null,
+            "lowYear": .int(lowYear),
+            "noYear": .int(CalendarUtils.yearForNoYear),
+            "canBeNoYear": .bool(canBeNoYear),
+            "onlyFuture": .bool(onlyFuture),
         ]
     }
 
     func changeYear(month: Date, selectedDay: Date, year: Int?, now: Date = Date()) -> Value {
         let calendar = Calendar(identifier: .gregorian)
         let today = calendar.startOfDay(for: now)
-        let targetYear = year ?? CalendarUtils.yearForNoYear
-        let hidden = CalendarUtils.isYearHidden(targetYear)
-        guard !onlyFuture else { return .null }
-        if hidden {
-            guard canBeNoYear else { return .null }
-        } else {
-            guard targetYear >= lowYear, targetYear <= calendar.component(.year, from: today) else { return .null }
+        let currentYear = calendar.component(.year, from: today)
+        let requested = year ?? CalendarUtils.yearForNoYear
+        let hidden = CalendarUtils.isYearHidden(requested)
+        let calendarYear = hidden ? CalendarUtils.yearForNoYear : min(max(requested, lowYear), currentYear)
+        guard let targetMonth = CalendarUtils.year(calendarYear, date: month) else { return .null }
+        let day = calendar.component(.day, from: selectedDay)
+        let lastDay = CalendarUtils.lastDay(ofTheMonth: targetMonth)
+        func selection(_ date: Date) -> Value {
+            ["month": .int(Self.timestamp(CalendarUtils.monthDay(1, date: date))), "day": .int(Self.timestamp(date))]
         }
-        let targetMonth: Date = CalendarUtils.year(hidden ? CalendarUtils.yearForNoYear : targetYear, date: month)
-        let day = min(calendar.component(.day, from: selectedDay), CalendarUtils.lastDay(ofTheMonth: targetMonth))
-        var selected: Date = CalendarUtils.monthDay(day, date: targetMonth)
-        if !hidden {
-            selected = min(selected, today, limitedBy.map { calendar.startOfDay(for: $0) } ?? today)
-        }
-        return ["month": .int(Self.timestamp(CalendarUtils.monthDay(1, date: selected))), "day": .int(Self.timestamp(selected))]
+        return [
+            "dayNumber": .int(day),
+            "lastDayNumber": .int(lastDay),
+            "candidate": CalendarUtils.monthDay(day, date: targetMonth).map(selection) ?? .null,
+            "lastDay": CalendarUtils.monthDay(lastDay, date: targetMonth).map(selection) ?? .null,
+            "today": selection(today),
+            "limit": limitedBy.map { selection(calendar.startOfDay(for: $0)) } ?? .null,
+            "year": .int(requested),
+            "noYear": .int(CalendarUtils.yearForNoYear),
+            "lowYear": .int(lowYear),
+            "currentYear": .int(currentYear),
+            "canBeNoYear": .bool(canBeNoYear),
+            "onlyFuture": .bool(onlyFuture),
+        ]
     }
 }

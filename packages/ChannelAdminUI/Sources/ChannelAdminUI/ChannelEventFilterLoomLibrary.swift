@@ -1,6 +1,5 @@
 import Cocoa
 import InputDataUI
-import Localization
 import LoomCore
 import LoomTelegram
 import Postbox
@@ -17,38 +16,47 @@ enum ChannelEventFilterLoomLibrary {
         let libraries = LoomLibraries([LoomTelegramLibraries.recentActions])
         let avatars = LoomPeerAvatars(account: context.account, fallback: (context as? LoomUIContextProviding)?.loomImages)
         libraries.implementSource("recentActions.admins") { _, _, update in
-            let antiSpamBot: Signal<RenderedChannelParticipant?, NoError>
+            let antiSpamBot: Signal<Peer?, NoError>
             if let id = AntiSpamBotConfiguration.with(appConfiguration: context.appConfiguration).antiSpamBotId {
                 antiSpamBot = .single(nil) |> then(context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: id)) |> map { peer in
                     guard case let .user(user)? = peer else { return nil }
-                    return RenderedChannelParticipant(participant: .member(id: user.id, invitedAt: 0, adminInfo: nil, banInfo: nil, rank: nil, subscriptionUntilDate: nil), peer: .init(user))
+                    return user
                 })
             } else {
                 antiSpamBot = .single(nil)
             }
             let disposable = (antiSpamBot |> deliverOnMainQueue).start(next: { bot in
-                let participants = bot.map { bot in [bot] + admins.filter { $0.peer.id != bot.peer.id } } ?? admins
-                avatars.update(participants.map { $0.peer._asPeer() })
-                update(model(isChannel: isChannel, admins: participants))
+                avatars.update(bot.map { [$0] } ?? admins.map { $0.peer._asPeer() })
+                update(model(isChannel: isChannel, admins: admins, antiSpamBot: bot))
             })
             return { disposable.dispose() }
         }
         return (libraries, avatars)
     }
 
-    private static func model(isChannel: Bool, admins: [RenderedChannelParticipant]) -> Value {
+    private static func model(isChannel: Bool, admins: [RenderedChannelParticipant], antiSpamBot: Peer?) -> Value {
         let records = admins.map { admin -> Value in
-            let peer = admin.peer._asPeer()
-            let owner: Bool
-            if case .creator = admin.participant { owner = true } else { owner = false }
-            return .record([
-                "id": .string(String(peer.id.toInt64())),
-                "title": .string(peer.displayTitle),
-                "avatar": .string(LoomPeerAvatars.name(peer.id)),
-                "owner": .bool(owner),
-            ])
+            let role: String
+            switch admin.participant {
+            case .creator: role = "creator"
+            case .member: role = "member"
+            }
+            return record(admin.peer._asPeer(), role: role)
         }
-        return .record(["ready": .bool(true), "channel": .bool(isChannel), "admins": .list(records)])
+        return .record([
+            "ready": .bool(true),
+            "channel": .bool(isChannel),
+            "admins": .list(records),
+            "antiSpamBot": antiSpamBot.map { record($0, role: "member") } ?? .null,
+        ])
+    }
+
+    private static func record(_ peer: Peer, role: String) -> Value {
+        .record([
+            "id": .string(String(peer.id.toInt64())),
+            "title": .string(peer.displayTitle),
+            "role": .string(role),
+        ])
     }
 
     static func environment(_ base: LoomUIEnvironment) -> LoomUIEnvironment {

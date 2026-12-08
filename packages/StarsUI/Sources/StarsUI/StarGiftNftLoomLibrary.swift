@@ -12,7 +12,6 @@ import InAppSettings
 import TelegramTheme
 import TelegramContext
 import InlineStickers
-import Reactions
 import TelegramUtils
 import InputDataUI
 import AvatarUI
@@ -2237,7 +2236,7 @@ public enum StarGiftNftLoomLibrary {
             let weared = state.weared
             let owner = state.owner
             if weared, let owner, let file = gift.file {
-                context.reactions.setStatus(file, peer: owner._asPeer(), timestamp: context.timestamp, timeout: nil, fromRect: nil, starGift: gift)
+                StarsHooks.shared.setReactionStatus(context, file, owner._asPeer(), context.timestamp, gift)
             } else if let owner {
                 updateState { current in
                     switch current.source {
@@ -2675,7 +2674,7 @@ public enum StarGiftNftLoomLibrary {
                 wearTooltip = ""
             }
 
-            let headerValue: Value = .record([
+            let headerFields: [String: Value] = [
                 "height": .double(Double(headerHeight)),
                 "titleSpans": StarGiftLoomFormat.spans(titleAttr, defaultColor: .white, emojiFiles: &emojiFiles),
                 "titleHostSpans": titleHostSpans,
@@ -2705,7 +2704,8 @@ public enum StarGiftNftLoomLibrary {
                 "showCraftButton": .bool(showCraftButton),
                 "actions": .list(actionsList),
                 "menuItems": .list(menuItems),
-            ])
+            ]
+            let headerValue: Value = .record(headerFields)
 
             let showTopBlockchainInfo = !state.source.isCrafting && state.gift.unique?.giftAddress != nil && state.gift.unique?.hostPeerId != nil
             let visibility = state.profileVisibility
@@ -2719,17 +2719,6 @@ public enum StarGiftNftLoomLibrary {
 
             let tableValue = state.converted && !state.source.isCrafting ? buildTableValue(modalWidth: modalWidth) : .record(["leftWidth": .double(80), "rows": .list([])])
 
-            let wearTitle: String
-            let wearInfo: String
-            if case let .previewWear(_, gift) = state.source {
-                wearTitle = L.star.nftWearTitle("\(gift.title) #\(gift.number)")
-                wearInfo = L.star.nftWearInfo
-            } else {
-                wearTitle = ""
-                wearInfo = ""
-            }
-
-            let optionsList = (!state.converted && !state.source.isCrafting) ? buildOptionsList() : []
             let hasToggle: Bool = {
                 switch state.source {
                 case .giftUpgrade: return false
@@ -2763,9 +2752,6 @@ public enum StarGiftNftLoomLibrary {
                 "showProfileVisibility": .bool(showProfileVisibility),
                 "profileSaved": .bool(visibility?.saved ?? false),
                 "table": tableValue,
-                "wearTitle": .string(wearTitle),
-                "wearInfo": .string(wearInfo),
-                "options": .list(optionsList),
             ])
         }
 
@@ -2990,22 +2976,6 @@ public enum StarGiftNftLoomLibrary {
                 "leftWidth": .double(Double(maxLeft)),
                 "rows": .list(rows),
             ])
-        }
-
-        private func buildOptionsList() -> [Value] {
-            if case .previewWear = state.source {
-                return [
-                    .record(["image": .string("starGiftNftIcon:wearBadge"), "title": .string(L.gift.wearBadgeTitle), "text": .string(L.gift.wearBadgeText)]),
-                    .record(["image": .string("starGiftNftIcon:wearDesign"), "title": .string(L.gift.wearDesignTitle), "text": .string(L.gift.wearDesignText)]),
-                    .record(["image": .string("starGiftNftIcon:wearProof"), "title": .string(L.gift.wearProofTitle), "text": .string(L.gift.wearProofText)]),
-                ]
-            }
-            let isPreview = state.isPreview
-            return [
-                .record(["image": .string("icon.giftUnique"), "title": .string(L.gift.upgradeUniqueTitle), "text": .string(isPreview ? L.gift.upgradeUniqueIncludeDescription : L.gift.upgradeUniqueDescription)]),
-                .record(["image": .string("icon.giftTransferable"), "title": .string(L.gift.upgradeTransferableTitle), "text": .string(isPreview ? L.gift.upgradeTransferableIncludeDescription : L.gift.upgradeTransferableDescription)]),
-                .record(["image": .string("icon.giftTradable"), "title": .string(L.gift.upgradeTradableTitle), "text": .string(isPreview ? L.gift.upgradeUniqueIncludeDescription : L.gift.upgradeUniqueDescription)]),
-            ]
         }
 
         func makeCraftingData() -> GiftCraftingAreaData {
@@ -3481,17 +3451,17 @@ public enum StarGiftSellLoomLibrary {
         let usd = value > 0 && usdValue.isFinite ? "~$\("\(usdValue)".prettyCurrencyNumberUsd)" : ""
         let commission = context.marketComission(currency)
         let projectedAmount = value * commission * (currency == .ton ? 1_000_000_000 : 1)
-        let receiveText: String
+        let proceedsText: String
         if value > 0, let proceeds = Int64(exactly: projectedAmount.rounded(.towardZero)) {
             let amount = StarsAmount(value: proceeds, nanos: 0)
-            receiveText = L.star.nftSellInfo(CurrencyAmount(amount: amount, currency: currency).fullyFormatted)
+            proceedsText = CurrencyAmount(amount: amount, currency: currency).fullyFormatted
         } else {
-            receiveText = L.star.nftSellInfo("\(commission * 100.0)%")
+            proceedsText = "\(commission * 100.0)%"
         }
         return .record([
             "amount": valid ? amount.map { .int(Int($0)) } ?? .null : .null,
             "usd": .string(usd),
-            "receiveText": .string(receiveText),
+            "proceeds": .string(proceedsText),
         ])
     }
 }

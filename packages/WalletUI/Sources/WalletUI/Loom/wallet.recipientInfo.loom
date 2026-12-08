@@ -10,17 +10,19 @@ meta acceptsFocus = false
 import ui
 import walletTransaction
 
-state info = []
+state linkText = nil
+state linksPeer = false
 state address = ""
 state addressSpans = []
-state copyLabel = ""
-state ok = ""
 state glassAppearance = "light"
 
 on primary() { ui.done() }
 on secondary() { ui.done() }
 on openPeer() { ui.done("openPeer") }
 on copy() { walletTransaction.copyAddress(address) }
+
+func plain(text) = ["text": text, "color": "walletInfoGray"]
+func optionalPlain(text) = text == "" ? [] : [plain(text)]
 
 component AlertButton(title, color, tint = "") {
     ModalWideButton(title: title, color: color)
@@ -32,6 +34,10 @@ ScrollView {
     VStack(spacing: 0, alignment: .leading) {
         Spacer().frame(height: 1)
         VStack(spacing: 0, alignment: .center) {
+            let parts = split(l10n("Wallet.LinkedRecipientRowItem.LinkedTo", "%@"), "%@")
+            let link = linksPeer ? ["text": linkText, "color": "accent", "weight": "medium", "link": "peer"] : ["text": linkText, "color": "accent", "weight": "medium"]
+            let info = linkText == nil ? [plain(l10n("Wallet.LinkedRecipientRowItem.NotLinked"))] :
+                optionalPlain(first(parts)) + [link] + optionalPlain(join(slice(parts, 1, count(parts)), "%@"))
             Text(spans: info).font(size: 13).textAlign("center").onLink { emit("openPeer") }.id("info")
         }.padding(h: 20).fillWidth()
         Spacer().frame(height: 16)
@@ -39,11 +45,11 @@ ScrollView {
             VStack(spacing: 0, alignment: .center) {
                 Text(spans: addressSpans).textAlign("center").padding(h: 16, v: 12).fillWidth()
             }.fillWidth().background("card").cornerRadius(10).pressScale(1.03).pressOpacity(1)
-                .accessibility(copyLabel, value: address, role: "button").onTap { emit("copy") }.id("address")
+                .accessibility(l10n("VoiceOver.Common.Copy"), value: address, role: "button").onTap { emit("copy") }.id("address")
         }.padding(h: 20).fillWidth()
         Spacer().frame(height: 20)
         VStack(spacing: 0) {
-            AlertButton(title: ok, color: "accentText", tint: "accent").onTap { emit("primary") }.id("primary")
+            AlertButton(title: l10n("Modal.OK"), color: "accentText", tint: "accent").onTap { emit("primary") }.id("primary")
         }.padding(leading: 20, trailing: 20, bottom: 20).fillWidth()
     }
 }.fillHeight()

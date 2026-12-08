@@ -43,8 +43,8 @@ final class SelectColorFlowTests: XCTestCase {
             "chatBackground": .string("#ffffff"),
             "previewChatMedia": .string("selectColorPreview:1"),
             "nameColors": .list([
-                .record(["id": .string("0"), "fill": .string("selectColorFill:name:0"), "ring": .string("selectColorRing:name:0"), "label": .string("Red")]),
-                .record(["id": .string("5"), "fill": .string("selectColorFill:name:5"), "ring": .string("selectColorRing:name:5"), "label": .string("Blue")]),
+                .record(["id": .string("0"), "fill": .string("selectColorFill:name:0"), "ring": .string("selectColorRing:name:0"), "hueKeys": .list(["VoiceOver.Color.Red"])]),
+                .record(["id": .string("5"), "fill": .string("selectColorFill:name:5"), "ring": .string("selectColorRing:name:5"), "hueKeys": .list(["VoiceOver.Color.Blue"])]),
             ]),
             "selectedNameColor": .string("5"),
             "nameIconImage": .string(""),
@@ -58,8 +58,8 @@ final class SelectColorFlowTests: XCTestCase {
             "profileStatusWidth": .int(0),
             "profileStatusHeight": .int(0),
             "profileColors": .list([
-                .record(["id": .string("1"), "fill": .string("selectColorFill:profile:1"), "ring": .string("selectColorRing:profile:1"), "label": .string("Orange")]),
-                .record(["id": .string("3"), "fill": .string("selectColorFill:profile:3"), "ring": .string("selectColorRing:profile:3"), "label": .string("Green")]),
+                .record(["id": .string("1"), "fill": .string("selectColorFill:profile:1"), "ring": .string("selectColorRing:profile:1"), "hueKeys": .list(["VoiceOver.Color.Orange"])]),
+                .record(["id": .string("3"), "fill": .string("selectColorFill:profile:3"), "ring": .string("selectColorRing:profile:3"), "hueKeys": .list(["VoiceOver.Color.Green"])]),
             ]),
             "selectedProfileColor": .string("1"),
             "profileIconImage": .string(""),
@@ -71,7 +71,7 @@ final class SelectColorFlowTests: XCTestCase {
             "showGifts": .bool(false),
             "hasCollections": .bool(true),
             "collections": .list([
-                .record(["id": .string("-1"), "title": .string("My Gifts"), "icon": .string(""), "tab": .int(-1)]),
+                .record(["id": .string("-1"), "title": .null, "icon": .string(""), "tab": .int(-1)]),
                 .record(["id": .string("42"), "title": .string("Plush Pepe"), "icon": .string("selectColorCollectionIcon:7"), "tab": .int(42)]),
             ]),
             "selectedCollection": .int(0),
@@ -123,7 +123,13 @@ final class SelectColorFlowTests: XCTestCase {
     private func makeRuntime(libraries: LoomLibraries) throws -> LoomRuntime {
         let doc = try Document(data: LoomCompiler.compile(try source(), prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
         XCTAssertEqual(doc.title, "Telegram.AppearanceViewController")
-        let runtime = LoomRuntime(document: doc, lazy: false, libraries: libraries, trust: .app)
+        let environment = DefaultEnvironment(strings: [
+            "SelectColor.MyGifts": "My Gifts",
+            "VoiceOver.Common.Color": "Color",
+            "VoiceOver.Color.Red": "Red",
+            "VoiceOver.Color.Green": "Green",
+        ])
+        let runtime = LoomRuntime(document: doc, environment: environment, lazy: false, libraries: libraries, trust: .app)
         runtime.activateSources()
         _ = runtime.flush()
         return runtime
@@ -153,8 +159,10 @@ final class SelectColorFlowTests: XCTestCase {
 
         let elements = ids(in: runtime)
         let nameSwatch = try XCTUnwrap(elements["colors_0"])
+        XCTAssertEqual(nameSwatch.style.accessibilityLabel, "Color, Red")
         runtime.perform(action: try XCTUnwrap(nameSwatch.style.onTap), on: nameSwatch)
         let profileSwatch = try XCTUnwrap(elements["colors_profile_3"])
+        XCTAssertEqual(profileSwatch.style.accessibilityLabel, "Color, Green")
         runtime.perform(action: try XCTUnwrap(profileSwatch.style.onTap), on: profileSwatch)
         let nameIcon = try XCTUnwrap(elements["icon_name"])
         runtime.perform(action: try XCTUnwrap(nameIcon.style.onTap), on: nameIcon)
@@ -291,6 +299,10 @@ final class SelectColorFlowTests: XCTestCase {
         let gift = try XCTUnwrap(elements["gift.g1"])
         runtime.perform(action: try XCTUnwrap(gift.style.onTap), on: gift)
         let collections = try XCTUnwrap(elements["collections"])
+        XCTAssertEqual(collections.style.steps, .list([
+            .record(["id": "-1", "title": "My Gifts", "icon": "", "tab": -1]),
+            .record(["id": "42", "title": "Plush Pepe", "icon": "selectColorCollectionIcon:7", "tab": 42]),
+        ]))
         XCTAssertEqual(collections.parent?.style.accessibilityRole, "tabGroup")
         XCTAssertEqual(collections.parent?.style.accessibilityLabel, "VoiceOver.Common.Filter")
         runtime.perform(action: try XCTUnwrap(collections.style.onChange), on: collections, arguments: [.int(1)])
@@ -309,7 +321,7 @@ final class SelectColorFlowTests: XCTestCase {
     }
 
     private func manyCollections(_ count: Int) -> Value {
-        var records: [Value] = [.record(["id": .string("-1"), "title": .string("My Gifts"), "icon": .string(""), "tab": .int(-1)])]
+        var records: [Value] = [.record(["id": .string("-1"), "title": .null, "icon": .string(""), "tab": .int(-1)])]
         for index in 0..<count {
             records.append(.record(["id": .string(String(100 + index)), "title": .string("Collection number \(index)"), "icon": .string("selectColorCollectionIcon:\(index)"), "tab": .int(100 + index)]))
         }

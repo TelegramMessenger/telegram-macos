@@ -1,0 +1,13 @@
+func removedItemsText(automations, hooks) =
+    automations > 0 && hooks > 0
+        ? l10n("AIAgent.ProfileController.RemovedItems", l10n("AIAgent.ProfileController.RemovedRoutines_other", automations) + l10n("AIAgent.ProfileController.And") + l10n("AIAgent.ProfileController.RemovedHooks_other", hooks))
+        : automations > 0
+            ? l10n("AIAgent.ProfileController.RemovedItems", l10n("AIAgent.ProfileController.RemovedRoutines_other", automations))
+            : hooks > 0
+                ? l10n("AIAgent.ProfileController.RemovedItems", l10n("AIAgent.ProfileController.RemovedHooks_other", hooks))
+                : ""
+
+func leaveGroupsText(groupCount, singleGroupName, emptied) =
+    groupCount == 0 ? ""
+        : (groupCount == 1 ? l10n("AIAgent.ProfileController.LeaveGroup", singleGroupName) : l10n("AIAgent.ProfileController.LeaveGroups_other", groupCount))
+            + (emptied > 0 ? l10n("AIAgent.ProfileController.EmptyGroupsDeleted_other", emptied) : "")

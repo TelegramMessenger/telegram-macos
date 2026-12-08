@@ -41,7 +41,7 @@ public struct LoomMenuOptions {
         guard let view = window.contentView?.subviews.first else { return nil }
         let accessory = view as? AppMenuCursorAppearance
         let cursor = accessory.flatMap { $0.canAppearFromCursor ? $0 : nil }
-        return LoomMenuPresenter.TopPanel(view: view, size: window.frame.size, extra: cursor != nil ? AppMenuCursorAppearanceExtraHeight : 0, appear: cursor.map { cursor in { cursor.appearFromCursor($0) } }, shown: accessory.map { accessory in { accessory.setMenuBackdropHeight($0) } })
+        return LoomMenuPresenter.TopPanel(view: view, size: window.frame.size, extra: cursor != nil ? AppMenuCursorAppearanceExtraHeight : 0, appear: cursor.map { cursor in { cursor.appearFromCursor($0) } })
     }
 }
 

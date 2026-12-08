@@ -320,3 +320,7 @@ final class LabAccountContext: AccountContextProtocol {
 extension LabAccountContext: LoomUIContextProviding {
     var loomUI: LoomUIEnvironment { LabLoom.environment }
 }
+
+extension LabAccountContext: ReactionsContextProviding {}
+extension LabAccountContext: DiceCacheContextProviding {}
+extension LabAccountContext: InlineStickersContextProviding {}

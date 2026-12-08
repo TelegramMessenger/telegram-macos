@@ -29,7 +29,7 @@ enum GroupsInCommonLoomLibrary {
         let peers: [RenderedPeer]
         let theme: GroupsInCommonColors?
         let visibility: HiddenChatsVisibility
-        let canLoadMore: Bool
+        let dataState: GroupsInCommonDataState
     }
 
     static func make(context: any AccountContextProtocol, peerId: PeerId, standalone: Bool, profileColors: Signal<GroupsInCommonColors?, NoError>, analyticsContext: AnalyticsContext?) -> (libraries: LoomLibraries, images: LoomPeerAvatars, origin: AnalyticsContext) {
@@ -52,7 +52,7 @@ enum GroupsInCommonLoomLibrary {
         let groupState = origin.preservingPresentation(groups.get()) |> mapToSignal { origin.preservingPresentation($0.state) }
         let rowTheme: Signal<GroupsInCommonColors?, NoError> = standalone ? .single(nil) : profileColors
         let state = combineLatest(groupState, rowTheme, HiddenChatsContext.context(for: account).visibility) |> map { groups, theme, visibility in
-            State(peers: groups.peers, theme: theme, visibility: visibility, canLoadMore: groups.dataState == .ready(canLoadMore: true))
+            State(peers: groups.peers, theme: theme, visibility: visibility, dataState: groups.dataState)
         }
         let (libraries, images) = make(context: context, state: origin.preservingPresentation(state), loadMore: {
             _ = origin.preservingPresentation(groups.get() |> take(1)).start(next: { $0.loadMore() })
@@ -74,15 +74,8 @@ enum GroupsInCommonLoomLibrary {
                 let peers = state.peers.filter { state.visibility.isVisible($0.peerId) }.compactMap(\.chatMainPeer)
                 images.update(peers)
                 update(.record([
-                    "ready": .bool(true),
-                    "peers": .list(peers.map { peer in
-                        .record([
-                            "id": .string(String(peer.id.toInt64())),
-                            "title": .string(peer.displayTitle),
-                            "avatar": .string(LoomPeerAvatars.name(peer.id)),
-                        ])
-                    }),
-                    "canLoadMore": .bool(state.canLoadMore),
+                    "peers": .list(peers.map(peerRecord)),
+                    "hasMore": pageAvailability(state.dataState),
                     "theme": state.theme.map(themeRecord) ?? .null,
                 ]))
             })
@@ -111,15 +104,28 @@ enum GroupsInCommonLoomLibrary {
 
     private static func themeRecord(_ theme: GroupsInCommonColors) -> Value {
         .record([
-            "text": .string(hex(theme.text)),
-            "background": .string(hex(theme.background)),
-            "border": .string(hex(theme.border)),
+            "text": rgba(theme.text),
+            "background": rgba(theme.background),
+            "border": rgba(theme.border),
         ])
     }
 
-    private static func hex(_ color: NSColor) -> String {
-        guard let color = color.usingColorSpace(.sRGB) else { return "#00000000" }
-        func byte(_ component: CGFloat) -> Int { Int((min(max(component, 0), 1) * 255).rounded()) }
-        return String(format: "#%02x%02x%02x%02x", byte(color.redComponent), byte(color.greenComponent), byte(color.blueComponent), byte(color.alphaComponent))
+    private static func rgba(_ color: NSColor) -> Value {
+        guard let color = color.usingColorSpace(.sRGB) else { return .null }
+        return .list([color.redComponent, color.greenComponent, color.blueComponent, color.alphaComponent].map { .double(Double($0)) })
+    }
+
+    private static func pageAvailability(_ state: GroupsInCommonDataState) -> Value {
+        switch state {
+        case .loading: return .null
+        case let .ready(canLoadMore): return .bool(canLoadMore)
+        }
+    }
+
+    private static func peerRecord(_ peer: Peer) -> Value {
+        .record([
+            "id": .string(String(peer.id.toInt64())),
+            "title": .string(peer.displayTitle),
+        ])
     }
 }

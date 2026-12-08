@@ -31,7 +31,7 @@ final class StarAuctionListFlowTests: XCTestCase {
     private let start = 1_000.0
 
     private func item(_ id: String, round: Int, remaining: Int, outbid: Bool = false) -> Value {
-        .record(["id": .string(id), "title": .string("Gift " + id), "sticker": .string("sticker:" + id), "round": .int(round), "totalRounds": .int(10), "amount": .int(1500), "place": .int(3), "outbid": .bool(outbid), "date": .int(1_000 + remaining)])
+        .record(["id": .string(id), "title": .string("Gift " + id), "sticker": .string("sticker:" + id), "round": .int(round), "totalRounds": .int(10), "amountText": .string("1,500"), "place": .int(3), "outbid": .bool(outbid), "date": .int(1_000 + remaining)])
     }
 
     private func state(_ items: [Value], timeDifference: Double = 0) -> Value {
@@ -53,9 +53,6 @@ final class StarAuctionListFlowTests: XCTestCase {
             push = update
             return {}
         }
-        libraries.implement("auctionList.info") { args in
-            .list([.record(["text": .string((args[2].isTruthy ? "outbid " : "ranked ") + args[0].text + " #" + args[1].text)])])
-        }
         libraries.implement("auctionList.countdown") { args in .string("0:" + args[0].text) }
         libraries.implementAction("auctionList.open") { args, _ in calls("open:" + args[0].text) }
         libraries.implementAction("ui.done") { _, _ in calls("done") }
@@ -69,6 +66,8 @@ final class StarAuctionListFlowTests: XCTestCase {
         let environment = DefaultEnvironment(strings: [
             "Star.Auction.ActiveList.RoundOf": "Round %1$d of %2$d",
             "Star.Auction.ActiveList.RaiseBid": "Raise Bid",
+            "Star.Auction.ActiveList.Ranked": "Your bid of **%@** is ranked **#%d**",
+            "Star.Auction.ActiveList.Outbid": "Your bid of **%@** was outbid",
         ])
         let runtime = LoomRuntime(document: doc, environment: environment, libraries: libraries, trust: .app)
         runtime.activateSources()
@@ -90,8 +89,8 @@ final class StarAuctionListFlowTests: XCTestCase {
         let all = texts(runtime)
         XCTAssertTrue(all.contains("Round 2 of 10"))
         XCTAssertTrue(all.contains("Round 7 of 10"))
-        XCTAssertTrue(all.contains("ranked 1500 #3"))
-        XCTAssertTrue(all.contains("outbid 1500 #3"))
+        XCTAssertTrue(all.contains("Your bid of 🤡  1,500 is ranked #3"))
+        XCTAssertTrue(all.contains("Your bid of 🤡  1,500 was outbid"))
         XCTAssertTrue(all.contains { $0.hasSuffix("Raise Bid 0:45") }, "\(all)")
         XCTAssertEqual(find(runtime) { $0.style.image.hasPrefix("sticker:") }.map { $0.style.image }, ["sticker:1", "sticker:2"])
         XCTAssertEqual(calls, [])

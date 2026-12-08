@@ -1,6 +1,5 @@
 import Cocoa
 import InputDataUI
-import Localization
 import LoomCore
 import LoomTelegram
 import LoomUI
@@ -145,18 +144,24 @@ enum SelectPeersLoomLibrary {
                 "selected": .list(selected.map { peer in
                     .record([
                         "peerId": .string(String(peer.id.toInt64())),
-                        "tokenId": .int(Int(peer.id.toInt64())),
-                        "title": .string(peer.compactDisplayTitle.isEmpty ? L.peer.deletedUser : peer.compactDisplayTitle),
+                        "title": .string(peer.compactDisplayTitle),
                     ])
                 }),
                 "limit": .int(Int(behavior.limit)),
-                "okTitle": .string(behavior.okTitle ?? okTitle),
+                "okTitle": .string(okTitle),
+                "behaviorTitle": behavior.okTitle.map(Value.string) ?? .null,
                 "preventsConcurrent": .bool(preventsConcurrent),
                 "isNewGroup": .bool(isNewGroup),
                 "maxGroupMembers": .int(Int(limits?.maxGroupMemberCount ?? 0)),
                 "maxSupergroupMembers": .int(Int(limits?.maxSupergroupMemberCount ?? 0)),
             ])
         }
+
+        private static let peerShape = LoomShapeBuilder([
+            "actions", "avatar", "badge", "details", "enabled", "id", "isSavedMessages", "kind",
+            "leftMark", "mark", "markWidth", "passLeft", "peerId", "presence", "presenceAccent",
+            "selectLeft", "shortTitle", "title", "trustFlags",
+        ])
 
         func encodeEntries(_ entries: [SelectPeerEntry], updatedSearch: Bool) -> Value {
             let sorted = entries.sorted()
@@ -202,26 +207,22 @@ enum SelectPeersLoomLibrary {
                     items.append(.record([
                         "id": .string("sep:\(offset):\(index)"),
                         "kind": .string("separator"),
-                        "title": .string(text.uppercased()),
+                        "title": .string(text),
                     ]))
                 case let .peer(peerValue, _, enabled):
                     let peer = peerValue.peer
                     peersToUpdate.append(peer)
                     let packed = String(peer.id.toInt64())
                     let rowId = seenPeerIds.insert(peer.id).inserted ? "peer:\(packed)" : "peer:\(packed):\(offset)"
-                    let isSavedLook = peerValue.isLookSavedMessage && peer.id == context.peerId
-                    let title = isSavedLook ? L.peer.savedMessages : peer.displayTitle
                     let avatar = peerValue.isLookSavedMessage
                         ? LoomPeerAvatars.savedLookName(peer.id, accountPeerId: context.peerId)
                         : LoomPeerAvatars.name(peer.id)
-                    var (statusText, statusNSColor) = peerValue.status(context.account)
-                    if peer.id == context.peerId, let saved = peerValue.savedStatus {
-                        statusText = saved
-                        statusNSColor = theme.colors.grayText
-                    }
-                    let accentReference = peerValue.customTheme?.accentColor ?? theme.colors.accent
-                    let statusColor = statusNSColor == accentReference ? "accent" : "secondary"
-                    let marks = isSavedLook ? SelectPeersLoomLibrary.emptyMarks : SelectPeersLoomLibrary.peerMarks(peer)
+                    let group = peer.isGroup || peer.isSupergroup
+                    let isAccount = peer.id == context.peerId
+                    let savedStatus = isAccount ? peerValue.savedStatus : nil
+                    let presence = group || peer.isChannel || peerValue.ignoreStatus || savedStatus != nil ? nil : peerValue.presenceStatus(context.account)
+                    let accent = peerValue.customTheme?.accentColor ?? theme.colors.accent
+                    let gray = peerValue.customTheme?.grayTextColor ?? theme.colors.grayText
                     var rightActionRecords: [Value] = []
                     if !peerValue.rightActions.actions.isEmpty {
                         nextRightActions[peer.id] = peerValue.rightActions
@@ -238,25 +239,47 @@ enum SelectPeersLoomLibrary {
                             ]))
                         }
                     }
-                    items.append(.record([
-                        "id": .string(rowId),
-                        "kind": .string("peer"),
-                        "peerId": .string(packed),
-                        "tokenId": .int(Int(peer.id.toInt64())),
-                        "shortTitle": .string(peer.compactDisplayTitle.isEmpty ? L.peer.deletedUser : peer.compactDisplayTitle),
-                        "avatar": .string(avatar),
-                        "title": .string(title),
-                        "status": .string(statusText ?? ""),
-                        "statusColor": .string(statusColor),
-                        "enabled": .bool(enabled),
-                        "selectLeft": .bool(peerValue.selectLeft),
-                        "passLeft": .bool(peerValue.passLeftAction),
-                        "badge": .string(marks.badge),
-                        "mark": .string(marks.mark),
-                        "markWidth": .int(marks.markWidth),
-                        "leftMark": .string(marks.leftMark),
-                        "trust": .string(marks.trust),
-                        "actions": .list(rightActionRecords),
+                    let isSaved = peerValue.isLookSavedMessage && isAccount
+                    let marks = isSaved ? SelectPeersLoomLibrary.emptyMarks : SelectPeersLoomLibrary.peerMarks(peer)
+                    let nativeStatus = peer.isBot ? nil : presence?.text
+                    let details: Value = nativeStatus == nil ? .record([
+                        "addressName": peer.addressName.map(Value.string) ?? .null,
+                        "bot": .bool(peer.isBot),
+                        "channel": .bool(peer.isChannel),
+                        "grayAccent": .bool(gray == accent),
+                        "group": .bool(group),
+                        "hasPresence": .bool(presence != nil),
+                        "ignoreStatus": .bool(peerValue.ignoreStatus),
+                        "savedStatus": savedStatus.map(Value.string) ?? .null,
+                        "savedStatusAccent": .bool(theme.colors.grayText == accent),
+                        "subscribers": peerValue.subscribers.map(Value.int) ?? .null,
+                    ]) : .null
+                    var trustFlags = 0
+                    if !isSaved {
+                        if peer.isVerified || peer.verificationIconFileId != nil { trustFlags |= 1 }
+                        if peer.isFake { trustFlags |= 2 }
+                        if peer.isScam { trustFlags |= 4 }
+                    }
+                    items.append(Self.peerShape.make([
+                        .list(rightActionRecords),
+                        .string(avatar),
+                        .string(marks.badge),
+                        details,
+                        .bool(enabled),
+                        .string(rowId),
+                        .bool(isSaved),
+                        .string("peer"),
+                        .string(marks.leftMark),
+                        .string(marks.mark),
+                        .int(marks.markWidth),
+                        .bool(peerValue.passLeftAction),
+                        .string(packed),
+                        nativeStatus.map(Value.string) ?? .null,
+                        .bool(presence?.color == accent),
+                        .bool(peerValue.selectLeft),
+                        .string(peer.compactDisplayTitle),
+                        .string(peer.displayTitle),
+                        .int(trustFlags),
                     ]))
                 case let .searchEmpty(_, icon):
                     let entryId = "searchEmpty:\(offset)"
@@ -535,11 +558,8 @@ enum SelectPeersLoomLibrary {
             session.behavior.limitReached()
         }
 
-        libraries.implement("selectPeers.formatCount") { args in
-            guard args.count >= 2, let selected = args[0].asInt, let maximum = args[1].asInt else {
-                return .string("")
-            }
-            return .string("\(selected.formattedWithSeparator)/\(maximum.formattedWithSeparator)")
+        libraries.implement("selectPeers.groupedCount") { args in
+            .string(args.first?.asInt?.formattedWithSeparator ?? "")
         }
 
         return (libraries, avatars)
@@ -601,10 +621,9 @@ enum SelectPeersLoomLibrary {
         let mark: String
         let markWidth: Int
         let leftMark: String
-        let trust: String
     }
 
-    private static let emptyMarks = PeerMarks(badge: "", mark: "", markWidth: 16, leftMark: "", trust: "")
+    private static let emptyMarks = PeerMarks(badge: "", mark: "", markWidth: 16, leftMark: "")
 
     private static func peerMarks(_ peer: Peer) -> PeerMarks {
         let id = String(peer.id.toInt64())
@@ -633,8 +652,7 @@ enum SelectPeersLoomLibrary {
             badge: badge,
             mark: mark,
             markWidth: markWidth,
-            leftMark: leftMark,
-            trust: PremiumStatusControl.accessibilityTrustLabel(peer) ?? ""
+            leftMark: leftMark
         )
     }
 

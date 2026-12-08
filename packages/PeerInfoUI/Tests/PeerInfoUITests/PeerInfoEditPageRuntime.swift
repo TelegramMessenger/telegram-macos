@@ -4,7 +4,7 @@ import LoomTelegram
 @testable import PeerInfoUI
 
 enum PeerInfoEditPageRuntime {
-    static func make(_ document: Document, record: Value, editing: PeerInfoEditEditing?, width: CGFloat = 380) -> LoomRuntime {
+    static func make(_ document: Document, record: Value, editing: PeerInfoEditEditing?, environment: LoomEnvironment? = nil, width: CGFloat = 380) -> LoomRuntime {
         var fields: [Value] = []
         var edit: LoomRecord = [:]
         if case let .record(values) = record {
@@ -30,7 +30,7 @@ enum PeerInfoEditPageRuntime {
             editing?.input(id: id, text: text, entities: args.dropFirst(2).first)
         }
         let rows: Value = .list([.record(["id": 1, "media": "peerinfo-row:1", "height": 2_000, "x": 0, "edit": .record(edit)])])
-        let runtime = LoomRuntime(document: document, initialState: ["rows": rows], libraries: libraries, trust: .app)
+        let runtime = LoomRuntime(document: document, environment: environment, initialState: ["rows": rows], libraries: libraries, trust: .app)
         runtime.activateSources()
         _ = runtime.flush()
         runtime.root.forEachDescendant { list in

@@ -49,8 +49,25 @@ final class ChannelEventFilterFlowTests: XCTestCase {
         XCTAssertEqual(record["events"]?.asList?.count, 11)
     }
 
+    func testLateBotReplacesTheMatchingAdminAndKeepsItsExclusion() throws {
+        let (runtime, result) = try screen(channel: false, initial: ["expanded": ["admins"]])
+        try tap("102", runtime)
+
+        let bot: Value = ["id": "102", "title": "Anti-spam bot", "role": "member"]
+        result.updateBot?(bot)
+        _ = runtime.flush()
+
+        XCTAssertEqual(runtime.value(of: "excludedAdmins"), ["102"])
+        XCTAssertTrue(runtime.handle("primary"))
+        let value = try XCTUnwrap(result.values.first)
+        guard case let .record(record) = value else { return XCTFail("Expected the filter result") }
+        XCTAssertEqual(record["allAdmins"], ["102", "101"])
+        XCTAssertEqual(record["excludedAdmins"], ["102"])
+    }
+
     private final class Result {
         var values: [Value] = []
+        var updateBot: ((Value) -> Void)?
     }
 
     private func screen(channel: Bool, initial: [String: Value] = [:]) throws -> (LoomRuntime, Result) {
@@ -58,12 +75,16 @@ final class ChannelEventFilterFlowTests: XCTestCase {
             .appendingPathComponent("../../../ChannelAdminUI/Sources/ChannelAdminUI/Loom/channel.eventfilter.loom")
         let libraries = LoomTelegramLibraries.registry()
         let ids: [Value] = ["101", "102"]
-        libraries.implementSource("recentActions.admins") { _, _, update in
-            let admins: [Value] = ids.map { id in ["id": id, "title": .string("Admin " + id.text), "avatar": "", "owner": .bool(id == "101")] }
-            update(["ready": true, "channel": .bool(channel), "admins": .list(admins)])
+        let result = Result()
+        libraries.implementSource("recentActions.admins") { [weak result] _, _, update in
+            let admins: [Value] = ids.map { id in ["id": id, "title": .string("Admin " + id.text), "role": id == "101" ? "creator" : "member"] }
+            let publish: (Value) -> Void = { bot in
+                update(["ready": true, "channel": .bool(channel), "admins": .list(admins), "antiSpamBot": bot])
+            }
+            result?.updateBot = publish
+            publish(.null)
             return {}
         }
-        let result = Result()
         libraries.implementAction("ui.done") { args, _ in result.values.append(args[0]) }
         let document = try LoomCompiler.compile(String(contentsOf: url, encoding: .utf8), prelude: LoomPrelude.telegram, libraries: libraries, trust: .app)
         XCTAssertEqual(document.encoded(), try LoomScreenBuild.binary(at: url.deletingPathExtension().appendingPathExtension("loomb"), profile: .telegram))

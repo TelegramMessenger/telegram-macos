@@ -7,13 +7,14 @@ import format
 import ui
 
 state onlyDemo = false
-state programs = ["connected": [], "suggested": [:], "hasSuggestions": false] from affiliate.programs()
+state programs = ["connected": [], "suggested": [:]] from affiliate.programs()
 state sort = "profitability"
 state leaving = ""
 
 func sortTitle(key) = l10n(key == "date" ? "AffiliateProgram.SortSelectorDate" : key == "revenue" ? "AffiliateProgram.SortSelectorRevenue" : "AffiliateProgram.SortSelectorProfitability")
 func commission(value) = format.percent(value / 1000.0, value % 10 == 0 ? 0 : 1)
-func duration(months) = months == nil ? l10n("AffiliateProgram.DurationLifetime") : months < 12 ? l10n("Timer.Months_other", months) : l10n("Timer.Years_other", floor(months / 12))
+func duration(months) = months == 2147483647 ? l10n("AffiliateProgram.DurationLifetime") : months < 12 ? l10n("Timer.Months_other", months) : l10n("Timer.Years_other", floor(months / 12))
+func linkId(url) = url == nil ? "" : "connected:" + url
 func menuItem(action, title, icon, peerId, linkId) = ["id": ["action": action, "peerId": peerId, "linkId": linkId], "title": l10n(title), "icon": icon, "destructive": action == "leave"]
 
 on sortMenu() {
@@ -90,8 +91,8 @@ component ProgramRow(program, connected, border) {
         }
     }.frame(height: 50).fillWidth().pressColor(.highlight).pressScale(1.03).id(program.id)
         .accessibility(program.title, role: "button", value: (program.bonus > 0 ? fee + " + " + bonus : fee) + ", " + term)
-        .onTap { emit("openProgram", program.id, program.peerId, program.linkId) }
-        .onMenu { emit("programMenu", program.peerId, connected ? program.linkId : "") }
+        .onTap { emit("openProgram", program.id, program.peerId, linkId(program.linkURL)) }
+        .onMenu { emit("programMenu", program.peerId, connected ? linkId(program.linkURL) : "") }
 }
 
 Screen {
@@ -128,7 +129,7 @@ Screen {
         }
         SectionGap()
         VStack(spacing: 0, alignment: .leading) {
-            if !onlyDemo && programs.hasSuggestions {
+            if !onlyDemo && programs.suggested {
                 HStack(spacing: 0, alignment: .bottom) {
                     Text(l10n("AffiliateSetup.SuggestedSectionTitle")).font(.caption).color(.listGray).offsetY(-2)
                     Spacer()

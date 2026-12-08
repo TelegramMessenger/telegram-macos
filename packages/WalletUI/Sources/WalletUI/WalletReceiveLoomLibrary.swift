@@ -282,12 +282,8 @@ private func walletReceiveRingGlyphLayout(text: String, font: NSFont) -> (items:
     return (items, width)
 }
 
-private func walletReceiveRingLayout(address: String, size: NSSize) -> WalletReceiveRingLayout? {
-    guard !address.isEmpty, size.width > 1, size.height > 1 else {
-        return nil
-    }
-    let groupedAddress = walletAddressGroups(address).joined(separator: " ").uppercased()
-    guard !groupedAddress.isEmpty else {
+private func walletReceiveRingLayout(text: String, size: NSSize) -> WalletReceiveRingLayout? {
+    guard !text.isEmpty, size.width > 1, size.height > 1 else {
         return nil
     }
 
@@ -311,8 +307,7 @@ private func walletReceiveRingLayout(address: String, size: NSSize) -> WalletRec
         return nil
     }
 
-    let unitText = "· \(groupedAddress) "
-    guard let glyphLayout = walletReceiveRingGlyphLayout(text: unitText, font: baseFont) else {
+    guard let glyphLayout = walletReceiveRingGlyphLayout(text: text, font: baseFont) else {
         return nil
     }
     let glyphScale: CGFloat = glyphLayout.width > halfLength ? halfLength / glyphLayout.width * 0.99 : 1.0
@@ -333,8 +328,8 @@ private func walletReceiveRingLayout(address: String, size: NSSize) -> WalletRec
     return WalletReceiveRingLayout(perimeter: perimeter, glyphs: glyphs, glyphScale: glyphScale)
 }
 
-private func walletReceiveAddressRingImage(address: String, size: NSSize, scale: CGFloat) -> CGImage? {
-    guard let layout = walletReceiveRingLayout(address: address, size: size) else { return nil }
+private func walletReceiveAddressRingImage(text: String, size: NSSize, scale: CGFloat) -> CGImage? {
+    guard let layout = walletReceiveRingLayout(text: text, size: size) else { return nil }
     return generateImage(size, scale: scale, rotatedContext: { size, ctx in
         ctx.clear(CGRect(origin: .zero, size: size))
         ctx.setFillColor(receiveRingColor.cgColor)
@@ -363,7 +358,7 @@ private final class WalletReceiveAddressRingLayer: LoomHostedLayer {
     let layer = CALayer()
     let playsMedia = true
 
-    private let address: String
+    private let text: String
     private var size: CGSize = .zero
     private var scale: CGFloat = 0
     private var playable = false
@@ -371,8 +366,8 @@ private final class WalletReceiveAddressRingLayer: LoomHostedLayer {
     private var perimeter: WalletReceiveRingPerimeter?
     private var glyphLayers: [(layer: CAShapeLayer, distance: CGFloat)] = []
 
-    init(address: String) {
-        self.address = address
+    init(text: String) {
+        self.text = text
     }
 
     func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {
@@ -385,7 +380,7 @@ private final class WalletReceiveAddressRingLayer: LoomHostedLayer {
         for glyph in glyphLayers { glyph.layer.removeFromSuperlayer() }
         glyphLayers.removeAll()
         perimeter = nil
-        guard let layout = walletReceiveRingLayout(address: address, size: size) else { return }
+        guard let layout = walletReceiveRingLayout(text: text, size: size) else { return }
         perimeter = layout.perimeter
         for (item, distance) in layout.glyphs {
             var transform = CGAffineTransform(scaleX: layout.glyphScale, y: -layout.glyphScale)
@@ -489,6 +484,8 @@ private final class WalletReceiveQrState {
 
 private final class WalletReceiveImageSource: LoomImageSource {
     private let qrState: WalletReceiveQrState
+    var ringTexts: [String: String] = [:]
+    var qrPayloads: [String: String] = [:]
 
     init(qrState: WalletReceiveQrState) {
         self.qrState = qrState
@@ -500,8 +497,7 @@ private final class WalletReceiveImageSource: LoomImageSource {
 
     func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
         if name.hasPrefix(receiveRingPrefix) {
-            let address = String(name.dropFirst(receiveRingPrefix.count))
-            let image = walletReceiveAddressRingImage(address: address, size: size, scale: scale)
+            let image = ringTexts[name].flatMap { walletReceiveAddressRingImage(text: $0, size: size, scale: scale) }
             update(image, false)
             return nil
         }
@@ -509,7 +505,7 @@ private final class WalletReceiveImageSource: LoomImageSource {
             return nil
         }
         let address = String(name.dropFirst(receiveQrPrefix.count))
-        guard !address.isEmpty, size.width > 0, size.height > 0 else {
+        guard let payload = qrPayloads[name], !payload.isEmpty, size.width > 0, size.height > 0 else {
             update(nil, false)
             return nil
         }
@@ -518,7 +514,7 @@ private final class WalletReceiveImageSource: LoomImageSource {
         #else
         let icon: QrCodeIcon = .custom(NSImage(named: "Wallet_QrGram")?.precomposed())
         #endif
-        let disposable = (qrCode(string: "ton://transfer/" + address, color: .black, backgroundColor: .white, icon: icon, ecl: "Q")
+        let disposable = (qrCode(string: payload, color: .black, backgroundColor: .white, icon: icon, ecl: "Q")
         |> map { moduleCount, generator in
             return (moduleCount, generator(TransformImageArguments(corners: ImageCorners(), imageSize: size, boundingSize: size, intrinsicInsets: NSEdgeInsets(), scale: scale))?.generateImage())
         }
@@ -901,6 +897,15 @@ enum WalletReceiveLoomLibrary {
         let qrState = WalletReceiveQrState()
         let images = WalletReceiveImageSource(qrState: qrState)
         let libraries = LoomLibraries([LoomTelegramLibraries.walletReceive])
+        libraries.implement("walletReceive.artwork") { args in
+            guard args.count == 3 else { return .null }
+            let address = args[0].text
+            let ring = receiveRingPrefix + address
+            let qr = receiveQrPrefix + address
+            images.ringTexts[ring] = args[1].text
+            images.qrPayloads[qr] = args[2].text
+            return .record(["ring": .string(ring), "qr": .string(qr)])
+        }
         libraries.implementAction("walletReceive.copy") { args, call in
             flow.attach(call)
             flow.copy(args.first?.text ?? "")
@@ -922,12 +927,11 @@ enum WalletReceiveLoomLibrary {
             state: [
                 "address": .string(address),
                 "isOwnWallet": .bool(isOwnWallet),
-                "displaysAddress": .bool(false),
             ],
             libraries: libraries,
             images: images,
             media: makeMedia(qrState: qrState),
-            layers: makeLayer(qrState: qrState),
+            layers: makeLayer(qrState: qrState, images: images),
             modal: { screen, interactions, size in
                 let modal = WalletLoomModalController(screen, modalInteractions: interactions, size: size)
                 modal.onAppear = { _ in
@@ -952,11 +956,11 @@ enum WalletReceiveLoomLibrary {
         }
     }
 
-    private static func makeLayer(qrState: WalletReceiveQrState) -> LoomHostedLayerFactory {
+    private static func makeLayer(qrState: WalletReceiveQrState, images: WalletReceiveImageSource) -> LoomHostedLayerFactory {
         return { element in
             let name = element.style.image
-            if name.hasPrefix(receiveRingPrefix) {
-                return WalletReceiveAddressRingLayer(address: String(name.dropFirst(receiveRingPrefix.count)))
+            if let text = images.ringTexts[name] {
+                return WalletReceiveAddressRingLayer(text: text)
             }
             #if arch(arm64)
             if name.hasPrefix(receiveQrVisualsPrefix) {

@@ -231,7 +231,9 @@ public final class ChatMediaSendFlight {
         var preventsCapture = element.style.preventsCapture || row.messages.contains { message in
             message.attributes.contains { $0 is MediaSpoilerMessageAttribute }
         }
-        element.forEachDescendant { preventsCapture = preventsCapture || $0.style.preventsCapture }
+        element.forEachDescendant {
+            preventsCapture = preventsCapture || $0.style.preventsCapture || $0.style.image.hasPrefix(ChatLoomVisualStore.protectedImagePrefix)
+        }
         guard !preventsCapture else { return nil }
         let frame = root.unprojectedFrame(of: element) ?? target.frame
         let bubble = row.drawnBubbleFrame(rowWidth: frame.width)

@@ -36,10 +36,15 @@ component VisualAccessory(a) {
         }
         if a.ring {
             Circle().border("#ffffff4d", 2).frame(width: 20, height: 20).offset(x: a.rx + 2, y: a.ry + 2)
-            RadialProgress("fetching", progress: a.rp, cancelIcon: a.cancel, animated: false).color("#ffffff").frame(width: 24, height: 24).offset(x: a.rx, y: a.ry)
+            RadialProgress("impossible", progress: a.rp, animated: false).color("#ffffff").frame(width: 24, height: 24).offset(x: a.rx, y: a.ry)
+            Rect().background("#ffffff").frame(width: 6, height: 6).cornerRadius(2).offset(x: a.rx + 9, y: a.ry + 9)
         }
         if a.bf {
-            InfiniteProgress(nil).color("#ffffff").frame(width: 10, height: 10).offset(x: a.bx, y: a.by)
+            Spinner().color("#ffffff").frame(width: 10, height: 10).offset(x: a.bx, y: a.by)
+        }
+        for digit in a.digits ?? [] key digit.k {
+            Text(digit.t).font(size: 10, weight: "regular").color("#ffffff").counter().accessibility(role: "none")
+                .offset(x: digit.x, y: digit.y)
         }
     }.frame(width: a.w, height: a.h).offset(x: a.x, y: a.y)
 }
@@ -73,7 +78,11 @@ component VisualPlate(p) {
 
 component VisualCell(c, ins = 0, m = null) {
     ZStack(alignment: .topLeading) {
-        Image(c.img).contentMode("stretch").frame(width: c.iw, height: c.ih).offset(x: c.ix, y: c.iy).preventsCapture(c.pc)
+        if c.protectedImage {
+            Media(c.protectedImage).frame(width: c.iw, height: c.ih).offset(x: c.ix, y: c.iy)
+        } else {
+            Image(c.img).contentMode("stretch").frame(width: c.iw, height: c.ih).offset(x: c.ix, y: c.iy).preventsCapture(c.pc)
+        }
         if c.player || c.sp || c.sens || c.live || c.pin || c.tm || c.acc || c.ps != "" {
             if c.player {
                 Media(c.player.s).frame(width: c.player.w, height: c.player.h).offset(x: c.player.x, y: c.player.y)
@@ -109,11 +118,24 @@ component VisualCell(c, ins = 0, m = null) {
         .offset(x: c.x, y: c.y).animation(m)
 }
 
-component VisualPill(p) {
+component VisualPill(p, native = false) {
     if p.blur {
-        Rect().frame(width: p.w, height: p.h).backdrop(material: "window", tint: p.c).cornerRadius(p.r).offset(x: p.x, y: p.y)
+        Rect().frame(width: p.w, height: p.h).backdrop(material: "window", tint: p.c).cornerRadius(p.r).offset(x: p.x, y: p.y).aboveNatives(native)
     } else {
-        Rect().background(p.c).frame(width: p.w, height: p.h).cornerRadius(p.r).offset(x: p.x, y: p.y)
+        Rect().background(p.c).frame(width: p.w, height: p.h).cornerRadius(p.r).offset(x: p.x, y: p.y).aboveNatives(native)
+    }
+}
+
+component VisualWidget(w, upd = null) {
+    ZStack(alignment: .topLeading) {
+        Media(w.s).frame(width: w.w, height: w.h)
+    }.frame(width: w.w, height: w.h).cornerRadius(topLeading: w.tl, topTrailing: w.tr, bottomLeading: w.bl, bottomTrailing: w.br)
+        .clip().offset(x: w.x, y: w.y).animation(upd)
+    if w.notice {
+        Text("↗").font(size: 14, weight: .medium).color(.accent).frame(width: 20, height: 20)
+            .offset(x: w.nx, y: w.ny).aboveNatives().accessibilityLabel(w.notice)
+            .onTap { emit("widgetNetworkNotice", w.k) }
+            .onAccessibilityPress { emit("widgetNetworkNotice", w.k) }
     }
 }
 
@@ -132,8 +154,11 @@ component VisualBubble(b, hovered = false, x = null, ins = 0, upd = null) {
                 VisualCell(c: c, ins: ins, m: upd)
             }
         }
+        if b.widget {
+            VisualWidget(w: b.widget, upd: upd)
+        }
         if b.pill {
-            VisualPill(p: b.pill)
+            VisualPill(p: b.pill, native: b.widget != null)
         }
         for p, pos in b.plates key pos {
             VisualPlate(p: p)
@@ -148,16 +173,14 @@ component VisualBubble(b, hovered = false, x = null, ins = 0, upd = null) {
             Image(m.n).frame(width: m.w, height: m.h).offset(x: m.x, y: m.y).animation(upd)
         }
         for p in b.parts key p.k {
-            Text(spans: p.s).offset(x: p.x, y: p.y).animation(upd).contentTransition("textMorph")
+            Text(spans: p.s).offset(x: p.x, y: p.y).animation(upd).contentTransition(p.immediate ? "" : "textMorph").aboveNatives(b.widget != null)
         }
         for m, i in b.marks key i {
-            Image(m.n).frame(width: m.w, height: m.h).offset(x: m.x, y: m.y).animation(upd)
+            Image(m.n).frame(width: m.w, height: m.h).offset(x: m.x, y: m.y).animation(upd).aboveNatives(b.widget != null)
         }
         if b.chrome {
             DrawnRowChrome(c: b.chrome, hovered: hovered, ins: ins, upd: upd)
         }
-        for e in b.mk ?? [] key e.i {
-            RichMarkupButton(e: e, t: b.mkt)
-        }
+        RichMarkupKeyboard(buttons: b.mk, titles: b.mkt)
     }
 }

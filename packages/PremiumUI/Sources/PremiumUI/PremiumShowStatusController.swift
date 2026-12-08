@@ -21,7 +21,7 @@ public func PremiumShowStatusController(context: any AccountContextProtocol, pee
         environment: environment,
         account: context,
         title: source.title,
-        state: ["readTime": .bool(source == .read), "peerName": .string(peer._asPeer().compactDisplayTitle)],
+        state: ["readTime": .bool(source == .read), "peer": PremiumShowStatusLoomLibrary.peerRecord(peer)],
         libraries: PremiumShowStatusLoomLibrary.make(context: context)
     ) as? ModalViewController
 }

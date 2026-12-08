@@ -90,10 +90,6 @@ struct WalletRecipientState: Equatable {
     var peerAddresses: [PeerId: String] = [:]
     var resolvingPeerId: PeerId? = nil
 
-    var isSearching: Bool {
-        return isSearchingLocalPeers || isSearchingRemotePeers
-    }
-
     mutating func beginSearch(_ query: String) -> Bool {
         let searches = !query.isEmpty && WalletContext.transferAddress(from: query) == nil && !walletSendIsTonDomainCandidate(query)
         if !searches || recipientQuery(self).isEmpty {
@@ -116,16 +112,6 @@ struct WalletRecipientState: Equatable {
     }
 }
 
-func walletPeerStatus(_ peer: EnginePeer, addresses: [PeerId: String]) -> String? {
-    if let username = peer.addressName, !username.isEmpty {
-        return "@\(username)"
-    }
-    if let address = addresses[peer.id] {
-        return formatTonAddress(address)
-    }
-    return nil
-}
-
 @available(macOS 10.15, *)
 private func recipientQuery(_ state: WalletRecipientState) -> String {
     return state.address.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -139,28 +125,6 @@ func walletMatchingPeers(_ state: WalletRecipientState) -> [EnginePeer] {
     let peers = recipientQuery(state).isEmpty ? state.recentPeers ?? [] : walletRecipientSearchPeers(local: state.localSearchResults, remote: state.remoteSearchResults)
     var seen = Set<PeerId>()
     return Array(peers.filter { seen.insert($0.id).inserted }.prefix(walletExpandedPeersLimit))
-}
-
-@available(macOS 10.15, *)
-func walletShowsNoRecipientResults(_ state: WalletRecipientState) -> Bool {
-    guard state.resolved == nil, !state.isResolving, state.resolveFailed, !state.isSearching else {
-        return false
-    }
-    guard !recipientQuery(state).isEmpty else {
-        return false
-    }
-    return walletMatchingPeers(state).isEmpty
-}
-
-@available(macOS 10.15, *)
-func walletRecipientAddressLooksInvalid(_ state: WalletRecipientState) -> Bool {
-    guard state.address.count >= walletAddressLength, isValidTonAddress(state.address) else {
-        return false
-    }
-    if walletSendIsTonDomainCandidate(state.address) {
-        return false
-    }
-    return WalletContext.transferAddress(from: state.address) == nil
 }
 
 @available(macOS 10.15, *)

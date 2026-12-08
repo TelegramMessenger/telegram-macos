@@ -11,7 +11,6 @@ import TelegramUtils
 import AVFoundation
 import TelegramMediaUtils
 import SystemPermissions
-import ProxyUtils
 
 
 public struct PresentationGroupCallRequestedVideo {

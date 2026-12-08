@@ -90,8 +90,12 @@ final class NewPollFlowTests: XCTestCase {
         return .record(["text": .string(text), "entities": entities])
     }
 
-    private func stubs(_ calls: Calls, isPremium: Bool = true, attachments: Value = .record([:])) -> LoomLibraries {
+    private func stubs(_ calls: Calls, isQuiz: Bool?, isChannel: Bool, isPremium: Bool, attachments: Value = .record([:])) -> LoomLibraries {
         let libraries = LoomTelegramLibraries.registry()
+        libraries.implementSource("newPoll.preset") { _, _, update in
+            update(.record(["isChannel": .bool(isChannel), "isQuiz": isQuiz.map(Value.bool) ?? .null]))
+            return {}
+        }
         libraries.implementSource("account.isPremium") { _, _, update in
             calls.updatePremium = update
             update(.bool(isPremium))
@@ -106,7 +110,12 @@ final class NewPollFlowTests: XCTestCase {
             self.filterText(args[0].text, args[1].text, args.count > 2 ? args[2] : .list([]))
         }
         libraries.implement("newPoll.formatDeadline") { args in
-            .string("deadline:\(Int(args.first?.asDouble ?? 0))")
+            guard args.count == 2, let seconds = args[0].asDouble, let pattern = args[1].asString else { return .null }
+            let formatter = DateFormatter()
+            formatter.locale = Locale(identifier: "en_US_POSIX")
+            formatter.timeZone = TimeZone(secondsFromGMT: 0)
+            formatter.dateFormat = pattern
+            return .string(formatter.string(from: Date(timeIntervalSince1970: seconds)))
         }
         libraries.implementAction("newPoll.pickMedia") { args, _ in
             calls.actions.append("pickMedia:\(args[0].text):\(args[1].text):\(args[2].text)")
@@ -178,8 +187,8 @@ final class NewPollFlowTests: XCTestCase {
         return libraries
     }
 
-    private func screen(_ calls: Calls, initialState: [String: Value] = [:], isPremium: Bool = true, attachments: Value = .record([:])) throws -> LoomRuntime {
-        let libraries = stubs(calls, isPremium: isPremium, attachments: attachments)
+    private func screen(_ calls: Calls, initialState: [String: Value] = [:], isQuiz: Bool? = nil, isChannel: Bool = false, isPremium: Bool = true, attachments: Value = .record([:])) throws -> LoomRuntime {
+        let libraries = stubs(calls, isQuiz: isQuiz, isChannel: isChannel, isPremium: isPremium, attachments: attachments)
         let doc = try Document(data: LoomCompiler.compile(try source(), prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
         XCTAssertEqual(doc.meta["presentation"], .string("modal"))
         XCTAssertEqual(doc.meta["closeButton"], .bool(true))
@@ -378,7 +387,8 @@ final class NewPollFlowTests: XCTestCase {
         _ = runtime.flush()
         XCTAssertEqual(calls.actions, ["done"])
 
-        let forcedQuiz = try screen(Calls(), initialState: ["hideMultiple": .bool(true), "hideQuiz": .bool(true), "mode": .string("quiz"), "titleKey": .string("NewPoll.Title.Quiz")])
+        let forcedQuiz = try screen(Calls(), isQuiz: true)
+        XCTAssertEqual(forcedQuiz.value(of: "titleKey"), .string("NewPoll.Title.Quiz"))
         XCTAssertNil(byId(forcedQuiz, "multipleChoice"))
         XCTAssertNil(byId(forcedQuiz, "quiz"))
         XCTAssertNotNil(byId(forcedQuiz, "explanation"))
@@ -387,6 +397,7 @@ final class NewPollFlowTests: XCTestCase {
     func testDurationDeadlineMenuCustomPickerAndHideResults() throws {
         let calls = Calls()
         let runtime = try screen(calls)
+        runtime.environment = DefaultEnvironment(strings: ["NewPoll.DateFormat": "yyyy/MM/dd 'at' HH:mm"])
         XCTAssertNil(byId(runtime, "deadline"))
         XCTAssertNil(byId(runtime, "hideResults"))
 
@@ -420,7 +431,7 @@ final class NewPollFlowTests: XCTestCase {
         _ = runtime.flush()
         XCTAssertEqual(runtime.value(of: "deadlineDate"), .double(1_900_000_000))
         XCTAssertEqual(runtime.value(of: "deadlineTimeout"), .null)
-        XCTAssertEqual(rowTexts(runtime, "deadline"), ["NewPoll.PollEnds", "deadline:1900000000"])
+        XCTAssertEqual(rowTexts(runtime, "deadline"), ["NewPoll.PollEnds", "2030/03/17 at 17:46"])
 
         try tap(runtime, "hideResults")
         XCTAssertEqual(runtime.value(of: "hideResults"), .bool(true))
@@ -428,7 +439,7 @@ final class NewPollFlowTests: XCTestCase {
 
     func testChannelModeRestrictToSubscribersAndCountries() throws {
         let calls = Calls()
-        let runtime = try screen(calls, initialState: ["canBePublic": .bool(false), "isChannel": .bool(true)])
+        let runtime = try screen(calls, isChannel: true)
         XCTAssertNil(byId(runtime, "showWhoVoted"))
         XCTAssertNotNil(byId(runtime, "restrictToSubscribers"))
         XCTAssertNotNil(byId(runtime, "limitByCountry"))
@@ -511,7 +522,7 @@ final class NewPollFlowTests: XCTestCase {
         XCTAssertEqual(calls.actions, ["pickMedia:opt_1:sticker:attach.opt_1"])
 
         calls.updateAttachments?(.record([
-            "opt_1": .record(["kind": .string("media"), "image": .string("media:opt_1_1"), "uploading": .bool(true), "progress": .double(0.4), "a11y": .string("VoiceOver.Common.Photo")]),
+            "opt_1": .record(["type": .string("other"), "image": .string("media:opt_1_1"), "uploading": .bool(true), "progress": .double(0.4)]),
         ]))
         _ = runtime.flush()
 
@@ -531,6 +542,12 @@ final class NewPollFlowTests: XCTestCase {
         runtime.handle("attachPicked", [.string("delete")])
         _ = runtime.flush()
         XCTAssertEqual(calls.actions, ["removeMedia:opt_1"])
+
+        calls.updateAttachments?(.record([:]))
+        _ = runtime.flush()
+        calls.actions.removeAll()
+        try tap(runtime, "attach.opt_1")
+        XCTAssertEqual(calls.actions, ["menu:attachPicked:photoVideo,sticker,location"])
     }
 
     func testSubmitValidationAndDiscardCloseConfirmation() throws {
@@ -571,13 +588,11 @@ final class NewPollFlowTests: XCTestCase {
     func testAddOptionMode() throws {
         let calls = Calls()
         let runtime = try screen(calls, initialState: [
-            "isAddOption": .bool(true),
             "existingOptions": .list([.string("Alpha"), .string("Beta")]),
-            "titleKey": .string("NewPoll.AddOptionTitle"),
-            "button": .record(["title": .string("NewPoll.Add"), "enabled": .bool(false)]),
-            "options": .list([.record(["id": .string("opt_1"), "text": .string(""), "entities": .list([]), "selected": .bool(false)])]),
-            "nextOptionId": .int(2),
         ])
+        XCTAssertEqual(runtime.value(of: "titleKey"), .string("NewPoll.AddOptionTitle"))
+        XCTAssertEqual(optionIds(runtime), ["opt_1"])
+        XCTAssertEqual(runtime.value(of: "nextOptionId"), .int(2))
         XCTAssertNil(byId(runtime, "question"))
         XCTAssertNil(byId(runtime, "showWhoVoted"))
         XCTAssertNil(byId(runtime, "addOption"))
@@ -595,6 +610,10 @@ final class NewPollFlowTests: XCTestCase {
         XCTAssertEqual(calls.actions, ["shake:opt_1", "focus:opt_1"])
 
         try editField(runtime, "opt_1", text: "Gamma")
+        XCTAssertTrue(buttonEnabled(runtime))
+        runtime.suspendSources()
+        runtime.activateSources()
+        _ = runtime.flush()
         XCTAssertTrue(buttonEnabled(runtime))
 
         calls.actions.removeAll()

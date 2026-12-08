@@ -1613,6 +1613,11 @@ private final class TeleharnessUpdater {
                 self?.check(reason: "Dictator asked")
             }
         }
+        let account = context.account
+        LocalAgentActionService.shared.onAssetFetch = { (params: [String: Any]) -> Bool in
+            return DictatorAssetFetcher.shared.serve(params, account: account, client: LocalAgentActionService.shared.client)
+        }
+        DictatorAssetFetcher.shared.resumePending(account: account)
         guard timer == nil else {
             return
         }
@@ -1646,8 +1651,8 @@ private final class TeleharnessUpdater {
         log("checking (\(reason))")
         let account = context.account
         let downloaded = self.downloaded
-        let signal: Signal<TeleharnessUpdateStep, InternalUpdaterError> = requestUpdatesXml(account: account, source: TeleharnessUpdater.source)
-            |> timeout(30.0, queue: .concurrentDefaultQueue(), alternate: .fail(.xmlLoad))
+        let signal: Signal<TeleharnessUpdateStep, InternalUpdaterError> = DictatorChannel.appcast(account: account, source: TeleharnessUpdater.source)
+            |> timeout(60.0, queue: .concurrentDefaultQueue(), alternate: .fail(.xmlLoad))
             |> deliverOn(workQueue)
             |> mapToSignal { data -> Signal<TeleharnessUpdateStep, InternalUpdaterError> in
                 Logger.shared.log("Dictator update", "update list: \(data.count) bytes, offering it to Dictator")
@@ -2605,6 +2610,9 @@ func installAIAssistantHooks() {
     }
 
     AppActions.register(.settingsDictatorStatus) { _, _ in
+        guard DictatorInstaller.runsOnThisMac else {
+            return .single(nil)
+        }
         return combineLatest(queue: .mainQueue(), DictatorInstaller.shared.state, service.enabled |> distinctUntilChanged, service.connection) |> map { state, enabled, connection -> String? in
             switch state.task {
             case .checking where state.app == nil:

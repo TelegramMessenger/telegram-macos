@@ -1,7 +1,6 @@
 import Cocoa
 import InputDataUI
 import LocalAnimations
-import Localization
 import LoomCore
 import LoomTelegram
 import TelegramContext
@@ -27,7 +26,7 @@ final class ChatListFolderIconLoomLibrary {
             .record([
                 "id": .int(index),
                 "image": .string(images.icon(icon)),
-                "label": .string(icon.emoticon.emoji ?? L.voiceOver.commonEmoji),
+                "emoji": icon.emoticon.emoji.map(Value.string) ?? .null,
             ])
         })
         libraries.implementSource("folderIcon.icons") { _, _, update in

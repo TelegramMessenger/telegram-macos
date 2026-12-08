@@ -1,8 +1,10 @@
 import Cocoa
+import SwiftSignalKit
 import TGUIKit
 import GalleryUI
 import LocalAnimations
 import AudioPlayerUI
+import ExternalVideoUtils
 
 func installGalleryUIHooks() {
     GalleryHooks.install(GalleryHooks(executeLink: { link, afterComplete in
@@ -24,5 +26,16 @@ func installGalleryUIHooks() {
         _ = context.sharedContext.getAudioPlayer()?.play()
     }, makeRateMenuItem: { volume, minValue, maxValue, midValue, didUpdateValue in
         return SliderContextMenuItem(volume: volume, minValue: minValue, maxValue: maxValue, midValue: midValue, drawable: MenuAnimation.menu_speed, drawable_muted: MenuAnimation.menu_speed, didUpdateValue)
+    }, isExternalVideoPlayable: { content in
+        return ExternalVideoLoader.isPlayable(content)
+    }, fetchExternalVideo: { content in
+        return sharedVideoLoader.fetch(for: content).start()
+    }, externalVideoStream: { content in
+        return sharedVideoLoader.status(for: content) |> `catch` { _ in return .complete() } |> mapToSignal { status -> Signal<String, NoError> in
+            if let status = status, case let .loaded(video) = status {
+                return .single(video.stream)
+            }
+            return .complete()
+        }
     }))
 }

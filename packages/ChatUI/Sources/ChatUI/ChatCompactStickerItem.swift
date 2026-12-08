@@ -38,9 +38,7 @@ final class ChatCompactStickerItem: ChatCompactStickerLocationRow, ChatReactions
         guard let message = entry.message, message.media.count <= 1 else { return nil }
         let kind: ChatLoomDrawnSticker.Kind
         if let media = message.media.first {
-            if let file = media as? TelegramMediaFile, file.isChatStaticSticker || file.isAnimatedSticker || file.isVideoSticker,
-               !ChatCompactChrome.isSecretFileSticker(message, file: file),
-               ChatLayoutUtils.contentNode(for: file) == StickerMediaContentView.self {
+            if let file = media as? TelegramMediaFile, ChatCompactChrome.showsSticker(file, in: message) {
                 kind = .sticker
             } else if media is TelegramMediaDice, message.text.isEmpty {
                 kind = .dice

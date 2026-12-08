@@ -29,27 +29,19 @@ final class WalletImportFlowTests: XCTestCase {
         var clipboardIsPhrase = false
     }
 
-    private func word(_ index: Int, number: Int? = nil, filled: Bool = false, mismatched: Bool = false, invalid: Bool = false) -> Value {
+    private func state(mode: String = "importWallet", words: [Value] = Array(repeating: "empty", count: 12),
+                       verificationIndices: [Int] = [], mismatches: [Int] = [], hasPasteboardText: Bool = false, suggestions: Value = .null) -> Value {
         .record([
-            "index": .int(index),
-            "number": .int(number ?? (index + 1)),
-            "empty": .bool(!filled),
-            "mismatched": .bool(mismatched),
-            "invalid": .bool(invalid),
-        ])
-    }
-
-    private func state(mode: String = "importWallet", words: [Value]? = nil, displayNumbers: [Int]? = nil, showsPaste: Bool = false, canSubmit: Bool = false, suggestions: Value = .null) -> Value {
-        let wordList = words ?? (0 ..< 12).map { word($0) }
-        let numbers = displayNumbers ?? Array(1 ... wordList.count)
-        return .record([
             "ready": .bool(true),
             "mode": .string(mode),
-            "wordCount": .int(wordList.count),
-            "displayNumbers": .list(numbers.map { .int($0) }),
-            "words": .list(wordList),
-            "showsPaste": .bool(showsPaste),
-            "canSubmit": .bool(canSubmit),
+            "phase": "empty",
+            "hasActiveOperation": false,
+            "isImporting": false,
+            "didCompleteVerification": false,
+            "hasPasteboardText": .bool(hasPasteboardText),
+            "verificationIndices": .list(verificationIndices.map { .int($0) }),
+            "mismatchedIndices": .list(mismatches.map { .int($0) }),
+            "words": .list(words),
             "suggestions": suggestions,
         ])
     }
@@ -118,7 +110,7 @@ final class WalletImportFlowTests: XCTestCase {
 
     func testImportModesButtonAndStickers() throws {
         let stubs = Stubs()
-        let runtime = try runtime(stubs, initial: state(mode: "importWallet", showsPaste: true, canSubmit: false))
+        let runtime = try runtime(stubs, initial: state(hasPasteboardText: true))
         XCTAssertEqual(runtime.value(of: "button"), .record(["title": .string("Wallet.ImportController.Import"), "enabled": .bool(false)]))
         XCTAssertEqual(elements(runtime, kind: .media).map { $0.style.image }, ["lottie:wallet_word_list"])
         XCTAssertNotNil(element(runtime, "word_count_row"))
@@ -129,7 +121,10 @@ final class WalletImportFlowTests: XCTestCase {
         try tap(runtime, "paste")
         XCTAssertEqual(stubs.calls, ["paste"])
 
-        stubs.update?(state(mode: "enterRecoveryPhrase", canSubmit: true))
+        stubs.update?(state(words: ["whitespace"] + Array(repeating: "empty", count: 11), hasPasteboardText: true))
+        XCTAssertNil(element(runtime, "paste"))
+
+        stubs.update?(state(mode: "enterRecoveryPhrase", words: Array(repeating: "mnemonic", count: 12)))
         _ = runtime.flush()
         XCTAssertEqual(runtime.value(of: "button"), .record(["title": .string("Wallet.ImportController.Continue"), "enabled": .bool(true)]))
         XCTAssertEqual(elements(runtime, kind: .media).map { $0.style.image }, ["lottie:wallet_word_list"])
@@ -138,7 +133,7 @@ final class WalletImportFlowTests: XCTestCase {
         _ = runtime.flush()
         XCTAssertEqual(stubs.calls.last, "showSecretPhraseReason")
 
-        stubs.update?(state(mode: "enableBackup", canSubmit: false))
+        stubs.update?(state(mode: "enableBackup"))
         _ = runtime.flush()
         XCTAssertEqual(runtime.value(of: "button"), .record(["title": .string("Wallet.ImportController.EnableBackup"), "enabled": .bool(false)]))
         XCTAssertEqual(elements(runtime, kind: .media).map { $0.style.image }, ["lottie:wallet_word_check"])
@@ -151,6 +146,11 @@ final class WalletImportFlowTests: XCTestCase {
         XCTAssertEqual(stubs.calls, ["setWordCount 24"])
         XCTAssertTrue(runtime.handle("select", [.string("word_count"), .int(0)]))
         XCTAssertEqual(stubs.calls.last, "setWordCount 12")
+
+        for count in [24, 12] {
+            stubs.update?(state(words: Array(repeating: "empty", count: count)))
+            XCTAssertEqual(elements(runtime, kind: .text).compactMap { Int($0.style.text) }, Array(1 ... count))
+        }
 
         XCTAssertTrue(runtime.handle("wordInput", [.int(0)]))
         XCTAssertEqual(stubs.calls.last, "editWord 0")
@@ -254,12 +254,10 @@ final class WalletImportFlowTests: XCTestCase {
 
     func testVerificationModeMismatchesShakeFocusAndCompletion() throws {
         let stubs = Stubs()
-        let verifyWords = [
-            word(0, number: 3, filled: true, mismatched: false),
-            word(1, number: 9, filled: true, mismatched: true),
-            word(2, number: 12, filled: true, mismatched: true),
-        ]
-        let runtime = try runtime(stubs, initial: state(mode: "verify", words: verifyWords, displayNumbers: [3, 9, 12], canSubmit: true))
+        let runtime = try runtime(stubs, initial: state(mode: "verify", words: ["mnemonic", "unknown", "mnemonic"],
+                                                       verificationIndices: [2, 8, 11], mismatches: [1, 2]))
+        let numbers = elements(runtime, kind: .text).compactMap { Int($0.style.text) }
+        XCTAssertEqual(numbers, [3, 9, 12])
         XCTAssertNil(element(runtime, "word_count_row"))
         XCTAssertEqual(elements(runtime, kind: .media).map { $0.style.image }, ["lottie:wallet_word_check"])
         XCTAssertEqual(runtime.value(of: "button"), .record(["title": .string("Wallet.ImportController.Continue"), "enabled": .bool(true)]))
@@ -285,7 +283,7 @@ final class WalletImportFlowTests: XCTestCase {
 
     func testFieldKeys() throws {
         let stubs = Stubs()
-        let words = [word(0, filled: true), word(1), word(2, filled: true, invalid: true)] + (3 ..< 12).map { word($0, filled: true) }
+        let words: [Value] = ["mnemonic", "empty", "unknown"] + Array(repeating: "mnemonic", count: 9)
         let runtime = try runtime(stubs, initial: state(words: words, suggestions: suggestions(chips: 1)))
 
         XCTAssertTrue(runtime.handle("fieldKey", [.string("delete"), .string("word_1"), .bool(false)]))
@@ -329,10 +327,10 @@ final class WalletImportFlowTests: XCTestCase {
         let fields = elements(runtime, kind: .textField)
         XCTAssertEqual(fields.map { $0.style.secretField }, (0 ..< 12).map { "walletImport.word.\($0)" })
         XCTAssertTrue(fields.allSatisfy { $0.style.binding == nil && $0.style.text.isEmpty })
-        guard case let .record(data)? = runtime.value(of: "data"), case let .list(words)? = data["words"], case let .record(first)? = words.first else {
+        guard case let .record(data)? = runtime.value(of: "data"), case let .list(words)? = data["words"] else {
             return XCTFail("data.words")
         }
-        XCTAssertEqual(Set(first.dictionary.keys), ["index", "number", "empty", "mismatched", "invalid"])
+        XCTAssertEqual(words, Array(repeating: .string("empty"), count: 12))
         guard case let .record(shown)? = data["suggestions"] else { return XCTFail("data.suggestions") }
         XCTAssertEqual(Set(shown.dictionary.keys), ["index", "invalid", "chips"])
     }

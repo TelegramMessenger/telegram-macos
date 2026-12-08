@@ -22,6 +22,31 @@ func rowID(link) = link.revoked ? "revoked:\(link.url)" : "active:\(link.url)"
 func selected(url) = url == data.primary.url ? data.primary : find((data.active ?? []) + data.revoked, link => link.url == url)
 func menuItem(id, key, icon) = ["id": id, "title": l10n(key), "icon": icon]
 
+func shortCount(text, n) = n < 1000 ? text : replace(text, str(n), inviteLinks.shortNumber(n))
+func joinedText(link, ended) = link.joined != nil ? shortCount(l10n("InviteLink.JoinedNew_other", link.joined), link.joined) :
+    link.limit == nil ? l10n("InviteLink.JoinedNew_other", 0) :
+    ended ? l10n("InviteLink.JoinedRevoked") : l10n("InviteLink.CanJoin_other", link.limit)
+func requestText(joined, n) = (joined == "" ? "" : joined + ", ") + shortCount(l10n("InviteLink.Requested_other", n), n)
+func twoDigits(n) = padStart(str(n), 2, "0")
+func timeLeft(seconds) {
+    let weeks = seconds >= 604800
+    return seconds <= 86400 ? twoDigits(floor(seconds / 3600)) + ":" + twoDigits(floor(seconds / 60) % 60) + ":" + twoDigits(seconds % 60) :
+        l10n(weeks ? "Timer.Weeks_other" : "Timer.Days_other", inviteLinks.expiryUnits(seconds, weeks))
+}
+func usage(link) {
+    let second = now < 0 ? ceil(now) : floor(now)
+    let left = link.expires != nil ? link.expires - second : nil
+    let ended = left != nil && left < 0
+    let emptyRevoked = link.revoked && (link.joined ?? 0) == 0
+    let joined = emptyRevoked ? l10n("InviteLink.JoinedRevoked") : joinedText(link, ended)
+    let summary = !emptyRevoked && link.approval && link.requested != nil ? requestText(joined, link.requested) : joined
+    let remaining = !link.revoked && link.joined != nil && link.limit != nil ? " " + l10n("InviteLink.Remaining_other", link.limit - link.joined) : ""
+    let status = link.revoked ? " " + l10n("InviteLink.Sticker.Revoked") :
+        ended ? " " + l10n("InviteLink.Sticker.Expired") :
+        left != nil ? " • " + l10n("InviteLink.Sticker.TimeLeft", timeLeft(left)) : ""
+    return summary + remaining + status
+}
+
 on change(name) {
     if name == "data" && data.isAdmin {
         inviteLinks.navigationLabel(data.adminTitle ?? l10n("ManageLinks.TitleNew"), l10n("ManageLinks.TitleCount_other", data.totalCount))
@@ -125,7 +150,7 @@ component PrimaryInvite(link, publicURL, publicLabel, joined) {
 
 component InviteRow(link) {
     InviteLinkRow(
-        id: rowID(link), url: link.url, title: link.title ?? label(link.url), status: inviteLinks.usage(link, now),
+        id: rowID(link), url: link.url, title: link.title ?? label(link.url), status: usage(link),
         expires: link.expires, start: link.start ?? 0, expired: expired(link), revoked: link.revoked,
         limited: link.limit != nil && link.joined == link.limit, paid: link.paid
     )

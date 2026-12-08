@@ -1,5 +1,4 @@
 import ImageDecodeXPC
-import DocumentXPC
 import Foundation
 import Postbox
 import TelegramCore
@@ -222,15 +221,14 @@ public func moveWallpaperToCache(postbox: Postbox, path: String, resource: Teleg
         }
         
         if let gift, let image, let data = MediaBoxContent.read(path: postbox.mediaBox.resourceStoragePath(resource)) {
-            let request = DocumentClient.fast.wallpaperSVG(data: data, size: image.size, render: false) { value in
-                if let json = value?.metadata?.jsonData() {
+            return MediaRenderHooks.shared.wallpaperSVGMetadata(data, image.size) { json in
+                if let json {
                     let path = wallpapers + "/" + resource.id.stringRepresentation + "\(settings.stringValue)-\(gift.slug)-metadata.json"
                     let _ = MediaBoxContent.write(json, to: path)
                 }
                 subscriber.putNext(out)
                 subscriber.putCompletion()
             }
-            return ActionDisposable { request.cancel() }
         }
 
         subscriber.putNext(out)

@@ -17,13 +17,13 @@ final class GiftTransferConfirmFlowTests: XCTestCase {
         var transfers = 0
     }
 
-    private func row(_ id: String, _ left: String, _ value: String, badge: String = "") -> Value {
-        .record(["id": .string(id), "left": .string(left), "value": .string(value), "badge": .string(badge), "badgeColor": .string(badge.isEmpty ? "" : "#25a3b9ff"), "badgeBg": .string(badge.isEmpty ? "" : "#25a3b933")])
+    private func row(_ id: String, _ value: String, badge: String = "") -> Value {
+        .record(["id": .string(id), "value": .string(value), "badge": .string(badge), "badgeColor": .string(badge.isEmpty ? "" : "#25a3b9ff"), "badgeBg": .string(badge.isEmpty ? "" : "#25a3b933")])
     }
 
     private func header(fragment: Bool = false, backdrop: Bool = true) -> Value {
         .record([
-            "title": .string(fragment ? "Withdraw" : "Transfer Gift"),
+            "withdraw": .bool(fragment),
             "label": .string("Desk Calendar #234, Alice"),
             "backdrop": .string(backdrop ? "uniqueGiftBackdrop:363738,e0f0f,6c6868,7,30.0,10.0,0" : ""),
             "sticker": .string("giftTransferConfirm:sticker"),
@@ -39,14 +39,14 @@ final class GiftTransferConfirmFlowTests: XCTestCase {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0..<4 { root.deleteLastPathComponent() }
         let path = root.appendingPathComponent("StarsUI/Sources/StarsUI/Loom/stars.gift.transfer.confirm.loom")
-        let source = try String(contentsOf: path, encoding: .utf8)
+        let prelude = try LoomCompiler.PreparedPrelude(LoomPrelude.telegram)
         let libraries = LoomTelegramLibraries.registry()
         libraries.implementAction("giftTransferConfirm.transfer") { _, _ in stubs.transfers += 1 }
-        let document = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
+        let document = try Document(data: XCTUnwrap(LoomScreenBuild.compile(file: path, prelude: prelude, libraries: libraries).binary))
         XCTAssertEqual(document.meta["analytics"], .string("gifts.transfer.confirmation"))
         XCTAssertEqual(document.meta["returnKey"], .string("done"))
         XCTAssertNil(document.meta["presentation"])
-        let runtime = LoomRuntime(document: document, initialState: ["gift": gift], libraries: libraries, trust: .app)
+        let runtime = LoomRuntime(document: document, environment: try EnglishFlowEnvironment(), initialState: ["gift": gift], libraries: libraries, trust: .app)
         runtime.activateSources()
         _ = runtime.flush()
         return runtime
@@ -78,16 +78,15 @@ final class GiftTransferConfirmFlowTests: XCTestCase {
 
     func testPaidTransferShowsPriceAndRunsTransferOnEveryClick() throws {
         let stubs = Stubs()
-        let runtime = try runtime(stubs, gift: gift(stars: 25, rows: [row("model", "Model", "Pepe", badge: "Rare"), row("pattern", "Symbol", "Star", badge: "1.5%"), row("backdrop", "Backdrop", "Black", badge: "2%"), row("value", "Value", "$12")]))
+        let runtime = try runtime(stubs, gift: gift(stars: 25, rows: [row("model", "Pepe", badge: "Rare"), row("pattern", "Star", badge: "1.5%"), row("backdrop", "Black", badge: "2%"), row("value", "$12")]))
         let info = try XCTUnwrap(element(runtime, "info")?.style.text)
-        XCTAssertTrue(info.contains("Gift.Transfer.Confirmation.Text"), info)
-        XCTAssertFalse(info.contains("TextFree"), info)
+        XCTAssertTrue(info.contains("Desk Calendar #234") && info.contains("Alice") && info.contains("25 Stars"), info)
         XCTAssertEqual(elements(runtime, matching: { $0.style.id.hasPrefix("row.") }).map(\.style.id), ["row.model", "row.pattern", "row.backdrop", "row.value"])
         let all = texts(runtime)
         XCTAssertTrue(all.contains("Pepe"))
         XCTAssertTrue(all.contains("Rare"))
         XCTAssertTrue(all.contains("$12"))
-        XCTAssertTrue(all.contains { $0.contains("Gift.Transfer.Confirmation.Transfer") && !$0.contains("TransferFree") }, "\(all)")
+        XCTAssertTrue(all.contains { $0 == "Transfer for 25 Stars" }, "\(all)")
         try tapTransfer(runtime)
         try tapTransfer(runtime)
         XCTAssertEqual(stubs.transfers, 2)
@@ -97,9 +96,9 @@ final class GiftTransferConfirmFlowTests: XCTestCase {
         let stubs = Stubs()
         let runtime = try runtime(stubs, gift: gift(stars: 0, rows: []))
         let info = try XCTUnwrap(element(runtime, "info")?.style.text)
-        XCTAssertTrue(info.contains("Gift.Transfer.Confirmation.TextFree"), info)
+        XCTAssertTrue(info.contains("Desk Calendar #234") && info.contains("Alice") && !info.contains("Stars"), info)
         XCTAssertNil(element(runtime, "attributes"))
-        XCTAssertTrue(texts(runtime).contains { $0.contains("Gift.Transfer.Confirmation.TransferFree") })
+        XCTAssertTrue(texts(runtime).contains { $0 == "Transfer" })
         XCTAssertTrue(runtime.handle("done"))
         _ = runtime.flush()
         XCTAssertEqual(stubs.transfers, 1)
@@ -108,20 +107,20 @@ final class GiftTransferConfirmFlowTests: XCTestCase {
     func testHeaderDrawsGiftBackdropStickerChevronAvatarAndTitle() throws {
         let runtime = try runtime(Stubs(), gift: gift(stars: 25, rows: []))
         let header = try XCTUnwrap(element(runtime, "header"))
-        XCTAssertEqual(header.style.accessibilityLabel, "Transfer Gift")
+        XCTAssertEqual(header.style.accessibilityLabel, "Confirm Transfer")
         XCTAssertEqual(header.style.accessibilityValue, .string("Desk Calendar #234, Alice"))
         let gift = try XCTUnwrap(element(runtime, "header.gift"))
         var images: [String] = []
         gift.forEachDescendant { if !$0.style.image.isEmpty { images.append($0.style.image) } }
         XCTAssertEqual(images, ["uniqueGiftBackdrop:363738,e0f0f,6c6868,7,30.0,10.0,0", "giftTransferConfirm:sticker"])
         XCTAssertEqual(element(runtime, "header.avatar")?.style.image, "peer:42")
-        XCTAssertEqual(element(runtime, "header.title")?.style.text, "Transfer Gift")
+        XCTAssertEqual(element(runtime, "header.title")?.style.text, "Confirm Transfer")
         XCTAssertEqual(elements(runtime, matching: { $0.style.image == "icon.giftTransferChevron" }).count, 1)
     }
 
     func testWithdrawalShowsFragmentAvatarAndNoBackdropWithoutOne() throws {
         let runtime = try runtime(Stubs(), gift: gift(stars: 0, rows: [], header: header(fragment: true, backdrop: false)))
-        XCTAssertEqual(element(runtime, "header.title")?.style.text, "Withdraw")
+        XCTAssertEqual(element(runtime, "header.title")?.style.text, "Manage with Fragment")
         XCTAssertEqual(element(runtime, "header.avatar")?.style.image, "giftTransferConfirm:fragment")
         XCTAssertTrue(elements(runtime, matching: { $0.style.image.hasPrefix("uniqueGiftBackdrop:") }).isEmpty)
     }

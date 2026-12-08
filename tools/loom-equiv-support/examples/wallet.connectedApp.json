@@ -1,0 +1,57 @@
+[
+  {
+    "name": "connected",
+    "state": {
+      "app": {
+        "id": "23",
+        "name": "Sample Wallet",
+        "domain": "sample.test",
+        "url": "https://sample.test",
+        "icon": "app"
+      }
+    },
+    "events": {
+      "primary": [],
+      "disconnected": [
+        true
+      ]
+    },
+    "namedTapRoles": [
+      "link"
+    ],
+    "observedSlots": [
+      "button",
+      "idle"
+    ]
+  },
+  {
+    "name": "disconnecting",
+    "state": {
+      "idle": false,
+      "app": {
+        "id": "23",
+        "name": "Sample Wallet",
+        "domain": "sample.test",
+        "url": "https://sample.test",
+        "icon": "app"
+      },
+      "button": {
+        "title": "Wallet.ConnectedAppsController.Disconnecting",
+        "enabled": false,
+        "destructive": true
+      }
+    },
+    "events": {
+      "disconnected": [
+        false
+      ]
+    },
+    "namedTapRoles": [
+      "link"
+    ],
+    "observedSlots": [
+      "button",
+      "idle"
+    ]
+  }
+]

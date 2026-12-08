@@ -11,6 +11,7 @@ import XCTest
 @testable import LoomCompiler
 @testable import LoomCore
 import LoomTelegram
+import LoomUI
 
 final class WalletTonConnectFlowTests: XCTestCase {
     private final class Harness {
@@ -29,15 +30,28 @@ final class WalletTonConnectFlowTests: XCTestCase {
         }
     }
 
-    private func source(_ id: String) throws -> String {
-        var root = URL(fileURLWithPath: #filePath)
-        for _ in 0..<4 { root.deleteLastPathComponent() }
-        return try String(contentsOf: root.appendingPathComponent("WalletUI/Sources/WalletUI/Loom/\(id).loom"), encoding: .utf8)
+    private func compile(_ name: String, _ h: Harness, trust: LoomTrust = .app) throws -> Document {
+        var packages = URL(fileURLWithPath: #filePath)
+        for _ in 0..<4 { packages.deleteLastPathComponent() }
+        let folder = packages.appendingPathComponent("WalletUI/Sources/WalletUI/Loom")
+        let source = try String(contentsOf: folder.appendingPathComponent("\(name).loom"), encoding: .utf8)
+        return try LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: h.libraries, trust: trust,
+                                        modules: LoomModules.fileResolver(root: folder))
     }
 
-    private func runtime(_ h: Harness, _ id: String = "wallet.tonconnect", state: [String: Value] = [:]) throws -> LoomRuntime {
-        let doc = try Document(data: LoomCompiler.compile(try source(id), prelude: LoomPrelude.telegram, libraries: h.libraries, trust: .app).encoded())
-        let rt = LoomRuntime(document: doc, initialState: state, libraries: h.libraries, trust: .app)
+    private func runtime(_ h: Harness, _ id: String = "wallet.tonconnect") throws -> LoomRuntime {
+        let doc = try Document(data: compile(id, h).encoded())
+        let environment = DefaultEnvironment(strings: [
+            "Wallet.TransferPresentation.Fee": "Fee",
+            "Wallet.TransferPresentation.SignTextExplanation": "Explanation",
+            "Wallet.Controller.Failed": "Failed",
+            "Wallet.Controller.ConnectTo": "Connect to %@",
+            "Wallet.Controller.PermissionViewWallet": "It will be able to view your wallet address, balance and activity.",
+            "Wallet.Controller.NoFundsWithoutPermission": "%@ won’t be able to move funds without permission.",
+            "Wallet.Controller.TransferHeader": "TRANSFER",
+            "Wallet.Controller.ToAddress": "to %@",
+        ])
+        let rt = LoomRuntime(document: doc, environment: environment, initialState: [:], libraries: h.libraries, trust: .app)
         rt.activateSources()
         _ = rt.flush()
         return rt
@@ -59,33 +73,29 @@ final class WalletTonConnectFlowTests: XCTestCase {
         elements(runtime, { $0.style.id == id }).first
     }
 
-    private func data(mode: String, locked: Bool = false, processing: Bool = false, title: String = "Wallet.Controller.Connect", extra: [String: Value] = [:]) -> Value {
-        var r: [String: Value] = [
-            "ready": .bool(true), "mode": .string(mode), "button": .record(["title": .string(title)]), "inputLocked": .bool(locked), "processing": .bool(processing),
-            "appIcon": .string("walletTC:appIcon:0"), "domain": .string("app.example"), "appTitle": .string("Connect to Example"),
-            "permission": .string("View your wallet address"), "notice": .string("Example can't move funds without your permission"),
-            "fee": .string(""), "footer": .string(""), "signing": .null, "preview": .null,
+    private func data(mode: String, locked: Bool = false, processing: Bool = false, extra: [String: Value] = [:]) -> Value {
+        let fields: [String: Value] = [
+            "ready": true, "kind": .string(mode == "connection" ? "connection" : "operation"),
+            "inputOpen": .bool(!locked), "processing": .bool(processing), "iconVersion": 0,
+            "domain": "app.example", "applicationName": "Example", "permissions": .list([]),
         ]
-        for (k, v) in extra { r[k] = v }
-        return .record(r)
+        return .record(fields.merging(extra) { _, value in value })
     }
 
     private var preview: Value {
         .record([
-            "transfersTitle": .string("Transfer"),
-            "messages": .list([.record(["id": .string("message_0"), "title": .string("1.5 GRAM"), "subtitle": .string("to EQAb…Cd")])]),
+            "messages": .list([["id": "message_0", "title": "1.5 GRAM", "shortAddress": "EQAb…Cd"]]),
             "items": .list([
-                .record(["id": .string("preview_a"), "icon": .string("walletTC:preview:outgoing"), "title": .string("EQAb…Cd"), "subtitle": .string("Withdrawal"), "failed": .bool(false), "amount": .string("−1.5"), "amountColor": .string("text"), "comment": .string("Thanks")]),
-                .record(["id": .string("preview_b"), "icon": .string("walletTC:preview:contract"), "title": .string("Call Contract"), "subtitle": .string("Failed"), "failed": .bool(true), "amount": .string(""), "amountColor": .string("text"), "comment": .string("")]),
+                ["id": "preview_a", "icon": "walletTC:preview:outgoing", "title": "EQAb…Cd", "subtitle": "Withdrawal", "direction": "outgoing", "succeeded": true, "amount": "1.5", "comment": " Thanks "],
+                ["id": "preview_b", "icon": "walletTC:preview:contract", "title": "Call Contract", "subtitle": "Failed", "succeeded": false],
             ]),
-            "footer": .string("Fee: 0.01 GRAM"),
         ])
     }
 
     func testMetaAndTrust() throws {
         let h = Harness(data(mode: "connection"))
-        let doc = try Document(data: LoomCompiler.compile(try source("wallet.tonconnect"), prelude: LoomPrelude.telegram, libraries: h.libraries, trust: .app).encoded())
-        XCTAssertThrowsError(try LoomCompiler.compile(try source("wallet.tonconnect"), prelude: LoomPrelude.telegram, libraries: h.libraries, trust: .user))
+        let doc = try compile("wallet.tonconnect", h)
+        XCTAssertThrowsError(try compile("wallet.tonconnect", h, trust: .user))
         XCTAssertEqual(doc.meta["presentation"], .string("modal"))
         XCTAssertEqual(doc.meta["closeButton"], .bool(true))
         XCTAssertEqual(doc.meta["width"], .int(400))
@@ -97,10 +107,12 @@ final class WalletTonConnectFlowTests: XCTestCase {
         XCTAssertEqual(doc.meta["returnKey"], .string("primary"))
         XCTAssertEqual(doc.meta["titleState"], .string("headerTitle"))
         XCTAssertEqual(doc.meta["subtitleState"], .string("headerSubtitle"))
-        let page = try Document(data: LoomCompiler.compile(try source("wallet.tonconnect.preview"), prelude: LoomPrelude.telegram, libraries: h.libraries, trust: .app).encoded())
+        let page = try compile("wallet.tonconnect.preview", h)
         XCTAssertEqual(page.title, "Wallet.Controller.ConfirmAction")
         XCTAssertEqual(page.meta["analytics"], .string("wallet.ton_connect.confirmation"))
-        let rt = try runtime(h, state: ["headerTitle": .string("Example Bot"), "headerSubtitle": .string("app.example")])
+        let rt = try runtime(h)
+        h.push?(data(mode: "connection", extra: ["botName": "Example Bot"]))
+        _ = rt.flush()
         XCTAssertEqual(rt.value(of: "headerTitle"), .string("Example Bot"))
     }
 
@@ -139,7 +151,7 @@ final class WalletTonConnectFlowTests: XCTestCase {
     }
 
     func testARecordWithoutTheLockFieldsStaysLocked() throws {
-        let h = Harness(.record(["ready": .bool(true), "mode": .string("connection"), "button": .record(["title": .string("Wallet.Controller.Connect")])]))
+        let h = Harness(.record(["ready": .bool(true), "kind": .string("connection")]))
         let rt = try runtime(h)
         guard case let .record(button)? = rt.value(of: "button") else { return XCTFail() }
         XCTAssertEqual(button["enabled"], .bool(false))
@@ -168,8 +180,8 @@ final class WalletTonConnectFlowTests: XCTestCase {
         let all = texts(rt)
         XCTAssertTrue(all.contains("Connect to Example"))
         XCTAssertTrue(all.contains("app.example"))
-        XCTAssertTrue(all.contains("View your wallet address"))
-        XCTAssertTrue(all.contains("Example can't move funds without your permission"))
+        XCTAssertTrue(all.contains("It will be able to view your wallet address, balance and activity."))
+        XCTAssertTrue(all.contains("Example won’t be able to move funds without permission."))
         XCTAssertEqual(element(rt, "card")?.style.image, "wallet.card")
         XCTAssertEqual(element(rt, "appIcon")?.style.image, "walletTC:appIcon:0")
         XCTAssertEqual(element(rt, "appIcon")?.style.cornerRadius, 44)
@@ -178,45 +190,45 @@ final class WalletTonConnectFlowTests: XCTestCase {
     }
 
     func testOperationShowsTransferCardAndFee() throws {
-        let h = Harness(data(mode: "operation", title: "Wallet.Controller.Confirm", extra: ["appTitle": .string("Confirm Action"), "fee": .string("Fee: 0.01 GRAM"), "preview": preview]))
+        let h = Harness(data(mode: "operation", extra: ["feeAmount": "0.01 GRAM", "preview": preview]))
         let rt = try runtime(h)
         XCTAssertEqual(element(rt, "transferCard")?.style.image, "wallet.transferCard")
-        XCTAssertTrue(texts(rt).contains("Fee: 0.01 GRAM"))
+        XCTAssertTrue(texts(rt).contains("Fee: 0.01 GRAM."))
         XCTAssertNil(element(rt, "card"))
-        h.push?(data(mode: "operation", title: "Wallet.Controller.Confirm", extra: ["appTitle": .string("Confirm Action"), "fee": .string(""), "preview": preview]))
+        h.push?(data(mode: "operation", extra: ["feeAmount": .null, "preview": preview]))
         XCTAssertNil(element(rt, "fee"))
     }
 
     func testSigningShowsTextFieldsOrBinary() throws {
         let text: Value = .record(["kind": .string("text"), "text": .string("Sign me"), "groups": .list([])])
-        let h = Harness(data(mode: "signing", title: "Wallet.Controller.Sign", extra: ["signing": text, "footer": .string("Explanation\n\nFee")]))
+        let h = Harness(data(mode: "signing", extra: ["signing": text, "feeAmount": "1"]))
         let rt = try runtime(h)
         XCTAssertTrue(texts(rt).contains("Wallet.Controller.SigningData"))
         XCTAssertTrue(texts(rt).contains("Sign me"))
         XCTAssertEqual(element(rt, "signingText")?.style.selectable, true)
-        XCTAssertTrue(texts(rt).contains("Explanation\n\nFee"))
+        XCTAssertTrue(texts(rt).contains("Explanation\n\nFee: 1."))
         XCTAssertNil(element(rt, "appIcon"))
-        let fields: Value = .record(["kind": .string("fields"), "spans": .list([
+        let fields: Value = .record(["kind": .string("cell"), "spans": .list([
             .record(["text": .string("address: "), "color": .string("secondary")]),
             .string("EQAb\n"),
             .record(["text": .string("  amount: "), "color": .string("secondary")]),
             .string("1 GRAM"),
         ])])
-        h.push?(data(mode: "signing", title: "Wallet.Controller.Sign", extra: ["signing": fields]))
+        h.push?(data(mode: "signing", extra: ["signing": fields]))
         let structured = try XCTUnwrap(element(rt, "signingFields"))
         XCTAssertEqual(structured.style.selectable, true)
         XCTAssertEqual(structured.style.text, "address: EQAb\n  amount: 1 GRAM")
-        h.push?(data(mode: "signing", title: "Wallet.Controller.Sign", extra: ["signing": .record(["kind": .string("binary"), "text": .string(""), "groups": .list([])])]))
+        h.push?(data(mode: "signing", extra: ["signing": .record(["kind": .string("binary"), "text": .string(""), "groups": .list([])])]))
         XCTAssertTrue(texts(rt).contains("Wallet.TonConnectSigningRowItem.BinaryWarning"))
         XCTAssertEqual(element(rt, "binaryWarningIcon")?.style.image, "walletTC:signingWarning")
         XCTAssertEqual(element(rt, "binaryWarningIcon")?.style.width, 16)
     }
 
     func testPreviewPageListsTransfersAndItemsAndApproves() throws {
-        let h = Harness(data(mode: "operation", title: "Wallet.Controller.Confirm", extra: ["preview": preview]))
+        let h = Harness(data(mode: "operation", extra: ["preview": preview, "feeAmount": "0.01 GRAM"]))
         let rt = try runtime(h, "wallet.tonconnect.preview")
         let all = texts(rt)
-        XCTAssertTrue(all.contains("Transfer"))
+        XCTAssertTrue(all.contains("TRANSFER"))
         XCTAssertTrue(all.contains("1.5 GRAM"))
         XCTAssertTrue(all.contains("to EQAb…Cd"))
         XCTAssertTrue(all.contains("Wallet.Controller.PreviewHeader"))
@@ -226,7 +238,7 @@ final class WalletTonConnectFlowTests: XCTestCase {
         XCTAssertEqual(element(rt, "preview_a.comment")?.style.cornerRadius, 16)
         XCTAssertNil(element(rt, "preview_b.amountIcon"))
         XCTAssertNil(element(rt, "preview_b.comment"))
-        XCTAssertTrue(all.contains("Fee: 0.01 GRAM"))
+        XCTAssertTrue(all.contains("Fee: 0.01 GRAM."))
         let failed = elements(rt, { $0.kind == .text && $0.style.text == "Failed" })
         XCTAssertEqual(failed.count, 1)
         XCTAssertTrue(rt.handle("primary"))

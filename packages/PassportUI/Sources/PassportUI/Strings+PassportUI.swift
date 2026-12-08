@@ -81,6 +81,8 @@ enum L {
         static var emailEmailPlaceholder: String { Localization.translate(key: "SecureId.Email.Email.Placeholder", hash: 0x2eee57c2f80c8c32) }
         static func emailUseSame(_ p1: String) -> String { Localization.translate(key: "SecureId.Email.UseSame", hash: 0xa21e6c52ba97179b, [p1]) }
         static var emailUseSameDesc: String { Localization.translate(key: "SecureId.Email.UseSame.Desc", hash: 0xf12edf21410d25a7) }
+        static var emptyDescriptionAddress: String { Localization.translate(key: "SecureId.EmptyDescription.Address", hash: 0x11e27d160de8728e) }
+        static var emptyDescriptionPersonalDetails: String { Localization.translate(key: "SecureId.EmptyDescription.PersonalDetails", hash: 0x8e5a35452c58bae8) }
         static var errorScansLimit: String { Localization.translate(key: "SecureId.Error.ScansLimit", hash: 0xb10403dd4adc320b) }
         static func fileUploadProgress(_ p1: String) -> String { Localization.translate(key: "SecureId.FileUpload.Progress", hash: 0xed7ebda7672fb6ca, [p1]) }
         static var forgotPasswordNoEmail: String { Localization.translate(key: "SecureId.forgotPassword.NoEmail", hash: 0x7aa374669add49a2) }
@@ -142,12 +144,23 @@ enum L {
         static var requestCreatePassword: String { Localization.translate(key: "SecureId.Request.CreatePassword", hash: 0xecbc43dba8f6f3da) }
         static func requestHeader1(_ p1: String) -> String { Localization.translate(key: "SecureId.Request.Header1", hash: 0x6613a9280c33a879, [p1]) }
         static var requestPermissionAddressEmpty: String { Localization.translate(key: "SecureId.Request.Permission.Address.Empty", hash: 0xcce018bcf760c174) }
+        static var requestPermissionBankStatement: String { Localization.translate(key: "SecureId.Request.Permission.BankStatement", hash: 0x3d0f9b0fa56dd3c0) }
+        static var requestPermissionDriversLicense: String { Localization.translate(key: "SecureId.Request.Permission.DriversLicense", hash: 0x2a1dadc9f5abc581) }
+        static var requestPermissionEmail: String { Localization.translate(key: "SecureId.Request.Permission.Email", hash: 0x09f39b690a8b1720) }
         static var requestPermissionEmailEmpty: String { Localization.translate(key: "SecureId.Request.Permission.Email.Empty", hash: 0x62b4f512bcf2254a) }
+        static var requestPermissionIDCard: String { Localization.translate(key: "SecureId.Request.Permission.IDCard", hash: 0xf6c02a534489fe4c) }
         static var requestPermissionIdentityDocument: String { Localization.translate(key: "SecureId.Request.Permission.IdentityDocument", hash: 0xeb196c5914fec11b) }
         static var requestPermissionIdentityEmpty: String { Localization.translate(key: "SecureId.Request.Permission.Identity.Empty", hash: 0xcf1c8283fb72cc81) }
+        static var requestPermissionInternalPassport: String { Localization.translate(key: "SecureId.Request.Permission.InternalPassport", hash: 0x23353c3ff1b49554) }
+        static var requestPermissionPassport: String { Localization.translate(key: "SecureId.Request.Permission.Passport", hash: 0xae1e44f2a006980c) }
+        static var requestPermissionPassportRegistration: String { Localization.translate(key: "SecureId.Request.Permission.PassportRegistration", hash: 0xc93f8173ed28b936) }
         static var requestPermissionPersonalDetails: String { Localization.translate(key: "SecureId.Request.Permission.PersonalDetails", hash: 0x837c51e4c04b0e6e) }
+        static var requestPermissionPhone: String { Localization.translate(key: "SecureId.Request.Permission.Phone", hash: 0x5b342612539cf1b0) }
         static var requestPermissionPhoneEmpty: String { Localization.translate(key: "SecureId.Request.Permission.Phone.Empty", hash: 0xe24bda20e049cbf3) }
         static var requestPermissionResidentialAddress: String { Localization.translate(key: "SecureId.Request.Permission.ResidentialAddress", hash: 0x10952dbc66245899) }
+        static var requestPermissionTemporaryRegistration: String { Localization.translate(key: "SecureId.Request.Permission.TemporaryRegistration", hash: 0x14556db0c5943586) }
+        static var requestPermissionTenancyAgreement: String { Localization.translate(key: "SecureId.Request.Permission.TenancyAgreement", hash: 0x498bebbb02589c60) }
+        static var requestPermissionUtilityBill: String { Localization.translate(key: "SecureId.Request.Permission.UtilityBill", hash: 0xfe99b24699c068f5) }
         static func requestTwoDocumentsTitle(_ p1: String, _ p2: String) -> String { Localization.translate(key: "SecureId.Request.TwoDocuments.Title", hash: 0xcee447e70aede5df, [p1, p2]) }
         static var requestUploadSelfie: String { Localization.translate(key: "SecureId.Request.Upload.Selfie", hash: 0x16e10b8587ad8b0a) }
         static var requestUploadTranslation: String { Localization.translate(key: "SecureId.Request.Upload.Translation", hash: 0x69be75496f848ac9) }
@@ -158,6 +171,9 @@ enum L {
         static var translationDesc: String { Localization.translate(key: "SecureId.Translation.Desc", hash: 0x05e0478aff2329d7) }
         static var translationHeader: String { Localization.translate(key: "SecureId.Translation.Header", hash: 0xfb7e881ccf911720) }
         static var uploadAdditionalScan: String { Localization.translate(key: "SecureId.UploadAdditionalScan", hash: 0x75602f2f3dc3240d) }
+        static var uploadFront: String { Localization.translate(key: "SecureId.Upload.Front", hash: 0x4c587ff31257eac0) }
+        static var uploadMain: String { Localization.translate(key: "SecureId.Upload.Main", hash: 0xcbb693cb7fcbff82) }
+        static var uploadReverse: String { Localization.translate(key: "SecureId.Upload.Reverse", hash: 0x57a257128e4aa985) }
         static var uploadScan: String { Localization.translate(key: "SecureId.UploadScan", hash: 0x91e4cc3de36f2ac1) }
         static func uploadScanMulti(_ p1: String, _ p2: String) -> String { Localization.translate(key: "SecureId.UploadScan.Multi", hash: 0x4a37b2d6aa1abb63, [p1, p2]) }
         static func uploadScanSingle(_ p1: String) -> String { Localization.translate(key: "SecureId.UploadScan.Single", hash: 0x0cbe46d87a9a4ceb, [p1]) }

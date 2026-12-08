@@ -1,0 +1,20 @@
+func permissionTitle(kind) = l10n([
+    "text": "Channel.BanUser.PermissionSendMessages",
+    "media": "Channel.BanUser.PermissionSendMedia",
+    "gifs": "Channel.BanUser.PermissionSendStickersAndGifs",
+    "links": "Channel.BanUser.PermissionEmbedLinks",
+    "polls": "Channel.BanUser.PermissionSendPolls",
+    "changeInfo": "Channel.BanUser.PermissionChangeGroupInfo",
+    "addMembers": "Channel.BanUser.PermissionAddMembers",
+    "pinMessages": "Channel.EditAdmin.Permission.PinMessages",
+    "editRank": "ChannelPermissions.EditOwnTags",
+    "topics": "Channel.EditAdmin.Permission.CreateTopics",
+    "photos": "Channel.EditAdmin.Permission.SendPhotos",
+    "videos": "Channel.EditAdmin.Permission.SendVideos",
+    "stickers": "Channel.BanUser.PermissionSendStickersAndGifs",
+    "music": "Channel.EditAdmin.Permission.SendMusic",
+    "files": "Channel.EditAdmin.Permission.SendFiles",
+    "voice": "Channel.EditAdmin.Permission.SendVoice",
+    "videoMessages": "Channel.EditAdmin.Permission.SendInstantVideo",
+    "reactions": "ChannelPermissions.SendReactions"
+][kind] ?? "")

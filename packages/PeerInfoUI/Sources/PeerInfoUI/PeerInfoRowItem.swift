@@ -41,7 +41,7 @@ struct PeerInfoRowCorners: OptionSet {
     static let all: PeerInfoRowCorners = [.topLeft, .topRight, .bottomLeft, .bottomRight]
 }
 
-enum PeerInfoRowPosition: Equatable {
+enum PeerInfoRowPosition: String {
     case first
     case last
     case inner

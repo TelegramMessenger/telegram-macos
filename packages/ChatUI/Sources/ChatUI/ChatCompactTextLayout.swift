@@ -74,7 +74,7 @@ enum ChatCompactTextLayout {
         let origins = lines.map { entry in
             CGPoint(x: CGFloat(CTLineGetPenOffsetForFlush(entry.line, flush == 0 && entry.rtl ? 1 : flush, Double(size.width))), y: entry.y)
         }
-        guard let decorations, !lines.contains(where: \.rtl) else {
+        guard let decorations else {
             return LoomHostTextLayout(lines: lines.map(\.line), origins: origins, size: size, lineHeight: lineHeight,
                                       string: text, paletteIdentity: 0, supported: true)
         }
@@ -84,17 +84,21 @@ enum ChatCompactTextLayout {
             let range = CTLineGetStringRange(entry.line)
             let lineRange = NSRange(location: range.location, length: range.length)
             text.enumerateAttributes(in: lineRange, options: []) { attributes, range, _ in
-                let lower = floor(CTLineGetOffsetForStringIndex(entry.line, range.location, nil))
-                let upper = ceil(CTLineGetOffsetForStringIndex(entry.line, range.location + range.length, nil))
-                let x = origin.x + min(lower, upper)
+                let strikethrough = attributes[.strikethroughStyle] != nil
+                let underline = attributes[.underlineStyle] != nil || attributes[TextInputAttributes.underline] != nil
+                guard strikethrough || underline else { return }
                 let color = (attributes[.foregroundColor] as? NSColor)?.cgColor ?? NSColor.textColor.cgColor
-                if attributes[.strikethroughStyle] != nil {
-                    let runFont = (attributes[.font] as? NSFont) ?? font
-                    let cap = CTFontGetCapHeight(runFont)
-                    fills.append((CGRect(x: x, y: origin.y - cap / 2, width: abs(upper - lower), height: .borderSize), color))
-                }
-                if attributes[.underlineStyle] != nil || attributes[TextInputAttributes.underline] != nil {
-                    fills.append((CGRect(x: x, y: origin.y + 1, width: abs(upper - lower), height: .borderSize), color))
+                for span in spans(entry.line, range: range) {
+                    let lower = floor(span.minX)
+                    let upper = ceil(span.maxX)
+                    if strikethrough {
+                        let runFont = (attributes[.font] as? NSFont) ?? font
+                        let cap = CTFontGetCapHeight(runFont)
+                        fills.append((CGRect(x: origin.x + lower, y: origin.y - cap / 2, width: upper - lower, height: .borderSize), color))
+                    }
+                    if underline {
+                        fills.append((CGRect(x: origin.x + lower, y: origin.y + 1, width: upper - lower, height: .borderSize), color))
+                    }
                 }
             }
         }
@@ -107,12 +111,11 @@ enum ChatCompactTextLayout {
                 guard let value, decorations.isDomainLink(value, plain.substring(with: range)) else { return }
                 let color = (text.attribute(.foregroundColor, at: range.location, effectiveRange: nil) as? NSColor)?.cgColor ?? NSColor.linkColor.cgColor
                 for (entry, origin) in zip(lines, origins) {
-                    let cf = CTLineGetStringRange(entry.line)
-                    let part = NSIntersectionRange(range, NSRange(location: cf.location, length: cf.length))
-                    guard part.length != 0 else { continue }
-                    let left = part.location != cf.location ? floor(CTLineGetOffsetForStringIndex(entry.line, part.location, nil)) : 0
-                    let right = ceil(CTLineGetOffsetForStringIndex(entry.line, part.location + part.length, nil))
-                    strokes.append((CGRect(x: origin.x + left, y: origin.y + 1, width: right - left, height: 1), color))
+                    for span in spans(entry.line, range: range) {
+                        let left = floor(span.minX)
+                        let right = ceil(span.maxX)
+                        strokes.append((CGRect(x: origin.x + left, y: origin.y + 1, width: right - left, height: 1), color))
+                    }
                 }
             }
         }
@@ -145,29 +148,39 @@ extension ChatCompactTextLayout {
 
     static func highlights(_ range: NSRange, color: CGColor, lines: [CTLine], origins: [CGPoint], lineHeight: CGFloat) -> [(rect: CGRect, color: CGColor)] {
         var result: [(rect: CGRect, color: CGColor)] = []
-        var rest = range
         for (line, origin) in zip(lines, origins) {
-            let cf = CTLineGetStringRange(line)
-            let lineRange = NSRange(location: cf.location, length: cf.length)
-            guard lineRange.intersection(rest) != nil else { continue }
-            let begin = rest.location
-            let length = min(lineRange.length + lineRange.location - begin, rest.length)
-            rest.length -= length
-            rest.location += length
-            let end = min(begin + length, lineRange.location + lineRange.length)
+            let found = spans(line, range: range)
+            guard !found.isEmpty else { continue }
             var ascent: CGFloat = 0, descent: CGFloat = 0, leading: CGFloat = 0
             _ = CTLineGetTypographicBounds(line, &ascent, &descent, &leading)
-            let start = CTLineGetOffsetForStringIndex(line, begin, nil)
-            var finish = CTLineGetOffsetForStringIndex(line, end, nil)
-            if begin < end {
-                var index = end - 1
-                while finish == 0 && index > 0 {
-                    finish = CTLineGetOffsetForStringIndex(line, index, nil)
-                    index -= 1
-                }
+            for span in found {
+                let rect = CGRect(x: origin.x + span.minX, y: origin.y - lineHeight + lineHeight * 0.12, width: span.maxX - span.minX, height: lineHeight + ceil(descent - leading))
+                result.append((rect, color))
             }
-            let rect = CGRect(x: origin.x + start, y: origin.y - lineHeight + lineHeight * 0.12, width: finish - start, height: lineHeight + ceil(descent - leading))
-            result.append((rect, color))
+        }
+        return result
+    }
+
+    static func spans(_ line: CTLine, range: NSRange) -> [(minX: CGFloat, maxX: CGFloat)] {
+        var result: [(minX: CGFloat, maxX: CGFloat)] = []
+        var runStart: CGFloat = 0
+        for run in line.chatGlyphRuns {
+            let runMin = runStart
+            let runMax = runStart + CGFloat(CTRunGetTypographicBounds(run, CFRange(location: 0, length: 0), nil, nil, nil))
+            runStart = runMax
+            let cf = CTRunGetStringRange(run)
+            let start = max(range.location, cf.location)
+            let end = min(range.location + range.length, cf.location + cf.length)
+            guard start < end else { continue }
+            let rightToLeft = CTRunGetStatus(run).contains(.rightToLeft)
+            let leading = start == cf.location ? (rightToLeft ? runMax : runMin) : CTLineGetOffsetForStringIndex(line, start, nil)
+            let trailing = end == cf.location + cf.length ? (rightToLeft ? runMin : runMax) : CTLineGetOffsetForStringIndex(line, end, nil)
+            let span = (minX: min(leading, trailing), maxX: max(leading, trailing))
+            if let last = result.last, abs(last.maxX - span.minX) < 0.5 {
+                result[result.count - 1].maxX = span.maxX
+            } else {
+                result.append(span)
+            }
         }
         return result
     }

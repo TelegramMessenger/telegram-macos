@@ -45,35 +45,41 @@ enum TwoStepLoomLibrary {
             guard let configuration = configuration else {
                 return ([:], "settings.privacy.two_step")
             }
+            let analytics: String
             switch configuration {
             case let .notSet(pendingEmail):
-                return (["config": record(set: false, pending: pendingEmail?.email)], pendingEmail != nil ? "settings.privacy.two_step.setup" : "settings.privacy.two_step")
-            case let .set(hint, hasRecoveryEmail, hasSecureValues, pendingResetTimestamp):
-                return (["config": record(set: true, hint: hint, hasRecoveryEmail: hasRecoveryEmail, hasSecureValues: hasSecureValues, resetAt: pendingResetTimestamp)], "settings.privacy.two_step.password")
+                analytics = pendingEmail == nil ? "settings.privacy.two_step" : "settings.privacy.two_step.setup"
+            case .set:
+                analytics = "settings.privacy.two_step.password"
             }
+            return (["config": record(configuration)], analytics)
         }
     }
 
     static func record(_ configuration: TwoStepVerificationConfiguration) -> Value {
+        record(TwoStepVeriticationAccessConfiguration(configuration: configuration))
+    }
+
+    private static func record(_ configuration: TwoStepVeriticationAccessConfiguration) -> Value {
         switch configuration {
-        case let .notSet(pendingEmail):
-            return record(set: false, pending: pendingEmail)
-        case let .set(hint, hasRecoveryEmail, _, hasSecureValues, pendingResetTimestamp):
-            return record(set: true, hint: hint, hasRecoveryEmail: hasRecoveryEmail, hasSecureValues: hasSecureValues, resetAt: pendingResetTimestamp)
+        case let .notSet(pending):
+            return .record(["set": .bool(false), "pendingEmail": emailRecord(pending?.email)])
+        case let .set(hint, hasRecoveryEmail, hasSecureValues, resetAt):
+            return .record([
+                "set": .bool(true),
+                "hint": .string(hint),
+                "hasRecoveryEmail": .bool(hasRecoveryEmail),
+                "hasSecureValues": .bool(hasSecureValues),
+                "resetAt": resetAt.map { .int(Int($0)) } ?? .null,
+            ])
         }
     }
 
-    private static func record(set: Bool, hint: String = "", hasRecoveryEmail: Bool = false, hasSecureValues: Bool = false, resetAt: Int32? = nil, pending: TwoStepVerificationPendingEmail? = nil) -> Value {
-        .record([
-            "ready": .bool(true),
-            "set": .bool(set),
-            "hint": .string(hint),
-            "hasRecoveryEmail": .bool(hasRecoveryEmail),
-            "hasSecureValues": .bool(hasSecureValues),
-            "resetAt": .int(Int(resetAt ?? 0)),
-            "pending": .bool(pending != nil),
-            "pendingPattern": .string(pending?.pattern ?? ""),
-            "pendingCodeLength": .int(Int(pending?.codeLength ?? 0)),
+    private static func emailRecord(_ email: TwoStepVerificationPendingEmail?) -> Value {
+        guard let email else { return .null }
+        return .record([
+            "pattern": .string(email.pattern),
+            "codeLength": email.codeLength.map { .int(Int($0)) } ?? .null,
         ])
     }
 
@@ -82,9 +88,9 @@ enum TwoStepLoomLibrary {
         case let .password(password, pendingEmail):
             session.password = password
             session.newPassword = ""
-            return .record(["error": .string(""), "updated": .bool(true), "pending": .bool(pendingEmail != nil), "codeLength": .int(Int(pendingEmail?.codeLength ?? 0))])
+            return .record(["error": .string(""), "result": .string("password"), "pendingEmail": emailRecord(pendingEmail)])
         case .none:
-            return .record(["error": .string(""), "updated": .bool(false), "pending": .bool(false), "codeLength": .int(0)])
+            return .record(["error": .string(""), "result": .string("none")])
         }
     }
 
@@ -160,7 +166,7 @@ enum TwoStepLoomLibrary {
             }
             requests.set("check", (signal |> deliverOnMainQueue).start(next: { settings, pendingEmail in
                 session.password = password
-                call.send(event, [.record(["error": .string(""), "email": .string(settings.email), "hasSecureValues": .bool(settings.secureSecret != nil), "pending": .bool(pendingEmail != nil), "pendingPattern": .string(pendingEmail?.pattern ?? ""), "pendingCodeLength": .int(Int(pendingEmail?.codeLength ?? 0))])])
+                call.send(event, [.record(["error": .string(""), "email": .string(settings.email), "hasSecureValues": .bool(settings.secureSecret != nil), "pendingEmail": emailRecord(pendingEmail)])])
             }, error: { error in
                 let code: String
                 switch error {

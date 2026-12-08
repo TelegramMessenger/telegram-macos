@@ -9,14 +9,14 @@ import ui
 import navigate
 import text
 
-state canChangeKind = true
+state savedKind = nil
 state kind = "socks5"
 state host = ""
 state port = ""
 state username = nil
 state hasPassword = false
 state edits = 0
-state preview = ["shown": false, "qr": ""] from proxy.preview(kind, host, port, username, hasPassword, edits)
+state preview = ["qr": ""] from proxy.preview(kind, host, port, username, hasPassword, edits)
 
 func proxyFields() = kind == "socks5" ? ["host", "port", "username", "password"] : (kind == "mtp" ? ["host", "port", "secret"] : ["host", "secret"])
 
@@ -44,13 +44,20 @@ on input(id, value) {
 }
 on done() { proxy.check("checked", kind, host, port, username, hasPassword) }
 on checked(r) {
-    if count(r.invalid) > 0 {
-        if contains(r.invalid, "host") { ui.shake("host") }
-        if contains(r.invalid, "port") { ui.shake("port") }
-        if contains(r.invalid, "secret") { ui.shake("secret") }
+    let invalidHost = r.host == "" || (r.kind == "web" && !r.addressParsed)
+    let invalidPort = r.port == 0
+    let invalidSecret = (r.kind == "mtp" && r.secretEmpty) || (r.kind == "web" && !r.secretParsed)
+    if invalidHost || invalidPort || invalidSecret {
+        if invalidHost { ui.shake("host") }
+        if invalidPort { ui.shake("port") }
+        if invalidSecret { ui.shake("secret") }
     } else {
-        if r.problem != "" {
-            ui.alert(l10n(r.problem))
+        if r.kind == "mtp" && !r.convertedSecretValid {
+            ui.alert(l10n("ProxySettings.IncorrectSecret"))
+        } else if r.kind == "web" && !r.convertedAddressValid {
+            ui.alert(l10n("ProxySettings.Web.InvalidHost"))
+        } else if r.kind == "web" && !r.convertedSecretValid {
+            ui.alert(l10n("ProxySettings.Web.InvalidSecret"))
         } else {
             if kind == "web" && r.changed {
                 ui.confirm("saveWeb", l10n("ProxySettings.Web.Warning.Title"), l10n("ProxySettings.Web.Warning.Text"), l10n("ProxySettings.Web.Warning.Enable"))
@@ -86,7 +93,7 @@ component SecretField(secret, id, placeholder, limit, secure = false) {
 
 SettingsScreen {
     SectionGap()
-    if canChangeKind {
+    if savedKind == nil {
         Header(text: upper(l10n("ProxySettings.Type")))
         Card {
             KindRow(id: "mtp", title: l10n("ProxySettings.MTP"), selected: kind == "mtp")
@@ -120,7 +127,7 @@ SettingsScreen {
     }
     if kind == "mtp" { Footer(text: l10n("ProxySettings.Mtp.Sponsor")) }
     if kind == "web" { Footer(text: l10n("ProxySettings.Web.FixedPort")) }
-    if preview.shown {
+    if preview.qr != "" {
         SectionGap()
         Card { ActionRow(title: l10n("ProxySettings.CopyLink"), id: "copy").onTap { proxy.copyLink(kind, host, port, username, hasPassword); ui.toast(l10n("Share.Link.Copied")) } }
         SectionGap()

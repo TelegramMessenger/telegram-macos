@@ -3,6 +3,7 @@ meta analytics = "app.alert"
 meta hitTestDepthContainer = "confirmation-footer"
 meta widthState = "width"
 
+import "./stars.gift.transfer.labels.loom"
 import navigate
 import ui
 
@@ -13,7 +14,7 @@ state info = ""
 state ink = "text"
 state background = "background"
 state confirmTitle = ""
-state cancelTitle = ""
+state cancelTitle = nil
 state confirmFitWidth = 0
 state cancelFitWidth = 0
 state confirmCaption = nil
@@ -40,6 +41,7 @@ on cancel() {
 }
 
 component TransferHeader(header) {
+    let title = transferTitle(header)
     VStack(spacing: 0, alignment: .center) {
         ZStack(alignment: .center) {
             HStack(spacing: 0, alignment: .center) {
@@ -53,9 +55,9 @@ component TransferHeader(header) {
             Image("icon.giftTransferChevron").offsetX(2)
         }.frame(width: 165, height: 70).pixelCenter("round").accessibility(role: "none")
         Spacer()
-        Text(header.title).font(size: 14, weight: .medium).lineLimit(1).padding(bottom: 10)
+        Text(title).font(size: 14, weight: .medium).lineLimit(1).padding(bottom: 10)
     }.pixelCenter("round").padding(top: 15).frame(height: 120).fillWidth()
-        .accessibility(header.title, value: header.label).id("header")
+        .accessibility(title, value: header.label).id("header")
 }
 
 component RecipientsHeader(peers) {
@@ -68,10 +70,10 @@ component RecipientsHeader(peers) {
     }.justify(.center).fillWidth().accessibility(peers.label).id("header")
 }
 
-component AttributeRow(row, leftWidth, last) {
+component AttributeRow(row, left, leftWidth, last) {
     HStack(spacing: 0, alignment: .center) {
         HStack(spacing: 0, alignment: .center) {
-            Text(row.left).font(.body).color(.text)
+            Text(left).font(.body).color(.text)
             Spacer()
         }.pixelCenter("round").padding(h: 10).frame(width: leftWidth, height: row.height)
             .background("separator@0.3").border(.separator, trailing: 1)
@@ -81,12 +83,12 @@ component AttributeRow(row, leftWidth, last) {
                 Spacer().frame(width: 6)
                 Text(row.badge).font(size: 11).color(row.badgeColor).lineLimit(1).padding(h: 5, v: 2)
                     .background(row.badgeBg).cornerRadius(999).pressScale(1.03).pressOpacity(1).onTap { }
-                    .accessibility(row.left + ", " + row.badge, role: "button")
+                    .accessibility(left + ", " + row.badge, role: "button")
             }
             Spacer()
         }.pixelCenter("round").padding(h: 10).fillWidth()
     }.frame(height: row.height).fillWidth().border(.separator, bottom: last ? 0 : 1)
-        .accessibility(row.left + ": " + row.value).id("attribute." + row.id)
+        .accessibility(left + ": " + row.value).id("attribute." + row.id)
 }
 
 
@@ -119,7 +121,7 @@ component ConfirmButtons() {
     let cancelWidth = okIsWide ? available - confirmFitWidth : (cancelIsWide ? cancelFitWidth : half)
     let okX = okIsWide ? width - okWidth - 20 : (cancelIsWide ? 20 + cancelFitWidth : 30 + half)
     ZStack(alignment: .topLeading) {
-        ConfirmationButton(title: cancelTitle, caption: cancelCaption, color: ink, width: max(cancelWidth, -cancelWidth), primary: false)
+        ConfirmationButton(title: cancelTitle ?? l10n("Modal.Cancel"), caption: cancelCaption, color: ink, width: max(cancelWidth, -cancelWidth), primary: false)
             .margin(leading: 20 + min(cancelWidth, 0)).zIndex(1).id("secondary")
         ConfirmationButton(title: confirmTitle, caption: confirmCaption, color: "accentText", width: max(okWidth, -okWidth), primary: true)
             .margin(leading: okX + min(okWidth, 0)).id("primary")
@@ -140,7 +142,7 @@ ScrollView {
         if transfer != nil && count(transfer.rows) > 0 {
             VStack(spacing: 0, alignment: .leading) {
                 for row, i in transfer.rows key i {
-                    AttributeRow(row: row, leftWidth: transfer.leftWidth, last: i == count(transfer.rows) - 1)
+                    AttributeRow(row: row, left: transferAttributeTitle(row.id), leftWidth: transfer.leftWidth, last: i == count(transfer.rows) - 1)
                 }
             }.background(.card).cornerRadius(20).border(.separator, 1).clip().fillWidth().margin(h: 20).id("attributes")
             Spacer().frame(height: 20)

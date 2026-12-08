@@ -3,7 +3,6 @@ import FoundationUtils
 import ChatModeTypes
 import Cocoa
 import ColorPalette
-import EmojiData
 import FilePanels
 import Foundation
 import InAppSettings
@@ -12,7 +11,6 @@ import InlineStickers
 import InputDataUI
 import InputView
 import LocalAnimations
-import Localization
 import LoomCore
 import LoomTelegram
 import LoomUI
@@ -286,7 +284,7 @@ enum EmojiesLoomLibrary {
         default:
             analyticsScreen = nil
         }
-        return Built(state: ["width": .int(350), "popoverBackground": .string(options.glassSurface ? "clear" : ""), "popupMaterial": .string(options.popupMaterial)], libraries: libraries, layers: layers, images: images, analyticsScreen: analyticsScreen)
+        return Built(state: ["width": .int(options.popupMaterial.isEmpty ? 350 : 320), "popoverBackground": .string(options.glassSurface ? "clear" : ""), "popupMaterial": .string(options.popupMaterial)], libraries: libraries, layers: layers, images: images, analyticsScreen: analyticsScreen)
     }
 }
 
@@ -1415,7 +1413,7 @@ final class EmojiesLoomSession {
                             sections.append(.init(info: .init(id: .init(namespace: 0, id: 0), flags: .init(), accessHash: 0, title: "", shortName: "", thumbnail: nil, thumbnailFileId: nil, immediateThumbnailData: nil, hash: 0, count: 0), items: emojiItems, installed: true))
                         }
                         if !stickerItems.isEmpty {
-                            sections.append(.init(info: .init(id: .init(namespace: 0, id: 1), flags: .init(), accessHash: 0, title: L.emojies.messageEffectsTitle, shortName: "", thumbnail: nil, thumbnailFileId: nil, immediateThumbnailData: nil, hash: 0, count: 0), items: stickerItems, installed: true, isBig: true))
+                            sections.append(.init(info: .init(id: .init(namespace: 0, id: 1), flags: .init(), accessHash: 0, title: "", shortName: "", thumbnail: nil, thumbnailFileId: nil, immediateThumbnailData: nil, hash: 0, count: 0), items: stickerItems, installed: true, isBig: true))
                         }
                         current.search = search.values
                         current.searchLoading = search.isLoading
@@ -1770,12 +1768,16 @@ final class EmojiesLoomSession {
         dataDisposable.set(makeData())
     }
 
+    private var gridInset: CGFloat {
+        return panel.carryReactions != nil ? 0 : 20
+    }
+
     private func updateWindowLayout() {
         guard let store = windowStore else { return }
         let state = stateValue.with { $0 }
         let width = max(300, view?.bounds.width ?? 350)
         let height = max(200, view?.bounds.height ?? 300)
-        let perLine = EmojiPanelRowGeometry.perLine(width: width, cellWidth: 40)
+        let perLine = EmojiPanelRowGeometry.perLine(width: width + 20 - gridInset, cellWidth: 40)
         var refs: [EmojiPanelWindowRef] = []
         var groups: [(minY: CGFloat, maxY: CGFloat)] = []
         for entry in sectionOffsets where entry.tabId.hasPrefix("pack_") {
@@ -2074,20 +2076,9 @@ final class EmojiesLoomSession {
         }
         let hasSegmentsTab = mode == .emoji || mode == .stories
 
-        let segmentTitleKeys: [EmojiSegment: String] = [
-            .People: "Emoji.SmilesAndPeople",
-            .AnimalsAndNature: "Emoji.AnimalsAndNature",
-            .FoodAndDrink: "Emoji.FoodAndDrink",
-            .ActivityAndSport: "Emoji.ActivityAndSport",
-            .TravelAndPlaces: "Emoji.TravelAndPlaces",
-            .Objects: "Emoji.Objects",
-            .Symbols: "Emoji.Symbols",
-            .Flags: "Emoji.Flags",
-        ]
         let segmentsValue: [Value] = EmojiSegment.all.map { seg in
             .record([
                 "id": .int(Int(seg.rawValue)),
-                "titleKey": .string(segmentTitleKeys[seg] ?? "Emoji.SmilesAndPeople"),
                 "icon": .string("emojies:seg:\(seg.rawValue):normal:\(blackTag):\(themeTag)"),
                 "activeIcon": .string("emojies:seg:\(seg.rawValue):active:\(blackTag):\(themeTag)"),
             ])
@@ -2151,8 +2142,8 @@ final class EmojiesLoomSession {
         var cursorY: CGFloat = 0
         let width = max(300, view?.bounds.width ?? 350)
         let unicodeCols = max(1, Int(floor(max(300, width - 20) / 41)))
-        let normalCols = max(1, Int(floor(max(300, width - 20) / 40)))
-        let bigCols = max(1, Int(floor(max(300, width - 20) / 66)))
+        let normalCols = max(1, Int(floor(max(300, width - gridInset) / 40)))
+        let bigCols = max(1, Int(floor(max(300, width - gridInset) / (panel.carryReactions != nil ? 64 : 66))))
         let cellColor = state.color ?? theme.colors.text
 
         func appendRow(_ value: Value, id: String, tabId: String, segmentId: Int, height: CGFloat) {
@@ -2204,11 +2195,10 @@ final class EmojiesLoomSession {
             return result
         }()
 
-        var statusExpiryText = ""
         if let search = state.search {
             if !search.isEmpty || !state.searchFiles.isEmpty {
                 if !search.isEmpty && (mode == .emoji || mode == .stories) {
-                    appendRow(.record(["id": .string("search_e_stick"), "kind": .string("stickyHeader"), "title": .string(L.emoji.searchEmoji), "clearable": .bool(false)]), id: "search_e_stick", tabId: "recent", segmentId: 0, height: 30)
+                    appendRow(.record(["id": .string("search_e_stick"), "kind": .string("stickyHeader"), "clearable": .bool(false)]), id: "search_e_stick", tabId: "recent", segmentId: 0, height: 30)
                     let items: [Value] = search.enumerated().map { idx, raw in
                         .record([
                             "id": .string("se_\(idx)_\(raw)"),
@@ -2251,13 +2241,13 @@ final class EmojiesLoomSession {
                 }
                 if !animatedEmoji.isEmpty {
                     if mode == .emoji || mode == .stories {
-                        appendRow(.record(["id": .string("search_ae_stick"), "kind": .string("stickyHeader"), "title": .string(L.emoji.searchAnimatedEmoji), "clearable": .bool(false)]), id: "search_ae_stick", tabId: "recent", segmentId: 0, height: 30)
+                        appendRow(.record(["id": .string("search_ae_stick"), "kind": .string("stickyHeader"), "clearable": .bool(false)]), id: "search_ae_stick", tabId: "recent", segmentId: 0, height: 30)
                     }
                     for (chunkIdx, chunk) in animatedEmoji.chunks(24).enumerated() {
                         let id = "search_ae_\(chunkIdx)"
                         let records = chunk.map { makeAnimatedRecord($0, selectedItems: state.selectedItems, color: cellColor, locked: false) }
                         let h = CGFloat((records.count + normalCols - 1) / normalCols) * 34
-                        appendRow(makeAnimatedBlockRecord(id: id, packId: "", revealId: "", title: "", groupLabel: "", lockedHeader: false, actionKind: "", isBig: false, isRecent: false, isCollectibles: false, collapsible: false, isStatusCap: false, collapseRows: 0, totalCount: records.count, items: records), id: id, tabId: "recent", segmentId: 0, height: h)
+                        appendRow(makeAnimatedBlockRecord(id: id, packId: "", revealId: "", lockedHeader: false, actionKind: "", isBig: false, isRecent: false, isCollectibles: false, collapsible: false, isStatusCap: false, collapseRows: 0, totalCount: records.count, items: records), id: id, tabId: "recent", segmentId: 0, height: h)
                     }
                 }
             }
@@ -2271,28 +2261,28 @@ final class EmojiesLoomSession {
                             return makeAnimatedRecord(item, selectedItems: state.selectedItems, color: cellColor, locked: isLocked)
                         }
                         let h = CGFloat((records.count + normalCols - 1) / normalCols) * 34
-                        appendRow(makeAnimatedBlockRecord(id: "reactions_popular", packId: "", revealId: "", title: "", groupLabel: "", lockedHeader: false, actionKind: "", isBig: false, isRecent: false, isCollectibles: false, collapsible: false, isStatusCap: false, collapseRows: 0, totalCount: records.count, items: records), id: "reactions_popular", tabId: "recent", segmentId: 0, height: h)
+                        appendRow(makeAnimatedBlockRecord(id: "reactions_popular", packId: "", revealId: "", lockedHeader: false, actionKind: "", isBig: false, isRecent: false, isCollectibles: false, collapsible: false, isStatusCap: false, collapseRows: 0, totalCount: records.count, items: records), id: "reactions_popular", tabId: "recent", segmentId: 0, height: h)
                     }
                     if !recent.isEmpty {
-                        let title = containsCustom ? L.reactions.recentlyUsed : L.reactions.popular
-                        appendRow(.record(["id": .string("reactions_recent_header"), "kind": .string("stickyHeader"), "title": .string(title), "clearable": .bool(containsCustom)]), id: "reactions_recent_header", tabId: "recent", segmentId: 0, height: 30)
+                        appendRow(.record(["id": .string("reactions_recent_header"), "kind": .string("stickyHeader"), "clearable": .bool(containsCustom)]), id: "reactions_recent_header", tabId: "recent", segmentId: 0, height: 30)
                         let records = recent.map { item in
                             let isLocked = mode == .reactions && !userIsPremium && item.file._parse().stickerText == nil && item.getStringRepresentationsOfIndexKeys().isEmpty
                             return makeAnimatedRecord(item, selectedItems: state.selectedItems, color: cellColor, locked: isLocked)
                         }
                         let h = CGFloat((records.count + normalCols - 1) / normalCols) * 34
-                        appendRow(makeAnimatedBlockRecord(id: "reactions_recent", packId: "", revealId: "", title: "", groupLabel: "", lockedHeader: false, actionKind: "", isBig: false, isRecent: false, isCollectibles: false, collapsible: false, isStatusCap: false, collapseRows: 0, totalCount: records.count, items: records), id: "reactions_recent", tabId: "recent", segmentId: 0, height: h)
+                        appendRow(makeAnimatedBlockRecord(id: "reactions_recent", packId: "", revealId: "", lockedHeader: false, actionKind: "", isBig: false, isRecent: false, isCollectibles: false, collapsible: false, isStatusCap: false, collapseRows: 0, totalCount: records.count, items: records), id: "reactions_recent", tabId: "recent", segmentId: 0, height: h)
                     }
                 }
 
                 if key == .Recent && (mode == .status || mode == .backgroundIcon || mode == .channelStatus) {
                     if mode == .status {
+                        let remainingSeconds: Value
                         if let expiryDate = state.peer?.peer.emojiStatus?.expirationDate, expiryDate > context.timestamp {
-                            statusExpiryText = L.customStatus.expires(timeIntervalString(Int(expiryDate - context.timestamp))).uppercased()
+                            remainingSeconds = .int(Int(expiryDate - context.timestamp))
                         } else {
-                            statusExpiryText = L.customStatus.expiresPromo.uppercased()
+                            remainingSeconds = .null
                         }
-                        appendRow(.record(["id": .string("status_banner"), "kind": .string("statusBanner"), "text": .string(statusExpiryText)]), id: "status_banner", tabId: "recent", segmentId: 0, height: 36)
+                        appendRow(.record(["id": .string("status_banner"), "kind": .string("statusBanner"), "remainingSeconds": remainingSeconds]), id: "status_banner", tabId: "recent", segmentId: 0, height: 36)
                     }
                     let statuses = state.recentStatusItems.filter { !isDefaultStatusesPackId($0.media._parse().emojiReference) } + state.featuredStatusItems
                     var seen = Set<MediaId>()
@@ -2309,21 +2299,21 @@ final class EmojiesLoomSession {
                     let isStatusCap = mode == .status
                     let collapsedCount = isStatusCap && state.revealed["status_recent"] != true ? min(records.count, normalCols * 5) : records.count
                     let h = CGFloat((collapsedCount + normalCols - 1) / normalCols) * 34
-                    appendRow(makeAnimatedBlockRecord(id: "status_recent_block", packId: "", revealId: isStatusCap ? "status_recent" : "", title: "", groupLabel: "", lockedHeader: false, actionKind: "", isBig: false, isRecent: false, isCollectibles: false, collapsible: isStatusCap, isStatusCap: isStatusCap, collapseRows: isStatusCap ? 5 : 0, totalCount: records.count, items: records), id: "status_recent_block", tabId: "recent", segmentId: 0, height: h)
+                    appendRow(makeAnimatedBlockRecord(id: "status_recent_block", packId: "", revealId: isStatusCap ? "status_recent" : "", lockedHeader: false, actionKind: "", isBig: false, isRecent: false, isCollectibles: false, collapsible: isStatusCap, isStatusCap: isStatusCap, collapseRows: isStatusCap ? 5 : 0, totalCount: records.count, items: records), id: "status_recent_block", tabId: "recent", segmentId: 0, height: h)
                 }
 
                 let hasAnimatedRecent = mode == .emoji || mode == .stories || mode == .forumTopic || mode == .selectAvatar || mode == .channelReactions
                 if key == .Recent && !recentAnimated.isEmpty && hasAnimatedRecent {
                     let records = recentAnimated.map { makeAnimatedRecord($0, selectedItems: state.selectedItems, color: cellColor, locked: false) }
                     let h = CGFloat((records.count + normalCols - 1) / normalCols) * 34
-                    appendRow(makeAnimatedBlockRecord(id: "recent_animated", packId: "", revealId: "", title: "", groupLabel: "", lockedHeader: false, actionKind: "", isBig: false, isRecent: mode == .emoji || mode == .stories, isCollectibles: false, collapsible: false, isStatusCap: false, collapseRows: 0, totalCount: records.count, items: records), id: "recent_animated", tabId: "recent", segmentId: 0, height: h)
+                    appendRow(makeAnimatedBlockRecord(id: "recent_animated", packId: "", revealId: "", lockedHeader: false, actionKind: "", isBig: false, isRecent: mode == .emoji || mode == .stories, isCollectibles: false, collapsible: false, isStatusCap: false, collapseRows: 0, totalCount: records.count, items: records), id: "recent_animated", tabId: "recent", segmentId: 0, height: h)
                 }
 
                 guard let rawList = unicodeMap[key], !rawList.isEmpty, mode == .emoji || mode == .stories else { continue }
                 let tabId = key == .Recent ? "recent" : "segments"
                 let segId = Int(key.rawValue)
                 if key != .Recent || !recentAnimated.isEmpty {
-                    appendRow(.record(["id": .string("seg_\(segId)"), "kind": .string("stickyHeader"), "title": .string(key.localizedString), "clearable": .bool(false)]), id: "seg_\(segId)", tabId: tabId, segmentId: segId, height: 30)
+                    appendRow(.record(["id": .string("seg_\(segId)"), "kind": .string("stickyHeader"), "segmentId": .int(segId), "clearable": .bool(false)]), id: "seg_\(segId)", tabId: tabId, segmentId: segId, height: 30)
                 }
                 let mapped: [Value] = rawList.enumerated().map { idx, emoji in
                     let display: String
@@ -2361,7 +2351,7 @@ final class EmojiesLoomSession {
                 appendRow(.record(["id": .string("collectibles_gap_top"), "kind": .string("spacer"), "height": .int(10)]), id: "collectibles_gap_top", tabId: "recent", segmentId: 0, height: 10)
                 let records = items.map { makeAnimatedRecord($0, selectedItems: [], color: theme.colors.text, locked: false, uniqueGifts: gifts) }
                 let h = 28 + CGFloat((records.count + normalCols - 1) / normalCols) * 34
-                appendRow(makeAnimatedBlockRecord(id: "collectibles", packId: "", revealId: "", title: L.emoji.collectibles, groupLabel: "", lockedHeader: false, actionKind: "", isBig: false, isRecent: false, isCollectibles: true, collapsible: false, isStatusCap: false, collapseRows: 0, totalCount: records.count, items: records), id: "collectibles", tabId: "recent", segmentId: 0, height: h)
+                appendRow(makeAnimatedBlockRecord(id: "collectibles", packId: "", revealId: "", lockedHeader: false, actionKind: "", isBig: false, isRecent: false, isCollectibles: true, collapsible: false, isStatusCap: false, collapseRows: 0, totalCount: records.count, items: records), id: "collectibles", tabId: "recent", segmentId: 0, height: h)
                 appendRow(.record(["id": .string("collectibles_gap_bottom"), "kind": .string("spacer"), "height": .int(10)]), id: "collectibles_gap_bottom", tabId: "recent", segmentId: 0, height: 10)
             }
         }
@@ -2373,7 +2363,8 @@ final class EmojiesLoomSession {
             let packId = String(section.info.id.id)
             packLookup[packId] = section
             let tabId = "pack_\(packId)"
-            if !section.info.title.isEmpty && i > 0 {
+            let hasTitle = !section.info.title.isEmpty || (mode == .messageEffects && section.isBig)
+            if hasTitle && i > 0 {
                 let gapId = "gap_\(packId)"
                 appendRow(.record(["id": .string(gapId), "kind": .string("spacer"), "height": .int(10)]), id: gapId, tabId: tabId, segmentId: 0, height: 10)
             }
@@ -2416,7 +2407,7 @@ final class EmojiesLoomSession {
             }
             let cols = section.isBig ? bigCols : normalCols
             let cellH: CGFloat = section.isBig ? 60 : 34
-            let headerH: CGFloat = section.info.title.isEmpty ? 0 : (actionKind.isEmpty ? 27 : 37)
+            let headerH: CGFloat = hasTitle ? (actionKind.isEmpty ? 27 : 37) : 0
             let isCollapsedNow = collapsible && state.revealed[packId] != true && totalCount > cols * 3
             let visibleCount = isCollapsedNow ? cols * 3 : itemRecords.count
             let rowsH = CGFloat((visibleCount + cols - 1) / cols) * cellH
@@ -2425,7 +2416,7 @@ final class EmojiesLoomSession {
                     packId: mode == .messageEffects ? "" : packId,
                     revealId: collapsible ? packId : "",
                     title: section.info.title,
-                    groupLabel: section.groupEmojiPack ? L.emojiSection.groupEmoji : "",
+                    groupEmojiPack: section.groupEmojiPack,
                     lockedHeader: isPackPremium && !userIsPremium && actionKind != "",
                     actionKind: actionKind,
                     isBig: section.isBig,
@@ -2469,7 +2460,6 @@ final class EmojiesLoomSession {
             "canSendLarge": .bool(state.canSendLarge),
             "debugFocusFilter": .bool(debugFocusFilter),
             "bottomInset": .double(Double(state.bottomInset)),
-            "statusExpiryText": .string(statusExpiryText),
             "searchActive": .bool(state.search != nil),
             "searchLoading": .bool(state.searchLoading),
             "hasMoreSearch": .bool(state.searchContext != nil),
@@ -2489,8 +2479,8 @@ final class EmojiesLoomSession {
         id: String,
         packId: String,
         revealId: String,
-        title: String,
-        groupLabel: String,
+        title: String = "",
+        groupEmojiPack: Bool = false,
         lockedHeader: Bool,
         actionKind: String,
         isBig: Bool,
@@ -2508,7 +2498,7 @@ final class EmojiesLoomSession {
             "packId": .string(packId),
             "revealId": .string(revealId),
             "title": .string(title),
-            "groupLabel": .string(groupLabel),
+            "groupEmojiPack": .bool(groupEmojiPack),
             "lockedHeader": .bool(lockedHeader),
             "actionKind": .string(actionKind),
             "isBig": .bool(isBig),

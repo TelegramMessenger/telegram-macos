@@ -1,0 +1,17 @@
+[
+  {
+    "name": "Server terms without an age requirement",
+    "functions": {"terms.state": {"spans": [{"text": "Terms ", "weight": "bold"}, {"text": "and conditions", "link": "https://example.org/terms"}], "age": null, "active": true}},
+    "events": {"primary": [], "cancel": [], "declineConfirmed": [], "deleteConfirmed": [], "accepted": [], "link": ["https://example.org/terms"]}
+  },
+  {
+    "name": "Age confirmation and a bot mention",
+    "functions": {"terms.state": {"spans": [{"text": "@terms_bot", "link": "@terms_bot"}], "age": 16, "active": true}},
+    "state": {"bot": "@terms_bot"},
+    "events": {"primary": [], "ageConfirmed": [], "link": ["@terms_bot"]}
+  },
+  {
+    "name": "Terms withdrawn",
+    "functions": {"terms.state": {"spans": [], "age": null, "active": false}}
+  }
+]

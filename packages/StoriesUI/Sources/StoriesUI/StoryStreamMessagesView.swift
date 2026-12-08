@@ -14,7 +14,6 @@ import StarsUI
 import TelegramContext
 import TelegramTheme
 import TelegramUtils
-import EmojiReplacements
 import Strings
 import InlineStickerLayer
 import InputDataUI

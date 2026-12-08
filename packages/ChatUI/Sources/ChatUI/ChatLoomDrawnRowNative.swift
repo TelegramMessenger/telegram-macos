@@ -573,6 +573,7 @@ final class ChatLoomDrawnRowNative {
         weak var window: NSWindow?
         let pointer: (root: NSPoint, window: NSPoint)?
         var isFragmentAdOverflow = false
+        var allowsHostedContent = false
 
         func accepts(_ current: ForceRow?, visibleRect: CGRect) -> Bool {
             guard let current, row.key == current.key, let item = row.item, current.item === item,
@@ -713,7 +714,7 @@ final class ChatLoomDrawnRowNative {
         hitTarget(at: event.locationInWindow, in: event.window)
     }
 
-    private func hitTarget(at location: NSPoint, in window: NSWindow?) -> (ChatLoomDrawnRowTarget, CGPoint, LoomView, nativeContent: Bool)? {
+    private func hitTarget(at location: NSPoint, in window: NSWindow?, allowsHostedContent: Bool = false) -> (ChatLoomDrawnRowTarget, CGPoint, LoomView, nativeContent: Bool)? {
         guard let host, let root = host.drawnRoot, let hit = exposedView(at: location, in: window, root: root),
               hit === root || hit.isDescendant(of: root) else { return nil }
         let point = root.convert(location, from: nil)
@@ -721,7 +722,7 @@ final class ChatLoomDrawnRowNative {
         if hit === root {
             return (target, target.local(point), root, false)
         }
-        guard host.isDrawnPreviewContent(hit, target: target, atRoot: point) else { return nil }
+        guard allowsHostedContent || host.isDrawnPreviewContent(hit, target: target, atRoot: point) else { return nil }
         return (target, target.local(point), root, true)
     }
 
@@ -1276,13 +1277,14 @@ final class ChatLoomDrawnRowNative {
         }))
     }
 
-    private func showRowMenu(_ target: ChatLoomDrawnRowTarget, local: CGPoint, event: NSEvent?, root: LoomView, copyLink: ContextMenuItem? = nil) {
+    private func showRowMenu(_ target: ChatLoomDrawnRowTarget, local: CGPoint, event: NSEvent?, root: LoomView, copyLink: ContextMenuItem? = nil,
+                             allowsHostedContent: Bool = false) {
         let item = target.item
         let key = target.key
         appMenu = nil
         setMenuKey(nil)
         guard let width = host?.drawnRowSize(for: key)?.width else { return }
-        let version = beginMenuRequest(target, root: root, event: event)
+        let version = beginMenuRequest(target, root: root, event: event, allowsHostedContent: allowsHostedContent)
         let actions = target.actions
         let items = actions.menuItems(width, local) |> deliverOnMainQueue |> take(1)
         menuDisposable.set(Self.rowMenuSources(items, addition: actions.menuAdditionView(), side: actions.menuSideView()).start(next: { [weak self, weak item, weak root] items, topWindow, sideWindow in
@@ -1318,12 +1320,13 @@ final class ChatLoomDrawnRowNative {
         (signal |> then(.single(nil))) |> take(1)
     }
 
-    private func beginMenuRequest(_ target: ChatLoomDrawnRowTarget, root: LoomView, event: NSEvent?, isFragmentAdOverflow: Bool = false) -> Int {
+    private func beginMenuRequest(_ target: ChatLoomDrawnRowTarget, root: LoomView, event: NSEvent?, isFragmentAdOverflow: Bool = false,
+                                  allowsHostedContent: Bool = false) -> Int {
         cancelPendingMenu()
         menuVersion += 1
         pendingMenu = MenuRequest(row: target.forceRow, window: root.window,
                                   pointer: event.map { (root.convert($0.locationInWindow, from: nil), $0.locationInWindow) },
-                                  isFragmentAdOverflow: isFragmentAdOverflow)
+                                  isFragmentAdOverflow: isFragmentAdOverflow, allowsHostedContent: allowsHostedContent)
         return menuVersion
     }
 
@@ -1346,7 +1349,7 @@ final class ChatLoomDrawnRowNative {
         if let pointer = request.pointer {
             guard root.visibleRect.contains(pointer.root),
                   root.convert(pointer.window, from: nil) == pointer.root,
-                  let (hit, local, _, nativeContent) = hitTarget(at: pointer.window, in: window),
+                  let (hit, local, _, nativeContent) = hitTarget(at: pointer.window, in: window, allowsHostedContent: request.allowsHostedContent),
                   request.row.matches(hit.forceRow) else { return nil }
             if request.isFragmentAdOverflow {
                 guard !nativeContent, hit.item.chatInteraction.presentation.state != .selecting,
@@ -1390,6 +1393,13 @@ final class ChatLoomDrawnRowNative {
         guard menuKey != key else { return }
         menuKey = key
         scheduleRefresh()
+    }
+
+    func showMenu(key: Int, event: NSEvent) -> Bool {
+        guard let (target, local, root, _) = hitTarget(at: event.locationInWindow, in: event.window, allowsHostedContent: true),
+              target.key == key else { return false }
+        showRowMenu(target, local: local, event: event, root: root, allowsHostedContent: true)
+        return true
     }
 
     func showMenu(key: Int) -> Bool {

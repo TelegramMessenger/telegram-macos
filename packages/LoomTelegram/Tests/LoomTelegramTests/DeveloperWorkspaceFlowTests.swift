@@ -100,7 +100,7 @@ final class DeveloperWorkspaceFlowTests: XCTestCase {
                        .record(["index": .int(1), "depth": .int(1), "kind": .string("text"), "id": .string("title"), "frame": .string("0, 0  320×20"), "layers": .int(1), "flags": .string("")])]),
     ])
 
-    private func screen(project: Value, errors: Int = 1, toast: Value = .record([:]), flash: Value = .record([:]), demosPhase: String = "ready", preview: Value = .record(["available": .bool(false)]), calls: Calls) throws -> LoomRuntime {
+    private func screen(project: Value, errors: Int = 1, toast: Value = .record([:]), flash: Value = .record([:]), demosPhase: String = "ready", preview: Value = .record(["available": .bool(false)]), bridge: Value = .record([:]), calls: Calls) throws -> LoomRuntime {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0..<4 { root.deleteLastPathComponent() }
         let source = try String(contentsOf: root.appendingPathComponent("SettingsUI/Sources/SettingsUI/Loom/developer.workspace.loom"), encoding: .utf8)
@@ -121,7 +121,7 @@ final class DeveloperWorkspaceFlowTests: XCTestCase {
                 "log": .list([.record(["time": .string("12:00:00"), "text": .string("Installed"), "error": .bool(false)])]), "journal": .list([]), "notice": .string(""), "runError": .string(""),
                 "toast": toast, "flash": flash,
                 "screensAvailable": .bool(true), "screens": .list(Self.screenItems),
-                "preview": preview,
+                "preview": preview, "bridge": bridge,
                 "demos": .record(["phase": .string(demosPhase), "stale": .bool(false), "source": .string("github.com/TelegramMessenger/Loom-demo"), "done": .int(0), "total": .int(0),
                                   "sections": .list(demosPhase == "ready" ? [.record(["section": .string("Layout"), "items": .list([.record(["id": .string("layout"), "key": .string("demo:layout"), "title": .string("Stacks"), "summary": .string("VStack and HStack")])])])] : [])]),
                 "library": .record(["filter": .string("all"),
@@ -176,6 +176,24 @@ final class DeveloperWorkspaceFlowTests: XCTestCase {
             if case let .record(record) = item, record["id"] == .string(id) { return record }
             return nil
         }.first
+    }
+
+    func testPairingDecisionsAndRemoval() throws {
+        let calls = Calls()
+        let bridge: Value = ["available": true, "pairing": "Claude Code", "allowReady": true, "ticket": "request1",
+                             "tools": [["name": "Codex", "date": "2026-12-03"]]]
+        let runtime = try screen(project: .record([:]), bridge: bridge, calls: calls)
+        try tap("denyTool", in: runtime)
+        try tap("allowTool", in: runtime)
+        try tap("pairedTools", in: runtime)
+        try tap("removeTool:Codex", in: runtime)
+        XCTAssertEqual(calls.actions, ["decidePairing request1 false", "decidePairing request1 true", "removeTool Codex"])
+        let waiting: Value = ["available": true, "pairing": "Codex", "ticket": "request2", "replacing": true, "allowReady": false]
+        let replacement = try screen(project: .record([:]), bridge: waiting, calls: Calls())
+        XCTAssertTrue(try XCTUnwrap(element("allowTool", in: replacement)).style.disabled)
+        let unavailable = try screen(project: .record([:]), calls: Calls())
+        XCTAssertNil(element("pairedTools", in: unavailable))
+        XCTAssertNil(element("allowTool", in: unavailable))
     }
 
     func testWelcome() throws {

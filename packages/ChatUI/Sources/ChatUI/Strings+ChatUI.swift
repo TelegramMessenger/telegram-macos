@@ -6,6 +6,10 @@ enum L {
         static var addNotesPlaceholder: String { Localization.translate(key: "AddContact.AddNotesPlaceholder", hash: 0x061cd8a836016af8) }
     }
 
+    enum aiAssistant {
+        static var chatContentsQueuedMessage: String { Localization.translate(key: "AIAssistant.ChatContents.QueuedMessage", hash: 0x04429720088c2d10) }
+    }
+
     enum alert {
         static var cancel: String { Localization.translate(key: "Alert.Cancel", hash: 0x3ba0fae77bb80253) }
         static var confirmStop: String { Localization.translate(key: "Alert.Confirm.Stop", hash: 0x44c867a12ec85c5a) }
@@ -465,7 +469,6 @@ enum L {
         static var inputTopicClosed: String { Localization.translate(key: "Chat.Input.TopicClosed", hash: 0x2cfd3531740f7277) }
         static var inputUnblock: String { Localization.translate(key: "Chat.Input.Unblock", hash: 0xe735d306fb7117e2) }
         static var inputUnmute: String { Localization.translate(key: "Chat.Input.Unmute", hash: 0x9ff73752fbd87231) }
-        static var inputViewCompactingConversation: String { Localization.translate(key: "Chat.InputView.CompactingConversation", hash: 0x6ff3ead46693b2eb) }
         static var inputViewMessageAIAssistant: String { Localization.translate(key: "Chat.InputView.MessageAIAssistant", hash: 0x688026b262d626ad) }
         static var instantView: String { Localization.translate(key: "Chat.InstantView", hash: 0xb627f42b6c4c545c) }
         static func inviteRequestAdminChannel(_ p1: String, _ p2: String) -> String { Localization.translate(key: "Chat.InviteRequestAdminChannel", hash: 0xa89deef5414c5ee3, [p1, p2]) }
@@ -907,6 +910,10 @@ enum L {
         static var titleUnclaimed: String { Localization.translate(key: "ChatGift.Title.Unclaimed", hash: 0x1fb2619408a522a9) }
     }
 
+    enum chatHTML {
+        static var rowItemNetworkWarning: String { Localization.translate(key: "ChatHTML.RowItem.NetworkWarning", hash: 0x9a11646750f4843a) }
+    }
+
     enum chatHeader {
         static var controllerSetProfilePhoto: String { Localization.translate(key: "ChatHeader.Controller.SetProfilePhoto", hash: 0xa5a59ca81fe2e1a4) }
         static var restartTopic: String { Localization.translate(key: "ChatHeader.RestartTopic", hash: 0x63436b6ac294e1de) }
@@ -1326,6 +1333,11 @@ enum L {
         static var inviteNotAvailable: String { Localization.translate(key: "GroupCall.Invite.NotAvailable", hash: 0x780e0c295e6cd093) }
     }
 
+    enum inApp {
+        static var linksOpenLink: String { Localization.translate(key: "InApp.Links.OpenLink", hash: 0x78e2a747e716508c) }
+        static var linksOpenLinkTitle: String { Localization.translate(key: "InApp.Links.OpenLinkTitle", hash: 0xeb10e8cc5797b9c2) }
+    }
+
     enum inlineModalAction {
         static func desc(_ p1: String) -> String { Localization.translate(key: "InlineModalAction.Desc", hash: 0xf7cd90cd0776ca6a, [p1]) }
         static var title: String { Localization.translate(key: "InlineModalAction.Title", hash: 0xdcb58b58bfe1c839) }
@@ -1369,6 +1381,7 @@ enum L {
 
     enum lockdown {
         static var blockedDestructiveActions: String { Localization.translate(key: "Lockdown.Blocked.DestructiveActions", hash: 0x1b0a53df01adf11b) }
+        static var blockedLinks: String { Localization.translate(key: "Lockdown.Blocked.Links", hash: 0xeb51c22cd5b85241) }
         static var fileActionsOpenFile: String { Localization.translate(key: "Lockdown.FileActions.OpenFile", hash: 0x0cdfac6ddf8e882c) }
         static var fileActionsOpenRiskyFileTitle: String { Localization.translate(key: "Lockdown.FileActions.OpenRiskyFileTitle", hash: 0xa997dcf2fe7033b5) }
         static var fileActionsOpenRiskyMediaInfo: String { Localization.translate(key: "Lockdown.FileActions.OpenRiskyMediaInfo", hash: 0x5c128dcb1fcf2b2e) }

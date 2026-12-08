@@ -1,6 +1,7 @@
 import Cocoa
 import CoreText
 import Foundation
+import IdentifiedEquatable
 import InputDataUI
 import Localization
 import LoomCore
@@ -24,7 +25,7 @@ public struct ModalAlertData: Equatable {
         }
     }
 
-    public struct Header: Equatable {
+    public struct Header: IdentifiedEquatable {
         enum Content {
             case row((NSSize, AnyHashable, TelegramPresentationTheme) -> AnyObject)
             case ownershipTransfer(OwnershipTransferLoomLibrary.Peers)
@@ -34,8 +35,8 @@ public struct ModalAlertData: Equatable {
         public var id: AnyHashable
         let content: Content
 
-        public static func == (lhs: Header, rhs: Header) -> Bool {
-            lhs.id == rhs.id
+        public var equalityId: AnyHashable {
+            return id
         }
 
         public init(id: AnyHashable, value: @escaping (NSSize, AnyHashable, TelegramPresentationTheme) -> AnyObject) {
@@ -54,7 +55,7 @@ public struct ModalAlertData: Equatable {
         }
     }
 
-    public struct Footer: Equatable {
+    public struct Footer: IdentifiedEquatable {
         enum Content {
             case row((NSSize, AnyHashable, TelegramPresentationTheme, @escaping () -> Void) -> AnyObject)
             case loom(LoomRegion)
@@ -63,8 +64,8 @@ public struct ModalAlertData: Equatable {
         public var id: AnyHashable
         let content: Content
 
-        public static func == (lhs: Footer, rhs: Footer) -> Bool {
-            return lhs.id == rhs.id
+        public var equalityId: AnyHashable {
+            return id
         }
 
         public init(id: AnyHashable, value: @escaping (NSSize, AnyHashable, TelegramPresentationTheme, @escaping () -> Void) -> AnyObject) {
@@ -96,7 +97,7 @@ public struct ModalAlertData: Equatable {
         }
     }
 
-    public struct Field: Equatable {
+    public struct Field: IdentifiedEquatable {
         public var id: AnyHashable
         public var context: any AccountContextProtocol
         public var placeholder: String
@@ -107,8 +108,8 @@ public struct ModalAlertData: Equatable {
         public var entities: Value
         public var update: (String, Value) -> Void
 
-        public static func == (lhs: Field, rhs: Field) -> Bool {
-            return lhs.id == rhs.id
+        public var equalityId: AnyHashable {
+            return id
         }
 
         public init(id: AnyHashable, context: any AccountContextProtocol, placeholder: String, limit: Int, emoji: Bool = false, transforms: Bool = false, text: String = "", entities: Value = .list([]), update: @escaping (String, Value) -> Void) {

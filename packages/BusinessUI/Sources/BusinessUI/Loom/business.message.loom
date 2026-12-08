@@ -17,6 +17,7 @@ state changed = false
 func away() = kind == "away"
 func messageKey() = away() ? "Business.AwayMessage" : "Business.GreetingMessage"
 func activeIds(settings) = (settings.recipientMode == "selected" ? settings.include : settings.exclude) ?? []
+func recipientStatus(peer) = peer.isContact == nil ? (peer.status ?? "") : l10n(peer.isContact ? "Business.Message.Contact" : "Business.Message.NonContact")
 func shortcut() = deletedShortcut != nil && data.shortcut.id == deletedShortcut ? nil : data.shortcut
 func needsSave() = draft != nil && (draft.enabled != data.saved.enabled || (draft.enabled && (
     shortcut().id == nil || shortcut().id != data.saved.shortcutId ||
@@ -30,6 +31,8 @@ on change(name) {
     if name == "data" {
         if draft == nil { draft = data.saved }
         changed = needsSave()
+    } else if name == "recipients" {
+        recipients = map(recipients, peer => [...peer, "status": recipientStatus(peer)])
     }
 }
 

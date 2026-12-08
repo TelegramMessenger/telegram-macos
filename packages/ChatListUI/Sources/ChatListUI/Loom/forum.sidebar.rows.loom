@@ -63,8 +63,7 @@ component ForumSenderLine(chat, active) {
 
 component ForumPreviewThumbnail(media) {
     ZStack {
-        Rect().fillWidth().fillHeight()
-            .gradient(type: "shimmer", colors: [color("secondary", opacity: 0.2), color("secondary", opacity: 0.35), "clear"])
+        Rect().fill(color("secondary", opacity: 0.2)).fillWidth().fillHeight()
         Image(media.image).frame(width: 16, height: 16).cornerRadius(media.spoiler ? 0 : 2).preventsCapture(media.protected)
         if media.spoiler {
             Rect().fillWidth().fillHeight().particles(style: "spoiler", revealed: false)

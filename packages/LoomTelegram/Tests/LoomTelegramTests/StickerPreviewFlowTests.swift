@@ -23,7 +23,7 @@ final class StickerPreviewFlowTests: XCTestCase {
         var packages = URL(fileURLWithPath: #filePath)
         for _ in 0..<4 { packages.deleteLastPathComponent() }
         let source = try String(contentsOf: packages.appendingPathComponent(
-            "TelegramMediaUtils/Sources/TelegramMediaUtils/Loom/media.stickerpreview.loom"
+            "EntertainmentUI/Sources/EntertainmentUI/Loom/media.stickerpreview.loom"
         ), encoding: .utf8)
         let libraries = LoomTelegramLibraries.registry()
         let calls = Calls()

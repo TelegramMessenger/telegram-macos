@@ -73,7 +73,7 @@ func walletOnchainGiftActionTitle(_ action: WalletOnchainGiftAction, direction: 
 
 struct WalletOnchainGiftOfferDetails: Equatable {
     let address: String
-    let counterpartyTitle: String
+    let counterpartyRole: String
     let counterpartyAddress: String?
     private(set) var price: Int64? = nil
     private(set) var fundedAmount: Int64? = nil
@@ -90,22 +90,22 @@ struct WalletOnchainGiftOfferDetails: Equatable {
         self.address = offer.offerAddress
         switch action {
         case let .offerCreate(_, price, amount, serviceFee, expiresAt):
-            self.counterpartyTitle = L.wallet.transactionControllerRecipient
+            self.counterpartyRole = "recipient"
             self.price = price
             self.fundedAmount = amount
             self.serviceFee = serviceFee
             self.expiresAt = expiresAt
         case let .offerAccept(_, isBuyer, price, serviceFee):
-            self.counterpartyTitle = isBuyer ? L.wallet.transactionControllerSeller : L.wallet.transactionControllerBuyer
+            self.counterpartyRole = isBuyer ? "seller" : "buyer"
             self.price = price
             self.serviceFee = serviceFee
         case let .offerCancel(_, price, refundAmount, fine):
-            self.counterpartyTitle = L.wallet.transactionControllerRecipient
+            self.counterpartyRole = "recipient"
             self.price = price
             self.refundAmount = refundAmount
             self.fine = fine
         case let .offerDecline(_, price, refundAmount), let .offerExpire(_, price, refundAmount):
-            self.counterpartyTitle = L.wallet.transactionControllerSeller
+            self.counterpartyRole = "seller"
             self.price = price
             self.refundAmount = refundAmount
         case .buy, .list, .delist, .changePrice:

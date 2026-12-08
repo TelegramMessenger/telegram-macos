@@ -672,7 +672,8 @@ enum ChatLoomDrawnWebpageMedia {
             guard chrome.element(.media(id + ".player", kind: "wp", argument: player, rect)) else { return false }
         }
         let resourceKey = file.resource.id.stringRepresentation
-        let snapshot = ChatLoomDrawnRichStatus.snapshot("video:\(ChatLoomDrawnRichMediaStatus.messageId(parent)):\(slot):\(resourceKey)", item: item) {
+        let snapshot = ChatLoomDrawnRichStatus.snapshot("video:\(ChatLoomDrawnRichMediaStatus.messageId(parent)):\(slot):\(resourceKey)",
+                                                      item: item, updatesVideoProgress: true) {
             Signal { subscriber in
                 let disposables = DisposableSet()
                 disposables.add(ChatLoomDrawnRichMediaStatus.fileSignal(file, message: parent, context: context, approximate: true, archives: false)
@@ -703,21 +704,13 @@ enum ChatLoomDrawnWebpageMedia {
             let badge = ChatLoomVisualBubble.accessory(text: text, maxWidth: width, status: status, isStreamable: streamable && !hls,
                                                        isCompact: grouped || file.isAnimated || rect.width < 200 || hls, isBuffering: false, scale: System.backingScale)
             let frame = badge.frame.offsetBy(dx: rect.minX, dy: rect.minY)
-            var background = ChatLoomDrawnElement.rect(id + ".badge", frame, color: badge.color, radius: badge.radius)
-            if badge.blur { background.material = badge.color }
-            guard chrome.element(background),
-                  chrome.add(id + ".duration", badge.text, at: CGPoint(x: frame.minX + badge.textOrigin.x, y: frame.minY + badge.textOrigin.y),
-                             morph: true) != nil else { return false }
-            if let icon = badge.download {
-                let frame = icon.frame.offsetBy(dx: frame.minX, dy: frame.minY)
-                guard chrome.element(ChatLoomDrawnGeneratedImages.element(id + ".download", icon.image, frame)) else { return false }
-                chrome.anchor("webpage:videoTransfer:\(slot)", frame.insetBy(dx: -4, dy: -4))
-            } else if let ring = badge.ring {
-                let frame = ring.offsetBy(dx: frame.minX, dy: frame.minY)
-                let radial = ChatLoomDrawnRichMediaStatus.Radial(state: "fetching", progress: badge.ringValue)
-                guard chrome.element(.circle(id + ".track", frame.insetBy(dx: 2, dy: 2), color: nil, border: .white.withAlphaComponent(0.3), width: 2)),
-                      chrome.element(ChatLoomDrawnRichMediaStatus.radial(id + ".download", radial, frame: frame, background: .clear, foreground: .white)) else { return false }
-                chrome.anchor("webpage:videoTransfer:\(slot)", frame.insetBy(dx: -3, dy: -3))
+            var overlay = ChatLoomDrawnElement.rect(id + ".badge", frame, color: .clear)
+            overlay.custom = "wpVideoAccessory"
+            overlay.extra["badge"] = badge.value(at: frame, downloadName: badge.download.map { ChatLoomDrawnGeneratedImages.name($0.image) })
+            let textOrigin = CGPoint(x: frame.minX + badge.textOrigin.x, y: frame.minY + badge.textOrigin.y)
+            guard chrome.element(overlay), chrome.add(id + ".duration", badge.text, at: textOrigin, updatesImmediately: true) != nil else { return false }
+            if let control = badge.downloadFrame ?? badge.ring {
+                chrome.anchor("webpage:videoTransfer:\(slot)", control.offsetBy(dx: frame.minX, dy: frame.minY))
             }
         }
         return true

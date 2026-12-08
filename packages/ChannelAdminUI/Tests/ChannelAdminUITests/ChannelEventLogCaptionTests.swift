@@ -1,10 +1,20 @@
 import XCTest
 import AppKit
 import TGUIKit
+import TelegramUtils
 @testable import ChannelAdminUI
 
 final class ChannelEventLogCaptionTests: XCTestCase {
     func testCompactLayoutDropsTheCursorAttributeSoTheRowCanBeDrawn() {
+        LinkHooks.install(.init(
+            callbackLink: { link, _ in link },
+            globalLinkExecutor: { TextViewInteractions() },
+            openExternalLink: { _, _ in },
+            markdownLink: { $0 },
+            externalLink: { link, _ in link },
+            linkPayload: { $0 as? String },
+            detectLinks: { _, _ in }
+        ))
         let source = NSMutableAttributedString(string: "Banned Bob (@bob)")
         source.addAttribute(.link, value: "bob", range: NSRange(location: 12, length: 4))
         source.addAttribute(.cursor, value: NSCursor.pointingHand, range: NSRange(location: 12, length: 4))

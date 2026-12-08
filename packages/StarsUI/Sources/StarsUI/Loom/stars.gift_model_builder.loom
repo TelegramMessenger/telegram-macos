@@ -15,22 +15,16 @@ state data = [
     "ready": false,
     "isLoading": true,
     "title": "",
-    "initialMode": "random",
-    "initialSection": 0,
-    "initialFilter": "primary",
-    "initialModel": -1,
-    "initialBackdrop": -1,
-    "initialSymbol": -1,
-    "seed": 1,
-    "hasCraftable": false,
-    "primaryCount": 0,
-    "craftableCount": 0,
     "models": [],
     "backdrops": [],
     "symbols": []
 ] from giftModelBuilder.state()
 
 state reduce = false from motion.reduced()
+state modelRows = []
+state backdropRows = []
+state symbolRows = []
+state modelGroups = [:]
 state initialized = false
 state mode = "random"
 state section = 0
@@ -43,24 +37,44 @@ state tickRun = 0
 state swipeDir = 0
 state tick = 0 from time.tick(2500, 0, tickRun, data.ready && !data.isLoading && mode == "random")
 
+let rarityKeys = [
+    "uncommon": "Gift.Unique.Rarity.Uncommon",
+    "rare": "Gift.Unique.Rarity.Rare",
+    "epic": "Gift.Unique.Rarity.Epic",
+    "legendary": "Gift.Unique.Rarity.Legendary"
+]
+func rarityText(rarity) {
+    let key = rarityKeys[rarity]
+    return key != nil ? l10n(key) : rarity == 0 ? "<0.1%" : "\(rarity / 10)%"
+}
+func traitRows(attributes) = map(attributes, trait => [...trait, "rarity": rarityText(trait.rarity)])
 func effectiveModelIdx() = selectedModel >= 0 ? selectedModel : 0
 func effectiveBackdropIdx() = selectedBackdrop >= 0 ? selectedBackdrop : 0
 func effectiveSymbolIdx() = selectedSymbol >= 0 ? selectedSymbol : 0
-
-func currentModel() = count(data.models) > 0 ? data.models[min(effectiveModelIdx(), count(data.models) - 1)] : ["index": 0, "id": "0", "name": "", "rarity": "", "badgeColor": "", "crafted": false, "media": ""]
-func currentBackdrop() = count(data.backdrops) > 0 ? data.backdrops[min(effectiveBackdropIdx(), count(data.backdrops) - 1)] : ["index": 0, "id": "0", "name": "", "rarity": "", "badgeColor": "", "tint": "#5288C1", "key": "0"]
-func currentSymbol() = count(data.symbols) > 0 ? data.symbols[min(effectiveSymbolIdx(), count(data.symbols) - 1)] : ["index": 0, "id": "0", "name": "", "rarity": "", "badgeColor": "", "key": "0", "media": ""]
-
-func filteredModels() = data.hasCraftable ? filter(data.models, m => modelFilter == "craftable" ? m.crafted : !m.crafted) : data.models
-func activeItems() = section == 0 ? filteredModels() : (section == 1 ? data.backdrops : data.symbols)
-func activePrefix() = section == 0 ? (modelFilter == "craftable" ? "mc" : "mp") : (section == 1 ? "b" : "s")
+let emptyTrait = ["index": 0, "name": "", "rarity": "", "tint": "#5288C1"]
+func currentTrait(items, index) = items[min(index, count(items) - 1)] ?? emptyTrait
+func filteredModels() = modelGroups.craftable != nil ? modelGroups[modelFilter] : modelRows
+func activeItems() = section == 0 ? filteredModels() : (section == 1 ? backdropRows : symbolRows)
+func activePrefix() = section == 0 ? (modelFilter == "craftable" ? "mc." : "mp.") : (section == 1 ? "b." : "s.")
 
 on change(slot) {
+    if slot == "data" {
+        modelRows = map(data.models, model => [
+            "badgeColor": model.badgeColor,
+            "crafted": model.crafted,
+            "index": model.index,
+            "name": model.name,
+            "rarity": rarityText(model.rarity)
+        ])
+        backdropRows = traitRows(data.backdrops)
+        symbolRows = traitRows(data.symbols)
+        modelGroups = groupBy(modelRows, m => m.crafted ? "craftable" : "primary")
+    }
     if slot == "data" && !initialized && !data.isLoading {
         initialized = true
-        mode = data.initialMode ?? "random"
+        mode = data.modeOverride ?? (data.hasUniquePreset ? "custom" : "random")
         section = data.initialSection ?? 0
-        modelFilter = data.initialFilter ?? "primary"
+        modelFilter = data.onlyCraftedModels ? "craftable" : "primary"
         selectedModel = data.initialModel ?? -1
         selectedBackdrop = data.initialBackdrop ?? -1
         selectedSymbol = data.initialSymbol ?? -1
@@ -162,11 +176,11 @@ component AttrTile(item, tab, selected, modelMedia, backdropKey, symbolKey) {
     let pillColor = item.badgeColor != "" ? item.badgeColor : (tab == 0 ? "grayIcon" : "white")
     ZStack(alignment: .topLeading) {
         if tab != 0 {
-            let bKey = tab == 1 ? item.key : backdropKey
-            let sKey = tab == 2 ? item.key : symbolKey
+            let bKey = tab == 1 ? item.index : backdropKey
+            let sKey = tab == 2 ? item.index : symbolKey
             Image("giftTileBg:\(bKey):\(sKey)").frame(width: 109, height: 100).accessibility(role: "none")
         }
-        Media(tab == 1 ? modelMedia : item.media).frame(width: 60, height: 60).margin(leading: 24, top: 15)
+        Media(tab == 1 ? modelMedia : (tab == 0 ? "giftTileSticker:m:\(item.index)" : "giftTileSticker:s:\(item.index)")).frame(width: 60, height: 60).margin(leading: 24, top: 15)
         VStack(spacing: 0) {
             Spacer()
             HStack(spacing: 0) {
@@ -182,16 +196,18 @@ component AttrTile(item, tab, selected, modelMedia, backdropKey, symbolKey) {
         if selected {
             Rect().border(tab == 0 ? .accent : .white, 1.5).cornerRadius(12).frame(width: 105, height: 96).margin(2).transition(.fade)
         }
-    }.frame(width: 109, height: 100).background(.card).cornerRadius(14).clip().pressOpacity(1).onTap { emit("selectAttribute", tab, item.index) }.accessibility(item.name, role: "button", value: selected ? "\(item.rarity), \(l10n("VoiceOver.Common.Selected"))" : item.rarity).id("attr.\(tab).\(item.id)")
+    }.frame(width: 109, height: 100).background(.card).cornerRadius(14).clip().pressOpacity(1).onTap { emit("selectAttribute", tab, item.index) }.accessibility(item.name, role: "button", value: selected ? "\(item.rarity), \(l10n("VoiceOver.Common.Selected"))" : item.rarity).id("attr.\(tab).\(item.index)")
 }
 
 FillScreen(bottom: 0) {
     if data.isLoading {
         Card { LoadingRow() }.accessibility(l10n("VoiceOver.Common.Loading")).id("loading")
     } else {
-        let model = currentModel()
-        let backdrop = currentBackdrop()
-        let symbol = currentSymbol()
+        let gridPrefix = activePrefix()
+        let selection = section == 0 ? selectedModel : section == 1 ? selectedBackdrop : selectedSymbol
+        let model = currentTrait(modelRows, effectiveModelIdx())
+        let backdrop = currentTrait(backdropRows, effectiveBackdropIdx())
+        let symbol = currentTrait(symbolRows, effectiveSymbolIdx())
         VStack(spacing: 0) {
             ZStack(alignment: .topLeading) {
                 Media("giftHeaderBg").value(effectiveBackdropIdx() * 10000 + effectiveSymbolIdx()).frame(width: 380, height: 304).id("headerBg")
@@ -224,14 +240,14 @@ FillScreen(bottom: 0) {
                     ScrollView {
                         Spacer().frame(height: 112)
                         LazyGrid(columns: 3, spacing: 10, rowSpacing: 10, cellHeight: 100) {
-                            for item in activeItems() key "\(activePrefix()).\(item.id)" {
+                            for item in activeItems() key "\(gridPrefix)\(item.index)" {
                                 AttrTile(
                                     item: item,
                                     tab: section,
-                                    selected: item.index == (section == 0 ? selectedModel : (section == 1 ? selectedBackdrop : selectedSymbol)),
-                                    modelMedia: model.media,
-                                    backdropKey: backdrop.key,
-                                    symbolKey: symbol.key
+                                    selected: item.index == selection,
+                                    modelMedia: count(modelRows) > 0 ? "giftTileSticker:m:\(model.index)" : "",
+                                    backdropKey: backdrop.index,
+                                    symbolKey: symbol.index
                                 )
                             }
                         }.padding(v: 5).frame(width: 347)
@@ -263,8 +279,8 @@ FillScreen(bottom: 0) {
                     }.justify(.center).pixelCenter().frame(width: 380).margin(top: 12)
 
                     HStack(spacing: 0) {
-                        if data.hasCraftable {
-                            let countVal = modelFilter == "primary" ? data.primaryCount : data.craftableCount
+                        if modelGroups.craftable != nil {
+                            let countVal = count(modelGroups[modelFilter])
                             let currentLabel = l10n(modelFilter == "primary" ? "StarGift.ModelBuilder.Primary" : "StarGift.ModelBuilder.Craftable")
                             let otherLabel = l10n(modelFilter == "primary" ? "StarGift.ModelBuilder.Craftable" : "StarGift.ModelBuilder.Primary")
                             Text {

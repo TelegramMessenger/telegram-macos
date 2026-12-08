@@ -1,0 +1,10 @@
+func exportSizeText(value) {
+    let mb = value == true ? 1 : value == false ? 0 : parseInt(value)
+    let valid = mb != nil && mb >= -2147483648 && mb <= 2147483647 && (value != str(value) || value == trim(value))
+    let unlimited = mb == -1
+    let title = unlimited ? l10n("ChatExport.Unlimited") : mb >= 1024 && mb % 1024 == 0 ? "\(mb / 1024) GB" : "\(mb) MB"
+    let caption = unlimited ? l10n("ChatExport.SizeLimitInfoUnlimited") : replace(l10n("ChatExport.SizeLimitInfo"), "{size}", title)
+    return valid ? ["title": title, "caption": caption] : nil
+}
+
+func exportFolderTitle(path) = path == nil || path == "" ? nil : last(filter(split(path, "/"), part => part != "")) ?? "/"

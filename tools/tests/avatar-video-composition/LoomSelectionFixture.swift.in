@@ -17,7 +17,7 @@ private final class VideoAvatarLoomSession {
 private enum VideoAvatarLoomLibrary {
     typealias Confirmation = (Signal<URL, NoError>, @escaping () -> Void) -> Void
 
-    private static func make(context: any AccountContextProtocol, session: VideoAvatarLoomSession, caption: String, videoSize: CGSize, initial: VideoScrubberValues) -> VideoAvatarLoomSession? {
+    private static func make(context: any AccountContextProtocol, session: VideoAvatarLoomSession, caption: String, videoSize: CGSize, duration: Double) -> VideoAvatarLoomSession? {
         session
     }
 
@@ -26,4 +26,15 @@ __PRESENT__
 
 private func videoAvatarLoomController(context: any AccountContextProtocol, configuration: VideoAvatarLoomSession) -> VideoAvatarModalController? {
     VideoAvatarModalController(context: context, asset: configuration.asset, track: configuration.track, localize: "", quality: configuration.quality, holder: configuration.holder, confirm: nil)
+}
+
+final class VideoAvatarDurationTests: XCTestCase {
+    func testInitialRangeRequiresAnEditableMediaDuration() {
+        for duration in [Double.nan, .infinity, -1, 0, 0.0001] {
+            XCTAssertFalse(canStartAvatarVideo(duration: duration))
+        }
+        for duration in [0.001, 0.5, 10, 600] {
+            XCTAssertTrue(canStartAvatarVideo(duration: duration))
+        }
+    }
 }

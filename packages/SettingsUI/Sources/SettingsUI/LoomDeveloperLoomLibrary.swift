@@ -10,6 +10,7 @@ import LoomPlugins
 import LoomTelegram
 import LoomTools
 import LoomUI
+import SwiftSignalKit
 
 public struct LoomDeveloperAssistantRequest {
     public let key: String
@@ -19,11 +20,44 @@ public struct LoomDeveloperAssistantRequest {
     public let run: () -> Void
     public let stop: () -> Void
     public let newChat: () -> Void
+    public let greeting: String?
+}
+
+public struct LoomDeveloperDictatorState: Equatable {
+    public let supported: Bool
+    public let installed: Bool
+    public let running: Bool
+    public let enabled: Bool
+    public let ready: Bool
+    public let task: String
+    public let progress: Int
+    public let error: String
+
+    public init(supported: Bool, installed: Bool, running: Bool, enabled: Bool, ready: Bool, task: String, progress: Int, error: String) {
+        self.supported = supported
+        self.installed = installed
+        self.running = running
+        self.enabled = enabled
+        self.ready = ready
+        self.task = task
+        self.progress = progress
+        self.error = error
+    }
+
+    var value: Value {
+        .record([
+            "supported": .bool(supported), "installed": .bool(installed), "running": .bool(running), "enabled": .bool(enabled),
+            "ready": .bool(ready), "task": .string(task), "progress": .int(progress), "error": .string(error),
+        ])
+    }
 }
 
 public enum LoomDeveloperHooks {
+    public static var externalToolsEnabled = false
     public static var runHost: ((any AccountContextProtocol) -> LoomDeveloperRunHost?)?
     public static var makeAssistant: ((any AccountContextProtocol, Window, LoomDeveloperAssistantRequest) -> ViewController?)?
+    public static var dictatorState: (() -> Signal<LoomDeveloperDictatorState, NoError>)?
+    public static var dictatorAction: ((any AccountContextProtocol, Window, String) -> Void)?
     public static var linkStudioProject: ((any AccountContextProtocol, String?, URL?, @escaping ([String], [String: Data], [String: Data]) -> Void) -> Void)?
     public static var screens: (() -> LoomDeveloperScreenHost?)?
     public static var screenCompletion: (() -> LoomCompletionData)?
@@ -80,6 +114,17 @@ final class LoomDeveloperWorkspace {
     let runHost: LoomDeveloperRunHost?
     let editor = LoomCodeEditorView(frame: NSRect(x: 0, y: 0, width: 600, height: 400))
     let assistant = LoomDeveloperAssistantContainer(frame: NSRect(x: 0, y: 0, width: 360, height: 400))
+    #if !APP_STORE
+    var bridge: LoomDeveloperBridgeLibrary?
+
+    func startBridge() {
+        guard LoomDeveloperHooks.externalToolsEnabled else { return }
+        do { bridge = try LoomDeveloperBridgeLibrary(workspace: self) }
+        catch { notice = error.localizedDescription }
+        publish()
+    }
+    #endif
+
     weak var window: Window?
     var key: String?
     var path = "plugin.json"
@@ -103,6 +148,8 @@ final class LoomDeveloperWorkspace {
     var librarySelection = ""
     var libraryActive = false
     var libraryEntries: [(entry: LoomDocEntry, library: String?)] = []
+    var dictator: LoomDeveloperDictatorState?
+    let dictatorDisposable = MetaDisposable()
 
     init(context: any AccountContextProtocol, window: Window?) {
         self.context = context
@@ -115,6 +162,9 @@ final class LoomDeveloperWorkspace {
         let drafts = projects.root.appendingPathComponent("Screens", isDirectory: true)
         screens = LoomDeveloperHooks.screens?().map { LoomDeveloperScreenRunner(host: $0, drafts: drafts) }
         history.screens = screens
+        notice = projects.registrationError ?? ""
+        projects.manifestsChanged = { [weak self] in self?.publish() }
+        runner.onSettingsError = { [weak self] message in self?.notice = message }
         runner.onChange = { [weak self] in self?.publish() }
         editor.fallbackUndoManager = history.undoManager
         history.onApplied = { [weak self] step in self?.applied(step) }
@@ -143,10 +193,17 @@ final class LoomDeveloperWorkspace {
             if !wasDirty { self.publish() }
         }
         editor.onSave = { [weak self] in self?.save() }
+        if let dictatorState = LoomDeveloperHooks.dictatorState {
+            dictatorDisposable.set((dictatorState() |> deliverOnMainQueue).start(next: { [weak self] state in
+                self?.dictator = state
+                self?.publish()
+            }))
+        }
     }
 
     deinit {
         pendingSave?.cancel()
+        dictatorDisposable.dispose()
     }
 
     var project: LoomDeveloperProject? { kind == .addon ? key.flatMap { projects.project($0) } : nil }
@@ -172,7 +229,7 @@ final class LoomDeveloperWorkspace {
         refreshAssistant()
     }
 
-    func open(_ key: String) {
+    func open(_ key: String, check: Bool = true) {
         save()
         self.key = key
         switch kind {
@@ -182,7 +239,7 @@ final class LoomDeveloperWorkspace {
         notice = ""
         load()
         refreshPreview()
-        active?.check(key)
+        if check { active?.check(key) }
         refreshAssistant()
     }
 
@@ -357,7 +414,7 @@ final class LoomDeveloperWorkspace {
         save()
         do {
             try history.files(title, key: key, paths: ["plugin.json"]) {
-                var form = try StudioManifestForm(json: projects.read(key, path: "plugin.json"))
+                var form = try projects.manifestForm(key)
                 edit(&form)
                 try projects.write(key, path: "plugin.json", text: form.json)
             }
@@ -387,7 +444,24 @@ final class LoomDeveloperWorkspace {
 
     var title: String {
         guard let key else { return "" }
+        if kind == .addon, let copy = editedCopyTitle { return L.loomDeveloper.editedCopyTitle(copy) }
         return kind == .addon ? project?.name ?? "" : LoomDeveloperKind.id(key)
+    }
+
+    var editedCopyTitle: String? {
+        guard kind == .addon, let key else { return nil }
+        return runner.editedCopy(key).flatMap(LoomDeveloperEditedCopy.title)
+    }
+
+    func showReadOnly(_ text: String, notice: String) {
+        save()
+        editor.setText(text, language: .plain)
+        editor.isEditable = false
+        editor.changedLines = []
+        dirty = false
+        window?.isDocumentEdited = false
+        self.notice = notice
+        publish()
     }
 
     func refreshAssistant() {
@@ -411,7 +485,8 @@ final class LoomDeveloperWorkspace {
                     self?.assistantKey = nil
                     self?.refreshAssistant()
                 }
-            }
+            },
+            greeting: editedCopyTitle.map { L.loomDeveloper.editedCopyGreeting($0) }
         )
         assistant.controller?.view.removeFromSuperview()
         assistant.controller = nil
@@ -511,7 +586,11 @@ final class LoomDeveloperWorkspace {
             "demos": demosValue(),
             "library": libraryValue(),
             "preview": previewValue(),
+            "assistant": dictator?.value ?? .null,
         ]
+        #if !APP_STORE
+        root["bridge"] = bridge?.state ?? .record([:])
+        #endif
         if kind == .screen, let key {
             root["project"] = screenProject(key)
             root["diagnostics"] = diagnosticsValue()
@@ -526,7 +605,7 @@ final class LoomDeveloperWorkspace {
         guard let project else { return .record(LoomRecord(root)) }
         let record = runner.record(project.key)
         let denied = runner.deniedGrants(project.key)
-        let form = (try? projects.read(project.key, path: "plugin.json")).flatMap { try? StudioManifestForm(json: $0) }
+        let form = try? projects.manifestForm(project.key)
         let grants = (form?.permissions ?? []).map { permission -> Value in
             .record(["id": .string(permission.id), "required": .bool(permission.required), "reason": .string(permission.reason),
                      "allowed": .bool(!denied.contains(permission.id)),
@@ -560,6 +639,8 @@ final class LoomDeveloperWorkspace {
         fields["enabled"] = .bool(record?.enabled == true)
         fields["phase"] = .string(phase)
         fields["access"] = .string(runner.access(project.key).rawValue)
+        do { fields["toolManaged"] = .bool(try projects.checkedRunSettings(project.key).toolManaged) }
+        catch { root["notice"] = .string(describe(error)) }
         fields["appAvailable"] = .bool(LoomPluginRecord.allowsAppTrust)
         fields["grants"] = .list(grants)
         fields["manifestName"] = .string(form?.name ?? "")
@@ -787,6 +868,30 @@ enum LoomDeveloperLoomLibrary {
         let libraries = LoomLibraries([LoomTelegramLibraries.loomdev])
         let workspace = LoomDeveloperWorkspace(context: context, window: window)
 
+        #if !APP_STORE
+        libraries.implementAction("loomdev.decidePairing") { args, _ in
+            guard args.count == 2 else { return }
+            workspace.bridge?.decidePairing(ticket: args[0].text, allowed: args[1] == .bool(true))
+        }
+        libraries.implementAction("loomdev.removeTool") { args, _ in
+            if let name = args.first?.asString { workspace.bridge?.remove(name) }
+        }
+        libraries.implementAction("loomdev.copyToolSetup") { args, _ in
+            guard let client = args.first?.asString else { return }
+            _ = LoomDeveloperMCPLaunch.copy(client)
+        }
+        libraries.implementAction("loomdev.addToClaude") { _, _ in
+            let result = LoomDeveloperMCPLaunch.addToClaudeDesktop()
+            LoomDeveloperMCPLaunch.claudeAdded = result == .added || result == .alreadyAdded
+            workspace.publish()
+            switch result {
+            case .added: workspace.showToast(L.loomDeveloper.toolSetupClaudeAdded, undo: false)
+            case .alreadyAdded: workspace.showToast(L.loomDeveloper.toolSetupClaudeAlready, undo: false)
+            case .notInstalled: workspace.showToast(L.loomDeveloper.toolSetupClaudeMissing, undo: false)
+            case .unreadable, .failed: workspace.showToast(L.loomDeveloper.toolSetupClaudeFailed, undo: false)
+            }
+        }
+        #endif
         libraries.implementSource("loomdev.state") { _, _, update in
             let id = UUID()
             workspace.listeners[id] = update
@@ -996,7 +1101,16 @@ enum LoomDeveloperLoomLibrary {
             }
         }
         libraries.implementAction("loomdev.setAccess") { args, _ in
-            guard let key = workspace.key, let access = LoomDeveloperAccess(rawValue: args[0].text) else { return }
+            guard let key = workspace.key else { return }
+            if args[0].text == "manual" {
+                perform {
+                    try workspace.projects.returnToManual(key)
+                    if workspace.runner.runningKey == key { workspace.runner.stop() }
+                    workspace.configureCompletion()
+                }
+                return
+            }
+            guard let access = LoomDeveloperAccess(rawValue: args[0].text) else { return }
             workspace.history.settings(L.loomDeveloper.undoAccess, key: key) { workspace.runner.setAccess(access, for: key) }
             workspace.configureCompletion()
         }
@@ -1046,6 +1160,10 @@ enum LoomDeveloperLoomLibrary {
         }
         libraries.implementAction("loomdev.clearLog") { _, _ in
             workspace.active?.clearLog()
+        }
+        libraries.implementAction("loomdev.dictator") { args, _ in
+            guard let window = workspace.window, let action = args.first?.text, ["install", "open", "settings"].contains(action) else { return }
+            LoomDeveloperHooks.dictatorAction?(workspace.context, window, action)
         }
 
         let media: LoomNativeControlFactory = { element, _ in

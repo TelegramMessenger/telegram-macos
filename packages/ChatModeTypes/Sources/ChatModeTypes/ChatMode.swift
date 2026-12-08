@@ -1,4 +1,5 @@
 import Foundation
+import IdentifiedEquatable
 import Cocoa
 import TelegramCore
 import Postbox
@@ -96,6 +97,41 @@ public enum ChatCustomContentsKind: Equatable {
     }
 }
 
+public final class ChatQueuedMessageAttribute: MessageAttribute {
+    public let caption: String
+    public let token: String
+    public let hasFile: Bool
+
+    public init(caption: String, token: String, hasFile: Bool) {
+        self.caption = caption
+        self.token = token
+        self.hasFile = hasFile
+    }
+
+    public init(decoder: PostboxDecoder) {
+        caption = decoder.decodeStringForKey("caption", orElse: "")
+        token = decoder.decodeStringForKey("token", orElse: "")
+        hasFile = decoder.decodeBoolForKey("file", orElse: false)
+    }
+
+    public func encode(_ encoder: PostboxEncoder) {
+        encoder.encodeString(caption, forKey: "caption")
+        encoder.encodeString(token, forKey: "token")
+        encoder.encodeBool(hasFile, forKey: "file")
+    }
+}
+
+public protocol ChatCustomComposer: AnyObject {
+    var conversationId: Int32 { get }
+    var composerDocument: Data? { get }
+    @discardableResult func storeComposerDocument(_ document: Data?, media: [Media]) -> Bool
+    var composerInput: ChatTextInputState { get set }
+    var composerInputUpdates: Signal<ChatTextInputState, NoError> { get }
+    func editQueuedMessage(_ id: MessageId, token: String, text: String)
+    func flushComposer()
+    func submitComposer(_ text: String, reply: MessageId?) -> Bool
+}
+
 public protocol ChatCustomContentsProtocol: AnyObject {
     var kind: ChatCustomContentsKind { get }
     var emptyNote: (title: String, text: String)? { get }
@@ -175,7 +211,7 @@ public protocol ChatCustomContentsProtocol: AnyObject {
     var inputCommands: Signal<[BotCommand], NoError>? { get }
 }
 
-public struct ChatCustomSetupPanel: Equatable {
+public struct ChatCustomSetupPanel: ValueEquatable {
     public let title: String
     public let text: String
     public let progress: Double?
@@ -190,7 +226,8 @@ public struct ChatCustomSetupPanel: Equatable {
         self.action = action
     }
 
-    public static func == (lhs: ChatCustomSetupPanel, rhs: ChatCustomSetupPanel) -> Bool {
+    public func isValueEqual(to rhs: ChatCustomSetupPanel) -> Bool {
+        let lhs = self
         return lhs.title == rhs.title && lhs.text == rhs.text && lhs.progress == rhs.progress && lhs.actionTitle == rhs.actionTitle
     }
 }
@@ -220,7 +257,7 @@ public struct ChatCustomLoomWidget: Equatable {
     }
 }
 
-public struct ChatCustomActionChipsToggle: Equatable {
+public struct ChatCustomActionChipsToggle: ValueEquatable {
     public let isShown: Bool
     public let tap: (NSView) -> Void
     public let menu: (NSView) -> [ContextMenuItem]
@@ -231,12 +268,13 @@ public struct ChatCustomActionChipsToggle: Equatable {
         self.menu = menu
     }
 
-    public static func == (lhs: ChatCustomActionChipsToggle, rhs: ChatCustomActionChipsToggle) -> Bool {
+    public func isValueEqual(to rhs: ChatCustomActionChipsToggle) -> Bool {
+        let lhs = self
         return lhs.isShown == rhs.isShown
     }
 }
 
-public struct ChatCustomActionChip: Equatable {
+public struct ChatCustomActionChip: ValueEquatable {
     public enum Style: Equatable {
         case pinned
         case suggested
@@ -263,12 +301,13 @@ public struct ChatCustomActionChip: Equatable {
         self.menu = menu
     }
 
-    public static func == (lhs: ChatCustomActionChip, rhs: ChatCustomActionChip) -> Bool {
+    public func isValueEqual(to rhs: ChatCustomActionChip) -> Bool {
+        let lhs = self
         return lhs.id == rhs.id && lhs.title == rhs.title && lhs.icon == rhs.icon && lhs.iconFileId == rhs.iconFileId && lhs.style == rhs.style && lhs.isRunning == rhs.isRunning
     }
 }
 
-public struct ChatCustomStagedFile: Equatable {
+public struct ChatCustomStagedFile: ValueEquatable {
     public let id: Int
     public let url: URL
     public let isImage: Bool
@@ -291,7 +330,8 @@ public struct ChatCustomStagedFile: Equatable {
         return media == nil
     }
 
-    public static func ==(lhs: ChatCustomStagedFile, rhs: ChatCustomStagedFile) -> Bool {
+    public func isValueEqual(to rhs: ChatCustomStagedFile) -> Bool {
+        let lhs = self
         if lhs.id != rhs.id || lhs.url != rhs.url || lhs.isImage != rhs.isImage || lhs.name != rhs.name || lhs.size != rhs.size || lhs.duration != rhs.duration {
             return false
         }
@@ -430,7 +470,7 @@ public struct ChatCustomSideAction {
     }
 }
 
-public struct ChatCustomInputChip: Equatable {
+public struct ChatCustomInputChip: ValueEquatable {
     public let id: String
     public let title: String
     public let symbol: String?
@@ -447,7 +487,8 @@ public struct ChatCustomInputChip: Equatable {
         self.menu = menu
     }
 
-    public static func == (lhs: ChatCustomInputChip, rhs: ChatCustomInputChip) -> Bool {
+    public func isValueEqual(to rhs: ChatCustomInputChip) -> Bool {
+        let lhs = self
         return lhs.id == rhs.id && lhs.title == rhs.title && lhs.symbol == rhs.symbol && lhs.isOn == rhs.isOn && (lhs.toggle == nil) == (rhs.toggle == nil)
     }
 }
@@ -726,8 +767,9 @@ public class ChatCustomLinkContent  {
     }
 }
 
-public enum ChatMode : Equatable {
-    public static func == (lhs: ChatMode, rhs: ChatMode) -> Bool {
+public enum ChatMode : ValueEquatable {
+    public func isValueEqual(to rhs: ChatMode) -> Bool {
+        let lhs = self
         switch lhs {
         case .history:
             if case .history = rhs {

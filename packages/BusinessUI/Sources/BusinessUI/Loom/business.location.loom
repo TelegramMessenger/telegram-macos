@@ -8,19 +8,26 @@ meta priority = "medium"
 import ui
 import business
 
-state loc = ["ready": false, "lat": nil, "lon": nil, "saved": nil] from business.location()
+state loc = ["ready": false, "address": nil, "lat": nil, "lon": nil] from business.location()
 state address = "" from business.address()
+state editedPoint = nil
 state changed = false
 
-func mapped() = address == "" ? nil : ["address": address, "lat": loc.lat, "lon": loc.lon]
-func onMap() = loc.lat != nil && loc.lon != nil
-
-on edited() { changed = mapped() != loc.saved }
+func mapped(text, point) = text == nil || text == "" ? nil : ["address": text, "lat": point.lat, "lon": point.lon]
+func currentPoint() = editedPoint ?? loc
+func onMap() {
+    let point = currentPoint()
+    return point.lat != nil && point.lon != nil
+}
+on change(name) {
+    if name == "loc" { editedPoint = nil }
+    if name == "address" && address == nil { address = "" }
+}
+on edited() { changed = mapped(address, currentPoint()) != mapped(loc.address, loc) }
 on input(id, text) { emit("edited") }
 on picked(lat, lon) {
     if address == "" { business.geocode("geocoded", lat, lon) }
-    loc["lat"] = lat
-    loc["lon"] = lon
+    editedPoint = ["lat": lat, "lon": lon]
     emit("edited")
 }
 on geocoded(text) {
@@ -28,15 +35,15 @@ on geocoded(text) {
     emit("edited")
 }
 on removeMap() {
-    loc["lat"] = nil
-    loc["lon"] = nil
+    editedPoint = ["lat": nil, "lon": nil]
     emit("edited")
 }
 on done() {
     if address == "" && onMap() {
         ui.shake("address")
     } else if changed {
-        business.saveLocation(address, loc.lat, loc.lon)
+        let point = currentPoint()
+        business.saveLocation(address, point.lat, point.lon)
         ui.toast(l10n("Business.Updated"))
         ui.done()
     }
@@ -52,11 +59,19 @@ SettingsScreen {
     SectionGap()
     Card(trailing: onMap() ? 0 : 1) {
         SwitchRow(title: l10n("Business.Location.SetOnMap"), on: onMap(), id: "map").onTap {
-            if onMap() { emit("removeMap") } else { business.pickLocation("picked", loc.lat, loc.lon) }
+            if onMap() {
+                emit("removeMap")
+            } else {
+                let point = currentPoint()
+                business.pickLocation("picked", point.lat, point.lon)
+            }
         }
         if onMap() {
             RowSeparator()
-            Media("map:\(loc.lat),\(loc.lon)").frame(height: 200).fillWidth().cornerRadius(20).accessibility(l10n("VoiceOver.Common.Location"), role: "image").onTap { business.pickLocation("picked", loc.lat, loc.lon) }
+            Media("map:\(currentPoint().lat),\(currentPoint().lon)").frame(height: 200).fillWidth().cornerRadius(20).accessibility(l10n("VoiceOver.Common.Location"), role: "image").onTap {
+                let point = currentPoint()
+                business.pickLocation("picked", point.lat, point.lon)
+            }
         }
     }
     if onMap() {

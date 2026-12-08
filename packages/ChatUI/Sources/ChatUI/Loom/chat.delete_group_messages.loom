@@ -12,7 +12,7 @@ import groupMessageModeration
 import ui
 
 state options = ["ready": false] from groupMessageModeration.options()
-state community = ["available": false, "creatorIds": [], "chats": []] from groupMessageModeration.community()
+state community = ["canBan": false, "joinedIds": [], "creatorIds": [], "chats": [:]] from groupMessageModeration.community()
 state modalTitle = ""
 state button = ["enabled": false]
 state deleteSelected = true
@@ -30,24 +30,39 @@ state submitting = false
 
 func singlePeer() = count(options.peerIds) == 1
 func subOptions() = singlePeer() && options.canDeleteReactions
-func rights() = allowedRights ?? options.initialRights
-func permissionOn(right) = right.enabled && contains(rights(), right.id)
+func authorName() = count(options.peers) == 1 ? options.firstPeerCompactTitle : nil
+func chatCount() = count(unique(community.creatorIds + community.joinedIds))
+func communityAvailable() = community.canBan && (count(community.creatorIds) > 0 || count(community.joinedIds) > 0)
+func initialRights() {
+    let mediaIds = map(options.mediaRights, item => item.id)
+    let initial = (options.defaultBans ?? []) + [options.textRight, options.mediaRight] + mediaIds
+    return options.defaultBans == nil ? [] : filter(map(options.rights, item => item.id) + mediaIds, id => contains(initial, id))
+}
+func rights() = allowedRights ?? initialRights()
+func permissionEnabled(right) = options.defaultBans != nil && !contains(options.defaultBans, right.id)
+func permissionTitle(right) = right.titleKey == "" ? "" : l10n(right.titleKey)
+func permissionOn(right) = permissionEnabled(right) && contains(rights(), right.id)
 func flip(values, id) = contains(values, id) ? filter(values, item => item != id) : values + [id]
 func scopePick(values) = count(values) == 0 ? options.peerIds : []
 func chevron(open) = open ? "icon.smallChevronUp" : "icon.smallChevronDown"
 func deletes() = deleteSelected || count(history) > 0 || count(reactions) > 0
 func hasSelection() = deletes() || spam || count(banned) > 0 || communityBan
 func buttonKey() = spam && count(banned) == 0 && !deletes() ? "Supergroup.DeleteRestriction.Report" : (count(banned) > 0 && !spam && !deletes() ? (banFully ? "Supergroup.DeleteRestriction.Ban" : "Supergroup.DeleteRestriction.Restrict") : (deletes() && !spam && count(banned) == 0 ? "Supergroup.DeleteRestriction.Delete" : "Supergroup.DeleteRestriction.Proceed"))
-func deleteLabel() = options.reaction ? l10n("DeleteGroupMessages.DeleteReaction") : (options.messageCount == 1 ? l10n("Supergroup.DeleteRestriction.DeleteMessage") : l10n("Supergroup.DeleteRestriction.DeleteMessage.Multi"))
-func historyLabel() = subOptions() && options.authorName != nil ? l10n("DeleteGroupMessages.DeleteAllFromPeer", options.authorName) : (singlePeer() ? l10n("Supergroup.DeleteRestriction.DeleteAllMessages") : l10n("Supergroup.DeleteRestriction.DeleteAllMessages.Multi"))
+func deleteLabel() = options.reactionAuthor != nil ? l10n("DeleteGroupMessages.DeleteReaction") : (options.messageCount == 1 ? l10n("Supergroup.DeleteRestriction.DeleteMessage") : l10n("Supergroup.DeleteRestriction.DeleteMessage.Multi"))
+func historyLabel() = subOptions() && authorName() != nil ? l10n("DeleteGroupMessages.DeleteAllFromPeer", authorName()) : (singlePeer() ? l10n("Supergroup.DeleteRestriction.DeleteAllMessages") : l10n("Supergroup.DeleteRestriction.DeleteAllMessages.Multi"))
 func banLabel() = banFully ? (singlePeer() ? l10n("Supergroup.DeleteRestriction.BanUser") : l10n("Supergroup.DeleteRestriction.BanUser.Multi")) : (singlePeer() ? l10n("Supergroup.DeleteRestriction.RestrictUser") : l10n("Supergroup.DeleteRestriction.RestrictUser.Multi"))
 func warningLine(chat) = chat.members > 0 ? chat.title + " · " + l10n("DeleteGroupMessages.MemberCount_other", chat.members) : chat.title
 
+func warningRoster() {
+    let chats = map(community.creatorIds, id => community.chats[id])
+    return join(map(filter(chats, chat => chat != nil), chat => warningLine(chat)), "\n")
+}
+
 on change(name) {
     if name == "options" {
-        modalTitle = options.reaction ? l10n("DeleteGroupMessages.ReactionTitle") : l10n("Supergroup.DeleteRestriction.MultiTitle_other", options.messageCount)
+        modalTitle = options.reactionAuthor != nil ? l10n("DeleteGroupMessages.ReactionTitle") : l10n("Supergroup.DeleteRestriction.MultiTitle_other", options.messageCount)
     }
-    if name == "community" && !community.available { communityBan = false }
+    if name == "community" && !communityAvailable() { communityBan = false }
     emit("edited")
 }
 
@@ -81,7 +96,7 @@ on pickPeer(section, id) {
 on expand(id) { expanded[id] = !expanded[id] }
 
 on changePermission(right) {
-    if right.enabled {
+    if permissionEnabled(right) {
         let affected = [right.id] + right.dependencies
         let unaffected = filter(rights(), id => !contains(affected, id))
         allowedRights = permissionOn(right) ? unaffected : unaffected + affected
@@ -121,8 +136,8 @@ on authorized(result) {
         emit("edited")
         if result == "allowed" {
             if pending.community && count(pending.creatorIds) > 0 {
-                let warning = l10n("DeleteGroupMessages.CommunityBanWarning_other", count(pending.creatorIds), options.authorName ?? "")
-                let roster = join(map(community.chats, chat => warningLine(chat)), "\n")
+                let warning = l10n("DeleteGroupMessages.CommunityBanWarning_other", count(pending.creatorIds), authorName() ?? "")
+                let roster = warningRoster()
                 ui.confirm("communityConfirmed", l10n("DeleteGroupMessages.WarningTitle"), warning + (roster == "" ? "" : "\n\n" + roster), l10n("DeleteGroupMessages.Ban"))
             } else {
                 emit("commit")
@@ -139,7 +154,7 @@ on communityConfirmed() {
 }
 
 on commit() {
-    if pending != nil && (!pending.community || (community.available && pending.creatorIds == community.creatorIds)) {
+    if pending != nil && (!pending.community || (communityAvailable() && pending.creatorIds == community.creatorIds)) {
         let selection = pending
         pending = nil
         submitting = true
@@ -200,10 +215,12 @@ component CheckRow(id, title, selected, enabled = true) {
 }
 
 component AuthorRows(section, selection, last) {
+    let lastIndex = count(options.peers) - 1
+    let prefix = section + "."
     for peer, i in options.peers key peer.id {
-        let end = last && i == count(options.peers) - 1
+        let end = last && i == lastIndex
         VStack(spacing: 0) {
-            PeerRow(id: section + "." + peer.id, avatar: peer.avatar, title: peer.title, height: 40, photo: 26, select: "left", picked: contains(selection, peer.id), passLeft: true)
+            PeerRow(id: prefix + peer.id, avatar: "peer:" + peer.id, title: peer.title, height: 40, photo: 26, select: "left", picked: contains(selection, peer.id), passLeft: true)
                 .padding(leading: end ? 41 : 40).onTap { emit("pickPeer", section, peer.id) }
             if end { Spacer().frame(height: 1) } else { RowSeparator(inset: 96) }
         }
@@ -211,18 +228,19 @@ component AuthorRows(section, selection, last) {
 }
 
 component MediaPermission(right) {
-    let mediaCount = count(options.mediaRights, item => contains(rights(), item.id))
+    let allowed = rights()
+    let mediaCount = count(options.mediaRights, item => contains(allowed, item.id))
     HStack(spacing: 0) {
-        RowTitle(text: right.title, enabled: right.enabled)
+        RowTitle(text: permissionTitle(right), enabled: permissionEnabled(right))
         Text("\(mediaCount)/\(count(options.mediaRights))").font(size: 13, weight: .medium).color(.text).padding(leading: 8, bottom: 2)
         Image(chevron(expanded.media)).padding(leading: 3).offsetY(-1)
         Spacer()
-        Switch(on: permissionOn(right), enabled: right.enabled)
+        Switch(on: permissionOn(right), enabled: permissionEnabled(right))
             .onChange { if newValue != permissionOn(right) { emit("changePermission", right) } }
             .onTap { emit("changePermission", right) }.id("permission.media.switch")
     }.padding(h: 14).frame(height: 40).fillWidth().pixelCenter().pressColor(.highlight)
-        .disabled(!right.enabled).onTap { if right.enabled { emit("expand", "media") } }.id("permission.media")
-        .accessibilityAction(right.enabled ? (expanded.media ? l10n("VoiceOver.Common.Collapse") : l10n("VoiceOver.Common.Expand")) : "") { emit("expand", "media") }
+        .disabled(!permissionEnabled(right)).onTap { if permissionEnabled(right) { emit("expand", "media") } }.id("permission.media")
+        .accessibilityAction(permissionEnabled(right) ? (expanded.media ? l10n("VoiceOver.Common.Collapse") : l10n("VoiceOver.Common.Expand")) : "") { emit("expand", "media") }
 }
 
 Screen {
@@ -233,7 +251,7 @@ Screen {
         let historyPeerRows = expanded.history && !subOptions() && count(options.peers) > 0
         let banPeerRows = expanded.ban && !singlePeer() && count(options.peers) > 0
         Card(trailing: historySubRows && !options.canBan ? 1 : 0) {
-            ModerationOption(id: "delete", title: deleteLabel(), selected: deleteSelected || (!options.reaction && count(history) > 0))
+            ModerationOption(id: "delete", title: deleteLabel(), selected: deleteSelected || (options.reactionAuthor == nil && count(history) > 0))
             ModerationOption(id: "spam", title: l10n("Supergroup.DeleteRestriction.ReportSpam"), selected: spam)
             ModerationOption(id: "history", title: historyLabel(), selected: count(history) + count(reactions) > 0,
                 divider: options.canBan || historySubRows,
@@ -261,29 +279,29 @@ Screen {
                 }.background(.card).cornerRadius(bottomLeading: 20, bottomTrailing: 20).clip().fillWidth()
             }.padding(h: 20)
         }
-        if community.available {
+        if communityAvailable() {
             SectionGap()
             Card { SwitchRow(title: l10n("DeleteGroupMessages.BanFromCommunity"), on: communityBan, id: "community") }
-            Footer(text: l10n("DeleteGroupMessages.RemovedFromChatsCount_other", community.chatCount))
+            Footer(text: l10n("DeleteGroupMessages.RemovedFromChatsCount_other", chatCount()))
         }
-        if options.canRestrict && count(banned) > 0 {
+        if options.defaultBans != nil && count(banned) > 0 {
             if !banFully {
                 SectionGap()
                 Header(text: l10n("Chat.ManageMessages.What_other", count(banned)))
                 Card {
                     for right, i in options.rights key right.id {
                         if i > 0 { RowSeparator() }
-                        if right.media {
+                        if right.id == options.mediaRight {
                             MediaPermission(right: right)
                             if expanded.media {
                                 for sub in options.mediaRights key sub.id {
                                     RowSeparator(inset: 38)
-                                    CheckRow(id: "permission." + str(sub.id), title: sub.title, selected: permissionOn(sub), enabled: sub.enabled)
+                                    CheckRow(id: "permission." + str(sub.id), title: permissionTitle(sub), selected: permissionOn(sub), enabled: permissionEnabled(sub))
                                         .onTap { emit("changePermission", sub) }
                                 }
                             }
                         } else {
-                            SwitchRow(title: right.title, on: permissionOn(right), id: "permission." + str(right.id), enabled: right.enabled)
+                            SwitchRow(title: permissionTitle(right), on: permissionOn(right), id: "permission." + str(right.id), enabled: permissionEnabled(right))
                                 .onTap { emit("changePermission", right) }
                         }
                     }

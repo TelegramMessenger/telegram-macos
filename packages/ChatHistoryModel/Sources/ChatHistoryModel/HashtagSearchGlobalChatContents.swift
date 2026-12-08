@@ -5,11 +5,9 @@ import TGUIKit
 import TelegramCore
 import TelegramContext
 import ChatModeTypes
-import HiddenChats
 
 private func hashtagSearchVisibleResult(_ result: (SearchMessagesResult, SearchMessagesState), account: Account) -> (SearchMessagesResult, SearchMessagesState) {
-    let visibility = HiddenChatsContext.context(for: account).current
-    let messages = result.0.messages.filter { visibility.isVisible($0) }
+    let messages = ChatHistoryModelHooks.shared.filterVisibleMessages(account, result.0.messages)
     if messages.count == result.0.messages.count {
         return result
     }

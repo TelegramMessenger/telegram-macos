@@ -50,8 +50,7 @@ public func WalletTonConnectController(
     let made = WalletTonConnectLoomSession.make(context: context, environment: environment, walletContext: walletContext, subject: subject, showConnectionSuccess: showConnectionSuccess, requestingBot: requestingBot, inputDelay: inputDelay, approve: approve, cancelled: cancelled, closed: closed)
     let session = made.session
     let loomEnvironment = walletLoomEnvironment(base)
-    let state: [String: Value] = ["headerTitle": .string(session.headerTitle), "headerSubtitle": .string(session.headerSubtitle), "signing": .bool(session.isSigning)]
-    let modal = LoomScreens.make(.bundled(id: "wallet.tonconnect", bundle: .module), environment: loomEnvironment, account: context, state: state,
+    let modal = LoomScreens.make(.bundled(id: "wallet.tonconnect", bundle: .module), environment: loomEnvironment, account: context,
                                  libraries: made.libraries, media: session.media, mediaMeasure: session.measure, images: session.images,
                                  modal: { screen, interactions, size in
                                      let modal = WalletTonConnectLoomModalController(screen, modalInteractions: interactions, size: size)

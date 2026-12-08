@@ -45,21 +45,28 @@ on openMaps() {
     }
 }
 
+func privacyImage(base) = ["", "icon.storySearchContacts", "icon.storySearchCloseFriends", "icon.storySearchSelectedContacts"][base]
+
+func storyDetails(story) {
+    let views = story.views == nil ? "" : l10n("Story.MyInput.Views_other", story.views)
+    return isEmpty(story.durationSpeech) ? views : (views == "" ? story.durationSpeech : story.durationSpeech + ", " + views)
+}
+
 component StoryTile(story) {
     ZStack(alignment: .topLeading) {
-        if story.thumbnail != nil {
-            Image(story.thumbnail).fillWidth().fillHeight().margin(trailing: 1).contentMode("stretch").alignSelf(.topLeading)
+        if story.hasThumbnail {
+            Image("storyTile:" + story.id).fillWidth().fillHeight().margin(trailing: 1).contentMode("stretch").alignSelf(.topLeading)
 
             EdgeShadow(color: "black@0.6", edge: "top").frame(height: 25).fillWidth().alignSelf(.topLeading)
             HStack(spacing: 5) {
-                Image(story.avatar).frame(width: 15, height: 15).cornerRadius(7.5).clip()
+                Image("peer:" + story.peerId).frame(width: 15, height: 15).cornerRadius(7.5).clip()
                 Text(story.author).font(size: 11, weight: .medium).lineLimit(1).color(.white)
             }.padding(leading: 5, trailing: 10).frame(height: 25).pixelCenter("round").alignSelf(.topLeading)
 
-            if story.privacy != nil {
+            if story.peerId == results.accountPeerId && story.privacyBase != nil {
                 EdgeShadow(color: "black@0.25", edge: "top").frame(height: 20).fillWidth().alignSelf(.topLeading)
                 HStack {
-                    Image(story.privacy)
+                    Image(privacyImage(story.privacyBase))
                 }.frame(height: 20).padding(trailing: 5).pixelCenter("round").alignSelf(.topTrailing)
             }
 
@@ -67,7 +74,7 @@ component StoryTile(story) {
                 EdgeShadow(color: "black@0.25", edge: "bottom").frame(height: 20).fillWidth().alignSelf(.bottomLeading)
                 HStack(spacing: 5) {
                     Image("icon.storySearchViews")
-                    Text(story.viewsText).font(size: 11).color(.white)
+                    Text(story.abbreviatedViews ?? story.views).font(size: 11).color(.white)
                 }.padding(leading: 10).frame(height: 20).pixelCenter("round").alignSelf(.bottomLeading)
             }
 
@@ -83,7 +90,7 @@ component StoryTile(story) {
         }
     }.frame(width: 33.45%).aspect(117 / 158.0).id(story.id).pressOpacity(1)
         .accessibility(l10n("VoiceOver.Common.Story") + ", " + story.date, role: "button",
-            value: join(filter([story.durationSpeech, story.views == nil ? "" : l10n("Story.MyInput.Views_other", story.views)], x => x != ""), ", "))
+            value: storyDetails(story))
         .onTap { storySearch.open(story.id) }
 }
 

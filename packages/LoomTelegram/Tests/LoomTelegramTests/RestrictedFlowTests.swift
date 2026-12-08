@@ -77,22 +77,22 @@ final class RestrictedFlowTests: XCTestCase {
         let defaults = defaults ?? voice
         let libraries = LoomTelegramLibraries.registry()
         var calls: [(String, [Value])] = []
-        func right(_ id: String, _ title: String, _ mask: Int) -> Value {
-            .record(["id": .string(id), "title": .string(title), "mask": .int(mask), "enabled": .bool(defaults & mask == 0), "media": .bool(mask == media)])
+        func right(_ id: String, _ mask: Int) -> Value {
+            .record(["id": .string(id), "kind": .string(id), "mask": .int(mask), "enabled": .bool(defaults & mask == 0), "media": .bool(mask == media)])
         }
         libraries.implementSource("restricted.state") { _, _, update in
             update(available ? .record([
                 "available": .bool(true),
-                "member": .record(["title": .string("Member"), "avatar": .string("peer:1"), "status": .string("Online"), "statusColor": .string("accent")]),
-                "rights": .list([right("text", "Text", self.text), right("media", "Media", self.media)]),
-                "mediaRights": .list([right("links", "Links", self.links), right("photos", "Photos", self.photos), right("voice", "Voice", self.voice), right("gifs", "GIFs", self.gifs)]),
+                "member": .record(["title": .string("Member"), "avatar": .string("peer:1"), "presence": .string("Online"), "isBot": .bool(false), "statusColor": .string("accent")]),
+                "rights": .list([right("text", self.text), right("media", self.media)]),
+                "mediaRights": .list([right("links", self.links), right("photos", self.photos), right("voice", self.voice), right("gifs", self.gifs)]),
                 "defaults": .int(defaults),
                 "initialFlags": .int(initialFlags ?? defaults),
                 "initialUntil": .int(until ?? self.forever),
                 "hasException": .bool(initialFlags != nil),
                 "submitUnedited": .bool(initialFlags == nil),
-                "addedInfo": .string(authorVisible ? "Exception added by Admin yesterday" : ""),
-                "disabledMessage": .string("Disabled for everyone"),
+                "attribution": authorVisible ? .record(["author": .string("Admin"), "date": .string("yesterday")]) : .null,
+                "isGroup": .bool(true),
                 "reference": .int(self.reference),
             ]) : .record(["available": .bool(false)]))
             return {}
@@ -113,7 +113,7 @@ final class RestrictedFlowTests: XCTestCase {
             let completed = flags & self.gifs == 0 ? flags & ~self.related : flags | self.related
             return .record(["completed": .int(completed), "effective": .int(completed | (args[1].asInt ?? 0))])
         }
-        libraries.implement("restricted.interval") { args in .string("seconds: \(args[0].text)") }
+        libraries.implement("restricted.interval") { args in .record(["unit": "seconds", "count": args[0]]) }
         for name in ["ui.menu", "ui.toast", "ui.done"] {
             libraries.implementAction(name) { args, _ in calls.append((name, args)) }
         }
@@ -121,14 +121,21 @@ final class RestrictedFlowTests: XCTestCase {
         var packages = URL(fileURLWithPath: #filePath)
         for _ in 0..<4 { packages.deleteLastPathComponent() }
         let url = packages.appendingPathComponent("PeerModerationUI/Sources/PeerModerationUI/Loom/peer.restricted.loom")
-        let source = try String(contentsOf: url, encoding: .utf8)
-        let document = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
+        let prelude = try LoomCompiler.PreparedPrelude(LoomPrelude.telegram)
+        let binary = try XCTUnwrap(LoomScreenBuild.compile(file: url, prelude: prelude, libraries: libraries).binary)
+        let document = try Document(data: binary)
         XCTAssertEqual(document.title, "GroupPermission.Title")
         XCTAssertEqual(document.meta["returnKey"], .string("primary"))
         XCTAssertEqual(document.meta["button"], .string("Modal.Apply"))
         XCTAssertEqual(document.meta["analytics"], .string("peer_info.permissions.exception"))
         XCTAssertEqual(document.meta["closeButton"]?.isTruthy, true)
-        let runtime = LoomRuntime(document: document, libraries: libraries, trust: .app)
+        let environment = DefaultEnvironment(strings: [
+            "GroupPermission.AddedInfo": "Exception added by %@ %@",
+            "Channel.Exception.DisabledOption.Group": "Disabled for everyone",
+            "Channel.BanUser.PermissionSendMedia": "Media",
+            "Timer.Seconds_other": "seconds: %@",
+        ])
+        let runtime = LoomRuntime(document: document, environment: environment, libraries: libraries, trust: .app)
         runtime.activateSources()
         _ = runtime.flush()
         return Flow(runtime: runtime, readCalls: { calls })

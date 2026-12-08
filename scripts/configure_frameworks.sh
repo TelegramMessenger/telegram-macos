@@ -12,13 +12,13 @@ ROOT_DIR="$( cd "$SCRIPT_DIR/.." >/dev/null && pwd )"
 . "$ROOT_DIR/buildbox/cache-paths.sh"
 telegram_configure_caches "$ROOT_DIR"
 
-python3 "$SCRIPT_DIR/prepare-telegram-api.py"
+sh "$ROOT_DIR/scripts/time-step.sh" telegram-api python3 "$SCRIPT_DIR/prepare-telegram-api.py"
 
 . "$SCRIPT_DIR/framework-inputs.sh"
 
 
-python3 "$SCRIPT_DIR/prepare-flat-serialization.py"
-python3 "$SCRIPT_DIR/prepare-lean-sync-core.py"
+sh "$ROOT_DIR/scripts/time-step.sh" flat-serialization python3 "$SCRIPT_DIR/prepare-flat-serialization.py"
+sh "$ROOT_DIR/scripts/time-step.sh" lean-sync-core python3 "$SCRIPT_DIR/prepare-lean-sync-core.py"
 
 
 RebuildFile="${SCRIPT_DIR}/rebuild"
@@ -31,6 +31,16 @@ fi
 STAMP_CACHE="$( mktemp -d )"
 trap 'rm -rf "$STAMP_CACHE"' EXIT
 FRAMEWORK_XCODE_VERSION="$(xcodebuild -version | tr '\n' ' ')"
+
+framework_timing() {
+    FRAMEWORK_TIMING_ELAPSED=$(($(date +%s) - $2))
+    echo "build-timing: $1 ${FRAMEWORK_TIMING_ELAPSED}s (exit 0)"
+    if [ -n "${BUILD_TIMING_LOG:-}" ]; then
+        printf '%s\t%s\t%s\n' "$1" "$FRAMEWORK_TIMING_ELAPSED" 0 >> "$BUILD_TIMING_LOG"
+    fi
+}
+
+STAMPS_STARTED=$(date +%s)
 
 for (( i=0; i<${arraylength}; i++ ));
 do
@@ -77,6 +87,7 @@ do
     fi
     cp "$STAMP_CACHE/$LIB" "$STAMP_FILE"
 done
+framework_timing framework-stamps "$STAMPS_STARTED"
 
 DIRECTORY_PAIRS=(
     "${SCRIPT_DIR}/../core-xprojects/libopus/build/libopus/include,${SCRIPT_DIR}/../submodules/telegram-ios/submodules/OpusBinding/SharedHeaders/libopus/include"
@@ -95,6 +106,7 @@ DIRECTORY_PAIRS=(
 )
 
 
+HEADERS_STARTED=$(date +%s)
 for pair in "${DIRECTORY_PAIRS[@]}"; do
     IFS=',' read -r SOURCE_DIR DEST_DIR <<< "$pair"
     sh "$SCRIPT_DIR/sync-headers.sh" "$SOURCE_DIR" "$DEST_DIR"
@@ -103,6 +115,7 @@ done
 sh "$SCRIPT_DIR/sync-headers.sh" \
     "$ROOT_DIR/submodules/telegram-ios/third-party/td/td" \
     "$ROOT_DIR/submodules/telegram-ios/third-party/td/TdBinding/SharedHeaders/td"
+framework_timing framework-headers "$HEADERS_STARTED"
 
 sh "$ROOT_DIR/scripts/time-step.sh" tlottie sh "$ROOT_DIR/core-xprojects/tlottie/build.sh"
 sh "$ROOT_DIR/scripts/time-step.sh" tinyasr sh "$ROOT_DIR/core-xprojects/tinyasr/build.sh"

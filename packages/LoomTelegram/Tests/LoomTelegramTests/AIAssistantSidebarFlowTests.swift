@@ -17,7 +17,7 @@ final class AIAssistantSidebarFlowTests: XCTestCase {
             let path = "AIAssistantUI/Sources/AIAssistantUI/Loom/ai.sidebar.loom"
             let source = try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
             let libraries = LoomTelegramLibraries.registry()
-            let document = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
+            let document = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app, modules: aiAssistantLoomModules).encoded())
             libraries.implementSource("assistantSidebar.state") { [weak self] _, _, update in
                 self?.update = update
                 update(Self.data())
@@ -43,19 +43,20 @@ final class AIAssistantSidebarFlowTests: XCTestCase {
         }
 
         static func data(results: [Value] = []) -> Value {
-            let first: Value = .record(["id": .int(1), "title": .string("First"), "kind": .string("chat"), "unread": .int(1), "pinned": .bool(true)])
-            let second: Value = .record(["id": .int(2), "title": .string("Second"), "kind": .string("chat"), "project": .string("Work"), "listed": .bool(true)])
-            let project: Value = .record(["id": .string("Work"), "title": .string("Work"), "kind": .string("project"), "chats": .list([second])])
-            let agent: Value = .record(["id": .int(3), "title": .string("Researcher"), "kind": .string("agent")])
-            let group: Value = .record(["id": .int(4), "title": .string("Research group"), "kind": .string("group"), "busy": .bool(true)])
-            let running: Value = .record(["id": .int(5), "title": .string("Running"), "kind": .string("task"), "status": .string("running"), "seconds": .int(2)])
-            let finished: Value = .record(["id": .int(6), "title": .string("Finished"), "kind": .string("task"), "status": .string("finished"), "seconds": .int(90)])
-            let automation: Value = .record(["id": .int(7), "title": .string("Scheduled"), "kind": .string("automation"), "paused": .bool(true)])
-            let hook: Value = .record(["id": .int(8), "title": .string("Hook"), "kind": .string("hook"), "paused": .bool(false)])
-            return .record([
-                "current": .int(2), "fresh": .int(2), "currentAgent": .int(3), "results": .list(results), "groupsSupported": .bool(true),
-                "sections": .record(["pinned": .list([first]), "projects": .list([project]), "groups": .list([group]), "recents": .list([first, second]), "agents": .list([agent]), "tasks": .list([running, finished]), "automations": .list([automation]), "hooks": .list([hook])]),
-            ])
+            let conversations: [Value] = [
+                ["id": 1, "title": "First", "pinned": true, "unread": 1, "updated": 3],
+                ["id": 2, "title": "Second", "listed": true, "unread": 0, "updated": 1],
+                ["id": 3, "title": "Recent", "unread": 1, "updated": 2],
+                ["id": 4, "title": "Research group", "group": 1, "busy": true, "updated": 0],
+                ["id": 9, "title": "Project chat", "project": "Work", "updated": 0],
+            ]
+            return [
+                "current": 2, "results": .list(results), "groupsSupported": true,
+                "conversations": .list(conversations), "projects": ["Work"], "agents": [["id": 3, "name": "Researcher"]],
+                "tasks": [["id": 5, "title": "Running", "status": "running", "seconds": 2], ["id": 6, "title": "Finished", "status": "finished", "seconds": 90]],
+                "automations": [["id": 7, "title": "Scheduled", "kind": "schedule", "paused": true]],
+                "hooks": [["id": 8, "title": "Hook", "event": "before_send", "paused": false, "chatNames": []]],
+            ]
         }
 
         func row(_ id: String, in parent: Element? = nil) -> Element? {
@@ -151,7 +152,7 @@ final class AIAssistantSidebarFlowTests: XCTestCase {
         sidebar.handle("search", [.string("first")])
         sidebar.assertLast("assistantSidebar.search", [.string("first")])
         XCTAssertNil(sidebar.row("new-chat"))
-        sidebar.update?(Sidebar.data(results: [.record(["id": .int(1), "title": .string("First"), "kind": .string("chat")])]))
+        sidebar.update?(Sidebar.data(results: [.record(["id": .int(1), "title": .string("First")])]))
         _ = sidebar.runtime.flush()
         XCTAssertNotNil(sidebar.row("results:1"))
         try sidebar.tap("results:1")
@@ -168,16 +169,21 @@ final class AIAssistantSidebarFlowTests: XCTestCase {
         XCTAssertEqual(sidebar.runtime.value(of: "expanded"), .list([.string("recents")]))
         XCTAssertNotNil(sidebar.row("recents:2"))
         try sidebar.tap("projects:Work")
-        XCTAssertNil(sidebar.row("project:Work:2"))
+        XCTAssertNil(sidebar.row("project:Work:9"))
         try sidebar.tap("projects:Work")
-        XCTAssertNotNil(sidebar.row("project:Work:2"))
+        XCTAssertNotNil(sidebar.row("project:Work:9"))
         try sidebar.tap("compose:Work")
         sidebar.assertLast("newChat", [.string("Work")])
         try sidebar.tap("section:agents")
         XCTAssertNil(sidebar.row("agents:3"))
         XCTAssertEqual(sidebar.runtime.value(of: "collapsed"), .list([.string("section:agents")]))
-        sidebar.handle("sectionDrag", [.record(["section": .string("agents"), "width": .int(300), "height": .int(44), "y": .int(5)])])
-        sidebar.handle("sectionDrop", [.string("agents"), .string("pinned")])
+        let sample: Value = [
+            "section": "agents", "width": 300, "height": 44, "top": 100, "startY": 112, "dy": -108,
+            "headers": [["key": "pinned", "top": 8, "middle": 25], ["key": "agents", "top": 100, "middle": 122]],
+        ]
+        sidebar.handle("sectionDrag", [sample])
+        XCTAssertEqual(sidebar.runtime.value(of: "drag"), ["section": "agents", "width": 300, "height": 44, "y": -8, "line": 12])
+        sidebar.handle("sectionDrop", [.string("agents"), sample])
         XCTAssertEqual(sidebar.runtime.value(of: "drag"), .null)
         XCTAssertEqual(sidebar.runtime.value(of: "order")?.asList?.first, .string("agents"))
         XCTAssertEqual(sidebar.calls.last?.0, "assistantSidebar.saveLayout")
@@ -200,11 +206,11 @@ final class AIAssistantSidebarFlowTests: XCTestCase {
         try sidebar.rightClick("section:recents")
         try sidebar.choose("deleteRecents")
         sidebar.reply("ui.confirm", "confirmed")
-        sidebar.assertLast("deleteRecents", [.list([.int(1)])])
+        sidebar.assertLast("deleteRecents", [.list([.int(3)])])
         try sidebar.rightClick("agents:3")
         try sidebar.choose("agentRemovalInfo")
         sidebar.assertLast("agentRemovalInfo", [.int(3), .null])
-        sidebar.reply("agentRemovalInfo", "removalInfo", [.int(3), .string("A routine will stop")])
+        sidebar.reply("agentRemovalInfo", "removalInfo", [.int(3), .record(["name": "Researcher", "routineKinds": ["automation"], "groups": []])])
         sidebar.reply("ui.confirm", "confirmed")
         sidebar.assertLast("deleteAgent", [.int(3)])
         try sidebar.rightClick("hooks:8")

@@ -10,7 +10,8 @@ final class SettingsScreenTerminalInsetsTests: XCTestCase {
         let source = packages.appendingPathComponent("\(package)/Sources/\(package)/Loom/\(screen).loom")
         let libraries = LoomTelegramLibraries.registry()
         let document = try LoomCompiler.compile(
-            String(contentsOf: source, encoding: .utf8), prelude: LoomPrelude.telegram, libraries: libraries, trust: .app
+            String(contentsOf: source, encoding: .utf8), prelude: LoomPrelude.telegram, libraries: libraries, trust: .app,
+            modules: LoomScreenBuild.moduleFiles(root: source.deletingLastPathComponent())
         )
         return LoomRuntime(document: document, initialState: ["data": .record(data)], libraries: libraries, trust: .app)
     }
@@ -45,16 +46,17 @@ final class SettingsScreenTerminalInsetsTests: XCTestCase {
     func testAutomaticDownloadEndsWithOneSectionInsetForPhotosAndVideos() throws {
         for video in [false, true] {
             let runtime = try runtime("settings.auto_download", package: "DataUsageUI", data: [
-                "ready": .bool(true), "hasLimit": .bool(video), "isVideo": .bool(video), "steps": .list([.string("1 MB")])
+                "ready": .bool(true), "fileSize": video ? .int(1_048_576) : .null,
+                "isVideo": .bool(video), "sizeLimits": .list([.int(1_048_576)])
             ])
             try assertEnd(runtime)
         }
     }
 
     func testNetworkUsageEndsWithOneSectionInsetForLoadedAndClearedStatistics() throws {
-        for dataTotal in [0, 42] {
+        for incoming in [0, 42] {
             let runtime = try runtime("settings.network_usage", package: "DataUsageUI", data: [
-                "ready": .bool(true), "total": .int(dataTotal), "items": .list([])
+                "ready": .bool(true), "items": .list([.record(["id": .string("messages"), "incoming": .int(incoming), "outgoing": .int(0)])])
             ])
             try assertEnd(runtime)
         }
@@ -72,7 +74,7 @@ final class SettingsScreenTerminalInsetsTests: XCTestCase {
         let variants: [[String: Value]] = [
             ["hasPasscode": .bool(false)],
             ["hasPasscode": .bool(true), "biometric": .bool(true)],
-            ["hasPasscode": .bool(true), "walletAvailable": .bool(true), "showWalletBiometrics": .bool(true)]
+            ["hasPasscode": .bool(true), "walletAvailable": .bool(true), "walletProtection": .record(["enabled": .bool(true), "biometricsEnabled": .bool(true)])]
         ]
         for settings in variants {
             let runtime = try runtime("settings.passcode_settings", package: "PasscodeUI", data: settings.merging(["ready": .bool(true)]) { $1 })

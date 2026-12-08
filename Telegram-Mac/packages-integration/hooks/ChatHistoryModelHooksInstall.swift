@@ -11,6 +11,12 @@ import AboutFeatureUI
 import EntertainmentUI
 import TelegramTheme
 import AlertsUI
+import EmojiReplacements
+import DiceCache
+import HiddenChats
+import LocalAnimations
+import MessageTextUtils
+import Translate
 
 func installChatHistoryModelHooks() {
     ChatHistoryModelHooks.install(ChatHistoryModelHooks(applyMessageEntities: { attributes, text, message, context, fontSize, openInfo, textColor, linkColor, monospacedPre, monospacedCode, isDark, bubbled in
@@ -55,5 +61,22 @@ func installChatHistoryModelHooks() {
         verifyAlert_button(for: window, information: information, ok: ok, successHandler: { _ in
             success()
         })
+    }, replaceEmojis: { attributed in
+        attributed.stringEmojiReplacements
+    }, interactiveDiceEmojis: { appConfiguration in
+        InteractiveEmojiConfiguration.with(appConfiguration: appConfiguration).emojis
+    }, filterVisibleMessages: { account, messages in
+        let visibility = HiddenChatsContext.context(for: account).current
+        return messages.filter { visibility.isVisible($0) }
+    }, expiredStoryMonochromeFile: {
+        LocalAnimatedSticker.expired_story.monochromeFile
+    }, messageReplyQuoteText: { quote in
+        messageReplyQuoteText(quote)
+    }, replyChatListText: { account, message, isPremium, innerSubject in
+        chatListText(account: account, for: message, isPremium: isPremium, isReplied: true, innerSubject: innerSubject)
+    }, normalizeLanguageCode: { code in
+        Translate.normalizeLanguageCode(code)
+    }, detectLanguage: { text in
+        Translate.detectLanguage(for: text)
     }))
 }

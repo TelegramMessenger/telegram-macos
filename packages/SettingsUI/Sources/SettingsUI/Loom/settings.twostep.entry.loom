@@ -104,10 +104,11 @@ on save() {
 on saved(r) {
     updating = false
     if r.error == "" {
-        if r.updated {
-            if r.pending {
-                twoStep.show("settings.twostep", manage(false, true, stage == "email" ? value : "", r.codeLength), true, false)
-                twoStep.show("settings.twostep.entry", ["mode": "enterCode", "stage": "code", "codeLength": r.codeLength, "pattern": stage == "email" ? value : "", "hasSecureValues": hasSecureValues], false, true, titleOf("code"))
+        if r.result == "password" {
+            if r.pendingEmail != nil {
+                let length = r.pendingEmail.codeLength ?? 0
+                twoStep.show("settings.twostep", manage(false, true, stage == "email" ? value : "", length), true, false)
+                twoStep.show("settings.twostep.entry", ["mode": "enterCode", "stage": "code", "codeLength": length, "pattern": stage == "email" ? value : "", "hasSecureValues": hasSecureValues], false, true, titleOf("code"))
             } else {
                 twoStep.show("settings.twostep", manage(mode == "setupEmail", false, "", 0), true, true)
                 ui.success()

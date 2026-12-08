@@ -20,8 +20,8 @@ final class PeerInfoEditBlockTests: XCTestCase {
         var editActionKind: PeerInfoEditActionKind? = nil
         var editField: PeerInfoEditField? = nil
         var editSectionGap: (section: Int, height: CGFloat)? = nil
-        var editNotesFooter: (section: Int, text: String)? = nil
-        var editInfoFooter: (section: Int, text: String)? = nil
+        var editNotesFooterSection: Int? = nil
+        var editInfoFooter: (section: Int, peer: PeerInfoEditPeerKind)? = nil
 
         var stableId: PeerInfoEntryStableId { IntPeerInfoEntryStableId(value: index) }
         func isEqual(to entry: PeerInfoEntry) -> Bool { entry.stableId.isEqual(to: stableId) }
@@ -64,22 +64,22 @@ final class PeerInfoEditBlockTests: XCTestCase {
     private func entries(firstName: String = "Alice", lastName: String = "Cooper", bot: Bool = false) -> [Row] {
         [
             Row(index: 100),
-            Row(index: 103, editField: PeerInfoEditField(section: 0, id: .firstName, placeholder: "First Name", text: firstName, viewType: .firstItem)),
-            Row(index: 104, editField: PeerInfoEditField(section: 0, id: .lastName, placeholder: bot ? "Description" : "Last Name", text: lastName, viewType: .lastItem)),
+            Row(index: 103, editField: PeerInfoEditField(section: 0, id: .firstName, text: firstName, viewType: .firstItem)),
+            Row(index: 104, editField: PeerInfoEditField(section: 0, id: .lastName, peerKind: bot ? .bot : .user, text: lastName, viewType: .lastItem)),
             Row(index: 200),
         ]
     }
 
     private func notesCard(_ text: String, entities: [MessageTextEntity] = []) -> PeerInfoEditCard {
-        let field = PeerInfoEditField(section: 1, id: .note, placeholder: "Add Notes", text: text, viewType: .singleItem, entities: entities)
-        return PeerInfoEditCard(section: 1, kind: "notes", fields: [field], gapHeight: notesGap, footer: notesFooter)
+        let field = PeerInfoEditField(section: 1, id: .note, text: text, viewType: .singleItem, entities: entities)
+        return PeerInfoEditCard(section: 1, fields: [field], gapHeight: notesGap)
     }
 
     private func notesEntries(_ text: String, entities: [MessageTextEntity] = []) -> [Row] {
         return [
             Row(index: 1_000, editSectionGap: (0, notesGap)),
             Row(index: 105, editField: notesCard(text, entities: entities).fields[0]),
-            Row(index: 106, editNotesFooter: (1, notesFooter)),
+            Row(index: 106, editNotesFooterSection: 1),
         ]
     }
 
@@ -94,7 +94,7 @@ final class PeerInfoEditBlockTests: XCTestCase {
             XCTAssertTrue(result[2].isEqual(to: rows[3]))
             XCTAssertEqual(block.rows.compactMap { ($0 as? Row)?.index }, [103, 104])
             XCTAssertEqual(block.cards[0].fields.map(\.id), [.firstName, .lastName])
-            XCTAssertEqual(block.cards[0].fields.map(\.placeholder), ["First Name", bot ? "Description" : "Last Name"])
+            XCTAssertEqual(block.cards[0].fields.map(\.peerKind), [nil, bot ? .bot : .user])
             XCTAssertTrue(block.stableId.isEqual(to: IntPeerInfoEntryStableId(value: 60_000)))
             XCTAssertTrue(block.isOrderedBefore(rows[3]))
             XCTAssertFalse(block.isOrderedBefore(rows[0]))
@@ -128,10 +128,40 @@ final class PeerInfoEditBlockTests: XCTestCase {
         }
     }
 
-    func testColouredContactFoldsAndRecordsLegacyAppearanceColours() throws {
+    func testFieldBackgroundAndSeparatorMatchEveryRowPosition() throws {
+        UITestBootstrap.install()
+        let document = try PeerInfoLoomPage.source.bundledDocument()
+        let positions: [PeerInfoViewType] = [.legacy, .firstItem, .innerItem, .lastItem, .singleItem]
+        let radius = Double(PeerInfoCardAppearance.cardLayout.cornerRadius)
+        for position in positions {
+            let field = PeerInfoEditField(section: 0, id: .title, peerKind: .group, text: "", viewType: position)
+            let record = PeerInfoEditLoomLibrary.record(session: 1, cards: [PeerInfoEditCard(section: 0, fields: [field])],
+                                                       draft: nil, presentation: theme)
+            let runtime = PeerInfoEditPageRuntime.make(document, record: record, editing: nil)
+            var row: Element?
+            runtime.root.forEachDescendant { if $0.style.id == "row:title" { row = $0 } }
+            var corners: LoomRecord?
+            var hasSeparator = false
+            try XCTUnwrap(row).forEachDescendant { element in
+                if case let .record(values) = element.style.corners { corners = values }
+                if element.style.id == "infoSeparator" { hasSeparator = true }
+            }
+            let top = position == .firstItem || position == .singleItem ? radius : 0
+            let bottom = position == .lastItem || position == .singleItem ? radius : 0
+            let actual = try XCTUnwrap(corners)
+            XCTAssertEqual(actual["topLeading"]?.asDouble, top)
+            XCTAssertEqual(actual["topTrailing"]?.asDouble, top)
+            XCTAssertEqual(actual["bottomLeading"]?.asDouble, bottom)
+            XCTAssertEqual(actual["bottomTrailing"]?.asDouble, bottom)
+            XCTAssertEqual(actual["curve"]?.asString, top > 0 && bottom > 0 ? "" : "path")
+            XCTAssertEqual(hasSeparator, position.hasBorder)
+        }
+    }
+
+    func testColouredContactFoldsAndRendersLegacyAppearanceColours() throws {
         UITestBootstrap.install()
         let environment = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
-        let names = entries()
+        let names = entries(firstName: String(repeating: "a", count: 256))
         let rows = Array(names.prefix(3)) + notesEntries("") + [names[3]]
         let colors = theme.colors
         let edge = NSColor(srgbRed: 0.2, green: 0.4, blue: 0.7, alpha: 1)
@@ -144,18 +174,29 @@ final class PeerInfoEditBlockTests: XCTestCase {
             let block = try XCTUnwrap(result.dropFirst().first as? PeerInfoLoomEditEntry)
             XCTAssertEqual(block.contactEditTheme, editTheme)
             XCTAssertEqual(block.rows.compactMap { ($0 as? Row)?.index }, [103, 104, 1_000, 105, 106])
-            XCTAssertEqual(block.cards.map(\.kind), ["names", "notes"])
+            XCTAssertEqual(block.cards.map { $0.fields.map(\.id) }, [[.firstName, .lastName], [.note]])
             XCTAssertEqual(result.dropFirst(2).compactMap { ($0 as? Row)?.index }, [200])
             let record = PeerInfoEditLoomLibrary.record(session: block.session, cards: block.cards, draft: nil, presentation: theme, customTheme: block.contactEditTheme)
-            guard case let .record(values) = record else { return XCTFail("Expected a peer edit record") }
+            let runtime = PeerInfoEditPageRuntime.make(try PeerInfoLoomPage.source.bundledDocument(), record: record, editing: nil)
+            runtime.activateSources()
+            _ = runtime.flush()
+            var elements: [String: Element] = [:]
+            var overflow: Element?
+            runtime.root.forEachDescendant { element in
+                elements[element.style.id] = element
+                if element.style.text == "-1" { overflow = element }
+            }
+            let field = try XCTUnwrap(elements["firstName"])
             let label = PeerInfoLoomRowsItem.hex(coloured ? appearance.label : colors.grayText)
-            XCTAssertEqual(values["text"], .string(PeerInfoLoomRowsItem.hex(coloured ? .white : colors.text)))
-            XCTAssertEqual(values["separator"], .string(PeerInfoLoomRowsItem.hex(coloured ? appearance.separator : colors.border)))
-            XCTAssertEqual(values["fill"], .string(coloured ? "clear" : PeerInfoLoomRowsItem.hex(colors.background)))
-            XCTAssertEqual(values["placeholder"], .string(coloured ? label : "secondary"))
-            XCTAssertEqual(values["footerColor"], values["placeholder"])
-            XCTAssertEqual(values["emojiTint"], .string(label))
-            XCTAssertEqual(values["counterOverflow"], .string(coloured ? PeerInfoLoomRowsItem.hex(.white) : "red"))
+            XCTAssertEqual(field.style.foreground, ColorRef(string: PeerInfoLoomRowsItem.hex(coloured ? .white : colors.text)))
+            XCTAssertEqual(field.style.background, ColorRef(string: coloured ? "#00000000" : "card"))
+            XCTAssertEqual(field.style.tint, ColorRef(string: coloured ? label : "secondary"))
+            XCTAssertEqual(elements["notesFooter"]?.style.foreground, field.style.tint)
+            XCTAssertEqual(elements["namesSeparator"]?.style.foreground,
+                           ColorRef(string: PeerInfoLoomRowsItem.hex(coloured ? appearance.separator : colors.border)))
+            guard case let .record(options)? = elements["note"]?.style.rich else { return XCTFail("Expected rich note options") }
+            XCTAssertEqual(options["emojiTint"], .string(label))
+            XCTAssertEqual(try XCTUnwrap(overflow).style.foreground, ColorRef(string: coloured ? PeerInfoLoomRowsItem.hex(.white) : "red"))
         }
     }
 
@@ -170,9 +211,8 @@ final class PeerInfoEditBlockTests: XCTestCase {
         }
         let (block, untouched) = try fold(rows)
         XCTAssertEqual(block.rows.compactMap { ($0 as? Row)?.index }, [103, 104, 1_000, 105, 106])
-        XCTAssertEqual(block.cards.map(\.kind), ["names", "notes"])
+        XCTAssertEqual(block.cards.map { $0.fields.map(\.id) }, [[.firstName, .lastName], [.note]])
         XCTAssertEqual(block.cards[1].fields.map(\.id), [.note])
-        XCTAssertEqual(block.cards[1].footer, notesFooter)
         XCTAssertEqual(block.cards[1].footerIndex, 4)
         XCTAssertEqual(block.cards[1].gapHeight, notesGap)
         XCTAssertEqual(untouched.compactMap { ($0 as? Row)?.index }, [100, 200])
@@ -180,17 +220,17 @@ final class PeerInfoEditBlockTests: XCTestCase {
         XCTAssertTrue(try block.isEqual(to: fold(updatedRows).0))
 
         let (bot, botUntouched) = try fold(rows, bot: true)
-        XCTAssertEqual(bot.cards.map(\.kind), ["names"])
+        XCTAssertEqual(bot.cards.map { $0.fields.map(\.id) }, [[.firstName, .lastName]])
         XCTAssertEqual(botUntouched.compactMap { ($0 as? Row)?.index }, [100, 1_000, 105, 106, 200])
         for position in 3...5 {
             var split = rows
             split.insert(Row(index: 160), at: position)
             let (namesOnly, untouched) = try fold(split)
-            XCTAssertEqual(namesOnly.cards.map(\.kind), ["names"])
+            XCTAssertEqual(namesOnly.cards.map { $0.fields.map(\.id) }, [[.firstName, .lastName]])
             XCTAssertEqual(untouched.compactMap { ($0 as? Row)?.index }, [100] + split.dropFirst(3).map(\.index))
         }
         let (namesOnly, incomplete) = try fold(Array(rows.dropLast(2)))
-        XCTAssertEqual(namesOnly.cards.map(\.kind), ["names"])
+        XCTAssertEqual(namesOnly.cards.map { $0.fields.map(\.id) }, [[.firstName, .lastName]])
         XCTAssertEqual(incomplete.compactMap { ($0 as? Row)?.index }, [100, 1_000, 105])
     }
 
@@ -234,10 +274,9 @@ final class PeerInfoEditBlockTests: XCTestCase {
                                          editingNotes: .init(text: "Note", entities: changedEntities))
         let cards = cards(bot: false, draft: draft) + [notes]
         XCTAssertFalse(noteField.matchesDraft(.names(draft)))
-        let radius = Double(PeerInfoCardAppearance.cardLayout.cornerRadius)
         XCTAssertEqual(noteField.record(draft: nil), .record([
-            "id": "note", "text": "Note", "limit": 128, "placeholder": "Add Notes", "separator": .bool(noteField.viewType.hasBorder),
-            "entities": [.record(["type": "bold", "offset": 0, "length": 4])], "bgTop": .double(radius), "bgBottom": .double(radius),
+            "id": "note", "text": "Note", "position": "single",
+            "entities": [.record(["type": "bold", "offset": 0, "length": 4])],
         ]))
         let record = PeerInfoEditLoomLibrary.record(session: 1, cards: cards, draft: .names(draft), presentation: theme)
         let editing = PeerInfoEditEditing(draft: { draft }, updateEditingNames: { draft = $0 })
@@ -302,7 +341,7 @@ final class PeerInfoEditBlockTests: XCTestCase {
             let legacyHeight = max(16, InputTextView.rawTextHeight(for: input, width: legacyTextWidth)) + noteInsets.top + noteInsets.bottom
             let noteModel = PeerInfoRowItem(size, height: legacyHeight, viewType: field.viewType)
             let record = PeerInfoEditLoomLibrary.record(session: 0, cards: [names, notes], draft: nil, presentation: theme)
-            let runtime = PeerInfoEditPageRuntime.make(document, record: record, editing: nil)
+            let runtime = PeerInfoEditPageRuntime.make(document, record: record, editing: nil, environment: DefaultEnvironment(strings: ["PeerInfo.NotesDescription": notesFooter]))
             runtime.activateSources()
             _ = runtime.flush()
             LayoutEngine(measurer: Measurer()).layout(runtime.root, in: CGSize(width: width, height: size.height))
@@ -357,17 +396,16 @@ final class PeerInfoEditBlockTests: XCTestCase {
     private func infoRows(title: String?, about: String?, channel: Bool = false) -> [Row] {
         var rows: [Row] = []
         if let title {
-            let field = PeerInfoEditField(section: 1, id: .title, placeholder: channel ? "Channel Name" : "Group Name",
+            let field = PeerInfoEditField(section: 1, id: .title, peerKind: channel ? .channel : .group,
                                           text: title, viewType: about == nil ? .singleItem : .firstItem)
             rows.append(Row(index: 1, editField: field))
         }
         if let about {
-            let field = PeerInfoEditField(section: 1, id: .about, placeholder: "Description",
+            let field = PeerInfoEditField(section: 1, id: .about,
                                           text: about, viewType: title == nil ? .singleItem : .lastItem)
             rows.append(Row(index: 2, editField: field))
         }
-        let footer = "You can provide an optional description for your \(channel ? "channel" : "group")."
-        rows.append(Row(index: 3, editInfoFooter: (1, footer)))
+        rows.append(Row(index: 3, editInfoFooter: (1, channel ? .channel : .group)))
         return rows
     }
 
@@ -384,11 +422,11 @@ final class PeerInfoEditBlockTests: XCTestCase {
             XCTAssertEqual((result.last as? Row)?.index, 4)
             let block = try XCTUnwrap(result.dropFirst().first as? PeerInfoLoomEditEntry)
             XCTAssertEqual(block.session, 7)
-            XCTAssertEqual(block.cards.map(\.kind), ["info"])
+            XCTAssertEqual(block.cards.count, 1)
             XCTAssertEqual(block.rows.compactMap { ($0 as? Row)?.index }, rows.map(\.index))
             XCTAssertEqual(block.cards[0].fields.map(\.id), rows.compactMap { $0.editField?.id })
             XCTAssertEqual(block.cards[0].fields.map(\.text), [title, about].compactMap { $0 })
-            XCTAssertEqual(block.cards[0].footer, rows.last?.editInfoFooter?.text)
+            XCTAssertEqual(block.cards[0].peerKind, rows.last?.editInfoFooter?.peer)
             XCTAssertEqual(block.cards[0].footerIndex, block.cards[0].fields.count)
         }
     }
@@ -434,9 +472,9 @@ final class PeerInfoEditBlockTests: XCTestCase {
         XCTAssertTrue(try original.isEqual(to: block(infoRows(title: "Typed title", about: "Typed about", channel: true))))
         XCTAssertFalse(try original.isEqual(to: block(rows, session: 2)))
         XCTAssertFalse(try original.isEqual(to: block(infoRows(title: "Channel", about: nil, channel: true))))
-        var localized = rows
-        localized[2].editInfoFooter?.text = "Translated footer"
-        XCTAssertFalse(try original.isEqual(to: block(localized)))
+        var differentFooter = rows
+        differentFooter[2].editInfoFooter?.peer = .group
+        XCTAssertFalse(try original.isEqual(to: block(differentFooter)))
     }
 
     func testInfoInputRoutesToTitleAndDescriptionWritersAndIgnoresOldSessions() throws {
@@ -444,7 +482,7 @@ final class PeerInfoEditBlockTests: XCTestCase {
         let document = try PeerInfoLoomPage.source.bundledDocument()
         for channel in [false, true] {
             let rows = infoRows(title: "Peer display title", about: "Entry description", channel: channel)
-            let card = PeerInfoEditCard(section: 1, kind: "info", fields: rows.compactMap(\.editField), footer: rows.last?.editInfoFooter?.text)
+            let card = PeerInfoEditCard(section: 1, fields: rows.compactMap(\.editField), peerKind: rows.last?.editInfoFooter?.peer)
             var draftTitle: String?
             var draftAbout = "About from draft"
             var session = 7
@@ -472,9 +510,7 @@ final class PeerInfoEditBlockTests: XCTestCase {
             XCTAssertEqual(draftAbout, "")
             XCTAssertEqual(writes, [["title", "Updated title"], ["about", ""]])
             XCTAssertEqual(card.fields.first?.record(draft: editing.draft()), .record([
-                "id": "title", "placeholder": channel ? "Channel Name" : "Group Name", "text": "Updated title",
-                "limit": 255, "separator": .bool(true),
-                "bgTop": .double(Double(PeerInfoCardAppearance.cardLayout.cornerRadius)), "bgBottom": .double(0),
+                "id": "title", "peerKind": channel ? "channel" : "group", "text": "Updated title", "position": "first",
             ]))
             isEditing = false
             _ = runtime.handle("input", ["title", "After cancel"])
@@ -493,22 +529,25 @@ final class PeerInfoEditBlockTests: XCTestCase {
         let loomSize = CGSize(width: PeerInfoCardAppearance.cardWidth(for: size.width), height: size.height)
         let oneLine = "First line"
         let threeLines = "First line\nSecond line\nThird line"
+        let strings = ["PeerInfo.SetAboutDescription": "You can provide an optional description for your group.",
+                       "Channel.DescriptionHolderDescrpiton": "You can provide an optional description for your channel."]
+        let environment = DefaultEnvironment(strings: strings)
         for channel in [false, true] {
             func card(_ text: String) -> PeerInfoEditCard {
                 let rows = infoRows(title: "Lab title", about: text, channel: channel)
-                return PeerInfoEditCard(section: 1, kind: "info", fields: rows.compactMap(\.editField), footer: rows.last?.editInfoFooter?.text)
+                return PeerInfoEditCard(section: 1, fields: rows.compactMap(\.editField), peerKind: rows.last?.editInfoFooter?.peer)
             }
             let layout = LayoutEngine(measurer: Measurer())
             var heights: [CGFloat] = []
             var oneLineRuntime: LoomRuntime?
             for text in [oneLine, threeLines] {
                 let info = card(text)
-                let footer = PeerInfoSectionTextItem.make(size, stableId: "footer", text: try XCTUnwrap(info.footer), viewType: .textBottomItem)
+                let footer = PeerInfoSectionTextItem.make(size, stableId: "footer", text: environment.localized(channel ? "Channel.DescriptionHolderDescrpiton" : "PeerInfo.SetAboutDescription"), viewType: .textBottomItem)
                 PeerInfoCardAppearance.applyCardLayout(to: footer)
                 _ = footer.makeSize(size.width, oldWidth: 0)
                 let models: [PeerInfoRowItem] = inputModels(info, size: size) + [footer]
                 let record = PeerInfoEditLoomLibrary.record(session: 0, cards: [info], draft: nil, presentation: theme)
-                let runtime = PeerInfoEditPageRuntime.make(document, record: record, editing: nil)
+                let runtime = PeerInfoEditPageRuntime.make(document, record: record, editing: nil, environment: environment)
                 runtime.activateSources()
                 _ = runtime.flush()
                 layout.layout(runtime.root, in: loomSize)
@@ -610,7 +649,7 @@ final class PeerInfoEditBlockTests: XCTestCase {
 
     private func cards(bot: Bool, draft: UserInfoEditingState) -> [PeerInfoEditCard] {
         let fields = entries(firstName: draft.editingFirstName ?? "", lastName: draft.editingLastName ?? "", bot: bot).compactMap(\.editField)
-        return [PeerInfoEditCard(section: 0, kind: "names", fields: fields)]
+        return [PeerInfoEditCard(section: 0, fields: fields)]
     }
 
     private func inputModels(_ card: PeerInfoEditCard, size: NSSize) -> [PeerInfoEditFieldModel] {
@@ -639,7 +678,7 @@ final class PeerInfoEditBlockTests: XCTestCase {
         let blocks = result.compactMap { $0 as? PeerInfoLoomEditEntry }
         XCTAssertEqual(blocks.count, 3)
         let block = try XCTUnwrap(blocks.first)
-        XCTAssertEqual(block.cards.map(\.kind), ["names", "rows"])
+        XCTAssertEqual(block.cards.map { $0.fields.map(\.id) }, [[.firstName, .lastName], []])
         let range = try XCTUnwrap(block.cards[1].rowRange)
         XCTAssertEqual(block.rows[range].compactMap { ($0 as? Row)?.index }, [200, 201, 202])
         XCTAssertTrue(blocks[1].isStandaloneFooter)

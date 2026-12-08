@@ -111,6 +111,7 @@ public struct EntertainmentUIHooks {
     }
 
     public var sendCreatedStickerWithAnalytics: ((any ChatInteractionProtocol, TelegramMediaFile, AnalyticsContext, AnalyticsStickerSendRequest?) -> Void)?
+    public var emojiPanelCategories: () -> [[String]] = { [] }
 
     public func sendCreatedStickerObserved(_ interaction: any ChatInteractionProtocol, file: TelegramMediaFile, analyticsContext: AnalyticsContext, request: AnalyticsStickerSendRequest?) {
         if let sendCreatedStickerWithAnalytics {

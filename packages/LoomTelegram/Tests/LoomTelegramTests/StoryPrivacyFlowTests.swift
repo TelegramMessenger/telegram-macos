@@ -13,17 +13,17 @@ final class StoryPrivacyFlowTests: XCTestCase {
         }
     }
 
-    private func screen(_ calls: Calls, mode: String, selected: String = "everyone", otherCaptions: [Value] = []) throws -> LoomRuntime {
+    private func screen(_ calls: Calls, mode: String, selected: String = "everyone", batchCaptions: [Value] = []) throws -> LoomRuntime {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0..<4 { root.deleteLastPathComponent() }
         let source = try String(contentsOf: root.appendingPathComponent("StoriesUI/Sources/StoriesUI/Loom/stories.privacy.loom"), encoding: .utf8)
         let libraries = LoomTelegramLibraries.registry()
         libraries.implementSource("storyPrivacy.saved") { _, _, update in
             if calls.loaded {
-                update(.record([
-                    "selected": .string(selected), "sendAs": .string("self"), "pin": .bool(true), "screenshots": .bool(true),
+                update(.record(["preferences": .record([
+                    "selected": .string(selected), "sendAs": .string("self"), "pin": .bool(true), "forwardingDisabled": .bool(false),
                     "audiences": .record(["everyone": .list([.string("hidden")]), "contacts": .list([]), "friends": .list([]), "selected": .list([])]),
-                ]))
+                ])]))
             }
             return {}
         }
@@ -34,8 +34,8 @@ final class StoryPrivacyFlowTests: XCTestCase {
                     .record(["id": .string("self"), "title": .string("My account"), "avatar": .string("peer:self")]),
                     .record(["id": .string("channel"), "title": .string("My channel"), "avatar": .string("peer:channel")]),
                 ]),
-                "friends": .list([.string("hidden"), .string("alice")]), "friendNames": .list([.string("Alice")]),
-                "hidden": .record(["hidden": .bool(true)]), "blockedCount": .int(1), "captionLimit": .int(4),
+                "friends": .list([.record(["id": "hidden", "name": .null]), .record(["id": "alice", "name": "Alice"])]),
+                "hidden": .record(["hidden": .bool(true)]), "blocked": .list(["alice", "hidden"]), "captionLimit": .int(4),
             ]))
             return {}
         }
@@ -59,7 +59,7 @@ final class StoryPrivacyFlowTests: XCTestCase {
         XCTAssertEqual(doc.meta["width"], .int(380))
         XCTAssertEqual(doc.meta["ready"], .string("ready"))
         XCTAssertNil(doc.meta["modalTopInset"])
-        let runtime = LoomRuntime(document: doc, initialState: ["mode": .string(mode), "otherCaptions": .list(otherCaptions)], libraries: libraries, trust: .app)
+        let runtime = LoomRuntime(document: doc, initialState: ["mode": .string(mode), "batchCaptions": .list(batchCaptions)], libraries: libraries, trust: .app)
         runtime.activateSources()
         runtime.handle("appear")
         _ = runtime.flush()
@@ -185,7 +185,7 @@ final class StoryPrivacyFlowTests: XCTestCase {
 
     func testCreateChecksUTF16CaptionLimitAndRequiresASelectedAudience() throws {
         let longCalls = Calls()
-        let invalid = try screen(longCalls, mode: "create", otherCaptions: [.string("🙂🙂a")])
+        let invalid = try screen(longCalls, mode: "create", batchCaptions: [.null, .string("🙂🙂a")])
         send(invalid, "primary")
         XCTAssertEqual(longCalls.arguments("ui.info"), [[.string("Story.PrivacyModalController.CaptionLimit_other")]])
         XCTAssertTrue(longCalls.arguments("storyPrivacy.submit").isEmpty)

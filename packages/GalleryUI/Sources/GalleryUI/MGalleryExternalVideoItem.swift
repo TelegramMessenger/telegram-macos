@@ -1,5 +1,4 @@
 import Cocoa
-import ExternalVideoUtils
 import TelegramCore
 import ObjcUtils
 import Postbox
@@ -7,7 +6,6 @@ import SwiftSignalKit
 import TGUIKit
 import AVFoundation
 import AVKit
-import InAppVideoServices
 import Localization
 import TelegramTheme
 import TelegramContext
@@ -379,17 +377,12 @@ public class MGalleryExternalVideoItem: MGalleryItem {
         
         switch webpage.content {
         case let .Loaded(content):
-            _ = sharedVideoLoader.fetch(for: content).start()
+            _ = GalleryHooks.shared.fetchExternalVideo(content)
         default:
             break
         }
         
-        self.path.set(sharedVideoLoader.status(for: content) |> `catch` {_ in return .complete()} |> mapToSignal { (status) -> Signal<String, NoError> in
-            if let status = status, case let .loaded(video) = status {
-                return .single(video.stream)
-            }
-            return .complete()
-        } |> deliverOnMainQueue)
+        self.path.set(GalleryHooks.shared.externalVideoStream(content) |> deliverOnMainQueue)
         
         self.image.set(result |> map { GPreviewValueClass(.image($0 != nil ? NSImage(cgImage: $0!, size: $0!.backingSize) : nil, nil)) } |> deliverOnMainQueue)
         
@@ -400,7 +393,7 @@ public class MGalleryExternalVideoItem: MGalleryItem {
     
     
     public override func fetch() -> Void {
-        fetching.set(sharedVideoLoader.fetch(for: content).start())
+        fetching.set(GalleryHooks.shared.fetchExternalVideo(content))
     }
     
 }

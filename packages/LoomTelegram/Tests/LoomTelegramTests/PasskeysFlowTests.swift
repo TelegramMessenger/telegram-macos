@@ -5,7 +5,7 @@ import XCTest
 
 final class PasskeysFlowTests: XCTestCase {
     private final class Calls {
-        var limit = 5
+        var limit: Int?
         var limitsRead = 0
         var creations: [Int: (Value) -> Void] = [:]
         var deletions: [Value] = []
@@ -18,8 +18,8 @@ final class PasskeysFlowTests: XCTestCase {
         var results: [Value] = []
     }
 
-    private func passkey(_ id: String, name: String = "MacBook Pro", emoji: String = "") -> Value {
-        .record(["id": .string(id), "name": .string(name), "date": .string("Oct 27, 2024 at 3:00 PM"), "emoji": .string(emoji)])
+    private func passkey(_ id: String, name: String = "MacBook Pro", emojiId: Int? = nil) -> Value {
+        .record(["id": .string(id), "name": .string(name), "date": .string("Oct 27, 2024 at 3:00 PM"), "emojiId": emojiId.map(Value.int) ?? .null])
     }
 
     private func screen(_ calls: Calls, items: [Value] = []) throws -> LoomRuntime {
@@ -34,7 +34,7 @@ final class PasskeysFlowTests: XCTestCase {
         }
         libraries.implement("passkeys.limit") { _ in
             calls.limitsRead += 1
-            return .int(calls.limit)
+            return calls.limit.map(Value.int) ?? .null
         }
         libraries.implementSource("passkeys.create") { args, _, update in
             guard let attempt = args.first?.asInt, attempt > 0 else { return {} }
@@ -98,7 +98,7 @@ final class PasskeysFlowTests: XCTestCase {
         XCTAssertEqual(calls.creations.keys.sorted(), [1])
         XCTAssertEqual(runtime.value(of: "createEnabled"), .bool(false))
 
-        let original = passkey("mac", emoji: "emoji:123")
+        let original = passkey("mac", emojiId: 123)
         calls.creations[1]?(creation(1, "created", passkey: original))
         let media = elements(runtime) { $0.kind == .media }
         XCTAssertEqual(media.map { $0.style.image }, ["lottie:keychain", "emoji:123"])

@@ -1,3 +1,4 @@
+import IdentifiedEquatable
 import Cocoa
 import FoundationUtils
 import TelegramCore
@@ -6,7 +7,7 @@ import Postbox
 import SwiftSignalKit
 import TGUIKit
 
-public final class Appearance : Equatable {
+public final class Appearance : ValueEquatable {
     public let language: TelegramLocalization
     public var presentation: TelegramPresentationTheme
     public init(language: TelegramLocalization, presentation: TelegramPresentationTheme) {
@@ -23,8 +24,11 @@ public final class Appearance : Equatable {
     }
 }
 
-public func ==(lhs:Appearance, rhs:Appearance) -> Bool {
-    return lhs.language === rhs.language && lhs.presentation === rhs.presentation
+extension Appearance {
+    public func isValueEqual(to rhs: Appearance) -> Bool {
+        let lhs = self
+        return lhs.language === rhs.language && lhs.presentation === rhs.presentation
+    }
 }
 
 public var theme: TelegramPresentationTheme {
@@ -105,7 +109,7 @@ public var appearanceSignal:Signal<Appearance, NoError> {
     }
 }
 
-public final class AppearanceWrapperEntry<E>: Comparable, Identifiable where E: Comparable, E:Identifiable {
+public final class AppearanceWrapperEntry<E>: ValueComparable, ValueEquatable, Identifiable where E: Comparable, E:Identifiable {
     public let entry: E
     public let appearance: Appearance
     public init(entry: E, appearance: Appearance) {
@@ -117,10 +121,16 @@ public final class AppearanceWrapperEntry<E>: Comparable, Identifiable where E: 
     }
 }
 
-public func == <E>(lhs:AppearanceWrapperEntry<E>, rhs: AppearanceWrapperEntry<E>) -> Bool {
-    return lhs.entry == rhs.entry && lhs.appearance == rhs.appearance
+extension AppearanceWrapperEntry {
+    public func isValueEqual(to rhs: AppearanceWrapperEntry<E>) -> Bool {
+        let lhs = self
+        return lhs.entry == rhs.entry && lhs.appearance == rhs.appearance
+    }
 }
-public func < <E>(lhs:AppearanceWrapperEntry<E>, rhs: AppearanceWrapperEntry<E>) -> Bool {
-    return lhs.entry < rhs.entry
+extension AppearanceWrapperEntry {
+    public func isValueLess(than rhs: AppearanceWrapperEntry<E>) -> Bool {
+        let lhs = self
+        return lhs.entry < rhs.entry
+    }
 }
 

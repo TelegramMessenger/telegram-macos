@@ -3,7 +3,7 @@ import LoomCompiler
 @testable import LoomCore
 import LoomTelegram
 import LoomTools
-import LoomUI
+@testable import LoomUI
 
 struct EquivalenceError: LocalizedError {
     let message: String
@@ -16,6 +16,17 @@ struct ScreenExample {
     var state: [String: Value] = [:]
     var functions: [String: Value] = [:]
     var events: [String: [Value]] = [:]
+    var identifiesUnnamedTapsByPath = false
+    var nestedTapContainers: Set<String> = []
+    var orderedTapTargets = false
+    var nestedTapImages: Set<String> = []
+    var namedTapRoles: Set<String> = []
+    var labeledTapParents: Set<String> = []
+    var accessibilityTapRoles: Set<String> = []
+    var presentationFunctions: Set<String> = []
+    var observedSlots: Set<String> = []
+    var presentationQueries: Set<String> = []
+    var makeInitialState: (() -> [String: Value])?
     var makeLibrary: (ScreenObservations) -> LoomLibraries = { _ in LoomLibraries() }
 }
 
@@ -79,7 +90,6 @@ struct ScreenSnapshot {
             throw EquivalenceError("Unknown fixture function " + name)
         }
         let slots = Set(document.state.map(\.name))
-        for key in example.state.keys where !slots.contains(key) { throw EquivalenceError("Unknown state slot " + key) }
 
         func fresh() throws -> (LoomView, ScreenObservations) {
             let log = ScreenObservations(environment: environment)
@@ -102,7 +112,7 @@ struct ScreenSnapshot {
                         }
                     case .pure:
                         libraries.implement(name) { args in
-                            log.call(name, args)
+                            if !example.presentationFunctions.contains(name) && !example.presentationQueries.contains(name) { log.call(name, args) }
                             if let value { return value }
                             if let pure = presenter.pure[i] { return pure(args) }
                             log.failure = "Missing fixture for " + name
@@ -133,7 +143,8 @@ struct ScreenSnapshot {
             var context = LoomUIContext(theme: theme, localize: environment.localized)
             context.libraries = libraries
             context.virtualizesLists = false
-            var state = example.state
+            var state = example.state.merging(example.makeInitialState?() ?? [:]) { _, model in model }
+            for key in state.keys where !slots.contains(key) { throw EquivalenceError("Unknown state slot " + key) }
             if let slot = document.meta["widthState"]?.asString { state[slot] = .int(Int(size.width)) }
             if let slot = document.meta["heightState"]?.asString { state[slot] = .int(Int(size.height)) }
             let view = LoomView(document: document, theme: theme, environment: environment, initialState: state,
@@ -148,19 +159,51 @@ struct ScreenSnapshot {
             return (view, log)
         }
 
+        func observedState(_ runtime: LoomRuntime) throws -> [String: Any] {
+            try Dictionary(uniqueKeysWithValues: example.observedSlots.map { name in
+                guard let value = runtime.value(of: name) else { throw EquivalenceError("Unknown observed slot " + name) }
+                return (name, value.json)
+            })
+        }
+
         let (original, _) = try fresh()
         func targets(_ root: Element) throws -> [String: Element] {
             var elements: [String: Element] = [:]
+            var nestedTapCounts: [String: Int] = [:]
             var invalid: String?
-            func visit(_ element: Element) {
+            func visit(_ element: Element, parentID: String, path: String) {
+                let elementID = element.style.id
+                let owner = elementID.isEmpty ? parentID : elementID
+                for (index, child) in element.children.enumerated() {
+                    visit(child, parentID: owner, path: "\(path)/\(index)")
+                }
                 guard element.style.onTap != nil else { return }
-                let id = element.style.id
+                let image = element.style.image
+                let name: String
+                if !elementID.isEmpty {
+                    name = elementID
+                } else if example.nestedTapContainers.contains(parentID) {
+                    name = parentID + "/tap-" + String(nestedTapCounts[parentID, default: 0])
+                    nestedTapCounts[parentID, default: 0] += 1
+                } else if !parentID.isEmpty && example.nestedTapImages.contains(image) {
+                    name = parentID + "/" + image
+                } else if !parentID.isEmpty && example.labeledTapParents.contains(parentID), !element.style.accessibilityLabel.isEmpty {
+                    name = parentID + "/" + element.style.accessibilityLabel
+                } else if example.namedTapRoles.contains(element.style.accessibilityRole), !element.style.accessibilityLabel.isEmpty {
+                    name = [parentID, element.style.accessibilityRole, element.style.accessibilityLabel].joined(separator: "/")
+                } else if example.accessibilityTapRoles.contains(element.style.accessibilityRole), !element.style.accessibilityLabel.isEmpty {
+                    name = element.style.accessibilityRole + "/" + element.style.accessibilityLabel
+                } else if example.identifiesUnnamedTapsByPath {
+                    name = path
+                } else {
+                    name = ""
+                }
+                let id = example.orderedTapTargets ? "\(elements.count) \(name)" : name
                 if id.isEmpty || elements.updateValue(element, forKey: id) != nil {
                     invalid = id.isEmpty ? "Tap handler without an id (\(element.kind))" : "Duplicate tap id " + id
                 }
             }
-            visit(root)
-            root.forEachDescendant(visit)
+            visit(root, parentID: "", path: "root")
             if let invalid { throw EquivalenceError(invalid) }
             return elements
         }
@@ -186,6 +229,7 @@ struct ScreenSnapshot {
             if let error = log.failure ?? view?.runtime.exceeded { throw EquivalenceError(error) }
             var result: [String: Any] = ["calls": log.calls, "effects": log.effects]
             if let runtime = view?.runtime {
+                if !example.observedSlots.isEmpty { result["state"] = try observedState(runtime) }
                 LayoutEngine(measurer: TextSystem(theme: theme)).layout(runtime.root, in: size)
                 let after = Self.node(runtime.root, theme: theme)
                 if try JSONSerialization.data(withJSONObject: after, options: [.sortedKeys]) != initialJSON { result["tree"] = after }
@@ -202,13 +246,15 @@ struct ScreenSnapshot {
                 runtime.perform(action: action, on: element)
             }
         }
-        for (name, arguments) in example.events {
+        for (name, arguments) in example.events.sorted(by: { $0.key < $1.key }) {
             try observe("event " + name) { runtime in
                 guard runtime.handle(name, arguments) else { throw EquivalenceError("Unhandled event " + name) }
             }
         }
-        return ["title": environment.localized(document.title), "meta": document.meta.dictionary.mapValues(\.json),
-                "tree": tree, "interactions": interactions]
+        var result: [String: Any] = ["title": environment.localized(document.title), "meta": document.meta.dictionary.mapValues(\.json),
+                                     "tree": tree, "interactions": interactions]
+        if !example.observedSlots.isEmpty { result["state"] = try observedState(original.runtime) }
+        return result
     }
 
     private static func settle(_ runtime: LoomRuntime?, log: ScreenObservations) throws {
@@ -258,6 +304,12 @@ struct ScreenSnapshot {
             result["font"] = fields
             if !style.markdown.isEmpty { result["markdown"] = style.markdown }
         }
+        if style.smoothFonts { result["smoothFonts"] = true }
+        if element.kind == .media, !style.steps.isNull { result["steps"] = style.steps.json }
+        if element.kind == .tokenField {
+            result["tokens"] = style.steps.json
+            result["failedTokens"] = style.markers.json
+        }
         if style.onTap != nil { result["tap"] = true }
         if style.hidden { result["hidden"] = true }
         if style.disabled { result["disabled"] = true }
@@ -274,6 +326,9 @@ struct ScreenSnapshot {
             result["selected"] = style.value != 0
         }
         if !style.accessibilityValue.isNull { result["accessibilityValue"] = style.accessibilityValue.json }
+        if element.kind == .segments {
+            result["segments"] = LoomSegmentOption.read(style.steps).map { ["id": $0.id, "title": $0.title, "icon": $0.icon] }
+        }
         if style.value != 0 || [.toggle, .segments].contains(element.kind) { result["value"] = style.value }
         for (key, value) in [("spans", style.spans), ("rich", style.rich), ("gradient", style.gradient)] where !value.isNull {
             result[key] = value.json

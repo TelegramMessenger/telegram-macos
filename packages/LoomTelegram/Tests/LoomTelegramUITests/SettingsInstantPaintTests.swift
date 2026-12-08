@@ -82,8 +82,11 @@ final class SettingsInstantPaintTests: XCTestCase {
     }
 
     private func fixtures() -> [ScreenFixture] {
-        let privacyKinds = ["phoneNumber", "presence", "groupInvitations", "voiceCalls", "profilePhoto", "bio", "gifts", "birthday", "savedMusic", "forwards", "voiceMessages", "messages"]
-        let privacyRecord = Value.record(Dictionary(uniqueKeysWithValues: privacyKinds.map { ($0, Value.string("Contacts")) }))
+        let privacyKinds = ["phoneNumber", "presence", "groupInvitations", "voiceCalls", "profilePhoto", "bio", "gifts", "birthday", "savedMusic", "forwards", "voiceMessages"]
+        var privacy = Dictionary(uniqueKeysWithValues: privacyKinds.map { ($0, Value.record(["mode": "contacts"])) })
+        privacy["messages"] = .record(["mode": "contacts"])
+        privacy["messageAutoremoveTimeout"] = 604800
+        privacy["accountRemovalTimeout"] = 15552000
         return [
             ScreenFixture(
                 name: "stickers.installed",
@@ -105,12 +108,8 @@ final class SettingsInstantPaintTests: XCTestCase {
                 initialRowId: "twoStep",
                 loadedRowId: "messages",
                 payload: .record([
-                    "loaded": .bool(true), "twoStep": .string("on"), "passkeys": .bool(false), "passkeysOn": .bool(false),
-                    "passcode": .bool(true), "blocked": .int(2), "globalTimer": .string("1 week"),
-                    "loginEmail": .bool(false), "hasEmail": .bool(false), "emailPattern": .string(""),
-                    "privacyLoaded": .bool(true), "privacy": privacyRecord, "accountTimeout": .string("6 months"),
-                    "sensitive": .bool(false), "sensitiveOn": .bool(false), "suggestions": .bool(true),
-                    "webSessions": .bool(false), "secretPreview": .bool(false), "secretPreviewOn": .bool(false),
+                    "loaded": true, "twoStepSet": true, "passcode": true, "blocked": 2,
+                    "privacy": .record(privacy), "suggestions": true,
                 ])
             ),
             ScreenFixture(
@@ -120,16 +119,14 @@ final class SettingsInstantPaintTests: XCTestCase {
                 initialRowId: "theme_preview",
                 loadedRowId: "theme.dayClassic",
                 payload: .record([
-                    "ready": .bool(true), "preview": .string("1"), "bubbled": .bool(false), "backdrop": .string("#ffffffff"), "previewBorder": .bool(true),
-                    "themes": .list([.record(["id": .string("dayClassic"), "title": .string("Day Classic"), "image": .string("theme:dayClassic")])]),
-                    "selectedTheme": .string("dayClassic"), "themeInfo": .record([:]),
-                    "accents": .list([.record(["id": .string("a0"), "color": .string("#3e88f7ff"), "inner": .list([]), "selected": .bool(true), "cloud": .bool(false), "label": .string("Blue")])]),
-                    "currentAccent": .bool(false), "currentAccentLabel": .string(""), "ring": .string("#ffffffff"), "dark": .bool(false),
-                    "nameColor": .string("appearance.nameColor:1"), "nameColorWidth": .int(24), "monochrome": .bool(false), "monochromeContent": .bool(false),
-                    "sizes": .list([11, 12, 13, 14, 15, 16, 17, 18].map { .int($0) }), "sizeIndex": .int(2),
-                    "fonts": .list([.record(["title": .string("System"), "id": .string("system")])]), "font": .string("System"),
-                    "autoNight": .string("disabled"), "autoNightActive": .bool(false), "dock": .list([]), "dockHeight": .int(0),
-                    "isSystem": .bool(false), "hasCloud": .bool(false), "canReset": .bool(false),
+                    "ready": true, "preview": 1, "bubbled": false, "backdrop": "#ffffffff", "background": .record(["kind": "plain"]),
+                    "parent": "dayClassic", "activeParent": "dayClassic", "customAccent": false, "triedMonochrome": true,
+                    "localThemes": .list([.record(["id": "dayClassic", "parent": "dayClassic", "image": "theme:dayClassic"])]),
+                    "cloudThemes": .list([]),
+                    "accents": .list([.record(["id": "a0", "color": "#3e88f7ff", "messages": .list([]), "hue": "VoiceOver.Color.Blue"])]),
+                    "currentAccent": "#3e88f7ff", "currentHue": "VoiceOver.Color.Blue", "ring": "#ffffffff", "dark": false,
+                    "nameColor": "appearance.nameColor:1", "nameColorWidth": 24, "saturation": 1,
+                    "fontSize": 13, "families": .list(["system"]), "fontFamily": "system", "dock": .list([]),
                 ])
             ),
             ScreenFixture(
@@ -152,10 +149,10 @@ final class SettingsInstantPaintTests: XCTestCase {
                 loadedRowId: "0",
                 payload: .record([
                     "loaded": .bool(true),
-                    "current": .record(["id": .string("0"), "icon": .string("sessionIcon:0:c"), "title": .string("MacBook Pro"), "app": .string("Telegram 12.1"), "location": .string("192.0.2.1"), "date": .string("online"), "current": .bool(true)]),
+                    "current": .record(["id": .string("0"), "icon": .string("sessionIcon:0:c"), "title": .string("MacBook Pro"), "app": .string("Telegram 12.1"), "location": .string("192.0.2.1"), "date": .string(""), "current": .bool(true)]),
                     "incomplete": .list([]),
                     "others": .list([.record(["id": .string("1"), "icon": .string("sessionIcon:1:c"), "title": .string("iPhone"), "app": .string("Telegram iOS"), "location": .string("192.0.2.2"), "date": .string("Nov 20"), "current": .bool(false)])]),
-                    "hasOthers": .bool(true), "ttlText": .string("6 months"), "ttlOptions": .list([]),
+                    "hasOthers": .bool(true), "ttlDays": .int(180),
                 ])
             ),
         ]
@@ -221,9 +218,12 @@ final class SettingsInstantPaintTests: XCTestCase {
 
         var preferences: [String: Value] = [
             "ready": .bool(true), "storage": .string(""), "network": .string(""),
-            "autoDownload": .bool(true), "photo": .string("On for all chats"), "video": .string("Up to 10 MB"), "file": .string("Off"),
+            "autoDownload": .bool(true),
+            "photo": ["privateChats": true, "groups": true, "channels": true, "size": ""],
+            "video": ["privateChats": true, "groups": true, "channels": true, "size": "10 MB"],
+            "file": ["privateChats": false, "groups": false, "channels": false, "size": ""],
             "resetEnabled": .bool(false), "folder": .string("~/Downloads"), "autoplayGifs": .bool(true), "autoplayVideos": .bool(true),
-            "proxy": .string("Disabled"), "canSensitive": .bool(false), "sensitive": .bool(false),
+            "proxy": .string("disabled"), "canSensitive": .bool(false), "sensitive": .bool(false),
             "exportTitle": .string("Export Telegram Data"), "exportInfo": .string("Info"),
         ]
         XCTAssertNil(view.element(id: "storage"))

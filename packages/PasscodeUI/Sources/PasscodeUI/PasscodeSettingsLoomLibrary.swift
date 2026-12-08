@@ -13,19 +13,17 @@ import TGUIKit
 
 enum PasscodeSettingsLoomLibrary {
     static func record(hasPasscode: Bool, timeout: Int32?, biometric: Bool, useTouchId: Bool, walletAvailable: Bool, walletProtection: PasscodeWalletProtection?, walletBiometricsAvailable: Bool) -> Value {
-        let protectionEnabled = walletProtection?.enabled == true
-        let biometricsEnabled = walletProtection?.biometricsEnabled == true
         return .record([
             "ready": .bool(true),
             "hasPasscode": .bool(hasPasscode),
-            "timeout": .int(timeout.map { Int($0) } ?? -1),
+            "timeout": timeout.map { .int(Int($0)) } ?? .null,
             "biometric": .bool(biometric),
             "useTouchId": .bool(useTouchId),
             "walletAvailable": .bool(walletAvailable),
-            "walletEditable": .bool(walletProtection != nil),
-            "walletProtection": .bool(protectionEnabled),
-            "walletBiometrics": .bool(biometricsEnabled),
-            "showWalletBiometrics": .bool(protectionEnabled && (walletBiometricsAvailable || biometricsEnabled)),
+            "walletProtection": walletProtection.map {
+                .record(["enabled": .bool($0.enabled), "biometricsEnabled": .bool($0.biometricsEnabled)])
+            } ?? .null,
+            "walletBiometricsAvailable": .bool(walletBiometricsAvailable),
         ])
     }
 

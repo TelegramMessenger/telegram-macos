@@ -120,7 +120,6 @@ final class EmojiesFlowTests: XCTestCase {
                 "canSendLarge": .bool(false),
                 "debugFocusFilter": .bool(false),
                 "bottomInset": .double(0),
-                "statusExpiryText": .string(""),
                 "searchActive": .bool(false),
                 "searchLoading": .bool(false),
                 "hasMoreSearch": .bool(false),
@@ -130,8 +129,8 @@ final class EmojiesFlowTests: XCTestCase {
                 "recentTabIcon": .string("emojies:tab:recent:normal"),
                 "recentTabActiveIcon": .string("emojies:tab:recent:active"),
                 "segments": .list([
-                    .record(["id": .int(1), "titleKey": .string("Emoji.SmilesAndPeople"), "icon": .string("emojies:seg:1:normal"), "activeIcon": .string("emojies:seg:1:active")]),
-                    .record(["id": .int(2), "titleKey": .string("Emoji.AnimalsAndNature"), "icon": .string("emojies:seg:2:normal"), "activeIcon": .string("emojies:seg:2:active")]),
+                    .record(["id": .int(1), "icon": .string("emojies:seg:1:normal"), "activeIcon": .string("emojies:seg:1:active")]),
+                    .record(["id": .int(2), "icon": .string("emojies:seg:2:normal"), "activeIcon": .string("emojies:seg:2:active")]),
                 ]),
                 "installedTabs": .list([]),
                 "featuredTabs": .list([]),
@@ -252,7 +251,7 @@ final class EmojiesFlowTests: XCTestCase {
             "packId": .string(packId),
             "revealId": .string(revealId),
             "title": .string(title),
-            "groupLabel": .string(""),
+            "groupEmojiPack": .bool(false),
             "lockedHeader": .bool(actionKind == "unlock" || actionKind == "restore"),
             "actionKind": .string(actionKind),
             "isBig": .bool(isBig),
@@ -515,7 +514,7 @@ final class EmojiesFlowTests: XCTestCase {
         h.push([
             "mode": .string("reactions"),
             "sections": .list([
-                .record(["id": .string("reactions_recent_header"), "kind": .string("stickyHeader"), "title": .string("Recently Used"), "clearable": .bool(true)]),
+                .record(["id": .string("reactions_recent_header"), "kind": .string("stickyHeader"), "clearable": .bool(true)]),
                 animSection(id: "reactions_popular", items: [animItem("rx1")]),
             ]),
         ])
@@ -531,7 +530,7 @@ final class EmojiesFlowTests: XCTestCase {
             "mode": .string("status"),
             "debugFocusFilter": .bool(true),
             "sections": .list([
-                .record(["id": .string("status_banner"), "kind": .string("statusBanner"), "text": .string("RIGHT CLICK TO SET A TIMER")]),
+                .record(["id": .string("status_banner"), "kind": .string("statusBanner"), "remainingSeconds": .null]),
                 animSection(id: "status_recent_block", revealId: "status_recent", collapsible: true, isStatusCap: true, collapseRows: 5, totalCount: 45, items: statusItems),
             ]),
         ])
@@ -559,7 +558,7 @@ final class EmojiesFlowTests: XCTestCase {
             "hasRecentTab": .bool(false),
             "hasSegmentsTab": .bool(false),
             "sections": .list([
-                animSection(id: "pack_1", packId: "", title: "MESSAGE EFFECTS", isBig: true, items: [animItem("ef1")]),
+                animSection(id: "pack_1", packId: "", isBig: true, items: [animItem("ef1")]),
             ]),
         ])
         XCTAssertNil(h.element("recent"))
@@ -831,7 +830,7 @@ final class EmojiesFlowTests: XCTestCase {
                 .record(["id": .string("seg_block_0_0"), "kind": .string("unicodeBlock"), "isRecent": .bool(true), "items": .list([
                     .record(["id": .string("r1"), "emoji": .string("😂"), "unmodified": .string("😂"), "source": .string("😂"), "order": .null]),
                 ])]),
-                .record(["id": .string("seg_1"), "kind": .string("stickyHeader"), "title": .string("Emoji & People"), "clearable": .bool(false)]),
+                .record(["id": .string("seg_1"), "kind": .string("stickyHeader"), "segmentId": .int(1), "clearable": .bool(false)]),
                 .record(["id": .string("seg_block_1_0"), "kind": .string("unicodeBlock"), "isRecent": .bool(false), "items": .list([
                     .record(["id": .string("p1"), "emoji": .string("😀"), "unmodified": .string("😀"), "source": .string("😀"), "order": .null]),
                 ])]),
@@ -855,7 +854,7 @@ final class EmojiesFlowTests: XCTestCase {
         let h = try Harness()
         h.push(["mode": .string("reactions"), "isTransparent": .bool(true)])
         XCTAssertEqual(surface(h), ColorRef(.string("clear")))
-        for (material, fill) in [("glass", "card@0.35"), ("blur", "#ffffff@0.45|card@0.35"), ("plain", "card")] {
+        for (material, fill) in [("glass", "clear"), ("blur", "#ffffff@0.45|card@0.35"), ("plain", "card")] {
             h.runtime.set("popupMaterial", .string(material))
             _ = h.runtime.flush()
             XCTAssertEqual(surface(h), ColorRef(.string(fill)), material)

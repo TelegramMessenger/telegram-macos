@@ -681,8 +681,6 @@ enum L {
         static var selfAuctionLimited: String { Localization.translate(key: "StarGift.SelfAuction.Limited", hash: 0x4efd7d3a2b5c11f3) }
         static var selfAuctionUpgraded: String { Localization.translate(key: "StarGift.SelfAuction.Upgraded", hash: 0xf88b2041f09fbd0b) }
         static var sellAlertOnlyTon: String { Localization.translate(key: "StarGift.Sell.Alert.OnlyTon", hash: 0x8df6a6b0c87942cc) }
-        static var sellAlertPayInStars: String { Localization.translate(key: "StarGift.Sell.Alert.PayInStars", hash: 0xf0cce62fc5665b5a) }
-        static var sellAlertPayInTon: String { Localization.translate(key: "StarGift.Sell.Alert.PayInTon", hash: 0x9e448e62e3737914) }
         static var sellAlertTitleConfirmPayment: String { Localization.translate(key: "StarGift.Sell.Alert.Title.ConfirmPayment", hash: 0xe991db4d25039a95) }
         static var uniqueMake: String { Localization.translate(key: "StarGift.Unique.Make", hash: 0x8eb413fd6460bd40) }
         static var uniqueUpgradeNext: String { Localization.translate(key: "StarGift.Unique.UpgradeNext", hash: 0x3e93b9bb036e6afd) }
@@ -800,6 +798,10 @@ enum L {
         static func days(_ p1: Int) -> String { Localization.translate(key: "Timer.Days_other", pluralHashes: .init(zeroHolder: 0xba543375b592a9fa, zero: 0x81ba2b6af3deb687, one: 0x677c14679222432d, two: 0x0ae4e4ff7d21c1b1, few: 0x1dc03c9b1412a19d, many: 0x414726f459958282, other: 0x5e02bc045439edb4), [p1]) }
         static func hours(_ p1: Int) -> String { Localization.translate(key: "Timer.Hours_other", pluralHashes: .init(zeroHolder: 0x027a7538094b6c13, zero: 0xbad01ae23959881e, one: 0x6e51fd4a86daeaeb, two: 0x30f4a25d1e12b502, few: 0x28fecccd33337207, many: 0xe844070881e4392d, other: 0x0d90ede52f20c040), [p1]) }
         static func minutes(_ p1: Int) -> String { Localization.translate(key: "Timer.Minutes_other", pluralHashes: .init(zeroHolder: 0x60dca7bd1b58b59c, zero: 0x89a0565d8852bc1e, one: 0xcd31783c26ae6081, two: 0x1e2ba0bdc70b746f, few: 0x46b0c2a213e9cd49, many: 0xd6366cf5152b0f83, other: 0x70232a9f537f4be6), [p1]) }
+        static func months(_ p1: Int) -> String { Localization.translate(key: "Timer.Months_other", pluralHashes: .init(zeroHolder: 0xfa1d18c169255f03, zero: 0x3114e033f42a7ef1, one: 0x9b8ed332bb61cb4a, two: 0xce784e9968e9d4e4, few: 0xa0ecbe12faf77519, many: 0xd9706b35fd68f3c5, other: 0xbdf5813645e4fc1e), [p1]) }
+        static func seconds(_ p1: Int) -> String { Localization.translate(key: "Timer.Seconds_other", pluralHashes: .init(zeroHolder: 0x30a1c6cb95268464, zero: 0x80898bb2b612916f, one: 0x239a88219293a14d, two: 0x87f0d1d5b33365c6, few: 0x00293052586a664d, many: 0x1ebb81dfb46b6306, other: 0x5b107c9a82eb7979), [p1]) }
+        static func weeks(_ p1: Int) -> String { Localization.translate(key: "Timer.Weeks_other", pluralHashes: .init(zeroHolder: 0x49245a0568a97151, zero: 0x497b5dfff7c8aa50, one: 0x1fdf7b0e78d2817b, two: 0xe157b51c829b016f, few: 0x7d0da76277328b93, many: 0x7b03888db4dcbcc5, other: 0x7be20bc51259c6bc), [p1]) }
+        static func years(_ p1: Int) -> String { Localization.translate(key: "Timer.Years_other", pluralHashes: .init(zeroHolder: 0x6e7a3fc1aa83d539, zero: 0x321cf298a8cdf2d2, one: 0x7ac6aeed3111aaaf, two: 0x3d94a802ceea1597, few: 0xebb0f0d4e89d9d7e, many: 0x5ebadda502c67554, other: 0xfc0b1d8b6ded4095), [p1]) }
     }
 
     enum tonAmountFormat {

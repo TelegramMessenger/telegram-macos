@@ -28,9 +28,6 @@ enum ModalAlertLoomLibrary {
         let onClose: () -> Void
     }
 
-    static let fieldId = "footer1Field"
-    static let plainFieldId = "footerField"
-
     static var supportsField: Bool {
         (try? LoomScreenSource.bundled(id: "alerts.modal", bundle: .module).bundledDocument())?.meta["richField"]?.isTruthy == true
     }
@@ -186,8 +183,12 @@ enum ModalAlertLoomLibrary {
             case .footer:
                 return data.footer == nil ? "" : "modalAlert:footer:\(footerRevision)"
             case .footer1:
-                return data.footer == nil || data.footer1 == nil || showsField ? "" : "modalAlert:footer1:\(footer1Revision)"
+                return data.footer == nil || showsField ? "" : footer1MediaKey
             }
+        }
+
+        private var footer1MediaKey: String {
+            data.footer1 == nil ? "" : "modalAlert:footer1:\(footer1Revision)"
         }
 
         func parseSlot(_ name: String) -> Slot? {
@@ -243,33 +244,10 @@ enum ModalAlertLoomLibrary {
 
         func makeRecord() -> Value {
             links.removeAll()
-            let presentation = currentPresentation
-            let colors = presentation.colors
-            let monochrome = colors.parent.isMonochrome && data.backgroundColor == nil
-            let bgColor: String
-            if monochrome {
-                bgColor = colors.isDark ? "surface" : "card"
-            } else if let custom = data.backgroundColor {
-                bgColor = ModalAlertLoomLibrary.hex(custom)
-            } else {
-                bgColor = "background"
-            }
-
-            let alignment: String
-            switch data.alignment {
-            case .left:
-                alignment = "leading"
-            case .right:
-                alignment = "trailing"
-            default:
-                alignment = "center"
-            }
-
+            let colors = currentPresentation.colors
             let infoSpans: Value
-            let closeOnInfoLink: Bool
             if let attributedInfo = data.attributedInfo {
                 infoSpans = spans(from: attributedInfo, defaultColor: colors.darkGrayText)
-                closeOnInfoLink = false
             } else if !data.info.isEmpty {
                 let info = parseMarkdownIntoAttributedString(
                     data.info,
@@ -284,10 +262,8 @@ enum ModalAlertLoomLibrary {
                 ).mutableCopy() as! NSMutableAttributedString
                 info.detectBoldColorInString(with: data.infoEmphasisFont)
                 infoSpans = spans(from: info, defaultColor: colors.darkGrayText)
-                closeOnInfoLink = true
             } else {
                 infoSpans = .list([])
-                closeOnInfoLink = false
             }
 
             let descSpans: Value
@@ -330,84 +306,69 @@ enum ModalAlertLoomLibrary {
                 ])
             }
 
-            let okTint: String
-            let okColor: String
-            if data.isDestructive && colors.parent.isMonochrome {
-                let red = colors.redUI
-                let blended = red.blended(withFraction: 0.25, of: .black) ?? red
-                okTint = ModalAlertLoomLibrary.hex(blended)
-                okColor = "#ffffff"
-            } else {
-                okTint = "accent"
-                okColor = "accentText"
-            }
-
-            let hasSecond: Bool
-            let secondTitle: String
-            let isThird: Bool
-            if case let .confirm(text, third) = data.mode {
-                hasSecond = true
-                secondTitle = text
-                isThird = third
-            } else {
-                hasSecond = false
-                secondTitle = ""
-                isThird = false
-            }
-
             var record: [String: Value] = [
                 "ready": .bool(true),
                 "revision": .int(revision),
-                "bgColor": .string(bgColor),
-                "glassAppearance": chromePresentation.map { .string($0.colors.isDark ? "dark" : "light") } ?? .null,
-                "alignment": .string(alignment),
-                "infoCentering": .string(layout?.usesFullHeaderInset == true ? "round" : "floor"),
+                "monochrome": .bool(colors.parent.isMonochrome),
+                "dark": .bool(colors.isDark),
+                "backgroundColor": data.backgroundColor.map { .string(ModalAlertLoomLibrary.hex($0)) } ?? .null,
+                "destructive": .bool(data.isDestructive),
+                "alignment": ModalAlertLoomLibrary.alignmentName(data.alignment),
+                "usesFullHeaderInset": .bool(layout?.usesFullHeaderInset ?? false),
                 "infoSpans": infoSpans,
-                "infoColor": .string(ModalAlertLoomLibrary.hex(colors.darkGrayText)),
-                "closeOnInfoLink": .bool(closeOnInfoLink),
+                "darkGrayText": .string(ModalAlertLoomLibrary.hex(colors.darkGrayText)),
+                "hasAttributedInfo": .bool(data.attributedInfo != nil),
                 "options": .list(optionRecords),
                 "descSpans": descSpans,
                 "descOnlyWhenEnabled": .bool(data.description?.onlyWhenEnabled ?? false),
-                "disclaimer": .string(data.disclaimer ?? ""),
+                "disclaimer": data.disclaimer.map(Value.string) ?? .null,
                 "headerKey": .string(rowKey(for: .header)),
                 "ownershipTransfer": ownershipTransfer.record(data.header?.content),
                 "footerKey": .string(rowKey(for: .footer)),
-                "footer1Key": .string(rowKey(for: .footer1)),
+                "footer1Key": .string(footer1MediaKey),
                 "footerBottomInset": .double(Double(data.footerBottomInset)),
                 "ok": .string(data.ok),
-                "okColor": .string(okColor),
-                "okTint": .string(okTint),
-                "okFitWidth": .double(Double(ModalAlertLoomLibrary.buttonFitWidth(data.ok))),
-                "hasSecond": .bool(hasSecond),
-                "second": .string(secondTitle),
-                "secondColor": .string(ModalAlertLoomLibrary.hex(colors.darkGrayText)),
-                "secondFitWidth": .double(hasSecond ? Double(ModalAlertLoomLibrary.buttonFitWidth(secondTitle)) : 0),
-                "isThird": .bool(isThird),
+                "okTextWidth": ModalAlertLoomLibrary.buttonTextWidth(data.ok),
+                "fieldRevision": .int(fieldRevision),
                 "stacksButtons": .bool(data.stacksButtons),
                 "exactWidePrimaryActionWidth": .bool(data.usesExactWidePrimaryActionWidth),
             ]
+            if data.isDestructive {
+                let red = colors.redUI
+                record["destructiveTint"] = .string(ModalAlertLoomLibrary.hex(red.blended(withFraction: 0.25, of: .black) ?? red))
+            }
+            if case let .confirm(text, third) = data.mode {
+                record["confirm"] = .record([
+                    "text": .string(text),
+                    "textWidth": ModalAlertLoomLibrary.buttonTextWidth(text),
+                    "isThird": .bool(third),
+                ])
+            }
             if let note = data.footerNote {
                 record["footerNote"] = .record([
                     "spans": spans(from: note.text, defaultColor: colors.text),
                     "top": .double(note.top),
                     "bottom": .double(note.bottom),
-                    "alignment": .string(note.alignment == .left ? "leading" : note.alignment == .right ? "trailing" : "center"),
+                    "alignment": ModalAlertLoomLibrary.alignmentName(note.alignment),
                 ])
             }
-            if let field = shownField {
-                record["field"] = .record([
-                    "revision": .int(fieldRevision),
-                    "id": .string(data.footerField == nil ? ModalAlertLoomLibrary.fieldId : ModalAlertLoomLibrary.plainFieldId),
-                    "plain": .bool(data.footerField != nil),
-                    "placeholder": .string(field.placeholder),
-                    "limit": .int(field.limit),
-                    "emoji": .bool(field.emoji),
-                    "transforms": .bool(field.transforms),
-                    "text": .string(field.text),
-                    "entities": field.entities,
-                ])
+            record["plainField"] = data.footerField.map(fieldRecord)
+            if let richField = data.footer1Field {
+                record["supportsRichField"] = .bool(supportsField)
+                record["richField"] = fieldRecord(richField)
             }
             return .record(record)
+        }
+
+        private func fieldRecord(_ field: ModalAlertData.Field) -> Value {
+            .record([
+                "placeholder": .string(field.placeholder),
+                "limit": .int(field.limit),
+                "emoji": .bool(field.emoji),
+                "transforms": .bool(field.transforms),
+                "text": .string(field.text),
+                "entities": field.entities,
+            ])
         }
 
         private func spans(from attributed: NSAttributedString, defaultColor: NSColor) -> Value {
@@ -603,10 +564,21 @@ enum ModalAlertLoomLibrary {
         return size
     }
 
-    static func buttonFitWidth(_ title: String) -> CGFloat {
+    private static func alignmentName(_ alignment: NSTextAlignment) -> Value {
+        switch alignment {
+        case .left: return "left"
+        case .right: return "right"
+        case .center: return "center"
+        case .justified: return "justified"
+        case .natural: return "natural"
+        @unknown default: return .null
+        }
+    }
+
+    private static func buttonTextWidth(_ title: String) -> Value {
         let text = NSAttributedString.initialize(string: title, color: .white, font: .medium(.text))
-        guard let layout = TextSystem.shapeAttributedText(text, maxWidth: .greatestFiniteMagnitude, alignment: .center, lineLimit: 1) else { return 0 }
-        return layout.size.width + 20
+        guard let layout = TextSystem.shapeAttributedText(text, maxWidth: .greatestFiniteMagnitude, alignment: .center, lineLimit: 1) else { return .null }
+        return .double(Double(layout.size.width))
     }
 
     static func hex(_ color: NSColor) -> String {

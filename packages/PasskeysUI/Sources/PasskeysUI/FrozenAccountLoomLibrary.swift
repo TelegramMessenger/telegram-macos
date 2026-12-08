@@ -10,8 +10,12 @@ enum FrozenAccountLoomLibrary {
         let deadline = configuration.getGeneralValue("freeze_until_date", orElse: 0)
         let libraries = LoomLibraries([LoomTelegramLibraries.frozenAccount])
         libraries.implementSource("frozenAccount.deadline") { _, _, update in
-            update(.string(deadline > 0 ? stringForFullDate(timestamp: deadline) : ""))
+            update(.int(Int(deadline)))
             return {}
+        }
+        libraries.implement("frozenAccount.formatDeadline") { args in
+            guard let timestamp = args.first?.asInt, let date = Int32(exactly: timestamp) else { return .string("") }
+            return .string(stringForFullDate(timestamp: date))
         }
         libraries.implementAction("frozenAccount.openAppeal") { [weak context] _, _ in
             guard let context else { return }

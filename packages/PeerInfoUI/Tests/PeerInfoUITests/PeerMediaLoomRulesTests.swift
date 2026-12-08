@@ -118,13 +118,9 @@ final class PeerMediaLoomRulesTests: XCTestCase {
         XCTAssertEqual(fallbackCalls, 1)
     }
 
-    func testMyStoriesInitialDataShowsOnlyStoriesWithoutWaitingForStories() {
+    func testMyStoriesUsesTheStoryControllerAndTitle() {
         XCTAssertEqual(PeerMediaMyStories.mode, .stories)
-        XCTAssertEqual(PeerMediaMyStories.initialData, [
-            "ids": .list([.int(-6)]), "loaded": .bool(true), "initial": .int(-6), "myStoriesOnly": .bool(true),
-        ])
         XCTAssertEqual(peerMediaSearchKind(PeerMediaMyStories.mode), .none)
-        XCTAssertFalse(peerMediaShowsSelectionPanel(PeerMediaMyStories.mode))
         XCTAssertEqual(PeerMediaMyStories.title, L.storyMedia.titleMyStories)
     }
 
@@ -135,7 +131,6 @@ final class PeerMediaLoomRulesTests: XCTestCase {
         defer { disposable.dispose() }
         list.send(totalCount: 0)
         XCTAssertEqual(subtitles, [nil])
-        XCTAssertEqual(PeerMediaMyStories.initialData["ids"], .list([.int(-6)]))
         list.send(totalCount: 5)
         list.send(totalCount: 5)
         list.send(totalCount: 1)
@@ -220,10 +215,8 @@ final class PeerMediaLoomRulesTests: XCTestCase {
         XCTAssertEqual(edit.title, L.chat.contextEdit1)
         edit.handler?()
         XCTAssertTrue(stories.selecting)
-        XCTAssertEqual(PeerMediaMyStories.selectionData(selecting: stories.selecting), ["selecting": .bool(true)])
         PeerMediaMyStories.toggleSelection(in: controllers)
         XCTAssertFalse(stories.selecting)
-        XCTAssertEqual(PeerMediaMyStories.selectionData(selecting: stories.selecting), ["selecting": .bool(false)])
         let addFolder = try XCTUnwrap(stories.profileItems.last)
         addFolder.handler?()
         XCTAssertEqual(stories.folderRequests, 1)
@@ -255,15 +248,6 @@ final class PeerMediaLoomRulesTests: XCTestCase {
             XCTAssertEqual(peerMediaSearchKind(mode), .none, "\(mode)")
         }
         XCTAssertEqual(peerMediaSearchKind(nil), .none)
-    }
-
-    func testSelectionPanelTabs() {
-        XCTAssertFalse(peerMediaShowsSelectionPanel(.members))
-        XCTAssertFalse(peerMediaShowsSelectionPanel(.stories))
-        XCTAssertFalse(peerMediaShowsSelectionPanel(.archiveStories))
-        XCTAssertTrue(peerMediaShowsSelectionPanel(.photoOrVideo))
-        XCTAssertTrue(peerMediaShowsSelectionPanel(.file))
-        XCTAssertTrue(peerMediaShowsSelectionPanel(nil))
     }
 
     func testProfilePageFrameExtendsAboveTheBlockAndReservesSelectionSpace() {

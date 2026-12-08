@@ -37,7 +37,7 @@ enum MessageStatsLoomLibrary {
     struct Graph {
         let id: String
         let titleKey: String
-        let graph: StatsGraph
+        let graph: StatsGraph?
         let type: ChartItemType
     }
 
@@ -155,7 +155,7 @@ enum MessageStatsLoomLibrary {
                 case let .some(.Failed(error)):
                     return Graph(id: id, titleKey: titleKey, graph: .Failed(error: error), type: type)
                 default:
-                    return Graph(id: id, titleKey: titleKey, graph: .Failed(error: L.unscoped.unknownError), type: type)
+                    return Graph(id: id, titleKey: titleKey, graph: nil, type: type)
                 }
             }
         return .single(current) |> then(request)
@@ -220,7 +220,7 @@ enum MessageStatsLoomLibrary {
                 "avatar": .string(peer.map { LoomPeerAvatars.name($0.id) } ?? ""),
                 "kind": .string(kind),
                 "live": .bool(live),
-                "views": .string(L.channelStats.viewsCount(views).replacingOccurrences(of: String(views), with: views.formattedWithSeparator)),
+                "views": .int(views),
                 "shares": .int(shares),
                 "reactions": .int(reactions),
             ])

@@ -16,10 +16,12 @@ let package = Package(
             name: "RichTextEditorUI",
             dependencies: [
                 .product(name: "RichTextEditorCore", package: "RichTextEditor"),
-                .product(name: "SwiftMath", package: "SwiftMath"),
             ]),
         .testTarget(
             name: "RichTextEditorUITests",
-            dependencies: ["RichTextEditorUI"]),
+            dependencies: [
+                "RichTextEditorUI",
+                .product(name: "SwiftMath", package: "SwiftMath"),
+            ]),
     ]
 )

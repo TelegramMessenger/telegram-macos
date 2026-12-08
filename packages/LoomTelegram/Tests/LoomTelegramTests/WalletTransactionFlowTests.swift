@@ -152,7 +152,6 @@ final class WalletTransactionFlowTests: XCTestCase {
             "usesGiftReceipt": .bool(false),
             "usesCollectibleModalHeader": .bool(false),
             "isKeyChange": .bool(false),
-            "headerTitle": .string("Transaction"),
             "modalBackground": .string("card"),
             "contentWidth": .int(360),
             "showsTopGap": .bool(true),
@@ -237,12 +236,10 @@ final class WalletTransactionFlowTests: XCTestCase {
             "comment": .string(""),
             "encryptComment": .bool(false),
             "lockEnabled": .bool(false),
-            "lockDescription": .string(""),
             "footerGapHeight": .int(3),
             "showsWhatsGramLink": .bool(true),
             "explorerUrl": .string("https://tonscan.org/transaction/abc"),
             "showsWhatIsGramMenu": .bool(true),
-            "primaryButtonTitle": .string("OK"),
             "primaryButtonEnabled": .bool(true),
             "openWalletOnFinish": .bool(false),
         ]
@@ -254,7 +251,15 @@ final class WalletTransactionFlowTests: XCTestCase {
 
     private func makeRuntime(_ harness: Harness) throws -> LoomRuntime {
         let doc = try Document(data: LoomCompiler.compile(try source(), prelude: LoomPrelude.telegram, libraries: harness.libraries, trust: .app).encoded())
-        let runtime = LoomRuntime(document: doc, libraries: harness.libraries, trust: .app)
+        let environment = DefaultEnvironment(strings: [
+            "Wallet.TransactionController.Transaction": "Transaction", "Wallet.TransactionController.Confirmation": "Confirmation",
+            "Wallet.TransactionController.Ok": "OK", "Wallet.TransactionController.OpenMyMoney": "Open My Money",
+            "Wallet.TransactionController.SendCollectible": "Send Collectible", "Wallet.TransactionController.SendAmount": "Send %@",
+            "Wallet.TransactionRowItem.Purchased": "Purchased",
+            "Wallet.TransactionController.Send": "Send", "TonAmountFormat.Gram": "%@ Gram", "TonAmountFormat.Grams": "%@ Grams",
+            "Wallet.TransactionController.CommentPublicPrivacy": "The comment is visible to everyone.",
+        ])
+        let runtime = LoomRuntime(document: doc, environment: environment, libraries: harness.libraries, trust: .app)
         runtime.activateSources()
         _ = runtime.flush()
         return runtime
@@ -312,7 +317,7 @@ final class WalletTransactionFlowTests: XCTestCase {
     }
 
     func testTransactionDetailsHeaderMenuAndPrimaryFinish() throws {
-        let harness = Harness(baseRecord(["openWalletOnFinish": .bool(true), "primaryButtonTitle": .string("Open My Money")]))
+        let harness = Harness(baseRecord(["openWalletOnFinish": .bool(true)]))
         let runtime = try makeRuntime(harness)
         XCTAssertTrue(runtime.handle("appear"))
         XCTAssertEqual(runtime.value(of: "headerTitle")?.text, "Transaction")
@@ -436,13 +441,15 @@ final class WalletTransactionFlowTests: XCTestCase {
                 "gift": .bool(true),
                 "pill": .bool(true),
                 "close": .bool(true),
-                "subtitle": .string("Purchased"),
+                "operation": .record(["kind": "purchased"]),
+                "collectionName": "",
                 "description": .string(""),
                 "subtitleTap": .bool(false),
                 "collectionUrl": .string(""),
             ]),
         ]))
         let giftRuntime = try makeRuntime(giftHarness)
+        XCTAssertEqual(elements(giftRuntime, { $0.style.text == "Purchased" }).count, 1)
         XCTAssertEqual(elements(giftRuntime, { $0.style.id == "collectible_hero" }).count, 1)
         XCTAssertEqual(elements(giftRuntime, { $0.style.image == "walletHero:backdrop:1:83" }).count, 1)
         XCTAssertEqual(elements(giftRuntime, { $0.style.id == "whats_gram" }).count, 0)
@@ -478,7 +485,7 @@ final class WalletTransactionFlowTests: XCTestCase {
             "lockEnabled": .bool(false),
             "explorerUrl": .string(""),
             "showsWhatIsGramMenu": .bool(false),
-            "primaryButtonTitle": .string("Send 10 Grams"),
+            "previewAmount": .string("10"),
             "primaryButtonEnabled": .bool(false),
         ]))
         let runtime = try makeRuntime(harness)
@@ -493,7 +500,6 @@ final class WalletTransactionFlowTests: XCTestCase {
 
         harness.calls.removeAll()
         harness.push?(baseRecord([
-            "primaryButtonTitle": .string("OK"),
             "primaryButtonEnabled": .bool(true),
             "openWalletOnFinish": .bool(false),
         ]))
@@ -509,14 +515,12 @@ final class WalletTransactionFlowTests: XCTestCase {
         let harness = Harness(baseRecord([
             "isPreview": .bool(true),
             "isTerminal": .bool(false),
-            "headerTitle": .string("Confirmation"),
             "showsCommentInput": .bool(true),
             "hasCollectible": .bool(false),
             "comment": .string("Dinner"),
             "encryptComment": .bool(false),
             "lockEnabled": .bool(true),
-            "lockDescription": .string("The comment is visible to everyone."),
-            "primaryButtonTitle": .string("Send 10 Grams"),
+            "previewAmount": .string("10"),
             "primaryButtonEnabled": .bool(true),
         ]))
         let runtime = try makeRuntime(harness)
@@ -559,7 +563,6 @@ final class WalletTransactionFlowTests: XCTestCase {
             "isPreview": .bool(true),
             "isTerminal": .bool(true),
             "showsCommentInput": .bool(false),
-            "primaryButtonTitle": .string("OK"),
             "primaryButtonEnabled": .bool(true),
         ]))
         _ = runtime.flush()
@@ -573,12 +576,10 @@ final class WalletTransactionFlowTests: XCTestCase {
         let harness = Harness(baseRecord([
             "isPreview": .bool(true),
             "isTerminal": .bool(false),
-            "headerTitle": .string("Confirmation"),
             "showsCommentInput": .bool(true),
             "hasCollectible": .bool(true),
             "explorerUrl": .string(""),
             "showsWhatIsGramMenu": .bool(false),
-            "primaryButtonTitle": .string("Send Collectible"),
             "primaryButtonEnabled": .bool(true),
         ]))
         let runtime = try makeRuntime(harness)

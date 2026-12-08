@@ -88,7 +88,7 @@ final class EditImageCanvasFlowTests: XCTestCase {
             "currentColor": .string("#FF453A"),
             "currentColorAlpha": .double(1.0),
             "currentColorIsPreset": .bool(true),
-            "currentColorName": .string("Red"),
+            "currentColorKey": .string("VoiceOver.Color.Red"),
             "hasSizeSlider": .bool(true),
             "sizeSliderValue": .double(0.23),
             "sizePreviewDiameter": .double(0),

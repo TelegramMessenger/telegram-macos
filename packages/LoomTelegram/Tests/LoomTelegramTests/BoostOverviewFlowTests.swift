@@ -60,17 +60,19 @@ final class BoostOverviewFlowTests: XCTestCase {
                 "ChannelBoost.UnblockSlowmode.Group.Full_other": "Boost the group **%1$@** times to remove slow mode restrictions.",
             ]
             let environment = DefaultEnvironment(strings: catalog)
-            let initial = ["peerTitle": .string("Lab Group"), "compactTitle": .string("Lab Group"), "settings": settings].merging(state) { _, override in override }
+            let initial = ["peerId": .string("2:42"), "peerTitle": .string("Lab Group"), "compactTitle": .string("Lab Group"), "settings": settings].merging(state) { _, override in override }
             runtime = LoomRuntime(document: doc, environment: environment, initialState: initial, libraries: libraries, trust: .app)
             runtime.activateSources()
             XCTAssertTrue(runtime.handle("appear"))
             _ = runtime.flush()
         }
 
-        func publish(level: Int = 0, count: Int = 0, next: Int? = 5, boosted: Bool = false, mine: Int = 0, available: Int? = nil, occupied: Bool = false) throws {
+        func publish(level: Int = 0, count: Int = 0, next: Int? = 5, boosted: Bool = false, slots: [(Int, String?)] = []) throws {
             try XCTUnwrap(fixture.updateStatus)(.record([
                 "level": .int(level), "count": .int(count), "floor": .int(0), "next": next.map { .int($0) } ?? .null,
-                "boosted": .bool(boosted), "mine": .int(mine), "available": available.map { .int($0) } ?? .null, "occupied": .bool(occupied),
+                "boosted": .bool(boosted), "slots": .list(slots.map { id, peerId in
+                    .record(["id": .int(id), "peerId": peerId.map(Value.string) ?? .null])
+                }),
             ]))
             _ = runtime.flush()
         }
@@ -113,8 +115,8 @@ final class BoostOverviewFlowTests: XCTestCase {
     }
 
     func testAppliesOneSlotAndUsesRefreshedStatus() throws {
-        let flow = try Flow(state: ["samePeer": .bool(true)])
-        try flow.publish(available: 5, occupied: true)
+        let flow = try Flow(state: ["locationPeerId": .string("2:42")])
+        try flow.publish(slots: [(1, "2:43"), (5, nil), (3, nil)])
         XCTAssertEqual(flow.heading, .string("ChannelBoost.Title.Channel"))
         XCTAssertNil(flow.element("peer"))
         try flow.tap("accept")
@@ -123,7 +125,7 @@ final class BoostOverviewFlowTests: XCTestCase {
         XCTAssertEqual(flow.arguments, [[.int(5)]])
         XCTAssertEqual(flow.runtime.value(of: "applying"), .bool(true))
 
-        try flow.publish(level: 1, count: 5, next: 10, boosted: true, mine: 1, occupied: true)
+        try flow.publish(level: 1, count: 5, next: 10, boosted: true, slots: [(1, "2:43"), (5, "2:42")])
         try flow.reply(success: true)
         XCTAssertEqual(flow.heading, .string("You Boosted Lab Group!"))
         XCTAssertEqual(flow.runtime.value(of: "applying"), .bool(false))
@@ -135,7 +137,7 @@ final class BoostOverviewFlowTests: XCTestCase {
 
     func testFailureReenablesBoostWithoutCelebrating() throws {
         let flow = try Flow()
-        try flow.publish(available: 3)
+        try flow.publish(slots: [(3, nil)])
         try flow.tap("accept")
         try flow.reply(success: false)
         XCTAssertEqual(flow.calls, ["boost.apply", "ui.info"])
@@ -174,7 +176,7 @@ final class BoostOverviewFlowTests: XCTestCase {
 
     func testMaximumClosesAndPeerOpensTheChat() throws {
         let flow = try Flow(state: ["target": .record(["kind": .string("unblockSlowmode"), "amount": .int(4)])])
-        try flow.publish(level: 10, count: 25, next: nil, mine: 1)
+        try flow.publish(level: 10, count: 25, next: nil, slots: [(1, "2:42")])
         XCTAssertEqual(flow.heading, .string("ChannelBoost.MaxLevelReached"))
         XCTAssertTrue(flow.text.contains("Boost the group **3** times to remove slow mode restrictions."))
         XCTAssertNil(flow.element("level-10"))

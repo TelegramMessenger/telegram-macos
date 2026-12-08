@@ -1,5 +1,6 @@
 import Foundation
 import IOSurface
+import IdentifiedEquatable
 
 public enum ImageDecodeOutcome {
     case success(ImageDecodeResult)
@@ -152,7 +153,7 @@ public final class ImageDecodeClient {
         }
     }
 
-    private struct IdentityKey: Hashable {
+    private struct IdentityKey: Hashable, ValueEquatable {
         let address: UInt
         let count: Int
         let digest: Int
@@ -227,7 +228,8 @@ public final class ImageDecodeClient {
             hasher.combine(digest)
         }
 
-        static func ==(lhs: IdentityKey, rhs: IdentityKey) -> Bool {
+        func isValueEqual(to rhs: IdentityKey) -> Bool {
+            let lhs = self
             return lhs.address == rhs.address && lhs.count == rhs.count && lhs.digest == rhs.digest && lhs.options.isEqual(rhs.options)
         }
     }

@@ -12,8 +12,8 @@ final class AiStylePreviewFlowTests: XCTestCase {
         var actions: [String] = []
         var authorArguments: [[Value]] = []
 
-        func status(limit: Int, installed: Bool = false) {
-            updateStatus?(.record(["limit": .int(limit), "installed": .bool(installed)]))
+        func status(limit: Int?, customSlugs: [String] = []) {
+            updateStatus?(.record(["limit": limit.map(Value.int) ?? .null, "customSlugs": .list(customSlugs.map(Value.string))]))
         }
 
         func example(at index: Int, before: String? = nil, after: String? = nil) {
@@ -53,7 +53,7 @@ final class AiStylePreviewFlowTests: XCTestCase {
         XCTAssertEqual(document.meta["presentation"], .string("modal"))
         XCTAssertEqual(document.meta["width"], .int(360))
         XCTAssertEqual(document.meta["analytics"], .string("chat.ai_editor.style_preview"))
-        let runtime = LoomRuntime(document: document, initialState: ["styleTitle": .string("Concise"), "author": .string(author), "emojiId": emoji], libraries: libraries, trust: .app)
+        let runtime = LoomRuntime(document: document, initialState: ["slug": .string("concise"), "styleTitle": .string("Concise"), "author": .string(author), "emojiFileIds": .list([emoji])], libraries: libraries, trust: .app)
         runtime.activateSources()
         return runtime
     }
@@ -75,7 +75,10 @@ final class AiStylePreviewFlowTests: XCTestCase {
     func testRefreshKeepsTheCurrentExampleWhileLoadingAndStopsAtTheLimit() throws {
         let calls = Calls()
         let runtime = try screen(calls)
-        calls.status(limit: 3)
+        XCTAssertTrue(calls.requests.isEmpty)
+        calls.status(limit: nil)
+        _ = runtime.flush()
+        calls.status(limit: nil, customSlugs: ["concise"])
         _ = runtime.flush()
         XCTAssertEqual(calls.requests, [0])
         XCTAssertNil(find(runtime.root) { $0.style.id == "anotherExample" })
@@ -129,7 +132,7 @@ final class AiStylePreviewFlowTests: XCTestCase {
         XCTAssertTrue(runtime.handle("primary"))
         XCTAssertEqual(calls.actions, ["alert AiStylePreview.OpenLinkOnTelegram", "done"])
 
-        calls.status(limit: 0, installed: true)
+        calls.status(limit: 0, customSlugs: ["other", "concise"])
         _ = runtime.flush()
         XCTAssertEqual(runtime.value(of: "button"), .record(["title": .string("Modal.OK")]))
         XCTAssertTrue(runtime.handle("primary"))
@@ -139,7 +142,7 @@ final class AiStylePreviewFlowTests: XCTestCase {
     func testAuthorFooterNormalizesTheHandleAndUsesTheInAppAction() throws {
         for author in ["telegram", "@telegram"] {
             let calls = Calls()
-            let runtime = try screen(calls, author: author, emoji: .string("7743210123456789123"))
+            let runtime = try screen(calls, author: author, emoji: .int(7743210123456789123))
             calls.status(limit: 1)
             _ = runtime.flush()
             calls.example(at: 0, before: "Before", after: "After")

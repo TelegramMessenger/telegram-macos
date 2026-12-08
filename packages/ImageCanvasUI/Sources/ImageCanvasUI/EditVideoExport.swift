@@ -3,7 +3,6 @@ import AVFoundation
 import AudioToolbox
 import CoreImage
 import SwiftSignalKit
-import Localization
 import TelegramMediaUtils
 
 public enum EditVideoTool: String, CaseIterable, Equatable {
@@ -16,29 +15,6 @@ public enum EditVideoTool: String, CaseIterable, Equatable {
     case highlights
     case shadows
     case vignette
-
-    public var title: String {
-        switch self {
-        case .enhance:
-            return L.editVideo.exportEnhance
-        case .exposure:
-            return L.editVideo.exportBrightness
-        case .contrast:
-            return L.editVideo.exportContrast
-        case .saturation:
-            return L.editVideo.exportSaturation
-        case .warmth:
-            return L.editVideo.exportWarmth
-        case .fade:
-            return L.editVideo.exportFade
-        case .highlights:
-            return L.editVideo.exportHighlights
-        case .shadows:
-            return L.editVideo.exportShadows
-        case .vignette:
-            return L.editVideo.exportVignette
-        }
-    }
 
     public var minimum: Int {
         switch self {
@@ -130,34 +106,22 @@ public enum EditVideoQuality: Int, CaseIterable, Equatable {
         }
     }
 
-    public var title: String {
+    var resolution: Int {
         switch self {
-        case .veryLow:
-            return "240p"
-        case .low:
-            return "360p"
-        case .medium:
-            return "480p"
-        case .high:
-            return "720p"
-        case .veryHigh:
-            return "1080p"
+        case .veryLow: return 240
+        case .low: return 360
+        case .medium: return 480
+        case .high: return 720
+        case .veryHigh: return 1080
         }
     }
 
+    public var title: String {
+        "\(resolution)p"
+    }
+
     public var shortTitle: String {
-        switch self {
-        case .veryLow:
-            return "240"
-        case .low:
-            return "360"
-        case .medium:
-            return "480"
-        case .high:
-            return "720"
-        case .veryHigh:
-            return "HD"
-        }
+        self == .veryHigh ? "HD" : String(resolution)
     }
 
     public static func bestAvailable(for size: CGSize) -> EditVideoQuality {

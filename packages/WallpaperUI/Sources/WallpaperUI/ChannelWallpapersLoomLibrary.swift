@@ -1,5 +1,4 @@
 import Cocoa
-import DiceCache
 import FilePanels
 import ImageDecodeXPC
 import InputDataUI
@@ -86,9 +85,9 @@ final class ChannelWallpapersLoomLibrary: LoomImageSource {
                 |> map { ($0 as? CachedChannelData)?.wallpaper }
                 |> take(1)
         }
-        let diceCache = context.diceCache
+        let context = self.context
         let themes = accountChatThemes(for: context) |> mapToSignal { themes in
-            diceCache.animatedEmojies(for: Set(themes.map { $0.0.id })) |> map { (themes, $0) }
+            WallpaperHooks.shared.animatedEmojies(context, Set(themes.map { $0.0.id })) |> map { (themes, $0) }
         }
         let disposable = (combineLatest(themes, installed) |> deliverOnMainQueue).start(next: { [weak self] themesAndStickers, installed in
             guard let self else { return }

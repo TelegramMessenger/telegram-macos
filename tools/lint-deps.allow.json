@@ -1,5 +1,21 @@
 {
+  "AIAssistantUI -> TelegramMediaUtils": "Assistant file resources identify locally stored content so media views never try to download them",
+  "AssistantStudio -> LoomDeveloperBridge": "Project files use descriptor-relative bounded reads and atomic writes for local developer tools",
+  "ColorEquality -> Colors": "The moved NSColor == compares argb from Colors, which has the same argb as LoomNative",
+  "ColorPalette -> IdentifiedEquatable": "ColorPalette's, InputViewTheme's, PaletteAccentColor's and PeerNameColors' == come from ValueEquatable so ColorPalette declares no operators; both are SharedCore members",
   "EntertainmentUI -> Reactions": "Direct dependency after removing Reactions from TelegramContext",
+  "ImageDecodeXPC -> IdentifiedEquatable": "The private IdentityKey's == comes from ValueEquatable so ImageDecodeXPC declares no operators; both are SharedCore members",
+  "InAppSettings -> IdentifiedEquatable": "The settings types' == come from ValueEquatable so InAppSettings declares no operators; both are SharedCore members",
   "InputTextView -> TGModernGrowingTextView": "Hosts LoomInputControl moved out of InputDataUI hub",
-  "SceneEffects -> Reactions": "Direct dependency after removing Reactions from TelegramContext"
+  "InputView -> IdentifiedEquatable": "ChatTextInputState's == and ChatTextInputAttribute's < come from ValueEquatable/ValueComparable so InputView declares no operators; both are SharedCore members",
+  "Localization -> IdentifiedEquatable": "Language's and TelegramLocalization's == come from ValueEquatable so Localization declares no operators; both are SharedCore members",
+  "LoomAppKit -> IdentifiedEquatable": "HandlerPriority's < and the key, responder and mouse observers' == and < come from ValueEquatable/ValueComparable so LoomAppKit declares no operators; both are SharedCore members",
+  "loomc-telegram -> LoomDeveloperClient": "The shipped Loom CLI serves stdio MCP and connects dev commands to the local workspace",
+  "LoomNative -> ColorEquality": "Re-exports the NSColor == it used to declare, so every call site keeps the same overload",
+  "LoomNative -> IdentifiedEquatable": "LoomNative's == and < come from ValueEquatable/ValueComparable so it declares no operators; both are SharedCore members",
+  "MediaRecorderUI -> OpusBinding": "Voice message Opus recording and trimming moved from TelegramMedia",
+  "SettingsUI -> LoomDeveloperClient": "Telegram's own executable serves the Loom Developer MCP server when an AI tool launches it with --loom-mcp, so installed users need no checkout",
+  "SharedCore -> ColorEquality": "NSColor's == moved unchanged out of LoomNative into a small member LoomNative re-exports, so LoomNative declares no operators",
+  "SharedCore -> IdentifiedEquatable": "Shared id-only == as a protocol default, so modules that change often (AlertsUI) declare no == of their own",
+  "SharedCore -> SelectorValues": "ValuesSelectorValue and its value-only == moved out of InputDataUI so the hub declares no ==; members reach it through SharedCore"
 }

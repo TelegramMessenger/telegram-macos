@@ -416,8 +416,18 @@ final class ChatCompactTextItem: HostedRowItem, ChatFloatingAvatarRow, ChatCompa
         }
 
         let time = TimeInterval(message.timestamp) - context.timeDifference
-        let dateText = isNewsPreview || !ChatCompactTextItem.showsDate(interaction) ? nil : NSAttributedString.initialize(string: (ChatCompactChrome.primaryEdit(message, interaction: interaction)?.time ?? ChatCompactChrome.botPrefix(message) + ChatCompactTextItem.repeatPrefix(message) + DateSelectorUtil.chatDateFormatter.string(from: Date(timeIntervalSince1970: time))),
-                                    color: isList ? presentation.colors.grayText : chat.grayText(isIncoming, true), font: isList ? .normal(.short) : .normal(.small))
+        let dateText: NSAttributedString?
+        if !isNewsPreview, ChatCompactTextItem.showsDate(interaction) {
+            let stamp: String
+            if message.attributes.contains(where: { $0 is ChatQueuedMessageAttribute }) {
+                stamp = L.aiAssistant.chatContentsQueuedMessage
+            } else {
+                stamp = ChatCompactChrome.primaryEdit(message, interaction: interaction)?.time ?? ChatCompactChrome.botPrefix(message) + ChatCompactTextItem.repeatPrefix(message) + DateSelectorUtil.chatDateFormatter.string(from: Date(timeIntervalSince1970: time))
+            }
+            dateText = .initialize(string: stamp, color: isList ? presentation.colors.grayText : chat.grayText(isIncoming, true), font: isList ? .normal(.short) : .normal(.small))
+        } else {
+            dateText = nil
+        }
         self.dateText = typingDraft || hidesTimestamp || thinking ? nil : dateText
         self.hiddenDateWidth = typingDraft ? dateText.map {
             let layout = TextViewLayout($0, maximumNumberOfLines: 1)
@@ -1171,7 +1181,7 @@ final class ChatCompactTextItem: HostedRowItem, ChatFloatingAvatarRow, ChatCompa
             let attachment = content.buttons[index]
             guard attachment.isEnabled else { return true }
             let button = ReplyMarkupButton(title: attachment.labelString.string, titleWhenForwarded: nil, action: attachment.button.action, style: nil)
-            chatInteraction.processBotKeyboard(with: message).proccess(button, { _ in })
+            chatInteraction.processRichTextButton(button, in: message)
             return true
         }
         if anchor == "richtext:showMore" {

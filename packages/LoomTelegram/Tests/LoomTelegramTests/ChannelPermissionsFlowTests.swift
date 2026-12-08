@@ -19,23 +19,22 @@ final class ChannelPermissionsFlowTests: XCTestCase {
         var calls: [String] = []
     }
 
-    private func perm(_ id: Int, selected: Bool = true, enabled: Bool = true, reveal: Bool = false) -> Value {
-        .record(["id": .string("perm.\(id)"), "title": .string("Right \(id)"), "selected": .bool(selected), "enabled": .bool(enabled), "reveal": .bool(reveal), "count": .string(reveal ? "3/9" : "")])
+    private func perm(_ id: Int, _ kind: String, selected: Bool = true, enabled: Bool = true, reveal: Bool = false) -> Value {
+        .record(["id": .string("perm.\(id)"), "kind": .string(kind), "selected": .bool(selected), "enabled": .bool(enabled), "reveal": .bool(reveal), "count": .string(reveal ? "3/9" : "")])
     }
 
-    private func channel(price: Value = .null, boosters: Value = .null, boostsVisible: Bool = true, paid: Bool = true, canConvert: Bool = true) -> Value {
-        .record(["ready": .bool(true), "kind": .string("channel"), "permissions": .list([perm(1), perm(2, enabled: false), perm(3, reveal: true)]),
-                 "mediaSub": .list([.record(["id": .string("perm.30"), "title": .string("Photos"), "selected": .bool(true)])]),
+    private func channel(slowMode: Int = 60, price: Value = .null, boosters: Value = .null, boostsVisible: Bool = true, paid: Bool = true, canConvert: Bool = true) -> Value {
+        .record(["ready": .bool(true), "kind": .string("channel"), "permissions": .list([perm(1, "text"), perm(2, "pinMessages", enabled: false), perm(3, "media", reveal: true)]),
+                 "mediaSub": .list([.record(["id": .string("perm.30"), "kind": .string("photos"), "selected": .bool(true)])]),
                  "gigagroup": .bool(false), "canConvert": .bool(canConvert), "maxMembers": .string("200,000"), "paidAvailable": .bool(paid), "price": price, "maxStars": .int(10000), "commission": .string("85%"),
-                 "slowMode": .int(60), "slowModeText": .string("every 1m"), "boosters": boosters, "boostsVisible": .bool(boostsVisible), "kicked": .string("4"),
-                 "exceptions": .list([.record(["id": .string("7"), "title": .string("Bob"), "avatar": .string("peer:7"), "status": .string("No media"), "removing": .bool(false)])])])
+                 "slowMode": .int(slowMode), "boosters": boosters, "boostsVisible": .bool(boostsVisible), "kicked": .string("4"),
+                 "exceptions": .list([.record(["id": .string("7"), "title": .string("Bob"), "avatar": .string("peer:7"), "restrictions": .list(["media", "photos"]), "removing": .bool(false)])])])
     }
 
     private func runtime(_ stubs: Stubs, state: Value) throws -> LoomRuntime {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0..<4 { root.deleteLastPathComponent() }
         let path = root.appendingPathComponent("PeerModerationUI/Sources/PeerModerationUI/Loom/peer.permissions.loom")
-        let source = try String(contentsOf: path, encoding: .utf8)
         let libraries = LoomTelegramLibraries.registry()
         libraries.implementSource("permissions.state") { _, _, update in
             update(state)
@@ -49,10 +48,20 @@ final class ChannelPermissionsFlowTests: XCTestCase {
         }
         libraries.implement("permissions.usd") { args in .string("$" + args[0].text) }
         libraries.implementAction("ui.info") { args, _ in stubs.calls.append("info " + args[0].text) }
-        let document = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
+        let prelude = try LoomCompiler.PreparedPrelude(LoomPrelude.telegram)
+        let binary = try XCTUnwrap(LoomScreenBuild.compile(file: path, prelude: prelude, libraries: libraries).binary)
+        let document = try Document(data: binary)
         XCTAssertEqual(document.meta["analytics"], .string("peer_info.permissions"))
         XCTAssertEqual(document.title, "Telegram.ChannelPermissionsController")
-        let runtime = LoomRuntime(document: document, lazy: false, libraries: libraries, trust: .app)
+        let environment = DefaultEnvironment(strings: [
+            "Channel.BanUser.PermissionSendMedia": "Media",
+            "GroupPermission.NoSendMedia": "No media", "GroupPermission.NoPhotos": "No photos",
+            "Channel.Permissions.SlowMode.Text.Selected": "Every %@",
+            "Timer.Seconds_other": "%@ s", "Timer.Minutes_other": "%@ min",
+            "Timer.Hours_other": "%@ h", "Timer.Days_other": "%@ d",
+            "Timer.Weeks_other": "%@ wk", "Timer.Months_other": "%@ mo",
+        ])
+        let runtime = LoomRuntime(document: document, environment: environment, lazy: false, libraries: libraries, trust: .app)
         runtime.activateSources()
         _ = runtime.flush()
         return runtime
@@ -69,6 +78,21 @@ final class ChannelPermissionsFlowTests: XCTestCase {
         let row = try XCTUnwrap(element(runtime, id), id)
         runtime.perform(action: try XCTUnwrap(row.style.onTap, id), on: row)
         _ = runtime.flush()
+    }
+
+    func testSlowModeAndExceptionDescriptions() throws {
+        let durations = [
+            (0, "Channel.Permissions.SlowMode.Text.Off"), (30, "Every 30 s"),
+            (119, "Every 1 min"), (3600, "Every 1 h"), (86400, "Every 1 d"),
+            (2419199, "Every 3 wk"), (2419200, "Every 1 mo"),
+        ]
+        for (seconds, expected) in durations {
+            let screen = try runtime(Stubs(), state: channel(slowMode: seconds))
+            var texts: [String] = []
+            screen.root.forEachDescendant { if $0.kind == .text { texts.append($0.style.text) } }
+            XCTAssertTrue(texts.contains(expected), "\(texts)")
+            XCTAssertTrue(texts.contains("No media, No photos"))
+        }
     }
 
     func testRightsRevealAndRows() throws {
@@ -101,7 +125,7 @@ final class ChannelPermissionsFlowTests: XCTestCase {
         XCTAssertFalse(restricted.style.disabled)
         XCTAssertEqual(media.style.offTint, .token("red"))
         let mediaRow = try XCTUnwrap(element(runtime, "perm.3"))
-        XCTAssertEqual(mediaRow.style.accessibilityLabel, "Right 3 3/9")
+        XCTAssertEqual(mediaRow.style.accessibilityLabel, "Media 3/9")
         XCTAssertEqual(mediaRow.style.accessibilityRole, "button")
         XCTAssertEqual(mediaRow.style.accessibilityValue, .string("VoiceOver.Common.Checked"))
         XCTAssertEqual(mediaRow.style.accessibilityAction, "VoiceOver.Common.Toggle")
@@ -130,7 +154,7 @@ final class ChannelPermissionsFlowTests: XCTestCase {
 
     func testGroupHasSlowModeButNoChannelRows() throws {
         let stubs = Stubs()
-        let runtime = try runtime(stubs, state: .record(["ready": .bool(true), "kind": .string("group"), "permissions": .list([perm(1)]), "mediaSub": .list([]), "gigagroup": .bool(false), "canConvert": .bool(false), "paidAvailable": .bool(false), "boosters": .null, "boostsVisible": .bool(false), "exceptions": .list([]), "maxStars": .int(10000), "commission": .string("")]))
+        let runtime = try runtime(stubs, state: .record(["ready": .bool(true), "kind": .string("group"), "permissions": .list([perm(1, "text")]), "mediaSub": .list([]), "gigagroup": .bool(false), "canConvert": .bool(false), "paidAvailable": .bool(false), "boosters": .null, "boostsVisible": .bool(false), "exceptions": .list([]), "maxStars": .int(10000), "commission": .string("")]))
         XCTAssertNil(element(runtime, "kicked"))
         XCTAssertNil(element(runtime, "chargeStars"))
         XCTAssertNotNil(element(runtime, "addException"))

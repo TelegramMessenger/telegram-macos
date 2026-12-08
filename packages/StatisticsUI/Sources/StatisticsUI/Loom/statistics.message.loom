@@ -20,9 +20,10 @@ component OverviewTile(id, title = "", value = "", loading = false) {
 }
 
 component ChartSection(chart) {
+    let content = chart.chart.state == "unavailable" ? [...chart.chart, "state": "error", "error": l10n("UnknownError")] : chart.chart
     SectionGap()
     Header(text: l10n(chart.titleKey))
-    StatsChart(chart: chart.chart).id(chart.id)
+    StatsChart(chart: content).id(chart.id)
 }
 
 component ForwardCounter(icon, count) {
@@ -33,6 +34,7 @@ component ForwardCounter(icon, count) {
 }
 
 component ForwardRow(item, separator) {
+    let views = replace(l10n("ChannelStats.ViewsCount_other", item.views), str(item.views), format.number(item.views))
     ZStack(alignment: .bottom) {
         Row(id: item.id, height: 46) {
             ZStack {
@@ -47,7 +49,7 @@ component ForwardRow(item, separator) {
                 Text(item.date).font(.body).color(.secondary).lineLimit(1)
             }.frame(height: 32).grow()
             VStack(spacing: 0, alignment: .trailing) {
-                Text(item.views).font(size: 12).color(.text).lineLimit(1)
+                Text(views).font(size: 12).color(.text).lineLimit(1)
                 Spacer()
                 HStack(spacing: 4) {
                     if item.reactions > 0 {
@@ -58,7 +60,7 @@ component ForwardRow(item, separator) {
                     }
                 }
             }.frame(height: 36).padding(leading: 15)
-        }.accessibility(item.title, value: item.date + ", " + item.views + (item.shares > 0 ? ", " + format.number(item.shares) : "") + (item.reactions > 0 ? ", " + format.number(item.reactions) : ""), role: "button")
+        }.accessibility(item.title, value: item.date + ", " + views + (item.shares > 0 ? ", " + format.number(item.shares) : "") + (item.reactions > 0 ? ", " + format.number(item.reactions) : ""), role: "button")
         if separator {
             Divider().padding(leading: 14)
         }

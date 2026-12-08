@@ -9,7 +9,6 @@ import TelegramTheme
 import TelegramContext
 import TelegramUtils
 import InputDataUI
-import SelectPeersUI
 
 
 public enum MultigiftType {
@@ -49,7 +48,7 @@ public func multigift(context: any AccountContextProtocol, type: MultigiftType =
         let today = birthdays.filter({ $0.birthday.isToday })
         let tomorrow = birthdays.filter({ $0.birthday.isTomorrow() })
         let yesterday = birthdays.filter({ $0.birthday.isYesterday() })
-        var blocks: [SelectPeersBlock] = []
+        var blocks: [StarsGiftPeerSelectionBlock] = []
         blocks.append(.init(separator: L.premium.giftContactSelectionThisIsYou, peerIds: [context.peerId]))
 
         
@@ -63,7 +62,7 @@ public func multigift(context: any AccountContextProtocol, type: MultigiftType =
             blocks.append(.init(separator: L.birthday.separatorTomorrow, peerIds: tomorrow.map { $0.peer.id }))
         }
         
-        let additionTopItem: SelectPeers_AdditionTopItem?
+        let additionTopItem: StarsGiftPeerSelectionTopItem?
         if !accountHasBirthday {
             additionTopItem = .init(title: L.birthday.addYourBirthday, color: theme.colors.accent, icon: TelegramThemeHooks.shared.image(.iconCalendar).precomposed(theme.colors.accent, flipVertical: true), callback: {
                 guard let controller = (AppActions.perform(.featureMakeCalendarController, context, (Date(), 1900, true, 310, { date in
@@ -85,9 +84,6 @@ public func multigift(context: any AccountContextProtocol, type: MultigiftType =
             limit = 1
         }
         
-        let behaviour = SelectContactsBehavior(settings: [.contacts, .remote, .excludeBots], excludePeerIds: [], limit: limit, blocks: blocks, additionTopItem: additionTopItem, defaultSelected:  selected, isLookSavedMessage: false, savedStatus: L.premium.giftContactSelectionBuySelf)
-        
-        
         let title: String
         switch type {
         case .premium:
@@ -98,7 +94,7 @@ public func multigift(context: any AccountContextProtocol, type: MultigiftType =
             title = L.gifting.title
         }
         
-        _ = selectModalPeers(window: context.window, context: context, title: title, behavior: behaviour, confirmation: { peerIds in
+        _ = StarsHooks.shared.selectGiftPeers(context.window, context, title, limit, blocks, additionTopItem, selected, L.premium.giftContactSelectionBuySelf, morphSource) { peerIds in
             switch type {
             case .premium:
                 if let controller = PremiumGiftingController(context: context, peerIds: peerIds) {
@@ -117,6 +113,6 @@ public func multigift(context: any AccountContextProtocol, type: MultigiftType =
                 }
             }
             return .single(false)
-        }, selectedPeerIds: Set(behaviour.defaultSelected), morphSource: morphSource)
+        }
     })
 }

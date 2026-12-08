@@ -5,7 +5,7 @@ selection="${1:?Pass beta, stable, or a preserved symbols bundle path}"
 symbols_root="${TELEGRAM_SYMBOLS_ROOT:-${TELEGRAM_BUILD_ROOT:-$HOME}/telegram-symbols}"
 skipped="$symbols_root/${CI_PROJECT_ID:-none}/${CI_PIPELINE_ID:-none}/$selection.skipped"
 if [ ! -d "$selection" ] && [ -f "$skipped" ]; then
-    echo "The $selection build of this pipeline was skipped because Telegram didn't change: no symbols to upload"
+    echo "Telegram $selection wasn't built in this pipeline (unchanged or skipped with SKIP_APPS): no symbols to upload"
     exit 0
 fi
 

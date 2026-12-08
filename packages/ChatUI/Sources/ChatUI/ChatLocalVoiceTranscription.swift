@@ -12,15 +12,16 @@ enum LocalVoiceTranscriptionUpdate {
     case failed
 }
 
-private func voiceTranscriptionPath(account: Account, message: Message, file: TelegramMediaFile) -> Signal<String?, NoError> {
+private func voiceTranscriptionPath(account: Account, message: Message, file: TelegramMediaFile, localOnly: Bool) -> Signal<String?, NoError> {
     if let resource = file.resource as? LocalFileReferenceMediaResource {
         return .single(resource.localFilePath)
     }
     let mediaBox = account.postbox.mediaBox
-    let reference = FileMediaReference.message(message: MessageReference(message), media: file)
     let ready = mediaBox.resourceData(file.resource)
     |> take(1)
     |> map { $0.complete ? $0.storagePath : nil }
+    if localOnly { return ready }
+    let reference = FileMediaReference.message(message: MessageReference(message), media: file)
     let fetched = fetchedMediaResource(mediaBox: mediaBox, userLocation: .peer(message.id.peerId), userContentType: .init(file: file), reference: reference.resourceReference(file.resource), statsCategory: .audio)
     return (fetched
     |> ignoreValues
@@ -30,8 +31,8 @@ private func voiceTranscriptionPath(account: Account, message: Message, file: Te
 }
 
 @available(macOS 10.15, *)
-func locallyTranscribeVoiceMessage(account: Account, message: Message, file: TelegramMediaFile) -> Signal<LocalVoiceTranscriptionUpdate, NoError> {
-    return voiceTranscriptionPath(account: account, message: message, file: file)
+func locallyTranscribeVoiceMessage(account: Account, message: Message, file: TelegramMediaFile, localOnly: Bool) -> Signal<LocalVoiceTranscriptionUpdate, NoError> {
+    return voiceTranscriptionPath(account: account, message: message, file: file, localOnly: localOnly)
     |> mapToSignal { path -> Signal<LocalVoiceTranscriptionUpdate, NoError> in
         guard let path else {
             return .single(.failed)
@@ -86,7 +87,7 @@ func locallyTranscribeVoiceMessage(account: Account, message: Message, file: Tel
         }
     }
     |> mapToSignal { update -> Signal<LocalVoiceTranscriptionUpdate, NoError> in
-        guard case let .complete(transcript) = update else {
+        guard !localOnly, case let .complete(transcript) = update else {
             return .single(update)
         }
         guard let entry = CodableEntry(transcript) else {

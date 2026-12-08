@@ -15,7 +15,9 @@ state isOwnWallet = true
 state displaysAddress = false
 state reduceMotion = false from motion.reduced()
 
-func groupAt(addr, i) = substring(addr, i * 4, min(count(addr), (i + 1) * 4))
+func addressGroups(addr) = map(range(0, ceil(count(addr) / 4)), i => substring(addr, i * 4, (i + 1) * 4))
+func ringText(groups) = count(groups) == 0 ? "" : "· " + upper(join(groups, " ")) + " "
+func qrPayload(addr) = addr == "" ? "" : "ton://transfer/" + addr
 
 on dismiss() { ui.done() }
 
@@ -44,7 +46,9 @@ on buyResult(status) {
 }
 
 ScrollView {
-    let groupCount = ceil(count(address) / 4)
+    let groups = addressGroups(address)
+    let artwork = walletReceive.artwork(address, ringText(groups), qrPayload(address))
+    let groupCount = count(groups)
     let rowCount = ceil(groupCount / 3)
     let captionText = l10n(isOwnWallet ? "Wallet.ReceiveController.Caption" : "Wallet.ReceiveController.PeerCaption")
     let actionTitle = displaysAddress
@@ -57,9 +61,9 @@ ScrollView {
             VStack(spacing: 0, alignment: .center) {
                 ZStack {
                     if reduceMotion {
-                        Image("walletReceive:ring:" + address).fillWidth().fillHeight()
+                        Image(artwork.ring).fillWidth().fillHeight()
                     } else {
-                        Media("walletReceive:ring:" + address).fillWidth().fillHeight()
+                        Media(artwork.ring).fillWidth().fillHeight()
                     }
                 }.frame(width: 332, height: 344).accessibility(role: "none")
             }.padding(top: 60).fillWidth().pixelCenter()
@@ -71,7 +75,7 @@ ScrollView {
                     if !displaysAddress {
                         VStack(spacing: 0) {
                             ZStack(alignment: .topLeading) {
-                                Image("walletReceive:qr:" + address)
+                                Image(artwork.qr)
                                     .frame(width: 236, height: 236)
                                     .transition("none")
                                     .accessibility(l10n("VoiceOver.Common.QRCode"), role: "image", value: address)
@@ -94,7 +98,7 @@ ScrollView {
                                             let idx = r * 3 + c
                                             if idx < groupCount {
                                                 HStack(spacing: 0) {
-                                                    Text(groupAt(address, idx))
+                                                    Text(groups[idx])
                                                         .font(size: 17, weight: "semibold")
                                                         .monospaced()
                                                         .color(idx % 2 == 0 ? "#000000" : "#8e8e93")

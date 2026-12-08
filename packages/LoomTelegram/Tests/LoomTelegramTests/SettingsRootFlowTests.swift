@@ -19,7 +19,10 @@ import LoomTelegram
 // 14. Every row tap goes through settingsRoot.open(id), which SettingsUI resolves to a SettingsRootAction and performs directly.
 final class SettingsRootFlowTests: XCTestCase {
     private final class Localization: LoomEnvironment {
-        func localized(_ key: String) -> String { key }
+        func localized(_ key: String) -> String {
+            ["VoiceOver.Common.Scam": "Scam", "VoiceOver.Common.Fake": "Fake", "VoiceOver.Common.Verified": "Verified",
+             "Account.ViewController.Money": "Money", "Account.ViewController.On": "On"][key] ?? key
+        }
     }
 
     private final class Measurer: TextMeasurer {
@@ -46,32 +49,31 @@ final class SettingsRootFlowTests: XCTestCase {
 
     private func data(_ overrides: [String: Value] = [:]) -> Value {
         var record: [String: Value] = [
-            "ready": .bool(true), "g": .int(1), "user": .bool(true), "rounded": .bool(true), "header": header(), "premium": .bool(false), "statusSet": .bool(false), "show2Fa": .bool(false),
-            "support": .bool(false), "accounts": .list([]), "canAdd": .bool(true), "wallet": .bool(false), "walletTitle": .string("Money"), "walletText": .string(""),
-            "bots": .list([]), "hasProxy": .bool(false), "proxy": .string(""), "notificationsDenied": .bool(false), "lockdown": .bool(false), "lockdownText": .string(""),
-            "sessions": .int(3), "language": .string("English"), "filters": .bool(true), "update": .bool(false), "updateText": .string(""), "passport": .bool(false),
-            "premiumBlocked": .bool(false), "stars": .bool(false), "starsText": .string(""), "ton": .bool(false), "tonTitle": .string("Ton"), "tonText": .string(""),
-            "dictator": .bool(false), "dictatorTitle": .string("Dictator"), "dictatorText": .string(""), "version": .string("Telegram 12.0"),
+            "ready": true, "g": 1, "rounded": true, "header": header(), "isPremium": false,
+            "support": false, "accounts": [], "canAdd": true, "show2Fa": false, "wallet": false,
+            "bots": [], "notificationsDenied": false, "lockdown": false, "decimalSeparator": ".",
+            "sessions": 3, "language": "English", "passport": false, "showsPremium": true, "version": "Telegram 12.0",
         ]
         for (key, value) in overrides { record[key] = value }
         return .record(LoomRecord(record))
     }
 
-    private func header(premium: Bool = false, mark: String = "", story: Value = .null, markWidth: Int = 20, title: String = "Ada Lovelace", details: String = "+1 555 0100\n@ada", video: String = "") -> Value {
+    private func header(premium: Bool = false, mark: String = "", story: Value = .null, markWidth: Int = 20, title: String = "Ada Lovelace", phone: String = "+1 555 0100", username: String = "ada", emojiStatus: Bool = false, video: String = "") -> Value {
         .record([
-            "title": .string(title), "details": .string(details),
-            "avatar": .string("avatar"), "avatarLabel": .string("Photo of Ada Lovelace"),
+            "title": .string(title), "phone": .string(phone), "username": .string(username), "emojiStatus": .bool(emojiStatus),
+            "avatar": .string("avatar"),
             "video": .string(video), "premium": .bool(premium), "mark": .string(mark),
             "markWidth": .int(mark.isEmpty ? 0 : markWidth), "story": story,
         ])
     }
 
-    private func make(_ value: Value, calls: @escaping (String, [Value]) -> Void = { _, _ in }) throws -> LoomRuntime {
+    private func make(_ value: Value, destination: ((@escaping (Value) -> Void) -> Void)? = nil, calls: @escaping (String, [Value]) -> Void = { _, _ in }) throws -> LoomRuntime {
         var directory = URL(fileURLWithPath: #filePath)
         for _ in 0..<4 { directory.deleteLastPathComponent() }
         let source = try String(contentsOf: directory.appendingPathComponent("SettingsUI/Sources/SettingsUI/Loom/settings.root.loom"), encoding: .utf8)
         let libraries = LoomTelegramLibraries.registry()
         libraries.implementSource("settingsRoot.state") { _, _, update in update(value); return {} }
+        libraries.implementSource("settingsRoot.destination") { _, _, update in destination?(update); return {} }
         for name in ["open", "menu"] {
             libraries.implementAction("settingsRoot.\(name)") { args, _ in calls(name, args) }
         }
@@ -113,9 +115,9 @@ final class SettingsRootFlowTests: XCTestCase {
 
     func testEveryRowOpensThroughTheLibrary() throws {
         var log: [String] = []
-        let runtime = try make(data(["premium": .bool(true), "show2Fa": .bool(true), "wallet": .bool(true), "hasProxy": .bool(true), "update": .bool(true), "passport": .bool(true), "stars": .bool(true), "ton": .bool(true), "dictator": .bool(true), "dictatorText": .string("on"),
-                                     "accounts": .list([.record(["id": .string("42"), "avatar": .string("a"), "title": .string("Second"), "current": .bool(false)])]),
-                                     "bots": .list([.record(["id": .string("bot:7"), "title": .string("Bot"), "icon": .string("bot:7"), "isNew": .bool(true)])])])) { name, args in
+        let runtime = try make(data(["isPremium": .bool(true), "show2Fa": .bool(true), "wallet": .bool(true), "proxy": ["enabled": true, "online": false], "updateText": "", "passport": .bool(true), "stars": ["units": 1, "total": 1], "nanotons": 0, "dictatorStatus": "on",
+                                     "accounts": .list([.record(["id": .string("42"), "avatar": .string("a"), "title": .string("Second")])]),
+                                     "bots": .list([.record(["id": .string("bot:7"), "title": .string("Bot"), "icon": .string("bot:7"), "notActivated": .bool(true)])])])) { name, args in
             log.append(name + ":" + args.map(\.text).joined(separator: ","))
         }
         let all = ids(runtime)
@@ -126,7 +128,7 @@ final class SettingsRootFlowTests: XCTestCase {
 
     func testHeaderDrawsProfileAndRoutesItsActions() throws {
         var log: [String] = []
-        let story = Value.record(["count": .int(2), "unseen": .int(1), "active": .bool(true), "close": .bool(true), "live": .bool(false)])
+        let story = Value.record(["count": .int(2), "unseen": .int(1), "hasUnseen": .bool(false), "close": .bool(true), "live": .bool(false)])
         let runtime = try make(data(["header": header(premium: true, mark: "peerStatus:1", story: story)])) { name, args in
             log.append(name + ":" + args.map(\.text).joined(separator: ","))
         }
@@ -161,7 +163,7 @@ final class SettingsRootFlowTests: XCTestCase {
 
     func testHeaderWithoutStoryUsesFullSizeAvatarAndOnlyPremiumStatusIsTappable() throws {
         let longText = String(repeating: "A", count: 60)
-        let runtime = try make(data(["header": header(mark: "peerStatus:verified", markWidth: 58, title: longText, details: longText)]))
+        let runtime = try make(data(["header": header(mark: "peerStatus:verified", markWidth: 58, title: longText, phone: longText, username: "")]))
         let info = try XCTUnwrap(element(runtime, "info"))
         XCTAssertEqual(elements(info).first { $0.style.id == "info-avatar" }?.style.width, 60)
         XCTAssertFalse(elements(info).contains { $0.kind == .storyRing })
@@ -200,7 +202,7 @@ final class SettingsRootFlowTests: XCTestCase {
 
     func testAccountMenu() throws {
         var log: [String] = []
-        let runtime = try make(data(["accounts": .list([.record(["id": .string("42"), "avatar": .string("a"), "title": .string("Second"), "current": .bool(false)])])])) { name, args in
+        let runtime = try make(data(["accounts": .list([.record(["id": .string("42"), "avatar": .string("a"), "title": .string("Second")])])])) { name, args in
             log.append(name + ":" + args.map(\.text).joined(separator: ","))
         }
         XCTAssertTrue(runtime.handle("menu", [.string("account:42")]))
@@ -209,10 +211,10 @@ final class SettingsRootFlowTests: XCTestCase {
 
     func testAccountAccessibilityLabelsAppendTrustStatus() throws {
         let runtime = try make(data(["accounts": [
-            ["id": "42", "title": "Alice", "trustLabel": "Scam", "badge": ""],
-            ["id": "43", "title": "Bob", "trustLabel": "Fake", "badge": ""],
-            ["id": "44", "title": "Charlie", "trustLabel": "Verified", "badge": ""],
-            ["id": "45", "title": "Diana", "trustLabel": "", "badge": ""],
+            ["id": "42", "title": "Alice", "scam": true],
+            ["id": "43", "title": "Bob", "fake": true],
+            ["id": "44", "title": "Charlie", "verified": true],
+            ["id": "45", "title": "Diana"],
         ]]))
         for (id, title, label) in [
             ("42", "Alice", "Alice, Scam"),
@@ -228,15 +230,15 @@ final class SettingsRootFlowTests: XCTestCase {
     }
 
     func testAccountUnreadBadge() throws {
-        let runtime = try make(data(["accounts": .list([
-            .record(["id": .string("42"), "avatar": .string("a"), "title": .string("Second"), "current": .bool(false), "badge": .string("1.5K"), "mark": .string("peerStatus:42"), "markWidth": .int(16)]),
-            .record(["id": .string("43"), "avatar": .string("b"), "title": .string("Third"), "current": .bool(false), "badge": .string("")]),
+        let runtime = try make(data(["decimalSeparator": ",", "accounts": .list([
+            .record(["id": .string("42"), "avatar": .string("a"), "title": .string("Second"), "unread": 1500, "mark": .string("peerStatus:42"), "markWidth": .int(16)]),
+            .record(["id": .string("43"), "avatar": .string("b"), "title": .string("Third"), "unread": 0]),
         ])]))
         let second = try XCTUnwrap(element(runtime, "account:42"))
-        XCTAssertEqual(texts(second), ["Second", "1.5K"])
+        XCTAssertEqual(texts(second), ["Second", "1,5K"])
         XCTAssertEqual(second.style.cornerRadius, 20)
         let pill = try XCTUnwrap(elements(second).first { $0.style.background == .token("accent") })
-        XCTAssertEqual(texts(pill), ["1.5K"])
+        XCTAssertEqual(texts(pill), ["1,5K"])
         XCTAssertEqual(second.style.pressOpacity, 1)
         XCTAssertNil(second.style.hoverColor)
         let mark = try XCTUnwrap(elements(second).first { $0.style.id == "account-status:42" })
@@ -249,7 +251,7 @@ final class SettingsRootFlowTests: XCTestCase {
 
     func testWideAccountMarkReservesOnly25Points() throws {
         let runtime = try make(data(["accounts": .list([
-            .record(["id": .string("42"), "avatar": .string("a"), "title": .string(String(repeating: "A", count: 60)), "current": .bool(false), "badge": .string(""), "mark": .string("peerStatus:42"), "markWidth": .int(36)]),
+            .record(["id": .string("42"), "avatar": .string("a"), "title": .string(String(repeating: "A", count: 60)), "unread": 0, "mark": .string("peerStatus:42"), "markWidth": .int(36)]),
         ])]))
         LayoutEngine(measurer: Measurer()).layout(runtime.root, in: CGSize(width: 380, height: 1000))
         let account = try XCTUnwrap(element(runtime, "account:42"))
@@ -267,7 +269,7 @@ final class SettingsRootFlowTests: XCTestCase {
         XCTAssertNotNil(element(runtime, "account-edit"))
         XCTAssertTrue(elements(runtime.root).contains { $0.style.id == "search" && $0.kind == .searchField })
         XCTAssertEqual(try XCTUnwrap(elements(runtime.root).first { $0.style.id == "header" }).style.height, 90)
-        runtime.set("sidebar", .bool(true))
+        runtime.set("folders", ["sidebar": true, "empty": false])
         _ = runtime.flush()
         XCTAssertEqual(elements(runtime.root).filter { $0.style.id == "account-qr-code" }.count, 1)
         let list = try XCTUnwrap(elements(runtime.root).first { $0.style.id == "list" })
@@ -329,20 +331,20 @@ final class SettingsRootFlowTests: XCTestCase {
     }
 
     func testVisibilityRules() throws {
-        var runtime = try make(data(["support": .bool(true), "accounts": .list([.record(["id": .string("42"), "avatar": .string("a"), "title": .string("Second"), "current": .bool(false)])])]))
+        var runtime = try make(data(["support": .bool(true), "accounts": .list([.record(["id": .string("42"), "avatar": .string("a"), "title": .string("Second")])])]))
         XCTAssertFalse(ids(runtime).contains("account:42"))
         XCTAssertFalse(ids(runtime).contains("addAccount"))
-        runtime = try make(data(["premiumBlocked": .bool(true), "canAdd": .bool(false), "filters": .bool(false)]))
+        runtime = try make(data(["showsPremium": false, "canAdd": .bool(false), "filters": .bool(false)]))
         for id in ["premium", "business", "gift", "addAccount", "filters"] { XCTAssertFalse(ids(runtime).contains(id), id) }
-        runtime = try make(data(["user": .bool(false)]))
+        runtime = try make(data(["header": .null]))
         XCTAssertFalse(ids(runtime).contains("setProfileColor"))
         XCTAssertFalse(elements(runtime.root).contains { $0.style.id == "info" })
     }
 
     func testStatusTitleAndValues() throws {
-        var runtime = try make(data(["premium": .bool(true), "statusSet": .bool(true)]))
+        var runtime = try make(data(["isPremium": .bool(true), "header": header(emojiStatus: true)]))
         XCTAssertEqual(texts(try XCTUnwrap(element(runtime, "setStatus"))), ["AccountSettings.ChangeStatus"])
-        runtime = try make(data(["premium": .bool(true)]))
+        runtime = try make(data(["isPremium": .bool(true)]))
         XCTAssertEqual(texts(try XCTUnwrap(element(runtime, "setStatus"))), ["AccountSettings.UpdateStatus"])
         XCTAssertEqual(texts(try XCTUnwrap(element(runtime, "sessions"))), ["PrivacySettings.ActiveSessions", "3"])
         XCTAssertEqual(texts(try XCTUnwrap(element(runtime, "language"))), ["AccountSettings.Language", "English"])
@@ -353,13 +355,15 @@ final class SettingsRootFlowTests: XCTestCase {
         let notifications = try XCTUnwrap(element(try make(data(["notificationsDenied": .bool(true)])), "notifications"))
         XCTAssertFalse(elements(notifications).contains { $0.kind == .image && $0.style.image == "next" })
         XCTAssertTrue(elements(notifications).contains { $0.kind == .image && $0.style.image == "settingsRoot:1:notificationsDenied" })
-        let privacy = try XCTUnwrap(element(try make(data(["lockdown": .bool(true), "lockdownText": .string("On")])), "privacy"))
+        let privacy = try XCTUnwrap(element(try make(data(["lockdown": .bool(true), "shieldAvailable": false])), "privacy"))
         XCTAssertEqual(texts(privacy), ["AccountSettings.PrivacyAndSecurity", "On"])
     }
 
     func testOpenSectionIsHighlighted() throws {
-        let runtime = try make(data())
-        runtime.set("selected", .string("sessions"))
+        var navigate: ((Value) -> Void)?
+        let runtime = try make(data(), destination: { navigate = $0 })
+        let publish = try XCTUnwrap(navigate)
+        publish(["screen": "settings.sessions"])
         _ = runtime.flush()
         let sessions = try XCTUnwrap(element(runtime, "sessions"))
         XCTAssertEqual(sessions.style.background, .token("accent"))
@@ -372,20 +376,20 @@ final class SettingsRootFlowTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(element(runtime, "general")).style.accessibilitySelected, false)
         XCTAssertEqual(try XCTUnwrap(element(runtime, "info")).style.accessibilitySelected, false)
 
-        runtime.set("selected", .string("info"))
+        publish(["screen": "settings.editAccountInfo"])
         _ = runtime.flush()
         XCTAssertNotEqual(try XCTUnwrap(element(runtime, "sessions")).style.background, .token("accent"))
         XCTAssertEqual(try XCTUnwrap(element(runtime, "sessions")).style.accessibilitySelected, false)
         XCTAssertEqual(try XCTUnwrap(element(runtime, "info")).style.accessibilitySelected, true)
 
-        runtime.set("selected", .string(""))
+        publish(["screen": "unknown.screen"])
         _ = runtime.flush()
         XCTAssertNotEqual(try XCTUnwrap(element(runtime, "sessions")).style.background, .token("accent"))
         XCTAssertEqual(try XCTUnwrap(element(runtime, "info")).style.accessibilitySelected, false)
     }
 
     func testTheNewBadgeCapsuleHugsItsLabelAndKeepsASixPointGap() throws {
-        let runtime = try make(data(["bots": .list([.record(["id": .string("bot:7"), "title": .string("Bot"), "icon": .string("bot:7"), "isNew": .bool(true)])])]))
+        let runtime = try make(data(["bots": .list([.record(["id": .string("bot:7"), "title": .string("Bot"), "icon": .string("bot:7"), "notActivated": .bool(true)])])]))
         let row = try XCTUnwrap(element(runtime, "bot:7"))
         LayoutEngine(measurer: Measurer()).layout(runtime.root, in: CGSize(width: 380, height: 1350))
         let badge = try XCTUnwrap(elements(row).first { $0.style.margin?.leading == 6 })
@@ -398,7 +402,7 @@ final class SettingsRootFlowTests: XCTestCase {
     }
 
     func testAccountActionsAndMoneyBadgeUseLegacySpacing() throws {
-        let runtime = try make(data(["premium": .bool(true), "show2Fa": .bool(true), "wallet": .bool(true)]))
+        let runtime = try make(data(["isPremium": .bool(true), "show2Fa": .bool(true), "wallet": .bool(true)]))
         for id in ["setStatus", "setProfileColor", "set2Fa", "addAccount"] {
             let row = try XCTUnwrap(element(runtime, id))
             let icon = try XCTUnwrap(elements(row).first { $0.kind == .image })

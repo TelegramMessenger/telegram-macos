@@ -121,9 +121,9 @@ final class ColdStartLockLoomBridgeTests: XCTestCase {
         }
 
         func showRecovery(retry: Bool) {
-            model.showRecovery(text: "Unavailable", retryTitle: "Try Again", retry: retry ? { [unowned self] in self.ran.append("retry") } : nil, actions: [
-                (title: "Log Out and Reset…", action: { [unowned self] in self.ran.append("reset") }),
-                (title: "Quit", action: { [unowned self] in self.ran.append("quit") }),
+            model.showRecovery(.deviceKeyUnavailable, retry: retry ? { [unowned self] in self.ran.append("retry") } : nil, actions: [
+                (kind: .reset, action: { [unowned self] in self.ran.append("reset") }),
+                (kind: .quit, action: { [unowned self] in self.ran.append("quit") }),
             ])
             _ = runtime.flush()
         }
@@ -140,7 +140,7 @@ final class ColdStartLockLoomBridgeTests: XCTestCase {
         try fixture.load()
         XCTAssertEqual(fixture.attached, 1)
         XCTAssertEqual(fixture.started, 1)
-        XCTAssertEqual(fixture.lock("entry"), .bool(true))
+        XCTAssertEqual(fixture.lock("recovery"), .null)
         XCTAssertNotNil(fixture.find("passcode"))
     }
 
@@ -148,8 +148,8 @@ final class ColdStartLockLoomBridgeTests: XCTestCase {
         let fixture = Fixture()
         try fixture.load()
         fixture.showRecovery(retry: true)
-        XCTAssertEqual(fixture.lock("actions"), .list([.string("Log Out and Reset…"), .string("Quit")]))
-        XCTAssertEqual(fixture.lock("retry"), .string("Try Again"))
+        XCTAssertEqual(fixture.lock("actions"), .list([.string("reset"), .string("quit")]))
+        XCTAssertEqual(fixture.lock("canRetry"), .bool(true))
         XCTAssertNil(fixture.find("passcode"))
         try fixture.tap("action1")
         try fixture.tap("action0")
@@ -161,7 +161,7 @@ final class ColdStartLockLoomBridgeTests: XCTestCase {
         let fixture = Fixture()
         try fixture.load()
         fixture.showRecovery(retry: false)
-        XCTAssertEqual(fixture.lock("retry"), .string(""))
+        XCTAssertEqual(fixture.lock("canRetry"), .bool(false))
         XCTAssertNil(fixture.find("retry"))
         try fixture.tap("action0")
         XCTAssertEqual(fixture.ran, ["reset"])
@@ -227,7 +227,7 @@ final class ColdStartLockLoomBridgeTests: XCTestCase {
         _ = fixture.runtime.flush()
         XCTAssertEqual(fixture.calls, ["ui.shake:passcode", "ui.focus:passcode"])
         XCTAssertEqual(fixture.input?.secretText, "")
-        XCTAssertEqual(fixture.lock("entry"), .bool(true))
+        XCTAssertEqual(fixture.lock("recovery"), .null)
         fixture.close()
     }
 

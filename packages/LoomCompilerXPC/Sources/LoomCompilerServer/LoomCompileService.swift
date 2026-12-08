@@ -11,6 +11,28 @@ public final class LoomCompileSession: NSObject, LoomCompileServiceXPC {
     private static let addonPreludeCache = LoomCompiler.PreludeCache()
     public static let stackSize = 64 * 1024 * 1024
 
+    public func parseDeveloperRequest(_ data: Data, reply: @escaping (String?, String?, String?, [String: String]?) -> Void) {
+        #if !APP_STORE
+        struct Request: Decodable {
+            let v: Int
+            let id: String
+            let method: String
+            let token: String?
+            let params: [String: String]
+        }
+        guard data.count <= 8 << 20, let request = try? JSONDecoder().decode(Request.self, from: data),
+              request.v == 1, (1...64).contains(request.id.utf8.count), request.method.utf8.count <= 32,
+              (request.token?.utf8.count ?? 0) <= 64, request.params.count <= 4,
+              request.params.keys.allSatisfy({ $0.utf8.count <= 16 }) else {
+            reply(nil, nil, nil, nil)
+            return
+        }
+        reply(request.id, request.method, request.token, request.params)
+        #else
+        reply(nil, nil, nil, nil)
+        #endif
+    }
+
     public func ping(reply: @escaping (Bool) -> Void) {
         reply(true)
     }
@@ -59,6 +81,24 @@ public final class LoomCompileSession: NSObject, LoomCompileServiceXPC {
                         modules: Self.resolve(modules), sourceID: sourceID, plugin: true, reply: reply)
     }
 
+    public func diagnoseDeveloperPlugin(_ source: Data, modules: LoomCompileModulesXPC, sourceID: String, reply: @escaping ([[String: String]]?) -> Void) {
+        #if !APP_STORE
+        guard sourceID.utf8.count <= 4096 else { reply(nil); return }
+        var reports: [[String: String]] = []
+        func report(_ severity: String, _ file: String?, _ line: Int, _ column: Int, _ message: String) {
+            reports.append(["severity": severity, "file": file.flatMap { $0.utf8.count <= 4096 ? $0 : nil } ?? sourceID,
+                            "line": String(line), "column": String(column), "message": LoomCompilerXPCInterface.boundedDiagnostic(message)])
+        }
+        compileOnWorker(source, prelude: nil, trust: Int32(LoomTrust.user.rawValue), includeTelegramReads: false,
+                        modules: Self.resolve(modules), sourceID: sourceID, plugin: true, report: report) { _, _, _, message, line, column in
+            if let message, reports.last?["severity"] != "error" { report("error", sourceID, Int(line), Int(column), message) }
+            reply(reports)
+        }
+        #else
+        reply(nil)
+        #endif
+    }
+
     private static func resolve(_ modules: LoomCompileModulesXPC) -> LoomModuleResolver {
         { path, importer in
             let response = LoomCompilerReply<Result<LoomModuleSource, LoomCompilation.Failure>>()
@@ -77,9 +117,9 @@ public final class LoomCompileSession: NSObject, LoomCompileServiceXPC {
         }
     }
 
-    private func compileOnWorker(_ source: Data, prelude: Data?, trust: Int32, includeTelegramReads: Bool, modules: LoomModuleResolver?, sourceID: String?, plugin: Bool = false, widget: Bool = false, reply: @escaping (Data?, Data?, Data?, String?, Int32, Int32) -> Void) {
+    private func compileOnWorker(_ source: Data, prelude: Data?, trust: Int32, includeTelegramReads: Bool, modules: LoomModuleResolver?, sourceID: String?, plugin: Bool = false, widget: Bool = false, report: ((String, String?, Int, Int, String) -> Void)? = nil, reply: @escaping (Data?, Data?, Data?, String?, Int32, Int32) -> Void) {
         let thread = Thread {
-            let result = LoomCompileSession.run(source, prelude: prelude, trust: trust, modules: modules, sourceID: sourceID, includeTelegramReads: includeTelegramReads, plugin: plugin, widget: widget)
+            let result = LoomCompileSession.run(source, prelude: prelude, trust: trust, modules: modules, sourceID: sourceID, includeTelegramReads: includeTelegramReads, plugin: plugin, widget: widget, report: report)
             reply(result.bytes, result.map, result.warnings, result.message, result.line, result.column)
         }
         thread.stackSize = LoomCompileSession.stackSize
@@ -87,7 +127,7 @@ public final class LoomCompileSession: NSObject, LoomCompileServiceXPC {
         thread.start()
     }
 
-    public static func run(_ source: Data, prelude: Data?, trust: Int32, modules: LoomModuleResolver? = nil, sourceID: String? = nil, includeTelegramReads: Bool = false, plugin: Bool = false, widget: Bool = false) -> (bytes: Data?, map: Data?, warnings: Data?, message: String?, line: Int32, column: Int32) {
+    public static func run(_ source: Data, prelude: Data?, trust: Int32, modules: LoomModuleResolver? = nil, sourceID: String? = nil, includeTelegramReads: Bool = false, plugin: Bool = false, widget: Bool = false, report: ((String, String?, Int, Int, String) -> Void)? = nil) -> (bytes: Data?, map: Data?, warnings: Data?, message: String?, line: Int32, column: Int32) {
         guard source.count <= LoomCompilerXPCInterface.maximumSourceBytes, (prelude?.count ?? 0) <= LoomCompilerXPCInterface.maximumPreludeBytes else {
             return (nil, nil, nil, "input too large", 0, 0)
         }
@@ -101,7 +141,7 @@ public final class LoomCompileSession: NSObject, LoomCompileServiceXPC {
             return (nil, nil, nil, "widgets require at most 64 KiB of Loom source", 0, 0)
         }
         let preludeText = prelude.flatMap { String(data: $0, encoding: .utf8) }
-        let watchdog = DispatchWorkItem { exit(3) }
+        let watchdog = DispatchWorkItem { _exit(3) }
         DispatchQueue.global().asyncAfter(deadline: .now() + LoomCompilerXPCInterface.requestWatchdog, execute: watchdog)
         defer { watchdog.cancel() }
         do {
@@ -114,6 +154,7 @@ public final class LoomCompileSession: NSObject, LoomCompileServiceXPC {
             let (document, map) = try LoomCompiler.compileWithSourceMap(text, prelude: addon ? LoomAddonPrelude.source : preludeText, preludeCache: addon ? addonPreludeCache : preludeCache, libraries: libraries, trust: level, modules: modules, sourceID: sourceID, warnings: {
                 if warnings.count < LoomCompilerXPCInterface.maximumWarnings {
                     warnings.append(($0.message, $0.line, $0.column))
+                    report?("warning", $0.file, $0.line, $0.column, $0.message)
                 }
             })
             if !plugin, level == .app, let failure = LoomShaders.compileError(document) { return (nil, nil, nil, LoomCompilerXPCInterface.boundedDiagnostic(failure.message), Int32(clamping: failure.line), Int32(clamping: failure.column)) }
@@ -122,6 +163,7 @@ public final class LoomCompileSession: NSObject, LoomCompileServiceXPC {
             guard bytes.count <= LoomCompilerXPCInterface.maximumDocumentBytes else { return (nil, nil, nil, "the compiled screen is too large", 0, 0) }
             return (bytes, LoomCompilerXPCInterface.encodeSourceMap(map), LoomCompilerXPCInterface.encodeWarnings(warnings), nil, 0, 0)
         } catch let e as CompileError {
+            report?("error", e.file, e.line, e.column, e.message)
             return (nil, nil, nil, LoomCompilerXPCInterface.boundedDiagnostic(e.message), Int32(clamping: e.line), Int32(clamping: e.column))
         } catch {
             return (nil, nil, nil, LoomCompilerXPCInterface.boundedDiagnostic(String(describing: error)), 0, 0)

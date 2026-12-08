@@ -329,7 +329,7 @@ final class WalletRecipientSubmoduleCompatibilityTests: WalletUITestCase {
         XCTAssertTrue(walletRecipientIsEligiblePeer(self.user(100), accountPeerId: self.accountPeerId))
     }
 
-    func testAddressQueryDetectionMatchesSubmodule() {
+    func testAddressQueryDetectionMatchesSubmodule() throws {
         let friendly = self.friendlyAddress(hashByte: 0x22, bounceable: true)
         let filler20 = String(repeating: "x", count: 20)
         let filler31 = String(repeating: "x", count: 31)
@@ -342,11 +342,12 @@ final class WalletRecipientSubmoduleCompatibilityTests: WalletUITestCase {
         queries += [self.rawAddress(hashByte: 0x33), "-1:abc", "0:", "12x:abc", "abc:def"]
         queries += ["ton://transfer/" + friendly, "TON://transfer/x", "ton:/x"]
         for query in queries {
-            XCTAssertEqual(walletRecipientQueryLooksLikeAddress(query), submodulePeerSelectionIsAddressQuery(query), query)
+            let tree = try WalletRecipientTestTree(WalletRecipientState(address: "unresolved", resolveFailed: true), query: query)
+            XCTAssertEqual(tree.texts.contains("Wallet.RecipientNoResultsItem.InvalidAddress"), submodulePeerSelectionIsAddressQuery(query), query)
         }
     }
 
-    func testRecipientSearchSessionMatchesSubmodule() {
+    func testRecipientSearchSessionMatchesSubmodule() throws {
         let alice = self.user(10, firstName: "Alice")
         let bob = self.user(11, firstName: "Bob")
         let carol = self.user(12, firstName: "Carol")
@@ -411,10 +412,13 @@ final class WalletRecipientSubmoduleCompatibilityTests: WalletUITestCase {
                 actual.resolved = recipient
                 actual.resolveFailed = recipient == nil
             }
-            XCTAssertEqual(walletMatchingPeers(actual).map(\.id), submodule.entries(peers: chats), "step \(index)")
-            XCTAssertEqual(walletShowsNoRecipientResults(actual), submodule.displaysNoResults(peers: chats), "step \(index)")
-            if walletShowsNoRecipientResults(actual) {
-                XCTAssertEqual(walletRecipientQueryLooksLikeAddress(actual.address), submodulePeerSelectionIsAddressQuery(submodule.query), "step \(index)")
+            let tree = try WalletRecipientTestTree(actual)
+            let expectedPeers = submodule.entries(peers: chats)
+            XCTAssertEqual(tree.ids.filter { $0.hasPrefix("peer.") }, expectedPeers.map { "peer." + String($0.toInt64()) }, "step \(index)")
+            XCTAssertEqual(walletMatchingPeers(actual).map(\.id), expectedPeers, "step \(index)")
+            XCTAssertEqual(tree.ids.contains("noResults"), submodule.displaysNoResults(peers: chats), "step \(index)")
+            if tree.ids.contains("noResults") {
+                XCTAssertEqual(tree.texts.contains("Wallet.RecipientNoResultsItem.InvalidAddress"), submodulePeerSelectionIsAddressQuery(submodule.query), "step \(index)")
             }
         }
     }

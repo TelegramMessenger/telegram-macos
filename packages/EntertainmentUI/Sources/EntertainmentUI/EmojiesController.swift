@@ -39,6 +39,6 @@ public func EmojiesController(
         controller?.analyticsScreen = analyticsScreen
     }
     controller?.bar = .init(height: 0)
-    controller?._frameRect = NSMakeRect(0, 0, 350, 300)
+    controller?._frameRect = NSMakeRect(0, 0, popupMaterial.isEmpty ? 350 : 320, 300)
     return controller
 }

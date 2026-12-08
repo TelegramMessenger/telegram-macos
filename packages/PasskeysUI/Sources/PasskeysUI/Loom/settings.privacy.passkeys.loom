@@ -25,7 +25,7 @@ state closed = false
 
 on primary() {
     if createEnabled && !closed && initial != nil {
-        let limit = passkeys.limit()
+        let limit = passkeys.limit() ?? 5
         if count(items) >= limit {
             ui.info(l10n("Passkeys.MaxLimitReached", limit))
         } else {
@@ -82,8 +82,8 @@ on close() {
 component PasskeyRow(item, separator) {
     ZStack(alignment: .bottom) {
         HStack(spacing: 10) {
-            if item.emoji != "" {
-                Media(item.emoji).frame(width: 30, height: 30).accessibility(role: "none")
+            if item.emojiId != nil {
+                Media("emoji:\(item.emojiId)").frame(width: 30, height: 30).accessibility(role: "none")
             } else {
                 Spacer().frame(width: 30, height: 30)
             }

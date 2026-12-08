@@ -9,7 +9,6 @@ import TelegramTheme
 import TelegramContext
 import TelegramUtils
 import InputDataUI
-import AvatarUI
 import AlertsUI
 import TelegramMediaUtils
 import SecureIdUtils

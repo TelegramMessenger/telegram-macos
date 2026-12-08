@@ -6,10 +6,11 @@ meta ready = "packs"
 
 import featuredStickers
 
-state packs = ["ready": false, "items": []] from featuredStickers.packs()
+state packs = ["ready": false, "items": [], "installedIds": [:]] from featuredStickers.packs()
 
 component PackRow(pack) {
     let subtitle = l10n("Stickers.Set.Count1_other", pack.count)
+    let installed = packs.installedIds[pack.collectionKey] ?? false
     Row(id: "pack-" + pack.id, height: 50) {
         if pack.thumbnail != "" {
             Media(pack.thumbnail).frame(width: 35, height: 35).accessibility(role: "none")
@@ -22,9 +23,9 @@ component PackRow(pack) {
             Spacer()
             Text(subtitle).font(.body).color(.secondary).lineLimit(1)
         }.padding(v: 7).frame(height: 50).grow().accessibility(role: "none")
-        Image(pack.installed ? "icon.stickersAddedFeatured" : "icon.stickersAddFeatured").id("add-" + pack.id).accessibility(role: "none")
+        Image(installed ? "icon.stickersAddedFeatured" : "icon.stickersAddFeatured").id("add-" + pack.id).accessibility(role: "none")
     }.pixelCenter("round").accessibility(pack.title, role: "button", value: subtitle)
-        .accessibilityAction(pack.installed ? "" : l10n("VoiceOver.Common.Add")) { featuredStickers.open(pack.shortName) }
+        .accessibilityAction(installed ? "" : l10n("VoiceOver.Common.Add")) { featuredStickers.open(pack.shortName) }
         .onTap { featuredStickers.open(pack.shortName) }
 }
 

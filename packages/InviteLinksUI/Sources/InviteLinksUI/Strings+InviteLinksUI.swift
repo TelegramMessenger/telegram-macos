@@ -18,7 +18,6 @@ enum L {
     }
 
     enum editInvitation {
-        static var editTitle: String { Localization.translate(key: "EditInvitation.EditTitle", hash: 0xc23606887a8fae46) }
         static var enterNumber: String { Localization.translate(key: "EditInvitation.EnterNumber", hash: 0x723eb2014b8d9485) }
         static var expiryDate: String { Localization.translate(key: "EditInvitation.ExpiryDate", hash: 0x9b3346c98942592e) }
         static var expiryDesc: String { Localization.translate(key: "EditInvitation.ExpiryDesc", hash: 0xee701608874a7015) }
@@ -29,7 +28,6 @@ enum L {
         static var newTitle: String { Localization.translate(key: "EditInvitation.NewTitle", hash: 0x3e193acead929f01) }
         static var numberOfUsers: String { Localization.translate(key: "EditInvitation.NumberOfUsers", hash: 0xc57697cc7f393852) }
         static var okCreate: String { Localization.translate(key: "EditInvitation.OK.Create", hash: 0x9e3c74cbafb67d93) }
-        static var okSave: String { Localization.translate(key: "EditInvitation.OK.Save", hash: 0x58c7f17dbc4108fd) }
         static var requestApproval: String { Localization.translate(key: "EditInvitation.RequestApproval", hash: 0x2ef14568df27f1a1) }
         static var requestApprovalChannelOff: String { Localization.translate(key: "EditInvitation.RequestApproval.Channel.Off", hash: 0xc3ed1a519cca158f) }
         static var requestApprovalChannelOn: String { Localization.translate(key: "EditInvitation.RequestApproval.Channel.On", hash: 0x79a3609af487bd4a) }

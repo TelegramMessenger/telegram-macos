@@ -10,7 +10,7 @@ import rtmp
 import ui
 
 state peerId = 0
-state credentials = ["status": "loading"] from rtmp.credentials(peerId)
+state credentials = nil from rtmp.credentials(peerId)
 state hideKey = true
 state submitted = false
 
@@ -18,7 +18,7 @@ func visibilityLabel() = l10n(hideKey ? "VoiceOver.Common.Show" : "VoiceOver.Com
 func credential(id) = rtmp.credential(credentials.reference, id)
 
 on copyCredential(id) {
-    if credentials.status == "ready" {
+    if credentials.reference != nil {
         let value = credential(id)
         if value != "" {
             rtmp.copyCredential(value)
@@ -60,7 +60,7 @@ component CredentialRow(id, title, value, canHide = false) {
 
 Screen {
     Header(text: l10n("VoiceChat.RTMP.Info"))
-    if credentials.status == "ready" {
+    if credentials.reference != nil {
         let maskedKey = padStart("", floor(credentials.keyLength / 2), "*")
         Card(trailing: 0) {
             CredentialRow(id: "server-url", title: l10n("VoiceChat.RTMP.ServerURL"), value: credential("server-url"))
@@ -68,7 +68,7 @@ Screen {
             CredentialRow(id: "stream-key", title: l10n("VoiceChat.RTMP.StreamKey"), value: hideKey ? maskedKey : credential("stream-key"), canHide: true)
         }
         Footer(text: l10n("VoiceChat.RTMP.Desc"))
-    } else if credentials.status == "error" {
+    } else if credentials.failed {
         Footer(text: l10n("UnknownError")).color(.red)
     } else {
         Card { LoadingRow().id("loading") }

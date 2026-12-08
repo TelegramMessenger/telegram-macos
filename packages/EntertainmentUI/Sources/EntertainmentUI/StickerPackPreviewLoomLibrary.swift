@@ -139,7 +139,7 @@ public enum StickerPackPreviewLoomLibrary {
             let analytics = session.analytics()
             let journey = AnalyticsStickerJourney(context: analytics, entry: .packRename, source: .stickersSet)
             let event = args[0].text
-            if let controller = StickerPackTitleController(context: context, title: L.stickerPack.previewModalControllerEditNameTitle, text: L.stickerPack.previewModalControllerEditNameText, value: args[2].text, analyticsContext: analytics, journey: journey, apply: { title in
+            if let controller = StickerPackTitleController(context: context, title: L.stickerPack.previewModalControllerEditNameTitle, renaming: true, value: args[2].text, analyticsContext: analytics, journey: journey, apply: { title in
                 call.send(event, [.string(title)])
                 let submission = journey.beginSubmission()
                 _ = analytics.preservingPresentation(context.engine.stickers.renameStickerSetWithResult(packReference: pack.reference, title: title)).start(next: { applied in

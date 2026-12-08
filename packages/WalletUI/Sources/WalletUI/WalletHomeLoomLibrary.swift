@@ -90,8 +90,7 @@ final class WalletHomeLoomSession {
 
     private(set) var state: WalletHomeState
     private var listeners: [Int: (Value) -> Void] = [:]
-    private var titleListeners: [Int: (Value) -> Void] = [:]
-    private var subtitleListeners: [Int: (Value) -> Void] = [:]
+    private var collapseListeners: [Int: (Value) -> Void] = [:]
     private var nextListener = 0
 
     private var isAwaitingAccountProtection = false
@@ -100,8 +99,6 @@ final class WalletHomeLoomSession {
     private var transferToReveal: String?
     private var revealsLatestTransactions = false
     private var headerCollapsed = false
-    private var headerTitle = ""
-    private var headerSubtitle = ""
     private var appeared = false
     private var invalidated = false
     private var paginationScrollObserver: Int?
@@ -237,9 +234,6 @@ final class WalletHomeLoomSession {
         for listener in listeners.values { listener(record.value) }
         media.update(card: record.card)
         collectables.update(state: state.walletState ?? walletContext.stateValue, suppressed: state.suppressedCollectibleAddresses)
-        if headerCollapsed {
-            updateHeader()
-        }
         DispatchQueue.main.async { [weak self] in
             self?.afterTransaction()
         }
@@ -256,20 +250,12 @@ final class WalletHomeLoomSession {
         return { [weak self] in self?.listeners[id] = nil }
     }
 
-    func subscribeTitle(_ update: @escaping (Value) -> Void) -> () -> Void {
+    func subscribeCollapse(_ update: @escaping (Value) -> Void) -> () -> Void {
         let id = nextListener
         nextListener += 1
-        titleListeners[id] = update
-        update(.string(headerTitle))
-        return { [weak self] in self?.titleListeners[id] = nil }
-    }
-
-    func subscribeSubtitle(_ update: @escaping (Value) -> Void) -> () -> Void {
-        let id = nextListener
-        nextListener += 1
-        subtitleListeners[id] = update
-        update(.string(headerSubtitle))
-        return { [weak self] in self?.subtitleListeners[id] = nil }
+        collapseListeners[id] = update
+        update(.bool(headerCollapsed))
+        return { [weak self] in self?.collapseListeners[id] = nil }
     }
 
     func attach(_ call: LoomCall) {
@@ -443,21 +429,7 @@ final class WalletHomeLoomSession {
         let collapsed = headerCollapsed ? fraction > 0.5 : fraction >= 0.6
         guard collapsed != headerCollapsed else { return }
         headerCollapsed = collapsed
-        updateHeader()
-    }
-
-    private func updateHeader() {
-        let balance = headerCollapsed ? walletHomeHeaderBalanceText(state.walletState) : nil
-        let title = balance?.title ?? ""
-        let subtitle = balance?.subtitle ?? ""
-        if title != headerTitle {
-            headerTitle = title
-            for listener in titleListeners.values { listener(.string(title)) }
-        }
-        if subtitle != headerSubtitle {
-            headerSubtitle = subtitle
-            for listener in subtitleListeners.values { listener(.string(subtitle)) }
-        }
+        for listener in collapseListeners.values { listener(.bool(collapsed)) }
     }
 
     // MARK: reveal
@@ -754,33 +726,15 @@ final class WalletHomeLoomSession {
     }
 
     func menu() -> Value {
-        var items: [Value] = []
         let walletState = walletContext.stateValue
-        if case .wallet = walletState.phase {
-            let selected = walletState.fiat.selectedCurrency
-            let top: [WalletContext.FiatCurrency] = [.usd, .eur, .rub, .cny, .aed]
-            var ordered = top
-            if !top.contains(selected) {
-                ordered.insert(selected, at: 0)
-            }
-            let others = WalletContext.FiatCurrency.allCases.filter { !ordered.contains($0) }.sorted { walletCurrencyName($0) < walletCurrencyName($1) }
-            var submenu: [Value] = ordered.map { WalletHomeLoomSession.currencyItem($0, selected: selected) }
-            submenu.append(.record(["separator": .bool(true)]))
-            submenu.append(contentsOf: others.map { WalletHomeLoomSession.currencyItem($0, selected: selected) })
-            items.append(.record(["title": .string("\(L.wallet.controllerCurrency): \(selected.code)"), "icon": .string("menu_globe"), "items": .list(submenu)]))
-        }
-        items.append(.record(["title": .string(L.wallet.controllerPasscodeAndTouchId), "id": .string("passcode"), "icon": .string("menu_lock")]))
-        items.append(.record(["title": .string(L.wallet.controllerKeysAndBackup), "id": .string("keys"), "icon": .string("menu_cloud")]))
-        if state.hasConnectedApps {
-            items.append(.record(["title": .string(L.wallet.controllerConnectedApps), "id": .string("apps"), "icon": .string("menu_apps")]))
-        }
-        items.append(.record(["separator": .bool(true)]))
-        items.append(.record(["title": .string(L.wallet.controllerHowItWorks), "id": .string("info"), "icon": .string("menu_show_info")]))
-        return .list(items)
-    }
-
-    private static func currencyItem(_ currency: WalletContext.FiatCurrency, selected: WalletContext.FiatCurrency) -> Value {
-        return .record(["title": .string("\(walletCurrencyName(currency)) (\(currency.code))"), "id": .string("currency:" + currency.code), "checked": .bool(currency == selected)])
+        return .record([
+            "hasConnectedApps": .bool(state.hasConnectedApps),
+            "phase": Self.phaseName(walletState.phase),
+            "selectedCurrency": .string(walletState.fiat.selectedCurrency.code),
+            "currencies": .list(WalletContext.FiatCurrency.allCases.map { currency in
+                .record(["code": .string(currency.code), "name": .string(walletCurrencyName(currency))])
+            }),
+        ])
     }
 
     // MARK: records
@@ -813,57 +767,27 @@ final class WalletHomeLoomSession {
         }
     }
 
-    static func record(_ state: WalletHomeState, environment: WalletUIEnvironment, accountPeerId: PeerId, cache: WalletHomeTransactionRecordCache? = nil) -> Record {
-        let banners = walletHomeBanners(state)
-        var bannerRecords: [Value] = []
-        for banner in banners {
-            switch banner {
-            case .walt:
-                bannerRecords.append(.record(["id": .string("walt"), "prefix": .string(L.wallet.controllerWaltFundsBanner), "amount": .string(""), "suffix": .string("")]))
-            case .earnings:
-                guard let earnings = state.availableEarnings, earnings > 0 else { continue }
-                bannerRecords.append(.record(["id": .string("earnings"), "prefix": .string(L.wallet.controllerEarningsBannerPrefix), "amount": .string(formatTonAmountText(earnings, maxDecimalPositions: nil)), "suffix": .string(L.wallet.controllerEarningsBannerSuffix)]))
-            case .previousWallets:
-                guard state.previousWalletsBalance > 0 else { continue }
-                bannerRecords.append(.record(["id": .string("previousWallets"), "prefix": .string(L.wallet.controllerPreviousWalletsBannerPrefix), "amount": .string(formatTonAmountText(state.previousWalletsBalance, maxDecimalPositions: 2)), "suffix": .string(L.wallet.controllerPreviousWalletsBannerSuffix)]))
-            }
+    private static func phaseName(_ phase: WalletContext.Phase?) -> Value {
+        switch phase {
+        case .wallet: return "wallet"
+        case .empty: return "empty"
+        case .creating: return "creating"
+        case .restoring: return "restoring"
+        case .failed: return "failed"
+        case nil: return .null
         }
+    }
 
+    static func record(_ state: WalletHomeState, environment: WalletUIEnvironment, accountPeerId: PeerId, cache: WalletHomeTransactionRecordCache? = nil) -> Record {
         let address = state.walletState?.walletAddress ?? ""
         let displayBalance = state.walletState.flatMap(walletDisplayBalance)
         let fiatText = state.walletState.flatMap { walletFiatText($0, balance: displayBalance) }
         let card = WalletHomeLoomMedia.Card(balance: displayBalance ?? 0, fiatText: fiatText, name: state.accountName, address: address)
 
-        var transactions: [WalletContext.Transaction] = []
-        var canLoadMore = false
-        var isLoadingMore = false
-        if let walletState = state.walletState {
-            transactions = walletVisibleTransactions(walletState.transactions.items).map { walletTransactionHidingPeer($0, visibility: state.hiddenChats) }
-            canLoadMore = walletState.transactions.canLoadMore
-            isLoadingMore = walletState.transactions.isLoadingMore
-        }
-
-        var settingUp = false
-        if let walletState = state.walletState {
-            switch walletState.phase {
-            case .creating, .empty, .restoring:
-                settingUp = true
-            case .wallet, .failed:
-                break
-            }
-        }
-
-        var collectibles: [WalletContext.Collectible] = []
-        if let walletState = state.walletState {
-            collectibles = walletState.collectibles.items.filter { !state.suppressedCollectibleAddresses.contains($0.address) }
-        }
-        let hasTabs = !collectibles.isEmpty || state.walletState?.collectibles.canLoadMore == true
-        let selectedTab = hasTabs ? state.selectedTab : .transactions
-        let collectiblesLoading = state.walletState.map { $0.collectibles.isRefreshing || $0.collectibles.isLoadingMore } ?? false
-        var giftFooter = false
-        if case .wallet? = state.walletState?.phase, collectibles.contains(where: { $0.kind == .gift }) {
-            giftFooter = true
-        }
+        let history = state.walletState?.transactions
+        let transactions = walletVisibleTransactions(history?.items ?? []).map { walletTransactionHidingPeer($0, visibility: state.hiddenChats) }
+        let inventory = state.walletState?.collectibles
+        let collectibles = (inventory?.items ?? []).filter { !state.suppressedCollectibleAddresses.contains($0.address) }
 
         var counts: [String: Int] = [:]
         var hasPendingEffects = false
@@ -882,32 +806,38 @@ final class WalletHomeLoomSession {
         }
         cache?.prune(keeping: elementIds)
 
-        let actionsEnabled = state.walletState?.walletAddress != nil
-        let sendEnabled = actionsEnabled && !state.isResolvingSigningAccess
-        let value: Value = .record([
-            "ready": .bool(true),
-            "banners": .list(bannerRecords),
-            "actionsEnabled": .bool(actionsEnabled),
-            "sendEnabled": .bool(sendEnabled),
-            "actionsInk": .string(walletClassicAccent.lightness > 0.8 ? "#000000" : "#ffffff"),
-            "protect": .bool(state.hasTwoStepAuth == false && !transactions.isEmpty),
-            "settingUp": .bool(settingUp),
-            "hasTabs": .bool(hasTabs),
-            "tab": .string(selectedTab == .transactions ? "transactions" : "collectibles"),
-            "collectiblesGrid": .bool(!collectibles.isEmpty),
-            "collectiblesLoading": .bool(collectiblesLoading),
-            "giftFooter": .bool(giftFooter),
-            "collectibles": .list(collectibles.map { .record(["id": .string($0.address), "media": .string(WalletHomeLoomMedia.collectiblePrefix + $0.address)]) }),
+        let valueFields: [String: Value] = [
+            "ready": true,
+            "phase": phaseName(state.walletState?.phase),
+            "balanceText": displayBalance.map { .string(formatTonAmountText($0, maxDecimalPositions: 2)) } ?? .null,
+            "fiatText": fiatText.map(Value.string) ?? .null,
+            "waltHasBalance": .bool(state.existingWaltBalance?.hasBalance == true),
+            "earnings": state.availableEarnings.map { .int(Int($0)) } ?? .null,
+            "earningsText": state.availableEarnings.map { .string(formatTonAmountText($0, maxDecimalPositions: nil)) } ?? .null,
+            "previousBalance": .int(Int(state.previousWalletsBalance)),
+            "previousBalanceText": .string(formatTonAmountText(state.previousWalletsBalance, maxDecimalPositions: 2)),
+            "hasAddress": .bool(state.walletState?.walletAddress != nil),
+            "resolvingSigningAccess": .bool(state.isResolvingSigningAccess),
+            "accentLightness": .double(walletClassicAccent.lightness),
+            "hasTwoStepAuth": state.hasTwoStepAuth.map(Value.bool) ?? .null,
+            "tab": .string(state.selectedTab.rawValue),
+            "collectibles": .list(collectibles.map { .string($0.address) }),
+            "hasCollectibles": .bool(!collectibles.isEmpty),
+            "hasGifts": .bool(collectibles.contains { $0.kind == .gift }),
+            "canLoadMoreCollectibles": .bool(inventory?.canLoadMore == true),
+            "refreshingCollectibles": .bool(inventory?.isRefreshing == true),
+            "loadingMoreCollectibles": .bool(inventory?.isLoadingMore == true),
             "transactions": .list(transactionRecords),
             "hasPendingEffects": .bool(hasPendingEffects),
             "transferStars": walletHomeTransferStars,
             "transferSheen": walletHomeTransferSheen,
-            "canLoadMore": .bool(canLoadMore),
-            "loadingMore": .bool(state.continuousTransactionLoading || isLoadingMore),
-            "smallFooter": .string(L.wallet.controllerSmallTransactionsHidden(formatGramsText(state.transferMinimumAmount, maxDecimalPositions: 9))),
-            "zeroFees": .string(L.wallet.controllerZeroFeesInfo(Int(state.gaslessDailyTransfers))),
-            "terms": .string(walletTermsText),
-        ])
+            "canLoadMore": .bool(history?.canLoadMore == true),
+            "loadingMore": .bool(history?.isLoadingMore == true),
+            "continuousLoading": .bool(state.continuousTransactionLoading),
+            "minimumAmount": .string(formatTonAmountText(state.transferMinimumAmount, maxDecimalPositions: 9)),
+            "freeTransfers": .int(Int(state.gaslessDailyTransfers)),
+        ]
+        let value: Value = .record(valueFields)
         return Record(value: value, card: card, collectibles: collectibles)
     }
 
@@ -1048,14 +978,11 @@ final class WalletHomeLoomSession {
         libraries.implementSource("walletHome.shimmer") { [weak session] args, call, update in
             session?.subscribeShimmer(event: args.first?.text ?? "", call: call, update: update) ?? {}
         }
-        libraries.implementSource("walletHome.headerTitle") { [weak session] _, _, update in
-            session?.subscribeTitle(update) ?? {}
-        }
-        libraries.implementSource("walletHome.headerSubtitle") { [weak session] _, _, update in
-            session?.subscribeSubtitle(update) ?? {}
+        libraries.implementSource("walletHome.cardCollapsed") { [weak session] _, _, update in
+            session?.subscribeCollapse(update) ?? {}
         }
         libraries.implement("walletHome.menu") { [weak session] _ in
-            session?.menu() ?? .list([])
+            session?.menu() ?? .null
         }
         libraries.implementAction("walletHome.openTransaction") { [weak session] args, call in
             guard let id = args.first?.asString else { return }
@@ -1114,14 +1041,6 @@ final class WalletHomeLoomSession {
         session.start()
         return (session, libraries)
     }
-}
-
-@available(macOS 10.15, *)
-func walletHomeHeaderBalanceText(_ walletState: WalletContext.State?) -> (title: String, subtitle: String?)? {
-    guard let walletState, case .wallet = walletState.phase, let balance = walletDisplayBalance(walletState) else {
-        return nil
-    }
-    return (formatTonAmountText(balance, maxDecimalPositions: 2) + " GRAM", walletFiatText(walletState, balance: balance))
 }
 
 @available(macOS 10.15, *)

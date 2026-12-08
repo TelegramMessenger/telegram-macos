@@ -9,7 +9,6 @@ let package = Package(
         .library(name: "TelegramMediaUtils", targets: ["TelegramMediaUtils"]),
     ],
     dependencies: [
-        .package(name: "DocumentXPC", path: "../DocumentXPC"),
         .package(name: "SharedCore", path: "../SharedCore"),
         .package(name: "TelegramMediaPlayer", path: "../../submodules/telegram-ios/submodules/MediaPlayer"),
         .package(name: "TelegramMedia", path: "../TelegramMedia"),
@@ -20,14 +19,11 @@ let package = Package(
         .package(name: "LockdownMode", path: "../LockdownMode"),
         .package(name: "ImageDecodeXPC", path: "../ImageDecodeXPC"),
         .package(name: "Loom", path: "../Loom"),
-        .package(name: "LoomTelegram", path: "../LoomTelegram"),
-        .package(name: "InputDataUI", path: "../InputDataUI"),
     ],
     targets: [
         .target(
             name: "TelegramMediaUtils",
             dependencies: [
-                .product(name: "DocumentXPC", package: "DocumentXPC"),
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "TelegramMediaPlayer", package: "TelegramMediaPlayer", condition: nil),
                 .product(name: "TelegramMedia", package: "TelegramMedia", condition: nil),
@@ -36,13 +32,10 @@ let package = Package(
                 .product(name: "TelegramContext", package: "TelegramContext", condition: nil),
                 .product(name: "TelegramUtils", package: "TelegramUtils", condition: nil),
                 .product(name: "LockdownMode", package: "LockdownMode", condition: nil),
-                .product(name: "InputDataUI", package: "InputDataUI"),
                 .product(name: "LoomCore", package: "Loom"),
-                .product(name: "LoomTelegram", package: "LoomTelegram"),
                 .product(name: "LoomUI", package: "Loom"),
             ],
-            path: "Sources/TelegramMediaUtils",
-            exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
+            path: "Sources/TelegramMediaUtils"),
         .testTarget(
             name: "TelegramMediaUtilsTests",
             dependencies: [

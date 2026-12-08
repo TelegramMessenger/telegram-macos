@@ -82,7 +82,7 @@ enum ChannelBlocklistLoomLibrary {
                             "id": .string(String(participant.peer.id.toInt64())),
                             "title": .string(participant.peer._asPeer().displayTitle),
                             "avatar": .string(LoomPeerAvatars.name(participant.peer.id)),
-                            "status": .string(status(participant, context: context)),
+                            "status": status(participant, context: context),
                             "editable": .bool(editable),
                             "removing": .bool(removingId == participant.peer.id),
                         ])
@@ -156,22 +156,22 @@ enum ChannelBlocklistLoomLibrary {
         return libraries
     }
 
-    private static func status(_ participant: RenderedChannelParticipant, context: any AccountContextProtocol) -> String {
-        var string = L.peer.statusRecently
-        if case let .member(_, _, _, banInfo, _, _) = participant.participant {
-            if let banInfo, let peer = participant.peers[banInfo.restrictedBy] {
-                if banInfo.rights.flags.contains(.banReadMessages) {
-                    string = L.channel.blacklistBlockedBy(peer._asPeer().displayTitle)
-                } else {
-                    string = L.channel.blacklistRestrictedBy(peer._asPeer().displayTitle)
-                }
-            } else if let peer = participant.peer._asPeer() as? TelegramUser, let botInfo = peer.botInfo {
-                string = botInfo.flags.contains(.hasAccessToChatHistory) ? L.peerInfo.botStatusHasAccess : L.peerInfo.botStatusHasNoAccess
-            } else if let presence = participant.presences[participant.peer.id] as? TelegramUserPresence {
-                let timestamp = CFAbsoluteTimeGetCurrent() + NSTimeIntervalSince1970
-                (string, _, _) = userPresenceText(presence, timeDifference: context.timeDifference, relativeTo: Int32(timestamp))
-            }
+    private static func status(_ participant: RenderedChannelParticipant, context: any AccountContextProtocol) -> Value {
+        guard case let .member(_, _, _, banInfo, _, _) = participant.participant else { return .null }
+        if let banInfo, let peer = participant.peers[banInfo.restrictedBy] {
+            return .record([
+                "restrictedBy": .string(peer._asPeer().displayTitle),
+                "blocked": .bool(banInfo.rights.flags.contains(.banReadMessages)),
+            ])
         }
-        return string
+        if let peer = participant.peer._asPeer() as? TelegramUser, let botInfo = peer.botInfo {
+            return .record(["botAccess": .bool(botInfo.flags.contains(.hasAccessToChatHistory))])
+        }
+        if let presence = participant.presences[participant.peer.id] as? TelegramUserPresence {
+            let timestamp = CFAbsoluteTimeGetCurrent() + NSTimeIntervalSince1970
+            let (text, _, _) = userPresenceText(presence, timeDifference: context.timeDifference, relativeTo: Int32(timestamp))
+            return .record(["presence": .string(text)])
+        }
+        return .null
     }
 }

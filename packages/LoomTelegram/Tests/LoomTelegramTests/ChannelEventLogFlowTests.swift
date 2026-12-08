@@ -47,7 +47,7 @@ final class ChannelEventLogFlowTests: XCTestCase {
                 return {}
             }
             libraries.implementSource("recentActions.older") { [weak probe] args, _, _ in
-                if args.first?.isTruthy == true { probe?.calls.append(Call("older")) }
+                if args.first?.asInt != nil { probe?.calls.append(Call("older", args)) }
                 return {}
             }
             libraries.implementSource("recentActions.searchButton") { args, _, update in
@@ -85,11 +85,11 @@ final class ChannelEventLogFlowTests: XCTestCase {
             _ = runtime.flush()
         }
 
-        func update(_ status: String, rows: [Int] = [], hasEarlier: Bool = false) {
+        func update(_ status: String, rows: [Int] = [], olderCursor: Int? = nil) {
             probe.history?(.record([
                 "status": .string(status),
                 "rows": .list(rows.map(Value.int)),
-                "hasEarlier": .bool(hasEarlier),
+                "olderCursor": olderCursor.map(Value.int) ?? .null,
             ]))
             _ = runtime.flush()
             for list in elements({ $0.isLazy }) {
@@ -119,6 +119,11 @@ final class ChannelEventLogFlowTests: XCTestCase {
             _ = runtime.flush()
         }
 
+        var barStatus: String? {
+            guard let key = runtime.value(of: "barStatus")?.asString else { return nil }
+            return runtime.environment?.localized(key)
+        }
+
         var texts: [String] { elements { $0.kind == .text }.map(\.style.text) }
     }
 
@@ -134,22 +139,34 @@ final class ChannelEventLogFlowTests: XCTestCase {
         channel.update("empty")
         XCTAssertTrue(channel.texts.contains("No channel events"))
 
-        screen.update("history", rows: [1, 2, 3, 4, 5], hasEarlier: true)
+        screen.update("history", rows: [1, 2, 3, 4, 5], olderCursor: 50)
         XCTAssertEqual(screen.elements { $0.kind == .media }.map(\.style.image), (1...5).map { "chat:\($0)" })
         XCTAssertEqual(screen.calls.count, 1)
         let visible = try XCTUnwrap(screen.elements { $0.style.id == "event_2" }.first)
         screen.runtime.set("offset", .int(0))
         _ = screen.runtime.flush()
-        XCTAssertEqual(screen.calls.last, Call("older"))
-        screen.update("history", rows: [6, 1, 2, 3, 4, 5], hasEarlier: true)
+        XCTAssertEqual(screen.calls.last, Call("older", [.int(50)]))
+        screen.update("history", rows: [6, 1, 2, 3, 4, 5], olderCursor: 50)
         XCTAssertTrue(screen.elements { $0.style.id == "event_2" }.first === visible)
         XCTAssertEqual(screen.calls.filter { $0.name == "older" }.count, 1)
+        screen.update("history", rows: [6, 1, 2, 3, 4, 5], olderCursor: 40)
+        XCTAssertEqual(screen.calls.last, Call("older", [.int(40)]))
+        XCTAssertEqual(screen.calls.filter { $0.name == "older" }.count, 2)
         screen.update("history", rows: [7, 6, 1, 2, 3, 4, 5])
         screen.runtime.set("offset", .int(100))
         _ = screen.runtime.flush()
         screen.runtime.set("offset", .int(0))
         _ = screen.runtime.flush()
-        XCTAssertEqual(screen.calls.filter { $0.name == "older" }.count, 1)
+        XCTAssertEqual(screen.calls.filter { $0.name == "older" }.count, 2)
+    }
+
+    func testDrawnHistoryOwnsPaging() throws {
+        let screen = try Harness()
+        screen.runtime.set("drawn", .bool(true))
+        screen.runtime.set("offset", .int(0))
+        screen.update("history", rows: [1], olderCursor: 50)
+        XCTAssertEqual(screen.elements { $0.style.id == "history" }.count, 1)
+        XCTAssertFalse(screen.calls.contains { $0.name == "older" })
     }
 
     func testSearchBarKeyboardAndQueryReset() throws {
@@ -180,7 +197,7 @@ final class ChannelEventLogFlowTests: XCTestCase {
 
     func testInfoFilterCancellationAndAppliedSelection() throws {
         let screen = try Harness()
-        XCTAssertTrue(screen.texts.contains("All Actions"))
+        XCTAssertEqual(screen.barStatus, "All Actions")
         try screen.tap("info")
         XCTAssertEqual(screen.calls, [Call("showInfo", [.string("What is the event log?"), .string("The last 48 hours")])])
         screen.send("search", .string("weekend"))
@@ -196,13 +213,13 @@ final class ChannelEventLogFlowTests: XCTestCase {
         ])
         screen.send("filtersApplied", selection)
         XCTAssertEqual(Array(screen.calls.suffix(2)), [Call("latest"), Call("request", [.string("weekend"), selection])])
-        XCTAssertTrue(screen.texts.contains("Selected Actions"))
+        XCTAssertEqual(screen.barStatus, "Selected Actions")
         try screen.tap("filters")
         XCTAssertEqual(screen.calls.last, Call("openFilters", [selection]))
         let all: Value = .record(["full": .bool(true)])
         screen.send("filtersApplied", all)
         XCTAssertEqual(Array(screen.calls.suffix(2)), [Call("latest"), Call("request", [.string("weekend"), all])])
-        XCTAssertTrue(screen.texts.contains("All Actions"))
+        XCTAssertEqual(screen.barStatus, "All Actions")
     }
 
     func testDeletionToggleAndMediaConfirmation() throws {

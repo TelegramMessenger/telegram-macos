@@ -81,7 +81,10 @@ final class TwoStepFlowTests: XCTestCase {
     }
 
     private func config(set: Bool, hint: String = "", email: Bool = false, secure: Bool = false, resetAt: Int = 0, pending: Bool = false, pattern: String = "", length: Int = 0) -> Value {
-        .record(["ready": .bool(true), "set": .bool(set), "hint": .string(hint), "hasRecoveryEmail": .bool(email), "hasSecureValues": .bool(secure), "resetAt": .int(resetAt), "pending": .bool(pending), "pendingPattern": .string(pattern), "pendingCodeLength": .int(length)])
+        if set {
+            return .record(["set": true, "hint": .string(hint), "hasRecoveryEmail": .bool(email), "hasSecureValues": .bool(secure), "resetAt": .int(resetAt)])
+        }
+        return .record(["set": false, "pendingEmail": pending ? .record(["pattern": .string(pattern), "codeLength": .int(length)]) : .null])
     }
 
     func testCharacterCountersFollowEachInputsLimit() throws {
@@ -141,7 +144,7 @@ final class TwoStepFlowTests: XCTestCase {
         XCTAssertTrue(runtime.handle("input", [.string("password"), .int(6)]))
         XCTAssertEqual(runtime.value(of: "error"), .string(""))
         XCTAssertTrue(runtime.handle("done"))
-        replies["check"]?(.record(["error": .string(""), "email": .string("a@b.c"), "hasSecureValues": .bool(true), "pending": .bool(false), "pendingPattern": .string(""), "pendingCodeLength": .int(0)]))
+        replies["check"]?(.record(["error": .string(""), "email": .string("a@b.c"), "hasSecureValues": .bool(true), "pendingEmail": .null]))
         drain()
         XCTAssertEqual(calls.last, "show settings.twostep root=true animated=true")
         XCTAssertEqual(shown.last, .record(["mode": .string("manage"), "emailSet": .bool(true), "pending": .bool(false), "pendingPattern": .string(""), "pendingCodeLength": .int(0), "hasSecureValues": .bool(true)]))
@@ -334,7 +337,7 @@ final class TwoStepFlowTests: XCTestCase {
         XCTAssertTrue(email.handle("input", [.string("value"), .string("me@x.y")]))
         XCTAssertTrue(email.handle("done"))
         XCTAssertEqual(calls.last, "setPassword false h me@x.y")
-        replies["setPassword"]?(.record(["error": .string(""), "updated": .bool(true), "pending": .bool(true), "codeLength": .int(6)]))
+        replies["setPassword"]?(.record(["error": .string(""), "result": .string("password"), "pendingEmail": .record(["pattern": "", "codeLength": 6])]))
         drain()
         XCTAssertEqual(Array(calls.suffix(2)), ["show settings.twostep root=true animated=false", "show settings.twostep.entry root=false animated=true title=TwoStepAuth.SetupEmailTitle"])
         XCTAssertEqual(field(shown[shown.count - 2], "pendingPattern"), .string("me@x.y"))
@@ -372,7 +375,7 @@ final class TwoStepFlowTests: XCTestCase {
         drain()
         XCTAssertEqual(calls.last, "info TwoStepAuth.Error.Generic")
         XCTAssertTrue(hint.handle("done"))
-        replies["setPassword"]?(.record(["error": .string(""), "updated": .bool(true), "pending": .bool(false), "codeLength": .int(0)]))
+        replies["setPassword"]?(.record(["error": .string(""), "result": .string("password"), "pendingEmail": .null]))
         drain()
         XCTAssertEqual(Array(calls.suffix(2)), ["show settings.twostep root=true animated=true", "success"])
         XCTAssertEqual(field(shown.last, "hasSecureValues"), .bool(true))
@@ -391,7 +394,7 @@ final class TwoStepFlowTests: XCTestCase {
         drain()
         XCTAssertEqual(email.value(of: "error"), .string("TwoStepAuth.Error.Generic"))
         XCTAssertTrue(email.handle("done"))
-        replies["setEmail"]?(.record(["error": .string(""), "updated": .bool(true), "pending": .bool(false), "codeLength": .int(0)]))
+        replies["setEmail"]?(.record(["error": .string(""), "result": .string("password"), "pendingEmail": .null]))
         drain()
         XCTAssertEqual(field(shown.last, "emailSet"), .bool(true))
     }

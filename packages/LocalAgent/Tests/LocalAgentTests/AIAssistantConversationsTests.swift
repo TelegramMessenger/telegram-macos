@@ -50,6 +50,20 @@ final class AIAssistantConversationsTests: LocalAgentTestCase {
         return try XCTUnwrap(prepared)
     }
 
+    func testRepeatedGuestFilenameKeepsEachDeliveryInItsOwnHistoryFile() throws {
+        let history = AIAssistantHistory(directory: directory)
+        for duration in [Optional(12), nil] {
+            let clips = [Data("first clip".utf8), Data("second clip".utf8), Data("first clip".utf8)]
+            let names = try clips.map { data in
+                let file = AIAssistantRecord.IncomingFile(name: "reply.ogg", mimeType: "audio/ogg", data: data, voiceDuration: duration)
+                let record = try XCTUnwrap(history.appendIncoming(file: file, caption: ""))
+                return try XCTUnwrap(record.voice?.fileName ?? record.attachment?.fileName)
+            }
+            XCTAssertEqual(Set(names).count, clips.count)
+            XCTAssertEqual(names.compactMap(history.storedMediaData), clips)
+        }
+    }
+
     func testAgentFilesBecomeAttachments() throws {
         let png = Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAIAAAADCAYAAAC56t6BAAAAEklEQVR4nGP4z8DAwMDAAAQYAAkAAf8BBQ0DAAAAAElFTkSuQmCC")!
         XCTAssertNil(AIAssistantRecord.IncomingFile(["name": "x.png", "data": ""]), "empty files are dropped")

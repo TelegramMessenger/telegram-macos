@@ -27,8 +27,17 @@ final class PasscodeSettingsFlowTests: XCTestCase {
         runtime.perform(action: try XCTUnwrap(row.style.onTap), on: row)
     }
 
-    private static func state(has: Bool, timeout: Int = -1, biometric: Bool = true, wallet: Bool = false, protection: Bool = false) -> Value {
-        .record(["ready": .bool(true), "hasPasscode": .bool(has), "timeout": .int(timeout), "biometric": .bool(biometric), "useTouchId": .bool(false), "walletAvailable": .bool(wallet), "walletEditable": .bool(true), "walletProtection": .bool(protection), "walletBiometrics": .bool(false), "showWalletBiometrics": .bool(protection)])
+    private static func state(has: Bool, timeout: Int? = nil, biometric: Bool = true, wallet: Bool = false, protection: Bool = false) -> Value {
+        .record([
+            "ready": .bool(true),
+            "hasPasscode": .bool(has),
+            "timeout": timeout.map(Value.int) ?? .null,
+            "biometric": .bool(biometric),
+            "useTouchId": .bool(false),
+            "walletAvailable": .bool(wallet),
+            "walletProtection": .record(["enabled": .bool(protection), "biometricsEnabled": .bool(false)]),
+            "walletBiometricsAvailable": .bool(true),
+        ])
     }
 
     private final class Harness {
@@ -115,5 +124,21 @@ final class PasscodeSettingsFlowTests: XCTestCase {
         try tap(runtime, "walletBiometrics")
         pump(runtime)
         XCTAssertEqual(h.calls, ["open walletProtection false", "open walletBiometrics true"])
+    }
+
+    func testWalletProtectionTapReadsTheCurrentSettingBeforeRedraw() throws {
+        let h = Harness()
+        let runtime = try runtime(h)
+        h.push?(Self.state(has: true, wallet: true, protection: true))
+        let row = try XCTUnwrap(elements(runtime, { $0.style.id == "walletProtection" }).first)
+        let action = try XCTUnwrap(row.style.onTap)
+
+        runtime.set("data", Self.state(has: true, wallet: true))
+        runtime.perform(action: action, on: row)
+        XCTAssertEqual(h.calls, ["open walletProtection true"])
+
+        runtime.set("data", .record(["ready": .bool(true), "hasPasscode": .bool(true), "walletAvailable": .bool(true)]))
+        runtime.perform(action: action, on: row)
+        XCTAssertEqual(h.calls, ["open walletProtection true"])
     }
 }

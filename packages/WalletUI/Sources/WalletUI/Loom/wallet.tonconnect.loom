@@ -15,21 +15,26 @@ meta subtitleState = "headerSubtitle"
 meta analytics = "wallet.ton_connect.connect"
 
 import walletTonConnect
+import "./wallet.tonconnect.text.loom"
 
-state data = ["ready": false, "mode": "connection", "button": ["title": "Wallet.Controller.Confirm"], "inputLocked": true, "processing": false, "appIcon": "", "domain": "", "appTitle": "", "permission": "", "notice": "", "fee": "", "footer": "", "signing": nil, "preview": nil] from walletTonConnect.state()
+state data = ["ready": false] from walletTonConnect.state()
 state headerTitle = ""
 state headerSubtitle = ""
-state signing = false
 state button = ["title": "Wallet.Controller.Confirm", "enabled": false]
 
-func canApprove() = data.inputLocked == false && data.processing == false
+func acceptTitle() = data.kind == "connection" ? "Wallet.Controller.Connect" : data.signing != nil ? "Wallet.Controller.Sign" : "Wallet.Controller.Confirm"
+func explanation(kind) = kind == "message" ? l10n("Wallet.TransferPresentation.SignMessageExplanation") : kind == "binary" ? "" : l10n("Wallet.TransferPresentation.SignTextExplanation")
 
 on change(name) {
-    if name == "data" { button = ["title": data.button.title, "enabled": canApprove()] }
+    if name == "data" {
+        button = ["title": acceptTitle(), "enabled": canApprove(data)]
+        headerTitle = data.botName ?? (data.signing != nil ? l10n("Wallet.Controller.SignData") : "")
+        headerSubtitle = data.botName != nil || data.signing != nil ? data.domain : ""
+    }
 }
 
 on primary() {
-    if canApprove() { walletTonConnect.approve() }
+    if canApprove(data) { walletTonConnect.approve() }
 }
 
 on close() { walletTonConnect.reject() }
@@ -40,7 +45,7 @@ component SigningCard(content) {
         VStack(spacing: 2, alignment: .leading) {
             if content.kind == "text" {
                 Text(content.text).font(size: 13).monospaced().color(.text).selectable().fillWidth().id("signingText")
-            } else if content.kind == "fields" {
+            } else if content.kind == "cell" || content.kind == "message" {
                 Text(spans: content.spans).font(size: 12).monospaced().color(.text).selectable().fillWidth().id("signingFields")
             } else {
                 HStack(spacing: 6) {
@@ -55,32 +60,35 @@ component SigningCard(content) {
 
 Screen {
     if data.ready {
-        if data.mode == "signing" {
+        if data.signing != nil {
             SectionGap().frame(height: 10)
             SigningCard(content: data.signing)
-            if data.footer != "" {
-                Footer(text: data.footer, bold: false)
+            let footer = footerText(data, explanation(data.signing.kind))
+            if footer != "" {
+                Footer(text: footer, bold: false)
             }
         } else {
             SectionGap().frame(height: 4)
             VStack(spacing: 0, alignment: .center) {
-                Image(data.appIcon).frame(width: 88, height: 88).cornerRadius(44).clip().id("appIcon")
-                Text(data.appTitle).font(size: 18, weight: "bold").color(.text).textAlign(.center).lineBreak(.balance).padding(top: 18).fillWidth().id("appTitle")
+                Image("walletTC:appIcon:\(data.iconVersion)").frame(width: 88, height: 88).cornerRadius(44).clip().id("appIcon")
+                Text(data.kind == "connection" ? l10n("Wallet.Controller.ConnectTo", data.applicationName) : l10n("Wallet.Controller.ConfirmAction")).font(size: 18, weight: "bold").color(.text).textAlign(.center).lineBreak(.balance).padding(top: 18).fillWidth().id("appTitle")
                 Text(data.domain).font(size: 13, weight: "semibold").color(.accent).textAlign(.center).padding(top: 5).fillWidth()
             }.padding(h: 36, top: 5, bottom: 10).fillWidth()
-            if data.mode == "connection" {
+            if data.kind == "connection" {
                 SectionGap().frame(height: 9)
-                Text(data.permission).font(size: 13).color(.text).textAlign(.center).lineBreak(.balance).padding(h: 44).fillWidth().id("permission")
+                let permissions = [l10n("Wallet.Controller.PermissionViewWallet")] + map(filter(data.permissions, p => p.kind == "proof"), p => l10n("Wallet.Controller.PermissionProof", p.domain))
+                Text(join(permissions, "\n\n")).font(size: 13).color(.text).textAlign(.center).lineBreak(.balance).padding(h: 44).fillWidth().id("permission")
                 SectionGap().frame(height: 18)
                 Media("wallet.card").padding(h: 20).id("card")
                 SectionGap().frame(height: 20)
-                Text(data.notice).font(size: 12).color(.secondary).textAlign(.center).lineBreak(.balance).padding(h: 44).fillWidth().id("notice")
+                Text(l10n("Wallet.Controller.NoFundsWithoutPermission", data.applicationName)).font(size: 12).color(.secondary).textAlign(.center).lineBreak(.balance).padding(h: 44).fillWidth().id("notice")
             } else {
                 SectionGap().frame(height: 15)
                 Media("wallet.transferCard").padding(h: 20).id("transferCard")
-                if data.fee != "" {
+                let fee = feeText(data)
+                if fee != "" {
                     SectionGap().frame(height: 18)
-                    Text(data.fee).font(size: 12).color(.secondary).textAlign(.center).lineBreak(.balance).padding(h: 44).fillWidth().id("fee")
+                    Text(fee).font(size: 12).color(.secondary).textAlign(.center).lineBreak(.balance).padding(h: 44).fillWidth().id("fee")
                 }
             }
         }

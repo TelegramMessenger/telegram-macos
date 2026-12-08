@@ -56,6 +56,7 @@ final class CreateBotFlowTests: XCTestCase {
             }
             let document = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
             let environment = DefaultEnvironment(strings: [
+                "Error.Username.AlreadyTaken": "Already taken",
                 "CreateBot.SuccessTitle": "%@ created!",
                 "CreateBot.SuccessInfo": "%@ will manage this bot for you.",
             ])
@@ -69,7 +70,7 @@ final class CreateBotFlowTests: XCTestCase {
         }
 
         private static func review(_ args: [Value], available: Bool) -> Value {
-            .record(["text": args[0], "premium": args[1], "available": .bool(available), "footer": "Choose a username."])
+            .record(["text": args[0], "premium": args[1], "available": .bool(available), "issue": ["kind": "hint"]])
         }
 
         var enabled: Bool { runtime.value(of: "canSubmit") == .bool(true) }
@@ -229,7 +230,7 @@ final class CreateBotFlowTests: XCTestCase {
             XCTAssertEqual(flow.calls.map(\.name), ["navigate.premium", "createBot.create"])
 
             flow.event("primary")
-            try flow.reply(error: .record(["kind": "failed", "text": "Already taken"]))
+            try flow.reply(error: .record(["kind": "failed", "issue": ["kind": "taken"]]))
             XCTAssertTrue(flow.enabled)
             XCTAssertEqual(flow.calls.last?.name, "ui.info")
             XCTAssertEqual(flow.calls.last?.args, ["Already taken"])

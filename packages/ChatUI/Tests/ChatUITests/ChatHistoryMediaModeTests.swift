@@ -217,6 +217,152 @@ final class ChatHistoryMediaModeTests: XCTestCase {
         }
     }
 
+    func testGramTransferPublishesReactionsBeneathTheCard() throws {
+        let context = try sharedCardAccount()
+        context.reactions.installAvailable(AvailableReactions(hash: 0, reactions: []))
+        let peer = user(PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2)), name: "Recipient")
+        let author = user(context.peerId, name: "Sender")
+        let interaction = ChatInteraction(chatLocation: .peer(peer.id), context: context, mode: .history)
+        let media = TelegramMediaAction(action: .gramTransfer(amount: 100_000_000, peerAddress: "UQBvW8Z5huBkMJYdnfAEM5JqTNkuWX3diqYENkWsIL0XggGG",
+                                                               transactionId: "test-transfer", comment: nil, commentEncrypted: false))
+        let reaction = ReactionsMessageAttribute(canViewList: true, isTags: false, reactions: [.init(value: .custom(1), count: 1, chosenOrder: 0)],
+                                                 recentPeers: [], topPeers: [])
+        for renderType: ChatItemRenderType in [.bubble, .list] {
+            let entries = [false, true].enumerated().map { index, hasReaction -> ChatHistoryEntry in
+                let message = Message(stableId: UInt32(index + 1), stableVersion: 0, id: MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: Int32(index + 1)),
+                                      globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 1_800_000_000,
+                                      flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: author, text: "",
+                                      attributes: hasReaction ? [reaction] : [], media: [media], peers: SimpleDictionary([peer.id: peer, author.id: author]),
+                                      associatedMessages: .init(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+                let data = ChatHistoryEntryData(nil, .init(walletFiatRate: .init(unitsPerGram: 1, currencySymbol: "$")))
+                return .MessageEntry(message, message.index, true, renderType, .Full(rank: nil, rankType: .none, header: .normal), nil, data)
+            }
+            let width: CGFloat = 1600
+            let rows = prepareRows(entries, interaction: interaction, width: width).compactMap { $0 as? ChatLoomHistoryServiceItem }
+            let plain = try XCTUnwrap(rows.first { $0.message?.id.id == 1 })
+            let reacted = try XCTUnwrap(rows.first { $0.message?.id.id == 2 })
+            XCTAssertNil(plain.reactionsLayout)
+            let reactions = try XCTUnwrap(reacted.reactionsLayout)
+            XCTAssertEqual(reacted.height, plain.height + reactions.size.height)
+            let drawn = try XCTUnwrap(ChatLoomDrawnService.make(reacted, width: width))
+            let textFrame = try XCTUnwrap(drawn.regions.first { $0.region == .text }?.frame)
+            XCTAssertEqual(textFrame.midX, width / 2, accuracy: 0.5)
+            let card = try XCTUnwrap(drawn.layers.compactMap { layer -> CGRect? in
+                if case let .walletTransfer(frame) = layer { return frame }
+                return nil
+            }.first)
+            XCTAssertEqual(card.midX, width / 2, accuracy: 0.5)
+            let owner = ChatLoomDrawnRows(textOffset: 0)
+            owner.rowItem = { _ in reacted }
+            let token = NSObject()
+            owner.begin(token, key: 2, revision: 1, palette: LoomTheme.light.identity, candidate: .service(drawn))
+            defer { owner.end(token) }
+            let row = try XCTUnwrap(owner.registration(for: 2))
+            let frame = try XCTUnwrap(row.regions.first { $0.region == .reactions }?.frame)
+            XCTAssertEqual(frame.midX, card.midX, accuracy: 0.5)
+            XCTAssertGreaterThanOrEqual(frame.minY, card.maxY)
+            XCTAssertEqual(frame.maxY, reacted.height)
+            guard case let .record(presentation) = row.value,
+                  case let .record(chip)? = presentation["reactions"]?.asList?.first else { return XCTFail("Missing Loom reaction chip") }
+            XCTAssertEqual(chip["id"], .string("custom.1"))
+        }
+    }
+
+    func testGramTransferContextMenuUsesTheClickedCardEdge() throws {
+        final class MountedCard: LoomNativeControl {
+            let view = NSView()
+
+            func update(_ element: Element, theme: LoomTheme, animated: Bool) {}
+        }
+
+        ChatMediaUIHooks.install(.placeholder)
+        let context = try sharedCardAccount()
+        context.reactions.installAvailable(AvailableReactions(hash: 0, reactions: []))
+        let peer = user(PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2)), name: "Recipient")
+        let author = user(context.peerId, name: "Sender")
+        let seeded = expectation(description: "Seed menu peers")
+        let seed = context.account.postbox.transaction { transaction in
+            transaction.updatePeersInternal([author, peer], update: { _, updated in updated })
+        }.start(completed: { seeded.fulfill() })
+        wait(for: [seeded], timeout: 5)
+        seed.dispose()
+
+        let interaction = ChatInteraction(chatLocation: .peer(peer.id), context: context, mode: .history)
+        let transfer = TelegramMediaAction(action: .gramTransfer(amount: 100_000_000, peerAddress: "UQBvW8Z5huBkMJYdnfAEM5JqTNkuWX3diqYENkWsIL0XggGG",
+                                                                   transactionId: "test-transfer", comment: nil, commentEncrypted: false))
+        let message = cardMessage(chat: peer, media: [transfer], peers: [author])
+        let data = ChatHistoryEntryData(nil, .init(walletFiatRate: .init(unitsPerGram: 1, currencySymbol: "$")))
+        let entry = ChatHistoryEntry.MessageEntry(message, message.index, true, .list, .Full(rank: nil, rankType: .none, header: .normal), nil, data)
+        let row = try XCTUnwrap(prepareRows([entry], interaction: interaction).first as? ChatLoomHistoryServiceItem)
+        let frame = CGRect(x: 0, y: 0, width: 460, height: 260)
+        let window = NSWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        let content = try XCTUnwrap(window.contentView)
+        let environment = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
+        let list = try XCTUnwrap(ChatLoomHistoryList(context: context, environment: environment, frame: frame, bubbleShape: .direct))
+        let root = try XCTUnwrap(list.loomView)
+        let mountedCard = MountedCard()
+        let media = root.media
+        root.media = { element, changed in
+            element.style.id == "walletTransfer" ? mountedCard : media?(element, changed)
+        }
+        content.addSubview(list.view)
+        list.set(newestFirst: [row], animated: false, drawnWidth: .init(points: frame.width, epoch: 1, isSettled: true))
+        let card = mountedCard.view
+        XCTAssertTrue(card.window === window)
+
+        let previous = AppMenu.presenter
+        defer { AppMenu.presenter = previous }
+        for x in [card.bounds.minX + 8, card.bounds.maxX - 8] {
+            let location = card.convert(CGPoint(x: x, y: card.bounds.midY), to: nil)
+            let hit = try XCTUnwrap(content.hitTest(location))
+            XCTAssertTrue(hit === card || hit.isDescendant(of: card))
+            let event = try XCTUnwrap(NSEvent.mouseEvent(with: .rightMouseDown, location: location, modifierFlags: [],
+                                                        timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                                                        context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+            let presented = expectation(description: "Present menu at the card edge")
+            AppMenu.presenter = (activeMenu: { nil }, present: { _, click, _, _ in
+                XCTAssertTrue(click === event)
+                XCTAssertEqual(click.locationInWindow, location)
+                presented.fulfill()
+            }, closeAll: {}, keepOpen: {})
+            if !list.handleNative(event) { root.rightMouseDown(with: event) }
+            wait(for: [presented], timeout: 5)
+        }
+    }
+
+    func testWidgetMessagesUseDrawnMediaInAllCaptionPositions() throws {
+        let context = try sharedCardAccount()
+        let peer = user(PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2)), name: "Widget sender")
+        let interaction = ChatInteraction(chatLocation: .peer(peer.id), context: context, mode: .history)
+        let widget = TelegramMediaWidget(width: 300, height: 120, payload: Data([0x78, 0x9c, 0x03, 0x00, 0x00, 0x00, 0x00, 0x01]))
+        for (index, caption) in ["", "Caption below", "Caption above"].enumerated() {
+            let message = Message(stableId: UInt32(index + 1), stableVersion: 0, id: MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: Int32(index + 1)),
+                                  globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 1_800_000_000,
+                                  flags: [.Incoming], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil,
+                                  author: peer, text: caption, attributes: index == 2 ? [InvertMediaMessageAttribute()] : [], media: [widget],
+                                  peers: SimpleDictionary([peer.id: peer]), associatedMessages: .init(), associatedMessageIds: [], associatedMedia: [:],
+                                  associatedThreadInfo: nil, associatedStories: [:])
+            let entry = ChatHistoryEntry.MessageEntry(message, message.index, true, .bubble, .Full(rank: nil, rankType: .none, header: .normal), nil, .init())
+            let item = try XCTUnwrap(prepareRows([entry], interaction: interaction).first as? ChatCompactWidgetMediaItem)
+            let drawn = try XCTUnwrap(ChatLoomVisualBubble.makeCompact(item, key: index + 1, store: ChatLoomVisualStore(owner: nil), textOffset: 0))
+            XCTAssertEqual(drawn.widget?.source, "chatwidget:\(index + 1)")
+            XCTAssertEqual(drawn.widget?.frame, item.geometry.media)
+            XCTAssertEqual(drawn.widget?.frame.size, CGSize(width: 300, height: 120))
+            XCTAssertTrue(drawn.cells.isEmpty)
+            XCTAssertEqual(drawn.pill != nil, index != 1)
+            switch index {
+            case 0:
+                XCTAssertNil(item.geometry.caption)
+            case 1:
+                XCTAssertGreaterThanOrEqual(try XCTUnwrap(item.geometry.caption).minY, item.geometry.media.maxY)
+            default:
+                XCTAssertLessThanOrEqual(try XCTUnwrap(item.geometry.caption).maxY, item.geometry.media.minY)
+            }
+        }
+    }
+
     func testFloatingDropResolvesTheDrawnMessageWithoutAHostedRow() throws {
         ChatMediaUIHooks.install(.placeholder)
         let context = try sharedCardAccount()
@@ -422,13 +568,48 @@ final class ChatHistoryMediaModeTests: XCTestCase {
         }
     }
 
-    func prepareRows(_ entries: [ChatHistoryEntry], interaction: ChatInteraction, visibleRows: (() -> NSRange?)? = nil) -> [HostedRowItem] {
+    func testSevenPhotoAlbumWithMultipleCaptionsKeepsEveryTile() throws {
+        let context = try sharedCardAccount()
+        let channelId = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(2))
+        let channel = TelegramChannel(id: channelId, accessHash: nil, title: "Photo Channel", username: nil, photo: [],
+                                      creationDate: 0, version: 0, participationStatus: .member, info: .broadcast(.init(flags: [])),
+                                      flags: [], restrictionInfo: nil, adminRights: nil, bannedRights: nil, defaultBannedRights: nil,
+                                      usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil,
+                                      profileBackgroundEmojiId: nil, emojiStatus: nil, approximateBoostLevel: nil, subscriptionUntilDate: nil,
+                                      verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: nil)
+        let interaction = ChatInteraction(chatLocation: .peer(channelId), context: context, mode: .history)
+        let group = MessageGroupInfo(stableId: 12)
+        let ids = Array(Int32(1)...7)
+        let captions: [Int32: String] = [2: "First caption", 5: "Another caption"]
+        for hasViewCount in [true, false] {
+            let attributes: [MessageAttribute] = hasViewCount ? [ViewCountMessageAttribute(count: 101)] : []
+            for renderType in [ChatItemRenderType.bubble, .list] {
+                let photos = ids.map { id in
+                    photoEntry(id, peer: channel, author: channel, namespace: Namespaces.Message.Cloud, timestamp: 1_800_000_000,
+                               flags: [.Incoming], renderType: renderType, group: group, attributes: attributes, text: captions[id] ?? "")
+                }
+                let album = ChatHistoryEntry.groupedPhotos(photos, groupInfo: group)
+                let rows = prepareRows([album], interaction: interaction)
+                XCTAssertEqual(rows.count, 1)
+                let row = try XCTUnwrap(rows.first as? ChatCompactMediaItem, "\(renderType), view count: \(hasViewCount)")
+                XCTAssertEqual(row.visualCells.map { $0.message.id.id }, ids)
+                XCTAssertTrue(row.visualCells.allSatisfy { !$0.frame.isEmpty })
+                XCTAssertEqual(row.captionMessage?.id.id, 2)
+                XCTAssertEqual(row.caption?.attributedString.string, captions[2])
+                XCTAssertEqual(row.messages.first { $0.id.id == 5 }?.text, captions[5])
+                XCTAssertEqual((row.mediaChrome?.channel ?? row.listChrome?.channel) != nil, hasViewCount)
+            }
+        }
+    }
+
+    func prepareRows(_ entries: [ChatHistoryEntry], interaction: ChatInteraction, visibleRows: (() -> NSRange?)? = nil,
+                     width: CGFloat = 460) -> [HostedRowItem] {
         let wrapped = entries.map { ChatWrappedEntry(appearance: .init(entry: $0, appearance: appAppearance), tag: nil) }
         let history = ChatHistoryView(originalView: nil, filteredEntries: wrapped, theme: theme,
                                       locationInput: .init(content: .Initial(count: entries.count, scrollPosition: nil), chatLocation: interaction.chatLocation, tag: nil, id: 0))
         let completed = expectation(description: "Prepare \(interaction.mode) rows")
         var rows: [HostedRowItem] = []
-        let disposable = prepareEntries(from: nil, to: history, timeDifference: 0, initialSize: CGSize(width: 460, height: 500),
+        let disposable = prepareEntries(from: nil, to: history, timeDifference: 0, initialSize: CGSize(width: width, height: 500),
                                         interaction: interaction, animated: false, scrollPosition: nil, reason: .Initial(fadeIn: false),
                                         animationInterface: nil, side: nil, messagesViewQueue: .mainQueue(), visibleRows: visibleRows).start(next: { result in
             rows += result.0.inserted.map { $0.1 }
@@ -445,8 +626,9 @@ final class ChatHistoryMediaModeTests: XCTestCase {
                      profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
     }
 
-    private func photoEntry(_ id: Int32, peer: TelegramUser, author: TelegramUser, namespace: Int32, timestamp: Int32, flags: MessageFlags,
-                            renderType: ChatItemRenderType, group: MessageGroupInfo? = nil, attributes: [MessageAttribute] = []) -> ChatHistoryEntry {
+    private func photoEntry(_ id: Int32, peer: Peer, author: Peer, namespace: Int32, timestamp: Int32, flags: MessageFlags,
+                            renderType: ChatItemRenderType, group: MessageGroupInfo? = nil, attributes: [MessageAttribute] = [],
+                            text: String = "") -> ChatHistoryEntry {
         let representation = TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 480, height: 320),
                                                                resource: LocalFileMediaResource(fileId: Int64(id)),
                                                                progressiveSizes: [], immediateThumbnailData: nil)
@@ -458,7 +640,7 @@ final class ChatHistoryMediaModeTests: XCTestCase {
         let message = Message(stableId: UInt32(id), stableVersion: 0, id: MessageId(peerId: peer.id, namespace: namespace, id: id),
                               globallyUniqueId: nil, groupingKey: group.map { Int64($0.stableId) }, groupInfo: group, threadId: nil,
                               timestamp: timestamp, flags: flags, tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil,
-                              author: author, text: "", attributes: attributes, media: [image], peers: peers, associatedMessages: SimpleDictionary(),
+                              author: author, text: text, attributes: attributes, media: [image], peers: peers, associatedMessages: SimpleDictionary(),
                               associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
         return .MessageEntry(message, message.index, true, renderType, .Short(rank: nil, rankType: .none, header: .short), nil, .init())
     }
@@ -551,7 +733,11 @@ final class MediaModeTestContext: AccountContextProtocol, SharedAccountContextPr
     var sharedContext: MediaModeTestContext { self }
     var peerId: PeerId { account.peerId }
     var myPeer: Peer? { nil }
-    var window: Window { fatalError("No window in history pipeline tests") }
+    var playbackWindow: Window?
+    var window: Window {
+        if let playbackWindow { return playbackWindow }
+        fatalError("No window in history pipeline tests")
+    }
     var isPremium: Bool { false }
     var isSupport: Bool { false }
     var isExternal: Bool { true }

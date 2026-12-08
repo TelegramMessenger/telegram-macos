@@ -4,6 +4,7 @@ meta closeButton = true
 meta headerContentInset = 56
 meta ready = "settings"
 
+import tones from "./notification.tones.loom"
 import notifications
 import ui
 
@@ -11,19 +12,49 @@ state peer = ""
 state stories = false
 state isNew = false
 state automatic = false
-state settings = ["ready": false, "mute": "default", "categoryMute": "on", "previews": "default", "categoryPreviews": true, "sound": "default", "soundsLoaded": false, "canAdd": false, "cloud": [], "modern": [], "classic": []] from notifications.exception()
+state settings = ["ready": false, "mute": "default", "storyMute": "default", "enabled": true, "categoryStoryMute": "unmuted", "tone": "default", "cloud": nil, "maxSaved": 0] from notifications.exception()
+state toneRows = ["cloud": [], "alert": [], "classic": []]
 state mute = ""
 state previews = ""
 state sound = ""
 state menuId = ""
 
-func currentMute() = settings.mute != "default" ? settings.mute : settings.categoryMute != "default" ? settings.categoryMute : (automatic ? "on" : "off")
-func startMute() = isNew && settings.mute == "default" ? (currentMute() == "on" ? "off" : "on") : ""
+func peerMute() = stories ? settings.storyMute : settings.mute
+func inheritedMuteOn() = stories ? (settings.categoryStoryMute == "default" ? automatic : settings.categoryStoryMute == "unmuted") : settings.enabled
+func currentMuteOn() = peerMute() == "default" ? inheritedMuteOn() : peerMute() == "unmuted" || (!stories && settings.muteUntil <= settings.now)
+func startMute() = isNew && peerMute() == "default" ? (inheritedMuteOn() ? "off" : "on") : ""
 func pendingMute() = mute != "" ? mute : startMute()
-func muteOn() = (pendingMute() != "" ? pendingMute() : currentMute()) == "on"
-func previewsOn() = previews != "" ? previews == "on" : settings.previews != "default" ? settings.previews == "on" : settings.categoryPreviews
-func chosen() = sound != "" ? sound : settings.sound
-func selected() = settings.soundsLoaded && substring(chosen(), 0, 6) == "cloud." && !any(settings.cloud, c => c.id == chosen()) ? "default" : chosen()
+func muteOn() {
+    let pending = pendingMute()
+    return pending != "" ? pending == "on" : currentMuteOn()
+}
+func previewsOn() {
+    let setting = stories ? settings.hideSender : settings.displayPreviews
+    let inherited = stories ? settings.categoryHideSender != "hide" : settings.categoryDisplayPreviews
+    return previews != "" ? previews == "on" : setting == "default" ? inherited : setting == "show"
+}
+func selected() {
+    let id = sound != "" ? sound : settings.tone
+    return settings.cloud != nil && substring(id, 0, 6) == "cloud." && !any(settings.cloud, file => file.id == id) ? "default" : id
+}
+func canAdd() = count(settings.cloud) < settings.maxSaved
+func defaultTitle() = tones.defaultTitle(settings.categoryTone == "default" || settings.categoryTone == settings.defaultCloud ? settings.appTone : settings.categoryTone)
+
+func builtinRow(t) = ["id": t.id, "title": t.id == "default" ? defaultTitle() : l10n(t.key)]
+func cloudRows() {
+    let files = settings.cloud ?? []
+    return any(files, f => f.stem == nil) ? map(files, f => f.stem != nil ? f : ["id": f.id, "stem": tones.cloudTitle(f)]) : files
+}
+
+on change(slot) {
+    if slot == "settings" && settings.ready {
+        toneRows = [
+            "cloud": cloudRows(),
+            "alert": map(tones.alertTones, t => builtinRow(t)),
+            "classic": map(tones.classicTones, t => builtinRow(t))
+        ]
+    }
+}
 
 component ToneRow(title, on, id) {
     Row(id: id) { RowTitle(text: title); Spacer(); RowCheck(on: on) }.onTap { emit("pick", id) }
@@ -40,7 +71,7 @@ on uploaded(id) {
 }
 
 on menu(id) {
-    if any(settings.cloud, c => c.id == id) {
+    if any(settings.cloud, file => file.id == id) {
         menuId = id
         ui.menu("toneMenu", [["title": l10n("Context.Remove"), "id": "remove", "destructive": true, "icon": "menu_delete"]])
     }
@@ -86,13 +117,13 @@ FillScreen(bottom: 0) {
         }
         if alwaysOn || !stories {
             Header(text: upper(l10n("NotificationSound.Tones.Title")))
-            if count(settings.cloud) > 0 || settings.canAdd {
+            if count(settings.cloud) > 0 || canAdd() {
                 Card {
-                    for c, i in settings.cloud key c.id {
+                    for file, i in toneRows.cloud key file.id {
                         if i > 0 { RowSeparator() }
-                        ToneRow(title: c.title, on: tone == c.id, id: c.id)
+                        ToneRow(title: file.stem, on: tone == file.id, id: file.id)
                     }
-                    if settings.canAdd {
+                    if canAdd() {
                         if count(settings.cloud) > 0 { RowSeparator() }
                         Row(id: "upload") { RowIcon(name: "icon.notificationSoundAdd"); RowTitle(text: l10n("NotificationSound.Tones.Upload"), color: "accent"); Spacer() }.onTap { notifications.uploadTone("uploaded") }
                     }
@@ -102,17 +133,17 @@ FillScreen(bottom: 0) {
             SectionGap()
             Header(text: l10n("NotificationSettings.Exception.AlertTonesHeader"))
             Card {
-                for t, i in settings.modern key t.id {
+                for t, i in toneRows.alert key t.id {
                     ToneRow(title: t.title, on: tone == t.id, id: t.id)
-                    if i < count(settings.modern) - 1 { RowSeparator() }
+                    if i < count(tones.alertTones) - 1 { RowSeparator() }
                 }
             }
             SectionGap()
             Header(text: l10n("NotificationSettings.Exception.ClassicTonesHeader"))
             Card {
-                for t, i in settings.classic key t.id {
+                for t, i in toneRows.classic key t.id {
                     ToneRow(title: t.title, on: tone == t.id, id: t.id)
-                    if i < count(settings.classic) - 1 { RowSeparator() }
+                    if i < count(tones.classicTones) - 1 { RowSeparator() }
                 }
             }
             SectionGap()

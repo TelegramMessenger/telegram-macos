@@ -37,7 +37,7 @@ final class CreateGroupFlowTests: XCTestCase {
     private func screen(_ calls: Calls, state: [String: Value] = [:]) throws -> (LoomRuntime, Document) {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0..<4 { root.deleteLastPathComponent() }
-        let source = try String(contentsOf: root.appendingPathComponent("ComposeUI/Sources/ComposeUI/Loom/group.create.loom"), encoding: .utf8)
+        let url = root.appendingPathComponent("ComposeUI/Sources/ComposeUI/Loom/group.create.loom")
         let libraries = LoomTelegramLibraries.registry()
         libraries.implementSource("createChannel.options") { _, _, update in calls.options = update; return {} }
         libraries.implementSource("createChannel.validateUsername") { args, _, update in
@@ -48,7 +48,9 @@ final class CreateGroupFlowTests: XCTestCase {
         libraries.implementSource("groupCreate.suggestedTitle") { _, _, update in calls.suggested = update; return {} }
         libraries.implementSource("groupCreate.autoremove") { _, _, update in calls.privacy = update; update(.null); return {} }
         libraries.implementSource("peers.get") { _, _, update in calls.peers = update; return {} }
-        libraries.implement("groupCreate.timerTitle") { args in .string(args[0] == .int(0) ? "Never" : "\(args[0].text)s") }
+        libraries.implement("groupCreate.timerTitle") { args in
+            .record(["unit": "days", "count": .int((args[0].asInt ?? 0) / 86400)])
+        }
         libraries.implementAction("groupCreate.step") { args, _ in calls.actions.append("step:" + args[0].text) }
         libraries.implementAction("groupCreate.addMembers") { args, call in calls.addExclude = args[1]; calls.addCall = call }
         libraries.implementAction("groupCreate.create") { args, call in calls.creates.append(args); calls.createCall = call }
@@ -60,8 +62,18 @@ final class CreateGroupFlowTests: XCTestCase {
         libraries.implementAction("ui.alert") { args, _ in calls.alerts.append(args[0].text) }
         libraries.implementAction("ui.focus") { args, _ in calls.focus.append(args[0].text) }
         libraries.implementAction("ui.confirm") { args, _ in calls.confirmCall = (args[0].text, args[2]) }
-        let document = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
-        let strings = ["PrivacySettings.GlobalTimer": "Auto-Delete Messages", "PeerInfo.AddMember": "Add Members", "Presence.bot": "bot", "CreateGroup.Requires.Username.Info": "Username info"]
+        let prelude = try LoomCompiler.PreparedPrelude(LoomPrelude.telegram)
+        let binary = try XCTUnwrap(LoomScreenBuild.compile(file: url, prelude: prelude, libraries: libraries).binary)
+        let document = try Document(data: binary)
+        let strings = [
+            "PrivacySettings.GlobalTimer.Never": "Off",
+            "Timer.Days_other": "%d days",
+            "PrivacySettings.GlobalTimer": "Auto-Delete Messages",
+            "PeerInfo.AddMember": "Add Members",
+            "Presence.bot": "bot",
+            "CreateGroup.Requires.Username.Info": "Username info",
+            "UsernameSettings.available": "%@ is available.",
+        ]
         let runtime = LoomRuntime(document: document, environment: DefaultEnvironment(strings: strings), initialState: state, lazy: false, libraries: libraries, trust: .app)
         runtime.activateSources()
         runtime.handle("appear")
@@ -173,12 +185,12 @@ final class CreateGroupFlowTests: XCTestCase {
 
         calls.privacy?(.record(["available": .bool(true), "timeout": .int(0)]))
         XCTAssertNotNil(element("timer", in: runtime))
-        XCTAssertTrue(texts(in: runtime).contains("Never"))
+        XCTAssertTrue(texts(in: runtime).contains("Off"))
         XCTAssertTrue(runtime.handle("select", [.string("timer")]))
         guard case let .list(items)? = calls.menus.last?.1 else { return XCTFail("timer menu") }
         XCTAssertEqual(items.count, 13)
         XCTAssertTrue(runtime.handle("timerPicked", [.int(86400)]))
-        XCTAssertTrue(texts(in: runtime).contains("86400s"))
+        XCTAssertTrue(texts(in: runtime).contains("1 days"))
         XCTAssertTrue(runtime.handle("select", [.string("timer")]))
         guard case let .list(withDisable)? = calls.menus.last?.1 else { return XCTFail("timer menu") }
         XCTAssertEqual(withDisable.count, 14)
@@ -201,7 +213,7 @@ final class CreateGroupFlowTests: XCTestCase {
 
         runtime.set("username", .string("teamchat"))
         _ = runtime.flush()
-        calls.validation?(.record(["username": .string("teamchat"), "available": .bool(true), "text": .string("teamchat is available."), "color": .string("listGray")]))
+        calls.validation?(.record(["username": .string("teamchat"), "status": .string("available")]))
         XCTAssertTrue(texts(in: runtime).contains("teamchat is available."))
         XCTAssertTrue(runtime.handle("done"))
         XCTAssertEqual(calls.creates.last?[5], .string("teamchat"))

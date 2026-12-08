@@ -78,6 +78,10 @@ final class ChatFoldersFlowTests: XCTestCase {
     func testOpenFolderButNotAllChats() throws {
         var log: [[String]] = []
         let runtime = try make(data(filters: [folder("-1", all: true), folder("7", count: 3)])) { name, args in log.append([name] + args.map(\.text)) }
+        let allChats = try XCTUnwrap(elements(runtime.root).first { $0.style.id == "-1" })
+        XCTAssertEqual(allChats.style.accessibilityLabel, "ChatList.Filter.AllChats")
+        XCTAssertTrue(elements(allChats).contains { $0.kind == .text && $0.style.text == "ChatList.Filter.AllChats" })
+        XCTAssertEqual(elements(runtime.root).first { $0.style.id == "7" }?.style.accessibilityLabel, "F7")
         try tap(runtime, "-1")
         try tap(runtime, "7")
         XCTAssertEqual(log, [["open", "7"]])

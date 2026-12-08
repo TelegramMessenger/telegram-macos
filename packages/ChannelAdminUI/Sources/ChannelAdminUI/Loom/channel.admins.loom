@@ -8,6 +8,10 @@ import channelAdmins
 
 state data = ["ready": false, "admins": [], "hidden": true, "title": "Navigation.Edit", "enabled": true, "editing": false] from channelAdmins.state()
 
+func status(admin) = admin.isOwner ? l10n("Admins.Owner")
+    : admin.promotedBy != nil ? l10n("Channel.Admins.PromotedBy", admin.promotedBy)
+    : l10n("Admins.Admin")
+
 on done() { channelAdmins.toggleEditing() }
 on open(id) {
     if id == "events" { channelAdmins.eventLog() }
@@ -47,7 +51,7 @@ Screen {
             Card {
                 for a, i in data.admins key a.id {
                     if i > 0 { RowSeparator(inset: data.editing ? 84 : 46) }
-                    PeerRow(id: a.id, avatar: a.avatar, title: a.title, status: a.status, deleting: data.editing, deletable: a.editable)
+                    PeerRow(id: a.id, avatar: a.avatar, title: a.title, status: status(a), deleting: data.editing, deletable: a.editable)
                 }
             }
             SectionGap()

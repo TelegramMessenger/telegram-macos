@@ -1,5 +1,7 @@
 #if canImport(AppKit)
 import AppKit
+import RichTextEditorUI
+import SwiftMath
 import XCTest
 
 /// Base class for AppKit view-layer tests. Boots a headless NSApplication once per process.
@@ -8,6 +10,12 @@ class AppKitTestCase: XCTestCase {
     private static let boot: Void = {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.accessory)   // do NOT call NSApp.run()
+        RichTextFormulaRenderer.render = { latex, fontSize, color in
+            guard let rendered = MTMathRenderer.render(latex: latex, fontSize: fontSize, textColor: color, mode: .text) else {
+                return nil
+            }
+            return RichTextFormulaRenderResult(image: rendered.image, size: rendered.size, descent: rendered.descent)
+        }
     }()
     override func setUp() { super.setUp(); _ = AppKitTestCase.boot }
 

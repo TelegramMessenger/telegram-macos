@@ -10,6 +10,7 @@ let deps: [(String, String)] = [
     ("SharedCore", "../SharedCore"),
     ("TelegramContext", "../TelegramContext"),
     ("TelegramUtils", "../TelegramUtils"),
+    ("TelegramMediaUtils", "../TelegramMediaUtils"),
     ("TelegramTheme", "../TelegramTheme"),
     ("InputDataUI", "../InputDataUI"),
     ("AlertsUI", "../AlertsUI"),
@@ -52,6 +53,8 @@ let package = Package(
             name: "AIAssistantUITests",
             dependencies: [
                 "AIAssistantUI",
+                .product(name: "LocalAgent", package: "LocalAgent"),
+                .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "InputDataUI", package: "InputDataUI"),
                 .product(name: "LoomCore", package: "Loom"),
             ],

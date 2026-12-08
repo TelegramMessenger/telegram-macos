@@ -2,9 +2,10 @@ import Cocoa
 import Postbox
 import SwiftSignalKit
 import TelegramCore
+import IdentifiedEquatable
 
 
-public struct AdditionalSettings: Codable, Equatable {
+public struct AdditionalSettings: Codable, ValueEquatable {
     public let useTouchId: Bool
     public let previewChats: Bool
     public let alwaysDarkMode: Bool?
@@ -34,7 +35,10 @@ public struct AdditionalSettings: Codable, Equatable {
     }
     
     
-    public static func ==(lhs: AdditionalSettings, rhs: AdditionalSettings) -> Bool {
+    public func isValueEqual(to rhs: AdditionalSettings) -> Bool {
+    
+    
+        let lhs = self
         return lhs.useTouchId == rhs.useTouchId && lhs.previewChats == rhs.previewChats && lhs.alwaysDarkMode == rhs.alwaysDarkMode
     }
     

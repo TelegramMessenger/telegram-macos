@@ -7,7 +7,6 @@ import TelegramContext
 import TelegramUtils
 import TelegramMediaUtils
 import SystemPermissions
-import ProxyUtils
 
 public struct DesktopCapturerObjectWrapper : Equatable {
     public static func == (lhs: DesktopCapturerObjectWrapper, rhs: DesktopCapturerObjectWrapper) -> Bool {

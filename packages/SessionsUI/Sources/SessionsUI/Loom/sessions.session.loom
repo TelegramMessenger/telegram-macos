@@ -22,6 +22,9 @@ state closed = false
 
 func joined(first, second) = join(filter([trim(first), trim(second)], part => part != ""), " ")
 func deviceName(details) = details.renamedDevice == nil ? details.device : details.renamedDevice
+func stickerSource(details) = details.sticker == nil || details.stickerRGB == nil ? "" :
+    join(["lottie", details.sticker, "recolor", str(details.stickerRGB)] + details.stickerKeyPaths, ":")
+func stickerBackground(rgb) = "#" + padStart(hex(rgb), 6, "0")
 
 on appear() {
     primaryButton = ["title": current ? "Modal.OK" : "SessionPreview.TerminateSession", "destructive": !current]
@@ -126,9 +129,9 @@ Screen {
         let ip = trim(details.ip)
         let address = joined(details.country, details.region)
         SectionGap().frame(height: 10)
-        for sticker in filter([details.sticker], asset => asset != "") key sticker {
+        for sticker in filter([stickerSource(details)], asset => asset != "") key sticker {
             VStack(spacing: 0, alignment: .center) {
-                Media(sticker).frame(width: 60, height: 60).background(details.stickerColor).cornerRadius(10)
+                Media(sticker).frame(width: 60, height: 60).background(stickerBackground(details.stickerRGB)).cornerRadius(10)
                 VStack(spacing: 0, alignment: .center) {
                     if current {
                         Text(details.displayName ?? deviceName(details)).font(size: 14, weight: .medium).lineLimit(1).textAlign(.center)

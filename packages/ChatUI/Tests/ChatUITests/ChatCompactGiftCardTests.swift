@@ -83,6 +83,20 @@ extension ChatHistoryMediaModeTests {
         }
     }
 
+    func testGiftCardAndPillCenterAcrossWideChatPane() throws {
+        try withContext { context in
+            let width: CGFloat = 1600
+            for bubble in [true, false] {
+                let item = try XCTUnwrap(try giftEntry(starGiftAction(), bubble: bubble, in: context).item)
+                let card = try XCTUnwrap(item.drawnCard(width: width))
+                let gift = try XCTUnwrap(card.groups.first { $0.id == ChatLoomDrawnCard.Kind.gift.rawValue })
+                let pill = try XCTUnwrap(card.groups.first { $0.id == "pill" })
+                XCTAssertEqual(gift.frame.midX, width / 2, accuracy: 0.5)
+                XCTAssertEqual(pill.frame.midX, width / 2, accuracy: 0.5)
+            }
+        }
+    }
+
     func testGiftCardSpacingMatchesRelease() throws {
         try withContext { context in
             for bubble in [true, false] {

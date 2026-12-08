@@ -16,13 +16,14 @@ let package = Package(
         // Dependencies declare other packages that this package depends on.
         // .package(url: /* package url */, from: "1.0.0"),
         .package(name: "Colors", path: "../Colors"),
+        .package(name: "IdentifiedEquatable", path: "../IdentifiedEquatable"),
     ],
     targets: [
         // Targets are the basic building blocks of a package. A target can define a module or a test suite.
         // Targets can depend on other targets in this package, and on products in packages this package depends on.
         .target(
             name: "ColorPalette",
-            dependencies: [.product(name: "Colors", package: "Colors", condition: nil)]),
+            dependencies: [.product(name: "Colors", package: "Colors", condition: nil), .product(name: "IdentifiedEquatable", package: "IdentifiedEquatable", condition: nil)]),
         .testTarget(
             name: "ColorPaletteTests",
             dependencies: ["ColorPalette"]),

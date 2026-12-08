@@ -12,7 +12,9 @@ meta returnKey = "primary"
 import ui
 import walletRecipient
 
-state data = ["resolving": false, "noResults": false, "recipient": nil, "peers": []] from walletRecipient.state()
+state data = ["resolving": false, "recipient": nil, "recent": [], "local": [], "remote": []] from walletRecipient.state()
+state peers = []
+state collectible = nil
 state address = ""
 state query = ""
 state amount = nil
@@ -22,20 +24,41 @@ state button = ["title": "Wallet.RecipientController.Continue", "enabled": false
 state more = ["image": "icon.chatActionsActive", "label": "VoiceOver.Common.More"]
 
 func canContinue() = data.recipient != nil && !data.resolving
-func collapsed() = !showAll && count(data.peers) > 5
-func noResultsText() = walletRecipient.looksLikeAddress(query) ? l10n("Wallet.RecipientNoResultsItem.InvalidAddress") : l10n("Wallet.RecipientNoResultsItem.NoResultsFor", query)
+func collapsed() = !showAll && count(peers) > 5
+func matchingPeers(model) {
+    let candidates = trim(model.address) == "" ? model.recent : model.local + model.remote
+    let groups = groupBy(candidates, p => p.id)
+    let ids = slice(unique(map(candidates, p => p.id)), 0, 30)
+    return map(ids, id => first(groups[id]))
+}
+func noResults() = data.recipient == nil && !data.resolving && data.resolveFailed && !data.searchingLocal && !data.searchingRemote && trim(data.address) != "" && count(peers) == 0
+func shortAddress(value) = substring(value, 0, 4) + "..." + substring(value, count(value) - 4)
+func peerStatus(p) = (p.username ?? "") != "" ? "@" + p.username : p.address != nil ? shortAddress(p.address) : ""
+func looksLikeAddress(text) {
+    let syntax = walletRecipient.querySyntax(text)
+    let friendly = count(text) == 48 || (count(text) > 32 && any(["EQ", "UQ", "kQ", "0Q", "Ef", "Uf", "kf", "0f"], prefix => startsWith(text, prefix)))
+    return startsWith(lower(text), "ton://") || syntax.workchain != nil || (!startsWith(text, "@") && !syntax.hasWhitespace && friendly)
+}
+func invalidAddress(text) = utf16(text) == 48 && regexMatches(text, "^[A-Za-z0-9_=-]+$") && walletRecipient.transferAddress(text) == nil
+func noResultsText() = looksLikeAddress(query) ? l10n("Wallet.RecipientNoResultsItem.InvalidAddress") : l10n("Wallet.RecipientNoResultsItem.NoResultsFor", query)
 
 on change(name) {
-    if name == "data" { button = ["title": "Wallet.RecipientController.Continue", "enabled": canContinue()] }
+    if name == "data" {
+        peers = data.recipient == nil ? matchingPeers(data) : []
+        button = ["title": "Wallet.RecipientController.Continue", "enabled": canContinue()]
+    }
 }
 
 on input(id, text) {
-    let corrected = walletRecipient.filter(text)
-    if corrected.link {
-        amount = corrected.amount
-        comment = corrected.comment
+    let trimmed = trim(text)
+    if startsWith(lower(trimmed), "ton:") {
+        let parsed = walletRecipient.parseLink(trimmed)
+        amount = parsed.amount
+        comment = parsed.comment
+        address = parsed.address
+    } else {
+        address = join(walletRecipient.lines(trimmed), " ")
     }
-    address = corrected.text
     if trim(address) != query {
         query = trim(address)
         showAll = false
@@ -70,7 +93,7 @@ on open(id) {
 on pick(id) { walletRecipient.select(id) }
 
 on rightButton() {
-    if walletRecipient.canDeposit() {
+    if walletRecipient.depositAddress() != nil {
         ui.menu("deposit", [["id": "deposit", "title": l10n("Wallet.RecipientController.DepositFunds"), "icon": "menu_plus"]])
     }
 }
@@ -81,8 +104,8 @@ on dismiss() { ui.done() }
 
 component RecipientPeer(p, id) {
     ZStack(alignment: .trailing) {
-        PeerRow(id: id, avatar: p.avatar, title: p.title, status: p.status, height: 44, photo: 30).onTap { emit("pick", p.id) }
-        if p.resolving { RowLoading().padding(trailing: 14) }
+        PeerRow(id: id, avatar: p.avatar, title: p.title, status: peerStatus(p), height: 44, photo: 30).onTap { emit("pick", p.id) }
+        if p.id == data.resolvingPeerId { RowLoading().padding(trailing: 14) }
     }
 }
 
@@ -91,8 +114,8 @@ Screen {
     Card {
         InputRow(text: $address, id: "address", placeholder: l10n("Wallet.RecipientController.AddressPlaceholder"), limit: 512).padding(trailing: 30)
     }
-    if walletRecipient.invalid(query) { InputError(text: l10n("Wallet.RecipientController.InvalidAddress")) }
-    if query == "" && data.recipient == nil && walletRecipient.canMoveToGifts() {
+    if invalidAddress(query) { InputError(text: l10n("Wallet.RecipientController.InvalidAddress")) }
+    if query == "" && data.recipient == nil && collectible.isGift && collectible.slug != nil && !collectible.restrictsTrading {
         SectionGap().frame(height: 12)
         Card {
             Row(id: "gifts") {
@@ -102,7 +125,7 @@ Screen {
             }
         }
     }
-    if data.noResults {
+    if noResults() {
         VStack(spacing: 0, alignment: .center) {
             Media("walletRecipient:noResults").frame(width: 148, height: 148)
             Text(l10n("Wallet.RecipientNoResultsItem.Title")).font(size: 17, weight: .medium).color(.secondary).textAlign(.center).padding(top: 8).fillWidth()
@@ -119,29 +142,29 @@ Screen {
             Header(text: l10n("Wallet.RecipientController.RecipientHeader"))
             Card {
                 if data.recipient.peer != nil {
-                    PeerRow(id: "recipient", avatar: data.recipient.peer.avatar, title: data.recipient.peer.title, status: data.recipient.peer.status, height: 44, photo: 30)
-                } else if data.recipient.desc != "" {
+                    PeerRow(id: "recipient", avatar: data.recipient.peer.avatar, title: data.recipient.peer.title, status: peerStatus(data.recipient.peer), height: 44, photo: 30)
+                } else if data.recipient.displayName != nil {
                     Row(id: "recipient", height: 48) {
                         Image("walletRecipient:ton").frame(width: 30, height: 30).margin(top: 2, trailing: 10)
-                        RowTitleDesc(title: data.recipient.title, desc: data.recipient.desc, descColor: "secondary")
+                        RowTitleDesc(title: data.recipient.displayName, desc: shortAddress(data.recipient.address), descColor: "secondary")
                         Spacer()
                         RowNext()
                     }
                 } else {
                     Row(id: "recipient") {
                         Image("walletRecipient:ton").frame(width: 30, height: 30).margin(top: 2, trailing: 10)
-                        RowTitle(text: data.recipient.title)
+                        RowTitle(text: shortAddress(data.recipient.address))
                         Spacer()
                         RowNext()
                     }
                 }
             }
         }
-        if count(data.peers) > 0 {
+        if count(peers) > 0 {
             SectionGap().frame(height: 12)
             Header(text: l10n(query == "" ? "Wallet.RecipientController.RecentHeader" : "Wallet.RecipientController.PeopleHeader"))
             Card {
-                for p, i in data.peers key p.id {
+                for p, i in peers key p.id {
                     if !collapsed() || i < 5 {
                         if i > 0 { RowSeparator(inset: 40) }
                         RecipientPeer(p: p, id: "peer." + p.id)

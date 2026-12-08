@@ -38,7 +38,7 @@ ScrollView {
             for p, i in chats.peers key p.id {
                 ZStack(alignment: .topLeading) {
                     Spacer().frame(width: 0, height: 0).transition("bounce")
-                    PeerRow(id: p.id, avatar: p.avatar, title: p.title, value: p.size, height: 42, photo: 30, select: chats.editing ? "left" : "", picked: p.picked, passLeft: true)
+                    PeerRow(id: p.id, avatar: p.avatar, title: p.title ?? l10n("Peer.SavedMessages"), value: p.size, height: 42, photo: 30, select: chats.editing ? "left" : "", picked: p.picked, passLeft: true)
                     if i < count(chats.peers) - 1 {
                         VStack(spacing: 0) { Spacer(); RowSeparator(inset: chats.editing ? 74 : 40) }.frame(height: 42).fillWidth()
                     }

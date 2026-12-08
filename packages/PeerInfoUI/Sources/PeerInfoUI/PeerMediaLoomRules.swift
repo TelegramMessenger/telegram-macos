@@ -22,11 +22,6 @@ enum PeerMediaMyStories {
     static let menuButtonIds = ["more", "select"]
     static var title: String { L.storyMedia.titleMyStories }
 
-    static var initialData: [String: Value] {
-        let id = Value.int(Int(mode.rawValue))
-        return ["ids": .list([id]), "loaded": .bool(true), "initial": id, "myStoriesOnly": .bool(true)]
-    }
-
     static func totalCount(from context: StoryListContext) -> Signal<Int, NoError> {
         context.state |> map { $0.totalCount } |> distinctUntilChanged
     }
@@ -37,10 +32,6 @@ enum PeerMediaMyStories {
 
     static func showsTabs(myStoriesOnly: Bool) -> Bool {
         !myStoriesOnly
-    }
-
-    static func selectionData(selecting: Bool) -> [String: Value] {
-        ["selecting": .bool(selecting)]
     }
 
     static func page(in controllers: [PeerMediaCollectionMode: ViewController]) -> PeerMediaMyStoriesPage? {
@@ -122,15 +113,6 @@ func peerMediaSearchKind(_ mode: PeerMediaCollectionMode?) -> PeerMediaSearchKin
         return .page
     default:
         return .none
-    }
-}
-
-func peerMediaShowsSelectionPanel(_ mode: PeerMediaCollectionMode?) -> Bool {
-    switch mode {
-    case .members?, .stories?, .archiveStories?:
-        return false
-    default:
-        return true
     }
 }
 

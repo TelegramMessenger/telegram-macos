@@ -58,6 +58,7 @@ on update(v) {
 component StoryInputIconButton(icon) {
     ZStack {
         Image(icon.name).frame(width: icon.w, height: icon.h)
+            .offset(x: min(0, (24 - icon.w) / 2), y: min(0, (24 - icon.h) / 2))
     }.frame(width: 24, height: 24).pixelCenter("round").pressScale(1.03).pressOpacity(1)
 }
 

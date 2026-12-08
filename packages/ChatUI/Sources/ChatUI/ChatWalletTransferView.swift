@@ -1,7 +1,6 @@
 import Cocoa
 import TGUIKit
 import TelegramCore
-import TGCurrencyFormatter
 import Postbox
 import SwiftSignalKit
 import InAppSettings
@@ -409,6 +408,10 @@ final class ChatWalletTransferView: Control, MorphHoldObserving {
     // card came back dark under a still-visible ribbon. The snapshot crossfade and the removed modal border
     // absorb the `outerInset` margin, so the card no longer overshoots at the hand-off.
     var morphSourceView: NSView? { return self }
+    var isMouseInsideCaption: Bool {
+        guard let captionView, let window else { return false }
+        return captionView.frame.insetBy(dx: -3, dy: -3).contains(convert(window.mouseLocationOutsideOfEventStream, from: nil))
+    }
     private let badgeView = ChatWalletTransferBadgeView(frame: chatWalletTransferRibbonSize.bounds)
     private var captionView: TextView?
 

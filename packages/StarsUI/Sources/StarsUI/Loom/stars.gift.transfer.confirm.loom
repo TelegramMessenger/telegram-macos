@@ -2,9 +2,10 @@ meta analytics = "gifts.transfer.confirmation"
 meta returnKey = "done"
 meta priority = "medium"
 
+import "./stars.gift.transfer.labels.loom"
 import giftTransferConfirm
 
-state gift = ["title": "", "peer": "", "stars": 0, "leftWidth": 80, "rows": [], "header": ["title": "", "label": "", "backdrop": "", "sticker": "", "avatar": ""]]
+state gift = ["title": "", "peer": "", "stars": 0, "leftWidth": 80, "rows": [], "header": ["label": "", "backdrop": "", "sticker": "", "avatar": ""]]
 
 func paid() = gift.stars > 0
 func starsText() = l10n("Star.List.Item.Count_other", gift.stars)
@@ -25,6 +26,7 @@ component TransferAvatar(h) {
 }
 
 component TransferHeader(h) {
+    let title = transferTitle(h)
     VStack(spacing: 0, alignment: .center) {
         HStack(spacing: 0, alignment: .center) {
             TransferArtwork(h: h)
@@ -33,14 +35,14 @@ component TransferHeader(h) {
             TransferAvatar(h: h)
         }.frame(width: 165, height: 70).accessibility(role: "none")
         Spacer()
-        Text(h.title).font(size: 14, weight: .medium).color(.text).lineLimit(1).padding(bottom: 10).id("header.title")
-    }.pixelCenter("round").padding(top: 15).frame(height: 120).fillWidth().accessibility(h.title, value: h.label).id("header")
+        Text(title).font(size: 14, weight: .medium).color(.text).lineLimit(1).padding(bottom: 10).id("header.title")
+    }.pixelCenter("round").padding(top: 15).frame(height: 120).fillWidth().accessibility(title, value: h.label).id("header")
 }
 
-component AttributeRow(row, leftWidth, last) {
+component AttributeRow(row, left, leftWidth, last) {
     HStack(spacing: 0, alignment: .center) {
         HStack(spacing: 0, alignment: .center) {
-            Text(row.left).font(.body).color(.text).lineLimit(1).padding(h: 10)
+            Text(left).font(.body).color(.text).lineLimit(1).padding(h: 10)
             Spacer()
         }.pixelCenter("round").frame(width: leftWidth).fillHeight().background("separator@0.3").border(.separator, trailing: 1)
         HStack(spacing: 0, alignment: .center) {
@@ -50,7 +52,7 @@ component AttributeRow(row, leftWidth, last) {
                 HStack(spacing: 0, alignment: .center) {
                     Text(row.badge).font(size: 11).color(row.badgeColor).lineLimit(1)
                 }.padding(h: 5, v: 2).background(row.badgeBg).cornerRadius(999, curve: "continuous")
-                    .accessibility(row.left + ", " + row.badge, role: "staticText")
+                    .accessibility(left + ", " + row.badge, role: "staticText")
             }
             Spacer()
         }.pixelCenter("round").padding(h: 10).fillWidth()
@@ -67,7 +69,7 @@ FillScreen(bottom: 20) {
             VStack(spacing: 0, alignment: .leading) {
                 VStack(spacing: 0, alignment: .leading) {
                     for row, i in gift.rows key row.id {
-                        AttributeRow(row: row, leftWidth: gift.leftWidth, last: i == count(gift.rows) - 1)
+                        AttributeRow(row: row, left: transferAttributeTitle(row.id), leftWidth: gift.leftWidth, last: i == count(gift.rows) - 1)
                     }
                 }.background(.card).cornerRadius(20, curve: "continuous").border(.separator, 1).clip().fillWidth()
             }.padding(h: 20).fillWidth().id("attributes")

@@ -122,7 +122,7 @@ final class PassportFlowTests: XCTestCase {
         drain(runtime)
     }
 
-    private func mainRecord(mode: String, isRequest: Bool = false, hasRecoveryEmail: Bool = false, hasPendingEmail: Bool = false, passwordError: String = "", temporaryPasswordMismatch: Bool = false, hasValues: Bool = false, pendingCodeLength: Int = 0, canAuthorize: Bool = false, firstInvalidId: String = "", savedFields: [Value] = [], fields: [Value] = []) -> Value {
+    private func mainRecord(mode: String, isRequest: Bool = false, hasRecoveryEmail: Bool = false, hasPendingEmail: Bool = false, passwordError: String = "", temporaryPasswordMismatch: Bool = false, hasValues: Bool = false, pendingCodeLength: Int = 0, canAuthorize: Bool = false, firstInvalidId: String = "", saved: Value = .record([:]), fields: [Value] = []) -> Value {
         .record([
             "ready": .bool(true),
             "mode": .string(mode),
@@ -137,11 +137,11 @@ final class PassportFlowTests: XCTestCase {
             "pendingPattern": .string("a***@b.com"),
             "pendingCodeLength": .int(pendingCodeLength),
             "emailCodeError": .string(""),
-            "policyText": .string("Policy"),
-            "termsUrl": .string("https://example.com/privacy"),
+            "botUsername": .string("test"),
+            "hasTerms": .bool(true),
             "canAuthorize": .bool(canAuthorize),
             "firstInvalidId": .string(firstInvalidId),
-            "savedFields": .list(savedFields),
+            "saved": saved,
             "fields": .list(fields),
         ])
     }
@@ -156,12 +156,11 @@ final class PassportFlowTests: XCTestCase {
     func testMainSettingsAndDeleteAndInfo() throws {
         var calls: [String] = []
         let libraries = makeLibraries(calls: &calls)
-        let saved: [Value] = [
-            .record(["id": .string("personalDetails"), "title": .string("Identity"), "desc": .string("Passport"), "icon": .string("passportIcon:identity")]),
-            .record(["id": .string("email"), "title": .string("Email"), "desc": .string("a@b.com"), "icon": .string("passportIcon:email")]),
-        ]
+        let saved: Value = .record([
+            "personalDetails": .list([.string("passport")]), "address": .list([]), "email": .string("a@b.com"),
+        ])
         libraries.implementSource("passport.state") { _, _, update in
-            update(self.mainRecord(mode: "settings", hasValues: true, savedFields: saved))
+            update(self.mainRecord(mode: "settings", hasValues: true, saved: saved))
             return {}
         }
         libraries.implementAction("passport.openField") { args, _ in calls.append("openField \(args[0].text)") }
@@ -214,7 +213,7 @@ final class PassportFlowTests: XCTestCase {
         send(runtime, "input", [.string("password"), .int(5)])
         try tap(runtime, "submitPassword")
         XCTAssertTrue(texts(runtime).contains("SecureId.InsertPassword.Settings.Description"))
-        XCTAssertFalse(texts(runtime).contains("Invalid password"))
+        XCTAssertFalse(texts(runtime).contains("SecureId.Password.Error.Invalid"))
         nextCheckResult = "secretMismatch"
         send(runtime, "input", [.string("password"), .int(3)])
         try tap(runtime, "submitPassword")
@@ -226,9 +225,9 @@ final class PassportFlowTests: XCTestCase {
         _ = runtime.flush()
         try tap(runtime, "forgotPassword")
         XCTAssertEqual(runtime.value(of: "pwdLength"), .int(0))
-        pushState?(mainRecord(mode: "password", isRequest: true, passwordError: "Invalid password"))
+        pushState?(mainRecord(mode: "password", isRequest: true, passwordError: "invalid"))
         _ = runtime.flush()
-        XCTAssertTrue(texts(runtime).contains("Invalid password"))
+        XCTAssertTrue(texts(runtime).contains("SecureId.Password.Error.Invalid"))
         XCTAssertEqual(calls, [
             "shake password",
             "check", "shake password",
@@ -309,7 +308,7 @@ final class PassportFlowTests: XCTestCase {
         let libraries = makeLibraries(calls: &calls)
         var pushState: ((Value) -> Void)?
         let fields: [Value] = [
-            .record(["id": .string("req_0"), "title": .string("Email"), "desc": .string("Add"), "filled": .bool(false), "isError": .bool(false)]),
+            .record(["id": .string("req_0"), "primary": .string("email"), "choices": .list([]), "error": .string(""), "missing": .string(""), "filled": .bool(false), "isError": .bool(false)]),
         ]
         libraries.implementSource("passport.state") { _, _, update in
             pushState = update
@@ -468,11 +467,11 @@ final class PassportFlowTests: XCTestCase {
         var calls: [String] = []
         let libraries = makeLibraries(calls: &calls)
         var pushState: ((Value) -> Void)?
-        let doc: Value = .record(["id": .string("doc_r_1"), "thumb": .string("media:passport_doc_r_1"), "header": .string("Scan 1"), "status": .string("Today"), "isError": .bool(false), "uploading": .bool(false), "progress": .double(1)])
+        let doc: Value = .record(["id": .string("doc_r_1"), "thumb": .string("media:passport_doc_r_1"), "status": .string("Today"), "isError": .bool(false), "uploading": .bool(false), "progress": .double(1)])
         func addressRecord(files: [Value]) -> Value {
             .record([
                 "ready": .bool(true), "hasMainField": .bool(true), "hasRelative": .bool(true), "hasTranslation": .bool(true),
-                "canDelete": .bool(true), "deleteTitle": .string("Delete"), "deleteConfirm": .string("Sure?"), "deleteOption": .string("Delete Address"),
+                "canDelete": .bool(true), "hasSavedDocument": .bool(true),
                 "street1": .string(""), "street2": .string(""), "city": .string(""), "region": .string(""), "countryCode": .string(""), "countryName": .string(""), "postcode": .string(""),
                 "errors": .record([:]), "files": .list(files), "translations": .list([]), "canAddFile": .bool(true), "canAddTranslation": .bool(true),
             ])
@@ -534,18 +533,18 @@ final class PassportFlowTests: XCTestCase {
         var calls: [String] = []
         let libraries = makeLibraries(calls: &calls)
         var pushState: ((Value) -> Void)?
-        let frontDoc: Value = .record(["id": .string("doc_r_10"), "thumb": .string("media:passport_doc_r_10"), "header": .string("Main"), "status": .string("Today"), "isError": .bool(false), "uploading": .bool(false), "progress": .double(1)])
-        let backDoc: Value = .record(["id": .string("doc_r_11"), "thumb": .string("media:passport_doc_r_11"), "header": .string("Back"), "status": .string("Today"), "isError": .bool(false), "uploading": .bool(false), "progress": .double(1)])
+        let frontDoc: Value = .record(["id": .string("doc_r_10"), "thumb": .string("media:passport_doc_r_10"), "status": .string("Today"), "isError": .bool(false), "uploading": .bool(false), "progress": .double(1)])
+        let backDoc: Value = .record(["id": .string("doc_r_11"), "thumb": .string("media:passport_doc_r_11"), "status": .string("Today"), "isError": .bool(false), "uploading": .bool(false), "progress": .double(1)])
         func identityRecord(mrzVersion: Int, firstName: String = "", front: Value = .null, back: Value = .null) -> Value {
             .record([
                 "ready": .bool(true), "mrzVersion": .int(mrzVersion),
-                "hasPrimary": .bool(true), "hasRelative": .bool(true), "hasBackside": .bool(true), "hasSelfie": .bool(true), "hasTranslation": .bool(true), "isMainNotFront": .bool(false),
-                "idTitle": .string("ID"), "idPlaceholder": .string("Number"), "frontUploadDesc": .string("Front"), "backUploadDesc": .string("Back"), "frontUploadIcon": .string("icon.passportIdCard"),
-                "showNativeName": .bool(true), "nativeTitle": .string("Native"), "nativeDesc": .string("Desc"),
-                "canDelete": .bool(true), "deleteTitle": .string("Delete"), "deleteConfirm": .string("Sure?"), "deleteOption": .string("Delete Personal"),
+                "hasPrimary": .bool(true), "hasRelative": .bool(true), "hasBackside": .bool(true), "hasSelfie": .bool(true), "hasTranslation": .bool(true),
+                "documentKind": .string("idCard"),
+                "showNativeName": .bool(true), "nativeLanguage": .null,
+                "canDelete": .bool(true), "hasSavedDocument": .bool(true),
                 "firstName": .string(firstName), "middleName": .string(""), "lastName": .string(""),
                 "firstNameNative": .string(""), "middleNameNative": .string(""), "lastNameNative": .string(""),
-                "gender": .string(""), "genderLabel": .string(""),
+                "gender": .string(""),
                 "birthDay": .string(""), "birthMonth": .string(""), "birthYear": .string(""),
                 "citizenship": .string(""), "citizenshipName": .string(""),
                 "residence": .string(""), "residenceName": .string(""),
@@ -560,7 +559,7 @@ final class PassportFlowTests: XCTestCase {
         }
         libraries.implementAction("passport.pickGender") { args, call in
             calls.append("pickGender")
-            call.send(args[0].text, [.string("female"), .string("Female")])
+            call.send(args[0].text, [.string("female")])
         }
         libraries.implementAction("passport.pickCountry") { args, call in
             calls.append("pickCountry \(args[0].text)")
@@ -638,7 +637,7 @@ final class PassportFlowTests: XCTestCase {
         }
         libraries.implementAction("passport.confirmEmailCode") { args, call in
             calls.append("confirmEmail")
-            call.send(args[0].text, [.string("Invalid code")])
+            call.send(args[0].text, [.string("invalidCode")])
         }
         libraries.implementAction("passport.authorize") { args, call in
             calls.append("authorize")
@@ -733,12 +732,12 @@ final class PassportFlowTests: XCTestCase {
         var calls: [String] = []
         let libraries = makeLibraries(calls: &calls)
         var pushState: ((Value) -> Void)?
-        let uploading: Value = .record(["id": .string("doc_l_1"), "thumb": .string("media:passport_doc_l_1"), "header": .string("Scan 1"), "status": .string("50%"), "isError": .bool(false), "uploading": .bool(true), "progress": .double(0.5)])
-        let uploaded: Value = .record(["id": .string("doc_r_2"), "thumb": .string("media:passport_doc_r_2"), "header": .string("Scan 1"), "status": .string("Today"), "isError": .bool(false), "uploading": .bool(false), "progress": .double(1)])
+        let uploading: Value = .record(["id": .string("doc_l_1"), "thumb": .string("media:passport_doc_l_1"), "status": .string(""), "uploadPercent": .int(50), "isError": .bool(false), "uploading": .bool(true), "progress": .double(0.5)])
+        let uploaded: Value = .record(["id": .string("doc_r_2"), "thumb": .string("media:passport_doc_r_2"), "status": .string("Today"), "isError": .bool(false), "uploading": .bool(false), "progress": .double(1)])
         func addressRecord(files: [Value]) -> Value {
             .record([
-                "ready": .bool(true), "hasMainField": .bool(true), "hasRelative": .bool(true), "hasTranslation": .bool(false),
-                "canDelete": .bool(true), "deleteTitle": .string("Delete"), "deleteConfirm": .string("Sure?"), "deleteOption": .string(""),
+                "ready": .bool(true), "hasMainField": .bool(false), "hasRelative": .bool(true), "hasTranslation": .bool(false),
+                "canDelete": .bool(true), "hasSavedDocument": .bool(true),
                 "street1": .string("Main St"), "street2": .string(""), "city": .string("NYC"), "region": .string(""), "countryCode": .string("US"), "countryName": .string("United States"), "postcode": .string("10001"),
                 "errors": .record([:]), "files": .list(files), "translations": .list([]), "canAddFile": .bool(true), "canAddTranslation": .bool(true),
             ])
@@ -779,7 +778,7 @@ final class PassportFlowTests: XCTestCase {
         libraries.implementSource("passport.addressState") { _, _, update in
             update(.record([
                 "ready": .bool(true), "hasMainField": .bool(true), "hasRelative": .bool(false),
-                "canDelete": .bool(true), "deleteOption": .string("Delete address"),
+                "canDelete": .bool(true), "hasSavedDocument": .bool(false),
             ]))
             return {}
         }
@@ -801,13 +800,13 @@ final class PassportFlowTests: XCTestCase {
         libraries.implementSource("passport.identityState") { _, _, update in
             update(.record([
                 "ready": .bool(true), "mrzVersion": .int(0),
-                "hasPrimary": .bool(true), "hasRelative": .bool(true), "hasBackside": .bool(false), "hasSelfie": .bool(false), "hasTranslation": .bool(false), "isMainNotFront": .bool(true),
-                "idTitle": .string("ID"), "idPlaceholder": .string("Number"), "frontUploadDesc": .string("Front"), "backUploadDesc": .string(""), "frontUploadIcon": .string("icon.passportPassport"),
-                "showNativeName": .bool(false), "nativeTitle": .string(""), "nativeDesc": .string(""),
-                "canDelete": .bool(false), "deleteTitle": .string(""), "deleteConfirm": .string(""), "deleteOption": .string(""),
+                "hasPrimary": .bool(true), "hasRelative": .bool(true), "hasBackside": .bool(false), "hasSelfie": .bool(false), "hasTranslation": .bool(false),
+                "documentKind": .string("passport"),
+                "showNativeName": .bool(false), "nativeLanguage": .null,
+                "canDelete": .bool(false), "hasSavedDocument": .bool(false),
                 "firstName": .string(""), "middleName": .string(""), "lastName": .string(""),
                 "firstNameNative": .string(""), "middleNameNative": .string(""), "lastNameNative": .string(""),
-                "gender": .string(""), "genderLabel": .string(""),
+                "gender": .string(""),
                 "birthDay": .string(""), "birthMonth": .string(""), "birthYear": .string(""),
                 "citizenship": .string(""), "citizenshipName": .string(""),
                 "residence": .string(""), "residenceName": .string(""),
@@ -942,7 +941,7 @@ final class PassportFlowTests: XCTestCase {
         libraries.implementSource("passport.addressState") { _, _, update in
             update(.record([
                 "ready": .bool(true), "hasMainField": .bool(true), "hasRelative": .bool(false), "hasTranslation": .bool(false),
-                "canDelete": .bool(false), "deleteTitle": .string(""), "deleteConfirm": .string(""), "deleteOption": .string(""),
+                "canDelete": .bool(false), "hasSavedDocument": .bool(false),
                 "street1": .string("Old St"), "street2": .string(""), "city": .string("NYC"), "region": .string(""), "countryCode": .string("US"), "countryName": .string("United States"), "postcode": .string("10001"),
                 "errors": .record(["street1": .string("Bad street"), "postcode": .string("Bad postcode"), "country": .string("Bad country")]), "files": .list([]), "translations": .list([]), "canAddFile": .bool(true), "canAddTranslation": .bool(true),
             ]))
@@ -977,13 +976,13 @@ final class PassportFlowTests: XCTestCase {
         func identityRecord(mrzVersion: Int, firstName: String, lastName: String) -> Value {
             .record([
                 "ready": .bool(true), "mrzVersion": .int(mrzVersion),
-                "hasPrimary": .bool(true), "hasRelative": .bool(false), "hasBackside": .bool(false), "hasSelfie": .bool(false), "hasTranslation": .bool(false), "isMainNotFront": .bool(false),
-                "idTitle": .string("ID"), "idPlaceholder": .string("Number"), "frontUploadDesc": .string(""), "backUploadDesc": .string(""), "frontUploadIcon": .string("icon.passportIdCard"),
-                "showNativeName": .bool(false), "nativeTitle": .string(""), "nativeDesc": .string(""),
-                "canDelete": .bool(false), "deleteTitle": .string(""), "deleteConfirm": .string(""), "deleteOption": .string(""),
+                "hasPrimary": .bool(true), "hasRelative": .bool(false), "hasBackside": .bool(false), "hasSelfie": .bool(false), "hasTranslation": .bool(false),
+                "documentKind": .string(""),
+                "showNativeName": .bool(false), "nativeLanguage": .null,
+                "canDelete": .bool(false), "hasSavedDocument": .bool(false),
                 "firstName": .string(firstName), "middleName": .string(""), "lastName": .string(lastName),
                 "firstNameNative": .string(""), "middleNameNative": .string(""), "lastNameNative": .string(""),
-                "gender": .string("male"), "genderLabel": .string("Male"),
+                "gender": .string("male"),
                 "birthDay": .string("01"), "birthMonth": .string("02"), "birthYear": .string("1990"),
                 "citizenship": .string("US"), "citizenshipName": .string("United States"),
                 "residence": .string("US"), "residenceName": .string("United States"),
@@ -1017,7 +1016,7 @@ final class PassportFlowTests: XCTestCase {
         calls = []
         let picked = try compileAndRun("passport.identity", libraries: libraries)
         XCTAssertTrue(texts(picked).contains("Bad gender"))
-        send(picked, "genderPicked", [.string("female"), .string("Female")])
+        send(picked, "genderPicked", [.string("female")])
         XCTAssertFalse(texts(picked).contains("Bad gender"), "a picked value clears its server error")
         XCTAssertTrue(texts(picked).contains("Bad first name"))
         send(picked, "back")

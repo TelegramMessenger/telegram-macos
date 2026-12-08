@@ -10,10 +10,8 @@ import TelegramUtils
 import FoundationUtils
 import AlertsUI
 import InAppSettings
-import LocalAnimations
 import SwiftSignalKit
 import Postbox
-import AvatarUI
 
 public enum StorageUsageCategory: Int32 {
     case photos

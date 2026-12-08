@@ -6,14 +6,23 @@ meta analytics = "app.feature_info"
 import aboutFeature
 import ui
 
-state about = ["header": ["name": "", "width": 0, "height": 0], "sticker": "", "headerColor": "", "headerLight": false, "title": "", "description": "", "footer": "", "features": [], "toggle": nil]
-state toggleOn = false
+state about = ["header": nil, "sticker": nil, "headerTint": nil, "title": "", "description": "", "footer": nil, "features": [], "toggle": nil, "buttonImage": nil]
+state toggleOn = nil
 state button = ["image": "", "imageInset": 0]
+
+func tintHex(rgba) = "#" + join(map(rgba, channel => padStart(hex(clamp(round(channel * 255), 0, 255)), 2, "0")), "")
+func isLightTint(rgba) = 0.2126 * rgba[0] + 0.7152 * rgba[1] + 0.0722 * rgba[2] > 0.8
+func isToggleOn() = toggleOn ?? (about.toggle?.isOn ?? false)
+
+on appear() {
+    let image = about.buttonImage
+    button = ["image": image ?? "", "imageInset": image == nil ? 0 : -5]
+}
 
 on primary() {
     aboutFeature.accept()
     ui.done()
-    aboutFeature.confirm(about.toggle != nil && toggleOn)
+    aboutFeature.confirm(about.toggle != nil && isToggleOn())
 }
 
 on cancel() { ui.done() }
@@ -29,16 +38,19 @@ on linked(close) {
 FillScreen(bottom: 0) {
     VStack(spacing: 0, alignment: .center) {
         ZStack(alignment: .topLeading) {
+            let tint = about.headerTint
+            let headerColor = tint == nil ? "clear" : tintHex(tint)
             VStack(spacing: 0, alignment: .center) {
-                if about.sticker != "" {
-                    Media(about.sticker).frame(width: 100, height: 100).id("sticker")
+                if about.sticker != nil {
+                    Media("lottie:" + about.sticker).frame(width: 100, height: 100).id("sticker")
                 } else {
-                    Image(about.header.name).frame(width: about.header.width, height: about.header.height).accessibility("", role: "none").id("header")
+                    let header = about.header
+                    Image(header?.name ?? "").frame(width: header?.width ?? 0, height: header?.height ?? 0).accessibility("", role: "none").id("header")
                 }
-            }.padding(top: 10).fillWidth().background(about.headerColor != "" ? about.headerColor : "clear")
-            if about.headerColor != "" {
-                ImageButton(image: about.headerLight ? "icon.pipCloseBlack" : "icon.pipCloseWhite", width: 36, height: 36, scale: 1.03)
-                    .glass(radius: 18, tint: about.headerColor, appearance: "light")
+            }.padding(top: 10).fillWidth().background(headerColor)
+            if tint != nil {
+                ImageButton(image: isLightTint(tint) ? "icon.pipCloseBlack" : "icon.pipCloseWhite", width: 36, height: 36, scale: 1.03)
+                    .glass(radius: 18, tint: headerColor, appearance: "light")
                     .margin(top: 10, leading: 10)
                     .accessibility(l10n("VoiceOver.Common.Close"), role: "button").id("dismiss")
                     .onTap { ui.done() }
@@ -61,33 +73,36 @@ FillScreen(bottom: 0) {
         Spacer().frame(height: 20)
         if count(about.features) > 0 {
             VStack(spacing: 16, alignment: .leading) {
-                for feature in about.features key feature.index {
+                for feature, index in about.features key index {
                     HStack(spacing: 0, alignment: .top) {
                         Image(feature.icon.name).frame(width: feature.icon.width, height: feature.icon.height).accessibility("", role: "none")
                         Spacer().frame(width: 40 - feature.icon.width)
                         VStack(spacing: 4, alignment: .leading) {
                             Text(feature.title).font(size: 13, weight: .medium).color(.text)
                             Text(feature.text).font(size: 13).color(.secondary).markdown("medium").selectable()
-                                .onLink { aboutFeature.link("feature", feature.index, url) }
+                                .onLink { aboutFeature.link("feature", index, url) }
                         }.grow()
-                    }.frame(minHeight: 24).fillWidth().id("feature-" + str(feature.index))
+                    }.frame(minHeight: 24).fillWidth().id("feature-" + str(index))
                 }
             }.padding(h: 20).fillWidth().id("features")
             Spacer().frame(height: 15)
         }
-        if about.toggle != nil {
+        let toggle = about.toggle
+        if toggle != nil {
+            let text = toggle.text ?? ""
             Card {
-                Row(id: "toggle", height: about.toggle.text != "" ? 48 : 40) {
-                    if about.toggle.icon.name != "" { Image(about.toggle.icon.name).frame(width: about.toggle.icon.width, height: about.toggle.icon.height).padding(top: 2, trailing: 10) }
-                    if about.toggle.text != "" { RowTitleDesc(title: about.toggle.title, desc: about.toggle.text) } else { RowTitle(text: about.toggle.title) }
+                Row(id: "toggle", height: text != "" ? 48 : 40) {
+                    if toggle.icon != nil { Image(toggle.icon.name).frame(width: toggle.icon.width, height: toggle.icon.height).padding(top: 2, trailing: 10) }
+                    if text != "" { RowTitleDesc(title: toggle.title, desc: text) } else { RowTitle(text: toggle.title) }
                     Spacer()
-                    RowSwitch(on: toggleOn)
-                }.onTap { toggleOn = !toggleOn }
+                    RowSwitch(on: isToggleOn())
+                }.onTap { toggleOn = !isToggleOn() }
             }
             Spacer().frame(height: 15)
         }
-        if about.footer != "" {
-            Text(about.footer).font(size: 11.5).color(.secondary).markdown().textAlign(.center).padding(h: 20, top: 3, bottom: 3).fillWidth().id("footer")
+        let footer = about.footer ?? ""
+        if footer != "" {
+            Text(footer).font(size: 11.5).color(.secondary).markdown().textAlign(.center).padding(h: 20, top: 3, bottom: 3).fillWidth().id("footer")
                 .onLink { aboutFeature.link("footer", 0, url) }
             Spacer().frame(height: 20)
         }

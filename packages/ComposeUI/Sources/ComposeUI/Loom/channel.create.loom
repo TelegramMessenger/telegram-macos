@@ -4,6 +4,7 @@ meta analytics = "create.channel"
 meta ready = "options"
 meta priority = "medium"
 
+import "./compose.username_status.loom"
 import createChannel
 import navigate
 import ui
@@ -29,7 +30,7 @@ on done() {
             ui.shake("name")
         } else if needsSlot() {
             ui.alert(l10n("CreateChannel.Username.Error"))
-        } else if options.requiresUsername && (!hasValidation() || !validation.available) {
+        } else if options.requiresUsername && (!hasValidation() || validation.status != "available") {
             ui.shake("username")
         } else {
             creating = true
@@ -44,8 +45,9 @@ on created(peerId, error, limit) {
         ui.done(peerId)
     } else if limit {
         createChannel.inactiveChannels()
-    } else if error != "" {
-        ui.alert(error)
+    } else {
+        let message = error == nil ? l10n("UnknownError") : error
+        if message != "" { ui.alert(message) }
     }
 }
 
@@ -153,8 +155,7 @@ Screen {
                 }.pixelCenter().padding(leading: 14, top: 12, bottom: 11, trailing: 14).fillWidth()
             }
             if hasValidation() {
-                Text(validation.text).font(.caption).color(validation.color).markdown().onLink { emit("link", url) }
-                    .padding(leading: 36, top: 9, bottom: 2, trailing: 20)
+                PublicUsernameStatus(validation: validation)
             } else {
                 Footer(text: l10n("CreateGroup.Requires.Username.Info"))
             }

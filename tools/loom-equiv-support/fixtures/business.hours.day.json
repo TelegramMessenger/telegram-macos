@@ -1,0 +1,9 @@
+[
+  {"name": "Closed day", "functions": {"business.time": "09:00"}},
+  {"name": "Open all day", "state": {"day": {"open": true, "hours": []}, "title": "Tuesday"}, "functions": {"business.time": "09:00"}},
+  {
+    "name": "Two time ranges ending at midnight",
+    "state": {"day": {"open": true, "hours": [{"id": 0, "from": 540, "to": 720}, {"id": 1, "from": 780, "to": 1440}]}, "title": "Wednesday"},
+    "functions": {"business.time": "12:00"}
+  }
+]

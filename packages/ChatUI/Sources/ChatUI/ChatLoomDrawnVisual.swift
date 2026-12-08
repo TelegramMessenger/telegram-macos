@@ -1,3 +1,4 @@
+import AVFoundation
 import Cocoa
 import TelegramContext
 import ChatHistoryModel
@@ -80,7 +81,18 @@ struct ChatLoomVisualBubble {
         let frame: CGRect
     }
 
+    struct Widget {
+        let source: String
+        let frame: CGRect
+        let key: Int
+        let corners: [CGFloat]
+        let notice: String?
+        let noticeOrigin: CGPoint
+    }
+
     struct Accessory {
+        private static let shape = LoomShape.of(sorted: ["bf", "blur", "bx", "by", "c", "dh", "di", "digits", "dw", "dx", "dy", "h", "r", "ring", "rp", "rx", "ry", "w", "x", "y"])
+
         let frame: CGRect
         let radius: CGFloat
         let blur: Bool
@@ -88,10 +100,25 @@ struct ChatLoomVisualBubble {
         let text: TextViewLayout
         let textOrigin: CGPoint
         let download: ChatLoomTextBubble.Check?
+        let downloadFrame: CGRect?
         let ring: CGRect?
         let ringValue: CGFloat
         let buffering: CGRect?
-        let compact: Bool
+        var digits: [Value] = []
+
+        func value(at frame: CGRect, downloadName: String?) -> Value {
+            let number = ChatLoomDrawnRecord.number
+            let icon = download?.frame ?? .zero
+            let ringOrigin = ring?.origin ?? .zero
+            let bufferingOrigin = buffering?.origin ?? .zero
+            return .record(LoomRecord(shape: Self.shape, values: [
+                .bool(buffering != nil), .bool(blur), number(bufferingOrigin.x), number(bufferingOrigin.y),
+                ChatLoomDrawnRecord.color(color), number(icon.height), downloadName.map(Value.string) ?? .null, .list(digits),
+                number(icon.width), number(icon.minX), number(icon.minY), number(frame.height), number(radius),
+                .bool(ring != nil), number(ringValue), number(ringOrigin.x), number(ringOrigin.y),
+                number(frame.width), number(frame.minX), number(frame.minY)
+            ]))
+        }
     }
 
     struct Sensitive {
@@ -195,6 +222,7 @@ struct ChatLoomVisualBubble {
     var fillMode: String = ChatLoomTextBubble.stretchFill
     var cells: [Cell] = []
     var pill: Pill?
+    var widget: Widget?
     var extras = ChatLoomTextBubble.Extras()
     var regions: [Region] = []
     var families: ChatLoomBubbleFamilies = [.visual]
@@ -254,14 +282,14 @@ struct ChatLoomVisualBubble {
     }
 
     private static let countdownShape = LoomShape.of(sorted: ["bg", "bw", "d", "f", "fg", "lw", "po", "pw", "w", "x", "y"])
-    private static let partShape = LoomShape.of(sorted: ["k", "s", "x", "y"])
-    private static let accessoryShape = LoomShape.of(sorted: ["bf", "blur", "bx", "by", "c", "cancel", "dh", "di", "dw", "dx", "dy", "h", "r", "ring", "rp", "rx", "ry", "w", "x", "y"])
+    private static let partShape = LoomShape.of(sorted: ["immediate", "k", "s", "x", "y"])
     private static let sensitiveShape = LoomShape.of(sorted: ["h", "ih", "iw", "ix", "iy", "n", "w", "x", "y"])
     private static let stillCellShape = LoomShape.of(sorted: ["h", "img", "k", "still", "w", "x", "y"])
-    private static let cellShape = LoomShape.of(sorted: ["acc", "bl", "br", "h", "ih", "img", "iw", "ix", "iy", "k", "live", "pb", "pc", "pd", "pi", "pin", "player", "pp", "ps", "px", "py", "sens", "sp", "tl", "tm", "tr", "w", "x", "y"])
+    private static let cellShape = LoomShape.of(sorted: ["acc", "bl", "br", "h", "ih", "img", "iw", "ix", "iy", "k", "live", "pb", "pc", "pd", "pi", "pin", "player", "pp", "protectedImage", "ps", "px", "py", "sens", "sp", "tl", "tm", "tr", "w", "x", "y"])
     private static let pillShape = LoomShape.of(sorted: ["blur", "c", "h", "r", "w", "x", "y"])
     private static let plateShape = LoomShape.of(sorted: ["c", "h", "r", "ultra", "w", "x", "y"])
-    private static let rowShape = LoomShape.of(sorted: ["bd", "boxes", "cells", "chrome", "kind", "marks", "mk", "mkt", "parts", "pill", "plates", "timers", "vm"])
+    private static let widgetShape = LoomShape.of(sorted: ["bl", "br", "h", "k", "notice", "nx", "ny", "s", "tl", "tr", "w", "x", "y"])
+    private static let rowShape = LoomShape.of(sorted: ["bd", "boxes", "cells", "chrome", "kind", "marks", "mk", "mkt", "parts", "pill", "plates", "timers", "vm", "widget"])
 
     static func identity(_ id: MessageId) -> String {
         "\(id.peerId.toInt64())_\(id.namespace)_\(id.id)"
@@ -487,7 +515,8 @@ struct ChatLoomVisualBubble {
         }
 
         let watchID = "\(identity(parent.id))/\(mediaKey)"
-        let current = store.watch(watchID, key: key, status: statusSignal(media, parent: parent, parameters: parameters, context: context),
+        let current = store.watch(watchID, key: key, updatesVideoProgress: file?.isVideo == true,
+                                  status: statusSignal(media, parent: parent, parameters: parameters, context: context),
                                   fetches: fetches(media, parent: parent, parameters: parameters, context: context))
         store.register(spec, key: key)
 
@@ -611,6 +640,10 @@ struct ChatLoomVisualBubble {
         result.backdrop = outgoingFill.apply(result.backdrop)
         result.fillMode = outgoingFill.mode
         if outgoingFill.isGradient { result.families.insert(.gradient) }
+        if let item = item as? ChatCompactWidgetMediaItem {
+            result.widget = Widget(source: ChatCompactWidgetMediaItem.sourcePrefix + String(key), frame: geometry.media, key: key,
+                                   corners: clip(item.widgetCorners), notice: item.networkNotice, noticeOrigin: item.networkNoticeOrigin)
+        }
         store.touch(key)
         for (index, entry) in layout.cells.enumerated() {
             let ordinal = layout.cells[..<index].filter { $0.message.stableId == entry.message.stableId }.count
@@ -622,7 +655,8 @@ struct ChatLoomVisualBubble {
                 let origin = CGPoint(x: cell.frame.minX + accessory.frame.minX + accessory.textOrigin.x,
                                      y: cell.frame.minY + accessory.frame.minY + accessory.textOrigin.y)
                 guard ChatLoomTextBubble.textFamilies(accessory.text) != nil else { return nil }
-                result.extras.parts.append(.init(suffix: "a\(index)", text: .init(accessory.text, drawingSize: accessory.text.layoutSize, origin: origin)))
+                result.extras.parts.append(.init(suffix: "a\(index)", text: .init(accessory.text, drawingSize: accessory.text.layoutSize, origin: origin),
+                                                 updatesImmediately: true))
             }
             if let sensitive = cell.sensitive {
                 let origin = CGPoint(x: cell.frame.minX + sensitive.frame.minX + sensitive.textOrigin.x,
@@ -722,9 +756,8 @@ struct ChatLoomVisualBubble {
             }
             if let accessory = cell.accessory {
                 let origin = CGPoint(x: cell.frame.minX + accessory.frame.minX, y: cell.frame.minY + accessory.frame.minY)
-                if accessory.download != nil {
-                    let box = accessory.compact ? Self.accessoryCompactControlSize : Self.accessoryControlSize
-                    regions.append(Region(kind: .download, frame: CGRect(x: origin.x + 6, y: origin.y + round((accessory.frame.height - box) / 2), width: box, height: box),
+                if let download = accessory.downloadFrame {
+                    regions.append(Region(kind: .download, frame: download.offsetBy(dx: origin.x, dy: origin.y),
                                                  message: cell.message, index: index))
                 }
                 if let ring = accessory.ring {
@@ -787,11 +820,6 @@ struct ChatLoomVisualBubble {
         let downloadIndices = cells.map { cell in cell.accessory?.download.map { download -> Int in pictures.append(download.image); return pictures.count - 1 } }
         let sensitiveIndices = cells.map { cell in cell.sensitive.map { sensitive -> Int in pictures.append(sensitive.icon.image); return pictures.count - 1 } }
         let iconIndices = cells.map { cell in cell.progressIcon.map { icon -> Int in pictures.append(icon); return pictures.count - 1 } }
-        var cancelIndex: Int?
-        if cells.contains(where: { $0.accessory?.ring != nil }), let cancel = stopFetchStreamableControl {
-            pictures.append(cancel)
-            cancelIndex = pictures.count - 1
-        }
         guard let names = images.admit(pictures) else { return .imagesRejected }
         var chromeValue: Value = .null
         var chromeRegistrations: [ChatLoomTextBubble.Registration] = []
@@ -808,7 +836,7 @@ struct ChatLoomVisualBubble {
         guard let spans = admitted.makeSpans() else { return .generationRejected }
         let partValues = zip(extras.parts, spans).compactMap { part, span -> Value? in
             part.suffix.hasPrefix("~") ? nil : .record(LoomRecord(shape: Self.partShape, values: [
-                .string(part.suffix), span,
+                .bool(part.updatesImmediately), .string(part.suffix), span,
                 ChatLoomDrawnRecord.number(part.text.origin.x), ChatLoomDrawnRecord.number(part.text.origin.y)
             ]))
         }
@@ -826,21 +854,7 @@ struct ChatLoomVisualBubble {
                 ChatLoomDrawnRecord.media(media.source, frame: media.frame)
             } ?? .null
             let accessory: Value = cell.accessory.map { badge -> Value in
-                let download = badge.download?.frame ?? .zero
-                let ring = badge.ring ?? .zero
-                let buffering = badge.buffering ?? .zero
-                return .record(LoomRecord(shape: Self.accessoryShape, values: [
-                    .bool(badge.buffering != nil), .bool(badge.blur),
-                    ChatLoomDrawnRecord.number(buffering.minX), ChatLoomDrawnRecord.number(buffering.minY),
-                    ChatLoomDrawnRecord.color(badge.color), cancelIndex.map { .string(names[$0]) } ?? .string(""),
-                    ChatLoomDrawnRecord.number(download.height), downloadIndices[index].map { .string(names[$0]) } ?? .null,
-                    ChatLoomDrawnRecord.number(download.width), ChatLoomDrawnRecord.number(download.minX),
-                    ChatLoomDrawnRecord.number(download.minY), ChatLoomDrawnRecord.number(badge.frame.height),
-                    ChatLoomDrawnRecord.number(badge.radius), .bool(badge.ring != nil),
-                    ChatLoomDrawnRecord.number(badge.ringValue), ChatLoomDrawnRecord.number(ring.minX),
-                    ChatLoomDrawnRecord.number(ring.minY), ChatLoomDrawnRecord.number(badge.frame.width),
-                    ChatLoomDrawnRecord.number(badge.frame.minX), ChatLoomDrawnRecord.number(badge.frame.minY)
-                ]))
+                badge.value(at: badge.frame, downloadName: downloadIndices[index].map { names[$0] })
             } ?? .null
             let sensitive: Value = cell.sensitive.map { pill -> Value in
                 .record(LoomRecord(shape: Self.sensitiveShape, values: [
@@ -866,6 +880,7 @@ struct ChatLoomVisualBubble {
                     ChatLoomDrawnRecord.number(cell.frame.minX), ChatLoomDrawnRecord.number(cell.frame.minY)
                 ]))
             }
+            let protectedImage: Value = cell.protected ? ChatLoomVisualStore.protectedImageSource(cell.image.name) : .null
             return .record(LoomRecord(shape: Self.cellShape, values: [
                 accessory, ChatLoomDrawnRecord.number(cell.clip[2]), ChatLoomDrawnRecord.number(cell.clip[3]),
                 ChatLoomDrawnRecord.number(cell.frame.height), ChatLoomDrawnRecord.number(cell.imageFrame.height),
@@ -874,8 +889,9 @@ struct ChatLoomVisualBubble {
                 .string(cellKey), cell.live.map { ChatLoomDrawnRecord.media($0.source, frame: $0.frame) } ?? .null,
                 ChatLoomDrawnRecord.color(Self.progressBackground), .bool(cell.protected),
                 ChatLoomDrawnRecord.number(cell.diameter), iconIndices[index].map { .string(names[$0]) } ?? .string(""),
-                pin, player, ChatLoomDrawnRecord.number(progress?.value ?? 0), .string(progress?.state ?? ""),
-                ChatLoomDrawnRecord.number(progressFrame.minX), ChatLoomDrawnRecord.number(progressFrame.minY),
+                pin, player, ChatLoomDrawnRecord.number(progress?.value ?? 0),
+                protectedImage,
+                .string(progress?.state ?? ""), ChatLoomDrawnRecord.number(progressFrame.minX), ChatLoomDrawnRecord.number(progressFrame.minY),
                 sensitive, .bool(cell.spoiler), ChatLoomDrawnRecord.number(cell.clip[0]),
                 cell.countdown.map { countdownValue($0, outer: cell.countdownOuter) } ?? .null,
                 ChatLoomDrawnRecord.number(cell.clip[1]), ChatLoomDrawnRecord.number(cell.frame.width),
@@ -901,11 +917,19 @@ struct ChatLoomVisualBubble {
             ]))
         }
         let timerValues = timers.map { countdownValue($0.countdown, outer: $0.outer) }
+        let widgetValue: Value = widget.map { widget in
+            let number = ChatLoomDrawnRecord.number
+            return .record(LoomRecord(shape: Self.widgetShape, values: [
+                number(widget.corners[2]), number(widget.corners[3]), number(widget.frame.height), .int(widget.key),
+                widget.notice.map(Value.string) ?? .null, number(widget.noticeOrigin.x), number(widget.noticeOrigin.y), .string(widget.source),
+                number(widget.corners[0]), number(widget.corners[1]), number(widget.frame.width), number(widget.frame.minX), number(widget.frame.minY)
+            ]))
+        } ?? .null
         let value = Value.record(LoomRecord(shape: Self.rowShape, values: [
             backdropValue, .list(boxValues), .list(cellValues), chromeValue, .string(kind.rawValue),
             .list(markValues), extras.rich.isEmpty ? .null : ChatLoomDrawnElement.values(extras.rich, names: [String]()[...], key: key),
             extras.rich.isEmpty ? .null : .list(spans), .list(partValues), pillValue, .list(plateValues),
-            .list(timerValues), .bool(true)
+            .list(timerValues), .bool(true), widgetValue
         ]))
         let registrations = admitted.registrations(appending: chromeRegistrations)
         store.commit(key: key, regions: regions, texts: texts)
@@ -918,13 +942,85 @@ struct ChatLoomVisualBubble {
     }
 }
 
+@available(macOS 10.15, *)
+private final class ChatLoomProtectedImageLayer: LoomHostedLayer {
+    private static let conversionQueue = DispatchQueue(label: "org.telegram.chat-protected-image", qos: .userInitiated)
+
+    private let displayLayer = CaptureProtectedContentLayer()
+    private weak var store: ChatLoomVisualStore?
+    private let imageName: String
+    private var request: LoomImageRequest?
+    private var conversion: DispatchWorkItem?
+    private var size: CGSize = .zero
+    private var scale: CGFloat = 0
+    private var requestGeneration = 0
+    private var frameGeneration = 0
+
+    var layer: CALayer { displayLayer }
+
+    init(store: ChatLoomVisualStore, imageName: String) {
+        self.store = store
+        self.imageName = imageName
+        displayLayer.preventsCapture = true
+        displayLayer.videoGravity = .resize
+    }
+
+    deinit {
+        conversion?.cancel()
+    }
+
+    func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {
+        guard self.size != size || self.scale != scale else { return }
+        self.size = size
+        self.scale = scale
+        requestGeneration += 1
+        let generation = requestGeneration
+        request?.cancel()
+        request = nil
+        conversion?.cancel()
+        conversion = nil
+        guard size.width > 0, size.height > 0 else { return }
+
+        request = store?.loadImage(imageName, size: size, scale: scale) { [weak self] image, _ in
+            guard let self, let image, self.requestGeneration == generation else { return }
+            self.enqueue(image, requestGeneration: generation)
+        }
+    }
+
+    private func enqueue(_ image: CGImage, requestGeneration: Int) {
+        frameGeneration += 1
+        let frameGeneration = self.frameGeneration
+        conversion?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            let sample = image.cmSampleBuffer
+            LoomImagePipeline.onMain { [weak self] in
+                guard let self, self.requestGeneration == requestGeneration, self.frameGeneration == frameGeneration else { return }
+                self.conversion = nil
+                guard let sample else { return }
+                if #available(macOS 14.0, *) {
+                    let renderer = self.displayLayer.sampleBufferRenderer
+                    renderer.flush()
+                    renderer.enqueue(sample)
+                } else {
+                    self.displayLayer.flush()
+                    self.displayLayer.enqueue(sample)
+                }
+            }
+        }
+        conversion = work
+        Self.conversionQueue.async(execute: work)
+    }
+}
+
 final class ChatLoomVisualStore: LoomImageSource {
     static let prefix = "chatvisual:"
     static let volatileMark = "~"
     static let pruneThreshold = 64
     static let progressInterval: TimeInterval = 0.25
+    static let videoProgressInterval: TimeInterval = 0.25
     static let playerInterval: TimeInterval = 0.5
     static let playerPrefix = "chatvideo:"
+    static let protectedImagePrefix = "chatprotectedimage:"
 
     private final class Watch {
         var key: Int
@@ -993,6 +1089,7 @@ final class ChatLoomVisualStore: LoomImageSource {
     private var scheduled = false
     private var pruneScheduled = false
     private var throttled: Set<Int> = []
+    private var pendingVideoProgress: Set<Int> = []
     private var playerThrottled: Set<Int> = []
     private var players: [String: ChatLoomVisualPlayerConfig] = [:]
     private var playerKeys: [String: Int] = [:]
@@ -1047,7 +1144,8 @@ final class ChatLoomVisualStore: LoomImageSource {
         self.texts[key] = texts
     }
 
-    func watch(_ id: String, key: Int, status: @autoclosure () -> Signal<ChatLoomVisualBubble.Status, NoError>,
+    func watch(_ id: String, key: Int, updatesVideoProgress: Bool = false,
+               status: @autoclosure () -> Signal<ChatLoomVisualBubble.Status, NoError>,
                fetches: @autoclosure () -> [() -> Disposable]) -> ChatLoomVisualBubble.Status? {
         if let current = watches[id] {
             current.key = key
@@ -1060,7 +1158,7 @@ final class ChatLoomVisualStore: LoomImageSource {
             let previous = watch.status
             watch.status = value
             if case .Local = value.authentic { self.owner?.actionsState.resourceIsLocal(id) }
-            if !watch.starting { self.changed(watch.key, from: previous, to: value) }
+            if !watch.starting { self.changed(watch.key, from: previous, to: value, updatesVideoProgress: updatesVideoProgress) }
         }))
         watch.starting = false
         for fetch in fetches() {
@@ -1102,12 +1200,24 @@ final class ChatLoomVisualStore: LoomImageSource {
         }
     }
 
+    static func protectedImageSource(_ name: String) -> Value {
+        if #available(macOS 10.15, *) {
+            return .string(protectedImagePrefix + name)
+        }
+        return .null
+    }
+
     static func hostsLayer(_ source: String) -> Bool {
-        source.hasPrefix(playerPrefix) || source.hasPrefix(ChatLoomVisualBubble.livePrefix)
+        source.hasPrefix(playerPrefix) || source.hasPrefix(ChatLoomVisualBubble.livePrefix) || source.hasPrefix(protectedImagePrefix)
     }
 
     func hostedLayer(source: String) -> LoomHostedLayer? {
-        guard Self.hostsLayer(source), let config = players[source] else { return nil }
+        if #available(macOS 10.15, *), source.hasPrefix(Self.protectedImagePrefix) {
+            let imageName = String(source.dropFirst(Self.protectedImagePrefix.count))
+            guard specs[imageName] != nil else { return nil }
+            return ChatLoomProtectedImageLayer(store: self, imageName: imageName)
+        }
+        guard let config = players[source] else { return nil }
         return ChatLoomVisualPlayerLayer(store: self, config: config)
     }
 
@@ -1210,9 +1320,21 @@ final class ChatLoomVisualStore: LoomImageSource {
         }
     }
 
-    private func changed(_ key: Int, from previous: ChatLoomVisualBubble.Status?, to next: ChatLoomVisualBubble.Status) {
+    private func changed(_ key: Int, from previous: ChatLoomVisualBubble.Status?, to next: ChatLoomVisualBubble.Status, updatesVideoProgress: Bool) {
         if Self.phase(previous?.display) != Self.phase(next.display) || Self.phase(previous?.authentic) != Self.phase(next.authentic) {
             schedule(key)
+            return
+        }
+        if updatesVideoProgress, case .Fetching = next.authentic {
+            let needsRefresh = pendingVideoProgress.isEmpty
+            pendingVideoProgress.insert(key)
+            if needsRefresh {
+                DispatchQueue.main.asyncAfter(deadline: .now() + Self.videoProgressInterval) { [weak self] in
+                    guard let self else { return }
+                    for key in self.pendingVideoProgress { self.schedule(key) }
+                    self.pendingVideoProgress.removeAll(keepingCapacity: true)
+                }
+            }
             return
         }
         guard !throttled.contains(key) else { return }

@@ -31,7 +31,7 @@ enum TranslateTabMode: String, Equatable {
 
 struct TranslationStyleItem: Equatable {
     let id: String
-    let title: String
+    let title: String?
     let fileId: Int64
     let reference: TelegramComposeAIMessageMode.CloudStyle.Reference?
     let isAuthor: Bool
@@ -39,7 +39,7 @@ struct TranslationStyleItem: Equatable {
     let authorId: EnginePeer.Id?
     let cloudStyle: TelegramComposeAIMessageMode.CloudStyle?
 
-    init(id: String, title: String, fileId: Int64, reference: TelegramComposeAIMessageMode.CloudStyle.Reference? = nil, isAuthor: Bool = false, slug: String? = nil, authorId: EnginePeer.Id? = nil, cloudStyle: TelegramComposeAIMessageMode.CloudStyle? = nil) {
+    init(id: String, title: String? = nil, fileId: Int64, reference: TelegramComposeAIMessageMode.CloudStyle.Reference? = nil, isAuthor: Bool = false, slug: String? = nil, authorId: EnginePeer.Id? = nil, cloudStyle: TelegramComposeAIMessageMode.CloudStyle? = nil) {
         self.id = id
         self.title = title
         self.fileId = fileId
@@ -145,13 +145,9 @@ struct TranslateLegacyState: Equatable {
 }
 
 private let lastInputTranslateToLangKey = "translate_input_last_to_lang"
-private var defaultTranslationStyles: [TranslationStyleItem] { [
-    .init(id: "formal", title: L.translate.styleFormal, fileId: 0, reference: .standard("formal")),
-    .init(id: "short", title: L.translate.styleShort, fileId: 0, reference: .standard("short")),
-    .init(id: "savage", title: L.translate.styleSavage, fileId: 0, reference: .standard("savage")),
-    .init(id: "biblical", title: L.translate.styleBiblical, fileId: 0, reference: .standard("biblical")),
-    .init(id: "posh", title: L.translate.stylePosh, fileId: 0, reference: .standard("posh"))
-] }
+private let defaultTranslationStyles = ["formal", "short", "savage", "biblical", "posh"].map { id in
+    TranslationStyleItem(id: id, fileId: 0, reference: .standard(id))
+}
 
 private let translateLangToCountry: [String: String] = [
     "af": "ZA", "sq": "AL", "am": "ET", "ar": "SA", "hy": "AM", "az": "AZ",
@@ -286,7 +282,8 @@ private final class TranslateStandaloneOriginalText {
         self.text = text
     }
 
-    func layout(fromName: String, revealed: Bool, presentation: TelegramPresentationTheme) -> Layout {
+    func layout(fromLanguageKey: String?, revealed: Bool, presentation: TelegramPresentationTheme) -> Layout {
+        let fromName = fromLanguageKey.map(_NSLocalizedString) ?? L.translate.languageAuto
         let key = Key(theme: presentation, fromLabel: L.translate.from, fromName: fromName,
                       moreLabel: L.translate.showMore, revealed: revealed)
         if let cached, cached.key == key {
@@ -479,13 +476,13 @@ enum TranslateLoomLibrary {
         }
 
         private func currentRecord() -> Value {
-            let fromName = TranslateLoomLibrary.originalLanguageName(state.from)
-            let original = standaloneOriginal?.layout(fromName: fromName, revealed: state.fromIsRevealed, presentation: theme)
+            let fromLanguageKey = state.from.flatMap(Translate.find)?.localizationKey
+            let original = standaloneOriginal?.layout(fromLanguageKey: fromLanguageKey, revealed: state.fromIsRevealed, presentation: theme)
             let fromFits = original?.fitsCollapsed ?? fromFitsCollapsed(width: 292)
             return TranslateLoomLibrary.record(
                 state,
                 context: context,
-                fromName: fromName,
+                fromLanguageKey: fromLanguageKey,
                 standaloneOriginal: original,
                 isInputMode: isInputMode,
                 dismissOnly: dismissOnly,
@@ -567,7 +564,9 @@ enum TranslateLoomLibrary {
                     if !isProtected {
                         return nil
                     }
-                    return transaction.getPeer(messageId.peerId).map(protectedCopyText) ?? L.copyRestricted.chat
+                    guard let peer = transaction.getPeer(messageId.peerId) else { return "chat" }
+                    if peer.isGroup || peer.isSupergroup { return "group" }
+                    return peer is TelegramUser ? "chat" : "channel"
                 }
                 actionsDisposable.add((copyRestriction |> deliverOnMainQueue).start(next: { [weak self] copyRestriction in
                     self?.updateState { current in
@@ -1167,35 +1166,22 @@ enum TranslateLoomLibrary {
         return .list(Array(out.prefix(LoomSpans.maxSpans)))
     }
 
-    private static func originalLanguageName(_ language: String?) -> String {
-        if let language, let value = Translate.find(language) {
-            return _NSLocalizedString(value.localizationKey)
-        }
-        return L.translate.languageAuto
-    }
-
-    private static func record(_ state: TranslateLegacyState, context: any AccountContextProtocol, fromName: String, standaloneOriginal: TranslateStandaloneOriginalText.Layout?, isInputMode: Bool, dismissOnly: Bool, hasSend: Bool, hasTranslateEntireChat: Bool, isRich: Bool, hasAlwaysUse: Bool, fromFitsCollapsed: Bool, translatedRichRevision: Int) -> Value {
-        let toName: String
-        if let value = Translate.find(state.to) {
-            toName = _NSLocalizedString(value.localizationKey)
-        } else {
-            toName = L.translate.languageAuto
-        }
-
-        let tones = state.tones
-        let toneName: String
+    private static func record(_ state: TranslateLegacyState, context: any AccountContextProtocol, fromLanguageKey: String?, standaloneOriginal: TranslateStandaloneOriginalText.Layout?, isInputMode: Bool, dismissOnly: Bool, hasSend: Bool, hasTranslateEntireChat: Bool, isRich: Bool, hasAlwaysUse: Bool, fromFitsCollapsed: Bool, translatedRichRevision: Int) -> Value {
+        let savedTone: Value
         switch state.translationStyle {
         case let .custom(id, _):
-            toneName = state.styles.first(where: { $0.id == "custom_\(id)" })?.title ?? L.translate.modalControllerSavedStyle
+            let style = state.styles.first { $0.id == "custom_\(id)" }
+            savedTone = .record(["title": style?.title.map(Value.string) ?? .null])
         case let .slug(slug):
-            toneName = state.styles.first(where: { $0.slug == slug })?.title ?? L.translate.modalControllerSavedStyle
+            let style = state.styles.first { $0.slug == slug }
+            savedTone = .record(["title": style?.title.map(Value.string) ?? .null])
         case .standard, nil:
-            toneName = tones.first(where: { $0.id == state.toneId })?.title ?? tones.first?.title ?? "Neutral"
+            savedTone = .null
         }
 
         var activeStyles: [TranslationStyleItem] = !state.styles.isEmpty ? state.styles : translateConfigStyles(from: context)
         if isRich {
-            activeStyles.insert(TranslationStyleItem(id: "prompt", title: L.translateModal.promptStyle, fileId: 0), at: 0)
+            activeStyles.insert(TranslationStyleItem(id: "prompt", fileId: 0), at: 0)
         }
 
         let selectedAuthor: String
@@ -1217,7 +1203,7 @@ enum TranslateLoomLibrary {
             let author = style.authorId.flatMap { state.authorNames[$0] } ?? ""
             return .record([
                 "id": .string(style.id),
-                "title": .string(style.title),
+                "title": style.title.map(Value.string) ?? .null,
                 "fileId": .string(style.fileId == 0 ? "" : String(style.fileId)),
                 "isCustom": .bool(style.isCustom),
                 "isAuthor": .bool(style.isAuthor),
@@ -1226,10 +1212,10 @@ enum TranslateLoomLibrary {
             ])
         }
 
-        let toneValues: [Value] = tones.map { tone in
+        let toneValues: [Value] = state.tones.map { tone in
             .record([
                 "id": .string(tone.id),
-                "title": .string(tone.title),
+                "title": tone.title.map(Value.string) ?? .null,
             ])
         }
 
@@ -1251,10 +1237,10 @@ enum TranslateLoomLibrary {
             "hasTranslateEntireChat": .bool(hasTranslateEntireChat),
             "isRich": .bool(isRich),
             "mode": .string(state.mode.rawValue),
-            "copyRestriction": .string(state.copyRestriction ?? ""),
+            "copyRestrictionKind": .string(state.copyRestriction ?? ""),
             "canCopy": .bool(state.canCopy),
             "fromCode": .string(state.from ?? ""),
-            "fromName": .string(fromName),
+            "fromLanguageKey": fromLanguageKey.map(Value.string) ?? .null,
             "fromHeaderSpans": fromHeaderSpans,
             "fromBodySpans": fromBodySpans,
             "fromMoreSpans": fromMoreSpans,
@@ -1266,10 +1252,10 @@ enum TranslateLoomLibrary {
             "fromRevealed": .bool(state.fromIsRevealed),
             "fromCanReveal": .bool(!state.fromIsRevealed && !fromFitsCollapsed),
             "toCode": .string(state.to),
-            "toName": .string(toName),
+            "toLanguageKey": Translate.find(state.to).map { .string($0.localizationKey) } ?? .null,
             "toneId": .string(state.toneId),
             "isDefaultTone": .bool(state.translationStyle == nil),
-            "toneName": .string(toneName),
+            "savedTone": savedTone,
             "tones": .list(toneValues),
             "styles": .list(styleValues),
             "styleId": .string(state.styleId),

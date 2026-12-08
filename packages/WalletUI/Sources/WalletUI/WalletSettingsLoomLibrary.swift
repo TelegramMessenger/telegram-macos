@@ -32,56 +32,54 @@ func walletDisableBackupConfirmationText(updateSecretPhrase: Bool) -> String {
 }
 
 @available(macOS 10.15, *)
-private func walletPreviousWalletRecord(_ wallet: WalletContext.PreviousWallet) -> Value {
-    let date = Date(timeIntervalSince1970: TimeInterval(wallet.lastUsedAt))
-    let calendar = Calendar.current
-    let when: String
-    var formatted = ""
-    if calendar.isDateInToday(date) {
-        when = "today"
-    } else if calendar.isDateInYesterday(date) {
-        when = "yesterday"
-    } else {
-        when = "date"
+private func walletPreviousWalletRecords(_ wallets: [WalletContext.PreviousWallet], calendar: Calendar, today: Date) -> [Value] {
+    let relativeDays = calendar.dateInterval(of: .day, for: today).map { day in
+        calendar.startOfDay(for: day.start.addingTimeInterval(-1)) ..< day.end
+    }
+    lazy var dateFormatter: DateFormatter = {
         let formatter = DateFormatter()
         formatter.locale = appAppearance.locale
         formatter.setLocalizedDateFormatFromTemplate("d MMM yyyy")
-        formatted = formatter.string(from: date)
+        return formatter
+    }()
+    return wallets.map { wallet in
+        let date = Date(timeIntervalSince1970: TimeInterval(wallet.lastUsedAt))
+        let isRelative = relativeDays?.contains(date) ?? (calendar.isDateInToday(date) || calendar.isDateInYesterday(date))
+        return .record([
+            "id": .string(wallet.id),
+            "address": .string(wallet.address),
+            "groups": .list(walletAddressGroups(wallet.address).map(Value.string)),
+            "amount": wallet.balance.map { .string(formatTonAmountText($0, maxDecimalPositions: 2)) } ?? .null,
+            "lastUsedAt": .int(Int(wallet.lastUsedAt)),
+            "date": isRelative ? .null : .string(dateFormatter.string(from: date)),
+        ])
     }
-    let balance = wallet.balance.map { formatGramsText($0, maxDecimalPositions: 2) } ?? walletGramsUnitText("—")
-    let address = walletPreviousWalletAddressText(wallet.address)
-    return .record([
-        "id": .string(wallet.id),
-        "address": .string(address),
-        "spoken": .string(address.replacingOccurrences(of: "\n", with: " ")),
-        "balance": .string(balance),
-        "when": .string(when),
-        "date": .string(formatted),
-    ])
 }
 
 @available(macOS 10.15, *)
 private func walletSettingsRecord(_ walletState: WalletContext.State, previousWallets: [WalletContext.PreviousWallet]) -> Value {
+    let calendar = Calendar.current
+    let today = calendar.startOfDay(for: Date())
     var record: [String: Value] = [
         "ready": .bool(true),
-        "phase": .string("setup"),
-        "reveal": .bool(false),
-        "enter": .bool(false),
-        "canEnableBackup": .bool(false),
-        "backupEnabled": .bool(false),
-        "previous": .list(previousWallets.map(walletPreviousWalletRecord)),
+        "todayStart": .int(Int(today.timeIntervalSince1970)),
+        "previous": .list(walletPreviousWalletRecords(previousWallets, calendar: calendar, today: today)),
     ]
     switch walletState.phase {
     case let .wallet(info):
         record["phase"] = .string("wallet")
-        record["reveal"] = .bool(info.canRevealPhrase)
-        record["enter"] = .bool(!info.canSign && !info.canExportPhrase)
+        record["canSign"] = .bool(info.canSign)
+        record["canExportPhrase"] = .bool(info.canExportPhrase)
         record["canEnableBackup"] = .bool(info.canEnableBackup)
         record["backupEnabled"] = .bool(info.backupEnabled)
     case .failed:
         record["phase"] = .string("failed")
-    case .restoring, .creating, .empty:
-        break
+    case .restoring:
+        record["phase"] = .string("restoring")
+    case .creating:
+        record["phase"] = .string("creating")
+    case .empty:
+        record["phase"] = .string("empty")
     }
     return .record(record)
 }
@@ -182,7 +180,7 @@ private final class WalletSettingsLoomFlow {
             guard let self else {
                 return
             }
-            self.previousWallets = walletUniquePreviousWallets(wallets)
+            self.previousWallets = wallets
             self.publish()
         }))
     }
@@ -665,7 +663,7 @@ private final class WalletSettingsLoomFlow {
     func showPreviousWallet(_ id: String) {
         guard !isOpeningPreviousWalletPhrase,
               walletContext.stateValue.activeOperation == nil,
-              let wallet = previousWallets.first(where: { $0.id == id }) else {
+              let wallet = walletUniquePreviousWallets(previousWallets).first(where: { $0.id == id }) else {
             return
         }
         abandonWalletFlow()

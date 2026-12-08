@@ -19,18 +19,21 @@ enum BusinessTimezonesLoomLibrary {
 
     static func onResult(timezones: [TimeZoneList.Item], selected: TimeZoneList.Item, complete: @escaping (TimeZoneList.Item) -> Void) -> (Value) -> Void {
         return { result in
-            guard case var .record(fields) = result, fields["utc"]?.asString != nil else { return }
-            fields["utc"] = nil
-            let model = Value.record(fields)
-            if let timezone = timezones.first(where: { timezoneValue($0) == model }) {
+            guard case let .record(fields) = result, fields.count == 4, fields["utc"]?.asString != nil,
+                  let id = fields["id"]?.asString, let title = fields["title"]?.asString,
+                  case let .int(offset)? = fields["offset"] else { return }
+            let matches: (TimeZoneList.Item) -> Bool = { item in
+                item.id == id && item.title == title && Int(item.utcOffset) == offset
+            }
+            if let timezone = timezones.first(where: matches) {
                 complete(timezone)
-            } else if timezoneValue(selected) == model {
+            } else if matches(selected) {
                 complete(selected)
             }
         }
     }
 
     private static func timezoneValue(_ timezone: TimeZoneList.Item) -> Value {
-        .record(["id": .string(timezone.id), "title": .string(timezone.title), "offset": .int(Int(timezone.utcOffset))])
+        .record(["id": .string(timezone.id), "title": .string(timezone.title), "utcOffset": .int(Int(timezone.utcOffset))])
     }
 }

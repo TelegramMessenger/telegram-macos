@@ -6,9 +6,5 @@ func installChatPanelsUIHooks() {
     AppActions.register(.chatPanelsMeUrlHost) { context, _ in
         return (context as! AccountContext).meUrlHost
     }
-    ChatPanelsHooks.install(ChatPanelsHooks(stringForGroupPermission: { right, channel in
-        return stringForGroupPermission(right: right, channel: channel)
-    }, groupPermissionDependencies: { right in
-        return groupPermissionDependencies(right)
-    }))
+    ChatPanelsHooks.install(ChatPanelsHooks(groupPermissionTitleKey: groupPermissionTitleKey, groupPermissionDependencies: groupPermissionDependencies))
 }

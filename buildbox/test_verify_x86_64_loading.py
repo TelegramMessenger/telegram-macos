@@ -201,6 +201,57 @@ class X86LoadingTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("needs macOS 12.0", result.stderr)
 
+    def sign(self):
+        with (self.frameworks / "SharedCore.framework/Versions/A/Resources/Info.plist").open("wb") as handle:
+            plistlib.dump({"CFBundleExecutable": "SharedCore", "CFBundleIdentifier": "org.telegram.SharedCore", "CFBundlePackageType": "FMWK"}, handle)
+        subprocess.run(["codesign", "--force", "--deep", "--sign", "-", str(self.app)], check=True, capture_output=True)
+
+    def thin(self, arch, *mode):
+        output = self.root / arch / "Telegram.app"
+        if output.exists():
+            shutil.rmtree(output)
+        env = dict(os.environ, TELEGRAM_VERIFIED_SOURCE_APP=str(self.app))
+        return output, subprocess.run(["sh", str(THIN_APP), str(self.app), arch, str(output), *mode], env=env, capture_output=True, text=True)
+
+    def archs(self, path):
+        return subprocess.run(["lipo", "-archs", str(path)], check=True, capture_output=True, text=True).stdout.split()
+
+    def test_signed_thinning_keeps_the_signature_and_what_it_seals(self):
+        self.make_app()
+        self.sign()
+        for arch in ("arm64", "x86_64"):
+            with self.subTest(arch=arch):
+                output, result = self.thin(arch, "signed")
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertIn("keeping its signature", result.stdout)
+                self.assertEqual(self.archs(output / "Contents/MacOS/Telegram"), [arch])
+                self.assertEqual(self.archs(output / "Contents/Frameworks/libswiftCore.dylib"), ["x86_64"])
+                verified = subprocess.run(["codesign", "--verify", "--deep", "--strict", str(output)], capture_output=True, text=True)
+                self.assertEqual(verified.returncode, 0, verified.stderr)
+
+    def test_unsigned_thinning_still_leaves_the_x86_64_runtime_out_of_arm64(self):
+        self.make_app()
+        self.sign()
+        output, result = self.thin("arm64")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertFalse((output / "Contents/Frameworks/libswiftCore.dylib").exists())
+        self.assertIn("3 x86_64-only Swift runtime libraries left out", result.stdout)
+
+    def test_signed_thinning_stops_when_thinning_breaks_the_seal(self):
+        self.make_app()
+        self.binary(self.contents / "Resources/tool", "executable")
+        self.sign()
+        output, result = self.thin("arm64", "signed")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("does not keep its signature", result.stderr)
+
+    def test_unknown_mode_is_refused(self):
+        self.make_app()
+        output, result = self.thin("arm64", "resigned")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("usage:", result.stderr)
+        self.assertFalse(output.exists())
+
     def test_verified_source_path_must_match(self):
         self.make_app()
         output = self.root / "x86_64" / "Telegram.app"

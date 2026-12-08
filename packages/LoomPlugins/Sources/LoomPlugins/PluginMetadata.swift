@@ -16,8 +16,9 @@ public enum LoomPluginMetadata {
 
     private static let lock = NSLock()
     private static var service: Service?
+    private static var fixtureObject: ((Data) throws -> [String: Any])?
     private static let queue = DispatchQueue(label: "LoomPlugins.metadata", qos: .userInitiated)
-    private static let prepared = PreparedValues(maximumEntries: 64, maximumBytes: 4 << 20)
+    private static let prepared = PreparedValues(maximumEntries: 192, maximumBytes: 12 << 20)
 
     static var usesService: Bool {
         currentService() != nil
@@ -58,6 +59,44 @@ public enum LoomPluginMetadata {
             value = try request(bytes, service: service)
         }
         return try LoomAssetMetadataDecoder.decode(type, from: value, userInfo: userInfo)
+    }
+
+    @_spi(LoomPluginTools)
+    public static func installDeveloperFixtureParser(_ parse: ((Data) throws -> [String: Any])?) {
+        lock.lock()
+        fixtureObject = parse
+        lock.unlock()
+    }
+
+    public static func developerObject(_ bytes: Data) throws -> [String: Any] {
+        let invalid = LoomPluginError.invalid("Expected a JSON object within 64 KiB")
+        guard bytes.count <= 64 << 10 else { throw invalid }
+        lock.lock()
+        let parse = service
+        let fixture = fixtureObject
+        lock.unlock()
+        guard let parse else {
+            guard let fixture else { throw LoomPluginError.unavailable("The plugin metadata service is unavailable") }
+            return try fixture(bytes)
+        }
+        let value: LoomAssetValue
+        if let outcome = prepared.value(bytes) {
+            guard case let .success(parsed) = outcome else { throw invalid }
+            value = parsed
+        } else {
+            guard !Thread.isMainThread else { throw LoomPluginMetadataPending(inputs: [bytes]) }
+            do {
+                value = try request(bytes, service: parse)
+                prepared.store(.success(value), for: bytes)
+            } catch let error as LoomCompilation.Failure where error.transient {
+                throw error
+            } catch {
+                prepared.store(.failure(.malformed), for: bytes)
+                throw invalid
+            }
+        }
+        guard let object = value.foundationObject as? [String: Any] else { throw invalid }
+        return object
     }
 
     public static func decode<T: Decodable>(_ type: T.Type, from value: Value) throws -> T {

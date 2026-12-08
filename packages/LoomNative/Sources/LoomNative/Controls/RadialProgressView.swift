@@ -1,5 +1,6 @@
 import Cocoa
 import SwiftSignalKit
+import IdentifiedEquatable
 
 private func progressInteractiveThumb(backgroundColor: NSColor, foregroundColor: NSColor) -> CGImage {
     
@@ -45,7 +46,7 @@ private class RadialProgressParameters: NSObject {
     }
 }
 
-public struct RadialProgressTheme : Equatable {
+public struct RadialProgressTheme : ValueEquatable {
     public let backgroundColor: NSColor
     public let foregroundColor: NSColor
     public let icon: CGImage?
@@ -68,11 +69,14 @@ public struct RadialProgressTheme : Equatable {
     }
 }
 
-public func ==(lhs:RadialProgressTheme, rhs:RadialProgressTheme) -> Bool {
-    return lhs.backgroundColor == rhs.backgroundColor && lhs.foregroundColor == rhs.foregroundColor && ((lhs.icon == nil) == (rhs.icon == nil)) && lhs.blendMode == rhs.blendMode
+extension RadialProgressTheme {
+    public func isValueEqual(to rhs: RadialProgressTheme) -> Bool {
+        let lhs = self
+        return lhs.backgroundColor == rhs.backgroundColor && lhs.foregroundColor == rhs.foregroundColor && ((lhs.icon == nil) == (rhs.icon == nil)) && lhs.blendMode == rhs.blendMode
+    }
 }
 
-public enum RadialProgressState: Equatable {
+public enum RadialProgressState: ValueEquatable {
     case None
     case Remote
     case Fetching(progress: Float, force: Bool)
@@ -82,49 +86,52 @@ public enum RadialProgressState: Equatable {
     case Success
 }
 
-public func ==(lhs:RadialProgressState, rhs:RadialProgressState) -> Bool {
-    switch lhs {
-    case .None:
-        if case .None = rhs {
-            return true
-        } else {
-            return false
-        }
-    case .Remote:
-        if case .Remote = rhs {
-            return true
-        } else {
-            return false
-        }
-    case .Success:
-        if case .Success = rhs {
-            return true
-        } else {
-            return false
-        }
-    case .Play:
-        if case .Play = rhs {
-            return true
-        } else {
-            return false
-        }
-    case let .Fetching(progress, force):
-        if case .Fetching(progress, force) = rhs {
-            return true
-        } else {
-            return false
-        }
-    case let .ImpossibleFetching(progress, force):
-            if case .ImpossibleFetching(progress, force) = rhs {
+extension RadialProgressState {
+    public func isValueEqual(to rhs: RadialProgressState) -> Bool {
+        let lhs = self
+        switch lhs {
+        case .None:
+            if case .None = rhs {
                 return true
             } else {
                 return false
-        }
-    case .Icon:
-        if case .Icon = rhs {
-            return true
-        } else {
-            return false
+            }
+        case .Remote:
+            if case .Remote = rhs {
+                return true
+            } else {
+                return false
+            }
+        case .Success:
+            if case .Success = rhs {
+                return true
+            } else {
+                return false
+            }
+        case .Play:
+            if case .Play = rhs {
+                return true
+            } else {
+                return false
+            }
+        case let .Fetching(progress, force):
+            if case .Fetching(progress, force) = rhs {
+                return true
+            } else {
+                return false
+            }
+        case let .ImpossibleFetching(progress, force):
+                if case .ImpossibleFetching(progress, force) = rhs {
+                    return true
+                } else {
+                    return false
+            }
+        case .Icon:
+            if case .Icon = rhs {
+                return true
+            } else {
+                return false
+            }
         }
     }
 }

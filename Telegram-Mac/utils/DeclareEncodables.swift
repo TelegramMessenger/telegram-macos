@@ -4,10 +4,14 @@ import TelegramMediaResources
 #if SHARE
 import TelegramThemeShare
 #else
+import AIAssistantUI
 import TelegramTheme
 #endif
 
 private var telegramUIDeclaredEncodables: Void = {
+    #if !SHARE
+    declareEncodable(AIAssistantMediaResource.self, f: { AIAssistantMediaResource(decoder: $0) })
+    #endif
     declareEncodable(VideoLibraryMediaResource.self, f: { VideoLibraryMediaResource(decoder: $0) })
     declareEncodable(LocalFileVideoMediaResource.self, f: { LocalFileVideoMediaResource(decoder: $0) })
     declareEncodable(LocalFileGifMediaResource.self, f: { LocalFileGifMediaResource(decoder: $0) })

@@ -336,7 +336,6 @@ enum StarGift_MarketplaceLoomLibrary {
         let selectedCurrencies: Value = currencyIDs(listings?.currencyFilter ?? initialCurrency, currencies: currencies)
         let initialCurrencies: Value = currencyIDs(initialCurrency, currencies: currencies)
         let starsText: String = walletFormattedNumber(stars, walletGroupingSeparator)
-        let balanceLabel: String = L.star.purchaseBalance("").trimmingCharacters(in: .whitespacesAndNewlines)
         let gramsValue: Value = grams.map { amount -> Value in .string(formatTonAmountText(amount)) } ?? .null
         let timeOffset: Int = Int(context.timestamp) - Int(Date().timeIntervalSince1970)
         return .record([
@@ -358,7 +357,6 @@ enum StarGift_MarketplaceLoomLibrary {
             "craftChipColor": .string(GiftCardsLoom.hex(theme.colors.darkGrayText)),
             "textInk": .string(GiftCardsLoom.hex(theme.colors.text)),
             "stars": .string(starsText),
-            "balanceLabel": .string(balanceLabel),
             "grams": gramsValue,
             "timeOffset": .int(timeOffset),
             "owned": .list(ownedRows),

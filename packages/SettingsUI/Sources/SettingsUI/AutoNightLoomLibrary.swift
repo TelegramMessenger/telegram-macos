@@ -3,7 +3,6 @@ import TGUIKit
 import TelegramCore
 import Postbox
 import SwiftSignalKit
-import EDSunriseSet
 import ThemeSettings
 import ColorPalette
 import Localization
@@ -49,7 +48,7 @@ public enum AutoNightLoomLibrary {
         case .none:
             break
         }
-        let sun = sunrise ? EDSunriseSet(date: Date(), timezone: NSTimeZone.local, latitude: latitude, longitude: longitude) : nil
+        let sun = sunrise ? SettingsHooks.shared.sunriseSunset(Date(), NSTimeZone.local, latitude, longitude) : nil
         return .record([
             "ready": .bool(true),
             "scheduled": .bool(settings.schedule != nil),

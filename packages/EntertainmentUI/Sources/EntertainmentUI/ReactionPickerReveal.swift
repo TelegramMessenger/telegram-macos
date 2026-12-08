@@ -6,19 +6,28 @@ struct ReactionPickerReveal {
     static let geometryAnimationKey = "reactionPickerReveal.geometry"
 
     private let frames: [CGRect]
+    private let source: CGRect
     private let target: CGRect
 
     init(source: CGRect, target: CGRect) {
+        self.source = source
         self.target = target
-        let swell = source.insetBy(dx: -2, dy: -1.5)
         let steps = 36
         self.frames = (0 ... steps).map { step in
-            let elapsed = Double(step) / Double(steps) * Self.duration
-            let anticipation = CGFloat(sin(min(1, elapsed / 0.05) * .pi / 2))
-            let start = Self.interpolate(source, swell, progress: anticipation)
-            let progress = CGFloat(1 - pow(1 - min(1, max(0, (elapsed - 0.03) / 0.25)), 3))
-            return Self.interpolate(start, target, progress: progress)
+            Self.frame(at: Double(step) / Double(steps) * Self.duration, from: source, to: target)
         }
+    }
+
+    func frame(at elapsed: CFTimeInterval) -> CGRect {
+        Self.frame(at: elapsed, from: source, to: target)
+    }
+
+    private static func frame(at elapsed: CFTimeInterval, from source: CGRect, to target: CGRect) -> CGRect {
+        let swell = source.insetBy(dx: -2, dy: -1.5)
+        let anticipation = CGFloat(sin(min(1, elapsed / 0.05) * .pi / 2))
+        let start = interpolate(source, swell, progress: anticipation)
+        let progress = CGFloat(1 - pow(1 - min(1, max(0, (elapsed - 0.03) / 0.25)), 3))
+        return interpolate(start, target, progress: progress)
     }
 
     func animateMask(on layer: CALayer) {

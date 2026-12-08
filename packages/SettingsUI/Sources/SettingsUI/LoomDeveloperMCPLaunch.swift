@@ -1,0 +1,88 @@
+import AppKit
+import Foundation
+import LoomDeveloperClient
+
+public enum LoomDeveloperMCPLaunch {
+    public static let argument = "--loom-mcp"
+    static let serverName = "telegram"
+    static var claudeAdded = false
+
+    public static func runIfRequested(_ arguments: [String] = CommandLine.arguments) {
+        guard arguments.count >= 2, arguments[1] == argument else { return }
+        DeveloperMCP.serve(name: nil)
+        exit(0)
+    }
+
+    static var executable: String { Bundle.main.executablePath ?? "/Applications/Telegram.app/Contents/MacOS/Telegram" }
+
+    static func quoted(_ path: String) -> String {
+        "'" + path.replacingOccurrences(of: "'", with: "'\\''") + "'"
+    }
+
+    static func command(for client: String) -> String? {
+        let path = quoted(executable)
+        switch client {
+        case "claudeCode": return "claude mcp add \(serverName) -- \(path) \(argument)"
+        case "codex": return "codex mcp add \(serverName) -- \(path) \(argument)"
+        case "json":
+            let entry: [String: Any] = ["mcpServers": [serverName: ["command": executable, "args": [argument]]]]
+            guard let data = try? JSONSerialization.data(withJSONObject: entry, options: [.prettyPrinted, .sortedKeys]) else { return nil }
+            return String(decoding: data, as: UTF8.self).replacingOccurrences(of: "\\/", with: "/")
+        default: return nil
+        }
+    }
+
+    static func copy(_ client: String) -> Bool {
+        guard let text = command(for: client) else { return false }
+        NSPasteboard.general.clearContents()
+        return NSPasteboard.general.setString(text, forType: .string)
+    }
+
+    static var claudeDesktopConfig: URL? {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
+            .appendingPathComponent("Claude", isDirectory: true)
+            .appendingPathComponent("claude_desktop_config.json")
+    }
+
+    static var claudeDesktopInstalled: Bool {
+        guard let folder = claudeDesktopConfig?.deletingLastPathComponent() else { return false }
+        if FileManager.default.fileExists(atPath: folder.path) { return true }
+        return NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.anthropic.claudefordesktop") != nil
+    }
+
+    enum ClaudeDesktopResult {
+        case added
+        case alreadyAdded
+        case notInstalled
+        case unreadable
+        case failed
+    }
+
+    static func addToClaudeDesktop() -> ClaudeDesktopResult {
+        guard claudeDesktopInstalled, let url = claudeDesktopConfig else { return .notInstalled }
+        var root: [String: Any] = [:]
+        if FileManager.default.fileExists(atPath: url.path) {
+            guard let data = try? Data(contentsOf: url), data.count <= 4 << 20 else { return .unreadable }
+            if !data.isEmpty {
+                guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return .unreadable }
+                root = object
+            }
+        }
+        var servers = root["mcpServers"] as? [String: Any] ?? [:]
+        if root["mcpServers"] != nil && root["mcpServers"] as? [String: Any] == nil { return .unreadable }
+        let entry: [String: Any] = ["command": executable, "args": [argument]]
+        if let existing = servers[serverName] as? [String: Any], existing["command"] as? String == executable, existing["args"] as? [String] == [argument] {
+            return .alreadyAdded
+        }
+        servers[serverName] = entry
+        root["mcpServers"] = servers
+        guard let data = try? JSONSerialization.data(withJSONObject: root, options: [.prettyPrinted, .sortedKeys]) else { return .failed }
+        do {
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try data.write(to: url, options: .atomic)
+            return .added
+        } catch {
+            return .failed
+        }
+    }
+}

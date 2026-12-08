@@ -284,7 +284,7 @@ final class WalletTransactionAddressSubmoduleCompatibilityTests: WalletUITestCas
             XCTAssertTrue(details.contains(collapsed(line)), line)
         }
         let controller = collapsed(try source("packages/WalletUI/Sources/WalletUI/WalletTransactionLoomLibrary.swift"))
-        XCTAssertTrue(controller.contains(collapsed("} else if !appendAddressRow(id: \"counterparty\", label: counterpartyTitle, withSend: true) {")))
+        XCTAssertTrue(controller.contains(collapsed("} else if !appendAddressRow(id: \"counterparty\", role: counterpartyRole, withSend: true) {")))
     }
 
     func testPreviewRecipientMatchesSubmodule() {
@@ -311,7 +311,7 @@ final class WalletTransactionAddressSubmoduleCompatibilityTests: WalletUITestCas
             for direction in [.incoming, .outgoing, .unknown] as [WalletContext.Transaction.Direction] {
                 for (isPreview, isFinished) in [(false, false), (true, false), (true, true)] {
                     XCTAssertEqual(
-                        walletTransactionCounterpartyTitle(isUnfinishedPreview: isPreview && !isFinished, peer: peer, direction: direction),
+                        strings["Wallet.Transaction." + walletTransactionCounterpartyRole(isUnfinishedPreview: isPreview && !isFinished, peer: peer, direction: direction).capitalized],
                         submoduleCounterpartyTitle(isPreview: isPreview, isFinishedPreview: isFinished, peer: peer, direction: direction, strings: strings),
                         "\(peer) \(direction) \(isPreview) \(isFinished)"
                     )
@@ -321,7 +321,7 @@ final class WalletTransactionAddressSubmoduleCompatibilityTests: WalletUITestCas
         let screen = collapsed(try source(submoduleScreenPath))
         XCTAssertTrue(screen.contains(collapsed("if self.isPreview && !self.isFinishedPreview, case .address = transaction.peer { counterpartyTitle = environment.strings.Wallet_Transaction_Address } else {")))
         let controller = collapsed(try source("packages/WalletUI/Sources/WalletUI/WalletTransactionLoomLibrary.swift"))
-        XCTAssertTrue(controller.contains(collapsed("let counterpartyTitle = walletTransactionCounterpartyTitle(isUnfinishedPreview: isPreview && !state.previewOperation.isTerminal, peer: transaction.peer, direction: displayedDirection)")))
+        XCTAssertTrue(controller.contains(collapsed("let counterpartyRole = walletTransactionCounterpartyRole(isUnfinishedPreview: isPreview && !state.previewOperation.isTerminal, peer: transaction.peer, direction: displayedDirection)")))
     }
 
     func testCollectibleSuccessNamesTheRecipientLikeSubmodule() throws {

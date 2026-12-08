@@ -1,9 +1,10 @@
 import Cocoa
+import IdentifiedEquatable
 
 
 
 
-public enum ImageCorner: Equatable, Hashable {
+public enum ImageCorner: ValueEquatable, Hashable {
     case Corner(CGFloat)
     case Tail(CGFloat)
     
@@ -26,26 +27,29 @@ public enum ImageCorner: Equatable, Hashable {
     }
 }
 
-public func ==(lhs: ImageCorner, rhs: ImageCorner) -> Bool {
-    switch lhs {
-    case let .Corner(lhsRadius):
-        switch rhs {
-        case let .Corner(rhsRadius) where lhsRadius == rhsRadius:
-            return true
-        default:
-            return false
-        }
-    case let .Tail(lhsRadius):
-        switch rhs {
-        case let .Tail(rhsRadius) where lhsRadius == rhsRadius:
-            return true
-        default:
-            return false
+extension ImageCorner {
+    public func isValueEqual(to rhs: ImageCorner) -> Bool {
+        let lhs = self
+        switch lhs {
+        case let .Corner(lhsRadius):
+            switch rhs {
+            case let .Corner(rhsRadius) where lhsRadius == rhsRadius:
+                return true
+            default:
+                return false
+            }
+        case let .Tail(lhsRadius):
+            switch rhs {
+            case let .Tail(rhsRadius) where lhsRadius == rhsRadius:
+                return true
+            default:
+                return false
+            }
         }
     }
 }
 
-public struct ImageCorners: Equatable {
+public struct ImageCorners: ValueEquatable {
     public let topLeft: ImageCorner
     public let topRight: ImageCorner
     public let bottomLeft: ImageCorner
@@ -77,8 +81,11 @@ public struct ImageCorners: Equatable {
     }
 }
 
-public func ==(lhs: ImageCorners, rhs: ImageCorners) -> Bool {
-    return lhs.topLeft == rhs.topLeft && lhs.topRight == rhs.topRight && lhs.bottomLeft == rhs.bottomLeft && lhs.bottomRight == rhs.bottomRight
+extension ImageCorners {
+    public func isValueEqual(to rhs: ImageCorners) -> Bool {
+        let lhs = self
+        return lhs.topLeft == rhs.topLeft && lhs.topRight == rhs.topRight && lhs.bottomLeft == rhs.bottomLeft && lhs.bottomRight == rhs.bottomRight
+    }
 }
 
 public enum TransformImageResizeMode : Hashable {
@@ -95,7 +102,7 @@ public enum TransformImageEmptyColor : Equatable, Hashable {
     case gradient(colors: [NSColor], intensity: CGFloat, rotation: Int32?)
 }
 
-public struct TransformImageArguments: Equatable, Hashable {
+public struct TransformImageArguments: ValueEquatable, Hashable {
     public let corners: ImageCorners
     
     public let imageSize: NSSize
@@ -159,11 +166,14 @@ public struct TransformImageArguments: Equatable, Hashable {
     }
 }
 
-public func ==(lhs: TransformImageArguments, rhs: TransformImageArguments) -> Bool {
-    return lhs.imageSize == rhs.imageSize && lhs.boundingSize == rhs.boundingSize
-        && lhs.corners == rhs.corners && lhs.intrinsicInsets == rhs.intrinsicInsets
-        && lhs.resizeMode == rhs.resizeMode && lhs.emptyColor == rhs.emptyColor
-        && lhs.scale == rhs.scale && lhs.someObject == rhs.someObject && lhs.mirror == rhs.mirror
+extension TransformImageArguments {
+    public func isValueEqual(to rhs: TransformImageArguments) -> Bool {
+        let lhs = self
+        return lhs.imageSize == rhs.imageSize && lhs.boundingSize == rhs.boundingSize
+            && lhs.corners == rhs.corners && lhs.intrinsicInsets == rhs.intrinsicInsets
+            && lhs.resizeMode == rhs.resizeMode && lhs.emptyColor == rhs.emptyColor
+            && lhs.scale == rhs.scale && lhs.someObject == rhs.someObject && lhs.mirror == rhs.mirror
+    }
 }
 
 

@@ -1,0 +1,103 @@
+[
+  {
+    "name": "Preparing files",
+    "functions": {
+      "previewSender.state": {
+        "mode": "file", "totalCount": 0, "isPreparing": true,
+        "rows": [], "composerHeight": 40, "effectId": ""
+      }
+    }
+  },
+  {
+    "name": "One file with a comment over the free caption limit",
+    "functions": {
+      "previewSender.state": {
+        "ready": true, "mode": "file", "totalCount": 1,
+        "captionLength": 1025, "captionLimit": 1024, "captionDirty": true, "isPremium": false,
+        "rows": [{"id": "file", "key": "file", "height": 60}], "composerHeight": 60, "effectId": ""
+      }
+    },
+    "state": {"pendingSend": {"silent": false, "schedule": "", "spoiler": null, "via": "sendControl"}},
+    "events": {"sendReady": []}
+  },
+  {
+    "name": "Several files with a comment over the premium caption limit",
+    "functions": {
+      "previewSender.state": {
+        "ready": true, "mode": "file", "totalCount": 2, "canMedia": true,
+        "captionLength": 2050, "captionLimit": 2048, "isPremium": true,
+        "rows": [{"id": "a", "key": "a", "height": 60}, {"id": "b", "key": "b", "height": 60}],
+        "composerHeight": 80, "effectId": ""
+      }
+    },
+    "state": {"pendingSend": {"silent": false, "schedule": "", "spoiler": null, "via": "sendControl"}},
+    "events": {"sendReady": []}
+  },
+  {
+    "name": "Video without a cover and with an emoji picker",
+    "functions": {
+      "previewSender.state": {
+        "ready": true, "mode": "media", "totalCount": 1, "canMedia": true, "isSingleVideo": true,
+        "hasPeer": true, "canMakePaid": true, "canSpoiler": true, "sort": "down", "hasEmojiPicker": true, "sendLargePhotos": false,
+        "canUseSendMenu": true, "canSendSilent": true, "canScheduleInMenu": true, "canScheduleWhenOnline": true,
+        "rows": [{"id": "video", "key": "video", "height": 180}], "composerHeight": 40, "effectId": ""
+      }
+    },
+    "events": {"optionPicked": ["largePhotos"], "openSendMenu": [], "sendResult": ["boostNeeded", "2"]}
+  },
+  {
+    "name": "Video with a cover and a spoiler in Saved Messages",
+    "functions": {
+      "previewSender.state": {
+        "ready": true, "mode": "media", "totalCount": 1, "canMedia": true, "isSingleVideo": true,
+        "hasVideoCover": true, "hasPeer": true, "canSpoiler": true, "isSpoiler": true, "sort": "up",
+        "canUseSendMenu": true, "canScheduleInMenu": true, "isSelfChat": true, "sendLargePhotos": true,
+        "rows": [{"id": "video", "key": "video", "height": 180}], "composerHeight": 40, "effectId": ""
+      }
+    },
+    "events": {"optionPicked": ["largePhotos"], "openSendMenu": []}
+  },
+  {
+    "name": "Paid media album",
+    "functions": {
+      "previewSender.state": {
+        "ready": true, "mode": "media", "totalCount": 5, "canMedia": true, "canCollage": true,
+        "isCollage": true, "hasPeer": true, "canMakePaid": true, "payAmount": 50, "sort": "down", "sendLargePhotos": false,
+        "rows": [{"id": "album", "key": "album", "height": 200}], "composerHeight": 40, "effectId": ""
+      }
+    }
+  },
+  {
+    "name": "Archive with a comment during slow mode",
+    "functions": {
+      "previewSender.state": {
+        "ready": true, "mode": "archive", "totalCount": 3, "mediaCount": 1, "canMedia": true,
+        "captionLength": 8, "captionLimit": 1024, "canHaveCaption": false, "slowModeActive": true,
+        "rows": [{"id": "archive", "key": "archive", "height": 60}], "composerHeight": 40, "effectId": ""
+      }
+    },
+    "state": {"pendingSend": {"silent": false, "schedule": "", "spoiler": null, "via": "sendControl"}},
+    "events": {"sendReady": [], "sendResult": ["permissionError", "Restricted"]}
+  },
+  {
+    "name": "App file with a paid send button and a message effect",
+    "functions": {
+      "previewSender.state": {
+        "ready": true, "isAppFile": true, "mode": "media", "totalCount": 1, "hasPeer": true,
+        "paidMessageStars": 1500, "paidMessageStarsText": "1.5K", "canUseSendMenu": true, "hasMessageEffectsPanel": true,
+        "rows": [{"id": "sticker", "key": "sticker", "height": 160}], "composerHeight": 40, "effectId": "18"
+      }
+    },
+    "events": {"openSendMenu": []}
+  },
+  {
+    "name": "Cancelling a video edit render",
+    "functions": {
+      "previewSender.state": {
+        "ready": true, "mode": "media", "totalCount": 1, "canMedia": true, "isSingleVideo": true,
+        "hasPeer": true, "sort": "down", "sendLargePhotos": false, "canCancelRender": true, "pendingRenderSend": true,
+        "rows": [{"id": "edit", "key": "edit", "height": 180}], "composerHeight": 40, "effectId": ""
+      }
+    }
+  }
+]

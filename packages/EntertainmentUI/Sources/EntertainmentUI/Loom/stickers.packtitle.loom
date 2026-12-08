@@ -10,7 +10,7 @@ import stickerPack
 import ui
 
 state name = ""
-state info = ""
+state renaming = nil
 
 on submit(id) { if id == "title" { emit("primary") } }
 
@@ -35,5 +35,5 @@ Screen {
     Card {
         InputRow(text: $name, id: "title", placeholder: l10n("StickerPack.Editing.NamePlaceholder"), limit: 64)
     }
-    Footer(text: info)
+    Footer(text: renaming == nil ? "" : l10n(renaming ? "StickerPack.PreviewModalController.EditNameText" : "StickerPack.Editing.NewSetText"))
 }

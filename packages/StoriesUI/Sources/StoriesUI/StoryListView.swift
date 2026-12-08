@@ -3,7 +3,6 @@ import TGUIKit
 import SwiftSignalKit
 import TelegramCore
 import Postbox
-import TGModernGrowingTextView
 import TelegramMedia
 import FoundationUtils
 import AvatarUI

@@ -1,6 +1,7 @@
 import "./chat.history.drawn.poll.loom"
 import "./chat.history.drawn.markup.loom"
 import "./chat.history.drawn.richtext.loom"
+import "./chat.history.drawn.visual.loom"
 import "./chat.history.drawn.webpage.loom"
 import "./chat.history.drawn.thinking.loom"
 
@@ -98,6 +99,8 @@ component RichElement(e, t = nil, tk = nil) {
             WpShimmer(e: e)
         } else if e.k == "wpSpoiler" {
             WpSpoiler(e: e)
+        } else if e.k == "wpVideoAccessory" {
+            VisualAccessory(a: e.badge).id(e.i)
         } else if e.k == "wpAuctionBackground" {
             WpAuctionBackground(e: e)
         } else if e.k == "wpAuctionTime" {

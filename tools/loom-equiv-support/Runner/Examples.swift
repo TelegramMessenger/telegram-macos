@@ -25,7 +25,7 @@ func examples(for screen: String, fixture: URL?) throws -> [ScreenExample] {
         }
         return try objects.map { object in
             guard let name = object["name"] as? String, !name.isEmpty else { throw EquivalenceError("Expected an example name") }
-            guard Set(object.keys).isSubset(of: ["name", "state", "functions", "events"]) else {
+            guard Set(object.keys).isSubset(of: ["name", "state", "functions", "events", "namedTapRoles", "observedSlots"]) else {
                 throw EquivalenceError("Unknown example field in " + name)
             }
             func values(_ key: String) throws -> [String: Value] {
@@ -37,7 +37,13 @@ func examples(for screen: String, fixture: URL?) throws -> [ScreenExample] {
                 guard let args = value.asList else { throw EquivalenceError("Event arguments must be an array") }
                 return args
             }
-            return ScreenExample(name: name, state: try values("state"), functions: try values("functions"), events: events)
+            func names(_ key: String) throws -> Set<String> {
+                guard let field = object[key] else { return [] }
+                guard let list = field as? [String] else { throw EquivalenceError("Expected names for " + key) }
+                return Set(list)
+            }
+            return ScreenExample(name: name, state: try values("state"), functions: try values("functions"), events: events,
+                                 namedTapRoles: try names("namedTapRoles"), observedSlots: try names("observedSlots"))
         }
     }
     guard let factory = modelExamples[screen] else {

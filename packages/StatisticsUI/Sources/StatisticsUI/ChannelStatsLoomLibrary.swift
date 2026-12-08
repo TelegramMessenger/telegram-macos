@@ -3,7 +3,6 @@ import FoundationUtils
 import Cocoa
 import GraphCore
 import InputDataUI
-import Localization
 import LoomCore
 import LoomTelegram
 import LoomUI
@@ -167,16 +166,16 @@ enum ChannelStatsLoomLibrary {
             guard value.current > 0 else { return }
             items.append(ChannelOverviewItem(title: title, value: value.attributedString))
         }
-        append(L.channelStats.overviewFollowers, stats.followers)
+        append("followers", stats.followers)
         if stats.enabledNotifications.total != 0 {
-            items.append(ChannelOverviewItem(title: L.channelStats.overviewEnabledNotifications, value: stats.enabledNotifications.attributedString))
+            items.append(ChannelOverviewItem(title: "enabledNotifications", value: stats.enabledNotifications.attributedString))
         }
-        append(L.channelStats.overviewViewsPerPost, stats.viewsPerPost)
-        append(L.channelStats.overviewViewsPerStory, stats.viewsPerStory)
-        append(L.channelStats.overviewSharesPerPost, stats.sharesPerPost)
-        append(L.channelStats.overviewSharesPerStory, stats.sharesPerStory)
-        append(L.channelStats.overviewReactionsPerPost, stats.reactionsPerPost)
-        append(L.channelStats.overviewReactionsPerStory, stats.reactionsPerStory)
+        append("viewsPerPost", stats.viewsPerPost)
+        append("viewsPerStory", stats.viewsPerStory)
+        append("sharesPerPost", stats.sharesPerPost)
+        append("sharesPerStory", stats.sharesPerStory)
+        append("reactionsPerPost", stats.reactionsPerPost)
+        append("reactionsPerStory", stats.reactionsPerStory)
         return items
     }
 
@@ -238,12 +237,11 @@ enum ChannelStatsLoomLibrary {
                 })
                 image = LoomMediaImages.name(id)
             }
-            let views = post.views
             return .record([
                 "id": .string(id),
-                "title": .string(post.title),
+                "title": post.isStory ? .null : .string(post.title),
                 "date": .string(stringForFullDate(timestamp: post.timestamp)),
-                "views": .string(L.channelStats.viewsCount(views).replacingOccurrences(of: "\(views)", with: views.formattedWithSeparator)),
+                "views": .int(post.views),
                 "shares": .string(post.shares > 0 ? post.shares.formattedWithSeparator : ""),
                 "likes": .string(post.likes > 0 ? post.likes.formattedWithSeparator : ""),
                 "image": .string(image),

@@ -1,0 +1,4 @@
+"Fragment.Ton.AddFunds.Title" = "\U05d4\U05d5\U05e1\U05e4\U05ea \U05d9\U05ea\U05e8\U05d4";
+"Fragment.Ton.AddFunds.Action" = "\U05d4\U05d5\U05e1\U05e4\U05ea \U05d9\U05ea\U05e8\U05d4 \U05d1\U05d0\U05de\U05e6\U05e2\U05d5\U05ea Fragment";
+"Fragment.Ton.AddFunds.Header.Amount" = "\U05e0\U05d3\U05e8\U05e9\U05d9\U05dd %1$@ TON";
+"Fragment.Ton.AddFunds.Header.Info" = "\U05e0\U05d9\U05ea\U05df \U05dc\U05d4\U05d5\U05e1\U05d9\U05e3 \U05db\U05e1\U05e4\U05d9\U05dd \U05dc\U05d9\U05ea\U05e8\U05d4 \U05d3\U05e8\U05da Fragment, the external platform for adding funds to your Telegram account.";

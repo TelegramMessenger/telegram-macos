@@ -144,20 +144,12 @@ enum RecentCallsLoomLibrary {
         let outgoing = messages.first.map { !$0.flags.contains(.Incoming) } ?? false
         var conference = false
         var ended = false
-        let status: String
+        var durationSeconds: Int32 = 0
         if let action = message.media.first as? TelegramMediaAction, case let .conferenceCall(info) = action.action {
-            status = L.call.statusGroupCall
             conference = true
             ended = info.duration != nil
-        } else if call.failed {
-            status = L.call.recentMissed
-        } else {
-            let text = outgoing ? L.call.recentOutgoing : L.call.recentIncoming
-            if messages.count == 1, let action = messages[0].extendedMedia as? TelegramMediaAction, case let .phoneCall(_, _, duration, _) = action.action, let value = duration, value > 0 {
-                status = text + " (\(String.stringForShortCallDurationSeconds(for: value)))"
-            } else {
-                status = text
-            }
+        } else if !call.failed, messages.count == 1, let action = messages[0].extendedMedia as? TelegramMediaAction, case let .phoneCall(_, _, duration, _) = action.action {
+            durationSeconds = duration ?? 0
         }
         let peerId = String(peer.id.toInt64())
         let markWidth = PremiumStatusControl.controlSize(peer, false, left: false)?.width
@@ -167,7 +159,8 @@ enum RecentCallsLoomLibrary {
             "messageIds": .list(messages.map { .string(identifier($0.id)) }),
             "title": .string(peer.displayTitle + (messages.count > 1 ? " (\(messages.count))" : "")),
             "avatar": .string(LoomPeerAvatars.name(peer.id)),
-            "status": .string(status),
+            "outgoing": .bool(outgoing),
+            "durationSeconds": .int(Int(durationSeconds)),
             "failed": .bool(call.failed),
             "date": .string(DateUtils.string(forMessageListDate: (messages.last ?? message).timestamp)),
             "conference": .bool(conference),

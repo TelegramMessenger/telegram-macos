@@ -22,7 +22,7 @@ enum FullExportLoomLibrary {
 
     static func initialState() -> [String: Value] {
         var state = ChatExportLoomLibrary.initialState()
-        state["sections"] = .list(sectionIds.filter { FullExportSections.defaultSections.contains($0.1) }.map { .string($0.0) })
+        state["defaultSections"] = .int(Int(FullExportSections.defaultSections.rawValue))
         return state
     }
 

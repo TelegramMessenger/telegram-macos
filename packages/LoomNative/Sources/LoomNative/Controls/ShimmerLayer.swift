@@ -1,12 +1,13 @@
 import Foundation
 import Cocoa
 import SwiftSignalKit
+import IdentifiedEquatable
 
 
 private final class ShimmerGradientCache {
     static let shared = ShimmerGradientCache()
 
-    private struct Key: Hashable {
+    private struct Key: Hashable, ValueEquatable {
         let background: CGColor
         let foreground: CGColor
         let colorSpace: CGColorSpace
@@ -14,8 +15,10 @@ private final class ShimmerGradientCache {
         let height: CGFloat
         let horizontal: Bool
 
-        static func ==(lhs: Key, rhs: Key) -> Bool {
-            lhs.width == rhs.width && lhs.height == rhs.height && lhs.horizontal == rhs.horizontal && CFEqual(lhs.background, rhs.background) && CFEqual(lhs.foreground, rhs.foreground) && CFEqual(lhs.colorSpace, rhs.colorSpace)
+        func isValueEqual(to rhs: Key) -> Bool {
+
+            let lhs = self
+            return lhs.width == rhs.width && lhs.height == rhs.height && lhs.horizontal == rhs.horizontal && CFEqual(lhs.background, rhs.background) && CFEqual(lhs.foreground, rhs.foreground) && CFEqual(lhs.colorSpace, rhs.colorSpace)
         }
 
         func hash(into hasher: inout Hasher) {
@@ -685,7 +688,7 @@ public class ShimmerView: View {
     }
 }
 
-open class PathSegment: Equatable {
+open class PathSegment: ValueEquatable {
     public enum SegmentType {
         case M
         case L
@@ -718,7 +721,9 @@ open class PathSegment: Equatable {
         self.data = data
     }
 
-    public static func == (lhs: PathSegment, rhs: PathSegment) -> Bool {
+    public func isValueEqual(to rhs: PathSegment) -> Bool {
+
+        let lhs = self
         return lhs.type == rhs.type && lhs.data == rhs.data
     }
 }

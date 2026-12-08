@@ -371,17 +371,32 @@ public final class ChatInteraction: NSObject {
     
     
     
+    private let composerUpdates = MetaDisposable()
+    private var savesComposer = true
+
     public init(chatLocation: ChatLocation, context: any AccountContextProtocol, mode: ChatMode = .history, isLogInteraction: Bool = false, disableSelectAbility: Bool = false, isGlobalSearchMessage: Bool = false, isPeerSavedMessages: Bool = false) {
         self.context = context
         self.disableSelectAbility = disableSelectAbility || mode == .preview
         self.isLogInteraction = isLogInteraction
         self.isGlobalSearchMessage = isGlobalSearchMessage
         self.isPeerSavedMessages = isPeerSavedMessages
-        let initial = ChatPresentationInterfaceState(chatLocation: chatLocation, chatMode: mode)
+        var initial = ChatPresentationInterfaceState(chatLocation: chatLocation, chatMode: mode)
+        let composer = mode.customChatContents as? ChatCustomComposer
+        if let composer {
+            initial = initial.withUpdatedEffectiveInputState(composer.composerInput)
+        }
         self._presentation = Atomic(value: initial)
         self.publisher = ChatPresentationPublisher(initial: initial)
         super.init()
         
+        if let composer {
+            composerUpdates.set(composer.composerInputUpdates.start(next: { [weak self] input in
+                guard let self, self.presentation.interfaceState.inputState != input else { return }
+                self.update(animated: false) { state in
+                    state.updatedInterfaceState { $0.withUpdatedInputState(input) }
+                }
+            }))
+        }
         let signal = mediaPromise.get() |> deliverOnMainQueue |> mapToQueue { [weak self] (media) -> Signal<Void, NoError> in
             self?.sendMedia(media)
             return .single(Void())
@@ -453,6 +468,9 @@ public final class ChatInteraction: NSObject {
             }
         }
         _ = _presentation.swap(newValue)
+        if savesComposer, let composer = mode.customChatContents as? ChatCustomComposer, oldValue.interfaceState.inputState != newValue.interfaceState.inputState {
+            composer.composerInput = newValue.interfaceState.inputState
+        }
         revokePrivateComposerAnalytics()
         if !chatHasSameDeferredSendState(oldValue, presentation) {
             let unchangedInput = presentation.withUpdatedEffectiveInputState(oldValue.effectiveInput)
@@ -928,7 +946,7 @@ public final class ChatInteraction: NSObject {
         } else {
             isWelcome = false
         }
-        return ChatRichTextDraftKey(accountId: context.account.id.int64, peerId: peerId.toInt64(), threadId: threadId, isWelcome: isWelcome, isCustomEditor: mode.customChatContents != nil || mode.customChatLink != nil, isWithoutHistory: self.hiddenChatsFloor != nil)
+        return ChatRichTextDraftKey(accountId: context.account.id.int64, peerId: peerId.toInt64(), threadId: threadId, isWelcome: isWelcome, isCustomEditor: mode.customChatContents != nil || mode.customChatLink != nil, isWithoutHistory: self.hiddenChatsFloor != nil, assistantConversation: (mode.customChatContents as? ChatCustomComposer)?.conversationId)
     }
     private let richTextDraftPromise = ValuePromise<InstantPage?>(nil, ignoreRepeated: false)
     private var persistentRichTextDraftId: EngineDataBuffer? {
@@ -989,6 +1007,12 @@ public final class ChatInteraction: NSObject {
         richTextDraftPromise.set(richTextDraft)
     }
     public func loadPersistentRichTextDraft() {
+        if let composer = mode.customChatContents as? ChatCustomComposer {
+            guard richTextDraft == nil, context.appConfiguration.isRichTextEditorEnabled, let data = composer.composerDocument,
+                  let entry = try? JSONDecoder().decode(ChatRichTextDraftEntry.self, from: data) else { return }
+            setRichTextDraft(entry.page, persist: false)
+            return
+        }
         guard self.hiddenChatsFloor == nil, richTextDraft == nil, let id = persistentRichTextDraftId else {
             return
         }
@@ -1012,7 +1036,19 @@ public final class ChatInteraction: NSObject {
             self.richTextDraftPromise.set(page)
         })
     }
+    func storeAssistantDocument(_ page: InstantPage?, in composer: ChatCustomComposer) -> Bool {
+        guard let page else { return composer.storeComposerDocument(nil, media: []) }
+        guard let data = try? JSONEncoder().encode(ChatRichTextDraftEntry(page: page)) else { return false }
+        if composer.composerDocument == data { return true }
+        let media = richTextOutgoing(from: page).media.sorted { $0.key.localizedStandardCompare($1.key) == .orderedAscending }.map(\.value)
+        return composer.storeComposerDocument(data, media: media)
+    }
+
     private func storePersistentRichTextDraft(_ page: InstantPage?, threadId: Int64?) {
+        if let composer = mode.customChatContents as? ChatCustomComposer {
+            _ = storeAssistantDocument(page, in: composer)
+            return
+        }
         guard self.hiddenChatsFloor == nil else {
             return
         }
@@ -1478,7 +1514,16 @@ public final class ChatInteraction: NSObject {
     }
 
     public func processBotKeyboard(with keyboardMessage:Message) ->ReplyMarkupInteractions {
-        if let attribute = keyboardMessage.replyMarkup, !isLogInteraction {
+        return messageButtonInteractions(with: keyboardMessage, flags: keyboardMessage.replyMarkup?.flags)
+    }
+
+    func processRichTextButton(_ button: ReplyMarkupButton, in message: Message) {
+        guard !isLogInteraction else { return }
+        messageButtonInteractions(with: message, flags: [.inline]).proccess(button, { _ in })
+    }
+
+    private func messageButtonInteractions(with keyboardMessage: Message, flags: ReplyMarkupMessageFlags?) -> ReplyMarkupInteractions {
+        if let flags, !isLogInteraction {
             
             let context = self.context
             _ = self.peerId
@@ -1487,7 +1532,7 @@ public final class ChatInteraction: NSObject {
             
             return ReplyMarkupInteractions(context: context, proccess: { [weak self] (button, progress) in
                 if let strongSelf = self {
-                    if attribute.flags.contains(.inline), !strongSelf.allowMessageButtonAction(keyboardMessage) {
+                    if flags.contains(.inline), !strongSelf.allowMessageButtonAction(keyboardMessage) {
                         return
                     }
                     switch button.action {
@@ -1508,7 +1553,7 @@ public final class ChatInteraction: NSObject {
                     case .requestPhone:
                         FastSettings.requstPermission(with: .contact, for: keyboardMessage.id.peerId, success: { [weak strongSelf] in
                             strongSelf?.shareSelfContact(nil)
-                            if attribute.flags.contains(.once) {
+                            if flags.contains(.once) {
                                 strongSelf?.update({$0.updatedInterfaceState({$0.withUpdatedMessageActionsState({$0.withUpdatedClosedButtonKeyboardMessageId(keyboardMessage.id)})})})
                             }
                         })
@@ -1573,7 +1618,7 @@ public final class ChatInteraction: NSObject {
                     default:
                         break
                     }
-                    if attribute.flags.contains(.once) {
+                    if flags.contains(.once) {
                         strongSelf.update({$0.updatedInterfaceState({$0.withUpdatedMessageActionsState({$0.withUpdatedClosedButtonKeyboardMessageId(keyboardMessage.id)})})})
                     }
                 }
@@ -1708,6 +1753,7 @@ public final class ChatInteraction: NSObject {
         }
         
         if mode.customChatContents != nil || mode.customChatLink != nil {
+            if force { (mode.customChatContents as? ChatCustomComposer)?.flushComposer() }
             return
         }
         
@@ -1748,6 +1794,8 @@ public final class ChatInteraction: NSObject {
     }
     
     public func clean() {
+        composerUpdates.dispose()
+        savesComposer = false
         invalidateDeferredSendActions()
         dateHeaderActions.reset()
         forwardSelection.reset()

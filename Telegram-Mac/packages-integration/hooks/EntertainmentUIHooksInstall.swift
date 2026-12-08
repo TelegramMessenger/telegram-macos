@@ -11,6 +11,8 @@ import TelegramMediaUtils
 import ChatModeTypes
 import ChatUI
 import EntertainmentUI
+import EmojiData
+import ForumSettingsUI
 import ImageCanvasUI
 import TextRecognizing
 import FilePanels
@@ -143,5 +145,28 @@ func installEntertainmentUIHooks() {
             }
         }
     }
+    hooks.emojiPanelCategories = {
+        return EmojiPanelStore.shared.panel().categories
+    }
     EntertainmentUIHooks.install(hooks)
+    AppActions.register(.forumMakeTopicEmojiPicker) { context, input in
+        let (peerId, onPick) = input
+        let panel = EmojiesPanel()
+        guard let emojis = EmojiesController(context, mode: .forumTopic, panel: panel) else { return nil }
+        emojis._frameRect = NSMakeRect(0, 0, context.bindings.rootNavigation().frame.width - 40, 250)
+        emojis.loadViewIfNeeded()
+        let interactions = EntertainmentInteractions(.emoji, peerId: peerId)
+        interactions.sendAnimatedEmoji = { sticker, _, _, _, fromRect in
+            onPick(sticker, fromRect)
+        }
+        guard let chatInteraction = AppActions.perform(.entertainmentMakeChatInteraction, context, peerId) else { return nil }
+        panel.update(with: interactions, chatInteraction: chatInteraction)
+        return ForumTopicEmojiPicker(controller: emojis, selectLetter: { title, color in
+            _ = interactions
+            panel.setExternalForumTitle(title, iconColor: color, selectedItem: nil)
+        }, selectEmoji: { fileId in
+            _ = interactions
+            panel.setSelectedItem(.init(source: .custom(fileId), type: .normal))
+        })
+    }
 }
