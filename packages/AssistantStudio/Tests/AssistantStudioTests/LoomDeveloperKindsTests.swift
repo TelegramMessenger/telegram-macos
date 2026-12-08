@@ -59,7 +59,7 @@ final class LoomDeveloperKindsTests: XCTestCase {
         return title
     }
 
-    func testAScreenWithModulesNextToItChecksCleanAndItsOverrideCarriesThem() throws {
+    func testScreenOverrideReloadsUsingModulesBesideItsBaseline() throws {
         let screens = root.appendingPathComponent("Sources/PartsUI/Loom", isDirectory: true)
         try FileManager.default.createDirectory(at: screens, withIntermediateDirectories: true)
         let part = """
@@ -84,7 +84,8 @@ final class LoomDeveloperKindsTests: XCTestCase {
         let edited = screen.replacingOccurrences(of: "\"Bundled\"", with: "\"Edited\"")
         try parts.apply(id: "parts.screen", source: edited)
         let overrides = try XCTUnwrap(resolver.directory)
-        XCTAssertEqual(try String(contentsOf: overrides.appendingPathComponent("parts.row.loom"), encoding: .utf8), part)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: overrides.appendingPathComponent("parts.row.loom").path))
+        resolver.baselineSource = { screens.appendingPathComponent($0 + ".loom") }
         let document = try resolver.compileOverride(id: "parts.screen", data: Data(edited.utf8))
         XCTAssertFalse(document.state.isEmpty)
         XCTAssertEqual(parts.check(id: "parts.screen", source: edited), [])

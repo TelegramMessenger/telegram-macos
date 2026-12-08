@@ -396,14 +396,14 @@ final class LoomUpdatesTests: XCTestCase {
         XCTAssertEqual(store.binary(id: "chat.info"), screen)
     }
 
-    func testOtherBuildsAndFlavoursAreRemovedAtLaunch() throws {
+    func testActivationCleansOnlyTheCurrentBuild() throws {
         let manager = FileManager.default
         for path in ["beta/283599/5", "stable/283500/3", "beta/283600/.staging-old"] {
             try manager.createDirectory(at: fixture.directory.appendingPathComponent(path, isDirectory: true), withIntermediateDirectories: true)
         }
         _ = fixture.store()
-        XCTAssertFalse(manager.fileExists(atPath: fixture.directory.appendingPathComponent("beta/283599").path))
-        XCTAssertFalse(manager.fileExists(atPath: fixture.directory.appendingPathComponent("stable").path))
+        XCTAssertTrue(manager.fileExists(atPath: fixture.directory.appendingPathComponent("beta/283599").path))
+        XCTAssertTrue(manager.fileExists(atPath: fixture.directory.appendingPathComponent("stable").path))
         let store = fixture.store()
         let archive = fixture.archive(revision: 10, files: ["chat.info": try changedScreen])
         try store.install(archive: archive, update: try fixture.update(archive, revision: 10))
@@ -600,6 +600,17 @@ final class LoomUpdatesTests: XCTestCase {
         XCTAssertEqual(catalog.sources(served: [:])["chat.info"].map { try? String(contentsOf: $0, encoding: .utf8) }, Fixture.screen, "the bundle's own screen keeps the build's source")
         XCTAssertNil(catalog.sources(served: ["chat.info": String(repeating: "e", count: 64)])["chat.info"], "a screen served from another revision has no source")
 
+        let relaunched = makeSources(FakeChannel())
+        let revision = try XCTUnwrap(relaunched.verifiedSource(id: "chat.info", servedHash: served["chat.info"]))
+        let build = try XCTUnwrap(relaunched.verifiedSource(id: "chat.row", servedHash: nil))
+        XCTAssertNil(relaunched.verifiedSource(id: "chat.info", servedHash: "unknown"))
+        let updatedModule = revision.url.deletingLastPathComponent().appendingPathComponent("components.loom")
+        let updated = try Data(contentsOf: updatedModule)
+        XCTAssertEqual(String(decoding: updated, as: UTF8.self), "component Updated() { Text(\"revision\") }")
+        XCTAssertNoThrow(try revision.validate(updatedModule, updated))
+        XCTAssertThrowsError(try build.validate(updatedModule, updated))
+        XCTAssertThrowsError(try revision.validate(updatedModule, Data("changed".utf8)))
+
         let downloads = channel.downloads.count
         channel.queries = []
         guard case .success(catalog)? = resolved(makeSources(channel), served: served) else { return XCTFail("kept sources load") }
@@ -728,13 +739,13 @@ final class LoomUpdatesTests: XCTestCase {
         return outcome
     }
 
-    private func sourcesArchive(appBuild: String = "283600", rowSHA: String? = nil) throws -> Data {
+    private func sourcesArchive(flavour: String = "beta", appBuild: String = "283600", rowSHA: String? = nil) throws -> Data {
         let bundled = fixture.bundles.appendingPathComponent("ChatUI_ChatUI.bundle/Contents/Resources/Loom", isDirectory: true)
         let info = try Data(contentsOf: bundled.appendingPathComponent("chat.info.loomb"))
         let row = try Data(contentsOf: bundled.appendingPathComponent("chat.row.loomb"))
         let folder = "sources/packages/ChatUI/Sources/ChatUI/Loom/"
         let manifest = json([
-            "format": "telegram-loom-sources-v1", "kind": "baseline", "flavour": "beta", "appBuild": appBuild, "revision": 0, "abi": abi,
+            "format": "telegram-loom-sources-v1", "kind": "baseline", "flavour": flavour, "appBuild": appBuild, "revision": 0, "abi": abi,
             "commit": "0123456789abcdef", "createdAt": "2026-11-30T00:00:00Z",
             "files": [
                 ["id": "chat.info", "sha256": LoomUpdateFormat.sha256(info), "size": info.count],
@@ -771,7 +782,7 @@ final class LoomUpdatesTests: XCTestCase {
             ("manifest.json", manifest),
             (folder + "chat.info.loom", Data(Fixture.revisedSource.utf8)),
             (folder + "chat.row.loom", Data(Fixture.screen.utf8)),
-            (folder + "components.loom", Data("component Row() { Text(\"\") }".utf8)),
+            (folder + "components.loom", Data("component Updated() { Text(\"revision\") }".utf8)),
         ])
     }
 
@@ -828,6 +839,56 @@ final class LoomUpdatesTests: XCTestCase {
         }
         wait(for: [done], timeout: 10)
         return catalog
+    }
+
+    func testSourceCachesSurviveOtherFlavoursAndBuildsOffline() throws {
+        let root = fixture.root.appendingPathComponent("Telegram Loom Sources")
+        var installs: [(LoomBaselineSources, URL)] = []
+        for (flavour, build) in [("beta", "283690"), ("stable", "283690"), ("beta", "283692")] {
+            let channel = FakeChannel()
+            let archive = try sourcesArchive(flavour: flavour, appBuild: build)
+            var entry = try baselineEntry(archive)
+            entry["flavour"] = flavour
+            entry["appBuild"] = build
+            channel.archives[88] = archive
+            channel.post("loom-index-\(flavour).json", caption: "#loomindex_\(flavour)", data: try fixture.index([entry], flavour: flavour))
+            let configuration = fixture.configuration(flavour: flavour, appBuild: build)
+            let sources = LoomBaselineSources(configuration: configuration, directory: root, channel: channel, verify: fixture.verify, deliver: { $0() })
+            guard case let .success(catalog)? = fetched(sources) else { return XCTFail("missing \(flavour) \(build)") }
+            let url = try XCTUnwrap(catalog.sources(served: [:])["chat.info"])
+            XCTAssertTrue(url.path.hasPrefix(root.appendingPathComponent("\(flavour)/\(build)").path + "/"))
+            installs.append((sources, url))
+        }
+        for (sources, url) in installs {
+            XCTAssertTrue(FileManager.default.fileExists(atPath: url.path))
+            let relaunched = LoomBaselineSources(configuration: sources.configuration, directory: root, channel: FakeChannel(), verify: fixture.verify, deliver: { $0() })
+            XCTAssertEqual(cached(relaunched)?.sources(served: [:])["chat.info"], url)
+        }
+    }
+
+    func testLegacyCacheIsImportedBeforeAnOlderAppRemovesIt() throws {
+        let archive = try sourcesArchive()
+        let channel = FakeChannel()
+        channel.archives[88] = archive
+        channel.index = try fixture.index([try baselineEntry(archive)])
+        let legacy = makeSources(channel)
+        guard case .success? = fetched(legacy) else { return XCTFail("missing legacy sources") }
+        let root = fixture.root.appendingPathComponent("Telegram Loom")
+        let config = try XCTUnwrap(LoomUpdateStore.Configuration(flavour: "beta", appBuild: "283600", abi: abi, publicKey: fixture.publicKey,
+                                                                 directory: root.appendingPathComponent("Telegram Loom Updates"), bundles: fixture.bundles, legacyCacheRoot: fixture.root))
+        let url = root.appendingPathComponent("Telegram Loom Sources")
+        let offline = LoomBaselineSources(configuration: config, directory: url, channel: FakeChannel(), verify: fixture.verify, deliver: { $0() })
+        let loaded = expectation(description: "imported sources")
+        var sourceURL: URL?
+        offline.cached { catalog in
+            sourceURL = catalog?.sources(served: [:])["chat.info"]
+            XCTAssertEqual(offline.verifiedSource(id: "chat.info", servedHash: nil)?.url, sourceURL)
+            loaded.fulfill()
+        }
+        wait(for: [loaded], timeout: 10)
+        let source = try XCTUnwrap(sourceURL)
+        try FileManager.default.removeItem(at: legacy.directory)
+        XCTAssertEqual(try String(contentsOf: source, encoding: .utf8), Fixture.screen)
     }
 
     func testTheEditorFetchesThisBuildsSignedSourcesAndMarksScreensThatDifferFromTheBundle() throws {

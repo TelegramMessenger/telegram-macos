@@ -35,7 +35,7 @@ public final class LoomDeveloperResolverScreens: LoomDeveloperScreenHost {
     private let resolver: () -> LoomScreenResolver
     private let bundled: () -> [String: URL]
     private let notes: () -> [String: String]
-    private var lastDocument: (id: String, document: Document)?
+    private var lastDocument: (url: URL, base: LoomOverrideBase?, document: Document)?
 
     public init(resolver: @escaping () -> LoomScreenResolver, bundled: @escaping () -> [String: URL], notes: @escaping () -> [String: String] = { [:] }) {
         self.resolver = resolver
@@ -84,12 +84,17 @@ public final class LoomDeveloperResolverScreens: LoomDeveloperScreenHost {
     public func source(of id: String) -> String? {
         if let active = resolver().activeOverrideSource(id: id) { return active }
         guard let url = bundled()[id], url.pathExtension == "loom" else { return nil }
-        return try? String(contentsOf: url, encoding: .utf8)
+        return try? resolver().baselineText(for: id, bundledURL: url)
     }
 
     func bundledDocument(of id: String) -> Document? {
-        if let cached = lastDocument, cached.id == id { return cached.document }
         guard let url = bundled()[id] else { return nil }
+        let base = LoomScreenResolver.versioning?.base(id: id)
+        if let cached = lastDocument, cached.url == url, cached.base == base { return cached.document }
+        if let active = LoomScreenResolver.versioning?.baselineDocument {
+            lastDocument = active(id).map { (url, base, $0) }
+            return lastDocument?.document
+        }
         let binary = url.deletingPathExtension().appendingPathExtension("loomb")
         let resolver = self.resolver()
         let file = url.standardizedFileURL.resolvingSymlinksInPath()
@@ -98,7 +103,7 @@ public final class LoomDeveloperResolverScreens: LoomDeveloperScreenHost {
                 try? LoomCompilation.document($0, prelude: resolver.prelude, libraries: resolver.libraries, trust: .app,
                                               modules: LoomModules.fileResolver(root: file.deletingLastPathComponent()), sourceID: file.path)
             }
-        lastDocument = document.map { (id, $0) }
+        lastDocument = document.map { (url, base, $0) }
         return document
     }
 
@@ -115,7 +120,7 @@ public final class LoomDeveloperResolverScreens: LoomDeveloperScreenHost {
         let sourceID = resolver.directory?.appendingPathComponent(file).standardizedFileURL.resolvingSymlinksInPath().path
         do {
             let candidate = try LoomCompilation.document(source, prelude: resolver.effectivePrelude, libraries: libraries, trust: resolver.documentTrust,
-                                                         modules: screenModules(id, resolver: resolver), sourceID: sourceID)
+                                                         modules: resolver.overrideModuleResolver(for: id, bundledURL: self.bundled()[id]), sourceID: sourceID)
             if let problem = libraries.violation(candidate, trust: resolver.documentTrust) ?? LoomScreenResolver.contractViolation(candidate, against: bundled) {
                 return [LoomDeveloperDiagnostic(file: file, line: 0, column: 0, message: problem)]
             }
@@ -131,52 +136,9 @@ public final class LoomDeveloperResolverScreens: LoomDeveloperScreenHost {
 
     public func apply(id: String, source: String) throws {
         let resolver = self.resolver()
-        let base = bundled()[id].flatMap { try? String(contentsOf: $0, encoding: .utf8) }
-        let served = ServedModules()
-        let sourceID = resolver.directory?.appendingPathComponent(id + ".loom").standardizedFileURL.resolvingSymlinksInPath().path
-        _ = try? LoomCompilation.document(source, prelude: resolver.effectivePrelude, libraries: resolver.overrideLibraries, trust: resolver.documentTrust,
-                                          modules: screenModules(id, resolver: resolver, served: served), sourceID: sourceID)
-        for (name, text) in served.files.sorted(by: { $0.key < $1.key }) {
-            try writeModule(name, text: text, resolver: resolver)
-        }
+        guard let url = bundled()[id] else { throw LoomOverrideError("no screen \(id)") }
+        let base = try resolver.baselineText(for: id, bundledURL: url)
         try resolver.writeOverride(id: id, source: source, request: "", baseSource: base)
-    }
-
-    private final class ServedModules {
-        var files: [String: String] = [:]
-    }
-
-    private func screenModules(_ id: String, resolver: LoomScreenResolver, served: ServedModules? = nil) -> LoomModuleResolver? {
-        let bundledModules = bundled()[id].map { LoomModules.fileResolver(root: $0.deletingLastPathComponent()) }
-        let overrideModules = resolver.overrideModuleResolver
-        guard bundledModules != nil || overrideModules != nil else { return nil }
-        return { path, _ in
-            if let bundledModules, let module = try? bundledModules(path, nil) {
-                served?.files[(module.id as NSString).lastPathComponent] = module.text
-                return module
-            }
-            guard let overrideModules else { throw LoomOverrideError("module \(path) is not next to this screen") }
-            return try overrideModules(path, nil)
-        }
-    }
-
-    private func writeModule(_ name: String, text: String, resolver: LoomScreenResolver) throws {
-        guard let directory = resolver.directory, name.hasSuffix(".loom"), !name.hasPrefix("."), !name.contains("/") else {
-            throw LoomOverrideError("bad module name \(name)")
-        }
-        guard bundled()[String(name.dropLast(".loom".count))] == nil else { return }
-        let data = Data(text.utf8)
-        let signature = resolver.signer?.signature(fileName: name, data: data)
-        if signature == nil && resolver.requireSignatures { throw LoomOverrideError("no signing key") }
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let url = directory.appendingPathComponent(name)
-        try data.write(to: url, options: .atomic)
-        let signatureURL = LoomScreenResolver.signatureURL(url)
-        if let signature {
-            try LoomOverrideSigner.encode(signature).write(to: signatureURL, options: .atomic)
-        } else {
-            try? FileManager.default.removeItem(at: signatureURL)
-        }
     }
 
     public func revert(id: String) throws {
