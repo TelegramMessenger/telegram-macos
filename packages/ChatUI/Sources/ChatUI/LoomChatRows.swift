@@ -494,6 +494,11 @@ extension LoomChatRows: ChatSelectTextDrawnSource {
     func selectionHandle(_ event: NSEvent) -> Bool {
         drawnList?.handleNative(event) ?? false
     }
+
+    func selectionItem(at row: Int) -> HostedRowItem? {
+        guard drawnList != nil, drawnItems.indices.contains(row) else { return nil }
+        return drawnItems[row]
+    }
 }
 
 extension LoomChatRows {

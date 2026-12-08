@@ -455,10 +455,15 @@ protocol ChatSelectTextDrawnSource: AnyObject {
     func selectionChatRow(at row: Int) -> ChatSelectTextRow?
     func selectionDrawnText(at row: Int) -> (sources: ChatTextSelectionSources, header: String?)?
     func selectionHandle(_ event: NSEvent) -> Bool
+    func selectionItem(at row: Int) -> HostedRowItem?
 }
 
 public func hostedRowCanMultiselectText(_ view: HostedRowView, location: NSPoint) -> Bool {
     return view.canMultiselectTextIn(location)
+}
+
+func chatDragSelectionRestoringOutsideRange(_ selectedIds: Set<MessageId>, beforeDrag: Set<MessageId>, inDragRange: Set<MessageId>) -> Set<MessageId> {
+    return selectedIds.intersection(inDragRange).union(beforeDrag.subtracting(inDragRange))
 }
 
 public class ChatSelectText : NSObject {
@@ -471,6 +476,7 @@ public class ChatSelectText : NSObject {
     private var deselect:Bool = false
     private var started:Bool = false
     private var startMessageId:MessageId? = nil
+    private var selectionBeforeDrag: Set<MessageId> = []
     private var lastPressureEventStage = 0
     private var inPressedState = false
     private var locationInWindow: NSPoint? = nil
@@ -582,6 +588,7 @@ public class ChatSelectText : NSObject {
             self?.inPressedState = false
             self?.isDragConfirmed = false
             self?.locationInWindow = event.locationInWindow
+            self?.selectionBeforeDrag = chatInteraction.presentation.selectionState?.selectedIds ?? []
 
             if let table = self?.table, let documentView = table.selectionDocumentView {
                 let documentPoint = documentView.convert(event.locationInWindow, from: nil)
@@ -752,6 +759,7 @@ public class ChatSelectText : NSObject {
                             view.toggleSelected(deselect, in: window.mouseLocationOutsideOfEventStream)
                         }
                     }
+                    restoreSelectionOutsideDrag(startIndex: startIndex, endIndex: endIndex, chatInteraction: chatInteraction)
                 }
                 return
             }
@@ -911,10 +919,34 @@ public class ChatSelectText : NSObject {
                         view.toggleSelected(deselect, in: window.mouseLocationOutsideOfEventStream)
                     }
                 }
+                restoreSelectionOutsideDrag(startIndex: startIndex, endIndex: endIndex, chatInteraction: chatInteraction)
             }
             
         }
         
+    }
+
+    private func messageIds(at row: Int) -> [MessageId] {
+        if let item = (table as? ChatSelectTextDrawnSource)?.selectionItem(at: row) {
+            return (item as? ChatHistoryMessageRow)?.messages.map(\.id) ?? []
+        }
+        return chatRow(at: row)?.selectTextMessageId.map { [$0] } ?? []
+    }
+
+    private func restoreSelectionOutsideDrag(startIndex: Int, endIndex: Int, chatInteraction: ChatInteraction) {
+        let lastRow = min(endIndex, table.selectionRowCount - 1)
+        let firstRow = max(0, startIndex)
+        guard firstRow <= lastRow else { return }
+        var idsInDragRange = Set<MessageId>()
+        for row in firstRow ... lastRow {
+            idsInDragRange.formUnion(messageIds(at: row))
+        }
+        let selectionBeforeDrag = self.selectionBeforeDrag
+        chatInteraction.update({ current in
+            guard let selectedIds = current.selectionState?.selectedIds else { return current }
+            let restored = chatDragSelectionRestoringOutsideRange(selectedIds, beforeDrag: selectionBeforeDrag, inDragRange: idsInDragRange)
+            return restored == selectedIds ? current : current.withUpdatedSelectedMessages(restored)
+        })
     }
     
     public func removeHandlers(for window:Window) {

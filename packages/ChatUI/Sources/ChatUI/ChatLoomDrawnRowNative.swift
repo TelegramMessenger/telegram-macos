@@ -2036,6 +2036,12 @@ extension ChatLoomHistoryListHost: ChatSelectTextDrawnSource {
     func selectionHandle(_ event: NSEvent) -> Bool {
         list.handleNative(event)
     }
+
+    func selectionItem(at row: Int) -> HostedRowItem? {
+        let items = selectionItems
+        guard items.indices.contains(row) else { return nil }
+        return items[row]
+    }
 }
 
 extension ChatLoomHistoryList {
