@@ -101,6 +101,7 @@ private let loomOverrideSigner: LoomOverrideSigner = LoomOverrideSigner {
 }
 
 func installLoomEngines() {
+    LoomNavigationBarLayout.install { telegramLoomUI.resolver }
     Popover.protectOpeningPress = LoomView.protectOpeningPress(in:)
     LoomShaders.allowsDocumentPrograms = false
     installLoomAppMenu()

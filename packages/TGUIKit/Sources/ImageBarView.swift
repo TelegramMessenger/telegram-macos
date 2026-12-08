@@ -39,7 +39,7 @@ public class ImageBarView: BarView {
     }
 
     open override func fit(to maxWidth: CGFloat, transition: ContainedViewLayoutTransition = .immediate) -> CGFloat {
-        let size = ImageBarView.pillSize
+        let size = buttonMetrics.height
         button.sizeToFit(.zero, NSMakeSize(size, size), thatFit: true, transition: transition)
         return size
     }
@@ -50,7 +50,8 @@ public class ImageBarView: BarView {
     }
 
     open override func updateLayout(size: NSSize, transition: ContainedViewLayoutTransition) {
-        let pillSize = ImageBarView.pillSize
+        updateButtonCorners(button)
+        let pillSize = buttonMetrics.height
         let x = floorToScreenPixels(backingScaleFactor, (size.width - pillSize) / 2)
         let y = floorToScreenPixels(backingScaleFactor, (size.height - pillSize) / 2)
         transition.updateFrame(view: button, frame: NSMakeRect(x, y, pillSize, pillSize))

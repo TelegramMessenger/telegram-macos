@@ -119,19 +119,18 @@ public final class StackedBarView: BarView {
     }
 
     public override func fit(to maxWidth: CGFloat, transition: ContainedViewLayoutTransition = .immediate) -> CGFloat {
-        let pillHeight = StackedBarView.pillHeight
-        let spacing = StackedBarView.spacing
-        var totalWidth: CGFloat = 0
-        validLayout = .zero
-        for btn in visibleButtons {
+        let pillHeight = buttonMetrics.height
+        let visible = visibleButtons
+        let gaps = max(0, visible.count - 1)
+        var totalWidth = CGFloat(gaps) * StackedBarView.spacing
+        validLayout = nil
+        for btn in visible {
             if let textBtn = btn as? TextButton, !textBtn.isEmpty {
-                _ = textBtn.sizeToFit(NSMakeSize(20, 0), NSMakeSize(maxWidth, pillHeight), thatFit: false, transition: transition)
+                _ = textBtn.sizeToFit(NSMakeSize(buttonMetrics.horizontalPadding * 2, 0), NSMakeSize(maxWidth, pillHeight), thatFit: false, transition: transition)
             } else {
                 btn.sizeToFit(.zero, NSMakeSize(pillHeight, pillHeight), thatFit: true, transition: transition)
             }
-            let w = btn.frame.width
-            if totalWidth > 0, btn != visibleButtons.last { totalWidth += spacing }
-            totalWidth += w
+            totalWidth += btn.frame.width
         }
         return totalWidth
     }
@@ -164,7 +163,7 @@ public final class StackedBarView: BarView {
         if size == validLayout { return }
         validLayout = size
 
-        let pillHeight = StackedBarView.pillHeight
+        let pillHeight = buttonMetrics.height
         let spacing = StackedBarView.spacing
         let y = floorToScreenPixels(backingScaleFactor, (size.height - pillHeight) / 2)
         let visible = visibleButtons
@@ -189,6 +188,7 @@ public final class StackedBarView: BarView {
                 // doesn't leave its glass blob behind when layout re-runs.
                 let buttonOpacity = btn.layer?.opacity ?? 1
                 ghost.isHidden = buttonOpacity <= 0.01
+                ghost.cornerRadius = buttonMetrics.cornerRadius ?? pillHeight / 2
                 glassWrapper.setGhostFrame(ghost, frame: btnFrame, transition: transition)
             }
             x += w + spacing

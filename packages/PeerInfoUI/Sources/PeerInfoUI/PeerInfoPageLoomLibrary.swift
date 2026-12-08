@@ -20,6 +20,8 @@ final class PeerInfoLoomPage: View, PeerInfoScrollHost, HostedRowOwner {
     static let mediaPaneTopInset: CGFloat = 64
 
     private(set) var screen: LoomScreenController?
+    private var profileVisible = false
+
     private var items: [HostedRowItem] = []
     private var keys: [AnyHashable: Int] = [:]
     private var stableIds: [Int: AnyHashable] = [:]
@@ -102,6 +104,17 @@ final class PeerInfoLoomPage: View, PeerInfoScrollHost, HostedRowOwner {
         }
     }
 
+    func setProfileVisible(_ visible: Bool) {
+        guard profileVisible != visible else { return }
+        profileVisible = visible
+        guard let screen else { return }
+        if visible {
+            LoomScreenOverlayHooks.didAppear?(screen)
+        } else {
+            LoomScreenOverlayHooks.didDisappear?(screen)
+        }
+    }
+
     func attach(environment: LoomUIEnvironment, account: AnyObject) {
         guard screen == nil else { return }
         cardImages.cards = { [weak self] in self?.orderedCards ?? [] }
@@ -164,6 +177,7 @@ final class PeerInfoLoomPage: View, PeerInfoScrollHost, HostedRowOwner {
         screen.view.autoresizingMask = [.width, .height]
         addSubview(screen.view)
         self.screen = screen
+        if profileVisible { LoomScreenOverlayHooks.didAppear?(screen) }
         if let view = screen.loomView {
             view.mediaFollowsScroll = true
             view.liftsContentOverMedia = true

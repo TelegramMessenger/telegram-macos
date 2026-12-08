@@ -1,6 +1,8 @@
 import XCTest
 import AppKit
 import HostedRows
+import InputDataUI
+import LoomUI
 import TGUIKit
 @testable import PeerInfoUI
 
@@ -18,6 +20,35 @@ final class PeerInfoLoomPageTests: XCTestCase {
 
     private func insert(_ rows: [Row]) -> PeerInfoTransition {
         PeerInfoTransition(deleted: [], inserted: rows.enumerated().map { ($0.offset, $0.element) }, updated: [])
+    }
+
+    func testOverlayFollowsProfileAppearanceAndReentry() throws {
+        UITestBootstrap.install()
+        let page = PeerInfoLoomPage(frame: NSMakeRect(0, 0, 400, 600))
+        let previousAppear = LoomScreenOverlayHooks.didAppear
+        let previousDisappear = LoomScreenOverlayHooks.didDisappear
+        defer {
+            LoomScreenOverlayHooks.didAppear = previousAppear
+            LoomScreenOverlayHooks.didDisappear = previousDisappear
+        }
+        var events: [String] = []
+        LoomScreenOverlayHooks.didAppear = {
+            XCTAssertTrue($0 === page.screen)
+            events.append("appear")
+        }
+        LoomScreenOverlayHooks.didDisappear = {
+            XCTAssertTrue($0 === page.screen)
+            events.append("disappear")
+        }
+        page.attach(environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }, account: NSObject())
+        XCTAssertEqual(try XCTUnwrap(page.screen).screenId, "peer.info.page")
+        XCTAssertTrue(events.isEmpty)
+        page.setProfileVisible(true)
+        page.setProfileVisible(true)
+        page.setProfileVisible(false)
+        page.setProfileVisible(false)
+        page.setProfileVisible(true)
+        XCTAssertEqual(events, ["appear", "disappear", "appear"])
     }
 
     func testMergeAdoptsItemsAndStacksTheirRects() {

@@ -2,8 +2,6 @@ import Cocoa
 
 open class BackNavigationBar: TextButtonBarView {
 
-    private static let size: CGFloat = 40
-
     public init(_ controller:ViewController, glassForceAppearance: LiquidGlassAppearance? = nil) {
         let backSettings = controller.backSettings()
         super.init(controller: controller, text: "", style: controller.barPresentation, glassForceAppearance: glassForceAppearance)
@@ -63,8 +61,8 @@ open class BackNavigationBar: TextButtonBarView {
     }
 
     open override func fit(to maxWidth: CGFloat, transition: ContainedViewLayoutTransition = .immediate) -> CGFloat {
-        let size = BackNavigationBar.size
-        button.sizeToFit(.zero, NSMakeSize(BackNavigationBar.size, BackNavigationBar.size), thatFit: true, transition: transition)
+        let size = buttonMetrics.height
+        button.sizeToFit(.zero, NSMakeSize(size, size), thatFit: true, transition: transition)
         return size
     }
     

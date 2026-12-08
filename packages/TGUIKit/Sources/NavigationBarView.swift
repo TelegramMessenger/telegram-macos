@@ -1,4 +1,5 @@
 import Cocoa
+import SwiftSignalKit
 
 public var navigationButtonStyle: ControlStyle {
     return ControlStyle(font: .medium(.title), foregroundColor: presentation.colors.text, backgroundColor: .clear, highlightColor: presentation.colors.text.withAlphaComponent(0.9))
@@ -26,8 +27,31 @@ public struct NavigationBarStyle {
     }
 }
 
+public struct NavigationBarButtonMetrics: Equatable {
+    public static let standard = NavigationBarButtonMetrics()
+
+    public var height: CGFloat = 40
+    public var horizontalPadding: CGFloat = 10
+    public var topInset: CGFloat?
+    public var leadingInset: CGFloat = 12
+    public var trailingInset: CGFloat = 12
+    public var cornerRadius: CGFloat?
+
+    public init() {}
+}
+
 public class NavigationBarView: View {
 
+    public static var buttonLayout: ((String) -> Signal<NavigationBarButtonMetrics, NoError>)?
+    private var layoutSubscription: Disposable?
+    public private(set) var buttonMetrics = NavigationBarButtonMetrics.standard {
+        didSet {
+            if buttonMetrics != oldValue {
+                needsLayout = true
+                superview?.needsLayout = true
+            }
+        }
+    }
 
     private var leftView:BarView = BarView(frame: NSZeroRect)
     private var centerView:BarView = BarView(frame: NSZeroRect)
@@ -57,16 +81,21 @@ public class NavigationBarView: View {
 
 
 
-    override init() {
-        super.init()
-        updateLocalizationAndTheme(theme: presentation)
-        layer?.masksToBounds = false
+    override convenience init() {
+        self.init(frame: .zero)
     }
 
-    required public init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
+    required public convenience init(frame frameRect: NSRect) {
+        self.init(frame: frameRect, buttonLayout: "buttons")
+    }
+
+    public init(frame: NSRect, buttonLayout: String) {
+        super.init(frame: frame)
         layer?.masksToBounds = false
         updateLocalizationAndTheme(theme: presentation)
+        layoutSubscription = Self.buttonLayout?(buttonLayout).start(next: { [weak self] metrics in
+            self?.buttonMetrics = metrics
+        })
     }
 
     override public func updateLocalizationAndTheme(theme: PresentationTheme) {
@@ -122,7 +151,6 @@ public class NavigationBarView: View {
     }
     
     
-    private static let edgeInset: CGFloat = 12
     public static let contentTopInset: NSEdgeInsets = NSEdgeInsets(top: 50)
 
     func layout(left: BarView, center: BarView, right: BarView, force: Bool = false, animated: Bool = false) -> Void {
@@ -131,20 +159,27 @@ public class NavigationBarView: View {
 
             let transition: ContainedViewLayoutTransition = animated && !inLiveResize ? .animated(duration: 0.2, curve: .easeOut) : .immediate
 
-            let edge = NavigationBarView.edgeInset
-            let width = max(0, frame.width - startPosition - edge * 2)
+            var metrics = buttonMetrics
+            if metrics != .standard {
+                metrics.height = min(metrics.height, frame.height)
+            }
+            left.buttonMetrics = metrics
+            right.buttonMetrics = metrics
+            let width = max(0, frame.width - startPosition - buttonMetrics.leadingInset - buttonMetrics.trailingInset)
+            let cornerHeight = metrics.topInset == nil ? frame.height : metrics.height
+            let top = min(metrics.topInset ?? 0, frame.height - cornerHeight)
 
             let rightWidth = right.fit(to: width / 2, transition: transition)
             let leftWidth = left.fit(to: width / 2, transition: transition)
             
 
-            transition.updateFrame(view: left, frame: NSMakeRect(startPosition + edge, 0, leftWidth, frame.height))
+            transition.updateFrame(view: left, frame: NSMakeRect(startPosition + buttonMetrics.leadingInset, top, leftWidth, cornerHeight))
             transition.updateFrame(view: center, frame: NSMakeRect(0, 0, frame.width, frame.height))
-            transition.updateFrame(view: right, frame: NSMakeRect(frame.width - rightWidth - edge, 0, rightWidth, frame.height))
+            transition.updateFrame(view: right, frame: NSMakeRect(frame.width - rightWidth - buttonMetrics.trailingInset, top, rightWidth, cornerHeight))
 
-            left.updateLayout(size: NSMakeSize(leftWidth, frame.height), transition: transition)
+            left.updateLayout(size: NSMakeSize(leftWidth, cornerHeight), transition: transition)
             center.updateLayout(size: NSMakeSize(frame.width, frame.height), transition: transition)
-            right.updateLayout(size: NSMakeSize(rightWidth, frame.height), transition: transition)
+            right.updateLayout(size: NSMakeSize(rightWidth, cornerHeight), transition: transition)
         }
     }
     
@@ -164,6 +199,7 @@ public class NavigationBarView: View {
     }
     
     deinit {
+        layoutSubscription?.dispose()
         NotificationCenter.default.removeObserver(self)
     }
     
@@ -217,14 +253,15 @@ public class NavigationBarView: View {
             var pLeft_from:CGFloat = 0,pRight_from:CGFloat = 0, pCenter_from:CGFloat = 0, pLeft_to:CGFloat = 0, pRight_to:CGFloat = 0, pCenter_to:CGFloat = 0
             var nLeft_from:CGFloat = 0, nRight_from:CGFloat = 0, nCenter_from:CGFloat = 0, nLeft_to:CGFloat = 0, nRight_to:CGFloat = 0, nCenter_to:CGFloat = 0
             
+            let leadingTarget = buttonMetrics == .standard ? startPosition : startPosition + buttonMetrics.leadingInset
             switch style {
             case .push:
                 
                 //left
                 pLeft_from = liveSwiping ? pLeft.frame.minX : 0
-                pLeft_to = startPosition
+                pLeft_to = leadingTarget
                 nLeft_from = liveSwiping ? left.frame.minX : round(frame.width - left.frame.width)/2.0
-                nLeft_to = startPosition
+                nLeft_to = leadingTarget
                 
                 //center
                 pCenter_from = liveSwiping ? pCenter.frame.minX : pLeft.frame.width
@@ -244,9 +281,9 @@ public class NavigationBarView: View {
                 
                 //left
                 pLeft_from = liveSwiping ? pLeft.frame.minX : 0
-                pLeft_to = startPosition
+                pLeft_to = leadingTarget
                 nLeft_from = liveSwiping ? left.frame.minX : 0
-                nLeft_to = startPosition
+                nLeft_to = leadingTarget
                 
                 //center
                 pCenter_from = liveSwiping ? pCenter.frame.minX : center.frame.minX
