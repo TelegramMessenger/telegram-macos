@@ -1,5 +1,7 @@
 import AppKit
 import XCTest
+import InputDataUI
+import LoomCompiler
 import LoomCore
 import LoomUI
 import TGUIKit
@@ -158,6 +160,66 @@ final class ChatScreenLoomTests: XCTestCase {
         XCTAssertTrue(loom.subviews[0] === slots.view(.history))
         XCTAssertTrue(loom.subviews[2] === slots.view(.monoforum))
         XCTAssertNil(chrome.hitTest(NSMakePoint(45, 45)))
+    }
+
+    func testEnsurePreservesRenderedSlotAcrossResizeAndReattachment() throws {
+        let slots = ChatScreenSlots(chrome: nil)
+        let document = try LoomCompiler.compile("""
+            state width = 300
+            ZStack(alignment: .topLeading) { Media("screen:input").frame(width: width - 16, height: 360).margin(leading: 8, top: 6) }
+            """)
+        let input = try XCTUnwrap(slots.view(.input))
+        for width: CGFloat in [300, 420] {
+            let frame = NSMakeRect(0, 0, width, 400)
+            let loom = LoomView(document: document, frame: frame, media: { element, _ in
+                slots.byMedia[element.style.image]
+            }, trust: .app)
+            loom.runtime.set("width", .double(Double(width)))
+            loom.updateNow()
+            XCTAssertTrue(input.isDescendant(of: loom))
+            let rendered = NSMakeRect(8, 6, width - 16, 360)
+            XCTAssertEqual(input.frame, rendered)
+            slots.ensure(in: loom, rect: frame)
+            XCTAssertEqual(input.frame, rendered)
+        }
+    }
+
+    func testLayoutUsesEnvironmentOverrideAndFallsBackAfterRemoval() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let compiler = LoomCompilation.compile
+        defer { LoomCompilation.compile = compiler }
+        LoomCompilation.compile = { text, prelude, libraries, trust in
+            try LoomCompiler.compileWithSourceMap(text, prelude: prelude, libraries: libraries, trust: trust)
+        }
+        let environment = LoomUIEnvironment(overrides: directory) { LoomUIContext(theme: .light, localize: { $0 }) }
+        let id = "chat.screen.layout"
+        let source = """
+            state g = nil
+            on update(value) { g = value }
+            ZStack(alignment: .topLeading) { Rect().frame(width: g.w, height: 7).id("history") }
+            """
+        try environment.resolver.writeOverride(id: id, source: source)
+        let layout = try XCTUnwrap(ChatLoomSlotLayout(screenID: id, environment: environment))
+        func history() throws -> NSRect {
+            return try XCTUnwrap(layout.resolve(input: .record(["w": .int(80), "h": .int(40), "tolerance": .int(0)]), size: CGSize(width: 80, height: 40)) { $0["history"] })
+        }
+        XCTAssertEqual(try history().height, 7)
+        let watcher = LoomOverrideWatcher.shared(directory)
+        watcher.flush()
+        let removed = expectation(description: "Layout reloads the bundled document")
+        layout.onChange = { removed.fulfill() }
+        try environment.resolver.removeOverride(id: id)
+        watcher.flush()
+        wait(for: [removed], timeout: 3)
+        XCTAssertEqual(try history().height, 40)
+    }
+
+    func testHistoryInsetTracksRenderedComposerTop() {
+        for (height, expected): (CGFloat, CGFloat) in [(12 + 40, 60), (8 + 36, 52), (8 + 96, 112)] {
+            XCTAssertEqual(ChatHistoryBottomRowItem.bottomInset(showsInput: true, inputTop: height), expected)
+        }
+        XCTAssertEqual(ChatHistoryBottomRowItem.bottomInset(showsInput: false, inputTop: 44), 12)
     }
 
     func testLayoutRuntimeMatchesLegacyFormulas() throws {

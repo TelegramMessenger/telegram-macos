@@ -360,6 +360,8 @@ final class ChatInputDocumentHost {
     private var pendingMotion: ChatInputDocumentMotion?
     var extraSlots: (() -> [ChatInputDocumentGlassSlot])?
     var onPartsChange: (() -> Void)?
+    var onDocumentChange: (() -> Void)?
+    private weak var renderedRuntime: LoomRuntime?
     private var requestedOverhang: CGFloat = 0
     private var documentHeight: CGFloat = 0
     private var reservedRootHeight: CGFloat?
@@ -498,6 +500,7 @@ final class ChatInputDocumentHost {
         self.root = root
         self.baseLibraries = screen.view.runtime.libraries
         self.librariesRuntime = screen.view.runtime
+        self.renderedRuntime = screen.view.runtime
         owner = self
         images.sources = { [weak self] in self?.partImages() ?? [] }
         media.sources = { [weak self] in self?.partMedia() ?? [] }
@@ -741,6 +744,10 @@ final class ChatInputDocumentHost {
     }
 
     private func notifyRenderedParts() {
+        if renderedRuntime !== view.runtime {
+            renderedRuntime = view.runtime
+            onDocumentChange?()
+        }
         if let anchor = attachActionAnchor, let key = attachActionKey {
             let frame = rowFrame(key)
             if frame != attachActionRowFrame {

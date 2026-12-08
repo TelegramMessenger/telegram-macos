@@ -47,10 +47,11 @@ final class ChatHeaderSearchFlowTests: XCTestCase {
                  "maxWidth": .double(50), "bg": .string(bg), "emoji": .string(emoji)])
     }
 
-    private func run(_ buttons: [Value], count: Bool, tokens: [Value] = [], calls: Calls) throws -> Element {
+    private func run(_ buttons: [Value], count: Bool, tokens: [Value] = [], width: Double = 400, options: String = "", calls: Calls) throws -> Element {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0..<4 { root.deleteLastPathComponent() }
-        let source = try String(contentsOf: root.appendingPathComponent("ChatUI/Sources/ChatUI/Loom/chat.header.search.loom"), encoding: .utf8)
+        let bundled = try String(contentsOf: root.appendingPathComponent("ChatUI/Sources/ChatUI/Loom/chat.header.search.loom"), encoding: .utf8)
+        let source = bundled.replacingOccurrences(of: #"ns: "")"#, with: #"ns: """# + options + ")")
         let libraries = LoomTelegramLibraries.registry()
         libraries.implementSource("chatHeader.panel") { _, _, push in
             let counter: Value = count ? .record([
@@ -64,9 +65,9 @@ final class ChatHeaderSearchFlowTests: XCTestCase {
         let document = try LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app, modules: LoomModules.fileResolver(root: root.appendingPathComponent("ChatUI/Sources/ChatUI/Loom")))
         let runtime = LoomRuntime(document: try Document(data: document.encoded()), libraries: libraries, trust: .app)
         runtime.activateSources()
-        runtime.set("width", .double(400))
+        runtime.set("width", .double(width))
         _ = runtime.flush()
-        LayoutEngine(measurer: FixedMeasurer()).layout(runtime.root, in: CGSize(width: 400, height: 40))
+        LayoutEngine(measurer: FixedMeasurer()).layout(runtime.root, in: CGSize(width: width, height: 40))
         for id in ["prev", "next", "from", "calendar", "cancel"] {
             if let target = element(id, in: runtime.root), !target.style.disabled {
                 runtime.perform(action: try XCTUnwrap(target.style.onTap), on: target)
@@ -96,6 +97,21 @@ final class ChatHeaderSearchFlowTests: XCTestCase {
             current = e.parent
         }
         return CGRect(x: x(element), y: y, width: element.frame.width, height: element.frame.height)
+    }
+
+    func testNarrowRowFitsPaddedFieldTokensAndButtonHover() throws {
+        let options = #", fieldPadding: 6, fieldHeight: 24, spacing: 4, buttonPadding: 5, hover: "accent""#
+        let root = try run([button("prev"), button("cancel")], count: false,
+                           tokens: [token("from", text: "From:", x: 35, y: 7, w: 38, h: 16)],
+                           width: 220, options: options, calls: Calls())
+        let field = try XCTUnwrap(element("field", in: root))
+        XCTAssertEqual(field.kind, .media)
+        XCTAssertEqual(frame(field), CGRect(x: 11, y: 8, width: 124, height: 24))
+        XCTAssertEqual(frame(try XCTUnwrap(element("token.from.box", in: root))).origin, CGPoint(x: 46, y: 12))
+        let cancel = try XCTUnwrap(element("cancel", in: root))
+        XCTAssertEqual(frame(cancel), CGRect(x: 179, y: 5, width: 30, height: 30))
+        XCTAssertEqual(cancel.style.hoverColor, .token("accent"))
+        XCTAssertEqual(frame(try XCTUnwrap(element("cancel.icon", in: root))), CGRect(x: 184, y: 10, width: 20, height: 20))
     }
 
     func testFromAndMemberTokens() throws {

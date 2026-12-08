@@ -246,47 +246,23 @@ enum ChatInputSendModel {
         return NSEvent.mouseEvent(with: .rightMouseDown, location: location, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
     }
 
-    static func paidContent(price: Int64, theme: TelegramPresentationTheme) -> (width: CGFloat, text: TextViewLayout, star: CGImage) {
+    static func paidContent(price: Int64, theme: TelegramPresentationTheme) -> (width: CGFloat, text: TextViewLayout) {
         let layout = TextViewLayout(.initialize(string: price.prettyNumber, color: theme.colors.underSelectedColor, font: .medium(.text)))
         layout.measure(width: .greatestFiniteMagnitude)
         let star = theme.icons.chat_input_star
         let contentWidth = star.systemSize.width + paidContentSpacing + layout.layoutSize.width
-        return (max(fieldSize.width, contentWidth + paidHorizontalInset * 2), layout, star)
+        return (max(fieldSize.width, contentWidth + paidHorizontalInset * 2), layout)
     }
 
-    static func paidRecord(price: Int64, theme: TelegramPresentationTheme, starName: String) -> (width: CGFloat, record: [String: Value]) {
-        let content = paidContent(price: price, theme: theme)
-        let size = NSMakeSize(content.width, fieldSize.height)
-        let icon = content.star.systemSize
-        let inner = icon.width + paidContentSpacing + content.text.layoutSize.width
-        let iconX = floorToScreenPixels(System.backingScale, (size.width - inner) / 2)
-        return (content.width, [
-            "price": .string(price.prettyNumber),
-            "icon": .string(starName),
-            "iconW": .double(Double(icon.width)),
-            "iconH": .double(Double(icon.height)),
-            "iconX": .double(Double(iconX)),
-            "iconY": .double(Double(floorToScreenPixels(System.backingScale, (size.height - icon.height) / 2))),
-            "textX": .double(Double(iconX + icon.width + paidContentSpacing)),
-            "textY": .double(Double(floorToScreenPixels(System.backingScale, (size.height - content.text.layoutSize.height) / 2))),
-            "pw": .double(Double(size.width)),
-            "bg": .string(ChatInputAccessoryLoomContent.color(theme.colors.accent)),
-            "fg": .string(ChatInputAccessoryLoomContent.color(theme.colors.underSelectedColor)),
-        ])
-    }
-
-    static func partSize(_ part: Part, slot: NSSize, cancelIcon: NSSize, paidWidth: CGFloat) -> NSSize {
+    static func partFrame(_ part: Part, slot: NSSize, cancelIcon: NSSize, paidWidth: CGFloat, field: NSSize = fieldSize) -> NSRect {
+        let size: NSSize
         switch part {
-        case .send: return fieldSize
-        case .voice, .stop, .progress: return buttonSize
-        case .cancel: return cancelIcon
-        case .slow: return NSMakeSize(slot.width, buttonSize.height)
-        case .paid: return NSMakeSize(paidWidth, fieldSize.height)
+        case .send: size = field
+        case .voice, .stop, .progress: size = NSSize(width: field.width, height: slot.height)
+        case .cancel: size = cancelIcon
+        case .slow: size = slot
+        case .paid: size = NSSize(width: paidWidth, height: field.height)
         }
-    }
-
-    static func partFrame(_ part: Part, slot: NSSize, cancelIcon: NSSize, paidWidth: CGFloat) -> NSRect {
-        let size = partSize(part, slot: slot, cancelIcon: cancelIcon, paidWidth: paidWidth)
         return NSMakeRect((slot.width - size.width) / 2, (slot.height - size.height) / 2, size.width, size.height)
     }
 

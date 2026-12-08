@@ -63,7 +63,7 @@ class ChatSearchView: SearchView {
             return layout.layoutSize
         }
         func centered(_ size: NSSize, at x: CGFloat) -> NSRect {
-            NSMakeRect(x, floorToScreenPixels(scale, (frame.height - size.height) / 2), size.width, size.height)
+            NSMakeRect(x, floorToScreenPixels(scale, (30 - size.height) / 2), size.width, size.height)
         }
         switch tokenState {
         case .none:

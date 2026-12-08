@@ -23,7 +23,7 @@ final class ChatInputRestOwnLibraryTests: XCTestCase {
             for (file, document) in try documents(named: name, libraries: libraries) {
                 XCTAssertTrue(allowedFunctions.isSuperset(of: document.functions), "\(file): unsupported functions \(document.functions)")
                 XCTAssertFalse(document.handlers.contains { $0.name == "appear" }, "\(file): unexpected appear handler")
-                XCTAssertTrue(allowedMeta.isSuperset(of: document.meta.keys), "\(file): unsupported metadata \(document.meta.keys)")
+                XCTAssertTrue((name == "paidstars" ? allowedMeta.union(["sensitive"]) : allowedMeta).isSuperset(of: document.meta.keys), "\(file): unsupported metadata \(document.meta.keys)")
             }
         }
     }

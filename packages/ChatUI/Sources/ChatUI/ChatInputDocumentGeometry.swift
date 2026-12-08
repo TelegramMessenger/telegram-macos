@@ -169,10 +169,10 @@ enum ChatInputDocumentLayout {
         return rect.offsetBy(dx: origin.x, dy: origin.y)
     }
 
-    static func attachButtons(_ attach: NSRect, height: CGFloat, ai: Bool) -> (attach: NSRect, ai: NSRect?) {
-        let side = ChatInputAttachMenu.buttonSize
+    static func attachButtons(_ attach: NSRect, height: CGFloat, expanded: Bool) -> (attach: NSRect, ai: NSRect) {
+        let side = expanded ? max(0, attach.height - (ChatInputAttachMenu.expandedHeight - ChatInputAttachMenu.collapsedHeight)) : attach.height
         let button = container(NSRect(x: attach.minX, y: attach.minY, width: attach.width, height: side), height: height)
-        let top = ai ? container(NSRect(x: attach.minX, y: attach.maxY - side, width: attach.width, height: side), height: height) : nil
+        let top = container(NSRect(x: attach.minX, y: attach.maxY - side, width: attach.width, height: side), height: height)
         return (button, top)
     }
 }

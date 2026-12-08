@@ -877,9 +877,21 @@ public class ChatInputView: View {
     static let inputSideInset: CGFloat = 12
     public static let inputBottomInset: CGFloat = 12
 
+    var onGeometryChange: (() -> Void)?
+
+    var historyMessageGap: CGFloat {
+        composer?.messageGap ?? ChatHistoryBottomRowItem.messageInputGap
+    }
+
+    var composerField: NSRect? {
+        let field = container.textFieldContainer
+        guard !container.isHidden, !container.fieldHidden, field.superview != nil, !field.bounds.isEmpty else { return nil }
+        return field.convert(field.bounds, to: self)
+    }
+
     public func height(for width: CGFloat) -> CGFloat {
         let contentHeight:CGFloat = contentHeight(for: width)
-        var sumHeight:CGFloat = contentHeight + ChatInputView.inputBottomInset
+        var sumHeight = contentHeight + (composer?.inputBottomInset ?? Self.inputBottomInset)
         if let markupSize = replyMarkupSize {
             bottomHeight = min(
                 ChatInputView.maxBottomHeight,

@@ -31,12 +31,18 @@ component HeaderSearchToken(t, scale, ns) {
     }
 }
 
-component HeaderSearchRow(p, width, ns) {
+component HeaderSearchRow(p, width, ns, fieldPadding = 0, fieldHeight = 30, spacing = 8, buttonPadding = 0, hover = "") {
     let counter = p.count
+    let buttons = searchRowButtons(p)
+    let fieldWidth = max(0, min(p.searchWidth, width - 16 - sum(buttons, b => spacing + (b.id == "count" ? counter.width : b.w + 2 * buttonPadding))))
+    let innerWidth = max(0, fieldWidth - 2 * fieldPadding)
+    let fieldTop = (40 - fieldHeight) / 2
     ZStack(alignment: .topLeading) {
-        HStack(alignment: .top, spacing: 8) {
-            Media("search:field").frame(width: p.searchWidth, height: 30).margin(top: 5).id(ns + "field")
-            for b in searchRowButtons(p) key b.id {
+        HStack(alignment: .top, spacing: spacing) {
+            ZStack(alignment: .topLeading) {
+                Media("search:field").frame(width: innerWidth, height: fieldHeight).margin(leading: fieldPadding).id(ns + "field")
+            }.frame(width: fieldWidth, height: fieldHeight).margin(top: fieldTop)
+            for b in buttons key b.id {
                 if b.id == "count" {
                     ZStack(alignment: .topLeading) {
                         ZStack(alignment: .topLeading) {
@@ -47,7 +53,11 @@ component HeaderSearchRow(p, width, ns) {
                     }.frame(width: counter.width, height: 20).margin(top: 10).opacity(counter.shown ? 1 : 0).animation(duration: 0.2, curve: "easeOut").transition(counter.fadeIn ? "fade|none" : "").id(ns + "count")
                         .accessibility(counter.text, role: "staticText")
                 } else {
-                    Image(partImage(ns, b.icon)).frame(width: b.w, height: b.h).margin(top: searchPixelFloor((40 - b.h) / 2, p.scale)).opacity(1).pressOpacity(1).disabled(!b.enabled).id(ns + b.id)
+                    let buttonHeight = min(40, b.h + 2 * buttonPadding)
+                    ZStack {
+                        Image(partImage(ns, b.icon)).frame(width: b.w, height: b.h).id(ns + b.id + ".icon")
+                    }.frame(width: b.w + 2 * buttonPadding, height: buttonHeight)
+                        .margin(top: searchPixelFloor((40 - buttonHeight) / 2, p.scale)).hoverColor(b.enabled ? hover : "").opacity(1).pressOpacity(1).disabled(!b.enabled).id(ns + b.id)
                         .accessibility(b.label, role: "button")
                         .onTap {
                             if b.enabled {
@@ -72,7 +82,7 @@ component HeaderSearchRow(p, width, ns) {
                 for t in p.tokens key t.kind {
                     HeaderSearchToken(t: t, scale: p.scale, ns: ns)
                 }
-            }.frame(width: p.searchWidth, height: 30).margin(leading: 5, top: 5).aboveNatives().id(ns + "tokens")
+            }.frame(width: innerWidth, height: 30).margin(leading: 5 + fieldPadding, top: 5).aboveNatives().id(ns + "tokens")
         }
     }.frame(width: width, height: 40)
 }

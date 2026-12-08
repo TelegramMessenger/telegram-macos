@@ -50,7 +50,7 @@ final class ChatSearchRowLoomView: ChatHeaderLoomPanelView {
     private var repush: (() -> Void)?
     private var tagBackground: (theme: ObjectIdentifier, size: NSSize, image: CGImage)?
 
-    let fieldSlot = View()
+    let fieldSlot = NSView()
     var handlers: [LoomChatHeaderAction: () -> Void] = [:]
 
     deinit {

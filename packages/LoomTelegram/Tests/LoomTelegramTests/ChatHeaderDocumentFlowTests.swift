@@ -395,7 +395,7 @@ final class ChatHeaderDocumentFlowTests: XCTestCase {
         XCTAssertEqual(try tap("p7|prev", in: runtime, calls: calls), ["p7|previousSearchResult"], legacyBehaviors[8])
         XCTAssertTrue(try XCTUnwrap(element("p7|next", in: runtime.root)).style.disabled)
         XCTAssertEqual(try tap("p7|next", in: runtime, calls: calls), [])
-        XCTAssertEqual(try XCTUnwrap(element("p7|prev", in: runtime.root)).style.image, "p7|chatHeaderCluster:prev:3", legacyBehaviors[9])
+        XCTAssertEqual(try XCTUnwrap(element("p7|prev.icon", in: runtime.root)).style.image, "p7|chatHeaderCluster:prev:3", legacyBehaviors[9])
         var strip: Element?
         try XCTUnwrap(element("slot.p7", in: runtime.root)).forEachDescendant { element in
             if strip == nil, element.frame.minX == 12, element.frame.minY == 35, element.frame.width == 552 { strip = element }

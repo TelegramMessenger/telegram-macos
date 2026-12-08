@@ -121,7 +121,7 @@ public final class ChatInteraction: NSObject {
     public var isMemberTagPreview = false
     public let isGlobalSearchMessage: Bool
     public let isPeerSavedMessages: Bool
-    public let bottomInset: Atomic<CGFloat> = Atomic(value: ChatHistoryBottomRowItem.bottomInset(showsInput: true, inputOverlayHeight: 0))
+    public let bottomInset: Atomic<CGFloat> = Atomic(value: ChatHistoryBottomRowItem.bottomInset(showsInput: true))
     public let readingSpace: Atomic<CGFloat> = Atomic(value: 0)
     let sendFlightActive: Atomic<Bool> = Atomic(value: false)
     public var inheritedAnalyticsContext: AnalyticsContext?

@@ -133,15 +133,13 @@ final class ChatScreenSlots {
     func ensure(in loom: NSView, rect: NSRect) {
         for slot in ChatScreenSlot.allCases {
             guard let current = view(slot) else { continue }
-            if current.superview !== loom {
+            if !current.isDescendant(of: loom) {
                 #if DEBUG
                 if current.superview != nil || attached {
                     ChatScreenLoomDebug.slotReattaches += 1
                 }
                 #endif
                 loom.addSubview(current)
-            }
-            if current.frame != rect {
                 current.frame = rect
             }
         }

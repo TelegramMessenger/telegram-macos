@@ -2,6 +2,7 @@ import Foundation
 import LoomCompiler
 import LoomCore
 import LoomTelegram
+import LoomUI
 import XCTest
 
 final class ChatInputDocumentFlowTests: XCTestCase {
@@ -21,7 +22,7 @@ final class ChatInputDocumentFlowTests: XCTestCase {
         ("state", "chat.input.state"), ("news", "chat.input.news"), ("selection", "chat.input.selection"), ("keyboard", "chat.input.keyboard"),
         ("chips", "chat.input.chips"), ("staged", "chat.input.staged"), ("accessory", "chat.input.accessory"), ("fieldbuttons", "chat.input.fieldbuttons"),
         ("iconbutton", "chat.input.iconbutton"), ("botmenu", "chat.input.botmenu"), ("icon", "chat.input.icon"), ("recordmode", "chat.input.recordmode"),
-        ("paidstars", "chat.input.paidstars"), ("send", "chat.input.send"), ("sendcluster", "chat.input.sendcluster"), ("slowmode", "chat.input.slowmode"),
+        ("send", "chat.input.send"), ("sendcluster", "chat.input.sendcluster"), ("slowmode", "chat.input.slowmode"),
         ("recording", "chat.input.recording"), ("recording.trim", "chat.input.recording.trim"), ("trimpill", "chat.input.trimpill"), ("trimwave", "chat.input.trimwave"),
         ("glass", "chat.input.glass"), ("sendas", "chat.input.sendas"),
     ]
@@ -45,6 +46,26 @@ final class ChatInputDocumentFlowTests: XCTestCase {
             LoomModuleSource(id: path, text: try String(contentsOf: directory.appendingPathComponent(path), encoding: .utf8))
         })
         return try Document(data: document.encoded())
+    }
+
+    func testInputLayoutOverrideCanHostPaidStarsWithoutImportingItsAction() throws {
+        let directory = directory()
+        let id = "chat.input"
+        let source = try String(contentsOf: directory.appendingPathComponent(id + ".loom"), encoding: .utf8)
+        let saved = LoomCompilation.compileWithModules
+        defer { LoomCompilation.compileWithModules = saved }
+        LoomCompilation.compileWithModules = { source, prelude, libraries, trust, modules, sourceID in
+            (try LoomCompiler.compile(source, prelude: prelude, libraries: libraries, trust: trust, modules: modules, sourceID: sourceID), [:])
+        }
+        var resolver = LoomScreenResolver(directory: directory, prelude: LoomPrelude.telegram)
+        resolver.libraries = LoomTelegramLibraries.registry()
+        resolver.grantsAppAccess = true
+        let bundled = try compile(id)
+        let customized = source.replacingOccurrences(of: #""inputBottomInset": 12"#, with: #""inputBottomInset": 8"#)
+        XCTAssertNotEqual(customized, source)
+        XCTAssertNil(resolver.validate(id: id, source: customized, bundled: bundled))
+        let paid = try compile("chat.input.paidstars")
+        XCTAssertNotNil(resolver.overrideLibraries.violation(paid, trust: resolver.documentTrust))
     }
 
     private func runtime(_ name: String) throws -> (LoomRuntime, Sink) {

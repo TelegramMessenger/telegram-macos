@@ -11,9 +11,9 @@ component ChatInputPaidStarsPart(key, st) {
         Image(p.icon).frame(width: p.iconW, height: p.iconH).margin(leading: iconX, top: paidStarsCenter(p.h, p.iconH, p.scale)).id(idp + "star")
         Text(p.price).font(size: 13, weight: .medium).color(p.fg).lineLimit(1).margin(leading: p.scale == nil ? 0 : iconX + p.iconW + gap, top: paidStarsCenter(p.h, p.textH, p.scale)).id(idp + "price")
     }
-        .frame(width: p.w, height: 32)
+        .frame(width: p.w, height: p.h ?? 32)
         .background(p.bg)
-        .cornerRadius(16, curve: "continuous")
+        .cornerRadius((p.h ?? 32) / 2, curve: "continuous")
         .pressScale(1.03)
         .pressOpacity(1)
         .accessibility(p.label, role: p.label == "" ? "none" : "button")

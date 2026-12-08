@@ -13,8 +13,8 @@ component Slot(x, y, w, h) {
 }
 
 ZStack(alignment: .topLeading) {
-    let inputY = g.themeSelector ? g.h : g.h - g.inputHeight
     let inputFrameHeight = max(50, g.inputHeight)
+    let inputY = g.themeSelector ? g.h : g.h - inputFrameHeight
     let listTop = g.overflow + g.barHeight + g.headerHeight
     let topExtend = max(100, g.inset)
     let topBottom = listTop + 24
