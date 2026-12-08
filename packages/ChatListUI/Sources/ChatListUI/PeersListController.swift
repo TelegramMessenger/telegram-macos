@@ -1052,6 +1052,18 @@ public class PeerListContainerView : Control {
     private func forwardListScroll(_ event: NSEvent) {
         _ = forwardLoomListScroll?(event)
     }
+
+    var onListVisibilityChange: (() -> Void)?
+
+    public override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        onListVisibilityChange?()
+    }
+
+    public override func viewDidUnhide() {
+        super.viewDidUnhide()
+        onListVisibilityChange?()
+    }
     
     
     private let containerView = Control()
