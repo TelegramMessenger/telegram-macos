@@ -232,6 +232,7 @@ enum L {
         static var contextEdit1: String { Localization.translate(key: "Chat.Context.Edit1", hash: 0xc17017102527d99a) }
         static func contextEditedAt(_ p1: String) -> String { Localization.translate(key: "Chat.Context.EditedAt", hash: 0xbe68cb4bdd294374, [p1]) }
         static var contextEnableNotifications: String { Localization.translate(key: "Chat.Context.EnableNotifications", hash: 0x3581c8253bea8dc1) }
+        static var contextFastButtonsMode: String { Localization.translate(key: "Chat.Context.FastButtonsMode", hash: 0xd144257e21c72eba) }
         static func contextFavoriteGifsLimitInfo(_ p1: String) -> String { Localization.translate(key: "Chat.Context.FavoriteGifs.Limit.Info", hash: 0x038dce3abaeb7ad8, [p1]) }
         static var contextFavoriteGifsLimitTitle: String { Localization.translate(key: "Chat.Context.FavoriteGifs.Limit.Title", hash: 0x0a8487e6086efd15) }
         static func contextFavoriteStickersLimitInfo(_ p1: String) -> String { Localization.translate(key: "Chat.Context.FavoriteStickers.Limit.Info", hash: 0xea46a87a77cfd534, [p1]) }

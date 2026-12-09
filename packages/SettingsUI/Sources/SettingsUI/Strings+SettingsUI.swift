@@ -263,6 +263,7 @@ enum L {
         static var settingsEngineRustRestart: String { Localization.translate(key: "Developer.Settings.EngineRustRestart", hash: 0x125f46f310ac07c2) }
         static var settingsExperimentalDownloads: String { Localization.translate(key: "Developer.Settings.ExperimentalDownloads", hash: 0xb74a37a3bbfad99c) }
         static var settingsExperimentalNetwork: String { Localization.translate(key: "Developer.Settings.ExperimentalNetwork", hash: 0xb98bcbd38256abc9) }
+        static var settingsFastButtonsMode: String { Localization.translate(key: "Developer.Settings.FastButtonsMode", hash: 0x937ef2caa6ceee5c) }
         static var settingsInterface: String { Localization.translate(key: "Developer.Settings.Interface", hash: 0x749c943e4d391ee6) }
         static var settingsLogs: String { Localization.translate(key: "Developer.Settings.Logs", hash: 0xb8f837b4b67a0abe) }
         static var settingsLoom: String { Localization.translate(key: "Developer.Settings.Loom", hash: 0xea0de314898a608c) }

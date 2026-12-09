@@ -101,6 +101,7 @@ enum DeveloperLoomLibrary {
                     "activeEngine": .string(developerEngineName(context.account.network.engineKind)),
                     "downloads": .bool(networkSettings.useExperimentalDownload ?? false),
                     "showPeerId": .bool(FastSettings.canViewPeerId),
+                    "fastButtonsMode": .bool(FastSettings.fastButtonsMode),
                     "newsSkipReadHistory": .bool(FastSettings.newsSkipReadHistory),
                     "accessibilityTree": .bool(FastSettings.accessibilityTreeEnabled),
                     "newsFeed": .bool(newsFeedApiIsAvailable),
@@ -168,6 +169,8 @@ enum DeveloperLoomLibrary {
                 }).start()
             case "showPeerId":
                 FastSettings.canViewPeerId = on
+            case "fastButtonsMode":
+                FastSettings.fastButtonsMode = on
             case "newsSkipReadHistory":
                 FastSettings.newsSkipReadHistory = on
             case "inspector", "inspectorInput":

@@ -68,10 +68,13 @@ extension ChatCompactChrome {
         let invoice = message.anyMedia as? TelegramMediaInvoice
         let paid = invoice?.receiptMessageId != nil
         let xtr = invoice?.currency == XTR
+        let numbered = entry.additionalData.fastButtons
+        var number = 0
         var rows: [[MarkupSource.Button]] = []
         for row in attribute.rows {
             var buttons: [MarkupSource.Button] = []
             for button in row.buttons {
+                number += 1
                 var styleColor: NSColor?
                 switch button.style?.color {
                 case .success?: styleColor = presentation.colors.greenUI.withAlphaComponent(0.8)
@@ -100,13 +103,22 @@ extension ChatCompactChrome {
                     fill = presentation.colors.grayForeground
                     blur = nil
                 }
-                let title = markupTitle(paid ? L.message.replyActionButtonShowReceipt : button.title.fixed, iconFileId: button.style?.iconFileId, color: textColor)
+                let plainTitle = markupTitle(paid ? L.message.replyActionButtonShowReceipt : button.title.fixed, iconFileId: button.style?.iconFileId, color: textColor)
+                let title = numbered && number <= fastButtonsLimit ? fastButtonTitle(plainTitle, number: number, color: textColor) : plainTitle
                 buttons.append(MarkupSource.Button(button: button, title: title, fill: fill, blur: blur,
                                                    icon: markupIcon(button.action, presentation: presentation, xtr: xtr)))
             }
             rows.append(buttons)
         }
         return (true, MarkupSource(rows: rows))
+    }
+
+    static let fastButtonsLimit = 9
+
+    static func fastButtonTitle(_ title: NSAttributedString, number: Int, color: NSColor) -> NSAttributedString {
+        let result = NSMutableAttributedString(attributedString: .initialize(string: "\(number)  ", color: color.withAlphaComponent(0.6), font: .semibold(.short)))
+        result.append(title)
+        return result
     }
 
     static func markupTitle(_ string: String, iconFileId: Int64?, color: NSColor) -> NSAttributedString {

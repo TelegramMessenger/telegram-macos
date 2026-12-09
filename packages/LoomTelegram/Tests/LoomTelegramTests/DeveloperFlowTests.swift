@@ -10,12 +10,12 @@ final class DeveloperFlowTests: XCTestCase {
         return try String(contentsOf: root.appendingPathComponent("SettingsUI/Sources/SettingsUI/Loom/settings.developer.loom"), encoding: .utf8)
     }
 
-    private static let switches = ["logs", "nativeGraphicContext", "showPeerId", "newsSkipReadHistory", "animateInputEmoji", "network", "downloads", "debugWebApp", "remoteVideo", "remoteAudio", "compactMemory", "accessibilityTree"]
+    private static let switches = ["logs", "nativeGraphicContext", "showPeerId", "fastButtonsMode", "newsSkipReadHistory", "animateInputEmoji", "network", "downloads", "debugWebApp", "remoteVideo", "remoteAudio", "compactMemory", "accessibilityTree"]
 
     func testEveryRowCallsTheDeveloperLibrary() throws {
         let source = try source()
         let libraries = LoomTelegramLibraries.registry()
-        var settings: [String: Value] = ["ready": .bool(true), "logs": .bool(false), "animateInputEmoji": .bool(false), "nativeGraphicContext": .bool(false), "remoteVideo": .bool(true), "remoteAudio": .bool(true), "compactMemory": .bool(true), "debugWebApp": .bool(false), "network": .bool(false), "engine": .string("mtProtoKit"), "activeEngine": .string("mtProtoKit"), "downloads": .bool(false), "showPeerId": .bool(false), "newsSkipReadHistory": .bool(false), "accessibilityTree": .bool(true), "newsFeed": .bool(true), "debug": .bool(true)]
+        var settings: [String: Value] = ["ready": .bool(true), "logs": .bool(false), "animateInputEmoji": .bool(false), "nativeGraphicContext": .bool(false), "remoteVideo": .bool(true), "remoteAudio": .bool(true), "compactMemory": .bool(true), "debugWebApp": .bool(false), "network": .bool(false), "engine": .string("mtProtoKit"), "activeEngine": .string("mtProtoKit"), "downloads": .bool(false), "showPeerId": .bool(false), "fastButtonsMode": .bool(false), "newsSkipReadHistory": .bool(false), "accessibilityTree": .bool(true), "newsFeed": .bool(true), "debug": .bool(true)]
         var push: ((Value) -> Void)?
         var calls: [String] = []
         var menus: [[String]] = []
