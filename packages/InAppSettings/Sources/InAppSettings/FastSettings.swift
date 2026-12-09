@@ -412,6 +412,46 @@ public class FastSettings {
             UserDefaults.standard.set(newValue, forKey: "kNewsSkipReadHistory")
         }
     }
+
+    public static let fastButtonsChanged = Notification.Name("FastSettingsFastButtonsChanged")
+
+    public static var fastButtonsMode: Bool {
+        get {
+            return UserDefaults.standard.bool(forKey: "kFastButtonsMode")
+        }
+        set {
+            UserDefaults.standard.set(newValue, forKey: "kFastButtonsMode")
+            NotificationCenter.default.post(name: fastButtonsChanged, object: nil)
+        }
+    }
+
+    private static var fastButtonsBots: Set<Int64> {
+        let stored = UserDefaults.standard.stringArray(forKey: "kFastButtonsBots") ?? []
+        return Set(stored.compactMap { Int64($0) })
+    }
+
+    public static func isFastButtonsBot(_ peerId: PeerId) -> Bool {
+        return fastButtonsBots.contains(peerId.toInt64())
+    }
+
+    public static func setFastButtonsBot(_ peerId: PeerId, enabled: Bool) {
+        var bots = fastButtonsBots
+        if enabled {
+            bots.insert(peerId.toInt64())
+        } else {
+            bots.remove(peerId.toInt64())
+        }
+        if bots.isEmpty {
+            UserDefaults.standard.removeObject(forKey: "kFastButtonsBots")
+        } else {
+            UserDefaults.standard.set(bots.sorted().map { String($0) }, forKey: "kFastButtonsBots")
+        }
+        NotificationCenter.default.post(name: fastButtonsChanged, object: nil)
+    }
+
+    public static func fastButtonsEnabled(_ peerId: PeerId) -> Bool {
+        return fastButtonsMode && isFastButtonsBot(peerId)
+    }
     
     
     

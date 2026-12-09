@@ -12,6 +12,7 @@ import OnDeviceSpeech
 import LoomCore
 import LoomUI
 import InAppSettings
+import KeyboardKey
 import ObjcUtils
 import ThemeSettings
 import DustLayer
@@ -373,6 +374,7 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
     private let loadSelectionMessagesDisposable: MetaDisposable = MetaDisposable()
     private let lockdownContactsDisposable = MetaDisposable()
     private var lockdownObservers: [NSObjectProtocol] = []
+    private var fastButtonsObserver: NSObjectProtocol?
     private let updateMediaDisposable = MetaDisposable()
     private let editCurrentMessagePhotoDisposable = MetaDisposable()
     private let editedMessageRemovalDisposable = MetaDisposable()
@@ -1470,6 +1472,17 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
             NotificationCenter.default.addObserver(forName: LockdownContentPolicy.lockdownChanged, object: nil, queue: .main, using: refreshLockdown),
             NotificationCenter.default.addObserver(forName: LockdownContentPolicy.trustChanged, object: nil, queue: .main, using: refreshLockdown),
         ]
+        let fastButtonsPeerId: PeerId? = self.mode == .history && self.chatLocation.threadId == nil ? self.chatLocation.peerId : nil
+        let refreshFastButtons: (Notification?) -> Void = { [weak self] _ in
+            let enabled = fastButtonsPeerId.map { FastSettings.fastButtonsEnabled($0) } ?? false
+            self?.updateState { state in
+                var state = state
+                state.fastButtons = enabled
+                return state
+            }
+        }
+        refreshFastButtons(nil)
+        fastButtonsObserver = NotificationCenter.default.addObserver(forName: FastSettings.fastButtonsChanged, object: nil, queue: .main, using: refreshFastButtons)
         
         let maxReadIndex:ValuePromise<MessageIndex?> = ValuePromise()
         var didSetReadIndex: Bool = false
@@ -2122,7 +2135,8 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
                 (lhs.commonGroups == rhs.commonGroups || lhs.peerStatus?.phoneCountry == nil) &&
                 lhs.monoforumState == rhs.monoforumState &&
                 lhs.walletFiatRate == rhs.walletFiatRate &&
-                lhs.lockdownGeneration == rhs.lockdownGeneration
+                lhs.lockdownGeneration == rhs.lockdownGeneration &&
+                lhs.fastButtons == rhs.fastButtons
         })
 
         let historyPeerView: Signal<PostboxView?, NoError> = peerView.get() |> distinctUntilChanged(isEqual: { lhs, rhs in
@@ -2426,7 +2440,7 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
                     let project: (ChatHistoryViewPatch.Slice) -> [ChatWrappedEntry] = { slice in
                         let atStart = slice.atStart
                         let atEnd = slice.atEnd
-                        return messageEntries(slice.entries, location: chatLocation, maxReadIndex: view.isAnchorOnlyWhileLoading || hiddenChatsFloor != nil ? nil : shownReadIndex, dayGrouping: customChatContents == nil, renderType: chatTheme.bubbled && !plainContent ? .bubble : .list, includeBottom: atEnd, timeDifference: timeDifference, ranks: ranks, pollAnswersLoading: pollAnswersLoading, threadLoading: threadLoading, groupingPhotos: true, autoplayMedia: initialData.autoplayMedia, searchState: searchState, animatedEmojiStickers: bigEmojiEnabled ? animatedEmojiStickers : [:], topFixedMessages: atStart ? topMessages : nil, customChannelDiscussionReadState: customChannelDiscussionReadState, customThreadOutgoingReadState: customThreadOutgoingReadState, addRepliesHeader: atStart && peerId == repliesPeerId && view.earlierId == nil, addWelcomeMessagesHeader: atStart && customChatContents?.kind == .welcomeMessages, updatingMedia: updatingMedia, adMessage: atEnd ? ads.fixed : nil, dynamicAdMessages: atEnd ? ads.opportunistic : [], chatTheme: chatTheme, reactions: reactions, transribeState: overlay.transribe, useLocalVoiceTranscription: uiState.useLocalVoiceTranscription, localVoiceTranscriptions: uiState.localVoiceTranscriptions, topicCreatorId: uiState.topicCreatorId, mediaRevealed: overlay.mediaRevealed, translate: uiState.translate, storyState: uiState.storyState, peerStoryStats: view.peerStoryStats, cachedData: peerView?.cachedData, peer: peer, holeLater: atEnd && view.holeLater, holeEarlier: atStart && hiddenChatsFloor == nil && view.holeEarlier, recommendedChannels: atEnd ? recommendedChannels : nil, includeJoin: atEnd && includeJoin, earlierId: atStart && hiddenChatsFloor == nil ? view.earlierId : nil, laterId: atEnd ? view.laterId : nil, automaticDownload: initialData.autodownloadSettings, savedMessageTags: savedMessageTags, contentSettings: context.contentSettings, codeSyntaxData: uiState.codeSyntaxes.values, messageEffects: messageEffects, factCheckRevealed: overlay.factCheck, solutionRevealed: overlay.solutionRevealed, quoteRevealed: uiState.quoteRevealed, detailsExpanded: uiState.detailsExpanded, peerStatus: uiState.peerStatus, commonGroups: uiState.commonGroups, monoforumState: uiState.monoforumState, accountPeerId: context.peerId, contentConfig: context.contentConfig, walletFiatRate: uiState.walletFiatRate).map { entry in
+                        return messageEntries(slice.entries, location: chatLocation, maxReadIndex: view.isAnchorOnlyWhileLoading || hiddenChatsFloor != nil ? nil : shownReadIndex, dayGrouping: customChatContents == nil, renderType: chatTheme.bubbled && !plainContent ? .bubble : .list, includeBottom: atEnd, timeDifference: timeDifference, ranks: ranks, pollAnswersLoading: pollAnswersLoading, threadLoading: threadLoading, groupingPhotos: true, autoplayMedia: initialData.autoplayMedia, searchState: searchState, animatedEmojiStickers: bigEmojiEnabled ? animatedEmojiStickers : [:], topFixedMessages: atStart ? topMessages : nil, customChannelDiscussionReadState: customChannelDiscussionReadState, customThreadOutgoingReadState: customThreadOutgoingReadState, addRepliesHeader: atStart && peerId == repliesPeerId && view.earlierId == nil, addWelcomeMessagesHeader: atStart && customChatContents?.kind == .welcomeMessages, updatingMedia: updatingMedia, adMessage: atEnd ? ads.fixed : nil, dynamicAdMessages: atEnd ? ads.opportunistic : [], chatTheme: chatTheme, reactions: reactions, transribeState: overlay.transribe, useLocalVoiceTranscription: uiState.useLocalVoiceTranscription, localVoiceTranscriptions: uiState.localVoiceTranscriptions, topicCreatorId: uiState.topicCreatorId, mediaRevealed: overlay.mediaRevealed, translate: uiState.translate, storyState: uiState.storyState, peerStoryStats: view.peerStoryStats, cachedData: peerView?.cachedData, peer: peer, holeLater: atEnd && view.holeLater, holeEarlier: atStart && hiddenChatsFloor == nil && view.holeEarlier, recommendedChannels: atEnd ? recommendedChannels : nil, includeJoin: atEnd && includeJoin, earlierId: atStart && hiddenChatsFloor == nil ? view.earlierId : nil, laterId: atEnd ? view.laterId : nil, automaticDownload: initialData.autodownloadSettings, savedMessageTags: savedMessageTags, contentSettings: context.contentSettings, codeSyntaxData: uiState.codeSyntaxes.values, messageEffects: messageEffects, factCheckRevealed: overlay.factCheck, solutionRevealed: overlay.solutionRevealed, quoteRevealed: uiState.quoteRevealed, detailsExpanded: uiState.detailsExpanded, peerStatus: uiState.peerStatus, commonGroups: uiState.commonGroups, monoforumState: uiState.monoforumState, accountPeerId: context.peerId, contentConfig: context.contentConfig, walletFiatRate: uiState.walletFiatRate, fastButtonsMessageId: uiState.fastButtons && atEnd && view.laterId == nil ? slice.entries.last?.message.id : nil).map { entry in
                         if customChatContents?.kind.isAIAssistant == true, entry.renderType == .list, let message = entry.message, !message.flags.contains(.Incoming) {
                             return entry.withUpdatedRenderType(.bubble)
                         }
@@ -10138,6 +10152,7 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
         agentSend?.disposable.dispose()
         lockdownContactsDisposable.dispose()
         lockdownObservers.forEach { NotificationCenter.default.removeObserver($0) }
+        fastButtonsObserver.map { NotificationCenter.default.removeObserver($0) }
         cleanup()
     }
 
@@ -10456,6 +10471,15 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
             }
             return .rejected
         }, with: self, for: .Tab, priority: .high)
+
+        let fastButtonKeys: [[KeyboardKey]] = [[.One, .Keypad1], [.Two, .Keypad2], [.Three, .Keypad3], [.Four, .Keypad4], [.Five, .Keypad5], [.Six, .Keypad6], [.Seven, .Keypad7], [.Eight, .Keypad8], [.Nine, .Keypad9]]
+        for (index, keys) in fastButtonKeys.enumerated() {
+            for key in keys {
+                self.context.window.set(handler: { [weak self] event -> KeyHandlerResult in
+                    return self?.pressFastButton(at: index, event: event) ?? .rejected
+                }, with: self, for: key, priority: .high)
+            }
+        }
         
       
         
@@ -10707,6 +10731,38 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
     }
     
     
+    private func pressFastButton(at index: Int, event: NSEvent) -> KeyHandlerResult {
+        guard let window = self.window, !hasModals(window), !isTextFocusOutsideInput else {
+            return .rejected
+        }
+        guard event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty else {
+            return .rejected
+        }
+        let presentation = chatInteraction.presentation
+        guard presentation.state == .normal, presentation.effectiveInput.inputText.isEmpty else {
+            return .rejected
+        }
+        var target: Message?
+        genericView.history.enumerateItems(with: { item in
+            guard let row = item as? ChatHistoryMessageRow else {
+                return true
+            }
+            if row.entry.additionalData.fastButtons {
+                target = row.message
+            }
+            return false
+        })
+        guard let message = target, let markup = message.replyMarkup, markup.flags.contains(.inline) else {
+            return .rejected
+        }
+        let buttons = markup.rows.flatMap { $0.buttons }
+        guard index < ChatCompactChrome.fastButtonsLimit, buttons.indices.contains(index) else {
+            return .rejected
+        }
+        chatInteraction.processBotKeyboard(with: message).proccess(buttons[index], { _ in })
+        return .invoked
+    }
+
     private var isTextFocusOutsideInput: Bool {
         guard let responder = context.window.firstResponder as? NSTextView else {
             return false

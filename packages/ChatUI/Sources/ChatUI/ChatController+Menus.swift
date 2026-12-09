@@ -106,6 +106,13 @@ extension ChatController {
                     }, itemImage: MenuAnimation.menu_show_info.value))
                 }
 
+                if FastSettings.fastButtonsMode, let bot = peerViewMainPeer(peerView) as? TelegramUser, bot.botInfo != nil {
+                    let enabled = FastSettings.isFastButtonsBot(peerId)
+                    items.append(ContextMenuItem(L.chat.contextFastButtonsMode, handler: {
+                        FastSettings.setFastButtonsBot(peerId, enabled: !enabled)
+                    }, state: enabled ? .on : nil, itemImage: MenuAnimation.menu_folder_bot.value))
+                }
+
 
                 if let notificationSettings = peerView.notificationSettings as? TelegramPeerNotificationSettings, !self.isAdChat {
                     if chatInteraction.peerId != context.peerId && chatSidebarKind(chatInteraction.presentation) == nil {

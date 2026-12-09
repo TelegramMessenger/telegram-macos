@@ -5,7 +5,7 @@ meta priority = "medium"
 import developer
 import ui
 
-state settings = ["ready": false, "logs": false, "animateInputEmoji": false, "nativeGraphicContext": false, "remoteVideo": true, "remoteAudio": true, "compactMemory": true, "debugWebApp": false, "network": false, "engine": "mtProtoKit", "activeEngine": "mtProtoKit", "downloads": false, "showPeerId": false, "newsSkipReadHistory": false, "accessibilityTree": true, "newsFeed": false, "debug": false, "loomTools": false, "loomDeveloper": false, "loomMockups": false, "loomOverrides": false, "loomPermissions": false, "inspectorAvailable": false, "inspector": false, "inspectorInput": false, "loomUpdates": ""] from developer.settings()
+state settings = ["ready": false, "logs": false, "animateInputEmoji": false, "nativeGraphicContext": false, "remoteVideo": true, "remoteAudio": true, "compactMemory": true, "debugWebApp": false, "network": false, "engine": "mtProtoKit", "activeEngine": "mtProtoKit", "downloads": false, "showPeerId": false, "fastButtonsMode": false, "newsSkipReadHistory": false, "accessibilityTree": true, "newsFeed": false, "debug": false, "loomTools": false, "loomDeveloper": false, "loomMockups": false, "loomOverrides": false, "loomPermissions": false, "inspectorAvailable": false, "inspector": false, "inspectorInput": false, "loomUpdates": ""] from developer.settings()
 
 component DevSwitch(title, on, id) {
     HStack(spacing: 0) { Text(title).font(.row).color(.text).lineLimit(1).padding(bottom: 1, trailing: 8); Spacer(); RowSwitch(on: on) }
@@ -38,6 +38,8 @@ SettingsScreen {
             DevSwitch(title: l10n("Developer.Settings.NativeGraphicContext"), on: settings.nativeGraphicContext, id: "nativeGraphicContext").onTap { developer.set("nativeGraphicContext", !settings.nativeGraphicContext) }
             RowSeparator()
             DevSwitch(title: l10n("Developer.Settings.ShowPeerId"), on: settings.showPeerId, id: "showPeerId").onTap { developer.set("showPeerId", !settings.showPeerId) }
+            RowSeparator()
+            DevSwitch(title: l10n("Developer.Settings.FastButtonsMode"), on: settings.fastButtonsMode, id: "fastButtonsMode").onTap { developer.set("fastButtonsMode", !settings.fastButtonsMode) }
             if settings.newsFeed {
                 RowSeparator()
                 DevSwitch(title: l10n("Developer.Settings.NewsSkipReadHistory"), on: settings.newsSkipReadHistory, id: "newsSkipReadHistory").onTap { developer.set("newsSkipReadHistory", !settings.newsSkipReadHistory) }
