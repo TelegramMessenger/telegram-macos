@@ -76,7 +76,21 @@ open class MagnifyView : NSView {
         add(magnify: -0.5, for: NSMakePoint(containerView.frame.width/2, containerView.frame.height/2), animated: true)
         magnifyUpdater.set(.single(magnify) |> delay(0.2, queue: .mainQueue()))
     }
-    
+
+    public func zoom(scrollEvent event: NSEvent) {
+        let deviceDelta = event.isDirectionInvertedFromDevice ? -event.scrollingDeltaY : event.scrollingDeltaY
+        let points = event.hasPreciseScrollingDeltas ? deviceDelta : deviceDelta * 15
+        guard points != 0 else { return }
+        let current = magnify
+        var target = min(max(minMagnify, current * exp(points * 0.01)), maxMagnify)
+        if (current < 1 && target > 1) || (current > 1 && target < 1) || (abs(target - 1) < 0.01 && abs(target - 1) < abs(current - 1)) {
+            target = 1
+        }
+        guard target != current else { return }
+        add(magnify: target - current, for: containerView.convert(event.locationInWindow, from: nil))
+        magnifyUpdater.set(.single(magnify) |> delay(0.2, queue: .mainQueue()))
+    }
+
     open override func layout() {
         super.layout()
         updateLayout(size: frame.size, transition: .immediate)

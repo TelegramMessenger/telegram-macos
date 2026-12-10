@@ -413,9 +413,14 @@ public class GalleryPageController : NSObject, NSPageControllerDelegate {
             return self?.controller.selectedViewController?.view
         }, with: self, priority: .high)
         
-        window.set(mouseHandler: { [weak self] (_) -> KeyHandlerResult in
+        window.set(mouseHandler: { [weak self] event -> KeyHandlerResult in
             if let strongSelf = self {
                 if strongSelf.lockedTransition {
+                    return .invoked
+                } else if event.modifierFlags.contains(.command), !hasModals(strongSelf.window), let view = strongSelf.controller.selectedViewController?.view as? MagnifyView {
+                    if event.momentumPhase.isEmpty {
+                        view.zoom(scrollEvent: event)
+                    }
                     return .invoked
                 } else {
                     return .invokeNext
