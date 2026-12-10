@@ -320,6 +320,17 @@ struct ChatLoomDrawnRichTextContent {
         return pieces.contains(where: containsText)
     }
 
+    var hasDrawable: Bool {
+        func containsDrawable(_ piece: Piece) -> Bool {
+            switch piece {
+            case .text, .element: return true
+            case let .group(_, children): return children.contains(where: containsDrawable)
+            default: return false
+            }
+        }
+        return pieces.contains(where: containsDrawable)
+    }
+
     private mutating func nextId() -> String {
         local += 1
         return "\(scope)\(local)"

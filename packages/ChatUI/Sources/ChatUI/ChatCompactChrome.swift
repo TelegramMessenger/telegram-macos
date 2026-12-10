@@ -684,7 +684,7 @@ extension ChatCompactChrome {
         var boostMarks: [ChatLoomTextBubble.Check] = []
         guard let boostWidth = addBoost(header, right: chrome.frame.maxX - ChatCompactRowGeometry.bubbleInset, y: ChatCompactRowGeometry.topOffset - 1, marks: &boostMarks, add: { chrome.add("bb", $0, at: $1) }) else { return false }
         chrome.extras.marks += boostMarks
-        if let badge = header.badge {
+        if let badge = header.badge, badge.layoutSize.width > 0 {
             let origin = CGPoint(x: chrome.frame.maxX - ChatCompactRowGeometry.bubbleInset - badge.layoutSize.width - boostWidth, y: ChatCompactRowGeometry.topOffset - 1)
             if let color = header.badgeBox {
                 let padding = ChatRowGeometry.adminBadgePadding

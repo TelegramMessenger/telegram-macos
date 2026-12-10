@@ -503,7 +503,7 @@ final class ChatCompactTextItem: HostedRowItem, ChatFloatingAvatarRow, ChatCompa
         }
         for layout in layouts {
             var content = ChatLoomDrawnRichTextContent(theme: theme, photo: photo, hostsMedia: true)
-            guard content.map(layout, at: .zero), content.hasText else { return false }
+            guard content.map(layout, at: .zero), content.hasDrawable else { return false }
         }
         return true
     }
@@ -1284,7 +1284,7 @@ final class ChatCompactTextItem: HostedRowItem, ChatFloatingAvatarRow, ChatCompa
                                                     photo: .init(message: message, account: context.account, copyProtected: message.isCopyProtected(cachedData: chatInteraction.presentation.cachedData)),
                                                     hostsMedia: true, clip: richBleedClip(bubble: geometry.bubbleFrame),
                                                     spoilersRevealed: chatInteraction.presentation.interfaceState.revealedSpoilers.contains(message.id))
-            guard rich.map(richLayout, at: richOrigin), rich.hasText else { return nil }
+            guard rich.map(richLayout, at: richOrigin), rich.hasDrawable else { return nil }
             let unsupported = richLayout.items.compactMap { item -> InstantPageV2UnsupportedItem? in
                 if case let .unsupported(unsupported) = item { return unsupported }
                 return nil
@@ -1667,7 +1667,7 @@ final class ChatCompactTextItem: HostedRowItem, ChatFloatingAvatarRow, ChatCompa
                                                marks: &boostMarks, add: { add("lbb", $0, $1) }) else { return false }
             chrome.marks += boostMarks
         }
-        if let badge = header.badge {
+        if let badge = header.badge, badge.layoutSize.width > 0 {
             let origin = CGPoint(x: name.x + author.layoutSize.width + ChatRowGeometry.listAdminBadgeSpacing(statusWidth: header.statusWidth) + header.boostWidth, y: ChatCompactRowGeometry.listTopOffset + 1)
             if let color = header.badgeBox {
                 let padding = ChatRowGeometry.adminBadgePadding
@@ -1835,7 +1835,7 @@ extension ChatCompactChrome {
         var boostMarks: [ChatLoomTextBubble.Check] = []
         guard let boostWidth = ChatCompactChrome.addBoost(header, right: frame.maxX - ChatCompactRowGeometry.bubbleInset, y: y, marks: &boostMarks, add: { add("bb", $0, at: $1) }) else { return false }
         extras.marks += boostMarks
-        if let badge = header.badge {
+        if let badge = header.badge, badge.layoutSize.width > 0 {
             let origin = CGPoint(x: frame.maxX - ChatCompactRowGeometry.bubbleInset - badge.layoutSize.width - boostWidth, y: y)
             if let color = header.badgeBox {
                 let padding = ChatRowGeometry.adminBadgePadding
