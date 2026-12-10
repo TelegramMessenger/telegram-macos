@@ -1,4 +1,4 @@
-import AlertsUI
+import ModalAlerts
 import Cocoa
 import InputDataUI
 import Localization
@@ -44,7 +44,7 @@ public enum StarGiftOfferLoomLibrary {
         }
         libraries.implement("giftOffer.tonAmount") { args in
             let raw = args[0].text
-            guard FragmentGiftPriceLimits.allowsReplacementText(raw) else { return .null }
+            guard fragmentGiftPriceAllowsReplacementText(raw) else { return .null }
             let text = raw.first == "." || raw.first == "," ? "0" + raw : raw
             if let amount = fragmentGiftPriceNanotons(text) {
                 return .int(Int(amount))

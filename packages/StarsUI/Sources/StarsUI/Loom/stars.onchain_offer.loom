@@ -12,8 +12,8 @@ import ui
 
 state giftTitle = ""
 state giftNumber = 0
-state minText = ""
-state maxText = ""
+state giftMinimum = nil
+state giftFeeBasisPoints = nil
 state amountText = ""
 state duration = 86400
 state durations = [21600, 43200, 86400, 129600, 172800, 259200]
@@ -21,32 +21,68 @@ state balance = nil from onchainOffer.balance()
 state preparing = false
 state button = ["title": "StarGift.Nft.OfferToBuy", "enabled": false, "destructive": false]
 
-func buttonFor(q, bal, busy) = busy
+let nanotonsPerGram = 1000000000
+let offerMaximum = 1000000000000000
+let minimumStep = 100000000
+
+func offerMinimum() {
+    let minimum = max(nanotonsPerGram, giftMinimum ?? 0)
+    let remainder = minimum % minimumStep
+    return minimum >= offerMaximum || remainder == 0 ? minimum : minimum + (minimumStep - remainder)
+}
+
+func filterAmountInput(text) = join(regexFindAll(text, "[0-9.,]+", 17), "")
+
+func offerAmount(text) {
+    let value = trim(text)
+    let parts = split(replace(value, ",", "."), ".")
+    let whole = parseInt(first(parts))
+    let fraction = parts[1] ?? ""
+    let valid = regexMatches(value, "^[0-9]+([.,][0-9]*)?$") == true &&
+        whole != nil && whole <= offerMaximum / nanotonsPerGram && count(fraction) <= 9
+    let amount = valid ? whole * nanotonsPerGram + parseInt(padEnd(fraction, 9, "0")) : nil
+    return amount != nil && amount >= offerMinimum() && amount <= offerMaximum ? amount : nil
+}
+
+func ownerProceeds(amount) {
+    let basisPoints = clamp(giftFeeBasisPoints ?? 200, 0, 10000)
+    let remainder = amount % 10000
+    let fractionalFee = remainder * basisPoints
+    let fee = (amount - remainder) / 10000 * basisPoints + (fractionalFee - fractionalFee % 10000) / 10000
+    return amount - fee
+}
+
+func gramsText(amount) {
+    let formatted = onchainOffer.formatAmount(amount) ?? ""
+    return l10n(formatted == "1" ? "TonAmountFormat.Gram" : "TonAmountFormat.Grams", formatted)
+}
+
+func buttonFor(amount, bal, busy) = busy
     ? ["title": l10n("StarGift.OnchainOffer.Preparing"), "enabled": false, "destructive": false]
-    : q.amount != nil
-        ? ["title": l10n("StarGift.OnchainOffer.OfferAmount", q.grams ?? ""), "enabled": bal == nil ? true : q.amount <= bal, "destructive": false]
+    : amount != nil
+        ? ["title": l10n("StarGift.OnchainOffer.OfferAmount", gramsText(amount)), "enabled": bal == nil ? true : amount <= bal, "destructive": false]
         : ["title": "StarGift.Nft.OfferToBuy", "enabled": false, "destructive": false]
 
 func durationMenu() = map(durations, d => ["title": l10n("Timer.Hours_other", d / 3600), "id": d])
 
 on appear() {
-    button = buttonFor(onchainOffer.quote(amountText), balance, preparing)
+    button = buttonFor(offerAmount(amountText), balance, preparing)
 }
 
 on change(name) {
     if name == "balance" {
-        button = buttonFor(onchainOffer.quote(amountText), balance, preparing)
+        button = buttonFor(offerAmount(amountText), balance, preparing)
     }
 }
 
 on input(id, raw) {
     if id == "amount" {
-        let filtered = onchainOffer.filterInput(raw)
+        let filtered = filterAmountInput(raw)
         if filtered != amountText {
             amountText = filtered
         }
         onchainOffer.syncDraft(amountText, duration)
-        button = buttonFor(onchainOffer.quote(amountText), balance, preparing)
+        button = buttonFor(offerAmount(amountText), balance, preparing)
     }
 }
 
@@ -57,34 +93,34 @@ on submit(id) {
 }
 
 on primary() {
-    let q = onchainOffer.quote(amountText)
-    if q.amount == nil {
+    let amount = offerAmount(amountText)
+    if amount == nil {
         ui.shake("amount")
     } else if !preparing {
         preparing = true
-        button = buttonFor(q, balance, true)
+        button = buttonFor(amount, balance, true)
         onchainOffer.submit("offerSettled", amountText, duration)
     }
 }
 
 on link(url) {
     if url == "deposit" {
-        let q = onchainOffer.quote(amountText)
-        if q.amount != nil && !preparing {
+        let amount = offerAmount(amountText)
+        if amount != nil && !preparing {
             preparing = true
-            button = buttonFor(q, balance, true)
+            button = buttonFor(amount, balance, true)
             onchainOffer.submit("offerSettled", amountText, duration)
         }
     }
 }
 
 on balanceTap() {
-    let q = onchainOffer.quote(amountText)
-    let insufficient = balance == nil || q.amount == nil ? false : q.amount > balance
+    let amount = offerAmount(amountText)
+    let insufficient = balance == nil || amount == nil ? false : amount > balance
     if insufficient {
         if !preparing {
             preparing = true
-            button = buttonFor(q, balance, true)
+            button = buttonFor(amount, balance, true)
             onchainOffer.submit("offerSettled", amountText, duration)
         }
     } else if !preparing {
@@ -94,7 +130,7 @@ on balanceTap() {
 
 on offerSettled() {
     preparing = false
-    button = buttonFor(onchainOffer.quote(amountText), balance, false)
+    button = buttonFor(offerAmount(amountText), balance, false)
 }
 
 on select(id) {
@@ -123,10 +159,8 @@ on close() {
 
 ScrollView {
     VStack(spacing: 0, alignment: .leading) {
-        let q = onchainOffer.quote(amountText)
-        let amount = q.amount
-        let fiat = q.fiat ?? ""
-        let proceedsRaw = q.proceeds ?? ""
+        let amount = offerAmount(amountText)
+        let fiat = amount != nil ? (onchainOffer.fiatEstimate(amount) ?? "") : ""
         let insufficient = balance == nil || amount == nil ? false : amount > balance
         let invalid = amountText != "" && amount == nil
         SectionGap().frame(height: 14)
@@ -145,14 +179,17 @@ ScrollView {
         if insufficient {
             Footer(text: l10n("StarGift.OnchainOffer.InsufficientFunds", l10n("Wallet.SendController.DepositFunds"))).color(.red).id("help")
         } else if invalid {
+            let minText = onchainOffer.formatAmount(offerMinimum()) ?? ""
+            let maxText = onchainOffer.formatAmount(offerMaximum) ?? ""
             Footer(text: l10n("StarGift.OnchainOffer.OfferAmountLimits", minText, maxText), bold: false).color(.red).id("help")
         } else {
+            let proceedsRaw = amount != nil ? (onchainOffer.formatAmount(ownerProceeds(amount)) ?? "") : ""
             let proceeds = proceedsRaw != "" ? l10n("TonAmountFormat.Gram", proceedsRaw) : ""
             Text {
                 Span(l10n("StarGift.OnchainOffer.OfferAmountExplanation"))
                 Span("\(giftTitle) #\(giftNumber).").weight("medium")
                 Span(" " + (proceeds != "" ? l10n("StarGift.OnchainOffer.FeeIncludedOwnerReceives", proceeds) : l10n("StarGift.OnchainOffer.FeeIncluded")))
-            }.font(.caption).color(.listGray).padding(leading: 34, top: 9, bottom: 2, trailing: 20).id("help")
+            }.font(.caption).color(.listGray).padding(leading: headerInset, top: 9, bottom: 2, trailing: pageInset).id("help")
         }
         SectionGap().frame(height: 16)
         Card {

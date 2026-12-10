@@ -15,8 +15,64 @@ state changing = false
 state amountText = ""
 state accepted = ""
 state button = ["title": "Star.Nft.Sell.Button.Sell", "enabled": false, "destructive": false]
+state price = nil from fragmentPrice.model()
 
-func buttonFor(text) = ["title": changing ? "FragmentGift.Price.SavePrice" : "Star.Nft.Sell.Button.Sell", "enabled": fragmentPrice.valid(text) != nil, "destructive": false]
+let defaultMinimum = 10000000
+let defaultMaximum = 1000000000000000
+let nanotonsPerTon = 1000000000
+
+func priceLimits() {
+    let minimum = price.min > 0 ? price.min : defaultMinimum
+    let maximum = price.max > 0 ? price.max : defaultMaximum
+    return minimum - maximum > 0 ? ["min": defaultMinimum, "max": defaultMaximum] : ["min": minimum, "max": maximum]
+}
+
+func wholeDigits(text) = regexExtract(text, "^0*([1-9][0-9]*)$", 1) ?? "0"
+
+func nanotons(text) {
+    let value = trim(text)
+    let parts = split(replace(value, ",", "."), ".")
+    let fraction = parts[1] ?? ""
+    let valid = regexMatches(value, "^[0-9]+([.,][0-9]*)?$") && count(fraction) <= 9
+    let amount = valid ? parseInt(wholeDigits(parts[0]) + padEnd(fraction, 9, "0")) : nil
+    return amount > 0 ? amount : nil
+}
+
+func inputText(amount) {
+    let remainder = amount % nanotonsPerTon
+    let whole = (amount - remainder) / nanotonsPerTon
+    let digits = padStart(str(abs(remainder)), remainder < 0 ? 8 : 9, "0")
+    let fraction = regexExtract(digits, "^([0-9]*[1-9])0*$", 1)
+    let sign = remainder < 0 ? "-" : ""
+    return remainder == 0 ? str(whole) : "\(whole).\(sign)\(fraction)"
+}
+
+func correctedInput(text) {
+    let parts = split(replace(text, ",", "."), ".")
+    let whole = wholeDigits(parts[0])
+    let value = count(parts) == 2 ? whole + "." + substring(parts[1], 0, 2) : whole
+    let valid = price != nil && regexMatches(text, "^[0-9.,]*$") && count(parts) <= 2
+    let amount = nanotons(value)
+    let maximum = priceLimits().max
+    let clamped = amount == nil ? whole != "0" : amount - maximum > 0
+    return !valid ? nil : text == "" ? ["text": "", "clamped": false] : ["text": clamped ? inputText(maximum) : value, "clamped": clamped]
+}
+
+func validAmount(text) {
+    let amount = nanotons(text)
+    let limits = priceLimits()
+    return price != nil && amount != nil && amount - limits.min >= 0 && amount - limits.max <= 0 ? amount : nil
+}
+
+func priceLabel(amount) = price == nil ? nil : "\(fragmentPrice.displayAmount(amount)) TON"
+
+func buttonFor(text) = ["title": changing ? "FragmentGift.Price.SavePrice" : "Star.Nft.Sell.Button.Sell", "enabled": validAmount(text) != nil, "destructive": false]
+
+on change(name) {
+    if name == "price" && price.initialAmount != nil {
+        amountText = inputText(price.initialAmount)
+    }
+}
 
 on appear() {
     accepted = amountText
@@ -26,7 +82,7 @@ on appear() {
 on input(id, raw) {
     if id == "price" {
         if raw != accepted {
-            let corrected = fragmentPrice.correct(raw)
+            let corrected = correctedInput(raw)
             if corrected != nil {
                 accepted = corrected.text
                 if corrected.clamped {
@@ -48,7 +104,7 @@ on submit(id) {
 }
 
 on primary() {
-    let amount = fragmentPrice.valid(amountText)
+    let amount = validAmount(amountText)
     if amount == nil {
         ui.shake("price")
     } else {
@@ -58,7 +114,7 @@ on primary() {
 
 ScrollView {
     VStack(spacing: 0, alignment: .leading) {
-        let limits = fragmentPrice.limits()
+        let limits = priceLimits()
         SectionGap().frame(height: 10)
         Card(trailing: 0) {
             HStack(spacing: 0) {
@@ -68,7 +124,7 @@ ScrollView {
                 TextField(l10n("FragmentGift.Price.PriceInTON"), text: $amountText).limit(30).allow("[0-9.,]").id("price").fillWidth().onChange { emit("input", "price", amountText) }.onTap { emit("submit", "price") }
             }.pixelCenter("round").padding(leading: 14, top: 11, bottom: 11, trailing: 14).fillWidth()
         }
-        Footer(text: l10n("FragmentGift.Price.AllowedPrice", limits.minText, limits.maxText), bold: false).id("range")
+        Footer(text: l10n("FragmentGift.Price.AllowedPrice", priceLabel(limits.min), priceLabel(limits.max)), bold: false).id("range")
         SectionGap().frame(height: 10)
     }
 }.background(.background).fillHeight()

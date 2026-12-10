@@ -24,18 +24,18 @@ class FrameworkTests(unittest.TestCase):
 
     def test_explicit_sparkle2_framework_is_supported(self):
         with tempfile.TemporaryDirectory() as temporary:
-            framework = self.framework(Path(temporary), "2.9.6")
-            self.assertEqual(build.framework_path(framework, version="2.9.6"), framework.resolve())
+            framework = self.framework(Path(temporary), "2.10.1")
+            self.assertEqual(build.framework_path(framework, version="2.10.1"), framework.resolve())
 
     def test_sparkle1_cannot_be_used_for_a_sparkle2_client(self):
         with tempfile.TemporaryDirectory() as temporary:
             framework = self.framework(Path(temporary), "1.21.0")
-            with self.assertRaisesRegex(ValueError, "2.9.6"):
-                build.framework_path(framework, version="2.9.6")
+            with self.assertRaisesRegex(ValueError, "2.10.1"):
+                build.framework_path(framework, version="2.10.1")
 
     def test_sparkle2_cannot_replace_unchanged_baseline_framework(self):
         with tempfile.TemporaryDirectory() as temporary:
-            framework = self.framework(Path(temporary), "2.9.6")
+            framework = self.framework(Path(temporary), "2.10.1")
             with self.assertRaisesRegex(ValueError, "1.21.0"):
                 build.framework_path(framework, version="1.21.0")
 
@@ -60,7 +60,7 @@ class FrameworkTests(unittest.TestCase):
             root = Path(temporary)
             framework = self.framework(root, "1.21.0")
             with patch.object(build.subprocess, "run") as run:
-                with self.assertRaisesRegex(ValueError, "requires Sparkle 2.9.6"):
+                with self.assertRaisesRegex(ValueError, "requires Sparkle 2.10.1"):
                     build.build(root / "output", framework)
             self.assertFalse(run.called)
 
@@ -116,26 +116,26 @@ class MigrationTests(unittest.TestCase):
         spec.loader.exec_module(cls.migration)
 
     def test_framework_only_success_does_not_satisfy_production_gate(self):
-        evidence = {"client_framework": "2.9.6", "installed_framework": "2.9.6", "installed_version": "101", "installer_started": True}
+        evidence = {"client_framework": "2.10.1", "installed_framework": "2.10.1", "installed_version": "101", "installer_started": True}
         self.assertTrue(self.migration.transition_failures("sparkle2-to-sparkle2-eddsa", evidence))
         self.assertEqual(self.migration.COVERAGE, "deploy versions and sign_update output installed by the production adapter")
 
     def test_modern_transition_requires_deploy_and_production_evidence(self):
-        evidence = {"client_framework": "2.9.6", "installed_framework": "2.9.6", "installed_version": "101", "installer_started": True}
+        evidence = {"client_framework": "2.10.1", "installed_framework": "2.10.1", "installed_version": "101", "installer_started": True}
         self.assertTrue(self.migration.transition_failures("sparkle2-to-sparkle2-eddsa", evidence))
 
     def test_old_client_must_load_legacy_and_install_sparkle2(self):
-        evidence = {"client_framework": "1.21.0", "installed_framework": "2.9.6", "installed_version": "101", "installer_started": True}
+        evidence = {"client_framework": "1.21.0", "installed_framework": "2.10.1", "installed_version": "101", "installer_started": True}
         self.assertEqual(self.migration.transition_failures("old121-to-sparkle2-dsa", evidence), [])
-        evidence["client_framework"] = "2.9.6"
+        evidence["client_framework"] = "2.10.1"
         self.assertTrue(self.migration.transition_failures("old121-to-sparkle2-dsa", evidence))
 
     def test_version_plist_alone_cannot_prove_installation(self):
-        evidence = {"client_framework": "2.9.6", "installed_framework": "2.9.6", "installed_version": "101"}
+        evidence = {"client_framework": "2.10.1", "installed_framework": "2.10.1", "installed_version": "101"}
         self.assertTrue(self.migration.transition_failures("sparkle2-to-sparkle2-eddsa", evidence))
 
     def test_old_installed_framework_or_version_fails_transition(self):
-        evidence = {"client_framework": "2.9.6", "installed_framework": "2.9.6", "installed_version": "101", "installer_started": True}
+        evidence = {"client_framework": "2.10.1", "installed_framework": "2.10.1", "installed_version": "101", "installer_started": True}
         for key, value in [("installed_framework", "1.21.0"), ("installed_version", "100")]:
             with self.subTest(key=key):
                 self.assertTrue(self.migration.transition_failures("sparkle2-to-sparkle2-eddsa", dict(evidence, **{key: value})))
@@ -174,8 +174,8 @@ class MigrationTests(unittest.TestCase):
                 elif "sign-feed" in arguments:
                     signed_feeds.append(Path(arguments[2]).read_bytes())
                 elif arguments[0].endswith("Contents/MacOS/UpdLab"):
-                    runtime = "1.21.0" if self.migration.SCENARIOS[0] in arguments[0] else "2.9.6"
-                    stdout = json.dumps({"version": "101" if installed else "100", "framework": "2.9.6" if installed else runtime}).encode()
+                    runtime = "1.21.0" if self.migration.SCENARIOS[0] in arguments[0] else "2.10.1"
+                    stdout = json.dumps({"version": "101" if installed else "100", "framework": "2.10.1" if installed else runtime}).encode()
                 elif kwargs.get("text"):
                     stdout = "signature"
                 return SimpleNamespace(stdout=stdout)
@@ -183,7 +183,7 @@ class MigrationTests(unittest.TestCase):
             def measured_run(arguments, environment, output, **options):
                 nonlocal installed
                 legacy = self.migration.SCENARIOS[0] in environment["TG_UPDATE_ARCH_LAB_HOST"]
-                runtime = "1.21.0" if legacy else "2.9.6"
+                runtime = "1.21.0" if legacy else "2.10.1"
                 feed = Path(urlparse(environment["TG_UPDATE_ARCH_LAB_FEED"]).path)
                 self.assertEqual(signed_feeds[-1], feed.read_bytes())
                 enclosure = XML.fromstring(feed.read_bytes()).find("channel/item/enclosure")

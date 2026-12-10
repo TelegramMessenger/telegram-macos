@@ -1,4 +1,5 @@
 import XCTest
+import ChatActivityGeometry
 import TGUIKit
 import TelegramTheme
 import ShortPeerRow

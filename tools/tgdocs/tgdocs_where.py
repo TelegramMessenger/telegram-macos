@@ -3,8 +3,9 @@ import os
 import re
 import subprocess
 
+from tgdocs_modules import LIBRARIES_PATH
+
 STRINGS_PATH = "Telegram-Mac/en.lproj/Localizable.strings"
-LIBRARIES_PATH = "packages/LoomTelegram/Sources/LoomTelegram/TelegramLibraries.swift"
 CODE_PATHS = ["packages", "Telegram-Mac", "TelegramShare", "tools", ":(exclude)packages/*/Sources/*/Strings+*.swift"]
 LINE_WIDTH = 200
 STRING_ENTRY = re.compile(r'^\s*"((?:[^"\\]|\\.)*)"\s*=\s*"((?:[^"\\]|\\.)*)"\s*;', re.M)

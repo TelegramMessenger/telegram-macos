@@ -284,7 +284,7 @@ component TabItem(item) {
 
 component Tabs() {
     ZStack(alignment: .topLeading) {
-        ScrollView(.horizontal, reveal: "tab." + tab) {
+        ScrollView(.horizontal, reveal: "tab." + tab, wheel: "horizontal") {
             Spacer().frame(width: 6, height: 36)
             for item in tabs() key item.id {
                 TabItem(item: item)
@@ -341,7 +341,7 @@ component SearchStatus() {
 ZStack(alignment: .topLeading) {
     if restriction != "" {
         ZStack {
-            Text(restriction).font(size: 13).color(.secondary).textAlign(.center).padding(h: 20)
+            Text(restriction).font(size: 13).color(.secondary).textAlign(.center).padding(h: pageInset)
         }.fillWidth().fillHeight().background(.card).pressOpacity(1).onTap { }.id("restriction")
     } else {
         VStack(spacing: 0) {

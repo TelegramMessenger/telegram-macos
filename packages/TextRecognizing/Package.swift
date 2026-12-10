@@ -17,6 +17,7 @@ let package = Package(
         // .package(url: /* package url */, from: "1.0.0"),
         .package(name: "Loom", path: "../Loom"),
         .package(name: "SharedCore", path: "../SharedCore"),
+        .package(name: "LoomNativeShimmer", path: "../LoomNativeShimmer"),
         .package(name: "Translate", path: "../Translate"),
         .package(name: "DocumentXPC", path: "../DocumentXPC"),
         .package(name: "rnoise", path: "../../submodules/telegram-ios/third-party/rnnoise"),
@@ -29,6 +30,7 @@ let package = Package(
             dependencies: [.product(name: "LoomCore", package: "Loom"),
                            .product(name: "LoomUI", package: "Loom"),
                            .product(name: "SharedCore", package: "SharedCore"),
+                           .product(name: "LoomNativeShimmer", package: "LoomNativeShimmer"),
                            .product(name: "Translate", package: "Translate", condition: nil),
                            .product(name: "DocumentXPC", package: "DocumentXPC")]),
         .testTarget(

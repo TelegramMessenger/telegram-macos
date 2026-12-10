@@ -1,21 +1,31 @@
-import Cocoa
+import Foundation
 import TGUIKit
 import TelegramUtils
 import LoomCore
 import LoomTelegram
 
-public var APP_VERSION_STRING: String {
-    var vText = "\(Bundle.main.infoDictionary?["CFBundleShortVersionString"] ?? "1").\(Bundle.main.infoDictionary?["CFBundleVersion"] ?? "0")"
+private var appVersionComponents: (shortVersion: String?, buildNumber: String?, channel: String) {
+    let info = Bundle.main.infoDictionary
+    let channel: String
     #if STABLE
-    vText += " Stable"
+    channel = "Stable"
     #elseif APP_STORE
-    vText += " AppStore"
+    channel = "AppStore"
     #elseif ALPHA
-    vText += " Alpha"
+    channel = "Alpha"
     #else
-    vText += " Beta"
+    channel = "Beta"
     #endif
-    return vText
+    return (
+        (info?["CFBundleShortVersionString"]).map { String(describing: $0) },
+        (info?["CFBundleVersion"]).map { String(describing: $0) },
+        channel
+    )
+}
+
+public var APP_VERSION_STRING: String {
+    let version = appVersionComponents
+    return "\(version.shortVersion ?? "1").\(version.buildNumber ?? "0") \(version.channel)"
 }
 
 public enum AboutLoomLibrary {
@@ -26,9 +36,12 @@ public enum AboutLoomLibrary {
     }()
 
     public static func state() -> [String: Value] {
-        ["info": .record([
+        let version = appVersionComponents
+        return ["info": .record([
             "name": .string(appName),
-            "version": .string(APP_VERSION_STRING),
+            "shortVersion": version.shortVersion.map(Value.string) ?? .null,
+            "buildNumber": version.buildNumber.map(Value.string) ?? .null,
+            "channel": .string(version.channel),
             "year": .string(yearFormatter.string(from: Date())),
         ])]
     }

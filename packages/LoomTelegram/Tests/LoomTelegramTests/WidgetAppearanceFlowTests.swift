@@ -66,8 +66,16 @@ final class WidgetAppearanceFlowTests: XCTestCase {
         return result
     }
 
-    private func state(mode: String, bubbled: Bool, revision: Int = 1, palette: Int = 1) -> Value {
-        .record(["mode": .string(mode), "bubbled": .bool(bubbled), "g": .int(palette), "monochrome": .bool(false), "monochromeBorder": .string(""), "minimalist": .string("widgetAppearance:min:\(revision)"), "colorful": .string("widgetAppearance:colorful:\(revision)")])
+    private func state(systemBased: Bool = false, isDark: Bool = false, bubbled: Bool, previewRevision: Int = 1, paletteRevision: Int = 1) -> Value {
+        .record([
+            "systemBased": .bool(systemBased),
+            "isDark": .bool(isDark),
+            "bubbled": .bool(bubbled),
+            "paletteRevision": .int(paletteRevision),
+            "previewRevision": .int(previewRevision),
+            "monochrome": .bool(false),
+            "accentRGB": .int(0),
+        ])
     }
 
     func testModes() throws {
@@ -77,7 +85,7 @@ final class WidgetAppearanceFlowTests: XCTestCase {
         XCTAssertEqual(document.meta["ready"], .string("data"))
         XCTAssertTrue(texts(in: runtime).contains("Appearance"))
         XCTAssertNil(element("system", in: runtime))
-        calls.update?(state(mode: "system", bubbled: true))
+        calls.update?(state(systemBased: true, isDark: true, bubbled: true))
         for text in ["System", "Dark", "Light", "Chat Mode", "Minimalist", "Colorful"] {
             XCTAssertTrue(texts(in: runtime).contains(text), text)
         }
@@ -86,23 +94,23 @@ final class WidgetAppearanceFlowTests: XCTestCase {
         try tap("dark", in: runtime)
         try tap("light", in: runtime)
         XCTAssertEqual(calls.actions, ["mode:system", "mode:dark", "mode:light"])
-        calls.update?(state(mode: "light", bubbled: true))
+        calls.update?(state(bubbled: true))
         XCTAssertEqual(Array(images(in: runtime).prefix(3)), ["widgetAppearance.system:1", "widgetAppearance.dark:1", "widgetAppearance.light.active:1"])
         XCTAssertEqual(element("light", in: runtime)?.style.accessibilityLabel, "Light")
-        calls.update?(state(mode: "light", bubbled: true, palette: 2))
+        calls.update?(state(bubbled: true, paletteRevision: 2))
         XCTAssertEqual(Array(images(in: runtime).prefix(3)), ["widgetAppearance.system:2", "widgetAppearance.dark:2", "widgetAppearance.light.active:2"])
     }
 
     func testChatModeAndPreviews() throws {
         let calls = Calls()
         let (runtime, _) = try screen(calls)
-        calls.update?(state(mode: "dark", bubbled: false))
+        calls.update?(state(isDark: true, bubbled: false))
         XCTAssertTrue(images(in: runtime).contains("widgetAppearance:min:1"))
         XCTAssertTrue(images(in: runtime).contains("widgetAppearance:colorful:1"))
         try tap("colorful", in: runtime)
         try tap("minimalist", in: runtime)
         XCTAssertEqual(calls.actions, ["bubbled:1", "bubbled:0"])
-        calls.update?(state(mode: "light", bubbled: false, revision: 2))
+        calls.update?(state(bubbled: false, previewRevision: 2))
         XCTAssertTrue(images(in: runtime).contains("widgetAppearance:min:2"))
         XCTAssertFalse(images(in: runtime).contains("widgetAppearance:min:1"))
     }

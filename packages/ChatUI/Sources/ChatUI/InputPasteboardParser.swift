@@ -1,4 +1,5 @@
 import Cocoa
+import ChatPermissions
 import ImageDecodeXPC
 import DocumentXPC
 import TelegramCore
@@ -11,7 +12,8 @@ import TelegramMedia
 import TelegramMediaUtils
 import ChatHistoryModel
 import AlertsUI
-import PremiumUI
+import FeatureNavigation
+import InputDataUI
 
 public class InputPasteboardParser: NSObject {
 
@@ -60,7 +62,7 @@ public class InputPasteboardParser: NSObject {
             
             files = files.filter { path -> Bool in
                 if let size = fileSize(path.path) {
-                    let exceed = fileSizeLimitExceed(context: context, fileSize: size)
+                    let exceed = AppActions.perform(.featureFileSizeLimitExceed, context, size) ?? true
                     return exceed
                 }
                 return false
@@ -109,7 +111,7 @@ public class InputPasteboardParser: NSObject {
             
             files = files.filter { path -> Bool in
                 if let size = fileSize(path.path) {
-                    let exceed = fileSizeLimitExceed(context: context, fileSize: size)
+                    let exceed = AppActions.perform(.featureFileSizeLimitExceed, context, size) ?? true
                     return exceed
                 }
                 return false
@@ -177,7 +179,7 @@ public class InputPasteboardParser: NSObject {
             
             files = files.filter { path -> Bool in
                 if let size = fileSize(path.path) {
-                    let exceed = fileSizeLimitExceed(context: chatInteraction.interactionContext, fileSize: size)
+                    let exceed = AppActions.perform(.featureFileSizeLimitExceed, chatInteraction.interactionContext, size) ?? true
                     if !exceed { rejectedForSize = true }
                     if exceed {
                         exceedSize = size
@@ -194,7 +196,7 @@ public class InputPasteboardParser: NSObject {
                     chatInteraction.rejectMediaReplacement(entry: .clipboard, mode: .media, context: analyticsContext, reason: rejectedForSize ? .sizeLimit : .fileUnavailable)
                 }
                 journey?.fail(rejectedForSize ? .sizeLimit : .fileUnavailable)
-                showFileLimit(context: chatInteraction.interactionContext, fileSize: exceedSize)
+                AppActions.perform(.featureShowFileLimit, chatInteraction.interactionContext, exceedSize)
                 return false
             }
             if afterSizeCheck < previous {

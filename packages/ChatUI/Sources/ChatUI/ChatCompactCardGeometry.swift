@@ -28,6 +28,7 @@ struct ChatCompactCardGeometry: Equatable {
         var bottomHeight: CGFloat = 0
         var commentsWidth: CGFloat = 0
         var commentsHeight: CGFloat = 0
+        var centeredThread = false
 
         static let none = Chrome()
     }
@@ -85,12 +86,7 @@ struct ChatCompactCardGeometry: Equatable {
             if below {
                 height += rightSize.height
             } else if rightSize.width > 0, reactions.oneLine {
-                width = max(contentSize.width, last)
-                if width + rightSize.width < blockWidth {
-                    width += last + rightSize.width > contentSize.width ? rightSize.width + Row.dateGap + Row.bubbleInset * 2 : Row.innerInset
-                } else {
-                    width += max(0, last + rightSize.width + Row.dateGap - width) + Row.innerInset
-                }
+                width = max(contentSize.width, last + rightSize.width + Row.dateGap) + Row.innerInset
             }
             width = max(width, reactions.size.width + Row.innerInset)
             height += Row.reactionsInset + reactions.size.height
@@ -110,7 +106,7 @@ struct ChatCompactCardGeometry: Equatable {
 
         let layout = CGRect(x: leftInset, y: 2, width: width, height: height - 4 - chrome.bottomHeight)
         let bubble = ChatRowGeometry.bubbleFrame(.init(rowWidth: rowWidth, layoutFrame: layout, leftInset: isIncoming ? 0 : Row.leftInset,
-                                                      isIncoming: isIncoming, isCenteredThread: false))
+                                                      isIncoming: isIncoming, isCenteredThread: chrome.centeredThread))
         let contentFrame = ChatRowGeometry.contentFrame(.init(offset: CGPoint(x: leftInset, y: contentY), size: contentSize, bubbleFrame: bubble,
                                                               isBubbled: true, isIncoming: isIncoming, bubbleInset: Row.bubbleInset, additionInset: Row.additionInset))
         var stamp = ChatRowGeometry.Timestamp()

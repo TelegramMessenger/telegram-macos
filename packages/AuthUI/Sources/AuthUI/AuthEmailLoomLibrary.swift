@@ -8,7 +8,7 @@ import LoomUI
 public final class Auth_EmailSession {
     private final class Inputs {
         let state = ValuePromise<Value>(.record(["ready": .bool(false)]), ignoreRepeated: true)
-        var lastError = ""
+        var latestFailure: PasswordRecoveryError?
         var errorRevision = 0
         var takeNext: ((String) -> Void)?
         var takeError: (() -> Void)?
@@ -46,24 +46,16 @@ public final class Auth_EmailSession {
         inputs.takeNext = takeNext
         inputs.takeError = takeError
         inputs.takeReset = takeReset
-        let kind: String
-        switch error {
-        case .invalidCode: kind = "invalid"
-        case .expired: kind = "expired"
-        case .limitExceeded: kind = "flood"
-        case .generic: kind = "generic"
-        case nil: kind = ""
-        }
-        if !kind.isEmpty {
-            inputs.lastError = kind
+        if let error {
+            inputs.latestFailure = error
             inputs.errorRevision += 1
         }
         inputs.state.set(.record([
             "ready": .bool(true),
             "locked": .bool(locked),
-            "error": .string(kind),
+            "error": error.map { .string(String(describing: $0)) } ?? .null,
             "errorRevision": .int(inputs.errorRevision),
-            "lastError": .string(inputs.lastError),
+            "latestFailure": inputs.latestFailure.map { .string(String(describing: $0)) } ?? .null,
             "pattern": .string(pattern),
         ]))
     }

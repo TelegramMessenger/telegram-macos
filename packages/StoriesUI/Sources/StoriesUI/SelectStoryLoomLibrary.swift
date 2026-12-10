@@ -9,7 +9,10 @@ import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
-import TelegramMediaUtils
+import TelegramMediaImages
+import MediaFetchPolicy
+import MediaFileSaving
+import MediaSenderTypes
 import TelegramUtils
 import TGUIKit
 
@@ -150,7 +153,7 @@ enum SelectStoryLoomLibrary {
         libraries.implementSource("storySelect.state") { [weak window] _, _, update in
             session.publish = {
                 let state = stateValue.with { $0 }
-                update(record(state, account: context.account, thumbnails: thumbnails, smoothText: window?.backingScaleFactor == 1))
+                update(record(state, account: context.account, thumbnails: thumbnails, backingScale: window?.backingScaleFactor))
             }
             if let window {
                 let observer = NotificationCenter.default.addObserver(forName: NSWindow.didChangeBackingPropertiesNotification, object: window, queue: .main) { [weak session = session] _ in
@@ -242,11 +245,29 @@ enum SelectStoryLoomLibrary {
         return (libraries, images)
     }
 
-    static func record(_ state: SelectStoryState, account: Account?, thumbnails: LoomMediaImages?, smoothText: Bool) -> Value {
-        guard state.isReady, let listState = state.listState, let peerReference = listState.peerReference else {
-            let loading = state.listState == nil || state.albumState == nil || state.listState?.isLoading == true || state.albumState?.isLoading == true
-            return .record(["ready": .bool(false), "loading": .bool(loading), "items": .list([])])
+    static func record(_ state: SelectStoryState, account: Account?, thumbnails: LoomMediaImages?, backingScale: CGFloat?) -> Value {
+        func page(_ value: PeerStoryListContext.State?) -> Value {
+            guard let value else { return .null }
+            return .record([
+                "peerId": value.peerReference.map { .int(Int($0.id.toInt64())) } ?? .null,
+                "isCached": .bool(value.isCached),
+                "isLoading": .bool(value.isLoading),
+                "hasMore": .bool(value.loadMoreToken != nil),
+            ])
         }
+
+        var data: [String: Value] = [
+            "folderId": .int(Int(state.folderId)),
+            "peerId": .int(Int(state.peerId.toInt64())),
+            "list": page(state.listState),
+            "album": page(state.albumState),
+            "items": .list([]),
+        ]
+        guard state.isReady, let listState = state.listState, let albumState = state.albumState, let peerReference = listState.peerReference else {
+            return .record(data)
+        }
+
+        let albumStoryIds = Set(albumState.items.lazy.filter { $0.id.peerId == state.peerId }.map { $0.id.id })
         var images: [String: LoomMediaImages.Item] = [:]
         let items: [Value] = listState.items.map { item in
             let story = item.storyItem
@@ -260,22 +281,24 @@ enum SelectStoryLoomLibrary {
             if let account, let thumbnail = StoryFoundListLoomLibrary.thumbnail(account: account, storyId: story.id, peer: reference, image: image, file: file) {
                 images[id] = thumbnail
             }
-            let duration = file.map { Int($0.videoDuration) }
             return .record([
                 "id": .string(id),
-                "thumbnail": images[id] != nil || account == nil ? .string(StoryFoundListLoomLibrary.TileThumbnails.prefix + id) : .null,
-                "duration": duration.map(Value.int) ?? .null,
+                "hasThumbnail": .bool(images[id] != nil || account == nil),
+                "duration": file.map { .double($0.videoDuration) } ?? .null,
                 "streamable": .bool(file?.isStreamable == true),
                 "date": .string(stringForFullDate(timestamp: story.timestamp)),
                 "live": .bool(image?.video != nil),
                 "views": .string(story.views.map { $0.seenCount.prettyNumber } ?? ""),
                 "spokenDuration": StoryMediaGrid.accessibilityDuration(story).map(Value.string) ?? .null,
                 "seenCount": story.views.map { .int($0.seenCount) } ?? .null,
-                "selected": .bool(state.selected(story)),
+                "albumMember": .bool(albumStoryIds.contains(story.id)),
+                "membershipOverride": state.desiredMembership[story.id].map(Value.bool) ?? .null,
             ])
         }
         thumbnails?.update(images)
-        return .record(["ready": .bool(true), "loading": .bool(false), "items": .list(items), "smoothText": .bool(smoothText)])
+        data["items"] = .list(items)
+        data["backingScale"] = backingScale.map { .double(Double($0)) } ?? .null
+        return .record(data)
     }
 
     static func key(_ id: StoryId) -> String {

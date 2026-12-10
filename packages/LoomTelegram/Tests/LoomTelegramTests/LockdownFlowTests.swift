@@ -10,15 +10,18 @@ final class LockdownFlowTests: XCTestCase {
         return try String(contentsOf: root.appendingPathComponent("SettingsUI/Sources/SettingsUI/Loom/settings.lockdown.loom"), encoding: .utf8)
     }
 
-    private func rule(_ id: String, _ supported: [String], _ selected: Int) -> Value {
-        .record(["id": .string(id), "supported": .list(supported.map { .string($0) }), "selected": .int(selected)])
+    private func rule(_ id: String, _ supported: [String], _ current: String, _ defaultRule: String) -> Value {
+        .record(["id": .string(id), "supported": .list(supported.map { .string($0) }), "rule": .string(current), "defaultRule": .string(defaultRule)])
+    }
+
+    private var restrictedPrivacy: Value {
+        .record(["voiceCallsEveryone": .bool(false), "groupInvitationsEveryone": .bool(false), "nonContactChatsEverybody": .bool(false)])
     }
 
     func testSwitchRulesAndContactsGoThroughTheLockdownLibrary() throws {
         let source = try source()
         let libraries = LoomTelegramLibraries.registry()
-        var state: [String: Value] = ["enabled": .bool(false), "rules": .list([rule("bots", ["allow", "ask", "never"], 1), rule("webEmbeds", ["allow", "never"], 0)])]
-        var privacy: [String: Value] = ["loaded": .bool(false), "contactsOnly": .bool(false)]
+        var state: [String: Value] = ["enabled": .bool(false), "rules": .list([rule("bots", ["allow", "ask", "never"], "ask", "allow"), rule("webEmbeds", ["allow", "never"], "allow", "allow")])]
         var pushState: ((Value) -> Void)?
         var pushPrivacy: ((Value) -> Void)?
         var calls: [String] = []
@@ -29,7 +32,7 @@ final class LockdownFlowTests: XCTestCase {
         }
         libraries.implementSource("lockdown.privacy") { _, _, update in
             pushPrivacy = update
-            update(.record(privacy))
+            update(.null)
             return {}
         }
         libraries.implementAction("lockdown.setEnabled") { args, _ in calls.append("enabled \(args[0].isTruthy)") }
@@ -70,8 +73,7 @@ final class LockdownFlowTests: XCTestCase {
         calls = []
         try tap("contactsOnly")
         XCTAssertEqual(calls, [], "the contacts row waits for the privacy settings")
-        privacy = ["loaded": .bool(true), "contactsOnly": .bool(true)]
-        pushPrivacy?(.record(privacy))
+        pushPrivacy?(restrictedPrivacy)
         _ = runtime.flush()
         try tap("contactsOnly")
         try tap("enabled")
@@ -97,7 +99,16 @@ final class LockdownFlowTests: XCTestCase {
         let libraries = LoomTelegramLibraries.registry()
         var pushState: ((Value) -> Void)?
         var pushPrivacy: ((Value) -> Void)?
-        let rules = categories.map { rule($0.0, $0.1, $0.2) }
+        let rules = categories.map { id, supported, selected in
+            switch id {
+            case "nonContactChats":
+                return rule(id, supported, "unknown", "ask")
+            case "bots":
+                return rule(id, supported, "unknown", "unknown")
+            default:
+                return rule(id, supported, supported[selected], supported[0])
+            }
+        }
         libraries.implementSource("lockdown.state") { _, _, update in
             pushState = update
             update(.record(["enabled": .bool(false), "rules": .list(rules)]))
@@ -105,7 +116,7 @@ final class LockdownFlowTests: XCTestCase {
         }
         libraries.implementSource("lockdown.privacy") { _, _, update in
             pushPrivacy = update
-            update(.record(["loaded": .bool(false), "contactsOnly": .bool(false)]))
+            update(.null)
             return {}
         }
         let doc = try Document(data: LoomCompiler.compile(try source(), prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
@@ -179,7 +190,7 @@ final class LockdownFlowTests: XCTestCase {
         loadingContacts.forEachDescendant { if $0.kind == .spinner || $0.kind == .toggle { loadingKinds.append($0.kind) } }
         XCTAssertEqual(loadingKinds, [.spinner])
 
-        pushPrivacy?(.record(["loaded": .bool(true), "contactsOnly": .bool(true)]))
+        pushPrivacy?(restrictedPrivacy)
         _ = runtime.flush()
         let loadedContacts = try XCTUnwrap(find("contactsOnly"))
         XCTAssertFalse(loadedContacts.style.disabled)

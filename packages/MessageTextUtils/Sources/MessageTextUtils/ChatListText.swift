@@ -1,4 +1,5 @@
 import Cocoa
+import MessageDateFormatting
 import TelegramCore
 import Postbox
 import LoomNative
@@ -9,7 +10,7 @@ import InputView
 import Localization
 import TelegramTheme
 import TelegramUtils
-import TelegramMediaUtils
+import MessageMedia
 import MessageUtils
 import TelegramContext
 import InlineStickerLayer

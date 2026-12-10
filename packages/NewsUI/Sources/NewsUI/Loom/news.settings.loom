@@ -1,0 +1,73 @@
+title "News.Settings.Title"
+meta presentation = "modal"
+meta button = "News.Settings.Done"
+meta closeButton = true
+meta width = 400
+
+import newsSettings
+import ui
+import "./news.settings.parts.loom"
+
+state settings = ["excludeArchive": false, "filterIds": [], "openAdded": false, "translateTo": nil, "doNotTranslate": []] from newsSettings.state()
+state folders = [] from newsSettings.folders()
+state interests = nil from newsSettings.interests()
+state picked = nil
+state mode = -1 from newsSettings.view()
+state hiddenRequest = ["query": "", "offset": "", "attempt": 0]
+state hiddenPage = nil from newsSettings.hiddenChannels(hiddenRequest)
+
+func languages() = newsSettings.languages()
+
+on primary() {
+    ui.done(true)
+}
+
+on toggle(id) {
+    if id == "archive" {
+        newsSettings.setArchive(settings.excludeArchive)
+    } else if id == "translate" {
+        newsSettings.setTranslation(newsSettingsTranslating(settings) ? nil : newsSettings.defaultLanguage(), settings.doNotTranslate)
+    }
+}
+
+on select(id) {
+    if id == "folders" {
+        ui.push("news.settings.folders", ["folders": folders, "selected": settings.filterIds], "folders")
+    } else if id == "translateTo" {
+        ui.push("news.settings.language", ["selected": [settings.translateTo], "multiple": false, "excluded": []], "translateTo")
+    } else if id == "doNotTranslate" {
+        ui.push("news.settings.language", ["selected": settings.doNotTranslate, "multiple": true, "excluded": [settings.translateTo]], "doNotTranslate")
+    }
+}
+
+on open(id) {
+    if id == "hidden" {
+        ui.push("news.settings.hidden")
+    } else if id == "interests" {
+        ui.push("news.settings.interests", ["picked": picked])
+    } else if id == "modeCompact" {
+        mode = 0
+        newsSettings.setView(0)
+    } else if id == "modeExpanded" {
+        mode = 1
+        newsSettings.setView(1)
+    }
+}
+
+on folders(ids) {
+    newsSettings.setFolders(ids)
+}
+
+on translateTo(codes) {
+    if count(codes) > 0 {
+        newsSettings.setTranslation(codes[0], filter(settings.doNotTranslate, c => c != codes[0]))
+    }
+}
+
+on doNotTranslate(codes) {
+    newsSettings.setTranslation(settings.translateTo, codes)
+}
+
+Screen {
+    NewsSettingsMain(settings: settings, folders: folders, interests: interests, languages: languages(), picked: picked, mode: mode, hiddenCount: hiddenPage == nil ? nil : hiddenPage.count)
+}

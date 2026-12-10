@@ -5,11 +5,10 @@ import Postbox
 import TelegramCore
 import TelegramContext
 import TelegramTheme
-import TelegramMedia
+import LottiePlayer
 import WalletContext
 import InlineStickerLayer
 import UniqueGiftRenderer
-import UniqueGiftBackground
 import LoomCore
 import LoomUI
 import LoomTelegram
@@ -73,21 +72,20 @@ final class WalletCollectibleHeroLoom {
     }
 
     private var record: Value {
-        let gift = content?.gift == true
         let tint = artwork.styleSource.map { theme.contentFilter.apply(NSColor(rgb: UInt32(bitPattern: $0.outer) & 0xffffff)) }
         let actionTint = artwork.styleSource.map { theme.contentFilter.apply(NSColor(rgb: UInt32(bitPattern: $0.inner) & 0xffffff)) }
         let accent = walletClassicAccent
         return .record([
             "rev": .int(revision),
+            "gift": .bool(content?.gift == true),
             "styled": .bool(artwork.styleSource != nil),
-            "art": .string(gift && artwork.art != nil ? "walletHero:art:\(revision)" : ""),
-            "model": .bool(gift && artwork.modelFile != nil),
+            "hasArt": .bool(artwork.art != nil),
+            "hasModel": .bool(artwork.modelFile != nil),
             "tint": .string(WalletCollectibleHeroLoom.hex(tint ?? accent)),
             "actionTint": .string(WalletCollectibleHeroLoom.hex(actionTint ?? accent)),
             "pill": .string(WalletCollectibleHeroLoom.hex((tint ?? accent).withMultipliedBrightnessBy(0.8))),
-            "photo": .string(!gift && image != nil ? "walletHero:photo:\(revision)" : ""),
-            "lottie": .bool(!gift && lottie != nil),
-            "lottieId": .string("walletHero.lottie:\(revision)"),
+            "hasPhoto": .bool(image != nil),
+            "hasLottie": .bool(lottie != nil),
         ])
     }
 
@@ -100,10 +98,8 @@ final class WalletCollectibleHeroLoom {
         model?.replay()
     }
 
-    func implement(_ libraries: LoomLibraries, decorate: @escaping (Value) -> Value) {
-        libraries.implement("walletDetails.hero") { args in
-            decorate(WalletCollectibleHeroLoom.layout(args))
-        }
+    func implement(_ libraries: LoomLibraries) {
+        libraries.implement("walletHero.titleParts", WalletCollectibleHeroLoom.titleParts)
         libraries.implementSource("walletHero.artwork") { _, _, update in
             self.source(update)
         }
@@ -172,82 +168,15 @@ final class WalletCollectibleHeroLoom {
         }
     }
 
-    static func layout(_ args: [Value]) -> Value {
-        guard args.count >= 2, case let .record(r) = args[0], let width = args[1].asDouble else { return .null }
-        let gift = r["gift"]?.isTruthy ?? false
-        let pill = r["pill"]?.isTruthy ?? false
-        let glass = r["glass"]?.isTruthy ?? false
-        let close = r["close"]?.isTruthy ?? false
-        let multiline = r["multiline"]?.isTruthy ?? false
-        let name = r["name"]?.text ?? ""
-        let subtitle = (r["subtitle"]?.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        let description = gift ? "" : (r["description"]?.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        let blockWidth = CGFloat(width) - 40
-        let side = min(gift ? (pill ? 122 : 136) : 164, max(0, blockWidth - 64))
-        let textWidth = max(0, blockWidth - 48)
-
-        var head = name
-        var tail = ""
-        var bigTail = false
-        if let range = name.range(of: "#[0-9]+$", options: .regularExpression) {
-            head = String(name[..<range.lowerBound])
-            tail = String(name[range])
-            bigTail = gift && Int(name[range].dropFirst()) ?? 0 >= 1000
-        }
-        let title = NSMutableAttributedString(attributedString: walletCollectibleNameAttributedString(name, font: .medium(20)))
-        if bigTail, let range = name.range(of: "#[0-9]+$", options: .regularExpression) {
-            title.addAttribute(.font, value: NSFont.medium(15), range: NSRange(range, in: name))
-        }
-        let titleHeight = WalletDetailsLoomLibrary.measure(title, width: textWidth, lineLimit: 2, alignment: .center).size.height
-        let subtitleFont: NSFont = pill ? (glass ? .normal(.short) : .medium(.short)) : .normal(.text)
-        let subtitleTextHeight = subtitle.isEmpty ? nil : WalletDetailsLoomLibrary.measure(
-            .initialize(string: subtitle, color: .black, font: subtitleFont), width: textWidth, lineLimit: multiline ? nil : 1, alignment: .center
-        ).size.height
-        let descriptionHeight = description.isEmpty ? nil : WalletDetailsLoomLibrary.measure(
-            .initialize(string: description, color: .black, font: .normal(.text)), width: textWidth, alignment: .center
-        ).size.height
-
-        let scale = max(1, System.backingScale)
-        func pixelFloor(_ v: CGFloat) -> CGFloat { floor(v * scale) / scale }
-        let centerY: CGFloat = pill ? 83 : 88
-        let mediaY: CGFloat = gift ? centerY - side / 2 : (close ? 56 : 0)
-        let titleY: CGFloat = gift ? pixelFloor((pill ? 164 : 190) - titleHeight / 2) : mediaY + side + 18
-        var textY = titleY + titleHeight
-        var subtitleY: CGFloat = 0
-        var subtitleHeight: CGFloat = 0
-        if let subtitleTextHeight {
-            subtitleHeight = subtitleTextHeight
-            if pill {
-                subtitleHeight = glass ? max(20, subtitleHeight + 4) : subtitleHeight + 6
-            }
-            subtitleY = textY + 6
-            textY = subtitleY + subtitleHeight
-        }
-        let descriptionY = textY + 12
-        var height: CGFloat
-        if gift {
-            height = pill ? max(222, 199 + (subtitleTextHeight ?? 0)) : (subtitleTextHeight == nil ? 220 : 248)
-        } else {
-            height = side + 18 + titleHeight
-            if let subtitleTextHeight { height += 6 + subtitleTextHeight }
-            if let descriptionHeight { height += 12 + descriptionHeight }
-            if close { height += 56 }
-        }
-        var titleSpans: [Value] = [.record(["text": .string(head), "color": .string(gift ? "white" : "text")])]
-        if !tail.isEmpty {
-            var span: [String: Value] = ["text": .string(tail), "color": .string(gift ? "white@0.6" : "secondary")]
-            if bigTail { span["size"] = .int(15) }
-            titleSpans.append(.record(span))
+    static func titleParts(_ args: [Value]) -> Value {
+        let name = args.first?.text ?? ""
+        guard let range = name.range(of: "#[0-9]+$", options: .regularExpression) else {
+            return .record(["prefix": .string(name), "suffix": .string("")])
         }
         return .record([
-            "gift": .bool(gift), "pill": .bool(pill), "glass": .bool(glass), "multiline": .bool(multiline),
-            "side": .double(Double(side)), "mediaY": .double(Double(mediaY)), "centerY": .double(Double(centerY)),
-            "title": .list(titleSpans), "titleY": .double(Double(titleY)), "textWidth": .double(Double(textWidth)),
-            "subtitle": .string(subtitle), "subtitleY": .double(Double(subtitleY)), "subtitleHeight": .double(Double(subtitleHeight)),
-            "subtitleSize": .double(Double(pill ? 12 : 13)), "subtitleWeight": .string(pill && !glass ? "medium" : "regular"),
-            "subtitleColor": .string(pill ? "white" : gift ? "white@0.6" : "secondary"), "subtitleTap": .bool(r["subtitleTap"]?.isTruthy ?? false),
-            "description": .string(description), "descriptionY": .double(Double(descriptionY)),
-            "height": .double(Double(height)),
+            "prefix": .string(String(name[..<range.lowerBound])),
+            "suffix": .string(String(name[range])),
+            "number": Int(name[range].dropFirst()).map(Value.int) ?? .null,
         ])
     }
 }

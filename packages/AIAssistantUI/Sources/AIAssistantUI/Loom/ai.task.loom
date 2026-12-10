@@ -16,6 +16,7 @@ state stopRevision = 0
 state stopping = false
 state pollArmed = false
 state detail = nil
+state stepCount = 0
 state error = nil
 state reply = nil from ai.taskDetail(revision)
 state poll = 0 from time.tick(1500, 1, revision, pollArmed)
@@ -27,10 +28,25 @@ func duration(seconds) = seconds < 60 ? "\(max(0, seconds))s"
     : seconds < 3600 ? format.duration(seconds)
     : "\(floor(seconds / 60)):\(padStart(str(seconds % 60), 2, "0"))"
 
+func agentError(message) = contains(message, "connection to Hermes failed") || contains(message, "connection to the agent failed")
+    ? l10n("AIAssistant.ChatContents.AnswerInterrupted")
+    : contains(message, "daily request limit") || contains(message, "AI requests is used up")
+    ? l10n("AIAssistant.ChatContents.DailyLimit")
+    : message
+
+func taskError(failure) = failure == nil ? nil
+    : failure.kind == "unavailable" ? l10n("AIAssistant.ChatContents.DictatorUnavailable")
+    : failure.kind == "transport" ? l10n("LocalAgent.Client.CouldNotReachTheLocalAgent", failure.message)
+    : failure.kind == "stopped" ? l10n("LocalAgent.Client.Stopped")
+    : agentError(failure.message)
+
 on change(name) {
     if name == "reply" && reply.revision == revision {
-        error = reply.error
-        if reply.detail != nil { detail = reply.detail }
+        error = taskError(reply.error)
+        if reply.detail != nil {
+            detail = reply.detail
+            stepCount = count(filterEq(detail.transcript, "kind", "tool"))
+        }
         pollArmed = reply.detail.task.status == "running"
     }
     if name == "poll" && poll == 1 && pollArmed {
@@ -57,7 +73,7 @@ on stopResult(failure) {
         stopRevision += 1
         revision += 1
     } else {
-        ui.info(failure)
+        ui.info(taskError(failure))
     }
 }
 
@@ -70,7 +86,7 @@ component TaskHeader(task) {
         : task.status == "finished" ? "AIAssistant.TaskController.DoneIn"
         : task.status == "failed" ? "AIAssistant.TaskController.DidNotFinish"
         : "AIAssistant.TaskController.StoppedAfter"
-    let steps = detail.steps > 0 ? " · " + l10n("AIAssistant.TaskController.Steps_other", detail.steps) : ""
+    let steps = stepCount > 0 ? " · " + l10n("AIAssistant.TaskController.Steps_other", stepCount) : ""
     let attempts = detail.attempts > 1 ? " · " + l10n("AIAssistant.TaskController.Attempt_other", detail.attempts) : ""
     let label = l10n(key, duration(seconds)) + steps + attempts
     let symbol = status == "finished" ? "icon.taskFinished" : status == "failed" ? "icon.taskFailed" : "icon.taskStopped"
@@ -87,11 +103,11 @@ component TaskHeader(task) {
             Text(task.title).font(size: 14, weight: "medium").lineLimit(3)
             Text(label).font(size: 11).color(.secondary).lineLimit(1)
         }.grow()
-    }.pixelCenter().padding(h: 14, v: 12).fillWidth().id("task-header").accessibility("\(task.title), \(label)", role: "staticText")
+    }.pixelCenter().padding(h: rowInset, v: 12).fillWidth().id("task-header").accessibility("\(task.title), \(label)", role: "staticText")
 }
 
 component TaskMarkdown(content, color = "text") {
-    Text(spans: content.spans ?? [content.text ?? ""]).font(.body).color(color).selectable().padding(h: 14, v: 12).fillWidth()
+    Text(spans: content.spans ?? [content.text ?? ""]).font(.body).color(color).selectable().padding(h: rowInset, v: 12).fillWidth()
         .onLink { navigate.link(url) }
 }
 
@@ -114,7 +130,7 @@ component TaskStep(entry, live, now) {
         if showTime {
             Text(duration(seconds)).font(size: 11).color(.secondary).lineLimit(1).frame(maxWidth: 60)
         }
-    }.pixelCenter().padding(h: 14, v: 10).fillWidth()
+    }.pixelCenter().padding(h: rowInset, v: 10).fillWidth()
         .accessibility(entry.text == "" ? entry.title : "\(entry.title), \(entry.text)", role: "staticText")
 }
 
@@ -140,11 +156,11 @@ FillScreen(bottom: detail != nil ? 20 : 0) {
             Card(trailing: 0) { TaskMarkdown(content: markdown[0]).id("task-prompt") }
             SectionGap()
         }
-        Header(text: detail.steps > 0 ? l10n("AIAssistant.TaskController.TranscriptSteps_other", detail.steps) : l10n("AIAssistant.TaskController.Transcript"))
+        Header(text: stepCount > 0 ? l10n("AIAssistant.TaskController.TranscriptSteps_other", stepCount) : l10n("AIAssistant.TaskController.Transcript"))
         Card(trailing: 0) {
             if count(detail.transcript) == 0 {
                 Text(l10n(running ? "AIAssistant.TaskController.AgentStarting" : "AIAssistant.TaskController.NoSteps"))
-                    .font(.body).color(.secondary).selectable().padding(h: 14, v: 12).fillWidth().id("task-empty")
+                    .font(.body).color(.secondary).selectable().padding(h: rowInset, v: 12).fillWidth().id("task-empty")
             }
             List(spacing: 0) {
                 for entry, i in detail.transcript key i {

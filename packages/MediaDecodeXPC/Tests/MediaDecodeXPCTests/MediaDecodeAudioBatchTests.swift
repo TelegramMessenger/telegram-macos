@@ -3,6 +3,60 @@ import CoreMedia
 @testable import MediaDecodeXPC
 
 final class MediaDecodeAudioBatchTests: XCTestCase {
+    func testPausedBatchHeap() throws {
+        let environment = ProcessInfo.processInfo.environment
+        guard let packets = environment["MEDIA_PAUSED_BATCH_PACKETS"].flatMap(Int.init) else {
+            throw XCTSkip("Set MEDIA_PAUSED_BATCH_PACKETS to measure the playback buffer")
+        }
+        let streamCount = environment["MEDIA_PAUSED_BATCH_STREAMS"].flatMap(Int.init) ?? 1
+        let repetitions = environment["MEDIA_PAUSED_BATCH_REPEATS"].flatMap(Int.init) ?? 1000
+        guard (1 ... MediaDecodeAudioBatch.maximumCount).contains(packets), (1 ... 4).contains(streamCount),
+              repetitions >= 0 else { XCTFail("Invalid playback benchmark configuration"); return }
+        let samples = 882
+        let records = (0 ..< packets).map { index in
+            MediaDecodeAudioRecord(data: Data(repeating: UInt8(index), count: samples * 4), pts: CMTime(value: Int64(index * samples - 312), timescale: 44100), sampleCount: samples)
+        }
+        let wire = try XCTUnwrap(MediaDecodeAudioBatch.encode(records, channels: 2))
+        let buffers = (0 ..< streamCount).map { _ in MediaDecodeAudioReadBuffer() }
+        func bytesInUse() -> Int {
+            var stats = malloc_statistics_t()
+            malloc_zone_statistics(nil, &stats)
+            return stats.size_in_use
+        }
+        func fill(_ buffer: MediaDecodeAudioReadBuffer) throws {
+            buffer.append(try XCTUnwrap(MediaDecodeAudioBatch.decode(wire, count: packets, sampleRate: 44100, channels: 2)))
+            buffer.enableCachedReads()
+        }
+        func consume(_ buffer: MediaDecodeAudioReadBuffer, _ indices: Range<Int>) {
+            for index in indices {
+                guard let frame = buffer.takeCached(), frame.sampleCount == samples,
+                      frame.pts == records[index].pts, frame.data == records[index].data else {
+                    XCTFail("Unexpected audio packet at index \(index)")
+                    return
+                }
+            }
+        }
+        try fill(buffers[0])
+        consume(buffers[0], 0 ..< packets)
+        let before = bytesInUse()
+        for buffer in buffers { try fill(buffer) }
+        let open = bytesInUse()
+        for buffer in buffers { consume(buffer, 0 ..< packets - 1) }
+        let paused = bytesInUse()
+        for buffer in buffers {
+            XCTAssertEqual(buffer.count, 1)
+            consume(buffer, packets - 1 ..< packets)
+            XCTAssertEqual(buffer.count, 0)
+        }
+        let drained = bytesInUse()
+        for _ in 0 ..< repetitions {
+            try fill(buffers[0])
+            consume(buffers[0], 0 ..< packets)
+        }
+        for buffer in buffers { buffer.close() }
+        print("AUDIO_BATCH before=\(before) open=\(open) paused=\(paused) drained=\(drained) closed=\(bytesInUse())")
+    }
+
     func testOpeningAudioDeliversTheFirstPacketWithoutAReadRoundTrip() throws {
         let info = try XCTUnwrap(MediaDecodeInfo(wire: MediaDecodeWire.encode([0, 0, 44100, 2, 1, 1, 0, Int64(bitPattern: 1.0.bitPattern)])))
         let first = MediaDecodeAudioRecord(data: Data(repeating: 7, count: 40), pts: CMTime(value: -312, timescale: 48000), sampleCount: 10)

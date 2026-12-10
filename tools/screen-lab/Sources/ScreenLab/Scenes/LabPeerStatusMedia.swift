@@ -5,7 +5,7 @@ import TelegramCore
 import Postbox
 import InputDataUI
 import ShortPeerRow
-import PremiumStatusUI
+import PremiumStatusViews
 import LoomCore
 import LoomUI
 

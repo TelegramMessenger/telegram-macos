@@ -18,11 +18,11 @@ enum PaymentsCardLoomLibrary {
     }
 
     private struct CardToken {
-        let title: String
+        let details: Value
         let data: String
 
         var value: Value {
-            .record(["title": .string(title), "data": .string(data)])
+            .record(["details": details, "data": .string(data)])
         }
     }
 
@@ -52,7 +52,7 @@ enum PaymentsCardLoomLibrary {
             let countries = billingCountries()
             let publish = {
                 let date = Calendar(identifier: .gregorian).dateComponents([.year, .month], from: Date())
-                update(.record(["countries": countries, "month": .int(date.month ?? 0), "year": .int((date.year ?? 0) % 100)]))
+                update(.record(["countries": countries, "month": .int(date.month ?? 0), "year": .int(date.year ?? 0)]))
             }
             let center = NotificationCenter.default
             let day = center.addObserver(forName: .NSCalendarDayChanged, object: nil, queue: .main) { _ in publish() }
@@ -137,12 +137,12 @@ enum PaymentsCardLoomLibrary {
     static func billingCountries() -> Value {
         guard let url = Bundle.main.url(forResource: "countries", withExtension: nil),
               let data = try? String(contentsOf: url, encoding: .utf8) else { return .list([]) }
-        let countries = data.split(whereSeparator: \.isNewline).compactMap { line -> (id: String, title: String)? in
+        let countries = data.split(whereSeparator: \.isNewline).compactMap { line -> Value? in
             let fields = line.split(separator: ";", omittingEmptySubsequences: false)
             guard fields.count >= 3 else { return nil }
-            return (String(fields[1]), String(fields[2]))
-        }.sorted { $0.title < $1.title }
-        return .list(countries.map { .record(["id": .string($0.id), "title": .string($0.title)]) })
+            return .record(["id": .string(String(fields[1])), "title": .string(String(fields[2]))])
+        }
+        return .list(countries)
     }
 
     private static func tokenizeStripe(_ card: Value, publishableKey: String) -> Signal<CardToken?, Error> {
@@ -168,7 +168,8 @@ enum PaymentsCardLoomLibrary {
                 }
                 if let token, let card = token.card {
                     let brand = STPAPIClient.string(with: card.brand)
-                    subscriber.putNext(CardToken(title: "\(brand)*\(card.last4())", data: "{\"type\": \"card\", \"id\": \"\(token.tokenId)\"}"))
+                    let details: Value = .record(["brand": .string(brand), "last4": .string(card.last4())])
+                    subscriber.putNext(CardToken(details: details, data: "{\"type\": \"card\", \"id\": \"\(token.tokenId)\"}"))
                 } else {
                     subscriber.putNext(nil)
                 }
@@ -214,10 +215,13 @@ enum PaymentsCardLoomLibrary {
                     decoder.keyDecodingStrategy = .convertFromSnakeCase
                     let result = try decoder.decode(SmartGlocalResponse.self, from: data).data
                     let maskedNumber = result.info.maskedCardNumber
-                    let lastDigits = maskedNumber.suffix(4)
-                    let title = maskedNumber.count > 4 && lastDigits.allSatisfy(\.isNumber) ? "\(result.info.cardType) *\(lastDigits)" : maskedNumber
+                    let details: Value = .record([
+                        "brand": .string(result.info.cardType),
+                        "maskedNumber": .string(maskedNumber),
+                        "numericSuffix": .bool(maskedNumber.suffix(4).allSatisfy(\.isNumber)),
+                    ])
                     let tokenData = try JSONSerialization.data(withJSONObject: ["type": "card", "token": result.token])
-                    subscriber.putNext(CardToken(title: title, data: String(decoding: tokenData, as: UTF8.self)))
+                    subscriber.putNext(CardToken(details: details, data: String(decoding: tokenData, as: UTF8.self)))
                     subscriber.putCompletion()
                 } catch {
                     subscriber.putError(TokenizationError.invalidResponse)

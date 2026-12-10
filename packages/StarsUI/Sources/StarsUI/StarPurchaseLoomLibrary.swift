@@ -2,7 +2,7 @@ import AppKit
 import AppAnalytics
 import InlineStickerLayer
 import InputDataUI
-import LocalAnimations
+import Localization
 import LoomCore
 import LoomTelegram
 import LoomUI
@@ -31,7 +31,6 @@ enum StarPurchaseLoomLibrary {
         let checkout = Checkout(context: context, source: source, request: request, origin: origin, completion: completion)
         let images = artwork(context: context, request: request)
         let libraries = LoomLibraries([LoomTelegramLibraries.starPurchase])
-        implementText(in: libraries)
         libraries.implementSource("starPurchase.checkout") { _, call, update in
             checkout.observe(call: call, images: images, update: update)
         }
@@ -80,7 +79,7 @@ enum StarPurchaseLoomLibrary {
             }
         }
 
-        func value(peer: EnginePeer, balance: StarsAmount) -> Value {
+        func value(peer: EnginePeer, balance: StarsAmount, localizationRevision: Int = 0) -> Value {
             let kind: String
             let photos: Int
             let videos: Int
@@ -98,42 +97,44 @@ enum StarPurchaseLoomLibrary {
                 kind = "botSubscription"
                 (photos, videos) = (0, 0)
             }
-            let avatar = LoomPeerAvatars.name(peer.id)
-            let hasPhoto = kind == "paidMedia" || invoice?.photo != nil
             return .record([
                 "kind": .string(kind),
                 "item": .string(title),
-                "merchant": .string(peer._asPeer().displayTitle),
+                "merchant": merchantData(peer),
+                "localizationRevision": .int(localizationRevision),
                 "count": .int(Int(count)),
                 "photos": .int(photos),
                 "videos": .int(videos),
                 "balance": .int(Int(balance.value)),
-                "balanceText": .string(balance.stringValue),
-                "avatar": .string(avatar),
-                "artwork": .string(hasPhoto ? LoomMediaImages.name("starsPurchase") : avatar),
-                "hasPhoto": .bool(hasPhoto),
-                "badge": kind == "botSubscription" ? {
+                "balanceNanos": .int(Int(balance.nanos)),
+                "avatar": .string(LoomPeerAvatars.name(peer.id)),
+                "invoiceHasPhoto": .bool(invoice?.photo != nil),
+                "badgeSize": kind == "botSubscription" ? {
                     let size = StarPurchaseLoomLibrary.badgeSize("\(count)")
-                    return .record(["image": .string("starsPurchaseBadge:\(count)"), "width": .double(Double(size.width)), "height": .double(Double(size.height))])
+                    return .record(["width": .double(Double(size.width)), "height": .double(Double(size.height))])
                 }() : .null,
             ])
         }
-    }
 
-    private static func implementText(in libraries: LoomLibraries) {
-        libraries.implement("starPurchase.inline") { args in
-            let balance = args[1].text == "balance"
-            let marker = balance ? clown : XTRSTAR
-            let text = args[0].text
-            guard let match = text.range(of: marker) else { return .list([.record(["text": .string(text)])]) }
-            let icon: Value = balance
-                ? .record(["text": .string(marker), "emoji": .string("starsPurchaseBalance")])
-                : .record(["text": .string(clown), "emoji": .string("starsPurchasePay")])
-            return .list([
-                .record(["text": .string(String(text[..<match.lowerBound]))]),
-                icon,
-                .record(["text": .string(String(text[match.upperBound...]))]),
-            ])
+        private func merchantData(_ peer: EnginePeer) -> Value {
+            switch peer {
+            case let .user(user):
+                return .record([
+                    "kind": .string("user"),
+                    "isAnonymous": .bool(user.id.isAnonymousSavedMessages),
+                    "firstName": user.firstName.map(Value.string) ?? .null,
+                    "lastName": user.lastName.map(Value.string) ?? .null,
+                    "phone": user.phone.map(Value.string) ?? .null,
+                ])
+            case let .legacyGroup(group):
+                return .record(["title": .string(group.title)])
+            case let .channel(channel):
+                return .record(["title": .string(channel.title)])
+            case let .community(community):
+                return .record(["title": .string(community.title)])
+            case .secretChat:
+                return .null
+            }
         }
     }
 
@@ -144,7 +145,7 @@ enum StarPurchaseLoomLibrary {
         return (layout.0, layout.1, NSMakeSize(max(size.width, size.height), size.height))
     }
 
-    static func badgeSize(_ text: String) -> NSSize {
+    private static func badgeSize(_ text: String) -> NSSize {
         badgeLayout(text).2
     }
 
@@ -168,7 +169,7 @@ enum StarPurchaseLoomLibrary {
         let account = context.account
         let icons = LoomImagePipeline()
         icons.register("emoji:starsPurchaseBalance") { _, size, _, update in
-            let file = LocalAnimatedSticker.star_currency_new.file
+            let file = starsBundleStickerFile("star_currency_new")
             var sticker: InlineStickerItemLayer? = InlineStickerItemLayer(account: account, inlinePacksContext: nil, emoji: .init(fileId: file.fileId.id, file: file, emoji: clown), size: size, playPolicy: .onceEnd, textColor: theme.colors.text, contentDidUpdate: { image in
                 update(image, false)
             })
@@ -223,6 +224,8 @@ enum StarPurchaseLoomLibrary {
         private var balance: StarsAmount?
         private var formId: Int64?
         private var delivered = false
+        private weak var localization: TelegramLocalization?
+        private var localizationRevision = 0
 
         var analyticsOrigin: AnalyticsContext { origin }
 
@@ -256,7 +259,12 @@ enum StarPurchaseLoomLibrary {
                     return
                 }
                 images.update([peer._asPeer()])
-                update(self.request.value(peer: peer, balance: balance))
+                let localization = appCurrentLanguage
+                if self.localization !== localization {
+                    self.localization = localization
+                    self.localizationRevision += 1
+                }
+                update(self.request.value(peer: peer, balance: balance, localizationRevision: self.localizationRevision))
             }
             let fail = { [weak self] in
                 guard self?.session.isOpen == true else { return }
@@ -367,10 +375,10 @@ enum StarPurchaseLoomLibrary {
             defer { presentation.end() }
             let progress = showModalProgress(signal: Signal<Never, NoError>.never(), for: window(call)).start()
             let payment = context.engine.payments.sendStarsPaymentForm(formId: formId, source: source)
-            let fail = { (key: String, message: String) in
+            let fail = { (reason: String, message: String) in
                 guard self.session.finish(attempt) else { return }
                 let detached = !self.session.isOpen
-                reply(.record(["status": .string("failed"), "key": .string(key), "message": .string(message)]))
+                reply(.record(["status": .string("failed"), "reason": .string(reason), "message": .string(message)]))
                 if detached { self.completion(.failed) }
             }
             var receivedResult = false
@@ -395,23 +403,23 @@ enum StarPurchaseLoomLibrary {
                         "destination": destination.map { .string(String($0.toInt64())) } ?? .null,
                     ]))
                 case .externalVerificationRequired:
-                    fail("Checkout.ErrorPaymentFailed", "")
+                    fail("paymentFailed", "")
                 }
             }, error: { error in
                 progress.dispose()
                 switch error {
-                case .alreadyPaid: fail("Checkout.ErrorInvoiceAlreadyPaid", "")
-                case .generic: fail("UnknownError", "")
-                case .paymentFailed: fail("Checkout.ErrorPaymentFailed", "")
-                case .precheckoutFailed: fail("Checkout.ErrorPrecheckoutFailed", "")
-                case .starGiftOutOfStock: fail("Gift.SoldOut.Error", "")
-                case .disallowedStarGift: fail("Gift.Send.Disallow.Error", "")
-                case .starGiftUserLimit: fail("Gift.Options.Gift.BuyLimitReached", "")
-                case let .serverProvided(message): fail("", message)
+                case .alreadyPaid: fail("alreadyPaid", "")
+                case .generic: fail("generic", "")
+                case .paymentFailed: fail("paymentFailed", "")
+                case .precheckoutFailed: fail("precheckoutFailed", "")
+                case .starGiftOutOfStock: fail("starGiftOutOfStock", "")
+                case .disallowedStarGift: fail("disallowedStarGift", "")
+                case .starGiftUserLimit: fail("starGiftUserLimit", "")
+                case let .serverProvided(message): fail("serverProvided", message)
                 }
             }, completed: {
                 progress.dispose()
-                if !receivedResult { fail("Checkout.ErrorPaymentFailed", "") }
+                if !receivedResult { fail("paymentFailed", "") }
             })
         }
 

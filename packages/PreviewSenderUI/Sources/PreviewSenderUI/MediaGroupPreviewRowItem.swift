@@ -6,49 +6,63 @@ import TelegramCore
 
 import Postbox
 import SwiftSignalKit
-import ImageCanvasUI
+import ChatHistoryModel
 import TelegramTheme
 import TelegramContext
 import InlineStickers
 import TelegramUtils
-import TelegramMediaUtils
-import MessageUtils
+import TelegramMediaImages
+import StickerPreview
+import MediaSenderTypes
+import LottiePlayer
 import InputView
 import InlineStickerLayer
-import LocalAnimations
+import TelegramMediaResources
 import LoomCore
 import LoomUI
-import AvatarEditorUI
-import ChatUI
+
+private final class EmptyPreviewSenderGroupedLayout: PreviewSenderGroupedLayoutHost {
+    let messages: [Message]
+    var count: Int { 0 }
+    var dimensions: NSSize { .zero }
+    init(_ messages: [Message]) { self.messages = messages }
+    func measure(_ size: NSSize, preview: Bool) {}
+    func frame(at index: Int) -> NSRect { .zero }
+    func moveItemIfNeeded(at index: Int, point: NSPoint) -> Int? { nil }
+}
 
 class MediaGroupPreviewRowItem: HostedRowItem {
     fileprivate let context: any AccountContextProtocol
     private let _stableId: UInt32 = arc4random()
-    fileprivate let layout: GroupedLayout
+    fileprivate let layout: any PreviewSenderGroupedLayoutHost
     fileprivate let reorder:(URL, URL)->Void
     fileprivate var urls: [URL]
-    fileprivate let editedData: [URL: EditedImageData]
+    fileprivate let editedData: [URL: OpaqueEditedImageData]
     fileprivate let renderingPreviews: [URL: CGImage]
     fileprivate let edit:(URL)->Void
     fileprivate let paint:(URL)->Void
     fileprivate let delete:(URL)->Void
-    fileprivate var parameters:[ChatMediaLayoutParameters]
+    fileprivate var parameters: [(any PreviewSenderMediaParametersHost)?]
     fileprivate let payAmount: Int64?
-    init(_ initialSize: NSSize, messages: [Message], urls: [URL], editedData: [URL : EditedImageData], renderingPreviews: [URL : CGImage] = [:], isSpoiler: Bool, payAmount: Int64?, edit: @escaping(URL)->Void, paint: @escaping(URL)->Void, delete:@escaping(URL)->Void, context: any AccountContextProtocol, reorder:@escaping(URL, URL)->Void) {
-        layout = GroupedLayout(messages)
+    init(_ initialSize: NSSize, messages: [Message], urls: [URL], editedData: [URL : OpaqueEditedImageData], renderingPreviews: [URL : CGImage] = [:], spoilers: [Bool], payAmount: Int64?, edit: @escaping(URL)->Void, paint: @escaping(URL)->Void, delete:@escaping(URL)->Void, context: any AccountContextProtocol, reorder:@escaping(URL, URL)->Void) {
+        let layout = PreviewSenderChatHooks.shared.makeGroupedLayout(messages) ?? EmptyPreviewSenderGroupedLayout(messages)
+        self.layout = layout
         self.editedData = editedData
         self.renderingPreviews = renderingPreviews
         self.edit = edit
         self.paint = paint
         self.delete = delete
-        self.urls = urls
         self.reorder = reorder
         self.context = context
         self.payAmount = payAmount
-        self.parameters = messages.map {
-            let param = ChatMediaLayoutParameters(presentation: .empty, media: $0.media[0])
-            param.forceSpoiler = isSpoiler || payAmount != nil
-            return param
+        let attachmentCount = min(messages.count, urls.count, spoilers.count)
+        let positions = layout.messages.compactMap { shown in
+            messages.prefix(attachmentCount).firstIndex(where: { $0.id == shown.id })
+        }
+        let order = positions.count == layout.messages.count ? positions : Array(0 ..< min(attachmentCount, layout.messages.count))
+        self.urls = order.map { urls[$0] }
+        self.parameters = order.map {
+            PreviewSenderChatHooks.shared.makeGroupMediaParameters(messages[$0].media[0], spoilers[$0] || payAmount != nil)
         }
         super.init(initialSize)
         _ = makeSize(initialSize.width, oldWidth: 0)
@@ -105,7 +119,7 @@ class MediaGroupPreviewRowItem: HostedRowItem {
 }
 
 class MediaGroupPreviewRowView : HostedRowView, ModalPreviewRowViewProtocol {
-    private var contents: [ChatMediaContentView] = []
+    private var contents: [any PreviewSenderMediaContentViewHost] = []
     private(set) var draggingIndex: Int? = nil
     private var paidView: PreviewSenderPaidPricePill?
     
@@ -116,29 +130,32 @@ class MediaGroupPreviewRowView : HostedRowView, ModalPreviewRowViewProtocol {
         
         guard let item = item as? MediaGroupPreviewRowItem else { return nil }
         
-        for i in 0 ..< item.layout.count {
+        for i in 0 ..< min(item.layout.count, contents.count) {
             if NSPointInRect(point, item.layout.frame(at: i).offsetBy(dx: offset.x, dy: offset.y)) {
-                let contentNode = contents[i]
-                if contentNode is VideoStickerContentView {
-                    if let file = contentNode.media as? TelegramMediaFile {
-                        let reference = contentNode.parent != nil ? FileMediaReference.message(message: MessageReference(contentNode.parent!), media: file) : FileMediaReference.standalone(media: file)
-                        return (.file(reference, GifPreviewModalView.self), contentNode)
-                    }
-                } else if contentNode is ChatInteractiveContentView {
-                    if let image = contentNode.media as? TelegramMediaImage {
-                        let reference = contentNode.parent != nil ? ImageMediaReference.message(message: MessageReference(contentNode.parent!), media: image) : ImageMediaReference.standalone(media: image)
-                        return (.image(reference, ImagePreviewModalView.self), contentNode)
-                    }
-                }
+                return contents[i].quickPreviewMedia(includeExtendedTypes: false)
             }
         }
         return nil
     }
 
+    func attachmentUrl(at point: NSPoint) -> URL? {
+        guard let item = item as? MediaGroupPreviewRowItem else { return nil }
+        for i in 0 ..< min(item.layout.count, item.urls.count) {
+            if NSPointInRect(point, item.layout.frame(at: i).offsetBy(dx: offset.x, dy: offset.y)) {
+                return item.urls[i]
+            }
+        }
+        return nil
+    }
+
+    override func showContextMenu(_ event: NSEvent) {
+        nextResponder?.rightMouseDown(with: event)
+    }
+
     override func updateColors() {
         super.updateColors()
         for content in contents {
-            content.backgroundColor = .clear
+            content.setBackgroundColor(.clear)
         }
     }
     
@@ -156,27 +173,27 @@ class MediaGroupPreviewRowView : HostedRowView, ModalPreviewRowViewProtocol {
             let layoutCount = item.layout.count
             
             for i in layoutCount ..< contentCount {
-                contents[i].removeFromSuperview()
+                contents[i].view.removeFromSuperview()
             }
-            contents = contents.subarray(with: NSMakeRange(0, layoutCount))
+            contents = Array(contents.prefix(layoutCount))
         } else if contents.count < item.layout.count {
             let contentCount = contents.count
             for _ in contentCount ..< item.layout.count {
-                contents.append(ChatInteractiveContentView(frame: NSZeroRect))
-                contents.last?.userInteractionEnabled = false
+                if let host = PreviewSenderChatHooks.shared.makeInteractiveContentView() {
+                    contents.append(host)
+                }
             }
         }
                 
         for i in 0 ..< contents.count {
             let content = contents[i]
-            addSubview(content)
+            addSubview(content.view)
         }
         
-        assert(contents.count == item.layout.count)
-        
-        for i in 0 ..< item.layout.count {
-            contents[i].update(with: item.layout.messages[i].media[0], size: item.layout.frame(at: i).size, context: item.context, parent: nil, parameters: item.parameters[i], animated: false, positionFlags: nil)
-            updateMediaPreviewRendering(i < item.urls.count ? item.renderingPreviews[item.urls[i]] : nil, in: contents[i], animated: animated)
+        let count = min(contents.count, item.layout.count)
+        for i in 0 ..< count {
+            contents[i].update(with: item.layout.messages[i].media[0], size: item.layout.frame(at: i).size, context: item.context, parameters: i < item.parameters.count ? item.parameters[i] : nil, animated: false, positionFlags: nil)
+            updateMediaPreviewRendering(i < item.urls.count ? item.renderingPreviews[item.urls[i]] : nil, in: contents[i].view, animated: animated)
         }
         super.set(item: item, animated: animated)
         
@@ -223,10 +240,10 @@ class MediaGroupPreviewRowView : HostedRowView, ModalPreviewRowViewProtocol {
         let point = convert(event.locationInWindow, from: nil)
         draggingIndex = nil
         previous = point
-        for i in 0 ..< item.layout.count {
+        for i in 0 ..< min(item.layout.count, contents.count) {
             if NSPointInRect(point, item.layout.frame(at: i).offsetBy(dx: offset.x, dy: offset.y)) {
                 self.draggingIndex = i
-                addSubview(contents[i])
+                addSubview(contents[i].view)
                 break
             }
         }
@@ -243,9 +260,9 @@ class MediaGroupPreviewRowView : HostedRowView, ModalPreviewRowViewProtocol {
         if let index = draggingIndex, let newIndex = item.layout.moveItemIfNeeded(at: index, point: point) {
             applyMove(from: index, to: newIndex, item: item)
         } else {
-            for i in 0 ..< item.layout.count {
+            for i in 0 ..< min(item.layout.count, contents.count) {
                 let rect = item.layout.frame(at: i).offsetBy(dx: offset.x, dy: offset.y)
-                contents[i].frame = rect
+                contents[i].view.frame = rect
             }
         }
         
@@ -266,9 +283,9 @@ class MediaGroupPreviewRowView : HostedRowView, ModalPreviewRowViewProtocol {
         item.reorder(from, to)
 
         set(item: item, animated: true)
-        for i in 0 ..< item.layout.count {
+        for i in 0 ..< min(item.layout.count, contents.count) {
             let rect = item.layout.frame(at: i).offsetBy(dx: offset.x, dy: offset.y)
-            contents[i].frame = rect
+            contents[i].view.frame = rect
         }
     }
 
@@ -349,23 +366,24 @@ class MediaGroupPreviewRowView : HostedRowView, ModalPreviewRowViewProtocol {
 
         let point = convert(event.locationInWindow, from: nil)
        
-        if let index = draggingIndex {
-            let past = contents[index].frame
+        if let index = draggingIndex, index < contents.count {
+            let draggedView = contents[index].view
+            let past = draggedView.frame
 
-            var current = contents[index].frame.origin
+            var current = draggedView.frame.origin
             current.x += (point.x - previous.x)
             current.y += (point.y - previous.y)
             
             
-            let size = contents[index].frame.size.fitted(NSMakeSize(150, 150))
+            let size = draggedView.frame.size.fitted(NSMakeSize(150, 150))
             current.x -= (size.width - past.width) * ((point.x - past.minX) / past.width)
             current.y -= (size.height - past.height) * ((point.y - past.minY) / past.height)
             
             
-            if size != contents[index].frame.size {
-                contents[index].setFrameSize(size)
+            if size != draggedView.frame.size {
+                draggedView.setFrameSize(size)
             }
-            contents[index].setFrameOrigin(current)
+            draggedView.setFrameOrigin(current)
 
 
             
@@ -374,21 +392,22 @@ class MediaGroupPreviewRowView : HostedRowView, ModalPreviewRowViewProtocol {
             
             
             
-            let layout = GroupedLayout(item.layout.messages)
-            layout.measure(NSMakeSize(frame.width, frame.width))
-            
-            if layout.moveItemIfNeeded(at: index, point: point) != nil {
+            if let layout = PreviewSenderChatHooks.shared.makeGroupedLayout(item.layout.messages) {
+                layout.measure(NSMakeSize(frame.width, frame.width), preview: false)
                 
-                for i in 0 ..< layout.count {
-                    let current = item.layout.frame(at: i).offsetBy(dx: offset.x, dy: offset.y).origin
-                    if i != index {
-                        contents[i].setFrameOrigin(current)
+                if layout.moveItemIfNeeded(at: index, point: point) != nil {
+                    
+                    for i in 0 ..< min(layout.count, contents.count) {
+                        let current = item.layout.frame(at: i).offsetBy(dx: offset.x, dy: offset.y).origin
+                        if i != index {
+                            contents[i].view.setFrameOrigin(current)
+                        }
                     }
-                }
-            } else {
-                for i in 0 ..< item.layout.count {
-                    if i != index {
-                        contents[i].setFrameOrigin(item.layout.frame(at: i).origin.offsetBy(dx: offset.x, dy: offset.y))
+                } else {
+                    for i in 0 ..< min(item.layout.count, contents.count) {
+                        if i != index {
+                            contents[i].view.setFrameOrigin(item.layout.frame(at: i).origin.offsetBy(dx: offset.x, dy: offset.y))
+                        }
                     }
                 }
             }
@@ -403,14 +422,14 @@ class MediaGroupPreviewRowView : HostedRowView, ModalPreviewRowViewProtocol {
         set {
             super.needsDisplay = newValue
             for content in contents {
-                content.needsDisplay = newValue
+                content.setNeedsDisplay(newValue)
             }
         }
     }
     override var backgroundColor: NSColor {
         didSet {
             for content in contents {
-                content.backgroundColor = backdorColor
+                content.setBackgroundColor(backdorColor)
             }
         }
     }
@@ -500,10 +519,11 @@ class MediaGroupPreviewRowView : HostedRowView, ModalPreviewRowViewProtocol {
             return
         }
         
-        for i in 0 ..< item.layout.count {
-            contents[i].setFrameOrigin(item.layout.frame(at: i).origin.offsetBy(dx: offset.x, dy: offset.y))
-            if let control = contents[i].subviews.first(where: { $0 is MediaPreviewEditControl }) {
-                control.setFrameOrigin(NSMakePoint(contents[i].frame.width - control.frame.width - 10, contents[i].frame.height - control.frame.height - 10))
+        for i in 0 ..< min(item.layout.count, contents.count) {
+            let contentView = contents[i].view
+            contentView.setFrameOrigin(item.layout.frame(at: i).origin.offsetBy(dx: offset.x, dy: offset.y))
+            if let control = contentView.subviews.first(where: { $0 is MediaPreviewEditControl }) {
+                control.setFrameOrigin(NSMakePoint(contentView.frame.width - control.frame.width - 10, contentView.frame.height - control.frame.height - 10))
             }
         }
         
@@ -577,8 +597,13 @@ private final class PreviewSenderPaidPriceCaption: Control {
         fatalError("init(coder:) has not been implemented")
     }
 
+    private static let starCurrencyFile: TelegramMediaFile = {
+        let resource = LocalBundleResource(name: "star_currency_new", ext: "tgs")
+        return TelegramMediaFile(fileId: MediaId(namespace: 0, id: MediaId.Id(resource.name.hashValue)), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "application/x-tgsticker", size: nil, attributes: [.Sticker(displayText: "", packReference: nil, maskData: nil), .Animated, .FileName(fileName: "telegram-animoji.tgs")], alternativeRepresentations: [])
+    }()
+
     func update(amount: Int64, context: any AccountContextProtocol) {
-        let attachment = NSAttributedString.embeddedAnimated(LocalAnimatedSticker.star_currency_new.file)
+        let attachment = NSAttributedString.embeddedAnimated(Self.starCurrencyFile)
         let markerRange = NSRange(location: 0, length: attachment.length)
         let text = NSMutableAttributedString(attributedString: attachment)
         text.append(string: " \(amount)", color: .white, font: .medium(.text))

@@ -16,6 +16,7 @@ import HostedRows
 import InlineStickerLayer
 import LocalAnimations
 import TGUIKit
+import Quartz.ImageKit
 
 protocol ChatHistoryServiceRow: ChatHistoryMessageRow {
     var serviceText: ChatHostSelectableText { get }
@@ -124,7 +125,7 @@ final class ChatLoomHistoryServiceItem: HostedRowItem, ChatHistoryServiceRow, Ch
               message.media.count == 1, let media = message.media.first as? TelegramMediaAction else { return nil }
         switch media.action {
         case .addedMembers, .removedMembers, .joinedByLink, .joinedByRequest, .joinedChannel, .peerJoined,
-             .joinedViaCommunity, .groupCreatorChange, .groupCreated, .photoUpdated(nil), .titleUpdated,
+             .joinedViaCommunity, .communityChanged(nil), .groupCreatorChange, .groupCreated, .photoUpdated(nil), .titleUpdated,
              .customText, .pinnedMessageUpdated, .channelMigratedFromGroup, .groupMigratedToChannel,
              .messageAutoremoveTimeoutUpdated, .historyScreenshot, .geoProximityReached, .setChatTheme,
              .setSameChatWallpaper, .copyProtectionToggle, .botDomainAccessGranted, .botAppAccessGranted,

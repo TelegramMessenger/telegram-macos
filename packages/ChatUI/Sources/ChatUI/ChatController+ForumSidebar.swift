@@ -1,14 +1,11 @@
-import Cocoa
 import TGUIKit
 import Postbox
 import TelegramCore
 import SwiftSignalKit
 import ChatModeTypes
 import LocalAnimations
-import Localization
 import MessageUtils
 import TelegramContext
-import TelegramTheme
 import TelegramUtils
 
 extension ChatController {

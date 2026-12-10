@@ -36,36 +36,48 @@ public func resetPeerPhotos(peerId: PeerId) {
     }
 }
 
+private func updateCachedPeerPhotos(peerId: PeerId, photos: [TelegramPeerPhoto], cachedData: CachedPeerData?) -> [TelegramPeerPhotoHolder] {
+    let modified = peerAvatars.modify { value in
+        var value = value
+        var holders: [TelegramPeerPhotoHolder] = photos.map {
+            return TelegramPeerPhotoHolder(value: $0, caption: nil)
+        }
+        let cachedPhoto = cachedData?.personalPhoto ?? cachedData?.photo
+        if let photo = cachedPhoto {
+            if holders.firstIndex(where: { $0.value.image.id == photo.id }) == nil {
+                let totalCount = holders.first?.value.totalCount ?? 0
+                let entry = TelegramPeerPhoto(image: photo, reference: nil, date: 0, index: 0, totalCount: totalCount, messageId: nil)
+                holders.insert(TelegramPeerPhotoHolder(value: entry, caption: nil), at: 0)
+            }
+        }
+        value[peerId] = PeerPhotos(photos: holders, time: Date().timeIntervalSince1970 + 5 * 60)
+        if value.count > maxCachedPeerPhotos {
+            let evicted = value.filter { $0.key != peerId }.sorted(by: { $0.value.time < $1.value.time }).prefix(value.count - maxCachedPeerPhotos)
+            for (key, _) in evicted {
+                value.removeValue(forKey: key)
+            }
+        }
+        return value
+    }
+    return modified[peerId]?.photos ?? []
+}
+
 public func peerPhotos(context: (any AccountContextProtocol), peerId: PeerId, force: Bool = false) -> Signal<[TelegramPeerPhotoHolder], NoError> {
     let photos = peerAvatars.with { $0[peerId] }
     if let photos = photos, photos.time > Date().timeIntervalSince1970, !force {
         return .single(photos.photos)
     } else {
-        return .single(peerAvatars.with { $0[peerId]?.photos } ?? []) |> then(combineLatest(context.engine.peers.requestPeerPhotos(peerId: peerId), getCachedDataView(peerId: peerId, postbox: context.account.postbox) |> take(1), getPeerView(peerId: peerId, postbox: context.account.postbox) |> take(1)) |> delay(0.4, queue: .concurrentDefaultQueue()) |> map { photos, cachedData, peer in
-            return peerAvatars.modify { value in
-                var value = value
-                var photos:[TelegramPeerPhotoHolder] = photos.map {
-                    return .init(value: $0, caption: nil)
-                }
-                if let cachedData = cachedData, let value = cachedData.personalPhoto {
-                    if photos.firstIndex(where: { $0.value.image.id == value.id }) == nil {
-                        photos.insert(.init(value: TelegramPeerPhoto(image: value, reference: nil, date: 0, index: 0, totalCount: photos.first?.value.totalCount ?? 0, messageId: nil), caption: nil), at: 0)
-                    }
-                } else if let cachedData = cachedData, let value = cachedData.photo {
-                    if photos.firstIndex(where: { $0.value.image.id == value.id }) == nil {
-                        photos.insert(.init(value: TelegramPeerPhoto(image: value, reference: nil, date: 0, index: 0, totalCount: photos.first?.value.totalCount ?? 0, messageId: nil), caption: nil), at: 0)
-                    }
-                }
-                value[peerId] = PeerPhotos(photos: photos, time: Date().timeIntervalSince1970 + 5 * 60)
-                if value.count > maxCachedPeerPhotos {
-                    let evicted = value.filter { $0.key != peerId }.sorted(by: { $0.value.time < $1.value.time }).prefix(value.count - maxCachedPeerPhotos)
-                    for (key, _) in evicted {
-                        value.removeValue(forKey: key)
-                    }
-                }
-                return value
-            }[peerId]?.photos ?? []
-        })
+        let initialPhotos: [TelegramPeerPhotoHolder] = peerAvatars.with { $0[peerId]?.photos } ?? []
+        let initialSignal: Signal<[TelegramPeerPhotoHolder], NoError> = .single(initialPhotos)
+        let requestSignal = context.engine.peers.requestPeerPhotos(peerId: peerId)
+        let cachedDataSignal: Signal<CachedPeerData?, NoError> = getCachedDataView(peerId: peerId, postbox: context.account.postbox) |> take(1)
+        let peerSignal: Signal<Peer?, NoError> = getPeerView(peerId: peerId, postbox: context.account.postbox) |> take(1)
+        let combined = combineLatest(requestSignal, cachedDataSignal, peerSignal)
+        let delayed = combined |> delay(0.4, queue: .concurrentDefaultQueue())
+        let updated: Signal<[TelegramPeerPhotoHolder], NoError> = delayed |> map { photos, cachedData, _ -> [TelegramPeerPhotoHolder] in
+            return updateCachedPeerPhotos(peerId: peerId, photos: photos, cachedData: cachedData)
+        }
+        return initialSignal |> then(updated)
     }
 }
 

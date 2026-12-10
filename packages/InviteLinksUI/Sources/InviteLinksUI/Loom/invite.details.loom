@@ -12,13 +12,39 @@ import inviteDetails
 import time
 import ui
 
-state details = ["ready": false] from inviteDetails.data()
+state details = nil from inviteDetails.data()
 state now = 0 from time.now(1000, details.expiresAt != nil && !details.revoked && !expired())
 
 func expired() = details.expiresAt != nil && details.expiresAt <= now
 func canShare() = !details.revoked && !expired()
 func linkLabel(link) = substring(link, 0, 8) == "https://" ? substring(link, 8) : link
 func status(peer) = peer.viaFolder ? l10n("ExportedInvitation.JoinedViaFolder") : inviteDetails.dateTime(peer.date)
+func fallbackTitle(anonymous) = anonymous ? l10n("ChatList.AuthorHidden") : l10n("Peer.DeletedUser")
+func adminTitle(peer) {
+    let user = peer.user
+    let first = user.firstName
+    let last = user.lastName
+    let name = (first ?? "") + (first != nil && last != nil ? " " : "") + (last ?? "")
+    return user == nil ? peer.title
+        : user.anonymous || (first == nil && last == nil) ? fallbackTitle(user.anonymous)
+        : name != "" ? name
+        : user.phone != nil && user.phone != "" ? user.phone : " "
+}
+func monthlyPrice(pricing) {
+    let stars = parseDouble(pricing.stars)
+    let total = pricing.nanos == 0 ? stars : (stars * 1000000000 + pricing.nanos) / 1000000000
+    return fixed(total, total % 1 == 0 ? 0 : 2)
+}
+func trimFraction(text, point, end) =
+    end == point + 1 ? substring(text, 0, point)
+        : substring(text, end - 1, end) == "0" ? trimFraction(text, point, end - 1)
+        : substring(text, 0, end)
+func monthlyRevenue(joined, pricing) {
+    let amount = parseDouble(joined) * parseDouble(pricing.stars) * pricing.usdPerStar
+    let text = joined < 0 && pricing.stars == 0 ? "-0" : str(amount)
+    let point = indexOf(text, ".")
+    return "~$" + (point < 0 ? text : trimFraction(text, point, min(count(text), point + 3)))
+}
 
 on primary() { ui.done() }
 
@@ -41,7 +67,7 @@ on linkMenu() {
     if !details.revoked && !details.permanent {
         items = items + [["id": "edit", "title": l10n("ManageLinks.Context.Edit"), "icon": "menu_edit"]]
     }
-    if !details.revoked && !details.adminIsBot {
+    if !details.revoked && !details.admin.user.isBot {
         items = items + [["separator": true]]
         items = items + [["id": "revoke", "title": l10n("ManageLinks.Context.Revoke"), "icon": "menu_delete", "destructive": true]]
     }
@@ -56,7 +82,7 @@ on linkAction(id) {
         ui.done()
         inviteDetails.edit()
     }
-    else if id == "revoke" && !details.revoked && !details.adminIsBot {
+    else if id == "revoke" && !details.revoked && !details.admin.user.isBot {
         ui.confirm("revokeConfirmed", l10n("Channel.RevokeLink.Confirm.Header"), l10n("Channel.RevokeLink.Confirm.Text"), l10n("Channel.RevokeLink.Confirm.OK"), false, l10n("Modal.Cancel"))
     }
 }
@@ -81,7 +107,7 @@ component Importers(title, people, section) {
             List(spacing: 0) {
                 for peer, index in people key peer.id {
                     if index > 0 { RowSeparator(inset: 46) }
-                    PeerRow(id: section + "." + peer.id, avatar: peer.avatar, title: peer.title, status: status(peer), height: 48)
+                    PeerRow(id: section + "." + peer.id, avatar: peer.avatar, title: peer.title ?? fallbackTitle(peer.anonymous), status: status(peer), height: 48)
                         .onTap { emit("openProfile", peer.id) }
                         .onMenu { emit("profileMenu", peer.id) }
                 }
@@ -91,7 +117,7 @@ component Importers(title, people, section) {
 }
 
 Screen {
-    if details.ready {
+    if details != nil {
         SectionGap().frame(height: 10)
         Card(trailing: 0) {
             VStack(spacing: 0) {
@@ -104,17 +130,17 @@ Screen {
                         .id("more")
                         .tapOnPress()
                         .onTap { emit("linkMenu") }
-                }.padding(h: 14).frame(height: 40).fillWidth().pixelCenter("round")
+                }.padding(h: rowInset).frame(height: listRowHeight).fillWidth().pixelCenter("round")
                     .background(.surface).cornerRadius(10, curve: "continuous").pressScale(1.03)
                     .accessibility(l10n("VoiceOver.Common.Link"), value: linkLabel(details.link))
                     .id("link")
                     .onTap { emit("copy") }
                     .onMenu { emit("linkMenu") }
-            }.padding(h: 14, v: 12)
+            }.padding(h: rowInset, v: 12)
         }.onMenu { emit("linkMenu") }.id("linkMenu")
 
         if details.admin != nil {
-            if details.price != nil {
+            if details.pricing != nil {
                 SectionGap()
                 Header(text: l10n("InviteLink.SubFee.Header"))
                 Card(trailing: 0) {
@@ -123,19 +149,19 @@ Screen {
                         VStack(spacing: 0, alignment: .leading) {
                             HStack(spacing: 2) {
                                 Media("lottie:star_currency_new").frame(width: 16, height: 16).accessibility(role: "none")
-                                Text(l10n("InviteLink.SubFee.Monthly", details.price, details.joinedCount)).font(size: 13, weight: .medium).lineLimit(1)
+                                Text(l10n("InviteLink.SubFee.Monthly", monthlyPrice(details.pricing), details.joinedCount)).font(size: 13, weight: .medium).lineLimit(1)
                             }
                             Spacer()
-                            Text(details.joinedCount == 0 ? l10n("InviteLink.JoinedNew_other", 0) : l10n("InviteLink.SubFee.Revenue", inviteDetails.monthlyRevenue(details.joinedCount, details.wholeStars)))
+                            Text(details.joinedCount == 0 ? l10n("InviteLink.JoinedNew_other", 0) : l10n("InviteLink.SubFee.Revenue", monthlyRevenue(details.joinedCount, details.pricing)))
                                 .font(.body).color(.secondary)
                         }.padding(v: 7).grow()
-                    }.padding(h: 14).frame(height: 50).fillWidth().pixelCenter("round")
+                    }.padding(h: rowInset).frame(height: 50).fillWidth().pixelCenter("round")
                 }
             }
             SectionGap()
             Header(text: l10n("ExportedInvitation.LinkCreatedBy"))
             Card {
-                PeerRow(id: "admin", avatar: details.admin.avatar, title: details.admin.title, status: status(details.admin), height: 48)
+                PeerRow(id: "admin", avatar: "peer:" + details.admin.id, title: adminTitle(details.admin), status: status(details.admin), height: 48)
             }
         }
 
@@ -145,7 +171,7 @@ Screen {
         if details.joinedCount == 0 && canShare() && details.usageLimit != nil && details.usedCount == nil {
             SectionGap()
             Card(trailing: 0) {
-                Text(l10n("InviteLink.EmptyJoinDesc_other", details.usageLimit)).font(.body).padding(h: 14, v: 12)
+                Text(l10n("InviteLink.EmptyJoinDesc_other", details.usageLimit)).font(.body).padding(h: rowInset, v: 12)
                     .fillWidth().id("usageLimit")
             }
         }

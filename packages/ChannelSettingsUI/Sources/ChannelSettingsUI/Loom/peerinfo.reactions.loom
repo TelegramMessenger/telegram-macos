@@ -7,46 +7,107 @@ import reactions
 state peer = 0
 state mode = "group"
 state allowed = ["chat": "all", "ids": []]
-state settings = ["chat": "all", "allowed": false, "reactions": []] from reactions.settings(peer, mode, allowed)
+state settings = nil from reactions.settings(peer, mode, allowed)
+state draft = nil
+
+func enabledReactions() = filter(settings.catalog ?? [], reaction => reaction.isEnabled)
+func reactionKeys(rows) = map(rows, reaction => reaction.key)
+func chatChoice() = draft.chat ?? allowed.chat ?? "all"
+
+func selectedKeys(rows) {
+    return draft != nil ? draft.selected
+        : (settings != nil && chatChoice() == "all" ? reactionKeys(rows)
+           : map(allowed.ids ?? [], id => reactions.selectionKey(id)))
+}
+
+func commitChoice(chat, selected, enabledCount) {
+    return mode == "group" ? (chat == "some" || chat == "none" ? chat : "all")
+        : (count(selected) == 0 ? "none" : (count(selected) == enabledCount ? "all" : "some"))
+}
+
+func setDraft(chat, selected, enabledCount) {
+    draft = ["chat": chat, "selected": selected, "loaded": settings != nil,
+             "commit": ["chat": commitChoice(chat, selected, enabledCount), "keys": selected]]
+}
+
+func chooseChat(chat) {
+    let rows = enabledReactions()
+    let selected = selectedKeys(rows)
+    let defaults = count(rows) > 2 ? reactionKeys(slice(rows, 0, 2)) : []
+    let next = chat == "some" ? filter(selected, key => contains(defaults, key)) : selected
+    setDraft(chat, next, count(rows))
+    reactions.setChat(chat)
+}
+
+func toggleReaction(id) {
+    let rows = enabledReactions()
+    let selected = selectedKeys(rows)
+    let key = reactions.selectionKey(id)
+    let next = contains(selected, key) ? filter(selected, value => value != key) : selected + [key]
+    setDraft(chatChoice(), next, count(rows))
+    reactions.toggle(id)
+}
+
+func toggleAll() {
+    let rows = enabledReactions()
+    let premium = reactions.isPremium()
+    let next = count(selectedKeys(rows)) == 0 ? reactionKeys(filter(rows, reaction => !reaction.isPremium || premium)) : []
+    setDraft(chatChoice(), next, count(rows))
+    reactions.toggleAll()
+}
+
+on change(name) {
+    if name == "settings" && settings != nil && draft != nil && !draft.loaded {
+        let rows = enabledReactions()
+        let selected = draft.chat == "all" ? reactionKeys(rows) : draft.selected
+        setDraft(draft.chat, selected, count(rows))
+        reactions.draftChanged()
+    }
+}
 
 Screen {
+    let rows = enabledReactions()
+    let chat = settings == nil ? "all" : chatChoice()
+    let allRowsSelected = settings != nil && draft == nil && chat == "all"
+    let selected = mode == "quick" || allRowsSelected ? [] : selectedKeys(rows)
     SectionGap()
     if mode == "quick" {
         Header(text: l10n("Reaction.Settings.Quick.Info"))
     } else {
         if mode == "group" {
             Card {
-                Row(id: "all") { RowTitle(text: l10n("Reaction.Settings.Group.All")); Spacer(); RowCheck(on: settings.chat == "all") }
-                    .onTap { reactions.setChat("all") }
+                Row(id: "all") { RowTitle(text: l10n("Reaction.Settings.Group.All")); Spacer(); RowCheck(on: chat == "all") }
+                    .onTap { chooseChat("all") }
                 RowSeparator()
-                Row(id: "some") { RowTitle(text: l10n("Reaction.Settings.Group.Some")); Spacer(); RowCheck(on: settings.chat == "some") }
-                    .onTap { reactions.setChat("some") }
+                Row(id: "some") { RowTitle(text: l10n("Reaction.Settings.Group.Some")); Spacer(); RowCheck(on: chat == "some") }
+                    .onTap { chooseChat("some") }
                 RowSeparator()
-                Row(id: "none") { RowTitle(text: l10n("Reaction.Settings.Group.None")); Spacer(); RowCheck(on: settings.chat == "none") }
-                    .onTap { reactions.setChat("none") }
+                Row(id: "none") { RowTitle(text: l10n("Reaction.Settings.Group.None")); Spacer(); RowCheck(on: chat == "none") }
+                    .onTap { chooseChat("none") }
             }
             Footer(text: l10n("Reaction.Settings.Allow.Group.Info"))
         } else {
             Card {
-                SwitchRow(title: l10n("Reaction.Settings.Allow"), on: settings.allowed, id: "allow")
-                    .onTap { reactions.toggleAll() }
+                SwitchRow(title: l10n("Reaction.Settings.Allow"), on: settings != nil && (allRowsSelected ? count(rows) > 0 : count(selected) > 0), id: "allow")
+                    .onTap { toggleAll() }
             }
             Footer(text: l10n("Reaction.Settings.Allow.Channel.Info"))
         }
         SectionGap()
     }
-    if count(settings.reactions) > 0 && (mode != "group" || settings.chat == "some") {
+    if count(rows) > 0 && (mode != "group" || chat == "some") {
         Card {
             List(spacing: 0) {
-                for reaction, i in settings.reactions key reaction.id {
+                for reaction, i in rows key reaction.id {
                     if i > 0 { RowSeparator(inset: 30) }
                     Row(id: reaction.id) {
                         Image("reaction:" + reaction.id).frame(width: 30, height: 22).padding(top: 2, trailing: 10)
                         RowTitle(text: reaction.title)
                         Spacer()
-                        if mode == "quick" { RowCheck(on: reaction.on) } else { RowSwitch(on: reaction.on) }
+                        if mode == "quick" { RowCheck(on: settings.quick == nil ? i == 0 : settings.quick == reaction.key) }
+                        else { RowSwitch(on: allRowsSelected || contains(selected, reaction.key)) }
                     }
-                    .onTap { if mode == "quick" { reactions.setQuick(reaction.id) } else { reactions.toggle(reaction.id) } }
+                    .onTap { if mode == "quick" { reactions.setQuick(reaction.id) } else { toggleReaction(reaction.id) } }
                 }
             }
         }

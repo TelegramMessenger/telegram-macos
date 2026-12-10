@@ -1,0 +1,55 @@
+meta background = "clear"
+meta acceptsFocus = false
+
+state card = ["screen": "", "title": "", "request": "", "summary": "", "version": 0, "versions": 1, "canUndo": false, "canRedo": false, "error": "", "revision": 0]
+state tapped = -1
+
+func busy() = tapped == card.revision
+func heading() = card.title == "" ? l10n("AIAssistant.DesignCard.Changed") : l10n("AIAssistant.DesignCard.ChangedScreen", card.title)
+func status() = card.version == 0 ? l10n("AIAssistant.DesignCard.Original") : l10n("AIAssistant.DesignCard.Version", card.version, card.versions - 1)
+func change() = card.request != "" ? card.request : card.summary
+func allowed(id) = id == "history" ? card.versions > 1
+    : busy() ? false
+    : id == "undo" ? card.canUndo
+    : id == "redo" ? card.canRedo
+    : id == "original" ? card.version != 0
+    : false
+
+func press(id) {
+    if allowed(id) {
+        if id != "history" { tapped = card.revision }
+        emit("action", id)
+    }
+}
+
+on keyUndo() { press("undo") }
+on keyRedo() { press("redo") }
+
+component CardButton(title, id) {
+    Button {
+        Text(title).font(size: 13, weight: "medium").color(.text).lineLimit(1).textAlign(.center).frame(maxWidth: "infinity")
+    }.justify(.center).frame(height: 28).fillWidth()
+        .background(.card).hoverColor("separator").cornerRadius(7, curve: "continuous").clip()
+        .opacity(allowed(id) ? 1 : 0.45).disabled(!allowed(id))
+        .onTap { press(id) }
+        .id(id)
+}
+
+VStack(spacing: 0, alignment: .leading) {
+    VStack(spacing: 1, alignment: .leading) {
+        Text(heading()).font(size: 13, weight: "medium").color(.text).lineLimit(1).id("heading")
+        Text(status()).font(size: 12).color(.secondary).lineLimit(1).id("status")
+    }.fillWidth()
+    if change() != "" {
+        Text(change()).font(size: 13).color(.text).lineLimit(3).padding(top: 8).fillWidth().id("change")
+    }
+    if card.error != "" {
+        Text(card.error).font(size: 12).color(.red).lineLimit(3).padding(top: 6).fillWidth().id("error")
+    }
+    HStack(spacing: 6) {
+        CardButton(title: l10n("AIAssistant.DesignCard.Undo"), id: "undo")
+        CardButton(title: l10n("AIAssistant.DesignCard.Redo"), id: "redo")
+        CardButton(title: l10n("AIAssistant.DesignCard.OriginalButton"), id: "original")
+        CardButton(title: l10n("AIAssistant.DesignCard.History"), id: "history")
+    }.padding(top: 10).fillWidth()
+}.padding(12).background(.surface).cornerRadius(10, curve: "continuous").fillWidth().id("design-card")

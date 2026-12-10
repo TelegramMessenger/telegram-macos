@@ -1,7 +1,8 @@
 import Cocoa
 import Localization
 import TelegramUtils
-import TelegramMediaUtils
+import TelegramMediaImages
+import MediaFetchPolicy
 import TelegramTheme
 import TelegramCore
 import SwiftSignalKit
@@ -12,7 +13,7 @@ import TelegramContext
 import AudioPlayerCore
 import WebKit
 import LockdownMode
-import AlertsUI
+import LockdownDialogs
 
 final class InstantPageWebView : WKWebView {
     

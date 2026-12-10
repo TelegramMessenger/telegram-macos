@@ -89,15 +89,15 @@ public enum PhotoCacheKeyEntry : Hashable, ValueEquatable {
                 hasher.combine("nameColor")
                 hasher.combine(nameColor.rawValue)
             }
-        case let .emptyAvatar(peerId, letters, color, size, scale, isForum, _):
+        case let .emptyAvatar(_, letters, color, size, scale, isForum, isMonoforum):
             hasher.combine("emptyAvatar")
-            hasher.combine(peerId.toInt64())
             hasher.combine(color.hashValue)
             hasher.combine(letters)
             hasher.combine(size.width)
             hasher.combine(size.height)
             hasher.combine(scale)
             hasher.combine(isForum)
+            hasher.combine(isMonoforum)
         case let .media(media, transform, scale, layout):
             hasher.combine("media")
             
@@ -259,8 +259,8 @@ public enum PhotoCacheKeyEntry : Hashable, ValueEquatable {
             } else {
                 return false
             }
-        case let .emptyAvatar(peerId, symbol, color, size, scale, isForum, isMonoforum):
-            if case .emptyAvatar(peerId, symbol, color, size, scale, isForum, isMonoforum) = rhs {
+        case let .emptyAvatar(_, symbol, color, size, scale, isForum, isMonoforum):
+            if case .emptyAvatar(_, symbol, color, size, scale, isForum, isMonoforum) = rhs {
                 return true
             } else {
                 return false
@@ -459,9 +459,13 @@ public func purgeImageCachesForMemoryPressure() {
     #endif
 }
 
-public func cachedPeerPhoto(_ peerId:PeerId, representation: TelegramMediaImageRepresentation, peerNameColor: PeerNameColor?, size: NSSize, scale: CGFloat, isForum: Bool, isMonoforum: Bool) -> Signal<CGImage?, NoError> {
+public func cachedPeerPhotoImage(_ peerId:PeerId, representation: TelegramMediaImageRepresentation, peerNameColor: PeerNameColor?, size: NSSize, scale: CGFloat, isForum: Bool, isMonoforum: Bool) -> CGImage? {
     let entry:PhotoCacheKeyEntry = .avatar(peerId, representation, peerNameColor, size, scale, isForum, isMonoforum)
-    return .single(peerPhotoCache.cachedImage(for: entry)?.0)
+    return peerPhotoCache.cachedImage(for: entry)?.0
+}
+
+public func cachedPeerPhoto(_ peerId:PeerId, representation: TelegramMediaImageRepresentation, peerNameColor: PeerNameColor?, size: NSSize, scale: CGFloat, isForum: Bool, isMonoforum: Bool) -> Signal<CGImage?, NoError> {
+    return .single(cachedPeerPhotoImage(peerId, representation: representation, peerNameColor: peerNameColor, size: size, scale: scale, isForum: isForum, isMonoforum: isMonoforum))
 }
 
 public func cachePeerPhoto(image:CGImage, peerId:PeerId, representation: TelegramMediaImageRepresentation, peerNameColor: PeerNameColor?, size: NSSize, scale: CGFloat, isForum: Bool, isMonoforum: Bool) -> Signal <Void, NoError> {
@@ -469,9 +473,13 @@ public func cachePeerPhoto(image:CGImage, peerId:PeerId, representation: Telegra
     return .single(peerPhotoCache.cacheImage(image, sampleBuffer: nil, for: entry))
 }
 
-public func cachedEmptyPeerPhoto(_ peerId:PeerId, symbol: String, color: NSColor, size: NSSize, scale: CGFloat, isForum: Bool, isMonoforum: Bool) -> Signal<CGImage?, NoError> {
+public func cachedEmptyPeerPhotoImage(_ peerId:PeerId, symbol: String, color: NSColor, size: NSSize, scale: CGFloat, isForum: Bool, isMonoforum: Bool) -> CGImage? {
     let entry:PhotoCacheKeyEntry = .emptyAvatar(peerId, symbol, color, size, scale, isForum, isMonoforum)
-    return .single(peerPhotoCache.cachedImage(for: entry)?.0)
+    return peerPhotoCache.cachedImage(for: entry)?.0
+}
+
+public func cachedEmptyPeerPhoto(_ peerId:PeerId, symbol: String, color: NSColor, size: NSSize, scale: CGFloat, isForum: Bool, isMonoforum: Bool) -> Signal<CGImage?, NoError> {
+    return .single(cachedEmptyPeerPhotoImage(peerId, symbol: symbol, color: color, size: size, scale: scale, isForum: isForum, isMonoforum: isMonoforum))
 }
 
 public func cacheEmptyPeerPhoto(image:CGImage, peerId:PeerId, symbol: String, color: NSColor, size: NSSize, scale: CGFloat, isForum: Bool, isMonoforum: Bool) -> Signal <Void, NoError> {

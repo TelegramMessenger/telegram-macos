@@ -81,9 +81,6 @@ enum RequestJoinMemberListLoomLibrary {
 
     private static func makeLibraries(context: any AccountContextProtocol) -> (libraries: LoomLibraries, images: LoomPeerAvatars) {
         let libraries = LoomLibraries([LoomTelegramLibraries.RequestJoinMemberList, LoomTelegramLibraries.inviteDetails])
-        libraries.implement("RequestJoinMemberList.noticeText") { args in
-            .string(args[0].text.replacingOccurrences(of: "**", with: ""))
-        }
         let images = LoomPeerAvatars(account: context.account, fallback: (context as? LoomUIContextProviding)?.loomImages)
         return (libraries, images)
     }

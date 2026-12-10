@@ -4,8 +4,8 @@ import subprocess
 import tempfile
 
 root = Path(__file__).resolve().parents[3]
-source = root / "packages/LocalAgent/Sources/LocalAgent"
-tests = root / "packages/LocalAgent/Tests/LocalAgentTests"
+source = root / "tools/agent-harness/Packages/LocalAgent/Sources/LocalAgent"
+tests = root / "tools/agent-harness/Packages/LocalAgent/Tests/LocalAgentTests"
 fixture = Path(__file__).with_name("Fixture.swift").read_text()
 actions = (source / "LocalAgentActions.swift").read_text()
 params = (source / "LocalAgentActionDispatcher+Params.swift").read_text()

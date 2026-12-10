@@ -1,4 +1,4 @@
-import AlertsUI
+import ModalAlerts
 import CurrencyFormat
 import DateUtils
 import InputDataUI

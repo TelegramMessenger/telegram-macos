@@ -1,0 +1,60 @@
+import Foundation
+import ImageDecodeXPC
+import Postbox
+import SwiftSignalKit
+import TGGifConverterXPC
+import TelegramCore
+import TelegramMediaResources
+import TelegramMediaUtils
+
+let telegramAccountAuxiliaryMethods: AccountAuxiliaryMethods = AccountAuxiliaryMethods(fetchResource: { postbox, resource, range, tag in
+    if let resource = resource as? LocalFileGifMediaResource {
+        return fetchGifMediaResource(resource: resource)
+    } else if let resource = resource as? LocalFileArchiveMediaResource {
+        return fetchArchiveMediaResource(resource: resource)
+    } else if let resource = resource as? LocalFileVideoMediaResource {
+        return fetchMovMediaResource(resource: resource)
+    } else if let resource = resource as? LottieSoundMediaResource {
+        return fetchLottieSoundData(resource: resource)
+    }
+    return nil
+}, fetchResourceMediaReferenceHash: { resource in
+    return .single(nil)
+}, prepareSecretThumbnailData: { resource in
+    return nil
+}, backgroundUpload: { _, _, _ in
+    return .single(nil)
+})
+
+private func fetchGifMediaResource(resource: LocalFileGifMediaResource) -> Signal<MediaResourceDataFetchResult, MediaResourceDataFetchError> {
+    return Signal { subscriber in
+        subscriber.putNext(.reset)
+
+        let queue: Queue = Queue()
+        let cancelled = Atomic(value: false)
+        let exportPath = NSTemporaryDirectory() + "\(resource.randomId).mp4"
+        queue.async {
+            guard !cancelled.with({ $0 }) else { return }
+            guard let data = isolatedImageData(contentsOf: URL(fileURLWithPath: resource.path)) else {
+                if !cancelled.with({ $0 }) { subscriber.putError(.generic) }
+                return
+            }
+            IsolatedGifConverter.convert(data, exportPath: exportPath, completion: { path in
+                if cancelled.with({ $0 }) {
+                    try? FileManager.default.removeItem(atPath: path)
+                    return
+                }
+                subscriber.putNext(.moveLocalFile(path: path))
+                subscriber.putCompletion()
+            }, failure: {
+                if !cancelled.with({ $0 }) { subscriber.putError(.generic) }
+            }, isCancelled: {
+                return cancelled.with({ $0 })
+            })
+        }
+
+        return ActionDisposable {
+            _ = cancelled.swap(true)
+        }
+    }
+}

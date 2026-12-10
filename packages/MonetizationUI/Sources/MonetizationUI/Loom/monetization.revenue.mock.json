@@ -1,0 +1,21 @@
+{
+  "width": 400,
+  "height": 900,
+  "state": {
+    "revenue": {
+      "loaded": true, "isChannel": true, "isBot": false, "graphs": [], "skeletonCharts": [],
+      "ton": {"text": "11.2307", "usd": "$94.12", "positive": true},
+      "totalTon": {"text": "12.5000", "usd": "$104.80", "positive": true},
+      "stars": {"text": "1705", "usd": "$23.42", "positive": true},
+      "totalStars": {"text": "2100", "usd": "$28.80", "positive": true},
+      "canWithdrawTon": true, "canWithdrawStars": true, "unlockAt": 0, "clockOffset": 0,
+      "tonWithdrawal": true, "adsURL": "", "affiliate": false,
+      "starRows": [], "tonRows": [], "hasStarsHistory": false
+    }
+  },
+  "scenarios": {
+    "narrow": {"width": 330},
+    "wide": {"width": 600},
+    "locked": {"width": 360, "state": {"revenue": {"loaded": true, "isChannel": true, "isBot": false, "graphs": [], "skeletonCharts": [], "ton": {"text": "11.2307", "usd": "$94.12", "positive": true}, "totalTon": {"text": "12.5000", "usd": "$104.80", "positive": true}, "stars": {"text": "1705", "usd": "$23.42", "positive": true}, "totalStars": {"text": "2100", "usd": "$28.80", "positive": true}, "canWithdrawTon": true, "canWithdrawStars": true, "unlockAt": 999999999999, "clockOffset": 0, "tonWithdrawal": true, "adsURL": "", "affiliate": false, "starRows": [], "tonRows": [], "hasStarsHistory": false}}}
+  }
+}

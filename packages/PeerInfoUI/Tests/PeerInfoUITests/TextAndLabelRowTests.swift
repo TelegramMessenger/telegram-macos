@@ -221,6 +221,20 @@ final class TextAndLabelRowTests: XCTestCase {
         XCTAssertEqual(item.displayedValueText.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor, theme.colors.text)
     }
 
+    func testColoredProfileCardAppearanceUpdatesVerificationFooterTextColors() {
+        let verification = NSMutableAttributedString(string: "This channel was verified by Telegram.", attributes: [.font: NSFont.normal(11.5), .foregroundColor: theme.colors.listGrayText])
+        let item = PeerInfoSectionTextItem.make(NSSize(width: width, height: 32), stableId: 0, text: .attributed(verification), viewType: .textBottomItem)
+        _ = item.makeSize(width, oldWidth: 0)
+        XCTAssertEqual(item.source.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor, theme.colors.listGrayText)
+        let edge = NSColor(srgbRed: 105.0 / 255, green: 122.0 / 255, blue: 136.0 / 255, alpha: 1)
+        let colors = PeerInfoCardAppearance(edge: edge)
+        item.updateProfileText(colors)
+        XCTAssertEqual(item.source.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor, colors.label)
+        XCTAssertNotEqual(item.source.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor, theme.colors.listGrayText)
+        item.updateProfileText(nil)
+        XCTAssertEqual(item.source.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor, theme.colors.listGrayText)
+    }
+
     func testProfileBackdropCanOpenBeforeColorsArrive() {
         let backdrop = PeerInfoBackgroundView(frame: NSRect(x: 0, y: 0, width: 390, height: 640))
         backdrop.usesProfileGradient = true

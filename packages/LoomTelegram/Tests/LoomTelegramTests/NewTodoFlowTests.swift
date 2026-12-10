@@ -18,24 +18,25 @@ final class NewTodoFlowTests: XCTestCase {
         return fields
     }
 
-    private func task(_ index: Int, text: String = "", enabled: Bool = true, taskId: Value = .null) -> Value {
-        .record(["id": .string("task.\(index)"), "text": .string(text), "entities": .list([]), "enabled": .bool(enabled), "taskId": taskId])
+    private func task(_ id: Int, text: String = "") -> Value {
+        .record(["text": .string(text), "entities": .list([]), "taskId": .int(id)])
     }
 
     private func screen(
         _ calls: Calls,
         mode: String = "create",
-        title: String = "",
-        tasks: [Value]? = nil,
-        focus: Value = .null,
+        title: String? = nil,
+        tasks: [Value] = [],
+        focusedTaskId: Value = .null,
         taskLimit: Int = 3
     ) throws -> LoomRuntime {
         let libraries = LoomTelegramLibraries.registry()
         libraries.implementSource("newTodo.initialData") { _, _, update in
             update(.record([
-                "ready": .bool(true), "mode": .string(mode), "title": .string(title), "titleEntities": .list([]),
-                "tasks": .list(tasks ?? [self.task(1)]), "titleLimit": .int(8), "taskTextLimit": .int(12), "taskLimit": .int(taskLimit),
-                "othersCanComplete": .bool(true), "othersCanAdd": .bool(true), "premium": .bool(true), "focus": focus
+                "ready": .bool(true), "mode": .string(mode), "title": title.map(Value.string) ?? .null, "titleEntities": .list([]),
+                "tasks": .list(tasks), "titleLimit": .int(8), "taskTextLimit": .int(12), "taskLimit": .int(taskLimit),
+                "othersCanComplete": mode == "create" ? .null : .bool(true), "othersCanAdd": mode == "create" ? .null : .bool(true),
+                "premium": .bool(true), "focusedTaskId": focusedTaskId
             ]))
             return {}
         }
@@ -194,7 +195,7 @@ final class NewTodoFlowTests: XCTestCase {
 
     func testEditFocusesRequestedTaskAndKeepsItsServerId() throws {
         let calls = Calls()
-        let runtime = try screen(calls, mode: "edit", title: "Packing", tasks: [task(1, text: "Passport", taskId: .int(33))], focus: .string("task.1"))
+        let runtime = try screen(calls, mode: "edit", title: "Packing", tasks: [task(33, text: "Passport")], focusedTaskId: .int(33))
         XCTAssertEqual(runtime.value(of: "titleKey"), .string("NewTodo.Title.Edit"))
         XCTAssertEqual(record(runtime.value(of: "button"))["title"], .string("NewTodo.Action.Edit"))
         XCTAssertTrue(enabled(runtime))
@@ -211,8 +212,7 @@ final class NewTodoFlowTests: XCTestCase {
 
     func testAppendKeepsOriginalTasksReadOnlyAndHonorsLimit() throws {
         let calls = Calls()
-        let tasks = [task(1, text: "Passport", enabled: false, taskId: .int(7)), task(2)]
-        let runtime = try screen(calls, mode: "append", title: "Packing", tasks: tasks, focus: .string("task.2"), taskLimit: 2)
+        let runtime = try screen(calls, mode: "append", title: "Packing", tasks: [task(7, text: "Passport")], taskLimit: 2)
         XCTAssertEqual(runtime.value(of: "titleKey"), .string("NewTodo.Title.AddTask"))
         XCTAssertEqual(record(runtime.value(of: "button"))["title"], .string("NewTodo.Action.Add"))
         XCTAssertEqual(element(runtime, "title")?.style.disabled, true)
@@ -228,7 +228,7 @@ final class NewTodoFlowTests: XCTestCase {
 
         XCTAssertEqual(calls.actions, ["reveal:task.2", "focus:task.2", "save", "done"])
         let saved = try XCTUnwrap(record(calls.savedDraft)["tasks"]?.asList)
-        XCTAssertEqual(saved.first, tasks.first)
+        XCTAssertEqual(saved.first, .record(["id": "task.1", "text": "Passport", "entities": .list([]), "enabled": false, "taskId": 7]))
         XCTAssertEqual(record(saved.last)["text"], .string("Tickets"))
         XCTAssertEqual(record(saved.last)["enabled"], .bool(true))
     }
@@ -236,7 +236,8 @@ final class NewTodoFlowTests: XCTestCase {
     func testChangedDraftIgnoresStaleRewriteAndSecondSendCancelsPendingRewrite() throws {
         let calls = Calls()
         calls.waitForRewrite = true
-        let runtime = try screen(calls, title: "Packing", tasks: [task(1, text: "Passport")])
+        let runtime = try screen(calls, title: "Packing")
+        try edit(runtime, "task.1", "Passport")
         XCTAssertTrue(runtime.handle("primary"))
         try edit(runtime, "task.1", "Tickets")
         let rewritten: Value = .record(["title": .string("Travel"), "tasks": .list([.string("Documents")])])
@@ -254,7 +255,8 @@ final class NewTodoFlowTests: XCTestCase {
     func testAcceptedRewriteSavesWithCurrentFlagsAndClosingCancels() throws {
         let calls = Calls()
         calls.waitForRewrite = true
-        let runtime = try screen(calls, title: "Packing", tasks: [task(1, text: "Passport")])
+        let runtime = try screen(calls, title: "Packing")
+        try edit(runtime, "task.1", "Passport")
         XCTAssertTrue(runtime.handle("primary"))
         try tap(runtime, "othersCanAdd")
         let replacement: Value = .record(["title": .string("Travel"), "tasks": .list([.string("Documents")])])
@@ -266,7 +268,8 @@ final class NewTodoFlowTests: XCTestCase {
 
         let closeCalls = Calls()
         closeCalls.waitForRewrite = true
-        let closing = try screen(closeCalls, title: "Packing", tasks: [task(1, text: "Passport")])
+        let closing = try screen(closeCalls, title: "Packing")
+        try edit(closing, "task.1", "Passport")
         XCTAssertTrue(closing.handle("primary"))
         XCTAssertTrue(closing.handle("close"))
         XCTAssertEqual(closeCalls.actions, ["rewrite", "cancel", "done"])
@@ -275,7 +278,7 @@ final class NewTodoFlowTests: XCTestCase {
 
     func testBackspaceInAnEmptyTaskDeletesItAndFocusesTheOneBefore() throws {
         let calls = Calls()
-        let runtime = try screen(calls, title: "Packing", tasks: [task(1, text: "Passport"), task(2), task(3)], taskLimit: 5)
+        let runtime = try screen(calls, mode: "edit", title: "Packing", tasks: [task(1, text: "Passport"), task(2), task(3)], taskLimit: 5)
         key(runtime, "delete", "task.2")
         XCTAssertEqual(taskIds(runtime), ["task.1", "task.3"])
         XCTAssertEqual(calls.actions, ["focus:task.1"])
@@ -294,7 +297,7 @@ final class NewTodoFlowTests: XCTestCase {
 
     func testReturnOffTheSendKeyAddsATaskOrMovesToTheNextField() throws {
         let calls = Calls()
-        let runtime = try screen(calls, title: "Packing", tasks: [], taskLimit: 2)
+        let runtime = try screen(calls, mode: "edit", title: "Packing", taskLimit: 2)
         key(runtime, "return", "title")
         XCTAssertEqual(taskIds(runtime), ["task.1"])
         key(runtime, "return", "title")
@@ -309,7 +312,7 @@ final class NewTodoFlowTests: XCTestCase {
 
     func testMultiLinePasteIntoTheEmptyLastTaskSplitsIntoTasks() throws {
         let calls = Calls()
-        let runtime = try screen(calls, title: "Packing", tasks: [task(1, text: "Passport"), task(2)], taskLimit: 4)
+        let runtime = try screen(calls, mode: "edit", title: "Packing", tasks: [task(1, text: "Passport"), task(2)], taskLimit: 4)
         paste(runtime, "task.1", "a\nb")
         paste(runtime, "title", "a\nb")
         paste(runtime, "task.2", " \n\n")

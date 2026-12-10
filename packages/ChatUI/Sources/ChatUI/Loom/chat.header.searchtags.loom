@@ -7,6 +7,6 @@ meta structuralAnimation = 0
 meta widthState = "width"
 
 state width = 356
-state panel = ["chips": [], "premium": ["shown": false]] from chatHeader.panel()
+state panel = ["tags": []] from chatHeader.panel()
 
 HeaderSearchTags(p: panel, width: width, ns: "")

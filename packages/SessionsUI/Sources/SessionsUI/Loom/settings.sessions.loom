@@ -57,7 +57,7 @@ component SessionRow(s) {
             }.fillWidth()
         }.fillWidth()
         Text(date).font(.body).color(s.current ? "accent" : "secondary").lineLimit(1)
-    }.padding(h: 14, top: 12, bottom: 11).frame(minHeight: 75).fillWidth().pressColor(.highlight).mask("row")
+    }.padding(h: rowInset, top: 12, bottom: 11).frame(minHeight: 75).fillWidth().pressColor(.highlight).mask("row")
         .onTap { emit("preview", s.id) }
         .accessibility(s.title, help: "\(s.app), \(s.location), \(date)").id(s.id)
 }
@@ -86,7 +86,7 @@ component SessionSkeletonRow(titleWidth, appWidth, locationWidth, id) {
             }.fillWidth()
         }.fillWidth()
         ShimmerBlock(radius: 5).frame(width: 44, height: 11)
-    }.padding(h: 14, top: 12, bottom: 12).frame(minHeight: 75).fillWidth().accessibility(role: "none").id(id)
+    }.padding(h: rowInset, top: 12, bottom: 12).frame(minHeight: 75).fillWidth().accessibility(role: "none").id(id)
 }
 
 SettingsScreen {
@@ -97,7 +97,7 @@ SettingsScreen {
         Text(l10n("RecentSessions.Controller.Rename")).font(size: 11, weight: .medium).color(.accent).lineLimit(1)
             .opacity(data.loaded ? 1 : 0.4)
             .pressOpacity(0.7).onTap { if data.loaded { sessions.rename("currentTitle") } }.accessibility(role: "button").id("rename")
-    }.padding(leading: 34, top: 0, bottom: 5, trailing: 34).fillWidth()
+    }.padding(leading: headerInset, top: 0, bottom: 5, trailing: 34).fillWidth()
     Card {
         if !data.loaded {
             SessionSkeletonRow(titleWidth: 136, appWidth: 196, locationWidth: 128, id: "session-skeleton-current")

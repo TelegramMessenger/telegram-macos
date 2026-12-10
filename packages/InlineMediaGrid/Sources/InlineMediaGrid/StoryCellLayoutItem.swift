@@ -1,15 +1,16 @@
 import Foundation
+import IdentifiedEquatable
 import TGUIKit
 import TelegramCore
 import SwiftSignalKit
 import Postbox
 import TelegramContext
 
-public struct StoryCellLayoutItem : Equatable, MediaCellLayoutable {
-    
-    
-    public static func == (lhs: StoryCellLayoutItem, rhs: StoryCellLayoutItem) -> Bool {
-        return lhs.item == rhs.item && lhs.corners == rhs.corners && lhs.frame == rhs.frame
+public struct StoryCellLayoutItem : ValueEquatable, MediaCellLayoutable {
+
+
+    public func isValueEqual(to rhs: StoryCellLayoutItem) -> Bool {
+        return self.item == rhs.item && self.corners == rhs.corners && self.frame == rhs.frame
     }
     public let item: StoryListContextState.Item
     public let peerReference: PeerReference

@@ -97,16 +97,19 @@ final class NotificationSoundFlowTests: XCTestCase {
         }
     }
 
-    private static let tones: [Value] = [Value.record(["id": .string("default"), "title": .string("Default")]), .record(["id": .string("none"), "title": .string("None")])] + (0..<12).map { .record(["id": .string("modern.\($0)"), "title": .string("Modern \($0)")]) } + (0..<8).map { .record(["id": .string("classic.\($0)"), "title": .string("Classic \($0)")]) }
+    private static let modernTitles = ["Note", "Aurora", "Bamboo", "Chord", "Circles", "Complete", "Hello", "Input", "Keys", "Popcorn", "Pulse", "Synth"]
+    private static let classicTitles = ["Tritone", "Tremolo", "Alert", "Bell", "Calypso", "Chime", "Glass", "Telegraph"]
 
     private func sounds(tone: String, cloud: [(String, String)]?, canAdd: Bool = true) -> Value {
         .record([
             "ready": .bool(true),
             "tone": .string(tone),
-            "listed": .bool(cloud != nil),
-            "canAdd": .bool(canAdd),
-            "cloud": .list((cloud ?? []).map { .record(["id": .string($0.0), "title": .string($0.1)]) }),
-            "tones": .list(Self.tones),
+            "maxSavedCount": .int((cloud?.count ?? 0) + (canAdd ? 1 : 0)),
+            "cloud": cloud.map { tones in
+                .list(tones.map { id, title in
+                    .record(["id": .string(id), "fileStem": .string(title)])
+                })
+            } ?? .null,
         ])
     }
 
@@ -171,14 +174,11 @@ final class NotificationSoundFlowTests: XCTestCase {
             return out
         }
 
-        let builtInIDs: [String] = Self.tones.compactMap {
-            if case let .record(r) = $0 { return r["id"]?.text }
-            return nil
-        }
-        let builtInTitles: [String] = Self.tones.compactMap {
-            if case let .record(r) = $0 { return r["title"]?.text }
-            return nil
-        }
+        let builtInIDs = ["default", "none"]
+            + Self.modernTitles.indices.map { "modern.\($0)" }
+            + Self.classicTitles.indices.map { "classic.\($0)" }
+        let builtInTitles = ["PeerInfo.NotificationsDefault", "NotificationsSound.None"]
+            + (Self.modernTitles + Self.classicTitles).map { "NotificationsSound.\($0)" }
         let cloud = [("cloud.11", "Chime"), ("cloud.12", "Ding Dong")]
 
         let withCloud = try Harness(sounds(tone: "cloud.11", cloud: cloud, canAdd: true))

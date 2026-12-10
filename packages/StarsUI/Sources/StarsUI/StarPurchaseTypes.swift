@@ -1,7 +1,8 @@
+import IdentifiedEquatable
 import Postbox
 import TelegramCore
 
-public enum StarPurchaseType : Equatable {
+public enum StarPurchaseType : ValueEquatable {
 
     public struct PaidMediaCount: Equatable {
         public let photoCount: Int
@@ -21,8 +22,8 @@ public enum StarPurchaseType : Equatable {
     case subscription(ExternalJoiningChatState.Invite)
     case botSubscription(TelegramMediaInvoice)
 
-    public static func ==(lhs: StarPurchaseType, rhs: StarPurchaseType) -> Bool {
-        switch (lhs, rhs) {
+    public func isValueEqual(to other: StarPurchaseType) -> Bool {
+        switch (self, other) {
         case (.bot, .bot):
             return true
         case let (.paidMedia(lhsImage, lhsCount), .paidMedia(rhsImage, rhsCount)):

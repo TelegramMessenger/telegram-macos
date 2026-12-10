@@ -13,12 +13,14 @@ meta analytics = "media_player.playlist"
 meta overlayContext = "playback.title playback.artist playback.playing"
 
 import audioPlaylist
+import playlist from "./audio.playlist.presentation.loom"
 import scroll
 import ui
 
 state palette = nil
 state tracks = nil from audioPlaylist.tracks()
-state playback = nil from audioPlaylist.playback()
+state playbackData = nil from audioPlaylist.playback()
+state playback = nil
 state saved = nil from audioPlaylist.savedIds()
 state scrubbed = nil
 state menuTrack = ""
@@ -70,7 +72,13 @@ func overflows(n) = n > 0 && 56 * n + 31 > 234
 func collapseRoom(n) = max(0, 578 - 56 * n - 31)
 
 on change(name) {
-    if name == "playback" { scrubbed = nil }
+    if name == "playbackData" {
+        let current = playlist.playback(playbackData)
+        if current != playback {
+            playback = current
+            scrubbed = nil
+        }
+    }
     if name == "tracks" { reorderedItems = nil }
 }
 
@@ -90,8 +98,8 @@ on seek(value) {
 }
 
 on steppedToTrack(id) {
-    let item = first(filterEq(tracks.items, "id", id))
-    if item != nil && collapse() == 1 { audioPlaylist.scrollToTrack(377 + 56 * item.index, id) }
+    let index = playlist.trackIndex(tracks.items, id)
+    if index >= 0 && collapse() == 1 { audioPlaylist.scrollToTrack(377 + 56 * index, id) }
 }
 
 on expand() {
@@ -202,11 +210,11 @@ component Backdrop(source) {
         }
         Rect().gradient(colors: [color(palette == nil ? .card : "#111827", opacity: 0), palette == nil ? .card : "#111827"], angle: 90)
             .frame(height: 380).fillWidth()
-        if palette != nil && palette.pattern != "" {
+        if palette.patternId != nil {
             HStack {
-                Image(palette.pattern).frame(width: 62, height: 62).rotation(-20).offset(x: 19, y: 115)
+                Image("music-pattern:" + palette.patternId).frame(width: 62, height: 62).rotation(-20).offset(x: 19, y: 115)
                 Spacer()
-                Image(palette.pattern).frame(width: 38, height: 38).rotation(18).offset(x: -35, y: 44)
+                Image("music-pattern:" + palette.patternId).frame(width: 38, height: 38).rotation(18).offset(x: -35, y: 44)
             }.fillWidth().opacity(0.15)
         }
     }.fillWidth().fillHeight().clip()
@@ -342,7 +350,7 @@ component Player() {
                     .offset(x: artistDX() * textStep(), y: artistDY() * textStep()).scale(lerp(1, artistRatio(), textStep()))
                     .opacity(heroOpacity(artistBox, barArtistBox, 0.92))
             }
-        }.padding(h: 14).fillWidth().margin(top: 234)
+        }.padding(h: rowInset).fillWidth().margin(top: 234)
         VStack {
             Text(playback.title ?? first(tracks.items).title ?? "").font(size: 20, weight: .semibold)
                 .color(ink()).frame(height: 24).lineLimit(1).textAlign(.center).id("title")
@@ -350,7 +358,7 @@ component Player() {
                 .geometry($titleBox).anchor(.leading)
                 .offset(x: titleDX() * textStep(), y: titleDY() * textStep()).scale(lerp(1, titleRatio(), textStep()))
                 .opacity(heroOpacity(titleBox, barTitleBox, 0.69))
-        }.padding(h: 14).fillWidth().margin(top: 206)
+        }.padding(h: rowInset).fillWidth().margin(top: 206)
         HeroArtwork(source: cover(playback, tracks))
             .shadow(color: "black", radius: 20, x: 0, y: 9, opacity: 0.26).margin(top: 21).id("albumCover")
             .offset(x: -113 * coverStep(), y: -79 * coverStep()).scale(coverScale())

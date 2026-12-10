@@ -28,7 +28,10 @@ final class AboutFlowTests: XCTestCase {
         let source = try source()
         let libraries = LoomTelegramLibraries.registry()
         var calls: [String] = []
-        libraries.implementAction("about.copyVersion") { _, _ in calls.append("copyVersion") }
+        libraries.implementAction("about.copyVersion") { args, _ in
+            XCTAssertTrue(args.isEmpty)
+            calls.append("copyVersion")
+        }
         libraries.implementAction("ui.toast") { args, _ in calls.append("toast:" + args[0].text) }
         libraries.implementAction("ui.done") { _, _ in calls.append("done") }
         XCTAssertThrowsError(try LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .user), "about needs app trust")
@@ -45,7 +48,8 @@ final class AboutFlowTests: XCTestCase {
         XCTAssertNil(doc.meta["button"])
         XCTAssertNil(doc.meta["closeButton"])
 
-        let info: Value = .record(["name": .string("Telegram"), "version": .string("12.3.1.283598 Beta"), "year": .string("2026")])
+        let info: Value = .record(["name": .string("Telegram"), "shortVersion": .string("12.3.1"),
+                                  "buildNumber": .string("283598"), "channel": .string("Beta"), "year": .string("2026")])
         let runtime = LoomRuntime(document: doc, initialState: ["info": info], libraries: libraries, trust: .app)
         _ = runtime.flush()
         let copyright = try XCTUnwrap(element("copyright", in: runtime))

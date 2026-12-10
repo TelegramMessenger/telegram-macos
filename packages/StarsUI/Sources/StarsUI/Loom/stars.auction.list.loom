@@ -61,7 +61,7 @@ component AuctionRow(item) {
             Spacer()
         }.frame(height: 40).fillWidth().background(.accent).cornerRadius(20).pressScale(0.97).onTap { emit("bid", item.id) }
             .accessibility(l10n("Star.Auction.ActiveList.RaiseBid"), value: auctionList.countdown(item.date - second))
-    }.padding(h: 14, top: 12, bottom: 12).frame(height: 105).fillWidth().accessibility(item.title, value: l10n("Star.Auction.ActiveList.RoundOf", item.round, item.totalRounds))
+    }.padding(h: rowInset, top: 12, bottom: 12).frame(height: 105).fillWidth().accessibility(item.title, value: l10n("Star.Auction.ActiveList.RoundOf", item.round, item.totalRounds))
 }
 
 Screen {

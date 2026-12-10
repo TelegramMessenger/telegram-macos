@@ -106,7 +106,7 @@ public enum AgentConnectionsState: Equatable {
     }
 }
 
-public enum AgentServiceError: Error, Equatable {
+public enum AgentServiceError: String, Error, Equatable {
     case invalidKey
     case unavailable
     case missingKey

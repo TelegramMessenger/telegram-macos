@@ -32,8 +32,8 @@ final class AppUpdateFlowTests: XCTestCase {
         find(runtime) { $0.kind == .text }.map { $0.style.text }
     }
 
-    private func state(_ status: String, error: String = "", progress: String = "", version: String = "", text: String = "") -> Value {
-        .record(["status": .string(status), "error": .string(error), "progress": .string(progress), "version": .string(version), "text": .string(text)])
+    private func state(_ status: String, error: String = "", downloadedBytes: Int = 0, totalBytes: Int = 0, version: String = "", text: String = "") -> Value {
+        .record(["status": .string(status), "error": .string(error), "downloadedBytes": .int(downloadedBytes), "totalBytes": .int(totalBytes), "version": .string(version), "text": .string(text)])
     }
 
     private func make(_ calls: @escaping (String) -> Void) throws -> (LoomRuntime, (Value) -> Void) {
@@ -133,10 +133,10 @@ final class AppUpdateFlowTests: XCTestCase {
     func testDownloadingShowsTheProgress() throws {
         var calls: [String] = []
         let (runtime, push) = try make { calls.append($0) }
-        push(state("downloading", progress: "1.2 MB / 3.4 MB", version: "Version 12.1", text: "Fixes"))
+        push(state("downloading", downloadedBytes: 1_258_291, totalBytes: 3_565_158, version: "Version 12.1", text: "Fixes"))
         XCTAssertEqual(ids(runtime), ["downloading", "changelog"])
         XCTAssertEqual(texts(runtime).first, "Downloading...  1.2 MB / 3.4 MB")
-        push(state("downloading", progress: "2.0 MB / 3.4 MB", version: "Version 12.1", text: "Fixes"))
+        push(state("downloading", downloadedBytes: 2_097_152, totalBytes: 3_565_158, version: "Version 12.1", text: "Fixes"))
         XCTAssertEqual(texts(runtime).first, "Downloading...  2.0 MB / 3.4 MB")
         tap(runtime, "downloading")
         XCTAssertEqual(calls, [])

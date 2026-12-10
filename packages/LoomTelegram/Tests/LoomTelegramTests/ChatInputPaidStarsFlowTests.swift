@@ -41,7 +41,7 @@ final class ChatInputPaidStarsFlowTests: XCTestCase {
     private func update(_ runtime: LoomRuntime, width: Double) {
         let value: Value = .record(LoomRecord([
             "price": .string("1.5K"), "icon": .string("chatPaidStars:star"), "iconW": .double(14), "iconH": .double(14),
-            "iconX": .double(8), "iconY": .double(9), "textX": .double(26), "textY": .double(8), "w": .double(width),
+            "textW": .double(22), "textH": .double(16), "w": .double(width), "h": .double(32), "scale": .double(2),
             "bg": .string("#3390ecff"), "fg": .string("#ffffffff"), "label": .string(""),
         ]))
         XCTAssertTrue(runtime.handle("update", [value]))

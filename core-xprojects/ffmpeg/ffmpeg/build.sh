@@ -29,12 +29,10 @@ LIBOPUS_PATH="${BUILD_DIR}../../libopus/build/libopus"
 LIBVPX_PATH="${BUILD_DIR}../../libvpx/build/libvpx"
 LIBDAV1D_PATH="${BUILD_DIR}../../dav1d/build/dav1d"
 
-FF_VERSION="8.1.2"
+FF_VERSION="8.1.4"
 if [ ! -r "$SOURCE_DIR/ffmpeg-$FF_VERSION" ]; then
-	DETECTED_SOURCES=`find "$SOURCE_DIR" -maxdepth 1 -type d -name 'ffmpeg-*'`
-	if [ `echo "$DETECTED_SOURCES" | grep -c .` -eq 1 ]; then
-		FF_VERSION=`basename "$DETECTED_SOURCES" | sed 's/^ffmpeg-//'`
-	fi
+	echo "error: $SOURCE_DIR/ffmpeg-$FF_VERSION is missing" >&2
+	exit 1
 fi
 SOURCE="$SOURCE_DIR/ffmpeg-$FF_VERSION"
 

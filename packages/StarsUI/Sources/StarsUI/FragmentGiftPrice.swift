@@ -35,49 +35,8 @@ func fragmentGiftPriceInput(_ nanotons: Int64) -> String {
     return "\(whole).\(trimmed)"
 }
 
-struct FragmentGiftPriceLimits {
-    static let defaultMinimum: Int64 = 10_000_000
-    static let defaultMaximum: Int64 = 1_000_000_000_000_000
-
-    let minimum: Int64
-    let maximum: Int64
-
-    init(minimum: Double, maximum: Double) {
-        let minimum = Int64(exactly: minimum).flatMap { $0 > 0 ? $0 : nil } ?? Self.defaultMinimum
-        let maximum = Int64(exactly: maximum).flatMap { $0 > 0 ? $0 : nil } ?? Self.defaultMaximum
-        self.minimum = minimum <= maximum ? minimum : Self.defaultMinimum
-        self.maximum = minimum <= maximum ? maximum : Self.defaultMaximum
-    }
-
-    static func allowsReplacementText(_ text: String) -> Bool {
-        return text.utf8.allSatisfy { (48...57).contains($0) || $0 == 46 || $0 == 44 }
-    }
-
-    func correctedInput(_ text: String) -> (text: String, clamped: Bool)? {
-        guard Self.allowsReplacementText(text) else { return nil }
-        guard !text.isEmpty else { return ("", false) }
-
-        let parts = text.replacingOccurrences(of: ",", with: ".").split(separator: ".", omittingEmptySubsequences: false)
-        guard parts.count <= 2, let integer = parts.first else { return nil }
-        let digits = integer.drop(while: { $0 == "0" })
-        let whole = digits.isEmpty ? "0" : String(digits)
-        let value = parts.count == 2 ? whole + "." + String(parts[1].prefix(2)) : whole
-        if let amount = fragmentGiftPriceNanotons(value) {
-            if amount > self.maximum {
-                return (fragmentGiftPriceInput(self.maximum), true)
-            }
-        } else if whole != "0" {
-            return (fragmentGiftPriceInput(self.maximum), true)
-        }
-        return (value, false)
-    }
-
-    func validAmount(_ text: String) -> Int64? {
-        guard let amount = fragmentGiftPriceNanotons(text), (self.minimum...self.maximum).contains(amount) else {
-            return nil
-        }
-        return amount
-    }
+func fragmentGiftPriceAllowsReplacementText(_ text: String) -> Bool {
+    return text.utf8.allSatisfy { (48...57).contains($0) || $0 == 46 || $0 == 44 }
 }
 
 func showFragmentGiftPrice(context: any AccountContextProtocol, window: Window, initialAmount: Int64?, title: String? = nil, isChangingPrice: Bool = false, completed: @escaping (Int64) -> Void) {
@@ -85,8 +44,8 @@ func showFragmentGiftPrice(context: any AccountContextProtocol, window: Window, 
     if let controller = LoomScreens.controller(
         "stars.fragment_price",
         context: context,
-        state: FragmentGiftPriceLoomLibrary.state(initialAmount: initialAmount, title: title, isChangingPrice: isChangingPrice),
-        native: ["token": token],
+        state: FragmentGiftPriceLoomLibrary.state(title: title, isChangingPrice: isChangingPrice),
+        native: ["token": token, "initialAmount": initialAmount as Any],
         onResult: { value in
             if let amount = FragmentGiftPriceLoomLibrary.result(value, token: token) {
                 completed(amount)

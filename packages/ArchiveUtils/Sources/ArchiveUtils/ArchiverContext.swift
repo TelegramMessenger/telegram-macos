@@ -1,4 +1,5 @@
 import Foundation
+import IdentifiedEquatable
 import Zip
 import SwiftSignalKit
 import TelegramMediaResources
@@ -10,9 +11,9 @@ public enum ArchiveStatus : Equatable {
     case fail(ZipError)
     case progress(Double)
 }
-public enum ArchiveSource : Hashable {
-    public static func == (lhs: ArchiveSource, rhs: ArchiveSource) -> Bool {
-        switch lhs {
+public enum ArchiveSource : ValueEquatable, Hashable {
+    public func isValueEqual(to rhs: ArchiveSource) -> Bool {
+        switch self {
         case let .resource(lhsResource):
             if case let .resource(rhsResource) = rhs {
                 return lhsResource.isEqual(to: rhsResource)

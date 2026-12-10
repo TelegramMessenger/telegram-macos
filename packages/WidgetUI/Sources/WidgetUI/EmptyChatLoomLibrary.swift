@@ -25,13 +25,15 @@ enum EmptyChatLoomLibrary {
         libraries.implementSource("emptyChat.appearance") { _, _, update in
             let disposable = (appearanceSignal |> deliverOnMainQueue).start(next: { appearance in
                 let presentation = appearance.presentation
-                let illustrated: Bool
-                if case .plain = presentation.controllerBackgroundMode {
-                    illustrated = true
-                } else {
-                    illustrated = false
+                let background: String
+                switch presentation.controllerBackgroundMode {
+                case .plain: background = "plain"
+                case .color: background = "color"
+                case .gradient: background = "gradient"
+                case .background: background = "background"
+                case .tiled: background = "tiled"
                 }
-                update(.record(["illustrated": .bool(illustrated), "bubbled": .bool(presentation.bubbled)]))
+                update(.record(["background": .string(background), "bubbled": .bool(presentation.bubbled)]))
             })
             return { disposable.dispose() }
         }

@@ -6,17 +6,13 @@ enum L {
         static var confirmLogoutText: String { Localization.translate(key: "Account.Confirm.LogoutText", hash: 0x041c22cb9430bef4) }
     }
 
-    enum accountViewController {
-        static var descFailed: String { Localization.translate(key: "AccountViewController.Desc.Failed", hash: 0xb5a924b6825ef3c2) }
-    }
-
     enum agent {
         static var scriptingLogInToTelegramFirst: String { Localization.translate(key: "Agent.Scripting.LogInToTelegramFirst", hash: 0xdaccccdd8395ad6e) }
         static func scriptingUnread(_ p1: Int) -> String { Localization.translate(key: "Agent.Scripting.Unread_other", pluralHashes: .init(zeroHolder: 0x7f25ccd8365e62fa, zero: 0x0271d3d9382a5fe5, one: 0x9169e1f08c53bd3d, two: 0x1aab356e8d8fb423, few: 0x7898f9cfe4abeb84, many: 0xbee017a9fb21315e, other: 0xcc90dfe8c841605f), [p1]) }
     }
 
     enum aiAssistant {
-        static func safetyControllerFolders(_ p1: Int) -> String { Localization.translate(key: "AIAssistant.SafetyController.Folders_other", pluralHashes: .init(zeroHolder: 0x6acd336f9c891d6a, zero: 0x342c463659dcb2df, one: 0xa5627641228827b7, two: 0xf8cd7d23d25399f6, few: 0x7adde7dc376091c0, many: 0xfe699a255113a316, other: 0x4711688f3565cfd2), [p1]) }
+        static var setupStageOpenDictator: String { Localization.translate(key: "AIAssistant.SetupStage.OpenDictator", hash: 0x8d538508fd8d2c55) }
     }
 
     enum alert {
@@ -93,18 +89,11 @@ enum L {
         static var contextClearHistory: String { Localization.translate(key: "Chat.Context.ClearHistory", hash: 0xf1f0f1ac3ce3a0fa) }
         static var contextTranslate: String { Localization.translate(key: "Chat.Context.Translate", hash: 0x92283b89b58c2fee) }
         static var inputDelete: String { Localization.translate(key: "Chat.Input.Delete", hash: 0xb92f052b8888f7a0) }
-        static var payStarsConfirmCheckbox: String { Localization.translate(key: "Chat.PayStars.Confirm.Checkbox", hash: 0x11b83931343927c1) }
-        static func payStarsConfirmMessages(_ p1: Int) -> String { Localization.translate(key: "Chat.PayStars.Confirm.Messages_other", pluralHashes: .init(zeroHolder: 0x629207e6915081d7, zero: 0x22d3cc6251fda0fe, one: 0xac89d8da21780f1d, two: 0xecee7bdc6cba67e1, few: 0x42a1a7ecc4eebf77, many: 0xc4af51fa2d9bb015, other: 0x545267dc2cf144bc), [p1]) }
-        static func payStarsConfirmPay(_ p1: Int) -> String { Localization.translate(key: "Chat.PayStars.Confirm.Pay_other", pluralHashes: .init(zeroHolder: 0x63a09e82e7fad64b, zero: 0xd961d1787fd3215d, one: 0x086116200d946ca9, two: 0xb3dfecdf80bb4344, few: 0x71cbe029d47cdff4, many: 0x974aa59c01805cca, other: 0x406c3b48d982c102), [p1]) }
-        static func payStarsConfirmText(_ p1: String, _ p2: String, _ p3: String, _ p4: String) -> String { Localization.translate(key: "Chat.PayStars.Confirm.Text", hash: 0xd18683b82f8d00e0, [p1, p2, p3, p4]) }
-        static var payStarsConfirmTitle: String { Localization.translate(key: "Chat.PayStars.Confirm.Title", hash: 0x536320ff3079073b) }
         static func secretChatPremiumRequired(_ p1: String) -> String { Localization.translate(key: "Chat.SecretChat.PremiumRequired", hash: 0xf4b17afc61b597fd, [p1]) }
         static var sensitiveContent: String { Localization.translate(key: "Chat.SensitiveContent", hash: 0xc57f895fe65595d8) }
         static var sensitiveContentConfirm: String { Localization.translate(key: "Chat.SensitiveContent.Confirm", hash: 0x1164ed2be26bc52f) }
         static var sensitiveContentConfirmOk: String { Localization.translate(key: "Chat.SensitiveContent.Confirm.Ok", hash: 0x1394715fc7b34a15) }
         static var sensitiveContentConfirmThird: String { Localization.translate(key: "Chat.SensitiveContent.Confirm.Third", hash: 0xe7fbe748f5ebf373) }
-        static var serviceOfferReject: String { Localization.translate(key: "Chat.Service.Offer.Reject", hash: 0x6749738786d92804) }
-        static var serviceOfferRejectConfirm: String { Localization.translate(key: "Chat.Service.Offer.RejectConfirm", hash: 0x4b94c1ffd2b44515) }
     }
 
     enum chatLink {
@@ -157,15 +146,6 @@ enum L {
         static var delete: String { Localization.translate(key: "Confirm.Delete", hash: 0xd9604f619aeb5782) }
     }
 
-    enum connectionStatus {
-        static var connected: String { Localization.translate(key: "ConnectionStatus.Connected", hash: 0xdf841798ed275b46) }
-        static var connecting: String { Localization.translate(key: "ConnectionStatus.Connecting", hash: 0xb06e698cc07b829f) }
-        static var connectingToProxy: String { Localization.translate(key: "ConnectionStatus.ConnectingToProxy", hash: 0xdaf88fde057c3715) }
-        static var updated: String { Localization.translate(key: "ConnectionStatus.Updated", hash: 0x1f1ddd58a66f0ffa) }
-        static var updating: String { Localization.translate(key: "ConnectionStatus.Updating", hash: 0x2598e43071d8a9e5) }
-        static var waitingForNetwork: String { Localization.translate(key: "ConnectionStatus.WaitingForNetwork", hash: 0xd0d0929d1a51d511) }
-    }
-
     enum contacts {
         static var contacsSeparator: String { Localization.translate(key: "Contacts.ContacsSeparator", hash: 0x2a510b6e2ecc5c24) }
     }
@@ -199,10 +179,6 @@ enum L {
         static var unmute: String { Localization.translate(key: "FastSettings.Unmute", hash: 0xabfbedbe6a339caf) }
     }
 
-    enum fragment {
-        static var starWithdraw: String { Localization.translate(key: "Fragment.Star.Withdraw", hash: 0x2d73808f3b4005a5) }
-    }
-
     enum gift {
         static var moveToWalletSuccess: String { Localization.translate(key: "Gift.MoveToWallet.Success", hash: 0x545c4d33286217bd) }
         static var moveToWalletText: String { Localization.translate(key: "Gift.MoveToWallet.Text", hash: 0x288396a807332ecd) }
@@ -211,11 +187,6 @@ enum L {
         static var sendDisallowError: String { Localization.translate(key: "Gift.Send.Disallow.Error", hash: 0x79a21fcec4a0ad55) }
         static var transferMoveToWallet: String { Localization.translate(key: "Gift.Transfer.MoveToWallet", hash: 0x4fc16cbbc706b14f) }
         static var transferSendViaBlockchain: String { Localization.translate(key: "Gift.Transfer.SendViaBlockchain", hash: 0x27d2675563e5366d) }
-        static var uniqueAvailability: String { Localization.translate(key: "Gift.Unique.Availability", hash: 0x6be92bd077604535) }
-        static var uniqueBackdrop: String { Localization.translate(key: "Gift.Unique.Backdrop", hash: 0xbe76dfb54d867161) }
-        static var uniqueModel: String { Localization.translate(key: "Gift.Unique.Model", hash: 0x5f3c1181504b1f2f) }
-        static var uniqueSymbol: String { Localization.translate(key: "Gift.Unique.Symbol", hash: 0xda0d82a80ae5dad2) }
-        static var unlistConfirmOk: String { Localization.translate(key: "Gift.Unlist.Confirm.Ok", hash: 0xf738f70779a0e76c) }
         static var withdrawComeBackLater: String { Localization.translate(key: "Gift.Withdraw.ComeBackLater", hash: 0xa1784593a4b34b0b) }
         static var withdrawProceed: String { Localization.translate(key: "Gift.Withdraw.Proceed", hash: 0xc5330c600333ce45) }
         static var withdrawSecurityCheck: String { Localization.translate(key: "Gift.Withdraw.SecurityCheck", hash: 0x5775f797a6ee3c86) }
@@ -281,11 +252,8 @@ enum L {
         static var hooksInstallDetachPage: String { Localization.translate(key: "LocalAgent.HooksInstall.DetachPage", hash: 0x86ebfb1712e99be2) }
         static var hooksInstallDetachWindow: String { Localization.translate(key: "LocalAgent.HooksInstall.DetachWindow", hash: 0xd0371ffb9754133b) }
         static func hooksInstallDetached(_ p1: String) -> String { Localization.translate(key: "LocalAgent.HooksInstall.Detached", hash: 0x9164e8e4ed15f047, [p1]) }
-        static func hooksInstallDownloading(_ p1: String) -> String { Localization.translate(key: "LocalAgent.HooksInstall.Downloading", hash: 0x47134ebb3b8a1186, [p1]) }
         static var hooksInstallGroupCall: String { Localization.translate(key: "LocalAgent.HooksInstall.GroupCall", hash: 0x8c438dca747ff169) }
         static var hooksInstallGroupCallFallback: String { Localization.translate(key: "LocalAgent.HooksInstall.GroupCallFallback", hash: 0x53a8208df32b4843) }
-        static var hooksInstallInstall: String { Localization.translate(key: "LocalAgent.HooksInstall.Install", hash: 0x2d1aa3113ef3e5a0) }
-        static var hooksInstallInstalling: String { Localization.translate(key: "LocalAgent.HooksInstall.Installing", hash: 0xdfb970b70ee21953) }
         static var hooksInstallInstantView: String { Localization.translate(key: "LocalAgent.HooksInstall.InstantView", hash: 0xe3bf232e9841fe88) }
         static var hooksInstallLocationAwaitingPermission: String { Localization.translate(key: "LocalAgent.HooksInstall.LocationAwaitingPermission", hash: 0x980d35c7eb324427) }
         static var hooksInstallLocationDenied: String { Localization.translate(key: "LocalAgent.HooksInstall.LocationDenied", hash: 0xa25305941070f211) }
@@ -293,8 +261,6 @@ enum L {
         static var hooksInstallLocationNeedsWifi: String { Localization.translate(key: "LocalAgent.HooksInstall.LocationNeedsWifi", hash: 0xed3678514afa632d) }
         static var hooksInstallMiniApp: String { Localization.translate(key: "LocalAgent.HooksInstall.MiniApp", hash: 0x1109879d015b21c2) }
         static func hooksInstallMiniAppBot(_ p1: String) -> String { Localization.translate(key: "LocalAgent.HooksInstall.MiniAppBot", hash: 0xd72725351b11d88c, [p1]) }
-        static var hooksInstallOpen: String { Localization.translate(key: "LocalAgent.HooksInstall.Open", hash: 0xfb4f15b638bf4f3f) }
-        static var hooksInstallPreparing: String { Localization.translate(key: "LocalAgent.HooksInstall.Preparing", hash: 0xbbdce9ba75a9a0d1) }
         static var hooksInstallProfile: String { Localization.translate(key: "LocalAgent.HooksInstall.Profile", hash: 0x51384a701e33160f) }
         static func hooksInstallScriptThrew(_ p1: String) -> String { Localization.translate(key: "LocalAgent.HooksInstall.ScriptThrew", hash: 0xad2ccd4363ef0b32, [p1]) }
         static var hooksInstallSecretChat: String { Localization.translate(key: "LocalAgent.HooksInstall.SecretChat", hash: 0xa8af67440ebca11f) }
@@ -363,23 +329,10 @@ enum L {
     }
 
     enum notification {
-        static func contactReacted(_ p1: String, _ p2: String) -> String { Localization.translate(key: "Notification.Contact.Reacted", hash: 0xef8f49a6e50481b3, [p1, p2]) }
-        static func groupReacted(_ p1: String, _ p2: String, _ p3: String) -> String { Localization.translate(key: "Notification.Group.Reacted", hash: 0x085eb2ffdb02176a, [p1, p2, p3]) }
         static var inputReply: String { Localization.translate(key: "Notification.Input.Reply", hash: 0x7cd334691b6f3844) }
         static var lockedPreview: String { Localization.translate(key: "Notification.LockedPreview", hash: 0xc26ee4289cb97b3b) }
-        static var markAsRead: String { Localization.translate(key: "Notification.MarkAsRead", hash: 0xa58fbbd116e0ccb9) }
-        static var reactionHidden: String { Localization.translate(key: "Notification.Reaction.Hidden", hash: 0x975dcf72da0821c4) }
-        static var reminder: String { Localization.translate(key: "Notification.Reminder", hash: 0xf2cea445bd12a53b) }
         static var reply: String { Localization.translate(key: "Notification.Reply", hash: 0xf1f5673486b28818) }
-        static var storyHidden: String { Localization.translate(key: "Notification.Story.Hidden", hash: 0x274be98f5517acbc) }
-        static var storyPosted: String { Localization.translate(key: "Notification.Story.Posted", hash: 0xe653f5e8a150e1ef) }
         static var titleReply: String { Localization.translate(key: "Notification.Title.Reply", hash: 0x528579c93f574bab) }
-    }
-
-    enum passcode {
-        static var strengthEstimateNormal: String { Localization.translate(key: "Passcode.StrengthEstimate.Normal", hash: 0x868dfe9c49fad2c6) }
-        static var strengthEstimateStrong: String { Localization.translate(key: "Passcode.StrengthEstimate.Strong", hash: 0x485bc307a0ee1769) }
-        static var strengthEstimateWeak: String { Localization.translate(key: "Passcode.StrengthEstimate.Weak", hash: 0x96f64b6cea21496a) }
     }
 
     enum payments {
@@ -389,6 +342,7 @@ enum L {
 
     enum peer {
         static var deletedUser: String { Localization.translate(key: "Peer.DeletedUser", hash: 0x156478dca6a4dab2) }
+        static var savedMessages: String { Localization.translate(key: "Peer.SavedMessages", hash: 0xeb9eb149f3bc1707) }
     }
 
     enum peerInfo {
@@ -402,6 +356,7 @@ enum L {
     }
 
     enum plugins {
+        static func chatListMenuMore(_ p1: String) -> String { Localization.translate(key: "Plugins.ChatListMenuMore", hash: 0xc7e8e1fb8a6539a0, [p1]) }
         static func editFailed(_ p1: String) -> String { Localization.translate(key: "Plugins.EditFailed", hash: 0x0c3290e469c235c6, [p1]) }
         static var showInSettings: String { Localization.translate(key: "Plugins.ShowInSettings", hash: 0xc5e95c52f6392f63) }
         static func studioInstallFailed(_ p1: String) -> String { Localization.translate(key: "Plugins.StudioInstallFailed", hash: 0x603840a599e2b18d, [p1]) }
@@ -409,6 +364,7 @@ enum L {
         static var studioInstalledFromChat: String { Localization.translate(key: "Plugins.StudioInstalledFromChat", hash: 0xf00aae38ccab0079) }
         static var studioOrigin: String { Localization.translate(key: "Plugins.StudioOrigin", hash: 0x94e09d3f3420fc2d) }
         static var studioUnavailable: String { Localization.translate(key: "Plugins.StudioUnavailable", hash: 0x284bd499caa60e0b) }
+        static var updateTelegramButton: String { Localization.translate(key: "Plugins.UpdateTelegramButton", hash: 0xe764db0c87d1bebb) }
     }
 
     enum premium {
@@ -443,15 +399,6 @@ enum L {
     enum shareFolder {
         static var nameLinkPlaceholder: String { Localization.translate(key: "ShareFolder.NameLink.Placeholder", hash: 0x832714c093e2285f) }
         static var nameLinkTitle: String { Localization.translate(key: "ShareFolder.NameLink.Title", hash: 0x7f5c595edebc27f3) }
-    }
-
-    enum star {
-        static func listItemCount(_ p1: Int) -> String { Localization.translate(key: "Star.List.Item.Count_other", pluralHashes: .init(zeroHolder: 0x563f1baa1ff6ca0b, zero: 0x356a81d55e161954, one: 0x9a33c4f8a275f873, two: 0x2a77301738cc54ea, few: 0xc4b02c38c2d142c5, many: 0xe168436bcde7cda7, other: 0x421702dcfa8bf6fe), [p1]) }
-        static var nftSellButtonSell: String { Localization.translate(key: "Star.Nft.Sell.Button.Sell", hash: 0x8e3ee72434cbcc1e) }
-    }
-
-    enum starGift {
-        static var offerConfirmTitle: String { Localization.translate(key: "StarGift.Offer.ConfirmTitle", hash: 0x163d3eac4ed41e73) }
     }
 
     enum stars {
@@ -494,10 +441,6 @@ enum L {
         static var getThemeError: String { Localization.translate(key: "Theme.GetTheme.Error", hash: 0xe3a0d3328328ff20) }
     }
 
-    enum tonAmountFormat {
-        static func gram(_ p1: String) -> String { Localization.translate(key: "TonAmountFormat.Gram", hash: 0x38f3539525e3120d, [p1]) }
-    }
-
     enum twoStepAuth {
         static var floodError: String { Localization.translate(key: "TwoStepAuth.FloodError", hash: 0x93235f5b577ac241) }
     }
@@ -507,11 +450,7 @@ enum L {
     }
 
     enum wallet {
-        static var biometricsConfirmAccess: String { Localization.translate(key: "Wallet.Biometrics.ConfirmAccess", hash: 0x295f40fdc8a7adbd) }
         static var biometricsEnableReason: String { Localization.translate(key: "Wallet.Biometrics.EnableReason", hash: 0xff5497a22c85a760) }
-        static var controllerConfirm: String { Localization.translate(key: "Wallet.Controller.Confirm", hash: 0xad704b02eafd3712) }
-        static var sendControllerTransferFailedDetailedInfo: String { Localization.translate(key: "Wallet.SendController.TransferFailedDetailedInfo", hash: 0xc0bd5ca14cd677ca) }
-        static var sendControllerTransferFailedTitle: String { Localization.translate(key: "Wallet.SendController.TransferFailedTitle", hash: 0x3b2afde4c4e062bb) }
         static var settingsControllerWalletChanged: String { Localization.translate(key: "Wallet.SettingsController.WalletChanged", hash: 0xd2da0e71637f217d) }
         static var settingsControllerWalletChangedInfo: String { Localization.translate(key: "Wallet.SettingsController.WalletChangedInfo", hash: 0x8460fef3dd2691ee) }
         static var tonConnectErrorBridgeUnavailable: String { Localization.translate(key: "Wallet.TonConnect.Error.BridgeUnavailable", hash: 0x2aef37601a8e4831) }
@@ -526,90 +465,6 @@ enum L {
         static var tonConnectErrorUnavailable: String { Localization.translate(key: "Wallet.TonConnect.Error.Unavailable", hash: 0xc828013415f46593) }
         static var tonConnectErrorWrongNetwork: String { Localization.translate(key: "Wallet.TonConnect.Error.WrongNetwork", hash: 0x6ae57481c2f68d6c) }
         static var tonConnectRetry: String { Localization.translate(key: "Wallet.TonConnect.Retry", hash: 0x2c4b7332d6865138) }
-        static var transactionControllerPlatformFee: String { Localization.translate(key: "Wallet.TransactionController.PlatformFee", hash: 0x5445a27ca2c07886) }
-        static var transactionControllerProceed: String { Localization.translate(key: "Wallet.TransactionController.Proceed", hash: 0xc8213204ded9f275) }
-    }
-
-    enum walletUI {
-        static var integrationAwaitOnchainConfirmation: String { Localization.translate(key: "WalletUI.Integration.AwaitOnchainConfirmation", hash: 0x1230a1647b2f9f35) }
-        static var integrationAwaitWalletFunds: String { Localization.translate(key: "WalletUI.Integration.AwaitWalletFunds", hash: 0x7538d9f3fcc1b92c) }
-        static var integrationBuyFromFragment: String { Localization.translate(key: "WalletUI.Integration.BuyFromFragment", hash: 0x2f1bc7390f741360) }
-        static func integrationBuyGift(_ p1: String) -> String { Localization.translate(key: "WalletUI.Integration.BuyGift", hash: 0x9245e1174aab0324, [p1]) }
-        static func integrationBuyGiftForRecipient(_ p1: String) -> String { Localization.translate(key: "WalletUI.Integration.BuyGiftForRecipient", hash: 0xa3fcdfc097ea35c0, [p1]) }
-        static var integrationBuyOnBlockchain: String { Localization.translate(key: "WalletUI.Integration.BuyOnBlockchain", hash: 0x65648d3d5a3e4932) }
-        static var integrationChangePrice: String { Localization.translate(key: "WalletUI.Integration.ChangePrice", hash: 0xdf3949d1944c74bc) }
-        static func integrationChangePriceConfirmation(_ p1: String, _ p2: String) -> String { Localization.translate(key: "WalletUI.Integration.ChangePriceConfirmation", hash: 0x15674d336702fe81, [p1, p2]) }
-        static var integrationCheckServiceChat: String { Localization.translate(key: "WalletUI.Integration.CheckServiceChat", hash: 0x11e47ac889f0aba7) }
-        static var integrationCheckWithdrawalStatus: String { Localization.translate(key: "WalletUI.Integration.CheckWithdrawalStatus", hash: 0xbe2d060949997be1) }
-        static var integrationConfirm: String { Localization.translate(key: "WalletUI.Integration.Confirm", hash: 0xdd840e3d7d9836b6) }
-        static var integrationConfirmSale: String { Localization.translate(key: "WalletUI.Integration.ConfirmSale", hash: 0x88e5b3997ba7ee9b) }
-        static var integrationContractFee: String { Localization.translate(key: "WalletUI.Integration.ContractFee", hash: 0xc69f34478cdf8ac9) }
-        static var integrationContractPayment: String { Localization.translate(key: "WalletUI.Integration.ContractPayment", hash: 0x774ee80b917cc685) }
-        static var integrationContractPaymentIncludesFees: String { Localization.translate(key: "WalletUI.Integration.ContractPaymentIncludesFees", hash: 0x04a07314395acb9c) }
-        static var integrationDeclineRequested: String { Localization.translate(key: "WalletUI.Integration.DeclineRequested", hash: 0x458eefafe5c7e489) }
-        static func integrationEarlyWithdrawalCost(_ p1: String, _ p2: String) -> String { Localization.translate(key: "WalletUI.Integration.EarlyWithdrawalCost", hash: 0xf407df50e5de7f8a, [p1, p2]) }
-        static var integrationEarningsInWallet: String { Localization.translate(key: "WalletUI.Integration.EarningsInWallet", hash: 0x527eaca433fc4cc9) }
-        static var integrationEstimatedNetworkFee: String { Localization.translate(key: "WalletUI.Integration.EstimatedNetworkFee", hash: 0x977d3deb4ef783a5) }
-        static var integrationGaslessAlternative: String { Localization.translate(key: "WalletUI.Integration.GaslessAlternative", hash: 0xb1f29a8a89c72bd5) }
-        static var integrationGiftNotFound: String { Localization.translate(key: "WalletUI.Integration.GiftNotFound", hash: 0x4adb634a96866f1f) }
-        static var integrationGiftOfferIneligible: String { Localization.translate(key: "WalletUI.Integration.GiftOfferIneligible", hash: 0xe9a206eeb593e9fd) }
-        static func integrationGramHeldUntil(_ p1: String, _ p2: String) -> String { Localization.translate(key: "WalletUI.Integration.GramHeldUntil", hash: 0x79340c26c3a0c8b3, [p1, p2]) }
-        static func integrationIssuedAvailability(_ p1: Int, _ p2: String, _ p3: String) -> String { Localization.translate(key: "WalletUI.Integration.IssuedAvailability_other", pluralHashes: .init(zeroHolder: 0xc1064cda27f369d1, zero: 0x2787d1d76e8ad920, one: 0xa024092570855281, two: 0x83ca6f9e567dd5ac, few: 0xca7876a90e52dee0, many: 0x98d43e1e47d1c8f8, other: 0x64fcfb477d53031a), [p1, p2, p3]) }
-        static func integrationListGiftConfirmation(_ p1: String, _ p2: String) -> String { Localization.translate(key: "WalletUI.Integration.ListGiftConfirmation", hash: 0xd5524d5819608663, [p1, p2]) }
-        static var integrationListOnFragment: String { Localization.translate(key: "WalletUI.Integration.ListOnFragment", hash: 0x6a7d3dd1763d20e4) }
-        static var integrationListingPrice: String { Localization.translate(key: "WalletUI.Integration.ListingPrice", hash: 0x30818ef99b819258) }
-        static var integrationListingTransactionInProgress: String { Localization.translate(key: "WalletUI.Integration.ListingTransactionInProgress", hash: 0x2695742fe23fab0e) }
-        static var integrationListingsUnavailable: String { Localization.translate(key: "WalletUI.Integration.ListingsUnavailable", hash: 0x191df8be91e679d0) }
-        static func integrationMoveEarningsPassword(_ p1: String) -> String { Localization.translate(key: "WalletUI.Integration.MoveEarningsPassword", hash: 0x3780f0849aaaf62c, [p1]) }
-        static func integrationMoveGramEarnings(_ p1: String) -> String { Localization.translate(key: "WalletUI.Integration.MoveGramEarnings", hash: 0x302d67339832587f, [p1]) }
-        static func integrationNetworkFee(_ p1: String) -> String { Localization.translate(key: "WalletUI.Integration.NetworkFee", hash: 0xe87594d5f7cf8863, [p1]) }
-        static var integrationNewListingPrice: String { Localization.translate(key: "WalletUI.Integration.NewListingPrice", hash: 0x2ebe5ac3d6987439) }
-        static var integrationNotForSale: String { Localization.translate(key: "WalletUI.Integration.NotForSale", hash: 0xac24835f58aa8e30) }
-        static var integrationNotMinted: String { Localization.translate(key: "WalletUI.Integration.NotMinted", hash: 0xe02cf6b2ea0f2611) }
-        static var integrationNotOwner: String { Localization.translate(key: "WalletUI.Integration.NotOwner", hash: 0x842348ae73a4197a) }
-        static var integrationOfferActionExpired: String { Localization.translate(key: "WalletUI.Integration.OfferActionExpired", hash: 0xbcda522b469d7402) }
-        static var integrationOfferActionInProgress: String { Localization.translate(key: "WalletUI.Integration.OfferActionInProgress", hash: 0x1e6093d1048911ce) }
-        static var integrationOfferExpires: String { Localization.translate(key: "WalletUI.Integration.OfferExpires", hash: 0x6048882d390294fb) }
-        static func integrationOfferGiftConfirmation(_ p1: String, _ p2: String) -> String { Localization.translate(key: "WalletUI.Integration.OfferGiftConfirmation", hash: 0x3e1cbb92d353e3f7, [p1, p2]) }
-        static var integrationOfferRefundNote: String { Localization.translate(key: "WalletUI.Integration.OfferRefundNote", hash: 0xd778a409232737de) }
-        static var integrationOfferSent: String { Localization.translate(key: "WalletUI.Integration.OfferSent", hash: 0x21c8fc0e6f559cc6) }
-        static var integrationOfferSubmitted: String { Localization.translate(key: "WalletUI.Integration.OfferSubmitted", hash: 0x4709499f0b513032) }
-        static var integrationOfferUnavailable: String { Localization.translate(key: "WalletUI.Integration.OfferUnavailable", hash: 0x72bc6038a47bbe53) }
-        static var integrationOpenWallet: String { Localization.translate(key: "WalletUI.Integration.OpenWallet", hash: 0x75220a9e97354cb2) }
-        static var integrationOpenWalletToContinue: String { Localization.translate(key: "WalletUI.Integration.OpenWalletToContinue", hash: 0xeb0ae55aa06d2645) }
-        static var integrationOwnerReceives: String { Localization.translate(key: "WalletUI.Integration.OwnerReceives", hash: 0x13b68f35fead8f3a) }
-        static var integrationPaidMessageRequired: String { Localization.translate(key: "WalletUI.Integration.PaidMessageRequired", hash: 0x5a6720a89e90aeb4) }
-        static var integrationPrice: String { Localization.translate(key: "WalletUI.Integration.Price", hash: 0x4d763cf0e8268bbc) }
-        static var integrationPriceChanged: String { Localization.translate(key: "WalletUI.Integration.PriceChanged", hash: 0xa46ae156ae03f524) }
-        static var integrationPriceInvalid: String { Localization.translate(key: "WalletUI.Integration.PriceInvalid", hash: 0x643c3a585646fb8f) }
-        static var integrationRecipient: String { Localization.translate(key: "WalletUI.Integration.Recipient", hash: 0x781c24c46af7f04f) }
-        static var integrationRefundAfterConfirmation: String { Localization.translate(key: "WalletUI.Integration.RefundAfterConfirmation", hash: 0xfead5b1a550ad312) }
-        static func integrationRequiredWalletBalance(_ p1: String) -> String { Localization.translate(key: "WalletUI.Integration.RequiredWalletBalance", hash: 0x17d5303616da02e5, [p1]) }
-        static var integrationSaleActive: String { Localization.translate(key: "WalletUI.Integration.SaleActive", hash: 0xbe5734c0c47abce5) }
-        static var integrationSaleContract: String { Localization.translate(key: "WalletUI.Integration.SaleContract", hash: 0x96a16d1cf89aac35) }
-        static var integrationSaleInactive: String { Localization.translate(key: "WalletUI.Integration.SaleInactive", hash: 0x9a65cc9d76a52a8a) }
-        static var integrationSelfPurchase: String { Localization.translate(key: "WalletUI.Integration.SelfPurchase", hash: 0xb126f649af6d7cd9) }
-        static func integrationSellGiftConfirmation(_ p1: String, _ p2: String) -> String { Localization.translate(key: "WalletUI.Integration.SellGiftConfirmation", hash: 0x3cb155b3ff77674c, [p1, p2]) }
-        static var integrationSetUpWalletForOffer: String { Localization.translate(key: "WalletUI.Integration.SetUpWalletForOffer", hash: 0xd2c738117d0f52b2) }
-        static var integrationSubmissionStatusUnknown: String { Localization.translate(key: "WalletUI.Integration.SubmissionStatusUnknown", hash: 0x82e9b92fbd6556cb) }
-        static var integrationSubmittedToWallet: String { Localization.translate(key: "WalletUI.Integration.SubmittedToWallet", hash: 0xf4c12c42faad2d2f) }
-        static var integrationTransactionCreationFailed: String { Localization.translate(key: "WalletUI.Integration.TransactionCreationFailed", hash: 0xfc2584690e3bcaf0) }
-        static var integrationUnlistSummary: String { Localization.translate(key: "WalletUI.Integration.UnlistSummary", hash: 0x8728df6cf476082b) }
-        static func integrationUnlistTitle(_ p1: String, _ p2: String) -> String { Localization.translate(key: "WalletUI.Integration.UnlistTitle", hash: 0x00868e35afe3b517, [p1, p2]) }
-        static var integrationUseGramEarnings: String { Localization.translate(key: "WalletUI.Integration.UseGramEarnings", hash: 0xfd1204ab767ce5eb) }
-        static var integrationWalletBalanceUpdated: String { Localization.translate(key: "WalletUI.Integration.WalletBalanceUpdated", hash: 0x4683e102945bd20c) }
-        static var integrationWalletCreating: String { Localization.translate(key: "WalletUI.Integration.WalletCreating", hash: 0xdc0441bcb6698401) }
-        static var integrationWalletMayCoverFee: String { Localization.translate(key: "WalletUI.Integration.WalletMayCoverFee", hash: 0x42967d9e9459e4e3) }
-        static var integrationWalletPayment: String { Localization.translate(key: "WalletUI.Integration.WalletPayment", hash: 0xa016933c6ce57ce2) }
-        static var integrationWalletTransfer: String { Localization.translate(key: "WalletUI.Integration.WalletTransfer", hash: 0x529de2f662da8421) }
-        static var integrationWalletUnavailable: String { Localization.translate(key: "WalletUI.Integration.WalletUnavailable", hash: 0xcf31a939bf48df01) }
-        static func integrationWithdrawForFee(_ p1: String) -> String { Localization.translate(key: "WalletUI.Integration.WithdrawForFee", hash: 0x049a8850ee5b359b, [p1]) }
-        static var integrationWithdrawOffer: String { Localization.translate(key: "WalletUI.Integration.WithdrawOffer", hash: 0xe6980401fdf3dbd2) }
-        static func integrationWithdrawOfferConfirmation(_ p1: String, _ p2: String) -> String { Localization.translate(key: "WalletUI.Integration.WithdrawOfferConfirmation", hash: 0xd3162a628d12b90b, [p1, p2]) }
-        static var integrationWithdrawalStatusUnknown: String { Localization.translate(key: "WalletUI.Integration.WithdrawalStatusUnknown", hash: 0x5b9b1118204e479d) }
-        static var integrationWithdrawalSubmitted: String { Localization.translate(key: "WalletUI.Integration.WithdrawalSubmitted", hash: 0x02769c64b6999608) }
-        static var integrationYouReceive: String { Localization.translate(key: "WalletUI.Integration.YouReceive", hash: 0xea939425f022a373) }
-        static var integrationYourOffer: String { Localization.translate(key: "WalletUI.Integration.YourOffer", hash: 0x206c314843385d4b) }
     }
 
     enum wallpaperPreview {

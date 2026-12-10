@@ -120,10 +120,11 @@ final class ChatListListFlowTests: XCTestCase {
         .record(["id": .string("space"), "kind": .string("space")])
     }
 
-    private func makeRuntime(_ calls: Calls) throws -> LoomRuntime {
+    private func makeRuntime(_ calls: Calls, english: Bool = false) throws -> LoomRuntime {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0..<4 { root.deleteLastPathComponent() }
-        let source = try String(contentsOf: root.appendingPathComponent("ChatListUI/Sources/ChatListUI/Loom/chatlist.list.loom"), encoding: .utf8)
+        let url = root.appendingPathComponent("ChatListUI/Sources/ChatListUI/Loom/chatlist.list.loom")
+        let source = try String(contentsOf: url, encoding: .utf8)
         let libraries = LoomTelegramLibraries.registry()
         libraries.implementSource("motion.reduced") { _, _, update in
             calls.updateMotion = update
@@ -158,8 +159,9 @@ final class ChatListListFlowTests: XCTestCase {
         libraries.implementAction("chatListChrome.bannerClose") { args, _ in calls.banners += [.string("close")] + args }
         libraries.implementAction("chatListChrome.sessionAccept") { args, _ in calls.banners += [.string("accept")] + args }
         libraries.implementAction("chatListChrome.sessionRevoke") { args, _ in calls.banners += [.string("revoke")] + args }
-        let document = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
-        let runtime = LoomRuntime(document: document, libraries: libraries, trust: .app)
+        let document = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app,
+                                                     modules: LoomScreenBuild.moduleFiles(root: url.deletingLastPathComponent())).encoded())
+        let runtime = LoomRuntime(document: document, environment: english ? try EnglishFlowEnvironment() : nil, libraries: libraries, trust: .app)
         runtime.activateSources()
         return runtime
     }
@@ -430,8 +432,7 @@ final class ChatListListFlowTests: XCTestCase {
         let runtime = try makeRuntime(calls)
         func banner(_ id: String, close: Bool) -> Value {
             .record(["id": .string(id), "kind": .string("banner"), "height": .double(69), "title": .list([.record(["text": .string("Grace")])]),
-                     "info": .list([.record(["text": .string("Update your payment")])]), "infoLines": .int(2), "close": .bool(close), "inset": .double(10),
-                     "icon": .string(""), "avatars": .list([]), "textX": .double(10), "menu": .bool(false),
+                     "info": .list([.record(["text": .string("Update your payment")])]), "close": .bool(close), "icon": "",
                      "fill": .string("#ffffff66"), "stroke": .string("#eeeeee"), "pressFill": .string("#00000019"), "label": .string("Grace")])
         }
         calls.update?(rows(head: [banner("b1", close: true), banner("b2", close: false)], rest: [chat("cp2.2.-1", title: "Bob")]))
@@ -452,7 +453,7 @@ final class ChatListListFlowTests: XCTestCase {
         let label: Value = .list([.record(["text": "Premium subscription"])])
         let detail: Value = .list([.record(["text": "Keep access to all features"])])
         func banner(close: Bool) -> Value {
-            .record(["id": "grace", "kind": "graceBanner", "height": 67, "title": label, "info": detail,
+            .record(["id": "grace", "kind": "graceBanner", "height": 67,
                 "close": .bool(close), "label": "Premium subscription", "value": "Keep access to all features",
                 "fill": "#ffffff66", "stroke": "#eeeeee"])
         }
@@ -502,10 +503,9 @@ final class ChatListListFlowTests: XCTestCase {
         let info: Value = .list([.record(["text": "Your account is restricted"])])
         func row(close: Bool) -> Value {
             .record(["id": "custom", "kind": "banner", "height": 55,
-                     "title": title, "info": info, "infoLines": 0, "close": .bool(close),
-                     "inset": 5, "icon": "", "avatars": .list([]), "textX": 10, "menu": false,
+                     "title": title, "info": info, "close": .bool(close), "icon": "",
                      "fill": "#ffffff66", "stroke": "#eeeeee", "pressFill": "#00000019",
-                     "label": "Account notice", "customTextAction": true])
+                     "label": "Account notice"])
         }
         runtime.set("textAction", .record([
             "title": .record(["spans": title, "width": 84, "height": 19]),
@@ -552,7 +552,7 @@ final class ChatListListFlowTests: XCTestCase {
         let runtime = try makeRuntime(calls)
         let session: Value = .record([
             "id": "suspicious", "kind": "session", "height": 100,
-            "fill": "#ffffff66", "stroke": "#eeeeee", "label": "New login"
+            "device": "Mac", "location": "Amsterdam", "fill": "#ffffff66", "stroke": "#eeeeee"
         ])
         func caption(_ text: String, _ x: Int, _ width: Int, _ height: Int) -> Value {
             .record([
@@ -596,7 +596,7 @@ final class ChatListListFlowTests: XCTestCase {
         let session: Value = .record(["id": "suspicious", "kind": "session", "height": 142])
         let empty: Value = .record([
             "id": "empty", "kind": "empty", "height": 218, "heightBefore": 142,
-            "sessionHeightBefore": 142, "hidden": true
+            "sessionHeightBefore": 142, "hideContent": true
         ])
         runtime.set("viewportHeight", .int(360))
         calls.update?(rows(head: [session, empty]))
@@ -606,21 +606,21 @@ final class ChatListListFlowTests: XCTestCase {
         runtime.set("sessionCard", .record(["height": 201, "cardWidth": 210]))
         XCTAssertEqual(try element(runtime, "empty").style.height, 159)
 
-        let precedingEmpty: Value = .record(["id": "empty", "kind": "empty", "heightBefore": 0, "hidden": true])
+        let precedingEmpty: Value = .record(["id": "empty", "kind": "empty", "heightBefore": 0, "hideContent": true])
         calls.update?(rows(head: [precedingEmpty, session]))
         XCTAssertEqual(try element(runtime, "empty").style.height, 360)
     }
 
     func testDeprecatedNoticeHasPassiveCaptionsAndUpdatesTheFollowingStateHeight() throws {
         let calls = Calls()
-        let runtime = try makeRuntime(calls)
+        let runtime = try makeRuntime(calls, english: true)
         let notice: Value = .record([
             "id": "deprecated", "kind": "deprecated", "height": 78,
             "label": "Update macOS", "value": "Your version is no longer supported."
         ])
         let empty: Value = .record([
             "id": "empty", "kind": "empty", "height": 282, "heightBefore": 78,
-            "deprecatedHeightBefore": 78, "hidden": true
+            "deprecatedHeightBefore": 78, "hideContent": true
         ])
         let title: Value = .record(["spans": .list([.record(["text": "Update macOS"])]), "width": 102, "height": 17])
         let info: Value = .record(["spans": .list([.record(["text": "Your version is no longer supported."])]), "width": 140, "height": 53])
@@ -644,27 +644,36 @@ final class ChatListListFlowTests: XCTestCase {
 
         runtime.set("deprecatedNotice", .null)
         XCTAssertEqual(try element(runtime, "empty").style.height, 282)
+        calls.update?(rows(head: [.record(["id": "deprecated", "kind": "deprecated", "height": 78])]))
+        let fallback = try element(runtime, "deprecated")
+        XCTAssertEqual(fallback.style.accessibilityLabel, "Update macOS")
+        XCTAssertEqual(fallback.style.accessibilityValue, "Your version of macOS is no longer supported. Please update your Mac.")
     }
 
     func testNoticesSessionsAndIconBanners() throws {
         let calls = Calls()
-        let runtime = try makeRuntime(calls)
-        func notice(_ id: String, trailing: String, center: Bool = false, tapRow: Bool = true) -> Value {
-            .record(["id": .string(id), "kind": .string("notice"), "height": .double(60), "title": .list([.record(["text": .string("Notice " + id)])]),
-                     "info": .list([.record(["text": .string("Info")])]), "top": .double(10), "gap": .double(6), "trailing": .string(trailing), "center": .bool(center),
-                     "tapRow": .bool(tapRow), "button": .string("View"), "buttonFill": .string("#3390ec"), "buttonPress": .string("#5aa7f0"), "buttonInk": .string("#ffffff"),
-                     "fill": .string("#ffffff"), "pressFill": .string("#00000010"), "label": .string("Notice " + id)])
-        }
-        let session: Value = .record(["id": .string("s1"), "kind": .string("session"), "height": .double(100), "title": .string("New login"), "info": .string("Mac, Amsterdam"),
-                                      "accept": .string("It's me"), "revoke": .string("It's not me"), "acceptColor": .string("#3390ec"), "revokeColor": .string("#ff3b30"),
-                                      "fill": .string("#ffffff66"), "stroke": .string("#eeeeee"), "label": .string("New login")])
+        let runtime = try makeRuntime(calls, english: true)
+        let update: Value = .record([
+            "id": "n1", "kind": "notice", "folderUpdate": true, "height": 60,
+            "title": "12 New Chats Available", "titleColor": "#3390ec",
+            "fill": "#ffffff", "pressFill": "#00000010",
+        ])
+        let auction: Value = .record([
+            "id": "n3", "kind": "notice", "height": 60,
+            "title": .list([.record(["text": "Active auction"])]), "titleHeight": 19,
+            "info": .list([.record(["text": "You are winning"])]), "label": "Active auction",
+            "auctionStatusValue": "You are winning", "buttonFill": "#3390ec",
+            "buttonPress": "#5aa7f0", "buttonInk": "#ffffff", "fill": "#ffffff",
+        ])
+        let session: Value = .record(["id": .string("s1"), "kind": .string("session"), "height": .double(100), "device": "Mac", "location": "دبي",
+                                       "acceptColor": .string("#3390ec"), "revokeColor": .string("#ff3b30"),
+                                      "fill": .string("#ffffff66"), "stroke": .string("#eeeeee")])
         let custom: Value = .record(["id": .string("custom"), "kind": .string("banner"), "height": .double(60), "title": .list([.record(["text": .string("Custom")])]),
-                                       "info": .list([.record(["text": .string("More information")])]), "infoLines": .int(2), "close": .bool(true), "inset": .double(5),
-                                       "icon": .string("icon.custom"), "avatars": .list([]), "textX": .double(50), "menu": .bool(false),
+                                       "info": .list([.record(["text": .string("More information")])]), "close": .bool(true),
+                                       "icon": .string("icon.custom"),
                                        "fill": .string("#ffffff66"), "stroke": .string("#eeeeee"), "pressFill": .string("#00000019"), "label": .string("Custom")])
-        calls.update?(rows(head: [notice("n1", trailing: "chevron"), notice("n2", trailing: "close", center: true), notice("n3", trailing: "button", tapRow: false), session, custom], rest: [chat("cp2.2.-1", title: "Bob")]))
+        calls.update?(rows(head: [update, auction, session, custom], rest: [chat("cp2.2.-1", title: "Bob")]))
         let all = elements(runtime)
-        XCTAssertEqual(all.filter { $0.style.image == "icon.chatListNoticeNext" }.count, 1)
         XCTAssertEqual(all.filter { $0.style.image == "icon.chatListNoticeClose" }.count, 1)
         XCTAssertEqual(all.filter { $0.style.image == "icon.custom" }.count, 1)
         let n1 = try element(runtime, "n1")
@@ -673,12 +682,17 @@ final class ChatListListFlowTests: XCTestCase {
         runtime.perform(action: try XCTUnwrap(close.style.onTap), on: close)
         let view = try XCTUnwrap(all.first { $0.style.onTap != nil && $0.children.contains { $0.style.text == "View" } })
         runtime.perform(action: try XCTUnwrap(view.style.onTap), on: view)
-        for title in ["It's me", "It's not me"] {
+        for title in ["Yes, it's me", "No, it's not me!"] {
             let button = try XCTUnwrap(all.first { $0.style.onTap != nil && $0.children.contains { $0.style.text == title } })
             runtime.perform(action: try XCTUnwrap(button.style.onTap), on: button)
         }
-        XCTAssertEqual(calls.banners, [.string("open"), .string("n1"), .string("close"), .string("n2"), .string("open"), .string("n3"), .string("accept"), .string("s1"), .string("revoke"), .string("s1")])
+        XCTAssertEqual(calls.banners, [.string("open"), .string("n1"), .string("close"), .string("n1"), .string("open"), .string("n3"), .string("accept"), .string("s1"), .string("revoke"), .string("s1")])
+        XCTAssertEqual(try element(runtime, "s1").style.accessibilityLabel, "Someone just got access to your messages!")
+        XCTAssertTrue(all.contains { $0.style.text == "We detected a new login to your account from Mac, دبي. Is it you?" })
         XCTAssertEqual(try element(runtime, "s1").style.height, 100)
+        let auctionRow = try element(runtime, "n3")
+        runtime.perform(action: try XCTUnwrap(auctionRow.style.onTap), on: auctionRow)
+        XCTAssertEqual(calls.opened, ["n3"])
     }
 
     func testFolderUpdateUsesMeasuredTitleAndNamedCloseAction() throws {
@@ -686,10 +700,9 @@ final class ChatListListFlowTests: XCTestCase {
         let runtime = try makeRuntime(calls)
         let title: Value = .list([.record(["text": "12 New Chats Available"])])
         let notice: Value = .record([
-            "id": "folderUpdated", "kind": "notice", "height": 41, "title": title,
-            "info": .list([]), "center": true, "folderUpdate": true, "top": 10, "gap": 0,
-            "trailing": "close", "tapRow": true, "fill": "#ffffff", "pressFill": "#eeeeee",
-            "label": "12 New Chats Available",
+            "id": "folderUpdated", "kind": "notice", "folderUpdate": true, "height": 41,
+            "title": "12 New Chats Available", "titleColor": "#3390ec",
+            "fill": "#ffffff", "pressFill": "#eeeeee",
         ])
         runtime.set("folderUpdateTitle", .record(["spans": title, "width": 78, "height": 39]))
         calls.update?(rows(head: [notice]))
@@ -722,7 +735,7 @@ final class ChatListListFlowTests: XCTestCase {
 
         func birthday(_ avatars: [String]) -> Value {
             .record(["id": "birthdays", "kind": "birthday", "height": 60,
-                     "avatars": .list(avatars.map(Value.string)), "textX": .double(avatars.count == 1 ? 50 : 70), "menu": .bool(true),
+                     "avatars": .list(avatars.map(Value.string)),
                      "fill": "#ffffff66", "stroke": "#eeeeee", "label": "Birthdays", "value": "Send a gift"])
         }
 
@@ -737,11 +750,17 @@ final class ChatListListFlowTests: XCTestCase {
             return frame
         }
 
+        runtime.set("birthdayBanner", .record([
+            "title": .record(["spans": .list([.record(["text": "Birthdays"])]), "width": 60, "height": 16]),
+            "info": .record(["spans": .list([.record(["text": "Send a gift"])]), "width": 60, "height": 16]),
+            "height": 60,
+        ]))
         calls.update?(rows(head: [birthday([firstName, secondName])]))
         let all = elements(runtime)
         let card = try element(runtime, "birthdays-card")
         let avatars = all.filter { $0.style.image == firstName || $0.style.image == secondName }
         XCTAssertEqual(avatars.map(\.style.image), [secondName, firstName])
+        let title = try XCTUnwrap(all.first { $0.style.text == "Birthdays" })
         let first = try XCTUnwrap(avatars.last)
         let second = try XCTUnwrap(avatars.first)
         XCTAssertNil(first.style.borderColor)
@@ -760,6 +779,7 @@ final class ChatListListFlowTests: XCTestCase {
             XCTAssertEqual(frame(first, in: card), CGRect(x: 10, y: 13, width: 30, height: 30))
             XCTAssertEqual(frame(second, in: card), CGRect(x: 30, y: 13, width: 30, height: 30))
             XCTAssertEqual(mask.frame.size, CGSize(width: 30, height: 30))
+            XCTAssertEqual(frame(title, in: card).minX, 70)
         }
         let open = try element(runtime, "birthdays-open")
         let close = try element(runtime, "birthdays-close")
@@ -782,6 +802,8 @@ final class ChatListListFlowTests: XCTestCase {
         layout.layout(runtime.root, in: CGSize(width: 400, height: 900))
         XCTAssertEqual(promoted.style.borderWidth, 0)
         XCTAssertEqual(frame(promoted, in: singleCard), CGRect(x: 10, y: 13, width: 30, height: 30))
+        let singleTitle = try XCTUnwrap(single.first { $0.style.text == "Birthdays" })
+        XCTAssertEqual(frame(singleTitle, in: singleCard).minX, 50)
     }
 
     func testBirthdayCaptionsResizeBeforeEmptyAndKeepOneAccessibleActionRow() throws {
@@ -791,9 +813,8 @@ final class ChatListListFlowTests: XCTestCase {
         let narrowInfo: Value = .record(["spans": .list([.record(["text": "Tell your contacts when to celebrate."])]), "width": 210, "height": 34])
         let wideInfo: Value = .record(["spans": .list([.record(["text": "Tell your contacts when to celebrate."])]), "width": 295, "height": 16])
         let row: Value = .record(["id": "birthdays", "kind": "birthday", "height": 58, "avatars": .list([]),
-                                 "textX": 10, "fill": "#ffffff66", "stroke": "#eeeeee",
-                                 "menu": false, "label": "Add your birthday", "value": "Tell your contacts when to celebrate."])
-        let empty: Value = .record(["id": "empty", "kind": "empty", "hidden": true,
+                                 "fill": "#ffffff66", "stroke": "#eeeeee", "label": "Add your birthday", "value": "Tell your contacts when to celebrate."])
+        let empty: Value = .record(["id": "empty", "kind": "empty", "hideContent": true,
                                    "height": 302, "heightBefore": 58, "birthdayHeightBefore": 58])
         runtime.set("viewportHeight", .int(360))
         runtime.set("birthdayBanner", .record(["title": narrowTitle, "info": narrowInfo, "height": 76]))
@@ -878,8 +899,8 @@ final class ChatListListFlowTests: XCTestCase {
         let calls = Calls()
         let runtime = try makeRuntime(calls)
         let empty = Value.record(["id": .string("empty"), "kind": .string("empty"), "height": .double(600),
-                                  "heightBefore": .double(35), "followsSpace": .bool(true), "text": .string("No chats"),
-                                  "sticker": .string("chiken_born"), "forum": .bool(true)])
+                                  "heightBefore": .double(35), "followsSpace": .bool(true),
+                                  "isForum": .bool(true), "isCreator": .bool(true), "spokenText": "No Topics here yet"])
         let loading = Value.record(["id": .string("loading"), "kind": .string("loading"), "height": .double(600),
                                     "heightBefore": .double(70), "followsSpace": .bool(true)])
         runtime.set("viewportHeight", .double(500))
@@ -945,7 +966,7 @@ final class ChatListListFlowTests: XCTestCase {
         XCTAssertTrue(calls.opened.isEmpty)
         let frank = try element(runtime, "avatar-cp6.6.-1")
         XCTAssertNil(frank.style.onTap)
-        XCTAssertNil(elements(runtime).first { $0.style.id == "avatar-cp7.7.-1" })
+        XCTAssertNil(elements(runtime).first { $0.style.id == "avatar-cp7.7.-1" }?.style.onTap, "a plain avatar keeps its drag id but opens no stories")
 
         runtime.set("storyLoading", .string("cp5.5.-1"))
         XCTAssertTrue(elements(runtime).contains { $0.style.image == "chatlist-ring:3:2:0:loading" })
@@ -1787,5 +1808,19 @@ final class ChatListListFlowTests: XCTestCase {
         all = elements(runtime)
         XCTAssertTrue(all.filter { $0.kind == .spacer && $0.style.width == 23 }.isEmpty)
         XCTAssertFalse(all.contains { $0.style.background == cardFill })
+    }
+
+    func testSelectingRowPreservesEmojiStatusMediaKeyAndTogglesValue() throws {
+        let calls = Calls()
+        let runtime = try makeRuntime(calls)
+        let row = chat("cp2.2.-1", title: "Alice", marks: ["status": .string("peerStatus:42"), "statusWidth": .int(16)])
+        calls.update?(rows(rest: [row]))
+        let before = try XCTUnwrap(elements(runtime).first { $0.kind == .media && $0.style.image == "peerStatus:42" })
+        XCTAssertEqual(before.style.value, 0)
+
+        XCTAssertTrue(runtime.handle("select", [.string("cp2.2.-1")]))
+        let after = try XCTUnwrap(elements(runtime).first { $0.kind == .media && $0.style.image == "peerStatus:42" })
+        XCTAssertEqual(after.style.value, 1)
+        XCTAssertTrue(elements(runtime).filter { $0.kind == .media && $0.style.image == "peerStatus:42:selected" }.isEmpty)
     }
 }

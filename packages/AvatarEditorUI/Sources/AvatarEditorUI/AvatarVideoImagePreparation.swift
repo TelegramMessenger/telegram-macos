@@ -1,6 +1,6 @@
 import AppKit
 import SwiftSignalKit
-import TelegramMediaUtils
+import TelegramMediaImages
 
 public func prepareAvatarVideoImages(_ signal: Signal<VideoAvatarGeneratorState, NoError>, includeCompleted: Bool = false) -> Signal<(VideoAvatarGeneratorState, NSImage?), NoError> {
     return signal |> mapToQueue { state -> Signal<(VideoAvatarGeneratorState, NSImage?), NoError> in

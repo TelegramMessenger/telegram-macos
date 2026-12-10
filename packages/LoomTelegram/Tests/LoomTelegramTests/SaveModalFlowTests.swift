@@ -29,7 +29,10 @@ final class SaveModalFlowTests: XCTestCase {
         XCTAssertEqual(animation.style.width, 200)
         XCTAssertEqual(animation.style.height, 150)
         let caption = try XCTUnwrap(screen.element("caption"))
-        XCTAssertEqual(caption.style.spans, .list(Self.linkedCaption))
+        XCTAssertEqual(caption.style.spans, .list([
+            .record(["text": .string("Photo saved\n")]),
+            .record(["text": .string("Show In Finder"), "link": .string("12"), "color": .string("#2481cc")]),
+        ]))
         XCTAssertEqual(caption.style.font.weight, "semibold")
         LayoutEngine(measurer: FixedMeasurer()).layout(screen.runtime.root, in: CGSize(width: 200, height: 200))
         XCTAssertEqual(animation.frame, CGRect(x: 0, y: 0, width: 200, height: 150))
@@ -61,12 +64,31 @@ final class SaveModalFlowTests: XCTestCase {
                 .record(["text": .string(text + "\n")]),
                 .record(["text": .string("Show In Finder"), "link": .string("23"), "color": .string("#2481cc")])
             ]
-            let screen = try Screen(caption: spans)
+            let screen = try Screen(caption: [
+                .record(["text": .string(text + "\n"), "linkOffset": .null]),
+                .record(["text": .string("Show In Finder"), "linkOffset": .int(23)]),
+            ])
             XCTAssertEqual(screen.element("caption")?.style.spans, .list(spans))
             try screen.clickLink("23")
             XCTAssertEqual(screen.calls.entries, [Call("saveNotice.caption"), Call("saveNotice.reveal", [.string("23")])])
             XCTAssertEqual(screen.runtime.value(of: "dismissed"), .bool(false))
         }
+    }
+
+    func testLinkOffsetsRemainStringsIncludingZeroAndAfterNonASCIIText() throws {
+        let first = "\u{0627}\u{0641}\u{062A}\u{062D} 🖼️"
+        let offset = first.utf16.count
+        let screen = try Screen(caption: [
+            .record(["text": .string(first), "linkOffset": .int(0)]),
+            .record(["text": .string("Show In Finder"), "linkOffset": .int(offset)]),
+        ])
+        XCTAssertEqual(screen.element("caption")?.style.spans, .list([
+            .record(["text": .string(first), "link": .string("0"), "color": .string("#2481cc")]),
+            .record(["text": .string("Show In Finder"), "link": .string(String(offset)), "color": .string("#2481cc")]),
+        ]))
+        try screen.clickLink("0")
+        try screen.clickLink(String(offset))
+        XCTAssertEqual(screen.calls.entries, [Call("saveNotice.caption"), Call("saveNotice.reveal", [.string("0")]), Call("saveNotice.reveal", [.string(String(offset))])])
     }
 
     func testTimeoutFinishesTheNoticeWithoutAValueAndDisposalDoesNotFinishItTwice() throws {
@@ -86,8 +108,8 @@ final class SaveModalFlowTests: XCTestCase {
     }
 
     private static let linkedCaption: [Value] = [
-        .record(["text": .string("Photo saved\n")]),
-        .record(["text": .string("Show In Finder"), "link": .string("12"), "color": .string("#2481cc")])
+        .record(["text": .string("Photo saved\n"), "linkOffset": .null]),
+        .record(["text": .string("Show In Finder"), "linkOffset": .int(12)]),
     ]
 
     private struct Call: Equatable {

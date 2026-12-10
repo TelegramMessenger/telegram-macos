@@ -67,7 +67,7 @@ ZStack(alignment: .topLeading) {
         VStack(spacing: 0, alignment: .center) {
             Spacer().frame(height: 20)
             ZStack(alignment: .center) {
-                Text(l10n("StarGift.AddMessage.PreviewInChat")).font(.body).color(.white).markdown("medium").textAlign(.center).padding(h: 14)
+                Text(l10n("StarGift.AddMessage.PreviewInChat")).font(.body).color(.white).markdown("medium").textAlign(.center).padding(h: rowInset)
             }.frame(height: 30).glass(radius: 15, tint: "#3a624c", appearance: "light").id("caption")
             Spacer().frame(height: 10)
             ZStack(alignment: .center) {

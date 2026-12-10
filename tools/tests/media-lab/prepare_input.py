@@ -6,9 +6,9 @@ LAB = ROOT / 'packages/MediaDecodeXPC/Sources/MediaDecodeLab'
 
 
 def generated():
-    source = (ROOT / 'packages/TelegramMedia/Sources/IsolatedMediaInput.swift').read_text()
-    reader = source[source.index('final class IsolatedMediaFileInput'):source.index('final class IsolatedMediaResourceInput')]
-    wrapper = source[source.index('public func openIsolatedMedia'):source.index('func isolatedMediaPreparedImage')]
+    source = (ROOT / 'packages/LottiePlayer/Sources/LottiePlayer/IsolatedMediaInput.swift').read_text()
+    reader = source[source.index('public final class IsolatedMediaFileInput'):source.index('public final class IsolatedMediaResourceInput')]
+    wrapper = source[source.index('public func openIsolatedMedia'):source.index('public func isolatedMediaPreparedImage')]
     wrapper = wrapper.replace('public func openIsolatedMedia(', 'func mediaLabOpenIsolatedMedia(client: MediaDecodeClient, ').replace('MediaDecodeClient.shared', 'client')
     thumbnail = source[source.index('public func isolatedMediaThumbnail'):].split('    return Signal { subscriber in\n', 1)[1].rsplit('\n    }\n}', 1)[0]
     thumbnail = thumbnail.replace('MediaDecodeClient.shared', 'client').replace('subscriber.putNext', 'completion').replace('; subscriber.putCompletion()', '').replace('                    subscriber.putCompletion()\n', '').replace('return ActionDisposable {', 'return {')

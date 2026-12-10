@@ -19,4 +19,4 @@ HStack(spacing: 10, alignment: .center) {
     }.padding(h: 8, v: 4).background("#FF9500").cornerRadius(8).id("badge")
     Text(title).font(size: 13, weight: .semibold).lineLimit(1).grow(1).id("title")
     if closeTitle != "" { Button(closeTitle) { emit("close") }.id("close") }
-}.padding(h: 14).frame(height: 44).fillWidth().background(.highlight)
+}.padding(h: rowInset).frame(height: 44).fillWidth().background(.highlight)

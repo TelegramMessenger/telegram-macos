@@ -250,7 +250,7 @@ component PickerSearchEmpty() {
 
 VStack(spacing: 0) {
     if !searching() && !searchOpen {
-        ScrollView(.horizontal) {
+        ScrollView(.horizontal, wheel: "horizontal") {
             HStack(spacing: 4) {
                 if catalog.recentTab {
                     PickerTab(id: "recent", media: "", image: "icon.emojiSmileTab", label: l10n("Emoji.Recent"))
@@ -282,7 +282,7 @@ VStack(spacing: 0) {
                 }
         }
         if query == "" && count(catalog.categories) > 0 {
-            ScrollView(.horizontal) {
+            ScrollView(.horizontal, wheel: "horizontal") {
                 HStack(spacing: 0) {
                     for group in catalog.categories key group.id {
                         Text(group.emoji).font(size: 16).frame(width: 30, height: 30).id("category." + group.id)

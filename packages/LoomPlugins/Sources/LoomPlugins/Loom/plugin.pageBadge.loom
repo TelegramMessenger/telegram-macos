@@ -1,0 +1,31 @@
+state name = ""
+state icon = ""
+state modified = false
+state update = ""
+
+func badgeText() = modified ? name + " · " + l10n("Plugins.Modified") : name
+func announcement() = l10n("Plugins.Provenance") + " · " + badgeText() + (update == "" ? "" : " · " + l10n("Plugins.UpdateWaiting", update))
+
+HStack(spacing: 0, alignment: .center) {
+    Spacer()
+    HStack(spacing: 6, alignment: .center) {
+        ZStack(alignment: .topTrailing) {
+            if icon != "" {
+                Image(icon).frame(width: 16, height: 16).cornerRadius(4).id("badge-icon")
+            } else {
+                ZStack {
+                    Text(upper(substring(name, 0, 1))).font(size: 10, weight: .bold).color("#FF9500")
+                }.frame(width: 16, height: 16).background("#ffffff").cornerRadius(4).id("badge-icon")
+            }
+            if update != "" {
+                ZStack {
+                    Rect().frame(width: 7, height: 7).background(.accent).cornerRadius(3.5)
+                }.frame(width: 11, height: 11).background("#ffffff").cornerRadius(5.5).offset(x: 4, y: -4)
+                    .accessibility(role: "none").id("badge-update")
+            }
+        }.frame(width: 16, height: 16)
+        Text(badgeText()).font(size: 12, weight: .semibold).color("#ffffff").lineLimit(1).id("badge-text")
+    }.padding(h: 8, v: 4).background("#FF9500").cornerRadius(12).id("badge")
+        .accessibility(announcement(), role: "button").tooltip(announcement())
+        .onTap { emit("details") }
+}.fillWidth().fillHeight()

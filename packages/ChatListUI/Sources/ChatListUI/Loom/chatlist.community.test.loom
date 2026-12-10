@@ -1,0 +1,302 @@
+test "Initial and loaded empty community" {
+    expect(element("community-title").text == "Community")
+    expect(!element("add").exists && !element("pending").exists)
+    set(data: [
+        "title": nil, "ready": true, "selected": nil, "frozen": false, "compact": false,
+        "isCreator": false, "hasAdminRights": false, "bansLinkManagement": false,
+        "linkedCount": 0, "linkedLimit": 100, "pending": nil, "collapsed": nil,
+        "folders": ["hasFilters": false, "sidebar": false],
+        "items": []
+    ])
+    handle("change", args: ["data"])
+    expect(element("community-title").text == "Community")
+    expect(element("add").text == "Add a Chat to Community")
+    expect(!element("pending").exists)
+    tap("add")
+    expectCall("community.pickViewChat", args: ["Add a Chat to Community"])
+}
+
+test "A public address grants access while adding is banned" {
+    set(data: [
+        "title": "مجتمع Community", "ready": true, "selected": nil, "frozen": false, "compact": false,
+        "isCreator": false, "hasAdminRights": false, "bansLinkManagement": true,
+        "linkedCount": 1, "linkedLimit": 100, "pending": 2, "collapsed": nil,
+        "folders": ["hasFilters": true, "sidebar": true],
+        "items": [
+            ["id": "8589934598", "avatar": "peer:8589934598",
+             "title": "Public Chat",
+             "text": "", "date": "", "threadId": nil, "pinned": false, "muted": false,
+             "member": false, "bot": false, "previewCount": 0, "timestamp": 0,
+             "isForum": true, "forumAsTabs": false,
+             "canViewHistory": false, "hasAddress": true, "linkVisible": true, "canUnhide": false,
+             "members": 0, "unread": 0, "markedUnread": false, "badgeMuted": false]
+        ]
+    ])
+    handle("change", args: ["data"])
+    expect(element("community-title").text == "مجتمع Community")
+    expect(!element("pending").exists && !element("add").exists)
+    expect(element("8589934598").text == "Public Chat")
+    handle("open", args: ["8589934598"])
+    expectCall("communityList.updateSelection", args: [])
+    expectCall("communityList.openForum", args: ["8589934598"])
+    handle("addChat")
+    expectCall("community.pickViewChat", count: 0)
+}
+
+test "Linked rows keep their titles, previews and section order" {
+    set(data: [
+        "title": "مجتمع Community", "ready": true, "selected": "8589934597", "frozen": false, "compact": false,
+        "isCreator": true, "hasAdminRights": false, "bansLinkManagement": true,
+        "linkedCount": 10, "linkedLimit": 100, "pending": 5, "collapsed": true,
+        "folders": ["hasFilters": false, "sidebar": false],
+        "items": [
+            ["id": "8589934597", "avatar": "peer:8589934597",
+             "title": "Forum",
+             "text": "First preview", "date": "2.01.-30", "threadId": "7", "pinned": false, "muted": false,
+             "member": true, "bot": false, "previewCount": 2, "timestamp": 259200,
+             "isForum": true, "forumAsTabs": false,
+             "canViewHistory": false, "hasAddress": false, "linkVisible": nil, "canUnhide": false,
+             "members": 0, "unread": 4, "markedUnread": false, "badgeMuted": true],
+            ["id": "8589934598", "avatar": "peer:8589934598",
+             "title": "Public Chat",
+             "text": "", "date": "", "threadId": nil, "pinned": false, "muted": false,
+             "member": false, "bot": false, "previewCount": 0, "timestamp": 0,
+             "isForum": true, "forumAsTabs": false,
+             "canViewHistory": false, "hasAddress": true, "linkVisible": true, "canUnhide": false,
+             "members": 0, "unread": 0, "markedUnread": false, "badgeMuted": false],
+            ["id": "102", "avatar": "peer:102",
+             "title": "Preview Bot",
+             "text": "Bot preview", "date": "4.01.-30", "threadId": nil, "pinned": false, "muted": false,
+             "member": false, "bot": true, "previewCount": 1, "timestamp": 259200,
+             "isForum": false, "forumAsTabs": true,
+             "canViewHistory": false, "hasAddress": false, "linkVisible": false, "canUnhide": false,
+             "members": 0, "unread": 0, "markedUnread": true, "badgeMuted": false],
+            ["id": "103", "avatar": "peer:103",
+             "title": "Idle Bot",
+             "text": "", "date": "", "threadId": nil, "pinned": false, "muted": false,
+             "member": false, "bot": true, "previewCount": 0, "timestamp": 0,
+             "isForum": false, "forumAsTabs": true,
+             "canViewHistory": true, "hasAddress": false, "linkVisible": true, "canUnhide": false,
+             "members": 0, "unread": 0, "markedUnread": false, "badgeMuted": false],
+            ["id": "101", "avatar": "peer:101",
+             "title": "مرحبًا Community with a very long name that is deliberately wider than the row",
+             "text": "", "date": "", "threadId": nil, "pinned": false, "muted": false,
+             "member": false, "bot": false, "previewCount": 0, "timestamp": 0,
+             "isForum": false, "forumAsTabs": true,
+             "canViewHistory": true, "hasAddress": false, "linkVisible": nil, "canUnhide": false,
+             "members": 0, "unread": 0, "markedUnread": false, "badgeMuted": false],
+            ["id": "104", "avatar": "peer:104",
+             "peerKind": "deleted",
+             "text": "", "date": "", "threadId": nil, "pinned": false, "muted": false,
+             "member": false, "bot": false, "previewCount": 0, "timestamp": 0,
+             "isForum": false, "forumAsTabs": true,
+             "canViewHistory": false, "hasAddress": false, "linkVisible": nil, "canUnhide": false,
+             "members": 42, "unread": 0, "markedUnread": false, "badgeMuted": false],
+            ["id": "8589934601", "avatar": "peer:8589934601",
+             "title": "Private Chat",
+             "text": "Private preview", "date": "1.01.-30", "threadId": nil, "pinned": false, "muted": false,
+             "member": true, "bot": false, "previewCount": 1, "timestamp": -100,
+             "isForum": true, "forumAsTabs": false,
+             "canViewHistory": false, "hasAddress": false, "linkVisible": false, "canUnhide": true,
+             "members": 0, "unread": 0, "markedUnread": false, "badgeMuted": false],
+            ["id": "8589934602", "avatar": "peer:8589934602",
+             "title": "Forum Tabs",
+             "text": "", "date": "", "threadId": nil, "pinned": false, "muted": false,
+             "member": true, "bot": false, "previewCount": 0, "timestamp": 0,
+             "isForum": true, "forumAsTabs": true,
+             "canViewHistory": false, "hasAddress": false, "linkVisible": true, "canUnhide": false,
+             "members": 0, "unread": 0, "markedUnread": false, "badgeMuted": false]
+        ]
+    ])
+    handle("change", args: ["data"])
+    expect(element("pending").text == "Pending Requests 5")
+    expect(element("8589934597").text == "Forum 2.01.-30 First preview")
+    expect(element("102").text == "Preview Bot 4.01.-30 Bot preview")
+    expect(element("8589934602").text == "Forum Tabs")
+    expect(element("8589934601").text == "Private Chat 1.01.-30 Private preview")
+    expect(element("8589934598").text == "Public Chat")
+    expect(element("101").text == "مرحبًا Community with a very long name that is deliberately wider than the row")
+    expect(element("103").text == "Idle Bot")
+    expect(element("104").text == "Deleted Account 42 members")
+    expect(!element("107").exists && !element("108").exists)
+    expect(element("pending").frame.y < element("8589934597").frame.y)
+    expect(element("8589934597").frame.y < element("102").frame.y)
+    expect(element("102").frame.y < element("8589934602").frame.y)
+    expect(element("8589934602").frame.y < element("8589934601").frame.y)
+    expect(element("8589934601").frame.y < element("8589934598").frame.y)
+    expect(element("8589934598").frame.y < element("101").frame.y)
+    expect(element("101").frame.y < element("103").frame.y)
+    expect(element("103").frame.y < element("104").frame.y)
+    handle("pending")
+    expectCall("communityList.requests", args: [])
+    handle("open", args: ["8589934597"])
+    expectCall("communityList.openForum", args: ["8589934597"])
+    handle("open", args: ["8589934602"])
+    expectCall("communityList.openChat", args: ["8589934602"])
+    handle("open", args: ["104"])
+    expectCall("ui.toast", args: ["This group is invite-only.\nOnly its members can view it."])
+    handle("open", args: ["101"])
+    expectCall("communityList.openChat", args: ["101"])
+    handle("menu", args: ["8589934601"])
+    expectCall("ui.menu", args: ["chatMenu", [["title": "Show in Main List", "id": "unhide", "icon": "menu_show"],
+        ["separator": true], ["title": "Remove from Community", "id": "remove", "icon": "menu_delete", "destructive": true]]])
+    handle("chatMenu", args: ["unhide"])
+    expectCall("communityList.unhide", args: ["8589934601"])
+    handle("addChat")
+    expectCall("community.pickViewChat", args: ["Add a Chat to Community"])
+    handle("communityViewChatPicked", args: ["8589934598"])
+    expectCall("community.openViewAddChat", count: 0)
+    handle("communityViewChatPicked", args: ["8589934799"])
+    expectCall("community.openViewAddChat", args: ["8589934799"])
+}
+
+test "Compact frozen list keeps the back button and opens a forum as a chat" {
+    set(data: [
+        "title": "مجتمع Community", "ready": true, "selected": nil, "frozen": true, "compact": true,
+        "isCreator": true, "hasAdminRights": false, "bansLinkManagement": true,
+        "linkedCount": 10, "linkedLimit": 100, "pending": 5, "collapsed": true,
+        "folders": ["hasFilters": true, "sidebar": true],
+        "items": [
+            ["id": "8589934597", "avatar": "peer:8589934597",
+             "title": "Forum",
+             "text": "First preview", "date": "2.01.-30", "threadId": "7", "pinned": false, "muted": false,
+             "member": true, "bot": false, "previewCount": 2, "timestamp": 259200,
+             "isForum": true, "forumAsTabs": true,
+             "canViewHistory": false, "hasAddress": false, "linkVisible": nil, "canUnhide": false,
+             "members": 0, "unread": 4, "markedUnread": false, "badgeMuted": true],
+            ["id": "8589934598", "avatar": "peer:8589934598",
+             "title": "Public Chat",
+             "text": "", "date": "", "threadId": nil, "pinned": false, "muted": false,
+             "member": false, "bot": false, "previewCount": 0, "timestamp": 0,
+             "isForum": true, "forumAsTabs": true,
+             "canViewHistory": false, "hasAddress": true, "linkVisible": true, "canUnhide": false,
+             "members": 0, "unread": 0, "markedUnread": false, "badgeMuted": false],
+            ["id": "102", "avatar": "peer:102",
+             "title": "Preview Bot",
+             "text": "Bot preview", "date": "4.01.-30", "threadId": nil, "pinned": false, "muted": false,
+             "member": false, "bot": true, "previewCount": 1, "timestamp": 259200,
+             "isForum": false, "forumAsTabs": true,
+             "canViewHistory": false, "hasAddress": false, "linkVisible": false, "canUnhide": false,
+             "members": 0, "unread": 0, "markedUnread": true, "badgeMuted": false],
+            ["id": "103", "avatar": "peer:103",
+             "title": "Idle Bot",
+             "text": "", "date": "", "threadId": nil, "pinned": false, "muted": false,
+             "member": false, "bot": true, "previewCount": 0, "timestamp": 0,
+             "isForum": false, "forumAsTabs": true,
+             "canViewHistory": true, "hasAddress": false, "linkVisible": true, "canUnhide": false,
+             "members": 0, "unread": 0, "markedUnread": false, "badgeMuted": false],
+            ["id": "101", "avatar": "peer:101",
+             "title": "مرحبًا Community with a very long name that is deliberately wider than the row",
+             "text": "", "date": "", "threadId": nil, "pinned": false, "muted": false,
+             "member": false, "bot": false, "previewCount": 0, "timestamp": 0,
+             "isForum": false, "forumAsTabs": true,
+             "canViewHistory": true, "hasAddress": false, "linkVisible": nil, "canUnhide": false,
+             "members": 0, "unread": 0, "markedUnread": false, "badgeMuted": false],
+            ["id": "104", "avatar": "peer:104",
+             "peerKind": "deleted",
+             "text": "", "date": "", "threadId": nil, "pinned": false, "muted": false,
+             "member": false, "bot": false, "previewCount": 0, "timestamp": 0,
+             "isForum": false, "forumAsTabs": true,
+             "canViewHistory": false, "hasAddress": false, "linkVisible": nil, "canUnhide": false,
+             "members": 42, "unread": 0, "markedUnread": false, "badgeMuted": false],
+            ["id": "8589934601", "avatar": "peer:8589934601",
+             "title": "Private Chat",
+             "text": "Private preview", "date": "1.01.-30", "threadId": nil, "pinned": false, "muted": false,
+             "member": true, "bot": false, "previewCount": 1, "timestamp": -100,
+             "isForum": true, "forumAsTabs": true,
+             "canViewHistory": false, "hasAddress": false, "linkVisible": false, "canUnhide": true,
+             "members": 0, "unread": 0, "markedUnread": false, "badgeMuted": false],
+            ["id": "8589934602", "avatar": "peer:8589934602",
+             "title": "Forum Tabs",
+             "text": "", "date": "", "threadId": nil, "pinned": false, "muted": false,
+             "member": true, "bot": false, "previewCount": 0, "timestamp": 0,
+             "isForum": true, "forumAsTabs": true,
+             "canViewHistory": false, "hasAddress": false, "linkVisible": true, "canUnhide": false,
+             "members": 0, "unread": 0, "markedUnread": false, "badgeMuted": false]
+        ]
+    ])
+    handle("change", args: ["data"])
+    expect(element("community-back").visible && !element("search").exists)
+    expect(!element("community-more").exists && !element("community-title").exists)
+    handle("open", args: ["8589934597"])
+    expectCall("communityList.updateSelection", args: [])
+    expectCall("communityList.openChat", args: ["8589934597"])
+    expectCall("communityList.openForum", count: 0)
+    handle("menu", args: ["8589934601"])
+    expectCall("ui.menu", count: 0)
+    expectCall("communityList.chatMenu", count: 0)
+}
+
+test "The link limit includes peers whose records are missing" {
+    set(data: [
+        "title": "مجتمع Community", "ready": true, "selected": nil, "frozen": true, "compact": false,
+        "isCreator": false, "hasAdminRights": true, "bansLinkManagement": true,
+        "linkedCount": 100, "linkedLimit": 100, "pending": nil, "collapsed": nil,
+        "folders": ["hasFilters": false, "sidebar": false],
+        "items": []
+    ])
+    handle("change", args: ["data"])
+    expect(!element("add").exists && !element("pending").exists)
+    handle("rightButton")
+    expectCall("ui.menu", args: ["communityMenu", [["title": "Edit Community", "id": "edit", "icon": "menu_edit"],
+        ["separator": true], ["title": "Show as One Chat", "id": "one", "icon": ""]]])
+    handle("addChat")
+    expectCall("community.pickViewChat", count: 0)
+}
+
+test "Search results keep their order, titles and navigation arguments" {
+    set(searching: true, query: "news")
+    set(matches: [
+        "loading": true, "completed": false,
+        "peers": [["avatar": "peer:101", "id": "101", "title": "مرحبًا Community with a very long name that is deliberately wider than the row"]],
+        "messages": [
+            ["id": "8589934597", "avatar": "peer:8589934597", "title": "Forum",
+             "message": 11, "namespace": 0, "threadId": "7", "isForum": true,
+             "text": "First preview", "date": "2.01.-30", "pinned": false, "muted": false],
+            ["id": "107", "avatar": "peer:107", "title": "",
+             "message": 14, "namespace": 0, "threadId": "2", "isForum": false,
+             "text": "Unknown peer", "date": "1.01.-30", "pinned": false, "muted": false],
+            ["id": "102", "avatar": "peer:102", "title": "Preview Bot",
+             "message": 13, "namespace": 0, "threadId": nil, "isForum": false,
+             "text": "Bot preview", "date": "4.01.-30", "pinned": false, "muted": false]
+        ]
+    ])
+    expect(element("peer-101").text == "مرحبًا Community with a very long name that is deliberately wider than the row")
+    expect(element("message-source").text == "MESSAGES From All Chats")
+    expect(element("message-8589934597-0-11").text == "Forum 2.01.-30 First preview")
+    expect(element("message-107-0-14").text == "1.01.-30 Unknown peer")
+    expect(element("message-102-0-13").text == "Preview Bot 4.01.-30 Bot preview")
+    expect(element("peer-101").frame.y < element("message-8589934597-0-11").frame.y)
+    expect(element("message-8589934597-0-11").frame.y < element("message-107-0-14").frame.y)
+    expect(element("message-107-0-14").frame.y < element("message-102-0-13").frame.y)
+    tap("message-8589934597-0-11")
+    expectCall("communityList.openChat", args: ["8589934597", 11, 0, "7"])
+    tap("message-107-0-14")
+    expectCall("communityList.openChat", args: ["107", 14, 0, nil])
+    tap("message-102-0-13")
+    expectCall("communityList.openChat", args: ["102", 13, 0, nil])
+    handle("scrollEnd")
+    expect(state("page") == 0)
+    menu("peer-101")
+    expectCall("communityList.searchMenu", args: ["101"])
+    tap("peer-101")
+    expectCall("communityList.rememberSearchPeer", args: ["101"])
+    expectCall("communityList.openChat", args: ["101", nil, nil, nil])
+    expect(!state("searching") && state("query") == "")
+}
+
+test "An empty search pages only when an incomplete result has arrived" {
+    set(searching: true)
+    set(matches: ["peers": [], "messages": [], "loading": false, "completed": nil])
+    expect(!element("top").exists && !element("add").exists)
+    handle("scrollEnd")
+    expect(state("page") == 0)
+    handle("key", args: ["return"])
+    expectCall("communityList.openChat", count: 0)
+    set(matches: ["peers": [], "messages": [], "loading": false, "completed": true])
+    handle("scrollEnd")
+    expect(state("page") == 0)
+    set(matches: ["peers": [], "messages": [], "loading": false, "completed": false])
+    handle("scrollEnd")
+    expect(state("page") == 1)
+}

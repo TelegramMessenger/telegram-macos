@@ -84,8 +84,8 @@ final class ChatHeaderDocumentFlowTests: XCTestCase {
     }
 
     private var pinned: Value {
-        .record(["dismiss": .string("chatHeaderCluster:dismiss:1"), "dismissWidth": .double(16), "dismissHeight": .double(16), "dismissY": .double(12), "dismissLabel": .string("Close"), "showDismiss": .bool(true),
-                 "button": .string(""), "buttonWidth": .double(0), "buttonHeight": .double(0), "buttonY": .double(0), "tasks": .bool(false), "label": .string("Pinned"), "preview": .bool(false), "items": .list([])])
+        .record(["dismiss": .string("chatHeaderCluster:dismiss:1"), "dismissWidth": .double(16), "dismissHeight": .double(16),
+                 "totalCount": .int(1), "scale": .double(2), "nativeLabel": .string("Pinned"), "items": .list([])])
     }
 
     private var translate: Value {
@@ -168,7 +168,7 @@ final class ChatHeaderDocumentFlowTests: XCTestCase {
                 slot("p5", "botmanager", h: 40),
             ], frame: CGRect(x: 12, y: 62, width: 576, height: 192)),
             "parts": .record([
-                "p1": .record(["toggle": .string(""), "toggleW": .double(0), "toggleH": .double(0), "textY": .double(10), "tabs": .list([]), "selected": .int(-1), "movable": .list([.int(0), .int(0)])]),
+                "p1": .record(["toggle": .string(""), "toggleW": .double(0), "toggleH": .double(0), "items": .list([])]),
                 "p2": .record(["title": .string("Voice Chat"), "titleY": .double(4), "members": .list([]), "membersLabel": .string(""), "rollUp": .bool(true), "membersY": .double(20), "avatars": .list([]), "avatarsShown": .bool(true), "dim": .bool(false), "joinShown": .bool(true), "joinActive": .bool(true), "join": .string("Join"), "joinWidth": .double(60), "joinHeight": .double(24), "joinY": .double(8), "timer": .string(""), "timerSegments": .list([]), "timerAxis": .list([.double(1), .double(1)]), "timerWidth": .double(0), "timerX": .double(0), "timerTextY": .double(0)]),
                 "p3": actions,
                 "p4": translate,
@@ -380,11 +380,12 @@ final class ChatHeaderDocumentFlowTests: XCTestCase {
     }
 
     func testSearchComposesTheRowAndTheTagsStrip() throws {
-        let row: Value = .record(["searchWidth": .double(300), "buttons": .list([
-            .record(["id": .string("prev"), "icon": .string("chatHeaderCluster:prev:3"), "w": .double(20), "h": .double(20), "y": .double(10), "enabled": .bool(true), "label": .string("Previous")]),
-            .record(["id": .string("next"), "icon": .string("chatHeaderCluster:next:4"), "w": .double(20), "h": .double(20), "y": .double(10), "enabled": .bool(false), "label": .string("Next")]),
-        ]), "count": .string(""), "countX": .double(0), "countY": .double(0), "countShown": .bool(false)])
-        let tags: Value = .record(["chips": .list([]), "premium": .record(["shown": .bool(false)])])
+        let previous: Value = .record(["id": .string("prev"), "icon": .string("chatHeaderCluster:prev:3"), "w": .double(20), "h": .double(20),
+                                       "enabled": .bool(true), "label": .string("Previous")])
+        let next: Value = .record(["id": .string("next"), "icon": .string("chatHeaderCluster:next:4"), "w": .double(20), "h": .double(20),
+                                   "enabled": .bool(false), "label": .string("Next")])
+        let row: Value = .record(["searchWidth": .double(300), "scale": .double(2), "leading": .list([previous]), "trailing": .list([next]), "tokens": .list([])])
+        let tags: Value = .record(["tags": .list([]), "isPremium": .bool(true)])
         let (runtime, calls) = try load([
             "doc": bar(height: 137),
             "stack": stack([slot("p7", "search", h: 75, tags: "p8")], frame: CGRect(x: 12, y: 62, width: 576, height: 75)),
@@ -403,13 +404,14 @@ final class ChatHeaderDocumentFlowTests: XCTestCase {
     }
 
     func testPartImagesAreRoutedThroughTheirPart() throws {
-        let (runtime, _) = try load(["doc": bar(), "cluster": cluster, "stack": stack([slot("p6", "pinned", h: 40)], frame: CGRect(x: 12, y: 62, width: 576, height: 40)), "parts": .record(["p6": pinned])], height: 102)
+        let (runtime, calls) = try load(["doc": bar(), "cluster": cluster, "stack": stack([slot("p6", "pinned", h: 40)], frame: CGRect(x: 12, y: 62, width: 576, height: 40)), "parts": .record(["p6": pinned])], height: 102)
         var clusterImages: [String] = []
         try XCTUnwrap(element("glass.cluster", in: runtime.root)).forEachDescendant { element in
             if element.kind == .image { clusterImages.append(element.style.image) }
         }
         XCTAssertEqual(clusterImages.sorted(), ["cluster|chatHeaderCluster:call:1", "cluster|chatHeaderCluster:menu:2"], legacyBehaviors[9])
         XCTAssertEqual(try XCTUnwrap(element("p6|dismiss", in: runtime.root)).style.image, "p6|chatHeaderCluster:dismiss:1", legacyBehaviors[9])
+        XCTAssertEqual(try tap("p6|dismiss", in: runtime, calls: calls), ["p6|dismissPinned"])
         let (panels, _) = try load(["doc": bar(), "stack": stack([slot("p3", "actions", h: 36)]), "parts": .record(["p3": actions])])
         XCTAssertEqual(try XCTUnwrap(element("p3|dismiss", in: panels.root)).style.image, "icon.chatHeaderDismiss", legacyBehaviors[9])
     }
@@ -446,8 +448,8 @@ final class ChatHeaderDocumentFlowTests: XCTestCase {
             "liveOn": .bool(false), "live": .string(""),
         ])
         let title: Value = .record([
-            "title": .string("Alice"), "titleColor": .string("text"), "titleX": .double(42), "titleY": .double(4), "status": .list([]), "statusShown": .bool(false), "statusY": .double(0), "shimmer": .bool(false), "baseX": .double(42),
-            "avatarW": .double(32), "avatarH": .double(32), "avatarY": .double(4), "topic": .bool(false), "companions": .list([]),
+            "title": .string("Alice"), "titleColor": .string("text"), "titleX": .double(42), "titleY": .double(4), "status": .string(""), "statusShown": .bool(false), "statusY": .double(0), "shimmer": .bool(false), "baseX": .double(42),
+            "avatar": .double(32), "avatarX": .double(4), "companionOffset": .double(17), "topic": .bool(false), "companions": .list([]),
             "leftW": .double(0), "leftH": .double(0), "leftY": .double(0), "lock": .string(""), "lockX": .double(0), "lockY": .double(0), "lockW": .double(0), "lockH": .double(0),
             "rightW": .double(0), "rightH": .double(0), "rightInset": .double(0), "activitiesW": .double(0), "activitiesH": .double(0), "activitiesY": .double(0),
             "act": .record(["on": .bool(false), "kind": .string("")]), "av": av, "mark": .record(["on": .bool(false), "image": .string("")]), "topicIcon": .record(["on": .bool(false), "image": .string("")]),

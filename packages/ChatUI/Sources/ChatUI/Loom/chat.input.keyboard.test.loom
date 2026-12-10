@@ -1,0 +1,124 @@
+test "empty keyboard matches Swift" {
+    handle("update", args: [400, 2, 16, [
+        "rows": []
+    ], "empty"])
+    expect(!element("b0_0").exists)
+    expectCall("chatKeyboard.press", count: 0)
+}
+
+test "one keyboard matches Swift" {
+    handle("update", args: [400, 2, 16, [
+        "rows": [[["title": "Start", "action": "text"]]],
+        "track": "track",
+        "text": "text",
+        "styles": ["0": ["fill": "accent", "lightness": 0.5], "1": ["fill": "red", "lightness": 0.5], "2": ["fill": "green", "lightness": 0.5]],
+        "iconPrefix": "chatKeyboard:1:",
+        "icons": ["url": ["width": 8, "height": 8], "payment": ["width": 13, "height": 9], "share": ["width": 10, "height": 10], "profile": ["width": 10, "height": 10], "webapp": ["width": 10, "height": 10], "copy": ["width": 8, "height": 8]]
+    ], "one"])
+    expect(element("b0_0").visible && element("b0_0").text == "Start")
+    expect(!element("b0_1").exists)
+    expect(element("b0_0").frame.y - element("b0_0").frame.y == 0)
+    tap("b0_0")
+    expectCall("chatKeyboard.press", args: [0, 0, "one"], count: 1)
+    expectCall("chatKeyboard.press", count: 1)
+}
+
+test "many keyboard matches Swift" {
+    handle("update", args: [400, 2, 16, [
+        "rows": [[["title": "Open", "action": "url", "style": 2, "emojiFileId": 9223372036854775807], ["title": "Emoji URL", "action": "url", "style": 1, "singleEmojiURL": true], ["title": "Not a plain URL", "action": "urlAuth"], ["title": "مدخل طويل للغاية مع أرقام ١٢٣ ونص مختلط ABC", "action": "disabled", "style": 0], ["title": "", "action": "text"]],
+            [],
+            [["title": "Pay", "action": "payment"], ["title": "Share", "action": "switchInline"], ["title": "Profile", "action": "openUserProfile"], ["title": "App", "action": "openWebApp"], ["title": "Web", "action": "openWebView"], ["title": "Copy", "action": "copyText"]]],
+        "track": "track",
+        "text": "text",
+        "styles": ["0": ["fill": "accent", "lightness": 0.5], "1": ["fill": "red", "lightness": 0.5], "2": ["fill": "green", "lightness": 0.5]],
+        "iconPrefix": "chatKeyboard:1:",
+        "icons": ["url": ["width": 8, "height": 8], "payment": ["width": 13, "height": 9], "share": ["width": 10, "height": 10], "profile": ["width": 10, "height": 10], "webapp": ["width": 10, "height": 10], "copy": ["width": 8, "height": 8]]
+    ], "many"])
+    expect(element("b0_0").visible && element("b0_0").text == "🤡  Open")
+    expect(element("b0_1").visible && element("b0_1").text == "Emoji URL")
+    expect(element("b0_2").visible && element("b0_2").text == "Not a plain URL")
+    expect(element("b0_3").visible && element("b0_3").text == "مدخل طويل للغاية مع أرقام ١٢٣ ونص مختلط ABC")
+    expect(element("b0_4").visible && element("b0_4").text == "")
+    expect(!element("b0_5").exists)
+    expect(!element("b1_0").exists)
+    expect(element("b2_0").visible && element("b2_0").text == "Pay")
+    expect(element("b2_1").visible && element("b2_1").text == "Share")
+    expect(element("b2_2").visible && element("b2_2").text == "Profile")
+    expect(element("b2_3").visible && element("b2_3").text == "App")
+    expect(element("b2_4").visible && element("b2_4").text == "Web")
+    expect(element("b2_5").visible && element("b2_5").text == "Copy")
+    expect(!element("b2_6").exists)
+    expect(element("b2_0").frame.y - element("b0_0").frame.y == 38)
+    tap("b0_0")
+    expectCall("chatKeyboard.press", args: [0, 0, "many"], count: 1)
+    tap("b0_1")
+    expectCall("chatKeyboard.press", args: [0, 1, "many"], count: 1)
+    tap("b0_2")
+    expectCall("chatKeyboard.press", args: [0, 2, "many"], count: 1)
+    tap("b0_3")
+    expectCall("chatKeyboard.press", args: [0, 3, "many"], count: 1)
+    tap("b0_4")
+    expectCall("chatKeyboard.press", args: [0, 4, "many"], count: 1)
+    tap("b2_0")
+    expectCall("chatKeyboard.press", args: [2, 0, "many"], count: 1)
+    tap("b2_1")
+    expectCall("chatKeyboard.press", args: [2, 1, "many"], count: 1)
+    tap("b2_2")
+    expectCall("chatKeyboard.press", args: [2, 2, "many"], count: 1)
+    tap("b2_3")
+    expectCall("chatKeyboard.press", args: [2, 3, "many"], count: 1)
+    tap("b2_4")
+    expectCall("chatKeyboard.press", args: [2, 4, "many"], count: 1)
+    tap("b2_5")
+    expectCall("chatKeyboard.press", args: [2, 5, "many"], count: 1)
+    expectCall("chatKeyboard.press", count: 11)
+}
+
+test "custom keyboard matches Swift" {
+    handle("update", args: [400, 2, 16, [
+        "rows": [[["title": "Open", "action": "url", "style": 2, "emojiFileId": 9223372036854775807], ["title": "Emoji URL", "action": "url", "style": 1, "singleEmojiURL": true], ["title": "Not a plain URL", "action": "urlAuth"], ["title": "مدخل طويل للغاية مع أرقام ١٢٣ ونص مختلط ABC", "action": "disabled", "style": 0], ["title": "", "action": "text"]],
+            [["title": "Pay", "action": "payment"], ["title": "Share", "action": "switchInline"], ["title": "Profile", "action": "openUserProfile"], ["title": "App", "action": "openWebApp"], ["title": "Web", "action": "openWebView"], ["title": "Copy", "action": "copyText"]]],
+        "track": "#3d414dff",
+        "text": "#e9e9e9ff",
+        "styles": ["0": ["fill": "#0088ffff", "lightness": 0.5], "1": ["fill": "#ec6657ff", "lightness": 0.5], "2": ["fill": "#49ad51ff", "lightness": 0.5]],
+        "iconPrefix": "chatKeyboard:1:",
+        "icons": ["url": ["width": 8, "height": 8], "payment": ["width": 13, "height": 9], "share": ["width": 10, "height": 10], "profile": ["width": 10, "height": 10], "webapp": ["width": 10, "height": 10], "copy": ["width": 8, "height": 8]]
+    ], "custom"])
+    expect(element("b0_0").visible && element("b0_0").text == "🤡  Open")
+    expect(element("b0_1").visible && element("b0_1").text == "Emoji URL")
+    expect(element("b0_2").visible && element("b0_2").text == "Not a plain URL")
+    expect(element("b0_3").visible && element("b0_3").text == "مدخل طويل للغاية مع أرقام ١٢٣ ونص مختلط ABC")
+    expect(element("b0_4").visible && element("b0_4").text == "")
+    expect(!element("b0_5").exists)
+    expect(element("b1_0").visible && element("b1_0").text == "Pay")
+    expect(element("b1_1").visible && element("b1_1").text == "Share")
+    expect(element("b1_2").visible && element("b1_2").text == "Profile")
+    expect(element("b1_3").visible && element("b1_3").text == "App")
+    expect(element("b1_4").visible && element("b1_4").text == "Web")
+    expect(element("b1_5").visible && element("b1_5").text == "Copy")
+    expect(!element("b1_6").exists)
+    expect(element("b1_0").frame.y - element("b0_0").frame.y == 36)
+    tap("b0_0")
+    expectCall("chatKeyboard.press", args: [0, 0, "custom"], count: 1)
+    tap("b0_1")
+    expectCall("chatKeyboard.press", args: [0, 1, "custom"], count: 1)
+    tap("b0_2")
+    expectCall("chatKeyboard.press", args: [0, 2, "custom"], count: 1)
+    tap("b0_3")
+    expectCall("chatKeyboard.press", args: [0, 3, "custom"], count: 1)
+    tap("b0_4")
+    expectCall("chatKeyboard.press", args: [0, 4, "custom"], count: 1)
+    tap("b1_0")
+    expectCall("chatKeyboard.press", args: [1, 0, "custom"], count: 1)
+    tap("b1_1")
+    expectCall("chatKeyboard.press", args: [1, 1, "custom"], count: 1)
+    tap("b1_2")
+    expectCall("chatKeyboard.press", args: [1, 2, "custom"], count: 1)
+    tap("b1_3")
+    expectCall("chatKeyboard.press", args: [1, 3, "custom"], count: 1)
+    tap("b1_4")
+    expectCall("chatKeyboard.press", args: [1, 4, "custom"], count: 1)
+    tap("b1_5")
+    expectCall("chatKeyboard.press", args: [1, 5, "custom"], count: 1)
+    expectCall("chatKeyboard.press", count: 11)
+}

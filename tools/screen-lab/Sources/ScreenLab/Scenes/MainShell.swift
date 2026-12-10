@@ -75,7 +75,7 @@ enum MainShellScene {
             return {}
         }
         libraries.implementSource("emptyChat.appearance") { _, _, update in
-            update(.record(["illustrated": .bool(false), "bubbled": .bool(true)]))
+            update(.record(["background": .string("background"), "bubbled": .bool(true)]))
             return {}
         }
         libraries.implementSource("emptyChat.onStage") { _, _, update in

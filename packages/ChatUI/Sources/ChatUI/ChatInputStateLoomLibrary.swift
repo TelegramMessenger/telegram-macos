@@ -2,6 +2,7 @@ import Cocoa
 import TGUIKit
 import TelegramContext
 import ChatModeTypes
+import FeatureNavigation
 import InputDataUI
 import LoomCore
 import LoomTelegram

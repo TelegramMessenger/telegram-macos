@@ -65,6 +65,6 @@ Screen {
     SectionGap().frame(height: 10)
     Card(trailing: 0) {
         Text(l10n(channel ? "RequestJoin.Desc.Channel" : "RequestJoin.Desc.Group")).font(.body).markdown("medium")
-            .padding(h: 14, top: 12, bottom: 12).fillWidth().id("description")
+            .padding(h: rowInset, top: 12, bottom: 12).fillWidth().id("description")
     }
 }

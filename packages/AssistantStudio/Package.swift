@@ -33,7 +33,8 @@ let package = Package(
             .product(name: "LoomWidgets", package: "LoomWidgets"),
             .product(name: "LoomStore", package: "LoomStore"),
             .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"),
-            .product(name: "LoomTelegram", package: "LoomTelegram")
+            .product(name: "LoomTelegram", package: "LoomTelegram"),
+            .product(name: "LoomTelegramAddons", package: "LoomCompilerXPC")
         ], exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
         .executableTarget(name: "AssistantStudioGuide", dependencies: ["AssistantStudio"]),
         .target(name: "AssistantStudioLab", dependencies: [

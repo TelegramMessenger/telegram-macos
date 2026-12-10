@@ -1,7 +1,38 @@
 import Foundation
 import CoreGraphics
 import AppKit
-import LokiRng
+
+struct UniqueGiftPatternRng {
+    private var seed: Float
+
+    init(seed0: UInt, seed1: UInt, seed2: UInt) {
+        let s0 = UInt32(truncatingIfNeeded: seed0) &* 1099087573
+        let s1 = UInt32(truncatingIfNeeded: seed1) &* 1099087573
+        let s2 = UInt32(truncatingIfNeeded: seed2) &* 1099087573
+        let mixed = Self.mix(Self.mix(Self.mix(s0) ^ s1) ^ s2)
+        self.seed = Float(mixed) * 2.3283064365387e-10
+    }
+
+    mutating func next() -> Float {
+        let hashed = UInt32(self.seed * Float(1099087573 as UInt32))
+        let previous = self.seed
+        self.seed = Float(Self.mix(hashed)) * 2.3283064365387e-10
+        return previous
+    }
+
+    private static func tausStep(_ z: UInt32, _ s1: UInt32, _ s2: UInt32, _ s3: UInt32, _ mask: UInt32) -> UInt32 {
+        let b = ((z &<< s1) ^ z) &>> s2
+        return ((z & mask) &<< s3) ^ b
+    }
+
+    private static func mix(_ value: UInt32) -> UInt32 {
+        let z1 = tausStep(value, 13, 19, 12, 429496729)
+        let z2 = tausStep(value, 2, 25, 4, 4294967288)
+        let z3 = tausStep(value, 3, 11, 17, 429496280)
+        let z4 = value &* 1664525 &+ 1013904223
+        return z1 ^ z2 ^ z3 ^ z4
+    }
+}
 
 public struct UniqueGiftColors: Hashable {
     public let center: UInt32
@@ -168,7 +199,7 @@ public struct UniqueGiftBackgroundGeometry: Hashable {
             break
         }
 
-        let random = LokiRng(seed0: 123, seed1: 0, seed2: 0)
+        var random = UniqueGiftPatternRng(seed0: 123, seed1: 0, seed2: 0)
         let rows = 5
         let countPerRow = 7
         let angleSpan = CGFloat.pi * 2.0 / CGFloat(countPerRow - 1)

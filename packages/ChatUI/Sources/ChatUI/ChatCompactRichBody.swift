@@ -18,7 +18,7 @@ struct ChatCompactRichBody {
     }
 
     func runs(origin: CGPoint) -> [ChatLoomDrawnTextRun] {
-        ChatLoomDrawnHostText.runs(part: "t", layout: layout, origin: origin, fold: nil)
+        ChatLoomDrawnHostText.runs(part: "t", layout: layout, origin: origin, fold: nil, messageId: nil)
     }
 
     static func applies(to text: NSAttributedString) -> Bool {

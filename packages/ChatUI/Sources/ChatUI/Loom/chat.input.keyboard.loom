@@ -7,18 +7,18 @@ meta acceptsFocus = false
 
 meta structuralAnimation = 0
 
-state kb = ["width": 0, "scale": 2, "radius": 16, "rows": [], "revision": ""]
+state kb = ["width": 0, "scale": 2, "radius": 16, "content": ["rows": []], "revision": ""]
 
 state motion = 0
 
-on update(width, scale, radius, rows, revision) {
+on update(width, scale, radius, content, revision) {
     motion = 0
-    kb = ["width": width, "scale": scale, "radius": radius, "rows": rows, "revision": revision]
+    kb = ["width": width, "scale": scale, "radius": radius, "content": content, "revision": revision]
 }
 
 on resize(width, scale, m) {
     motion = m
-    kb = ["width": width, "scale": scale, "radius": kb.radius, "rows": kb.rows, "revision": kb.revision]
+    kb = [...kb, "width": width, "scale": scale]
 }
 
 ChatInputKeyboardPart(key: "", st: ["kb": kb, "motion": motion])

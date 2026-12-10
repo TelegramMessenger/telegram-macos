@@ -263,7 +263,7 @@ enum ChatLoomDrawnPoll {
         guard layout.layoutSize.width > 0, layout.layoutSize.height > 0 else { return true }
         guard chrome.add(suffix, plainCopy(layout), at: origin) != nil else { return false }
         if ChatLoomDrawnHostText.structural(layout) {
-            let runs = ChatLoomDrawnHostText.runs(part: suffix, layout: layout, origin: origin, fold: nil)
+            let runs = ChatLoomDrawnHostText.runs(part: suffix, layout: layout, origin: origin, fold: nil, messageId: nil)
             chrome.extras.textRuns += runs
             chrome.extras.regions += runs.map { (region: $0.region, frame: $0.frame) }
         }
@@ -333,6 +333,7 @@ enum ChatLoomDrawnPoll {
         let optionMedia: [Media?]
         let title: ChatDrawnSelectableText
         let description: ChatDrawnSelectableText?
+        let foldedDescription: ChatCompactCaption.Layout?
         let type: ChatDrawnSelectableText
         let total: ChatDrawnSelectableText?
         let actionText: String?
@@ -402,7 +403,15 @@ enum ChatLoomDrawnPoll {
         }
         y += leading + title.layoutSize.height + spacing
 
-        if let description = card.description {
+        if let folded = card.foldedDescription {
+            let point = CGPoint(x: origin.x + inset, y: origin.y + y)
+            chrome.extras.parts += folded.parts(origin: point, prefix: "pd")
+            let runs = folded.runs(origin: point, prefix: "pd")
+            chrome.extras.textRuns += runs
+            chrome.extras.regions += runs.map { (region: $0.region, frame: $0.frame) }
+            chrome.families.formUnion(folded.families)
+            y += folded.size.height + spacing
+        } else if let description = card.description {
             guard addText("pd", description, at: CGPoint(x: origin.x + inset, y: origin.y + y), shimmering: false, to: &chrome) else { return nil }
             y += description.layoutSize.height + spacing
         }

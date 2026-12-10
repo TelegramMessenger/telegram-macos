@@ -14,12 +14,11 @@ public enum StarGiftOnchainOfferLoomLibrary {
         initialAmount: String = "",
         initialDuration: Int32 = 172800
     ) -> [String: Value] {
-        let minimum = starGiftOnchainOfferMinimum(gift.minOfferNanotons)
-        return [
+        [
             "giftTitle": .string(gift.title),
             "giftNumber": .int(Int(gift.number)),
-            "minText": .string(formatTonAmountText(minimum, maxDecimalPositions: nil)),
-            "maxText": .string(formatTonAmountText(starGiftOnchainOfferMaximum, maxDecimalPositions: nil)),
+            "giftMinimum": gift.minOfferNanotons.map { .int(Int($0)) } ?? .null,
+            "giftFeeBasisPoints": gift.feeBps.map { .int(Int($0)) } ?? .null,
             "amountText": .string(initialAmount),
             "duration": .int(Int(initialDuration)),
         ]
@@ -42,11 +41,13 @@ public enum StarGiftOnchainOfferLoomLibrary {
             submit: submit
         )
         let libraries = LoomLibraries([LoomTelegramLibraries.onchainOffer])
-        libraries.implement("onchainOffer.filterInput") { args in
-            .string(filterInput(args.first?.asString ?? ""))
+        libraries.implement("onchainOffer.formatAmount") { args in
+            guard let amount = args.first?.asInt else { return .string("") }
+            return .string(formatTonAmountText(Int64(amount), maxDecimalPositions: nil))
         }
-        libraries.implement("onchainOffer.quote") { args in
-            session.quote(args.first?.asString ?? "")
+        libraries.implement("onchainOffer.fiatEstimate") { args in
+            guard let amount = args.first?.asInt else { return .string("") }
+            return .string(starGiftOnchainOfferFiatEstimate(Int64(amount), context: context) ?? "")
         }
         libraries.implementSource("onchainOffer.balance") { _, call, update in
             if let screen = (call.origin as? NSView).flatMap({ LoomScreenController.owner(of: $0) }) {
@@ -86,14 +87,6 @@ public enum StarGiftOnchainOfferLoomLibrary {
         return libraries
     }
 
-    static func filterInput(_ text: String) -> String {
-        String(text.unicodeScalars.filter { scalar in
-            scalar.isASCII && ((scalar.value >= 48 && scalar.value <= 57) || scalar.value == 46 || scalar.value == 44)
-        })
-    }
-
-    private static let quoteShape = LoomShape.builder(["amount", "fiat", "grams", "proceeds"])
-
     private final class Session {
         let context: any AccountContextProtocol
         weak var window: Window?
@@ -120,22 +113,6 @@ public enum StarGiftOnchainOfferLoomLibrary {
             self.submit = submit
             self.currentText = initialAmount
             self.selectedDuration = initialDuration
-        }
-
-        func quote(_ text: String) -> Value {
-            guard let amount = starGiftOnchainOfferAmount(text, minimum: minimum) else {
-                return StarGiftOnchainOfferLoomLibrary.quoteShape.make([.null, .string(""), .string(""), .string("")])
-            }
-            let fiat = starGiftOnchainOfferFiatEstimate(amount, context: context) ?? ""
-            let grams = formatGramsText(amount, maxDecimalPositions: 9)
-            let net = amount - starGiftOnchainPlatformFee(amount, basisPoints: gift.feeBps ?? 200)
-            let proceeds = formatTonAmountText(net, maxDecimalPositions: nil)
-            return StarGiftOnchainOfferLoomLibrary.quoteShape.make([
-                .int(Int(amount)),
-                .string(fiat),
-                .string(grams),
-                .string(proceeds),
-            ])
         }
 
         func syncDraft(text: String, duration: Int32) {

@@ -15,7 +15,7 @@ Press ⌘⌥L to edit the front screen or pick a bundled document by id. **Live*
 | Main split `main.split` | The split reads the new side and animates the existing sidebar; its panes stay attached. |
 | Chat history list and drawn bubble templates | The active list reloads, keeps the visible row where possible, and rebinds drawn row resources and height hints. Swift-hosted bubble views keep their media factory. |
 | `ui.menu`, peer identity | Direct hosts follow checkout and editor overrides; open menus remeasure. |
-| Telegram prelude and override `components.loom` | Edits to `prelude.loom` recompile registered documents. Relative Loom modules in a document's folder invalidate the documents that import them. |
+| Telegram prelude and override `components.loom` | Edits to `prelude.loom` recompile registered documents. Relative Loom modules in a document's folder invalidate the documents that import them. A `components.loom` in the override folder recompiles every screen that isn't locked or sensitive in the background ([user prelude](../screens/files-and-overrides.md#user-prelude)); while it exists, a checkout edit of a screen shows once the recompile with it finishes. |
 | Loom theme and localization | Open views refresh changed values (see Shared inputs). |
 | Loom2D and Loom3D content | The host reload replaces the document and reattaches its plugins. |
 | Widget sandbox and attachments | They keep their own delivery and trust rules. |

@@ -29,6 +29,7 @@ state isForward = false
 state limit = 0
 state placeholderKey = "ShareModal.Search.Placeholder"
 state comment = ""
+state preview = false
 state commentEntities = []
 state query = ""
 state searchFocused = false
@@ -542,6 +543,15 @@ VStack(spacing: 0) {
             }.fillWidth().fillHeight().transition(paneTransition()).id("listScroll")
         }
     }.fillWidth().grow().clip().id("listPane")
+
+    if preview {
+        ZStack(alignment: .topLeading) {
+            VStack(spacing: 0) {
+                Media("share:preview").frame(height: 104).fillWidth().id("preview")
+            }.padding(h: 10, v: 8).fillWidth()
+            Divider().fillWidth().id("previewSeparator")
+        }.background(.card).fillWidth().id("previewBar")
+    }
 
     if showCaption() {
         ZStack(alignment: .topLeading) {

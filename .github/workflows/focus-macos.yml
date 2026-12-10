@@ -33,6 +33,7 @@ on:
       - 'packages/TelegramUtils/**'
       - 'Telegram.xcodeproj/**'
       - 'submodules/telegram-ios'
+      - 'tools/agent-harness'
       - 'tools/tests/focus-*/**'
   workflow_dispatch:
     inputs:
@@ -190,6 +191,9 @@ jobs:
       - name: Sandbox admission with host files denied
         if: ${{ !cancelled() }}
         run: python3 tools/tests/focus-sandbox-admission/run.py 2>&1 | tee "$RESULTS_DIR/sandbox.log"
+      - name: Check out pinned agent lock policy
+        if: ${{ !cancelled() }}
+        run: git -c submodule.recurse=false submodule update --init --depth 1 tools/agent-harness
       - name: Verified lock-state transitions
         if: ${{ !cancelled() }}
         run: python3 tools/tests/focus-lock-state/run.py 2>&1 | tee "$RESULTS_DIR/lock-state.log"

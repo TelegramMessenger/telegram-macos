@@ -89,7 +89,7 @@ final class StoryInputFlowTests: XCTestCase {
         XCTAssertEqual(frame.minY, round((30 - 24) / 2))
     }
 
-    private func mine(views: String = "12 views", avatars: String = "", avatarsW: Double = 0, likes: String = "") -> Value {
+    private func mine(avatars: String = "", avatarsW: Double = 0, likes: Int = 0) -> Value {
         func icon(_ name: String, _ w: Double, _ h: Double) -> Value {
             .record(["name": .string("storyInput:icon:" + name), "w": .double(w), "h": .double(h)])
         }
@@ -97,11 +97,11 @@ final class StoryInputFlowTests: XCTestCase {
             "kind": .string("mine"),
             "notice": .record(["w": .double(0), "h": .double(0)]),
             "mine": .record([
-                "views": .string(views),
-                "enabled": .bool(true),
+                "hasStory": .bool(true),
+                "seenCount": .int(12),
                 "avatars": .string(avatars),
                 "avatarsW": .double(avatarsW),
-                "likes": .string(likes),
+                "reactedCount": .int(likes),
                 "more": icon("more", 18, 4),
                 "delete": icon("delete", 18, 20),
                 "likeIcon": icon("likeCount", 11, 10),
@@ -111,7 +111,7 @@ final class StoryInputFlowTests: XCTestCase {
 
     func testMineBarPlacesActionsFromTheTrailingEdgeAndViewsFromTheLeading() throws {
         let runtime = try runtime()
-        _ = runtime.handle("update", [mine(avatars: "storyInput:seen:1", avatarsW: 58, likes: "3 likes")])
+        _ = runtime.handle("update", [mine(avatars: "storyInput:seen:1", avatarsW: 58, likes: 3)])
         _ = runtime.flush()
         let root = try XCTUnwrap(runtime.root)
         let engine = LayoutEngine(measurer: FixedMeasurer())
@@ -181,24 +181,25 @@ final class StoryInputFlowTests: XCTestCase {
         XCTAssertNil(try XCTUnwrap(element("mine.delete", in: root)).style.onMenu)
     }
 
-    private func channel(sharable: Bool = true, likeCount: String = "", shareCount: String = "", hasReaction: Bool = false) -> Value {
-        func icon(_ name: String, _ w: Double, _ h: Double) -> Value {
-            .record(["name": .string("storyInput:icon:" + name), "w": .double(w), "h": .double(h)])
-        }
+    private func channel(
+        sharable: Bool = true, seenCount: Int = 1200, likeCount: Int = 0, shareCount: Int = 0,
+        hasReaction: Bool = false, decimalSeparator: String = "."
+    ) -> Value {
         return .record([
             "kind": .string("channel"),
+            "reactionIcons": reactionIcons,
             "notice": .record(["w": .double(0), "h": .double(0)]),
             "channel": .record([
-                "views": .string("1.2K"),
+                "hasStory": .bool(true),
+                "seenCount": .int(seenCount),
+                "decimalSeparator": .string(decimalSeparator),
                 "sharable": .bool(sharable),
-                "likeCount": .string(likeCount),
-                "shareCount": .string(shareCount),
+                "reactedCount": .int(likeCount),
+                "forwardCount": .int(shareCount),
                 "hasReaction": .bool(hasReaction),
                 "viewsIcon": icon("viewers", 16, 11),
                 "share": icon("share", 30, 30),
                 "repost": icon("repost", 30, 30),
-                "like": icon("like", 22, 20),
-                "likePressed": icon("likePressed", 22, 20),
             ]),
         ])
     }
@@ -243,7 +244,7 @@ final class StoryInputFlowTests: XCTestCase {
     }
 
     func testChannelBarCountsOverlapTheLikeByFive() throws {
-        let (root, _) = try layoutChannel(channel(likeCount: "12", shareCount: "3"))
+        let (root, _) = try layoutChannel(channel(likeCount: 12, shareCount: 3))
         let likeCount = frameInRoot(try XCTUnwrap(element("channel.likeCount", in: root)))
         let like = frameInRoot(try XCTUnwrap(element("channel.like", in: root)))
         let shareCount = frameInRoot(try XCTUnwrap(element("channel.shareCount", in: root)))
@@ -256,8 +257,15 @@ final class StoryInputFlowTests: XCTestCase {
         XCTAssertEqual(share.maxX, repost.minX - 10)
     }
 
+    func testChannelBarTruncatesCompactCountsUsingTheSystemDecimalSeparator() throws {
+        let (root, _) = try layoutChannel(channel(seenCount: 2_147_483_647, likeCount: 1299, shareCount: 999_999, decimalSeparator: ","))
+        XCTAssertEqual(element("channel.views", in: root)?.style.text, "2,1B")
+        XCTAssertEqual(element("channel.likeCount", in: root)?.style.text, "1,2K")
+        XCTAssertEqual(element("channel.shareCount", in: root)?.style.text, "999,9K")
+    }
+
     func testChannelBarWithoutShareKeepsOnlyViewsAndLike() throws {
-        let (root, _) = try layoutChannel(channel(sharable: false, shareCount: "3"))
+        let (root, _) = try layoutChannel(channel(sharable: false, shareCount: 3))
         XCTAssertNil(element("channel.share", in: root))
         XCTAssertNil(element("channel.repost", in: root))
         XCTAssertNil(element("channel.shareCount", in: root))
@@ -288,6 +296,10 @@ final class StoryInputFlowTests: XCTestCase {
         .record(["name": .string("storyInput:icon:" + name), "w": .double(w), "h": .double(h)])
     }
 
+    private var reactionIcons: Value {
+        .record(["like": icon("like", 22, 20), "likePressed": icon("likePressed", 22, 20)])
+    }
+
     private func action(x: Double, y: Double, w: Double, h: Double, key: String = "empty.voice", paid: Bool = false, glass: Bool = false) -> Value {
         .record([
             "x": .double(x), "y": .double(y), "w": .double(w), "h": .double(h),
@@ -304,12 +316,13 @@ final class StoryInputFlowTests: XCTestCase {
         let top = host - height
         return .record([
             "kind": .string("reply"),
+            "reactionIcons": reactionIcons,
             "notice": .record(["w": .double(0), "h": .double(0)]),
             "reply": .record([
                 "w": .double(width), "h": .double(host), "barH": .double(height), "top": .double(top), "bg": .string("#00000099"),
                 "attach": .record(["x": .double(0), "y": .double(top + height - 50), "icon": icon("attach", 24, 24), "press": icon("attachPressed", 24, 24)]),
                 "field": .record(["x": .double(50), "y": .double(top), "w": .double(width - 150), "h": .double(height)]),
-                "like": .record(["x": .double(width - 96), "y": .double(top + height - 50), "hasReaction": .bool(hasReaction), "icon": icon("like", 22, 20), "press": icon("likePressed", 22, 20)]),
+                "like": .record(["x": .double(width - 96), "y": .double(top + height - 50), "hasReaction": .bool(hasReaction), "wideInput": .bool(false), "emojiState": .int(0)]),
                 "action": action(x: width - 46, y: top + height - 50, w: 46, h: 50, paid: paid),
             ]),
         ])

@@ -114,23 +114,30 @@ final class AuthEmailSetupFlowTests: XCTestCase {
 
     func testEachErrorUpdateShakesAndItsTextStaysWhileItFades() throws {
         let runtime = try makeRuntime(state())
-        update?(state(error: "invalid"))
+        update?(state(error: "invalidEmail"))
         _ = runtime.flush()
-        update?(state(locked: true, error: "invalid", errorRevision: 2))
+        update?(state(locked: true, error: "invalidEmail", errorRevision: 2))
         _ = runtime.flush()
         XCTAssertEqual(calls, ["shake:emailBox", "shake:emailBox"])
         XCTAssertTrue(texts(runtime).contains("AuthEmailSetup.ErrorInvalidEmail"))
         update?(state())
         _ = runtime.flush()
         XCTAssertTrue(texts(runtime).contains("AuthEmailSetup.ErrorInvalidEmail"))
-        update?(state(error: "flood", errorRevision: 3))
+        update?(state(error: "limitExceeded", errorRevision: 3))
         _ = runtime.flush()
         XCTAssertEqual(calls, ["shake:emailBox", "shake:emailBox", "shake:emailBox"])
         XCTAssertTrue(texts(runtime).contains("Login.FloodWait"))
     }
 
     func testEveryErrorKindHasItsText() throws {
-        let expected = ["flood": "Login.FloodWait", "invalid": "AuthEmailSetup.ErrorInvalidEmail", "notAllowed": "AuthEmailSetup.ErrorEmailNotAllowed", "expired": "PHONE_CODE_EXPIRED", "generic": "UnknownError"]
+        let expected = [
+            "limitExceeded": "Login.FloodWait",
+            "invalidEmail": "AuthEmailSetup.ErrorInvalidEmail",
+            "emailNotAllowed": "AuthEmailSetup.ErrorEmailNotAllowed",
+            "codeExpired": "PHONE_CODE_EXPIRED",
+            "generic": "UnknownError",
+            "timeout": "UnknownError",
+        ]
         for (kind, text) in expected {
             let runtime = try makeRuntime(state(error: kind))
             XCTAssertTrue(texts(runtime).contains(text), kind)

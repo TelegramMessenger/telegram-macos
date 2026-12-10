@@ -1,7 +1,28 @@
+import Cocoa
 import InputDataUI
 import LocalAgent
 import LoomCore
+import TelegramTheme
 import TGUIKit
+
+public struct AIAssistantWidgetHooks {
+    public var renderHTMLWidgetSnapshot: (String, String?, Int32, Int32, TelegramPresentationTheme, String, @escaping (CGImage?, CGSize) -> Void) -> Void = { _, _, _, _, _, _, completion in
+        DispatchQueue.main.async { completion(nil, .zero) }
+    }
+
+    public init() {}
+
+    private static var _shared: AIAssistantWidgetHooks?
+
+    public static var shared: AIAssistantWidgetHooks {
+        _shared ?? AIAssistantWidgetHooks()
+    }
+
+    public static func install(_ hooks: AIAssistantWidgetHooks) {
+        assert(Thread.isMainThread, "AIAssistantWidgetHooks.install must be called on the main thread")
+        _shared = hooks
+    }
+}
 
 public enum AIAssistantLoomScreens {
     public static func register() {
@@ -16,6 +37,8 @@ public enum AIAssistantLoomScreens {
             return AIShortcutLibraryLoomLibrary.make(context: context, shortcuts: shortcuts, contents: contents)
         }
         LoomScreenRegistry.register("ai.floating.bubble", bundle: .module)
+        LoomScreenRegistry.register(AIAssistantDesignCard.screenId, bundle: .module)
+        LoomScreenRegistry.register(AIAssistantDesignCard.historyScreenId, bundle: .module)
         LoomScreenRegistry.register("ai.floating.panel", bundle: .module)
         LoomScreenRegistry.register("ai.agent.basic", bundle: .module) { _, arguments in
             let save = arguments.native("save", as: AIAssistantAgentSave.self) ?? { _, _, _, completion in completion(nil) }

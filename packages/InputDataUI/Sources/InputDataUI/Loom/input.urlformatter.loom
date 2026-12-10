@@ -16,6 +16,20 @@ state defaultURL = nil
 state decodedDefaultURL = nil
 state hosts = []
 
+func detectLink(candidate) {
+    let detected = inputURL.detect(candidate)
+    let normalized = detected == nil ? inputURL.normalize(candidate) : candidate
+    return detected ?? (normalized == candidate ? nil : inputURL.detect(normalized))
+}
+
+func inspectLink(candidate) {
+    let link = detectLink(candidate)
+    let authority = inputURL.authority(link ?? candidate)
+    let host = authority.host
+    let hasHost = host != nil && host != "" && (authority.hasScheme || authority.user == nil)
+    return ["url": link, "host": hasHost ? lower(host) : nil]
+}
+
 on appear() {
     decodedDefaultURL = inputURL.decode(defaultURL)
     if decodedDefaultURL == nil {
@@ -34,10 +48,10 @@ on primary() {
     var link = nil
     if candidate != "" {
         if url == decodedDefaultURL && url != defaultURL {
-            link = inputURL.inspect(trim(defaultURL))
+            link = inspectLink(trim(defaultURL))
         }
         if link.url == nil {
-            link = inputURL.inspect(candidate)
+            link = inspectLink(candidate)
         }
     }
     if count(hosts) > 0 && candidate != "" && !any(hosts, host => lower(host) == link.host) {

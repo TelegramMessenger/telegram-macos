@@ -11,6 +11,7 @@ import TGUIKit
 import TelegramCore
 import Postbox
 import Localization
+import LocalizedDateFormatting
 import SwiftSignalKit
 #if SHARE
 import TelegramThemeShare
@@ -110,42 +111,6 @@ public func userPresenceText(_ presence: TelegramUserPresence, timeDifference: T
     }
 }
 
-public func userPresenceStringRefreshTimeout(_ presence: TelegramUserPresence, timeDifference: Int32, relativeTo timestamp: Int32) -> Double {
-    switch presence.status {
-    case let .present(statusTimestamp):
-
-        let statusTimestampInt: Int = Int(statusTimestamp)
-        let statusTimestamp = Int32(min(statusTimestampInt, Int(INT32_MAX)))
-
-        if statusTimestamp > INT32_MAX - 1 {
-            return Double.infinity
-        }
-        if statusTimestamp >= timestamp {
-            return max(1.0, Double(statusTimestamp - timestamp))
-        } else {
-            let difference = timestamp - statusTimestamp
-            if difference < 30 {
-                return Double((30 - difference) + 1)
-            } else if difference < 60 * 60 {
-                return Double((difference % 60) + 1)
-            } else {
-                return Double.infinity
-            }
-        }
-    case .recently:
-        let activeUntil = Int32(clamping: Int64(presence.lastActivity) - Int64(timeDifference) + 30)
-        if activeUntil >= timestamp {
-            return Double(activeUntil - timestamp + 1)
-        } else {
-            return Double.infinity
-        }
-
-    case .none, .lastWeek, .lastMonth:
-        return Double.infinity
-    }
-}
-
-
 public func stringForRelativeSymbolicTimestamp(relativeTimestamp: Int32, relativeTo timestamp: Int32, medium: Bool = false) -> String {
     var t: time_t = time_t(relativeTimestamp)
     var timeinfo: tm = tm()
@@ -174,21 +139,7 @@ public func stringForRelativeSymbolicTimestamp(relativeTimestamp: Int32, relativ
 
 
 public func stringForShortTimestamp(hours: Int32, minutes: Int32) -> String {
-    var components = DateComponents()
-    components.hour = Int(hours)
-    components.minute = Int(minutes)
-    components.timeZone = TimeZone.current
-    guard let date = Calendar.current.date(from: components) else {
-        return ""
-    }
-    return shortTimeFormatter().string(from: date)
-}
-
-func shortTimeFormatter() -> DateFormatter {
-    return FormatterCache.dateFormatter("time.short", { formatter in
-        formatter.dateStyle = .none
-        formatter.timeStyle = .short
-    })
+    return LocalizedDateFormatting.stringForShortTimestamp(hours: hours, minutes: minutes)
 }
 
 public func stringForDuration(_ duration: Int32) -> String {
@@ -196,40 +147,11 @@ public func stringForDuration(_ duration: Int32) -> String {
 }
 
 public func stringForFullDate(timestamp: Int32) -> String {
-    var t: time_t = Int(timestamp)
-    var timeinfo = tm()
-    localtime_r(&t, &timeinfo)
-    return stringForPreciseDate(timeinfo, year: "\(2000 + timeinfo.tm_year - 100)")
+    return LocalizedDateFormatting.stringForFullDate(timestamp: timestamp)
 }
 
 public func stringForDate(timestamp: Int32) -> String {
-    var t: time_t = Int(timestamp)
-    var timeinfo = tm()
-    localtime_r(&t, &timeinfo)
-    return stringForPreciseDate(timeinfo, year: "")
-}
-
-private func stringForPreciseDate(_ timeinfo: tm, year: String) -> String {
-    let month = timeinfo.tm_mon + 1
-    guard month >= 1 && month <= 12 else {
-        return ""
-    }
-    let day = "\(timeinfo.tm_mday)"
-    let time = stringForShortTimestamp(hours: Int32(timeinfo.tm_hour), minutes: Int32(timeinfo.tm_min))
-    switch month {
-    case 1: return L.time.preciseDateM1(day, year, time)
-    case 2: return L.time.preciseDateM2(day, year, time)
-    case 3: return L.time.preciseDateM3(day, year, time)
-    case 4: return L.time.preciseDateM4(day, year, time)
-    case 5: return L.time.preciseDateM5(day, year, time)
-    case 6: return L.time.preciseDateM6(day, year, time)
-    case 7: return L.time.preciseDateM7(day, year, time)
-    case 8: return L.time.preciseDateM8(day, year, time)
-    case 9: return L.time.preciseDateM9(day, year, time)
-    case 10: return L.time.preciseDateM10(day, year, time)
-    case 11: return L.time.preciseDateM11(day, year, time)
-    default: return L.time.preciseDateM12(day, year, time)
-    }
+    return LocalizedDateFormatting.stringForDate(timestamp: timestamp)
 }
 
 public extension Date {
@@ -254,7 +176,7 @@ public func stringForMediumDate(timestamp: Int32) -> String {
         return DateUtils.string(forLastSeen: timestamp)
     }
 
-    let time = shortTimeFormatter().string(from: date)
+    let time = LocalizedDateFormatting.shortTimeFormatter().string(from: date)
 
     if date.isTomorrow {
         return L.time.tomorrowAt(time)

@@ -4,7 +4,7 @@ import Postbox
 import TelegramCore
 import SwiftSignalKit
 import TelegramContext
-import TelegramMedia
+import LottiePlayer
 
 public struct SceneEffectsHooks {
     public let customReactionFallbackData: () -> Data?

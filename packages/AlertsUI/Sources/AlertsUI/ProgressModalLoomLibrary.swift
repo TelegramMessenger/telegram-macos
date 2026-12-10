@@ -4,22 +4,10 @@ import InputDataUI
 import LoomCore
 import LoomTelegram
 import LoomUI
+import NoticeModalChrome
 import SwiftSignalKit
 import TelegramTheme
 import TGUIKit
-
-enum NoticeChromeRecord {
-    static func fields(colors: ColorPalette, forceDark: Bool) -> [String: Value] {
-        [
-            "isDark": .bool(colors.isDark),
-            "forceDark": .bool(forceDark),
-            "tint": .string(colors.background.loomSRGBHex),
-            "rim": .string(colors.text.withAlphaComponent(0.12).loomSRGBHex),
-            "shadowColor": .string(colors.text.loomSRGBHex),
-            "hairline": .double(Double(System.pixel)),
-        ]
-    }
-}
 
 enum ProgressModalLoomLibrary {
     static let iconName = "progressModal:icon"
@@ -125,8 +113,7 @@ enum ProgressModalLoomLibrary {
                     mode: "progress",
                     colors: currentTheme.colors,
                     forceDark: false,
-                    size: size,
-                    radius: 20
+                    size: size
                 ), size)
 
             case let .success(icon):
@@ -136,10 +123,8 @@ enum ProgressModalLoomLibrary {
                     colors: currentTheme.colors,
                     forceDark: false,
                     size: size,
-                    radius: 10,
                     icon: ProgressModalLoomLibrary.iconName,
-                    iconSize: icon.backingSize,
-                    textMaxWidth: 0
+                    iconSize: icon.backingSize
                 ), size)
 
             case let .text(text, title, button, forceDark, callback):
@@ -176,25 +161,25 @@ enum ProgressModalLoomLibrary {
                     let attributed = NSAttributedString.initialize(string: $0, color: linkColor, font: fonts.medium(.text))
                     return TextSystem.shapeAttributedText(attributed, maxWidth: .greatestFiniteMagnitude, alignment: .center, lineLimit: 1)
                 }
-                let buttonWidth = buttonLayout.map { $0.size.width + 10 } ?? 0
-                let buttonHeight = buttonLayout?.size.height ?? 0
+                let buttonSize = buttonLayout?.size
+                let buttonWidth = buttonSize.map { $0.width + 10 } ?? 0
                 let size = textNoticeSize ?? NSSize(width: max(textSize.width, titleSize.width) + 20 + buttonWidth,
                                                     height: textSize.height + titleSize.height + (title == nil ? 20 : 25))
                 textNoticeSize = size
 
-                let radius = min(size.height / 2, 20)
                 return (record(
                     mode: "text",
                     colors: colors,
                     forceDark: forceDark,
                     size: size,
-                    radius: radius,
+                    title: title,
+                    titleHeight: titleSize.height,
                     titleSpans: hostedSpans(titleLayout, id: "title"),
+                    textHeight: textSize.height,
                     textSpans: hostedSpans(textLayout, id: "body"),
-                    textOriginY: title == nil ? round((size.height - textSize.height) / 2) : 15 + titleSize.height,
                     buttonSpans: hostedSpans(buttonLayout, id: "button"),
-                    buttonWidth: buttonWidth,
-                    buttonHeight: buttonHeight,
+                    buttonTextWidth: buttonSize?.width,
+                    buttonHeight: buttonSize?.height ?? 0,
                     hasCallback: callback != nil
                 ), size)
             }
@@ -205,33 +190,33 @@ enum ProgressModalLoomLibrary {
             colors: ColorPalette,
             forceDark: Bool,
             size: NSSize,
-            radius: CGFloat,
             icon: String = "",
             iconSize: NSSize = .zero,
+            title: String? = nil,
+            titleHeight: CGFloat = 0,
             titleSpans: Value = .list([]),
+            textHeight: CGFloat = 0,
             textSpans: Value = .list([]),
-            textMaxWidth: CGFloat = 400,
-            textOriginY: CGFloat = 10,
             buttonSpans: Value = .list([]),
-            buttonWidth: CGFloat = 0,
+            buttonTextWidth: CGFloat? = nil,
             buttonHeight: CGFloat = 0,
             hasCallback: Bool = false
         ) -> Value {
             var fields = NoticeChromeRecord.fields(colors: colors, forceDark: forceDark)
+            fields["title"] = title.map(Value.string) ?? .null
+            fields["buttonTextWidth"] = buttonTextWidth.map { Value.double(Double($0)) } ?? .null
             fields.merge([
                 "mode": .string(mode),
                 "width": .double(Double(size.width)),
                 "height": .double(Double(size.height)),
-                "radius": .double(Double(radius)),
                 "icon": .string(icon),
                 "iconWidth": .double(Double(iconSize.width)),
                 "iconHeight": .double(Double(iconSize.height)),
+                "titleHeight": .double(Double(titleHeight)),
                 "titleSpans": titleSpans,
+                "textHeight": .double(Double(textHeight)),
                 "textSpans": textSpans,
-                "textMaxWidth": .double(Double(textMaxWidth)),
-                "textOriginY": .double(Double(textOriginY)),
                 "buttonSpans": buttonSpans,
-                "buttonWidth": .double(Double(buttonWidth)),
                 "buttonHeight": .double(Double(buttonHeight)),
                 "hasCallback": .bool(hasCallback),
             ]) { current, _ in current }

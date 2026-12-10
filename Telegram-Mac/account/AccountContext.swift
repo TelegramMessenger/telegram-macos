@@ -30,6 +30,7 @@ import LoomStore
 import ApiCredentials
 #if !SHARE
 import HiddenChats
+import DataUsageUI
 #endif
 
 
@@ -279,7 +280,7 @@ final class AccountContext {
     lazy var loomStore: LoomStore = LoomStorePostbox.makeStore(postbox: self.account.postbox)
     let starsSubscriptionsContext: StarsSubscriptionsContext
     let captureExclusionManager = CaptureExclusionManager()
-    let currentCountriesConfiguration: Atomic<CountriesConfiguration> = Atomic(value: CountriesConfiguration(countries: loadCountryCodes()))
+    let currentCountriesConfiguration: Atomic<CountriesConfiguration> = Atomic(value: CountriesConfiguration(countries: []))
     var contentConfig: ContentSettingsConfiguration = .default
 
     private let _emojiGameInfo: Atomic<EmojiGameInfo> = Atomic(value: .unavailable)
@@ -319,7 +320,7 @@ final class AccountContext {
     let dockControl: DockControl
     private(set) var reactionSettings: ReactionSettings = ReactionSettings.default
     private let reactionSettingsDisposable = MetaDisposable()
-    private var chatInterfaceTempState:[PeerId : ChatInterfaceTempState] = [:]
+    private var chatInterfaceTempState:[PeerAndThreadId : ChatInterfaceTempState] = [:]
     
     
     private let _chatThemes: Promise<[(ChatTheme, TelegramPresentationTheme)]> = Promise([])
@@ -578,7 +579,7 @@ final class AccountContext {
         self.inlinePacksContext = .init(postbox: account.postbox, engine: self.engine)
         self.fetchManager = FetchManagerImpl(postbox: account.postbox, storeManager: DownloadedMediaStoreManagerImpl(postbox: account.postbox, accountManager: sharedContext.accountManager))
         self.cachedGroupCallContexts = AccountGroupCallContextCacheImpl()
-        self.networkStatusManager = NetworkStatusManager(account: account, window: window)
+        self.networkStatusManager = NetworkStatusManager(account: account, window: window, managesWindowTitle: !isExternal)
         self.reactions = Reactions(engine)
         self.dockControl = DockControl(engine, accountManager: sharedContext.accountManager)
         self.starsContext = engine.payments.peerStarsContext()
@@ -591,8 +592,14 @@ final class AccountContext {
                 return primary?.id == account.id
             }
             |> distinctUntilChanged
-            let networkAvailable = account.networkState
-            |> map { state -> Bool in
+            let walletAvailable = engine.data.subscribe(TelegramEngine.EngineData.Item.Configuration.App())
+            |> map { WalletConfiguration.with(appConfiguration: $0).isAvailable }
+            |> distinctUntilChanged
+            let networkAvailable = combineLatest(account.networkState, walletAvailable)
+            |> map { state, walletAvailable -> Bool in
+                guard walletAvailable else {
+                    return false
+                }
                 if case .waitingForNetwork = state {
                     return false
                 } else {
@@ -805,6 +812,12 @@ final class AccountContext {
             _ = autoplayMedia.swap(view.values[ApplicationSpecificPreferencesKeys.autoplayMedia]?.get(AutoplayMediaPreferences.self) ?? AutoplayMediaPreferences.defaultSettings)
         }))
         
+        #if !SHARE
+        if !isExternal {
+            prefDisposable.add(CacheStorageEnforcement.enforce(mediaBox: account.postbox.mediaBox, accountManager: sharedContext.accountManager))
+        }
+        #endif
+
         let contentSettings = _contentSettings
         prefDisposable.add(getContentSettings(postbox: account.postbox).start(next: { settings in
             _ = contentSettings.swap(settings)
@@ -897,7 +910,7 @@ final class AccountContext {
             
             let limit: UInt64 = 5
             
-            guard let `self` = self, isKeyWindow, !locked, let space = space, space < limit else {
+            guard let `self` = self, !self.isExternal, isKeyWindow, !locked, let space = space, space < limit else {
                 return
             }
             if lastTimeFreeSpaceNotified == nil || (lastTimeFreeSpaceNotified! + 60.0 * 60.0 * 3 < Date().timeIntervalSince1970) {
@@ -940,6 +953,12 @@ final class AccountContext {
         }))
 
         #if !SHARE
+        let countries = self.currentCountriesConfiguration
+        DispatchQueue.global(qos: .userInitiated).async {
+            let bundled = CountriesConfiguration(countries: loadCountryCodes())
+            _ = countries.modify { $0.countries.isEmpty ? bundled : $0 }
+        }
+
         delay(2.0, closure: { [weak self] in
             self?.deferredStartup()
         })
@@ -1010,6 +1029,9 @@ final class AccountContext {
     var timestamp: Int32 {
         var time:TimeInterval = TimeInterval(Date().timeIntervalSince1970)
         time += self.timeDifference
+        guard time.isFinite, time > Double(Int32.min), time < Double(Int32.max) else {
+            return Int32(clamping: Int64(Date().timeIntervalSince1970))
+        }
         return Int32(time)
     }
     
@@ -1024,16 +1046,17 @@ final class AccountContext {
         temporaryPwdDisposable.set(nil)
     }
     #if !SHARE
-    func setChatInterfaceTempState(_ state: ChatInterfaceTempState, for peerId: PeerId) {
+    func setChatInterfaceTempState(_ state: ChatInterfaceTempState, for peerId: PeerId, threadId: Int64?) {
+        let key = PeerAndThreadId(peerId: peerId, threadId: threadId)
         if state.editState == nil {
-            self.chatInterfaceTempState.removeValue(forKey: peerId)
+            self.chatInterfaceTempState.removeValue(forKey: key)
         } else {
-            self.chatInterfaceTempState[peerId] = state
+            self.chatInterfaceTempState[key] = state
         }
     }
-    func getChatInterfaceTempState(_ peerId: PeerId?) -> ChatInterfaceTempState? {
+    func getChatInterfaceTempState(_ peerId: PeerId?, threadId: Int64?) -> ChatInterfaceTempState? {
         if let peerId = peerId {
-            return self.chatInterfaceTempState[peerId]
+            return self.chatInterfaceTempState[PeerAndThreadId(peerId: peerId, threadId: threadId)]
         } else {
             return nil
         }

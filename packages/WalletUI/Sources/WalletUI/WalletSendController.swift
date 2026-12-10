@@ -10,11 +10,20 @@ import WalletContext
 import LoomCore
 
 @available(macOS 10.15, *)
-func makeWalletSendPresentation(context: any AccountContextProtocol, environment: WalletUIEnvironment, walletContext: WalletContext, initialAddress: String?, initialRecipientPublicKey: Data? = nil, peer: Peer?, initialAmount: Int64? = nil, initialComment: String? = nil, transferAnimation: WalletSendTransferAnimation? = nil, transferAnimationWillStart: ((String) -> Void)? = nil, completed: (() -> Void)? = nil, parent: LoomModalController? = nil) -> ViewController? {
+func makeWalletSendPresentation(context: any AccountContextProtocol, environment: WalletUIEnvironment, walletContext: WalletContext, initialAddress: String?, initialRecipientPublicKey: Data? = nil, peer: Peer?, initialAmount: Int64? = nil, initialComment: String? = nil, transferAnimation: WalletSendTransferAnimation? = nil, transferAnimationWillStart: ((String) -> Void)? = nil, completed: (() -> Void)? = nil, parent: LoomModalController? = nil, staking: WalletStakingSession? = nil, unstake: Bool = false) -> ViewController? {
     guard let base = (context as? LoomUIContextProviding)?.loomUI else { return nil }
-    let send = WalletSendLoomLibrary.make(context: context, environment: environment, walletContext: walletContext, initialAddress: initialAddress, initialRecipientPublicKey: initialRecipientPublicKey, peer: peer, initialAmount: initialAmount, initialComment: initialComment, transferAnimation: transferAnimation, transferAnimationWillStart: transferAnimationWillStart, completed: completed)
+    let send = WalletSendLoomLibrary.make(context: context, environment: environment, walletContext: walletContext, initialAddress: initialAddress, initialRecipientPublicKey: initialRecipientPublicKey, peer: peer, initialAmount: initialAmount, initialComment: initialComment, transferAnimation: transferAnimation, transferAnimationWillStart: transferAnimationWillStart, completed: completed, staking: staking)
+    var state = send.state
+    state["drawsFooter"] = .bool(parent == nil)
+    if staking != nil {
+        state["stakingMode"] = .string(unstake ? "unstake" : "stake")
+    }
+    var meta: [String: Value] = parent == nil ? [:] : ["presentation": .string("page")]
+    if staking != nil {
+        meta["analytics"] = .string(unstake ? "wallet.unstake" : "wallet.stake")
+    }
     let controller = LoomScreens.make(.bundled(id: "wallet.send", bundle: .module), environment: walletSendLoomEnvironment(base), account: context,
-                                      state: send.state.merging(["drawsFooter": .bool(parent == nil)]) { _, new in new },
+                                      state: state,
                                       libraries: send.libraries,
                                       media: send.media,
                                       images: send.images,
@@ -24,7 +33,7 @@ func makeWalletSendPresentation(context: any AccountContextProtocol, environment
                                           return modal
                                       },
                                       buttonTheme: { walletModalTheme },
-                                      meta: parent == nil ? [:] : ["presentation": .string("page")])
+                                      meta: meta)
     if let parent, let page = controller as? LoomScreenController {
         send.bind(page, parent)
         page.analyticsContext = parent.screen.analyticsContext ?? parent.analyticsContext

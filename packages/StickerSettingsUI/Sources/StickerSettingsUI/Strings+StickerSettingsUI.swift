@@ -13,6 +13,7 @@ enum L {
 
     enum customEmoji {
         static var info: String { Localization.translate(key: "CustomEmoji.Info", hash: 0x2d6dcc26070a9fc4) }
+        static var removeConfirm: String { Localization.translate(key: "CustomEmoji.Remove.Confirm", hash: 0xa77cf73a83a1756b) }
         static var suggest: String { Localization.translate(key: "CustomEmoji.Suggest", hash: 0xc1150fe7ec3b0446) }
     }
 

@@ -6,6 +6,7 @@ import SwiftSignalKit
 import TGUIKit
 import TelegramContext
 import TelegramCore
+import InstantPageRendering
 @testable import InstantPageUI
 
 final class InstantPageAppActionsTests: XCTestCase {

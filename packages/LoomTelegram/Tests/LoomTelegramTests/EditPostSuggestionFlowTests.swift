@@ -9,7 +9,6 @@ final class EditPostSuggestionFlowTests: XCTestCase {
         var stopCount = 0
         var dates: [[Value]] = []
         var funding: [[Value]] = []
-        var estimates: [Double] = []
         var shakes: [[Value]] = []
         var results: [Value] = []
     }
@@ -23,17 +22,10 @@ final class EditPostSuggestionFlowTests: XCTestCase {
             calls.details = update
             return { calls.stopCount += 1 }
         }
-        libraries.implement("suggestedPost.starsLabel") { args in
-            .string(args[2].isTruthy ? args[0].text + " XTR" : args[0].text)
-        }
         libraries.implement("tonFunding.amount") { args in
             .string(Value.double((args[0].asDouble ?? 0) / 1_000_000_000).text)
         }
         libraries.implement("suggestedPost.dateLabel") { args in .string("Scheduled " + args[0].text) }
-        libraries.implement("suggestedPost.usdEstimate") { args in
-            calls.estimates.append(args[0].asDouble ?? 0)
-            return .string("~" + args[0].text)
-        }
         libraries.implementAction("suggestedPost.pickDate") { args, _ in calls.dates.append(args) }
         libraries.implementAction("suggestedPost.topUp") { args, _ in calls.funding.append(args) }
         libraries.implementAction("ui.shake") { args, _ in calls.shakes.append(args) }
@@ -43,7 +35,11 @@ final class EditPostSuggestionFlowTests: XCTestCase {
         XCTAssertEqual(document.meta["presentation"], .string("modal"))
         XCTAssertEqual(document.meta["returnKey"], .string("primary"))
         XCTAssertEqual(document.meta["analytics"], .string("chat.suggested_post.editor"))
-        let runtime = LoomRuntime(document: document, initialState: ["mode": .string(mode), "opening": opening], libraries: libraries, trust: .app)
+        let localization = DefaultEnvironment(strings: [
+            "Edit.PostSuggestion.Action.Offer": "Offer %1$@",
+            "Star.List.Item.Count_other": "%d Stars",
+        ])
+        let runtime = LoomRuntime(document: document, environment: localization, initialState: ["mode": .string(mode), "opening": opening], libraries: libraries, trust: .app)
         runtime.activateSources()
         XCTAssertTrue(runtime.handle("appear"))
         _ = runtime.flush()
@@ -102,7 +98,7 @@ final class EditPostSuggestionFlowTests: XCTestCase {
         try tap(runtime, "ton")
         XCTAssertEqual(runtime.value(of: "amountText"), .string("2"))
 
-        XCTAssertEqual(calls.estimates.last, 6)
+        XCTAssertEqual(find(runtime, "estimate")?.style.text, "~6")
         try tap(runtime, "price")
         XCTAssertEqual(calls.results, [result("TON", 2_000_000_000)])
         XCTAssertTrue(runtime.handle("primary"))
@@ -175,5 +171,15 @@ final class EditPostSuggestionFlowTests: XCTestCase {
         XCTAssertEqual(calls.results, [.null])
         runtime.stopSources()
         XCTAssertEqual(calls.stopCount, 1)
+    }
+
+    func testEstimatesPreserveSignedZeroAndNonfiniteValues() throws {
+        let calls = Calls()
+        let runtime = try screen(calls, opening: result("XTR", 1))
+        calls.details?(details())
+        for (rate, text) in [(-0.0, "~-0"), (.infinity, "~inf"), (-.infinity, "~-inf"), (.nan, "~nan")] {
+            runtime.set("rates", .record(["stars": .double(rate)]))
+            XCTAssertEqual(find(runtime, "estimate")?.style.text, text)
+        }
     }
 }

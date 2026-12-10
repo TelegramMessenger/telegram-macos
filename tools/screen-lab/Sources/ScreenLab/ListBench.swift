@@ -6,6 +6,7 @@ import InputDataUI
 import ShortPeerRow
 import LoomCore
 import LoomUI
+import LoomBenchKit
 
 struct ListBenchOp {
     let name: String
@@ -132,7 +133,7 @@ final class ListBenchFrames: NSObject {
 
     override init() {
         let screen = NSScreen.main ?? NSScreen.screens.first
-        var fps = Double(screen?.maximumFramesPerSecond ?? 60)
+        var fps = Double(screen?.loomMaximumFramesPerSecondValue ?? 60)
         if let forced = Double(ProcessInfo.processInfo.environment["LISTBENCH_FPS"] ?? "") { fps = forced }
         self.fps = max(30, fps)
         super.init()

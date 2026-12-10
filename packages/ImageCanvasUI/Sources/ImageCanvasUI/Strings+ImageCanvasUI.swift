@@ -43,10 +43,13 @@ enum L {
         static var canvasControlsTextAlignment: String { Localization.translate(key: "EditImage.CanvasControls.TextAlignment", hash: 0x66be7cfec66177e8) }
         static var canvasControlsTextStyle: String { Localization.translate(key: "EditImage.CanvasControls.TextStyle", hash: 0x2776c0b4e06ccd86) }
         static var canvasControlsZoomOut: String { Localization.translate(key: "EditImage.CanvasControls.ZoomOut", hash: 0x23406e1921c8f291) }
+        static var controlsCutOutObject: String { Localization.translate(key: "EditImage.Controls.CutOutObject", hash: 0x979faee962b800cf) }
         static var cutoutControllerAddOutline: String { Localization.translate(key: "EditImage.CutoutController.AddOutline", hash: 0xbd46d115dac6c88f) }
         static var cutoutControllerCutOutObject: String { Localization.translate(key: "EditImage.CutoutController.CutOutObject", hash: 0x0ff542740512b4e9) }
         static var cutoutControllerHint: String { Localization.translate(key: "EditImage.CutoutController.Hint", hash: 0x5f06f4464f59fbf9) }
         static var cutoutControllerRemoveOutline: String { Localization.translate(key: "EditImage.CutoutController.RemoveOutline", hash: 0x56e3e7fef44b7eee) }
+        static var modalControllerEditsChanged: String { Localization.translate(key: "EditImage.ModalController.EditsChanged", hash: 0x413e7cc3e829c21e) }
+        static var modalControllerSaveFailed: String { Localization.translate(key: "EditImage.ModalController.SaveFailed", hash: 0x0b5bbd88f5ac2c83) }
     }
 
     enum editImageControl {
@@ -129,6 +132,8 @@ enum L {
         static var commonPhoto: String { Localization.translate(key: "VoiceOver.Common.Photo", hash: 0x492ecd736894577f) }
         static var commonPlay: String { Localization.translate(key: "VoiceOver.Common.Play", hash: 0x18fafe915ff1e13a) }
         static var commonRedo: String { Localization.translate(key: "VoiceOver.Common.Redo", hash: 0xe64542c6f194bd76) }
+        static var commonReset: String { Localization.translate(key: "VoiceOver.Common.Reset", hash: 0xdcb6dec5c7911065) }
+        static var commonResize: String { Localization.translate(key: "VoiceOver.Common.Resize", hash: 0xfd570723aa24ae6c) }
         static var commonRotate: String { Localization.translate(key: "VoiceOver.Common.Rotate", hash: 0x61ed6393be78f496) }
         static var commonUndo: String { Localization.translate(key: "VoiceOver.Common.Undo", hash: 0x6f05797b8a4a47ae) }
         static var commonUnmute: String { Localization.translate(key: "VoiceOver.Common.Unmute", hash: 0x5ee547b2d7d04079) }

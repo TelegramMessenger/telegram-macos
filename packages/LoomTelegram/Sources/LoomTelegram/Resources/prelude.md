@@ -2,6 +2,23 @@
 
 `LoomPrelude.telegram` (in `packages/LoomTelegram/Sources/LoomTelegram/Resources/prelude.loom`, loaded by `LoomPrelude` in `Prelude.swift`) is compiled together with every app screen. The components keep the metrics of the legacy rows they replaced (proven pixel for pixel when they were built), so new screens match the rest of the app. The second column describes each component's behaviour and names the legacy row it replaced, which helps when reading old code.
 
+## Design constants
+
+The prelude declares the layout values that screens share. Every screen sees them without an import, and they compile to the same bytecode as the literal, so changing one in `prelude.loom` restyles every screen that uses it (live in a Debug build, as a Loom update in a beta).
+
+| Constant | Value | Use |
+|---|---|---|
+| `pageInset` | 20 | Side inset of the page, cards, modal content and centred text: `.padding(h: pageInset)`; the trailing inset of headers and footers |
+| `rowInset` | 14 | Horizontal padding inside a row: `.padding(h: rowInset)`, the `RowSeparator` insets |
+| `headerInset` | 34 | Where header and footer text starts, aligned with the row text inside a card: `.padding(leading: headerInset, …)` |
+| `sectionGap` | 20 | The gap `SectionGap()` leaves between sections |
+| `listRowHeight` | 40 | Height of a standard row: `Row`'s default, `.padding(h: rowInset).frame(height: listRowHeight)` |
+| `cardCornerRadius` | 20 | Corner radius of a card: `.background(.card).cornerRadius(cardCornerRadius)` |
+
+Use the constant whenever a value plays one of these roles; keep a literal for anything else that only happens to have the same number (a 40 pt avatar, a capsule button of height 40 with radius 20). A screen's own name wins over a prelude constant with the same name.
+
+A user `components.loom` can override them: `let pageInset = 24` there wins over the prelude's value, and every screen that isn't locked or sensitive recompiles with it in the background ([user prelude](../../../../../docs/loom/screens/files-and-overrides.md#user-prelude)). Dictator and tools paired through Loom Developer do this with `loom_write_components`: it applies at once, and `loom_undo` with the id `components` steps back. It is the preferred way to change spacing everywhere.
+
 | Component | Behaviour (and the legacy row it replaced) |
 |---|---|
 | `Screen { }` | InputDataController's scrolling table with `listBackground` |

@@ -474,6 +474,22 @@ final class CodeHighlightClientTests: XCTestCase {
         }
     }
 
+    func testIdleHighlightResultsReleaseWithoutAnotherLookup() throws {
+        try fixture(.success) { client, service in
+            client.cacheLifetime = 0.1
+            for index in 0 ..< 2 {
+                highlight(client, code: "let value = \(index)", expectsValue: true)
+                XCTAssertGreaterThan(client.cachedByteCount, 0)
+                let deadline = Date(timeIntervalSinceNow: 2)
+                while client.cachedByteCount > 0 && Date() < deadline {
+                    RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.01))
+                }
+                XCTAssertEqual(client.cachedByteCount, 0)
+            }
+            XCTAssertEqual(service.callCount, 2)
+        }
+    }
+
     func testSuccessCacheEvictsLeastRecentlyUsedByBytes() throws {
         try fixture(.success) { client, service in
             client.cacheLimitBytes = 3 * 192

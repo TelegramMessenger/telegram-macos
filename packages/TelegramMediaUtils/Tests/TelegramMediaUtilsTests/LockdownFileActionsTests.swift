@@ -4,6 +4,7 @@ import Postbox
 import TelegramCore
 import TelegramTheme
 @testable import LockdownMode
+@testable import MediaFetchPolicy
 @testable import TelegramMediaUtils
 
 final class LockdownFileActionsTests: XCTestCase {

@@ -1,8 +1,8 @@
 import Cocoa
-import AlertsUI
+import BasicAlerts
 import AppAnalytics
-import ChatUI
-import HiddenChats
+import HiddenChatHooks
+import FeatureNavigation
 import InputDataUI
 import Localization
 import LoomCore
@@ -181,7 +181,7 @@ enum ChannelVisibilityLoomLibrary {
 
         libraries.implementAction("channelVisibility.fragment") { args, _ in
             let link = "fragment.com/username/\(args[0].text)"
-            ChatHistoryLink.execute(inapp: ChatHistoryLink.inApp(for: link.nsstring))
+            AppActions.perform(.channelSettingsExecuteInAppLink, context, link)
         }
 
         libraries.implementAction("channelVisibility.premium") { _, _ in
@@ -318,7 +318,7 @@ enum ChannelVisibilityLoomLibrary {
                 }
                 return AppActions.perform(.channelVisibilityInvitationImporters, context, (manager, permanent)) ?? .single([])
             }
-        return combineLatest(peerView, admined, importers, HiddenChatsContext.context(for: context.account).visibility)
+        return combineLatest(peerView, admined, importers, FeatureHiddenChatsHooks.context(for: context.account).visibility)
             |> map { view, admined, importers, visibility in
                 let peer = peerViewMainPeer(view)
                 let revoke = admined.map { channels -> [Peer] in

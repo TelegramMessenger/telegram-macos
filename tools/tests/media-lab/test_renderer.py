@@ -1,14 +1,45 @@
 from pathlib import Path
 import os
 import contextlib
+import json
 import subprocess
+import shutil
 import tempfile
 import struct
 import unittest
 from prepare_baseline import prepare
+from prepare_renderer import generated
 
 ROOT = Path(__file__).resolve().parents[3]
 LAB = ROOT / 'packages/MediaDecodeXPC/Sources/MediaDecodeLab'
+
+
+def current_frame_cache(text):
+    player = ROOT / 'packages/LottiePlayer/Sources/LottiePlayer'
+    current = generated()
+    for start, end in [
+        ('private func canMakeDirectFrameImage', 'public enum RenderFrameResult'),
+        ('private final class WebmExportRenderer', 'private let enableDifference'),
+        ('private let enableDifference', 'private let lottieInitializationQueue:'),
+        ('    private func refill() {', '    func read(_ completion:'),
+    ]:
+        text = text[:text.index(start)] + current[current.index(start):current.index(end)] + text[text.index(end):]
+    support = (player / 'LottieFrameBufferPool.swift').read_text()
+    support += (ROOT / 'packages/IdentifiedEquatable/Sources/IdentifiedEquatable/ValueEquatable.swift').read_text()
+    palette = ROOT / 'packages/ColorPalette/Sources/ColorPalette/ContentFilter.swift'
+    support += palette.read_text().split('public enum ThemeFontFamily', 1)[0]
+    support += '\nprivate struct FrameCachePresentation { let contentFilter = ContentFilter.none }\nprivate let presentation = FrameCachePresentation()\n'
+    display = 'case .temporaryLZ4: supplyment = '
+    old_display = text.split(display, 1)[1].splitlines()[0]
+    new_display = current.split(display, 1)[1].splitlines()[0]
+    text = text.replace(display + old_display, display + new_display)
+    initializer = (player / 'LottiePlayer.swift').read_text().split('fileprivate func initialize(waitingForService:', 1)[1]
+    export = initializer.split('case .webm:', 1)[1].split('fileSupplyment = ', 1)[1].splitlines()[0]
+    old_export = 'let supplyment = LottieFileSupplyment(animation, bufferSize: animation.bufferSize, queue: Queue())'
+    if text.count(old_export) != 1:
+        raise ValueError('WebM export cache constructor missing from renderer host')
+    new_export = export.replace('(self, bufferSize: bufferSize', '(animation, bufferSize: animation.bufferSize')
+    return text.replace(old_export, 'let supplyment = ' + new_export), support
 
 
 class RendererTests(unittest.TestCase):
@@ -22,6 +53,11 @@ class RendererTests(unittest.TestCase):
                 (sources / name).write_bytes((LAB / name).read_bytes())
             renderer = sources / 'WebMProduction.swift'
             text = renderer.read_text()
+            bench = os.environ.get('MEDIA_FRAME_CACHE_BENCH_BINARY')
+            probe = ''
+            if bench:
+                text, support = current_frame_cache(text)
+                probe = support + Path(__file__).with_name('frame-cache-memory.swift').read_text()
             head, tail = text.rsplit('#else', 1)
             control = r'''
 func mediaLabFinishedCacheControl() throws {
@@ -47,7 +83,7 @@ func mediaLabFinishedCacheControl() throws {
     print("Actual production cached WebM initialization: FPS, end frame and LZFSE pixels verified without a decoder")
 }
 '''
-            renderer.write_text(head + control + '#else' + tail)
+            renderer.write_text(head + control + probe + '#else' + tail)
             main = (LAB / 'main.swift').read_text()
             reply = main[main.index('final class MediaLabReply'):main.index('func directDecode')]
             support = '''import Foundation
@@ -124,6 +160,8 @@ for (count, emoji) in [(30, false), (20, true)] {
 }
 }
 '''.replace('FRACTIONAL0', '"' + fractional[0] + '"').replace('FRACTIONAL1', '"' + fractional[1] + '"').replace('PATH', '"' + str(fixture) + '"')
+            if bench:
+                program = 'import Foundation\nif CommandLine.arguments.count > 1 { runMediaLabFrameCacheMemory(path: ' + json.dumps(str(fixture)) + ') }\n' + program
             (sources / 'main.swift').write_text(program)
             manifest = '''// swift-tools-version:5.9
 import PackageDescription
@@ -138,6 +176,8 @@ let package = Package(name: "RendererTest", platforms: [.macOS(.v10_13)], depend
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertIn('count=30', result.stdout)
             self.assertIn('count=20', result.stdout)
+            if bench:
+                shutil.copy2(directory / '.build/release/RendererTest', bench)
             print(result.stdout.strip())
 
 

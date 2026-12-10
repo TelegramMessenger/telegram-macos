@@ -7,6 +7,7 @@ import LocalAnimations
 import LoomCore
 import LoomTelegram
 import LoomTelegramAPI
+import LoomTelegramEngineReads
 import LoomUI
 import SwiftSignalKit
 import TGUIKit
@@ -15,11 +16,21 @@ import TelegramMediaUtils
 import TelegramTheme
 import TelegramUtils
 
+func installLoomTelegramReadHooks() {
+    LoomTelegramReadHooks.install(.init(peerDisplayTitle: { $0.displayTitle }, peerDisplayLetters: { $0.displayLetters }))
+}
+
 extension AccountContext {
     func telegramReadLibraries(grants: Set<TelegramReadPermission> = []) -> LoomLibraries {
         let visibility = HiddenChatsContext.context(for: account).visibility
-        let backend = LoomTelegramEngineReadBackend(engine: engine, accountManager: sharedContext.accountManager, visibility: visibility)
+        let backend = loomTelegramReadBackend(visibility: visibility)
         return TelegramReadLibrary.make(backend: backend, grants: grants)
+    }
+
+    func loomTelegramReadBackend(visibility: Signal<HiddenChatsVisibility, NoError>) -> LoomTelegramEngineReadBackend {
+        LoomTelegramEngineReadBackend(engine: engine, accountManager: sharedContext.accountManager, visibility: visibility |> map {
+            LoomTelegramReadVisibility(hiddenPeerIds: $0.hiddenPeerIds, isPrivate: $0.isPrivate, isVisible: $0.isVisible)
+        })
     }
 }
 

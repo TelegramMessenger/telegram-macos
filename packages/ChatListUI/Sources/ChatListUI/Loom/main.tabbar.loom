@@ -3,6 +3,7 @@ import ui
 
 meta background = "clear"
 meta acceptsFocus = false
+meta chrome = true
 meta structuralAnimation = 0
 meta tabGroup = "tabs"
 meta tabGroupState = "group"
@@ -38,24 +39,94 @@ func without(list, index) = slice(list, 0, index) + slice(list, index + 1)
 func moved(list, from, to) = slice(without(list, from), 0, to) + [list[from]] + slice(without(list, from), to)
 func withSelected(index) = ["selected": index, "reorder": group.reorder, "hidden": group.hidden]
 func lottieOf(index) = index >= 0 && index < count(tabs) ? (tabs[index].lottie ?? "") : ""
+func shownTabs(items) = items
+func keyAt(index) = index >= 0 && index < count(tabs) ? tabs[index].key : ""
+func positionIn(list, key) = indexOf(map(list, tab => tab.key), key)
+func compactUnread(count, unit) {
+    let scaled = floor(count / 100) / 10.0
+    return scaled >= 1000 ? compactUnread(floor(scaled), unit + 1) : str(scaled * 10 / 10) + ["K", "M", "B"][unit]
+}
+func compactBadge(count, separator) = count <= 0 ? "" : (count < 1000 ? str(count) : replace(compactUnread(count, 0), ".", separator ?? "."))
+func cappedBadge(count) = count <= 0 ? "" : (count > 99 ? "99+" : str(count))
+func presentTab(tab, separator, colors) = [...tab,
+    "title": tab.title ?? "",
+    "icon": tab.avatar != nil ? "avatar" : (tab.lottie != nil ? "lottie" : "image"),
+    "badge": tab.globalBadge ? compactBadge(tab.unreadCount, separator) : cappedBadge(tab.unreadCount),
+    "badgeFill": tab.globalBadge ? colors.globalFill : colors.localFill,
+    "badgeInk": tab.globalBadge ? colors.globalInk : colors.localInk
+]
+func presentMenuItem(item, separator) = item.badgeSpace != nil
+    ? [...item, "badge": item.badgeSpace ? compactBadge(item.badge, separator) : ""]
+    : (item.items != nil ? [...item, "items": map(item.items, child => presentMenuItem(child, separator))] : item)
 
-on layout(width, height, hidden, empty) {
-    viewport = ["width": width, "height": height, "hidden": hidden, "empty": empty]
+func insertTab(order, tab, index) = slice(order, 0, index) + [tab] + slice(order, index)
+
+func restoredTabOrder(saved, builtIn) {
+    let order = unique(filter(saved, id => contains(builtIn, id)) + builtIn)
+    let withoutNews = filter(order, id => id != "news")
+    let afterChats = indexOf(withoutNews, "chats") + 1
+    return contains(saved, "news") ? order : insertTab(withoutNews, "news", afterChats)
+}
+
+func initialTabOrder(order, showsNews, showsContactsSlot) = filter(order, id => (id != "news" || showsNews) && (id != "contacts" || showsContactsSlot))
+
+func precedingTabs(order, id) {
+    let index = indexOf(order, id)
+    return index < 0 ? nil : slice(order, 0, index)
+}
+
+func insertVisibleTab(shown, tab) {
+    let next = findIndex(shown, other => other.index - tab.index > 0)
+    return next < 0 ? shown + [tab] : insertTab(shown, tab, next)
+}
+
+func visibleTabOrder(positions) {
+    let shown = filter(positions, tab => tab.index != nil)
+    return map(reduce(shown, [], (sorted, tab) => insertVisibleTab(sorted, tab)), tab => tab.id)
+}
+
+func savedTabOrder(order, visible) = reduce(range(count(order)), visible, (merged, i) =>
+    contains(visible, order[i]) ? merged : insertTab(merged, order[i], i))
+
+on tabOrderLoad(saved, builtIn) {
+    emit("tabOrderResult", restoredTabOrder(saved, builtIn))
+}
+
+on tabOrderInitial(order, showsNews, showsContactsSlot) {
+    emit("tabOrderResult", initialTabOrder(order, showsNews, showsContactsSlot))
+}
+
+on tabOrderPredecessors(order, id) {
+    emit("tabOrderResult", precedingTabs(order, id))
+}
+
+on tabOrderVisible(positions) {
+    emit("tabOrderResult", visibleTabOrder(positions))
+}
+
+on tabOrderSave(order, visible) {
+    emit("tabOrderResult", savedTabOrder(order, visible))
+}
+
+on layout(width, height, hidden, tabCount) {
+    viewport = ["width": width, "height": height, "hidden": hidden, "empty": tabCount == 0]
     group = ["selected": group.selected, "reorder": group.reorder, "hidden": hidden]
 }
 
-on tabs(items, selected, reorder, hidden, backingScale) {
+on tabs(items, selected, reorder, hidden, backingScale, decimalSeparator, badgeColors) {
+    let shownItems = shownTabs(map(items, tab => presentTab(tab, decimalSeparator, badgeColors)))
+    let selectedKey = selected >= 0 && selected < count(items) ? items[selected].key : ""
     loomCapsule = true
-    tabs = items
+    tabs = shownItems
     scale = backingScale
-    group = ["selected": selected, "reorder": reorder, "hidden": hidden]
+    group = ["selected": positionIn(shownItems, selectedKey), "reorder": reorder, "hidden": hidden]
 }
 
-on select(index, tabCount, selectedIndex, currentMatches) {
+on select(index, tabCount, selectedIndex, currentMatches, key) {
     if index >= 0 && index < tabCount && (index != selectedIndex || !currentMatches) {
         if loomCapsule {
-            group = withSelected(index)
-            emit("play", lottieOf(index))
+            group = withSelected(positionIn(tabs, key))
+            emit("play", lottieOf(positionIn(tabs, key)))
         }
         mainTabBar.select(index)
     }
@@ -74,21 +145,29 @@ on tabSelect(index, dragged) {
     if dragged {
         emit("play", lottieOf(index))
     }
-    mainTabBar.select(index)
+    mainTabBar.selectKey(keyAt(index))
 }
 
 on tabRepeat(index) {
-    emit("repeatTab", index)
+    if index == group.selected {
+        emit("repeatTab", index)
+    } else {
+        preview = -1
+        group = withSelected(index)
+        mainTabBar.selectKey(keyAt(index))
+    }
 }
 
 on tabReorder(from, to) {
+    let fromKey = keyAt(from)
+    let toKey = keyAt(to)
     group = withSelected(movedIndex(group.selected, from, to))
     tabs = moved(tabs, from, to)
-    emit("moveTab", from, to)
+    emit("moveTab", fromKey, toKey)
 }
 
-on menu(items) {
-    ui.menu("menuPick", items, "menuHover")
+on menu(items, decimalSeparator) {
+    ui.menu("menuPick", map(items, item => presentMenuItem(item, decimalSeparator)), "menuHover")
 }
 
 on menuPick(id) {
@@ -139,8 +218,8 @@ ZStack(alignment: .top) {
                             }
                         }.frame(width: itemWidth(i), height: 40).margin(leading: itemLeft(i), top: 4).offset(x: itemPixelOffset(i)).background("#00000000").id("tabs.item." + tabs[i].key)
                             .tooltip(tabs[i].title)
-                            .onHover { emit("hoverTab", i, hovering) }
-                            .onMenu { emit("longHoverTab", i) }
+                            .onHover { emit("hoverTab", tabs[i].key, hovering) }
+                            .onMenu { emit("longHoverTab", tabs[i].key) }
                             .accessibility(tabs[i].title, role: "radioButton", value: i == group.selected)
                     }
                 }.id("tabs.items").frame(width: capsuleWidth(), height: 48).background("#00000000")

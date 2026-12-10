@@ -2,7 +2,8 @@ import Cocoa
 import SwiftSignalKit
 import TelegramCore
 import TGUIKit
-import FilePanels
+import FilePanelHooks
+import InputDataUI
 import LoomCore
 import LoomUI
 import LoomTelegram
@@ -34,7 +35,7 @@ public final class Auth_SignupSession {
             return { disposable.dispose() }
         }
         libraries.implementAction("authSignup.submit") { args, _ in
-            guard !inputs.locked, let firstName = args.first?.text, !firstName.isEmpty else { return }
+            guard !inputs.locked, let firstName = args.first?.text else { return }
             let photo = args.count > 2 ? args[2].text : ""
             inputs.takeNext?(firstName, args.count > 1 ? args[1].text : "", photo.isEmpty ? nil : photo)
         }
@@ -42,7 +43,7 @@ public final class Auth_SignupSession {
             let event = args.first?.text ?? ""
             guard let window = (call.origin as? NSView)?.window as? Window else { return }
             let previewScale = min(2, max(1, window.backingScaleFactor))
-            filePanel(with: photoExts, allowMultiple: false, canChooseDirectories: false, for: window, completion: { paths in
+            FeatureFilePanelsHooks.filePanel(with: FeatureFilePanelsHooks.photoExts, allowMultiple: false, canChooseDirectories: false, for: window, completion: { paths in
                 guard let path = paths?.first else { return }
                 inputs.clearPhoto()
                 let generation = inputs.photoGeneration
@@ -71,19 +72,10 @@ public final class Auth_SignupSession {
     public func update(_ locked: Bool, error: SignUpError?, takeNext: @escaping (String, String, String?) -> Void, takeTerms: @escaping () -> Void) {
         inputs.takeNext = takeNext
         inputs.locked = locked
-        let kind: String
-        switch error {
-        case .limitExceeded: kind = "flood"
-        case .codeExpired: kind = "expired"
-        case .invalidFirstName: kind = "firstName"
-        case .invalidLastName: kind = "lastName"
-        case .generic: kind = "generic"
-        case nil: kind = ""
-        }
         inputs.state.set(.record([
             "ready": .bool(true),
             "locked": .bool(locked),
-            "error": .string(kind),
+            "error": error.map { .string(String(describing: $0)) } ?? .null,
         ]))
     }
 }

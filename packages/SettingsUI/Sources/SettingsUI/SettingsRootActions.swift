@@ -19,8 +19,6 @@ import AlertsUI
 import LocalAnimations
 import ChatModeTypes
 import CurrencyFormat
-import HiddenChats
-
 enum SettingsRootAction {
     case editAccount
     case setStatus
@@ -46,6 +44,7 @@ enum SettingsRootAction {
     case premium
     case business
     case gift
+    case giftMarket
     case stars
     case ton
     case faq
@@ -79,6 +78,7 @@ enum SettingsRootAction {
         case .premium: return "premium"
         case .business: return "business"
         case .gift: return "gift"
+        case .giftMarket: return "giftMarket"
         case .stars: return "stars"
         case .ton: return "ton"
         case .faq: return "faq"
@@ -107,16 +107,17 @@ enum SettingsRootAction {
         case "language": return .language
         case "stickers": return .stickers
         case "filters": return .filters
-        case "update": return source.updateText != nil ? .update : nil
+        case "update": return source.update != nil ? .update : nil
         case "passport": return source.passport.map { SettingsRootAction.passport($0) }
         case "premium": return source.showsPremium ? .premium : nil
         case "business": return source.showsPremium ? .business : nil
         case "gift": return source.showsPremium ? .gift : nil
+        case "giftMarket": return source.showsGiftMarket ? .giftMarket : nil
         case "stars": return source.stars != nil ? .stars : nil
         case "ton": return source.ton != nil ? .ton : nil
         case "faq": return .faq
         case "ask": return .ask
-        case "dictator": return source.dictatorStatus != nil ? .dictator : nil
+        case "dictator": return source.dictator != nil ? .dictator : nil
         case "about": return .about
         default:
             if id.hasPrefix("account:"), let accountId = Int64(id.dropFirst("account:".count)), let info = source.account(id: accountId) {
@@ -212,6 +213,10 @@ extension SettingsRootLoom {
 
     func giftPremium() {
         AppActions.perform(.settingsShowMultigift, context, modalMorphSource("gift"))
+    }
+
+    func giftMarket() {
+        AppActions.perform(.settingsShowGiftMarket, context, modalMorphSource("giftMarket"))
     }
 
     func addAccount(_ accounts: [AccountWithInfo]) {
@@ -325,6 +330,8 @@ extension SettingsRootLoom {
             openPremium(business: true)
         case .gift:
             giftPremium()
+        case .giftMarket:
+            giftMarket()
         case .stars:
             AppActions.perform(.settingsShowStarsList, context, (.stars, modalMorphSource("stars")))
         case .ton:

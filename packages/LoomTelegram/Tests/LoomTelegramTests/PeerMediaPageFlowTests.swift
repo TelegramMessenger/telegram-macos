@@ -16,7 +16,7 @@ final class PeerMediaPageFlowTests: XCTestCase {
         "9. Escape (legacy escapeKeyAction): with the tab's search open it closes the search first; otherwise it ends selecting; otherwise the key passes on (the page pops)",
         "10. The selection panel (legacy changeState(selectState:)) shows while selecting on every tab but Members and Stories: there the bar still shows Done, but no panel and no 70 pt inset; on Members, Edit switches the member rows to editing (legacy editing promise after scrolling the page to the top) and on Stories it toggles the story selection (legacy stories.toggleSelection)",
         "11. Appearing applies the screen-capture exclusion for secret and copy-protected chats (legacy didMoveToWindow / viewWillAppear updateCaptureExclusion), and disappearing closes the shown tab's search (legacy viewDidDisappear setSearchValue(.None) / savedEditSearch)",
-        "12. The Swift decisions are shared pure functions covered by PeerMediaLoomRulesTests in PeerInfoUITests: which tabs search (peerMediaSearchKind, incl. the Saved tab through savedToggleSearch/savedEditSearch), delete/forward allowed only when every selected message allows it (peerMediaBasicActions, legacy notify canDeleteMessage/canForwardMessage), Set as main (peerMediaMainTab: not the first tab, own profile or canEditGroupInfo), the 3 s initial tab (peerMediaInitialTab) and the counter subtitle (peerMediaCounterText)",
+        "12. The Swift decisions are shared pure functions covered by PeerMediaLoomRulesTests in PeerInfoUITests: which tabs search (peerMediaSearchKind, incl. the Saved tab through savedToggleSearch/savedEditSearch), delete/forward allowed only when every selected message allows it (peerMediaBasicActions, legacy notify canDeleteMessage/canForwardMessage), Set as main (peerMediaMainTab: not the first tab, own profile or canEditGroupInfo), the native initial tab request lifetime (peerMediaPendingInitialTab) and the counter subtitle (peerMediaCounterText)",
         "13. The Loom environment builds the in-profile block. Own-peer profiles without a thread can show archived stories and omit the Saved Messages peers list. Availability and order use the shared tab signals. Set as main checks the tab and permissions, then starts the server call independently of the view lifetime. Tests cover archive eligibility, rendered tabs, and Set as main eligibility. not asserted: controller construction, live tab signals, and dispatch of the server call require an account",
         "14. Tabs publish collections and loaded separately from readiness, which waits for the first peer view and selected child data when a child exists, and can emit false while unloaded. A loaded empty pane disappears without an empty illustration. Reorders keep the chosen tab. A removed tab falls back in legacy order. setMode uses the available request or a fallback and keeps missing requests pending. Reselect arguments distinguish a tab click from setMode. not asserted: live peer/child signal bindings, native section changes, empty-row detachment, and outer-table pinning require the profile view",
         "15. Profile chrome uses the profile card width, clear background, tinted tabs and stacked buttons; the bar keeps the profile tint when More and Done replace each other. The tabs show up to three gifts and the profile palette reaches child pages, including regular and archived stories and gifts. The selection panel uses the media row background at 0.4 for all three glasses and recolours the delete and forward glyphs with the surface foreground, including when dimmed. The count uses the foreground, or secondary ink when empty or when both actions are unavailable. Standalone and plain profiles use the registered theme icons, and clearing the palette restores them. Tests cover the More and Done specs, plus the panel glass, count, icon tint and opacity. Native geometry, gift icons, and child palette rendering require AppKit. Engine gap: the search band card fill, separator and media ink",
@@ -51,11 +51,12 @@ final class PeerMediaPageFlowTests: XCTestCase {
         _ = runtime.flush()
         let text = try XCTUnwrap(runtime.root)
         for title in ["Shared Media", "Gemeinsame Medien", "الوسائط المشتركة", ""] {
-            let spans: [Value] = title.isEmpty ? [] : [.record(["text": .string(title)])]
-            runtime.set("spans", .list(spans))
+            runtime.set("caption", title.isEmpty ? .null : .record(["text": .string(title), "gen": .int(1)]))
             _ = runtime.flush()
             XCTAssertTrue(runtime.root === text)
             XCTAssertEqual(LoomSpans.parse(text.style.spans).string, title)
+            let expected: Value = title.isEmpty ? [] : [["text": .string(title), "gen": 1, "host": "caption"]]
+            XCTAssertEqual(text.style.spans, expected)
         }
     }
 
@@ -129,10 +130,14 @@ final class PeerMediaPageFlowTests: XCTestCase {
 
         func loomRuntimeNeedsFlush(_ runtime: LoomRuntime) {}
 
-        func send(ids: [Int], loaded: Bool = true, bot: Bool = false, channel: Bool = false, initial: Int? = nil, mode: Int? = nil, hasSearchablePage: Bool = false, searching: Bool = false, selecting: Bool = false, selected: Int = 0, reporting: Bool = false, canDelete: Bool = false, canForward: Bool = false, profile: Bool = false, fallback: Int? = nil, myStoriesOnly: Bool = false, surface: Value = .null, selectionIcons: Value = .null) {
+        func send(ids: [Int], loaded: Bool = true, bot: Bool = false, channel: Bool = false, initial: Int? = nil, mode: Int? = nil, hasSearchablePage: Bool = false, searching: Bool = false, selecting: Bool = false, selected: Int = 0, reporting: Bool = false, canDelete: Bool = false, canForward: Bool = false, profile: Bool = false, requestedTab: Int? = nil, myStoriesOnly: Bool = false, surface: Value = .null, selectionIcons: Value = .null) {
+            let candidates: [Value] = (ids.isEmpty ? [-1] : ids).map { id in
+                .record(["id": .int(id), "exists": .bool(!ids.isEmpty), "loaded": .bool(loaded)])
+            }
             push?(.record([
-                "ids": .list(ids.map(Value.int)), "loaded": .bool(loaded), "bot": .bool(bot), "channel": .bool(channel),
-                "initial": initial.map(Value.int) ?? .null, "fallback": fallback.map(Value.int) ?? .null,
+                "tabCandidates": .list(candidates), "bot": .bool(bot), "channel": .bool(channel),
+                "openingTab": initial.map { .record(["id": .int($0), "deadline": .double(3)]) } ?? .null,
+                "observedAt": .double(1), "requestedTab": requestedTab.map(Value.int) ?? .null,
                 "mode": mode.map(Value.int) ?? .null, "hasSearchablePage": .bool(hasSearchablePage), "searching": .bool(searching),
                 "storySelecting": .bool(myStoriesOnly && selecting), "hasMessageSelection": .bool(!myStoriesOnly && selecting),
                 "selected": !myStoriesOnly && selecting ? .int(selected) : .null,
@@ -278,7 +283,7 @@ final class PeerMediaPageFlowTests: XCTestCase {
         h.pick(2)
         XCTAssertEqual(h.spec?.selected, 2)
         XCTAssertEqual(h.selected, [2])
-        h.send(ids: [1, -1, 3], profile: true, fallback: 1)
+        h.send(ids: [1, -1, 3], profile: true, requestedTab: 2)
         XCTAssertEqual(h.spec?.selected, 0)
         h.send(ids: [1, -1, 3, -2], initial: -2, profile: true)
         XCTAssertEqual(h.spec?.selected, 0)
@@ -388,7 +393,7 @@ final class PeerMediaPageFlowTests: XCTestCase {
         h.send(ids: [2, -1, 1])
         XCTAssertEqual(h.spec?.selected, 2)
         XCTAssertEqual(h.selected.last, 1)
-        h.send(ids: [2, -1], fallback: -1)
+        h.send(ids: [2, -1], requestedTab: 1)
         XCTAssertEqual(h.spec?.selected, 1)
         XCTAssertEqual(h.selected.last, -1)
         h.send(ids: [])

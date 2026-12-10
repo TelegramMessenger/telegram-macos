@@ -1,0 +1,71 @@
+scenario "default" {
+    width(900)
+    height(40)
+}
+
+scenario "no-count-space" {
+    state(width: 900, panel: [
+        "searchWidth": 200,
+        "scale": 2,
+        "leading": [
+            ["enabled": true, "h": 30, "icon": "chatHeaderCluster:prev:1", "id": "prev", "label": "Prev", "w": 30]
+        ],
+        "trailing": [
+            ["enabled": true, "h": 30, "icon": "chatHeaderCluster:next:2", "id": "next", "label": "Next", "w": 30]
+        ],
+        "count": ["text": "3 of 12", "width": 0, "textWidth": 33.5, "textHeight": 15.5, "shown": true, "fadeIn": false, "fadeText": false],
+        "tokens": []
+    ])
+}
+
+scenario "empty" {
+    state(width: 900, panel: [
+        "searchWidth": 200,
+        "scale": 2,
+        "leading": [],
+        "trailing": [],
+        "count": nil,
+        "tokens": []
+    ])
+}
+
+scenario "one-rtl" {
+    direction("rtl")
+    state(width: 900, panel: [
+        "searchWidth": 200,
+        "scale": 2,
+        "leading": [
+            ["enabled": false, "h": 30, "icon": "chatHeaderCluster:prev:1", "id": "prev", "label": "Prev", "w": 30]
+        ],
+        "trailing": [
+            ["enabled": true, "h": 30, "icon": "chatHeaderCluster:next:2", "id": "next", "label": "Next", "w": 30],
+            ["enabled": true, "h": 30, "icon": "chatHeaderCluster:from:3", "id": "from", "label": "From", "w": 30],
+            ["enabled": true, "h": 30, "icon": "chatHeaderCluster:calendar:4", "id": "calendar", "label": "Calendar", "w": 30],
+            ["enabled": true, "h": 30, "icon": "chatHeaderCluster:cancel:5", "id": "cancel", "label": "Cancel", "w": 30]
+        ],
+        "count": ["text": "1 of 1", "width": 60, "textWidth": 22.5, "textHeight": 15.5, "shown": true, "fadeIn": true, "fadeText": false],
+        "tokens": [
+            ["bg": "", "emoji": "", "h": 16, "kind": "from", "text": "from:", "w": 38, "x": 35, "y": 7],
+            ["bg": "", "emoji": "", "h": 16, "kind": "peer", "text": "\nاسم طويل جدا \n", "w": 50, "x": 76, "y": 7, "maxWidth": 50]
+        ]
+    ])
+}
+
+scenario "many-hidden" {
+    state(width: 900, panel: [
+        "searchWidth": 200,
+        "scale": 2,
+        "leading": [
+            ["enabled": true, "h": 30, "icon": "chatHeaderCluster:prev:1", "id": "prev", "label": "Prev", "w": 30]
+        ],
+        "trailing": [
+            ["enabled": false, "h": 30, "icon": "chatHeaderCluster:next:2", "id": "next", "label": "Next", "w": 30],
+            ["enabled": true, "h": 30, "icon": "chatHeaderCluster:unknown:6", "id": "unknown", "label": "Unknown", "w": 30],
+            ["enabled": true, "h": 30, "icon": "chatHeaderCluster:cancel:5", "id": "cancel", "label": "Cancel", "w": 30]
+        ],
+        "count": ["text": "3 of 12", "width": 60, "textWidth": 33.5, "textHeight": 15.5, "shown": false, "fadeIn": true, "fadeText": true],
+        "tokens": [
+            ["bg": "", "emoji": "", "h": 21, "kind": "tag", "text": "", "w": 36, "x": 35, "y": 5]
+        ]
+    ])
+}

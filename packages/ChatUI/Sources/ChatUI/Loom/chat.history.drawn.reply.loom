@@ -1,4 +1,4 @@
-component DrawnReply(reply, key, selecting) {
+component DrawnReply(reply, key, selecting, ins = 0) {
     ZStack(alignment: .topLeading) {
         if reply.outer != "clear" {
             Rect().fill(reply.background).frame(width: reply.w, height: reply.h)
@@ -40,7 +40,7 @@ component DrawnReply(reply, key, selecting) {
         }
         for part in reply.text key part.id {
             Text(spans: part.spans).lineLimit(part.lines).offset(x: part.x, y: part.y).contentTransition("textMorph")
-                .transition(.fade).animation(duration: 0.18, curve: "easeOut")
+                .transition(ins ? "none" : "fade").animation(duration: 0.18, curve: "easeOut")
         }
         if reply.info {
             let info = reply.info

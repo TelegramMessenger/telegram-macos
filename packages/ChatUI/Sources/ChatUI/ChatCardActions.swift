@@ -1,11 +1,11 @@
 import Cocoa
-import PremiumUI
 import SceneEffects
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 import TelegramMedia
 import DocumentXPC
+import FeatureNavigation
 import InputDataUI
 import TelegramUtils
 import TGUIKit
@@ -34,7 +34,7 @@ enum ChatTodoActions {
             return
         } else if !context.isPremium {
             showModalText(for: context.window, text: L.chat.messageTodoCompletePremium, callback: { _ in
-                prem(with: PremiumBoardingController(context: context, source: .todo, openFeatures: true), for: context.window)
+                AppActions.perform(.featureShowPremiumBoardingPrompt, context, (context.window, .todo, true, nil, nil))
             })
             return
         }
@@ -76,13 +76,13 @@ enum ChatContactActions {
         guard let modal = LoomScreens.controller(
             "chat.vcard",
             context: context,
+            state: ["contactName": .record(["firstName": .string(contact.firstName), "lastName": .string(contact.lastName)])],
             native: ["vCard": initial, "updates": updatesSignal],
             onClose: {
                 _ = isOpen.swap(false)
                 request.dispose()
             }
         ) as? LoomModalController else { return }
-        modal.screen.titleText = VCardLoomLibrary.title(contact)
         showModal(with: modal, for: context.window, morphSource: morphSource)
         guard cached == nil else { return }
         let cancellation = DocumentClient.fast.parseContact(vCard: vCard) { value in

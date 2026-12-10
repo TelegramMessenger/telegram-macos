@@ -33,5 +33,5 @@ Screen {
             .frame(height: 330).fillWidth().cornerRadius(20).id("map")
             .accessibility(l10n("LocationPreview.Location"), role: "image")
             .onChange { recenter += 1 }
-    }.padding(h: 20)
+    }.padding(h: pageInset)
 }

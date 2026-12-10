@@ -13,20 +13,6 @@ import LoomTelegram
 import LoomUI
 
 public enum GroupCallDisplayAsLoomLibrary {
-    public static func implementCountdown(_ libraries: LoomLibraries) {
-        libraries.implement("calls.countdown") { args in
-            let seconds: Int
-            if let n = args.first?.asInt {
-                seconds = n
-            } else if let d = args.first?.asDouble, d.isFinite {
-                seconds = Int(d)
-            } else {
-                return .string("")
-            }
-            return .string(timerText(seconds))
-        }
-    }
-
     public static func implementSchedule(_ libraries: LoomLibraries, context: (any AccountContextProtocol)?) {
         GroupCallUIHooks.shared.implementDateSelectorFunctions(libraries, context, 7, false)
     }
@@ -47,39 +33,49 @@ public enum GroupCallDisplayAsLoomLibrary {
         ]
     }
 
-    public static func peerRecord(_ peer: Peer, subscribers: Int32?) -> Value {
-        let kind: String
-        if peer.isChannel {
-            kind = "channel"
-        } else if peer.isSupergroup || peer.isGroup {
-            kind = "group"
-        } else {
-            kind = ""
+    static func peerRecord(_ peer: Peer, subscribers: Int32?) -> Value {
+        let title: String?
+        switch peer {
+        case let peer as TelegramChannel:
+            title = peer.title
+        case let peer as TelegramGroup:
+            title = peer.title
+        case let peer as TelegramCommunity:
+            title = peer.title
+        case let peer as TelegramFilterCategory:
+            title = peer.displayTitle
+        case let peer as TelegramStoryRepostPeerObject:
+            title = peer.displayTitle ?? ""
+        default:
+            title = nil
         }
-        let trust: String
-        if peer.isScam {
-            trust = "scam"
-        } else if peer.isFake {
-            trust = "fake"
-        } else if peer.isVerified || peer.verificationIconFileId != nil {
-            trust = "verified"
-        } else {
-            trust = ""
-        }
+        let user: Value = (peer as? TelegramUser).map { user in
+            .record([
+                "firstName": user.firstName.map(Value.string) ?? .null,
+                "lastName": user.lastName.map(Value.string) ?? .null,
+                "phone": user.phone.map(Value.string) ?? .null,
+                "anonymous": .bool(user.id.isAnonymousSavedMessages),
+            ])
+        } ?? .null
         return .record([
             "id": .string(String(peer.id.toInt64())),
-            "title": .string(peer.displayTitle),
-            "compactTitle": .string(peer.compactDisplayTitle),
+            "title": title.map(Value.string) ?? .null,
+            "user": user,
             "avatar": .string(LoomPeerAvatars.name(peer.id)),
-            "kind": .string(kind),
+            "isChannel": .bool(peer.isChannel),
+            "isGroup": .bool(peer.isGroup),
+            "isSupergroup": .bool(peer.isSupergroup),
             "subscribers": subscribers.map { .int(Int($0)) } ?? .null,
-            "trust": .string(trust),
+            "isScam": .bool(peer.isScam),
+            "isFake": .bool(peer.isFake),
+            "isVerified": .bool(peer.isVerified),
+            "verificationIcon": peer.verificationIconFileId.map { .int(Int($0)) } ?? .null,
+            "isStoryRepost": .bool(peer is TelegramStoryRepostPeerObject),
         ])
     }
 
     public static func make(context: any AccountContextProtocol, peerId: PeerId, list: [FoundPeer], completion: @escaping (PeerId, Date?, Bool) -> Void) -> LoomLibraries {
         let libraries = LoomLibraries([LoomTelegramLibraries.calls, LoomTelegramLibraries.dateSelector])
-        implementCountdown(libraries)
         implementSchedule(libraries, context: context)
         libraries.implementSource("calls.displayAs") { _, call, update in
             let avatars: LoomPeerAvatars? = (call.origin as? NSView).flatMap { LoomScreenController.owner(of: $0) }.map { screen in
@@ -89,13 +85,14 @@ public enum GroupCallDisplayAsLoomLibrary {
                 return created
             }
             let available: Signal<[FoundPeer], NoError> = .single(list) |> then(context.engine.calls.cachedGroupCallDisplayAsAvailablePeers(peerId: peerId))
-            let selfPeer = context.account.postbox.loadedPeerWithId(context.peerId)
-            let targetPeer = context.account.postbox.loadedPeerWithId(peerId)
+            let selfPeer = context.engine.loadDisplayAsPeer(context.peerId)
+            let targetPeer = context.engine.loadDisplayAsPeer(peerId)
             let disposable = (combineLatest(available, selfPeer, targetPeer) |> deliverOnMainQueue).start(next: { [weak avatars] peers, accountPeer, chatPeer in
                 avatars?.update([accountPeer] + peers.map { $0.peer._asPeer() })
                 update(.record([
                     "ready": .bool(true),
-                    "isGroup": .bool(chatPeer.isGroup || chatPeer.isSupergroup),
+                    "isGroup": .bool(chatPeer.isGroup),
+                    "isSupergroup": .bool(chatPeer.isSupergroup),
                     "account": peerRecord(accountPeer, subscribers: nil),
                     "peers": .list(peers.map { peerRecord($0.peer._asPeer(), subscribers: $0.subscribers) }),
                 ]))

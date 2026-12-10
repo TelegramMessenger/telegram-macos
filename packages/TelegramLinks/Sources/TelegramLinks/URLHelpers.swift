@@ -1,9 +1,6 @@
 import Foundation
-import AppKit
-import Postbox
 import TelegramCore
 import MtProtoKit
-import Colors
 import Strings
 
 public func escape(with link:String, addPercent: Bool = true) -> String {
@@ -143,6 +140,7 @@ public enum ParsedSendGramsRecipient: Equatable {
 
 public enum ParsedSendGramsLink: Equatable {
     case wallet
+    case staking
     case send(recipient: ParsedSendGramsRecipient, amount: Int64?)
     case invalid
 }
@@ -152,6 +150,11 @@ private let keyURLSendGramsRecipient = "to"
 private let keyURLSendGramsAmount = "amount"
 private let sendGramsDecimalDigits = 9
 private let sendGramsDigits = CharacterSet(charactersIn: "0123456789")
+
+func isSendGramsStakingPath(_ value: String) -> Bool {
+    let path = value.prefix { $0 != "?" && $0 != "#" }.lowercased()
+    return path == sendGramsPath + "/stake" || path == sendGramsPath + "/stake/"
+}
 
 func isSendGramsWebPath(_ value: String) -> Bool {
     var path = value.components(separatedBy: "?")[0]

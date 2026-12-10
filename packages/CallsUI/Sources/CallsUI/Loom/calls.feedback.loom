@@ -22,7 +22,7 @@ state submitted = false
 
 component ReasonSwitch(title, on, id) {
     HStack(spacing: 0) { Text(title).font(.row).color(.text).lineLimit(1).padding(bottom: 1, trailing: 8); Spacer(); RowSwitch(on: on) }
-        .padding(h: 14).frame(height: 40).fillWidth().pressColor(.highlight).onTap { emit("toggle", id) }.id(id)
+        .padding(h: rowInset).frame(height: listRowHeight).fillWidth().pressColor(.highlight).onTap { emit("toggle", id) }.id(id)
 }
 
 func allReasons() = [

@@ -108,19 +108,16 @@ enum ChatInputPartHandlers {
         switch (kind, name) {
         case ("keyboard", "update"):
             state["motion"] = .int(0)
-            state["kb"] = .record(LoomRecord(["width": arg(0), "scale": arg(1), "radius": arg(2), "rows": arg(3), "revision": arg(4)]))
+            state["kb"] = .record(LoomRecord(["width": arg(0), "scale": arg(1), "radius": arg(2), "content": arg(3), "revision": arg(4)]))
             return true
         case ("keyboard", "resize"):
-            var radius: Value = .null
-            var rows: Value = .null
-            var revision: Value = .null
-            if case let .record(kb)? = state["kb"] {
-                radius = kb["radius"] ?? .null
-                rows = kb["rows"] ?? .null
-                revision = kb["revision"] ?? .null
-            }
+            let dimensions = ["width": arg(0), "scale": arg(1)]
             state["motion"] = arg(2)
-            state["kb"] = .record(LoomRecord(["width": arg(0), "scale": arg(1), "radius": radius, "rows": rows, "revision": revision]))
+            if case let .record(kb)? = state["kb"] {
+                state["kb"] = .record(kb.merging(dimensions))
+            } else {
+                state["kb"] = .record(LoomRecord(dimensions))
+            }
             return true
         case ("trimpill", "update"):
             let value = arg(0)

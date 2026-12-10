@@ -6,7 +6,9 @@ meta swipeBackUsesDistanceThreshold = true
 
 import generalSettings
 
-state data = ["ready": false, "liteMode": false, "spellWhileTyping": false, "spellGrammar": false, "spellAuto": false, "emojiReplacements": false, "predictEmoji": true, "bigEmoji": false, "showAssistant": false, "contactsTab": false, "callsTab": false, "statusBar": false, "previewChats": false, "rtf": false, "largePhotos": false, "forceTouch": "", "sending": "enter", "profileId": false, "plugins": false, "loomDeveloper": false] from generalSettings.state()
+state data = ["ready": false, "liteMode": false, "spellWhileTyping": false, "spellGrammar": false, "spellAuto": false, "emojiReplacements": false, "predictEmoji": true, "bigEmoji": false, "showAssistant": false, "contactsTab": false, "callsTab": false, "statusBar": false, "previewChats": false, "rtf": false, "largePhotos": false, "forceTouch": nil, "sending": "enter", "profileId": false, "plugins": false, "loomDeveloper": false] from generalSettings.state()
+
+let forceTouchActions = ["edit": 0, "reply": 1, "forward": 2, "react": 4]
 
 on toggle(id) { generalSettings.toggle(id) }
 
@@ -15,11 +17,11 @@ component CheckRow(title, id, on) {
 }
 
 component TableHeader(text) {
-    Text(text).font(.caption).color(.listGray).markdown().padding(leading: 34, top: 4, bottom: 5, trailing: 20)
+    Text(text).font(.caption).color(.listGray).markdown().padding(leading: headerInset, top: 4, bottom: 5, trailing: pageInset)
 }
 
 component TableFooter(text) {
-    Text(text).font(.caption).color(.listGray).markdown().padding(leading: 34, top: 5, bottom: 0, trailing: 20)
+    Text(text).font(.caption).color(.listGray).markdown().padding(leading: headerInset, top: 5, bottom: 0, trailing: pageInset)
 }
 
 SettingsScreen {
@@ -88,13 +90,13 @@ SettingsScreen {
         SectionGap().frame(height: 16)
         TableHeader(text: l10n("GeneralSettings.ForceTouchHeader"))
         Card {
-            CheckRow(title: l10n("GeneralSettings.ForceTouch.Reply"), id: "forceTouchReply", on: data.forceTouch == "reply").onTap { generalSettings.setForceTouch("reply") }
+            CheckRow(title: l10n("GeneralSettings.ForceTouch.Reply"), id: "forceTouchReply", on: data.forceTouch == forceTouchActions.reply).onTap { generalSettings.setForceTouch("reply") }
             RowSeparator()
-            CheckRow(title: l10n("GeneralSettings.ForceTouch.Edit"), id: "forceTouchEdit", on: data.forceTouch == "edit").onTap { generalSettings.setForceTouch("edit") }
+            CheckRow(title: l10n("GeneralSettings.ForceTouch.Edit"), id: "forceTouchEdit", on: data.forceTouch == forceTouchActions.edit).onTap { generalSettings.setForceTouch("edit") }
             RowSeparator()
-            CheckRow(title: l10n("GeneralSettings.ForceTouch.Forward"), id: "forceTouchForward", on: data.forceTouch == "forward").onTap { generalSettings.setForceTouch("forward") }
+            CheckRow(title: l10n("GeneralSettings.ForceTouch.Forward"), id: "forceTouchForward", on: data.forceTouch == forceTouchActions.forward).onTap { generalSettings.setForceTouch("forward") }
             RowSeparator()
-            CheckRow(title: l10n("GeneralSettings.ForceTouch.React"), id: "forceTouchReact", on: data.forceTouch == "react").onTap { generalSettings.setForceTouch("react") }
+            CheckRow(title: l10n("GeneralSettings.ForceTouch.React"), id: "forceTouchReact", on: data.forceTouch == forceTouchActions.react).onTap { generalSettings.setForceTouch("react") }
         }
         SectionGap().frame(height: 16)
         TableHeader(text: l10n("GeneralSettings.InputSettings"))

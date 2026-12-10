@@ -7,7 +7,7 @@ Many entries below name the TGUIKit, GeneralRows or InputDataController class th
 ## Screens, overrides and tools in the app
 
 - Bundled screens are `packages/<Package>/Sources/<Package>/Loom/<id>.loom`, compiled at build time by `LoomScreensPlugin` (the `loom-screens` tool in `packages/LoomTelegram`) or by hand with `tools/loom/compile-screens.sh`, which skips module-only files.
-- The Telegram host profile (prelude, libraries, strings) is in `packages/LoomTelegram`; use `loomc-telegram` (`packages/LoomTelegram/Sources/loomc-telegram`) when you need the Telegram prelude and libraries on the command line. `tools/loom/loom docs prelude` and `tools/loom/loom docs libraries` print them (the engine's bare `loomc` has neither); the prelude reference is [prelude.md](../../packages/LoomTelegram/Sources/LoomTelegram/Resources/prelude.md).
+- The Telegram host profile (prelude, libraries, strings) is in `packages/LoomTelegram`; use `loomc-telegram` (`packages/LoomTelegramCLI/Sources/loomc-telegram`) when you need the Telegram prelude and libraries on the command line. `tools/loom/loom docs prelude` and `tools/loom/loom docs libraries` print them (the engine's bare `loomc` has neither); the prelude reference is [prelude.md](../../packages/LoomTelegram/Sources/LoomTelegram/Resources/prelude.md).
 - Debug builds read overrides from `~/Library/Application Support/Telegram Loom Screens/<id>.loom` (with `<id>.default.loom` written next to it and `components.loom` compiled with the Telegram prelude). Overrides written through the app's tools are signed; outside Debug the app ignores unsigned files.
 - In a Debug app, ⌘⌥L opens the front screen in the Loom editor.
 - `loom_strings` searches `Telegram-Mac/en.lproj/Localizable.strings`.
@@ -19,7 +19,7 @@ Many entries below name the TGUIKit, GeneralRows or InputDataController class th
 
 ## Libraries and handlers
 
-- `ui`, `store`, `account`, `navigate` and `telegram` are Telegram host libraries (`packages/LoomTelegram/Sources/LoomTelegram/TelegramLibraries.swift`); `loom_docs libraries` lists them with access levels. `ui.pass()` calls `LoomView.passEvent()`.
+- `ui`, `store`, `account`, `navigate` and `telegram` are Telegram host libraries (`packages/LoomTelegram/Sources/LoomTelegram/Resources/TelegramLibraries.json`); `loom_docs libraries` lists them with access levels. `ui.pass()` calls `LoomView.passEvent()`.
 - `ui.confirm(event, title, text, button, destructive, cancel)` replaces legacy `verifyAlert`; a nil title shows the app name. App example: `Button(l10n("LogoutOptions.LogOut")) { ui.confirm("logoutConfirmed", l10n("Account.Confirm.Logout"), l10n("Account.Confirm.LogoutButton"), true) }` with `on logoutConfirmed() { account.logout() }`.
 - Source example from the app: `state canAddAccount = true from account.canAdd()`.
 - `store` keeps a document's data in the account database (Postbox) under the namespace the host gives the screen, widget or document.
@@ -74,7 +74,7 @@ Many entries below name the TGUIKit, GeneralRows or InputDataController class th
 - TGUIKit `BadgeNode` count badges are `cornerRadius(height / 2, curve: "drawn")` (0 px difference to BadgeNode, digits included). `curve: "drawn"` also matches a TGUIKit `View` that fills a clipped path with `CGContext.round`, and the `ScrollableSegmentView` selector during size animations.
 - `cornerRadius(n, curve: "path")` matches how `GeneralRowContainerView` rounds a card with its `CAShapeLayer` mask (radii scaled like `CGPath(roundedRect:)` and the per-corner mask arcs).
 - `shadow(..., path: false)` matches a TGUIKit layer shadow without a `shadowPath` (glows).
-- `gradient(start: [0, 1], end: [1, 0])` is TelegramTheme `PremiumGradientView` (bottom-left to top-right).
+- `gradient(start: [0, 1], end: [1, 0])` runs bottom-left to top-right, like the premium gradient.
 - `gradient(type: "wallpaper", phase:)` is TGUIKit `AnimatedGradientBackgroundView` (chat wallpaper): the morph equals `animateEvent(.animated(duration: 0.5, curve: .spring))`; the app steps `phase` down by one per event. Two colours = TGUIKit `BackgroundGradientView`; `pattern:` = `BackgroundView`'s pattern image; `canvas: "screen"` = `PreviewRowItem` (a `BackgroundView` sized `table.frame.size` inside a card).
 - The Telegram prelude's `Wallpaper()` is `gradient(type: "wallpaper")` without `colors`: it draws the theme's chat background.
 - `gradient(space:, samples: 8)` reproduces `PeerInfoCardAppearance.updateCard`: 8 samples of the profile backdrop across each card, the host table calling `setGradientSpaceOffset` on scroll.

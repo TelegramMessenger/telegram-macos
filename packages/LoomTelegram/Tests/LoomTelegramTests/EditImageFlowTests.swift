@@ -67,7 +67,7 @@ final class EditImageFlowTests: XCTestCase {
     private func makeScreen(initial: Value, harness: Harness) throws -> (Document, LoomRuntime) {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0 ..< 4 { root.deleteLastPathComponent() }
-        let source = try String(contentsOf: root.appendingPathComponent("AvatarEditorUI/Sources/AvatarEditorUI/Loom/avatar.editimage.loom"), encoding: .utf8)
+        let source = try String(contentsOf: root.appendingPathComponent("ImageCanvasUI/Sources/ImageCanvasUI/Loom/avatar.editimage.loom"), encoding: .utf8)
         let libraries = LoomTelegramLibraries.registry()
 
         libraries.implementSource("editImage.state") { _, _, update in

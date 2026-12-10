@@ -69,8 +69,8 @@ public enum LoomPluginMetadata {
     }
 
     public static func developerObject(_ bytes: Data) throws -> [String: Any] {
-        let invalid = LoomPluginError.invalid("Expected a JSON object within 64 KiB")
-        guard bytes.count <= 64 << 10 else { throw invalid }
+        let invalid = LoomPluginError.invalid("Expected a JSON object within \(LoomPluginPackage.maxSource >> 10) KiB")
+        guard bytes.count <= LoomPluginPackage.maxSource else { throw invalid }
         lock.lock()
         let parse = service
         let fixture = fixtureObject

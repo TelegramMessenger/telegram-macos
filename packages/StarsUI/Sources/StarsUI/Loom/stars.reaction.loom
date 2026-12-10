@@ -279,7 +279,7 @@ FillScreen(bottom: 0) {
         }
         let sentAmount = myReaction().amount
         Text(sentAmount != nil ? l10n("Stars.ReactScreen.SentValue_other", sentAmount) : l10n("Stars.ReactScreen.Info", details.targetTitle ?? ""))
-            .font(.body).textAlign(.center).markdown("medium").disabled(true).padding(h: 20).fillWidth().id("info")
+            .font(.body).textAlign(.center).markdown("medium").disabled(true).padding(h: pageInset).fillWidth().id("info")
         if live {
             Spacer().frame(height: 12)
             LivePreview(peer: details.own, value: value)
@@ -301,7 +301,7 @@ FillScreen(bottom: 0) {
         }
         Button {
             Text(spans: inlineStar(l10n("Stars.ReactScreen.Send_other", "🤡  ", value), "image:Icon_Peer_Premium"))
-                .font(size: 13, weight: .medium).color(.accentText).textAlign(.center).padding(h: 20)
+                .font(size: 13, weight: .medium).color(.accentText).textAlign(.center).padding(h: pageInset)
         }.fillWidth().frame(height: 40).justify(.center).pixelCenter("round").background(.accent)
             .cornerRadius(20, curve: "continuous").pressScale(1.03)
             .accessibility(l10n("Stars.ReactScreen.Send_other", "", value), role: "button")

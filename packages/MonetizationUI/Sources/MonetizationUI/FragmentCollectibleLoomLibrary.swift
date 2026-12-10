@@ -2,7 +2,6 @@ import Cocoa
 import ColorPalette
 import CurrencyFormat
 import InputDataUI
-import LocalAnimations
 import LoomCore
 import LoomTelegram
 import LoomUI
@@ -11,7 +10,7 @@ import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 import TelegramIconsTheme
-import TelegramMedia
+import TelegramMediaResources
 import TelegramTheme
 import TelegramUtils
 import TGUIKit
@@ -207,7 +206,8 @@ private final class CollectibleImages: LoomImageSource {
             return LoomImageRequest { disposable.dispose() }
         }
         if name == Self.brilliantName {
-            let file = LocalAnimatedSticker.brilliant_static.file
+            let resource = LocalBundleResource(name: "brilliant_static", ext: "tgs")
+            let file = TelegramMediaFile(fileId: MediaId(namespace: 0, id: MediaId.Id(resource.name.hashValue)), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "application/x-tgsticker", size: nil, attributes: [.Sticker(displayText: "", packReference: nil, maskData: nil), .Animated, .FileName(fileName: "telegram-animoji.tgs")], alternativeRepresentations: [])
             let dimensions = file.dimensions?.size ?? NSMakeSize(512, 512)
             let arguments = TransformImageArguments(corners: ImageCorners(), imageSize: dimensions.aspectFitted(size), boundingSize: size, intrinsicInsets: NSEdgeInsets(), scale: scale)
             let signal = chatMessageAnimatedSticker(postbox: account.postbox, file: .standalone(media: file), small: false, scale: scale, size: dimensions.aspectFitted(NSMakeSize(64, 64)), fetched: true, thumbAtFrame: 0, isVideo: false)

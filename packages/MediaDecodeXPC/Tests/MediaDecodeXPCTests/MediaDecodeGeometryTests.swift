@@ -1,5 +1,7 @@
 import XCTest
 import CoreImage
+import CoreMedia
+import CoreVideo
 @testable import MediaDecodeXPC
 
 final class MediaDecodeGeometryTests: XCTestCase {
@@ -38,6 +40,20 @@ final class MediaDecodeGeometryTests: XCTestCase {
         var pixels = [UInt8](repeating: 0, count: 8)
         context.render(image, toBitmap: &pixels, rowBytes: 8, bounds: CGRect(x: 0, y: 0, width: 2, height: 1), format: .RGBA8, colorSpace: CGColorSpace(name: CGColorSpace.sRGB))
         XCTAssertEqual(pixels, [0, 0, 255, 255, 255, 0, 0, 255])
+    }
+
+    func testAlphaPlanarFrameKeepsItsAlphaInTheImage() throws {
+        let info = try XCTUnwrap(info([1, 0, 0, 1, 0, 0]))
+        var buffer: CVPixelBuffer?
+        XCTAssertEqual(CVPixelBufferCreate(nil, 100, 100, MediaDecodePixels.alphaPlanarFormat, [kCVPixelBufferIOSurfacePropertiesKey: [:]] as CFDictionary, &buffer), kCVReturnSuccess)
+        let frame = MediaDecodeVideoFrame(pixelBuffer: try XCTUnwrap(buffer), pts: .zero, duration: .zero)
+        let image = try XCTUnwrap(MediaDecodeImages.image(frame, info: info, maximumSize: CGSize(width: 40, height: 40)))
+        XCTAssertEqual(image.width, 40)
+        XCTAssertEqual(image.height, 40)
+        XCTAssertFalse([CGImageAlphaInfo.none, .noneSkipFirst, .noneSkipLast].contains(image.alphaInfo))
+        var pixels = [UInt8](repeating: 255, count: 40 * 40 * 4)
+        CIContext(options: [.useSoftwareRenderer: true]).render(CIImage(cgImage: image), toBitmap: &pixels, rowBytes: 40 * 4, bounds: CGRect(x: 0, y: 0, width: 40, height: 40), format: .RGBA8, colorSpace: CGColorSpace(name: CGColorSpace.sRGB))
+        XCTAssertEqual(stride(from: 3, to: pixels.count, by: 4).map { pixels[$0] }.max(), 0)
     }
 
     func testInvalidTransformIsRejected() {

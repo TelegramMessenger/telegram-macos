@@ -1,33 +1,19 @@
 import "./plugin.parts.loom"
+import ui
 title "Plugins.Title"
-meta done = "Plugins.Add"
-meta doneState = "bar"
 meta analytics = "settings.plugins"
 
 state plugins = []
 state journal = []
+state journalLimit = 10
 state selected = null
-state error = ""
 state busy = false
 state available = true
 state requiresNewerOS = false
 state showHeading = false
-state bar = ["title": "Plugins.Add", "enabled": true, "hidden": false, "loading": false]
+state autoUpdates = true
+state updatable = false
 
-func doneBar() = ["title": "Plugins.Add", "enabled": !busy && available, "hidden": requiresNewerOS, "loading": busy]
-
-on appear() { bar = doneBar() }
-on sync() { bar = doneBar() }
-on done() { if !busy && available { emit("add") } }
-
-component PluginActionButton(title, disabled, id) {
-    Button {
-        Text(title).font(size: 13, weight: .medium).color(.accentText).lineLimit(1).textAlign(.center)
-    }.spacing(0).justify(.center).pixelCenter().padding(h: 20).frame(height: 36)
-        .background(.accent).pressColor(color(.accent, 0.85)).pressScale(1.03).pressOpacity(1)
-        .cornerRadius(10, curve: "continuous").clip().disabled(disabled).opacity(disabled ? 0.5 : 1)
-        .id(id)
-}
 
 component PluginEmptyState() {
     VStack(spacing: 0, alignment: .center) {
@@ -35,87 +21,126 @@ component PluginEmptyState() {
         Text(l10n("Plugins.EmptyTitle")).font(size: 15, weight: .medium).color(.text).textAlign(.center).padding(top: 16).fillWidth()
         Text(l10n("Plugins.EmptyDescription")).font(.body).color(.listGray).textAlign(.center).padding(top: 6).frame(maxWidth: 340)
     }.padding(h: 40, top: 30, bottom: 24).frame(minHeight: 250).fillWidth().id("empty")
+}
+
+component PluginAddRow() {
     Card {
-        Row(id: "emptyAdd", enabled: !busy && available) {
+        Row(id: "add", enabled: !busy && available) {
             RowTitle(text: l10n("Plugins.Add"), color: "accent", enabled: !busy && available)
             Spacer()
         }.onTap { if !busy && available { emit("add") } }
     }
 }
 
+func pluginMenu(plugin) = [["title": l10n("Plugins.Details"), "id": ["details", plugin.id], "icon": "menu_show_info"]]
+    + (plugin.pendingUpdate != "" ? [["title": l10n("Plugins.ShowChanges"), "id": ["showChanges", plugin.id], "icon": "menu_show"],
+                                     ["title": l10n("Plugins.UseUpdate"), "id": ["useUpdate", plugin.id], "icon": "menu_reload"],
+                                     ["title": l10n("Plugins.KeepEditing"), "id": ["keepEditing", plugin.id], "icon": "menu_tag_rename"]] : [])
+    + (plugin.availableUpdate != "" && !plugin.updateNeedsApp ? [["title": l10n("Plugins.ReviewUpdate"), "id": ["reviewUpdate", plugin.id], "icon": "menu_reload"]] : [])
+    + (plugin.updateNeedsApp ? [["title": l10n("Plugins.UpdateTelegramButton"), "id": ["updateApp", plugin.id], "icon": "menu_reload"]] : [])
+    + (plugin.editable ? [["title": l10n("Plugins.EditInDeveloper"), "id": ["edit", plugin.id], "icon": "menu_edit"]] : [])
+    + (plugin.modified ? [["title": l10n("Plugins.Restore"), "id": ["restore", plugin.id], "icon": "menu_reset"]] : [])
+    + [["separator": true], ["title": l10n("Plugins.Uninstall"), "id": ["remove", plugin.id], "icon": "menu_delete", "destructive": true]]
+
+func pluginWithRow(id) = find(plugins, p => id == "open:\(p.id)")
+
+on more(id) {
+    let plugin = find(plugins, p => p.id == id)
+    if plugin != nil { ui.menu("pluginMenu", pluginMenu(plugin)) }
+}
+
+on menu(id) {
+    let plugin = pluginWithRow(id)
+    if plugin != nil { ui.menu("pluginMenu", pluginMenu(plugin)) }
+}
+
+on pluginMenu(pick) {
+    let action = pick[0]
+    let id = pick[1]
+    if action == "details" { emit("details", id) }
+    if action == "showChanges" { emit("showChanges", id) }
+    if action == "useUpdate" { emit("useUpdate", id) }
+    if action == "reviewUpdate" { emit("reviewUpdate", id) }
+    if action == "updateApp" { emit("updateApp", id) }
+    if action == "keepEditing" { emit("keepEditing", id) }
+    if action == "edit" { emit("edit", id) }
+    if action == "restore" { emit("restore", id) }
+    if action == "remove" { emit("remove", id) }
+}
+
 component PluginCard(plugin) {
     Card {
         VStack(spacing: 10, alignment: .leading) {
-            HStack(spacing: 14, alignment: .center) {
-                PluginIdentity(plugin: plugin)
-                Toggle(value: plugin.enabled).onChange { emit("enable", plugin.id) }.onTap { emit("enable", plugin.id) }.id("enable:\(plugin.id)").accessibility(l10n("Plugins.Enabled"))
+            HStack(spacing: 12, alignment: .top) {
+                PluginIcon(plugin: plugin)
+                PluginTitleLines(plugin: plugin).grow(1)
+                HStack(spacing: 12, alignment: .center) {
+                    Toggle(value: plugin.enabled).onChange { emit("enable", plugin.id) }.onTap { emit("enable", plugin.id) }.id("enable:\(plugin.id)").accessibility(l10n("Plugins.Enabled"))
+                    ImageButton(image: "icon.inviteLinkMore", width: 20, height: 20, highlightImage: "icon.inviteLinkMoreActive")
+                        .accessibility(l10n("VoiceOver.Common.More")).tapOnPress().onTap { emit("more", plugin.id) }.id("more:\(plugin.id)")
+                }
             }.fillWidth()
             if plugin.notice != "" && plugin.enabled { Text(plugin.notice).font(size: 12).color(.secondary).fillWidth() }
             if plugin.notice != "" && !plugin.enabled { Text(plugin.notice).font(size: 12).color(.red).fillWidth() }
+            if plugin.pendingUpdate != "" && !plugin.updateDismissed {
+                Text(plugin.pendingUpdate).font(size: 12, weight: .semibold).color(.accent).fillWidth().id("copyUpdate:\(plugin.id)")
+            }
+            if plugin.availableUpdate != "" {
+                Text(pluginUpdateNotice(plugin)).font(size: 12, weight: .semibold).color(.accent).fillWidth().id("availableUpdate:\(plugin.id)")
+            }
             Text(plugin.granted).font(size: 12).color(.secondary).fillWidth()
-        }.padding(h: 14, v: 14).fillWidth()
-        RowSeparator()
-        Row(id: "details:\(plugin.id)") {
-            RowTitle(text: l10n("Plugins.Details"))
-            Spacer()
-            RowNext()
-        }.onTap { emit("details", plugin.id) }
-        if plugin.pendingUpdate != "" && !plugin.updateDismissed {
+        }.padding(h: rowInset, v: 14).fillWidth()
+        if plugin.enabled && plugin.opens != "" {
             RowSeparator()
-            PluginCopyUpdate(plugin: plugin)
+            ActionRow(title: l10n("Plugins.Open"), id: "open:\(plugin.id)", color: "accent").onTap { emit("open", plugin.id) }
         }
-        PluginEditRows(plugin: plugin)
-        RowSeparator()
-        ActionRow(title: l10n("Plugins.Uninstall"), id: "remove:\(plugin.id)", color: "red").onTap { emit("remove", plugin.id) }
-    }
+    }.onMenu { emit("more", plugin.id) }
 }
 
-Screen {
+SettingsScreen {
     if showHeading {
         HStack(spacing: 12, alignment: .center) {
             if selected == null {
                 Text(l10n("Plugins.Title")).font(size: 20, weight: .semibold).color(.text)
                 Spacer()
-                if !requiresNewerOS {
-                    PluginActionButton(title: l10n("Plugins.Add"), disabled: busy || !available, id: "add").onTap { if !busy && available { emit("add") } }
-                }
             } else {
                 Button(l10n("Plugins.Back")) { emit("details", "") }.id("back")
                 Spacer()
                 Button(l10n("Plugins.Uninstall")) { emit("remove", selected.id) }.id("uninstall")
             }
-        }.padding(h: 20, top: 20, bottom: 0).fillWidth()
+        }.padding(h: pageInset, top: 20, bottom: 0).fillWidth()
     }
     SectionGap()
-    if error != "" {
-        Card(trailing: 0) {
-            Text(error).font(.body).color(.red).padding(h: 14, v: 12).fillWidth()
-        }
-        SectionGap()
-    }
     if !available {
         Card(trailing: 0) {
-            Text(requiresNewerOS ? l10n("Plugins.RequiresNewerMacOS") : l10n("Plugins.Unavailable")).font(.body).color(.secondary).padding(h: 14, v: 14).fillWidth()
+            Text(requiresNewerOS ? l10n("Plugins.RequiresNewerMacOS") : l10n("Plugins.Unavailable")).font(.body).color(.secondary).padding(h: rowInset, v: 14).fillWidth()
         }
     } else {
-        if busy {
-            Card(trailing: 0) {
-                HStack(spacing: 10, alignment: .center) {
-                    Spinner().frame(width: 16, height: 16)
-                    Text(l10n("Plugins.Preparing")).font(.body).color(.secondary)
-                    Spacer()
-                }.padding(h: 14, v: 12).fillWidth()
-            }
+        if !(showHeading && selected != null) {
+            PluginAddRow()
             SectionGap()
         }
         if showHeading && selected != null {
-            PluginDetails(plugin: selected, journal: journal, uninstall: false)
+            PluginDetails(plugin: selected, journal: journal, uninstall: false, limit: journalLimit) {
+            slot journalMore { ActionRow(title: l10n("Plugins.JournalShowMore"), id: "journalMore").onTap { journalLimit = journalLimit + 30 } }
+        }
         } else if plugins.count == 0 {
             PluginEmptyState()
         } else {
             for plugin, i in plugins key plugin.id {
                 if i > 0 { SectionGap() }
                 PluginCard(plugin: plugin)
+            }
+            if updatable {
+                SectionGap()
+                Card(trailing: 0) {
+                    HStack(spacing: 10, alignment: .center) {
+                        RowTitle(text: l10n("Plugins.AutoUpdates"))
+                        Spacer()
+                        Toggle(value: autoUpdates).onChange { emit("autoUpdates") }.onTap { emit("autoUpdates") }.id("autoUpdates").accessibility(l10n("Plugins.AutoUpdates"))
+                    }.padding(h: rowInset).frame(minHeight: listRowHeight).fillWidth()
+                }
+                Footer(text: l10n("Plugins.AutoUpdatesFooter"))
             }
         }
     }

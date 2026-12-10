@@ -73,3 +73,24 @@ public final class ChatAssistantWidgetAttribute: MessageAttribute {
 
     public func encode(_ encoder: PostboxEncoder) {}
 }
+
+public protocol ChatEmbeddedCard: AnyObject {
+    var revision: Int { get }
+    func estimatedHeight(for width: CGFloat) -> CGFloat
+    func measure(width: CGFloat) -> CGFloat
+    func view(width: CGFloat) -> NSView
+}
+
+public final class ChatEmbeddedCardAttribute: MessageAttribute {
+    public let card: ChatEmbeddedCard?
+
+    public init(_ card: ChatEmbeddedCard) {
+        self.card = card
+    }
+
+    public init(decoder: PostboxDecoder) {
+        card = nil
+    }
+
+    public func encode(_ encoder: PostboxEncoder) {}
+}

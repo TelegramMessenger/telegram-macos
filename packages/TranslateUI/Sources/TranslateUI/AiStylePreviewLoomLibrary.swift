@@ -7,7 +7,6 @@ import LoomTelegram
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
-import TelegramMedia
 
 public struct StylePreviewInfo: Equatable {
     let title: String?

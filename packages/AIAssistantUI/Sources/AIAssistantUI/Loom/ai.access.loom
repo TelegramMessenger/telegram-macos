@@ -2,10 +2,10 @@ title "AIAssistant.SafetyController.AgentAccess"
 
 import aiAccess
 
-state access = ["general": ["id": "general", "key": "", "name": "", "level": "full", "folders": 0], "agents": []] from aiAccess.list()
+state access = ["general": ["key": "", "level": "full", "folders": []], "agents": []] from aiAccess.list()
 
-component AccessRow(id, title, key, level, folders) {
-    LinkRow(title: title, id: id, value: (level == "full" ? "" : (level == "ask" ? l10n("AIAssistant.SafetyController.AskBeforeEveryChange") : l10n("AIAssistant.SafetyController.ReadOnly")) + " · ") + (folders == 0 ? l10n("AIAssistant.SafetyController.AllChats") : l10n("AIAssistant.SafetyController.Folders_other", folders)))
+component AccessRow(id, title, key, level, folderCount) {
+    LinkRow(title: title, id: id, value: (level == "full" ? "" : (level == "ask" ? l10n("AIAssistant.SafetyController.AskBeforeEveryChange") : l10n("AIAssistant.SafetyController.ReadOnly")) + " · ") + (folderCount == 0 ? l10n("AIAssistant.SafetyController.AllChats") : l10n("AIAssistant.SafetyController.Folders_other", folderCount)))
         .onTap { aiAccess.open(key, title) }
 }
 
@@ -13,10 +13,10 @@ Screen {
     SectionGap()
     Header(text: l10n("AIAssistant.SafetyController.Agents"))
     Card {
-        AccessRow(id: "general", title: l10n("AIAssistant.SafetyController.GeneralAssistant"), key: access.general.key, level: access.general.level, folders: access.general.folders)
+        AccessRow(id: "general", title: l10n("AIAssistant.SafetyController.GeneralAssistant"), key: access.general.key, level: access.general.level, folderCount: count(access.general.folders))
         for agent in access.agents key agent.id {
             RowSeparator()
-            AccessRow(id: agent.id, title: agent.name, key: agent.key, level: agent.level, folders: agent.folders)
+            AccessRow(id: "agent." + agent.id, title: agent.name, key: agent.key, level: agent.level, folderCount: agent.folderCount)
         }
     }
     Footer(text: l10n("AIAssistant.SafetyController.AgentAccessInfo"))

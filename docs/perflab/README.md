@@ -142,7 +142,7 @@ tools/perflab/run.sh gallery-release native -PerfLabPrefer native -PerfLabFootpr
 
 ## Session soak lab
 
-`-PerfLab session-soak` (`Telegram-Mac/app/SessionSoakLab.swift`) simulates a heavy session on the real account and reports what stays alive after the screens close. Nothing is sent, read or marked: `ChatReadOnlyLab.isEnabled` (ChatUI, DEBUG) turns off read marking, interactive reading of mentions and reactions, view counting and sponsored messages for every chat the lab opens.
+`-PerfLab session-soak` (`packages/AppLabs/Sources/AppLabs/SessionSoakLab.swift`) simulates a heavy session on the real account and reports what stays alive after the screens close. Nothing is sent, read or marked: `ChatReadOnlyLab.isEnabled` (ChatUI, DEBUG) turns off read marking, interactive reading of mentions and reactions, view counting and sponsored messages for every chat the lab opens.
 
 1. Picks `-PerfLabChats` (10) chats from the main list with no unread messages, unread mark, unseen mentions, reactions, poll votes or stories, no draft and no sensitive or restricted content; never secret chats, bots, forums, Saved Messages or service chats. Groups and channels with at least 10 local photos/videos come first. `-PerfLabSkipChats n` starts further down the list; a chat that does not open within 20 s is replaced by the next one.
 2. For each chat: opens it the way the chat list does (`navigateToChat`), scrolls up until `-PerfLabScrollMessages` (150) messages were on screen, back to the bottom, opens the profile through `chatInteraction.openInfo`, switches to the Media tab, then goes back to the chat and to the chat list. Then the account's own profile on the Gifts tab (`-PerfLabGifts 0` skips it).
@@ -169,7 +169,7 @@ tools/perflab/run.sh session-soak quick -PerfLabChats 3 -PerfLabIdleSeconds 20 -
 
 ## Active use lab
 
-`-PerfLab active-use` (`Telegram-Mac/app/ActiveUseLab.swift`) drives one session of typical use and reports the footprint distribution, for the goal "under 100 MB in 90% of active use". Reading is off as in the soak lab (`ChatReadOnlyLab`).
+`-PerfLab active-use` (`packages/AppLabs/Sources/AppLabs/ActiveUseLab.swift`) drives one session of typical use and reports the footprint distribution, for the goal "under 100 MB in 90% of active use". Reading is off as in the soak lab (`ChatReadOnlyLab`).
 
 Phases, in order: `settle`, `baseline`, `chat0…chatN` (open each chat, scroll up `-PerfLabScrollSteps` × `-PerfLabScrollStep` px, back to the latest), `gallery` (the newest photo or video of the first chat, `-PerfLabGalleryPages` pages, close), `panels` (the chat's emoji panel: scroll, stickers tab, scroll, close), `reactions` (the reaction picker of a visible message), `search` (types `-PerfLabSearch` into the chat list search, clears it), `switch` (`-PerfLabSwitchRounds` rounds over the first `-PerfLabSwitchChats` chats), `idle` (`-PerfLabIdleSeconds`), `afterIdle`.
 

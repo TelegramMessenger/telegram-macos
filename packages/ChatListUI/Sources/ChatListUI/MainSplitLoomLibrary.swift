@@ -16,27 +16,56 @@ public struct MainSplitLoomLayout: Equatable {
     public let foldersCollapsedWidth: CGFloat
     public let foldersUnderWindowButtons: Bool
 
-    init(document: Document?) {
-        let meta = document?.meta ?? LoomRecord()
-        sidebarSide = meta["layout"]?.asString.flatMap(LoomSplitSidebarSide.init(rawValue:)) ?? .leading
-        foldersSide = meta["foldersSide"]?.asString.flatMap(LoomSplitSidebarSide.init(rawValue:)) ?? .leading
-        foldersWidth = Self.width(meta["foldersWidth"]) ?? 90
-        foldersCollapsedWidth = Self.width(meta["foldersCollapsedWidth"]) ?? foldersWidth
-        if case let .bool(underWindowButtons) = meta["foldersUnderWindowButtons"] {
-            foldersUnderWindowButtons = underWindowButtons
-        } else {
-            foldersUnderWindowButtons = true
-        }
+    init(document: Document?, layoutDocument: Document?) {
+        let layout = layoutDocument.map { LayoutResult.resolve($0, metadata: document?.meta ?? LoomRecord()) } ?? LoomRecord()
+        sidebarSide = layout["layout"]?.asString.flatMap(LoomSplitSidebarSide.init(rawValue:)) ?? .leading
+        foldersSide = layout["foldersSide"]?.asString.flatMap(LoomSplitSidebarSide.init(rawValue:)) ?? .leading
+        foldersWidth = CGFloat(layout["foldersWidth"]?.asFiniteDouble ?? 90)
+        foldersCollapsedWidth = CGFloat(layout["foldersCollapsedWidth"]?.asFiniteDouble ?? 90)
+        foldersUnderWindowButtons = layout["foldersUnderWindowButtons"]?.isTruthy ?? true
     }
 
-    private static func width(_ value: Value?) -> CGFloat? {
-        guard let width = value?.asDouble, width.isFinite, width >= 40 else { return nil }
-        return CGFloat(width.rounded())
+    private final class LayoutResult: LoomRuntimeDelegate {
+        private var layout = LoomRecord()
+
+        static func resolve(_ document: Document, metadata: LoomRecord) -> LoomRecord {
+            let result = LayoutResult()
+            #if DEBUG
+            let runtime = LoomDiagnostics().withRecording { LoomRuntime(document: document, trust: .app) }
+            #else
+            let runtime = LoomRuntime(document: document, trust: .app)
+            #endif
+            runtime.delegate = result
+            runtime.handle("resolveMainSplit", [.record(metadata)])
+            return result.layout
+        }
+
+        func loomRuntime(_ runtime: LoomRuntime, emitted name: String, args: [Value]) {
+            if name == "mainSplitLayout", case let .record(layout) = args.first {
+                self.layout = layout
+            }
+        }
+
+        func loomRuntimeNeedsFlush(_ runtime: LoomRuntime) {}
     }
 
     public static var current: Self {
         Self(document: document())
     }
+
+    init(document: Document?) {
+        self.init(document: document, layoutDocument: Self.bundledLayoutDocument)
+    }
+
+    private static let bundledLayoutDocument: Document? = {
+        if let url = Bundle.module.url(forResource: id, withExtension: "loomb", subdirectory: "Loom"),
+           let data = try? Data(contentsOf: url),
+           let document = try? Document(data: data, limits: .bundled) {
+            return document
+        }
+        guard let text = source.bundledSource else { return nil }
+        return try? LoomScreenSource.source(text).document()
+    }()
 
     private static func document() -> Document? {
         #if DEBUG

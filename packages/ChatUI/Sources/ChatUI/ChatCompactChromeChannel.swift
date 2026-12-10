@@ -22,6 +22,7 @@ extension ChatCompactChrome {
     }
 
     static let metadataWidth: CGFloat = 60
+    private static let nonprintingSignatureCharacters = CharacterSet.whitespacesAndNewlines.union(.controlCharacters)
 
     static func hasProfiles(_ message: Message) -> Bool {
         guard let channel = message.peers[message.id.peerId] as? TelegramChannel, case let .broadcast(info) = channel.info else { return false }
@@ -45,15 +46,16 @@ extension ChatCompactChrome {
         let font: NSFont = isList ? .normal(.short) : .normal(.small)
         let viewsString = NSAttributedString.initialize(string: max(1, max(0, viewCount)).prettyNumber, color: gray, font: font)
         guard let views = line(viewsString, interactions: TextViewInteractions()), views.layoutSize.width <= metadataWidth else { return nil }
-        let signatureName = message.attributes.compactMap { $0 as? AuthorSignatureMessageAttribute }.first?.signature
-        let signatureValue = profiles ? nil : signatureName
-        var signature: ChatHostSelectableText?
-        if let signatureValue {
-            guard let text = line(.initialize(string: signatureValue.prefixWithDots(13), color: gray, font: font), interactions: TextViewInteractions()) else {
+        let author = message.attributes.compactMap { $0 as? AuthorSignatureMessageAttribute }.first.flatMap { attribute -> (name: String, layout: ChatHostSelectableText)? in
+            let name = attribute.signature
+            guard !name.trimmingCharacters(in: nonprintingSignatureCharacters).isEmpty,
+                  let layout = line(.initialize(string: name.prefixWithDots(13), color: gray, font: font), interactions: TextViewInteractions()),
+                  ChatLoomDrawnRecord.validRect(CGRect(origin: .zero, size: layout.layoutSize)) else {
                 return nil
             }
-            signature = text
+            return (name, layout)
         }
+        let signature = profiles ? nil : author?.layout
         let icon: CGImage
         if isList {
             icon = presentation.icons.chatChannelViewsOutBubble
@@ -80,7 +82,7 @@ extension ChatCompactChrome {
         let share = !profiles && isIncoming && !message.isScheduledMessage && !interaction.assistantLayout && !interaction.isLogInteraction
             && !message.isCopyProtected(cachedData: interaction.presentation.cachedData)
         return Channel(views: views, viewsIcon: icon, signature: signature, viewsImageFrame: imageFrame, viewsFrame: viewsFrame, signatureFrame: signatureFrame,
-                       rightLead: x - (overlay ? 4 : 0), share: share, fullDatePrefix: signatureName.map { "\($0), " } ?? "",
+                       rightLead: x - (overlay ? 4 : 0), share: share, fullDatePrefix: author.map { "\($0.name), " } ?? "",
                        viewsTooltip: viewsTooltip(max(0, viewCount), forwardCount: message.attributes.compactMap { $0 as? ForwardCountMessageAttribute }.last?.count))
     }
 

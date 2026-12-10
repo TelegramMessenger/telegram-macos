@@ -1,4 +1,4 @@
-import AlertsUI
+import ModalAlerts
 import TelegramCore
 
 enum StarGiftAttributesFooter {

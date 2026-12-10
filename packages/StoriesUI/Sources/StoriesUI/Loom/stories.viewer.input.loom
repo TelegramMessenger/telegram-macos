@@ -4,13 +4,15 @@ meta structuralAnimation = 0
 
 state bar = [
     "kind": "",
+    "ready": false,
+    "reactionIcons": [:],
     "notice": ["w": 0, "h": 0],
     "mine": [
-        "views": "",
-        "enabled": false,
+        "hasStory": false,
+        "seenCount": nil,
+        "reactedCount": nil,
         "avatars": "",
         "avatarsW": 0,
-        "likes": "",
         "more": ["name": "", "w": 0, "h": 0],
         "delete": ["name": "", "w": 0, "h": 0],
         "likeIcon": ["name": "", "w": 0, "h": 0]
@@ -23,7 +25,7 @@ state bar = [
         "bg": "#00000099",
         "attach": ["x": 0, "y": 0, "icon": ["name": "", "w": 0, "h": 0], "press": ["name": "", "w": 0, "h": 0]],
         "field": ["x": 0, "y": 0, "w": 0, "h": 0],
-        "like": ["x": 0, "y": 0, "hasReaction": false, "icon": ["name": "", "w": 0, "h": 0], "press": ["name": "", "w": 0, "h": 0]],
+        "like": ["x": 0, "y": 0, "hasReaction": false, "wideInput": false, "emojiState": 0],
         "action": ["x": 0, "y": 0, "w": 0, "h": 0, "key": "", "glass": false, "tint": "", "label": "", "tooltip": "", "icon": ["name": "", "w": 0, "h": 0], "press": ["name": "", "w": 0, "h": 0], "dyn": ["name": "", "w": 0, "h": 0], "paid": ["on": false, "w": 0, "price": "", "bg": "", "fg": "", "star": ["name": "", "w": 0, "h": 0]]]
     ],
     "live": [
@@ -38,22 +40,35 @@ state bar = [
         "action": ["x": 0, "y": 0, "w": 0, "h": 0, "key": "", "glass": false, "tint": "", "label": "", "tooltip": "", "icon": ["name": "", "w": 0, "h": 0], "press": ["name": "", "w": 0, "h": 0], "dyn": ["name": "", "w": 0, "h": 0], "paid": ["on": false, "w": 0, "price": "", "bg": "", "fg": "", "star": ["name": "", "w": 0, "h": 0]]]
     ],
     "channel": [
-        "views": "",
+        "hasStory": false,
+        "seenCount": nil,
+        "reactedCount": nil,
+        "forwardCount": nil,
+        "decimalSeparator": ".",
         "sharable": false,
-        "likeCount": "",
-        "shareCount": "",
+        "hasOwnReaction": false,
         "hasReaction": false,
+        "wideInput": false,
+        "emojiState": 0,
         "viewsIcon": ["name": "", "w": 0, "h": 0],
         "share": ["name": "", "w": 0, "h": 0],
-        "repost": ["name": "", "w": 0, "h": 0],
-        "like": ["name": "", "w": 0, "h": 0],
-        "likePressed": ["name": "", "w": 0, "h": 0]
+        "repost": ["name": "", "w": 0, "h": 0]
     ]
 ]
 
 on update(v) {
     bar = v
 }
+
+func storyInputCompactCount(n, decimalSeparator, unit) {
+    let whole = (n - n % 1000) / 1000
+    let tenths = (n % 1000 - n % 100) / 100
+    return n < 1000 ? str(n)
+        : whole >= 1000 && unit < 3 ? storyInputCompactCount(whole, decimalSeparator, unit + 1)
+        : str(whole) + (tenths == 0 ? "" : decimalSeparator + str(tenths)) + ["K", "M", "B", "T"][unit]
+}
+
+func storyInputReactionGlyph(wideInput, emojiState) = wideInput ? (emojiState == 0 ? "emoji" : "stickers") : "like"
 
 component StoryInputIconButton(icon) {
     ZStack {
@@ -63,6 +78,9 @@ component StoryInputIconButton(icon) {
 }
 
 component StoryInputMine(m) {
+    let views = m.hasStory ? l10n("Story.MyInput.Views_other", m.seenCount ?? 0) : ""
+    let reacted = m.reactedCount ?? 0
+    let likes = reacted != 0 ? l10n("Story.MyInput.Likes_other", reacted) : ""
     HStack(spacing: 0) {
         ZStack {
             HStack(spacing: 5) {
@@ -75,11 +93,11 @@ component StoryInputMine(m) {
                         Spacer().frame(width: m.avatarsW, height: 24)
                     }
                 }
-                Text(m.views).font(size: 12).color(.text).lineLimit(1).accessibility(role: "none").id("mine.viewsText")
-                if m.likes != "" {
+                Text(views).font(size: 12).color(.text).lineLimit(1).accessibility(role: "none").id("mine.viewsText")
+                if likes != "" {
                     HStack(spacing: 5) {
                         Image(m.likeIcon.name).frame(width: m.likeIcon.w, height: m.likeIcon.h)
-                        Text(m.likes).font(size: 12).color(.text).lineLimit(1)
+                        Text(likes).font(size: 12).color(.text).lineLimit(1)
                     }
                     .pixelCenter("round")
                     .accessibility(role: "none")
@@ -94,7 +112,7 @@ component StoryInputMine(m) {
         .pressScale(1.03).pressOpacity(1)
         .onTap { emit("views") }
         .onMenu { emit("viewsMenu") }
-        .accessibility(l10n("StoryViewers.Viewers"), role: "button", value: m.views)
+        .accessibility(l10n("StoryViewers.Viewers"), role: "button", value: views)
         .margin(leading: 16)
         .id("mine.views")
         Spacer()
@@ -112,22 +130,31 @@ component StoryInputMine(m) {
     }.pixelCenter("round").fillWidth().fillHeight()
 }
 
-component StoryInputLikeButton(c) {
+component StoryInputLikeButton(c, reactionIcons) {
+    let glyph = storyInputReactionGlyph(c.wideInput, c.emojiState)
+    let icon = reactionIcons[glyph]
+    let pressed = reactionIcons[glyph + "Pressed"]
     ZStack {
         ZStack {
             if !c.hasReaction {
-                Image(c.like.name).frame(width: c.like.w, height: c.like.h).pressImage(c.likePressed.name)
+                Image(icon.name).frame(width: icon.w, height: icon.h).pressImage(pressed.name)
             }
             Media("storyInput:like").frame(width: 50, height: 50).id("channel.likeLayer")
         }.frame(width: 50, height: 50).offset(y: -10)
     }.frame(width: 50, height: 30).pixelCenter("round").pressOpacity(1)
 }
 
-component StoryInputChannel(c) {
+component StoryInputChannel(c, reactionIcons) {
+    let views = c.hasStory ? storyInputCompactCount(c.seenCount ?? 0, c.decimalSeparator, 0) : ""
+    let reacted = c.reactedCount ?? 0
+    let likes = c.hasOwnReaction && reacted == 0 ? 1 : reacted
+    let forwards = c.forwardCount ?? 0
+    let likeCount = likes > 0 ? storyInputCompactCount(likes, c.decimalSeparator, 0) : ""
+    let shareCount = c.sharable && forwards > 0 ? storyInputCompactCount(forwards, c.decimalSeparator, 0) : ""
     HStack(spacing: 0) {
         HStack(spacing: 4) {
             Image(c.viewsIcon.name).frame(width: c.viewsIcon.w, height: c.viewsIcon.h).accessibility(role: "none")
-            Text(c.views).font(size: 15).color(.text).lineLimit(1)
+            Text(views).font(size: 15).color(.text).lineLimit(1)
                 .pressOpacity(1)
                 .onTap { emit("viewers") }
                 .id("channel.views")
@@ -142,24 +169,24 @@ component StoryInputChannel(c) {
             StoryInputIconButton(icon: c.repost)
                 .onTap { emit("repost") }
                 .accessibility(l10n("VoiceOver.Common.Repost"), role: "button")
-                .margin(trailing: c.shareCount != "" ? 5 : 0)
+                .margin(trailing: shareCount != "" ? 5 : 0)
                 .id("channel.repost")
-            if c.shareCount != "" {
-                Text(c.shareCount).font(size: 15).color("#ffffff").lineLimit(1).monospaced("digits").counter()
+            if shareCount != "" {
+                Text(shareCount).font(size: 15).color("#ffffff").lineLimit(1).monospaced("digits").counter()
                     .accessibility(role: "staticText")
                     .transition("fade").animation(duration: 0.2, curve: "easeOut")
                     .margin(trailing: -5)
                     .id("channel.shareCount")
             }
         }
-        StoryInputLikeButton(c: c)
+        StoryInputLikeButton(c: c, reactionIcons: reactionIcons)
             .onTap { emit("like") }
             .onMenu { emit("likePanel") }
             .accessibility(l10n("VoiceOver.Common.Like"), role: "button")
-            .margin(trailing: c.likeCount != "" ? -5 : 0)
+            .margin(trailing: likeCount != "" ? -5 : 0)
             .id("channel.like")
-        if c.likeCount != "" {
-            Text(c.likeCount).font(size: 15).color("#ffffff").lineLimit(1).monospaced("digits").counter()
+        if likeCount != "" {
+            Text(likeCount).font(size: 15).color("#ffffff").lineLimit(1).monospaced("digits").counter()
                 .accessibility(role: "staticText")
                 .transition("fade").animation(duration: 0.2, curve: "easeOut")
                 .margin(trailing: 16)
@@ -228,7 +255,10 @@ component StoryInputExtraAction(a) {
     .accessibility(a.label, role: "button")
 }
 
-component StoryInputReply(r) {
+component StoryInputReply(r, reactionIcons) {
+    let glyph = storyInputReactionGlyph(r.like.wideInput, r.like.emojiState)
+    let icon = reactionIcons[glyph]
+    let pressed = reactionIcons[glyph + "Pressed"]
     ZStack(alignment: .topLeading) {
         Rect().fill(r.bg).cornerRadius(25).frame(width: r.w, height: r.barH)
             .offset(y: r.top)
@@ -251,7 +281,7 @@ component StoryInputReply(r) {
             .id("reply.field")
         ZStack {
             if !r.like.hasReaction {
-                Image(r.like.icon.name).frame(width: r.like.icon.w, height: r.like.icon.h).pressImage(r.like.press.name)
+                Image(icon.name).frame(width: icon.w, height: icon.h).pressImage(pressed.name)
             }
             Media("storyInput:like").frame(width: 50, height: 50).id("reply.likeLayer")
         }
@@ -311,7 +341,8 @@ component StoryInputLive(l) {
 }
 
 ZStack(alignment: .topLeading) {
-    if bar.kind == "unavailable" {
+    let kind = bar.ready == false ? "" : bar.kind
+    if kind == "unavailable" {
         ZStack {
             Text(l10n("Story.NoReplyInput.NoReply"))
                 .font(size: 13)
@@ -319,21 +350,21 @@ ZStack(alignment: .topLeading) {
                 .id("unavailable")
         }.fillWidth().fillHeight().pixelCenter("round")
     }
-    if bar.kind == "premium" {
+    if kind == "premium" {
         ZStack {
             Media("storyInput:notice").frame(width: bar.notice.w, height: bar.notice.h).id("notice")
         }.fillWidth().fillHeight().pixelCenter("round")
     }
-    if bar.kind == "mine" {
+    if kind == "mine" {
         StoryInputMine(m: bar.mine)
     }
-    if bar.kind == "channel" {
-        StoryInputChannel(c: bar.channel)
+    if kind == "channel" {
+        StoryInputChannel(c: bar.channel, reactionIcons: bar.reactionIcons)
     }
-    if bar.kind == "reply" {
-        StoryInputReply(r: bar.reply)
+    if kind == "reply" {
+        StoryInputReply(r: bar.reply, reactionIcons: bar.reactionIcons)
     }
-    if bar.kind == "live" {
+    if kind == "live" {
         StoryInputLive(l: bar.live)
     }
 }.fillWidth().fillHeight()

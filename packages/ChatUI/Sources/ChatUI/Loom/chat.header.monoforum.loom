@@ -7,6 +7,6 @@ meta structuralAnimation = 0.2
 meta widthState = "width"
 
 state width = 380
-state panel = ["toggle": "", "toggleW": 0, "toggleH": 0, "textY": 0, "tabs": [], "selected": -1, "movable": [0, 0]] from chatHeader.panel()
+state panel = ["toggle": "", "toggleW": 0, "toggleH": 0, "items": []] from chatHeader.panel()
 
 HeaderMonoforum(p: panel, width: width, ns: "")

@@ -32,6 +32,9 @@ public final class LoomCompilerClient {
         LoomCompilation.compileWithModules = { source, prelude, libraries, trust, modules, sourceID in
             try self.compile(source, prelude: prelude, trust: trust, modules: modules, sourceID: sourceID, includeTelegramReads: libraries?.libraries["telegram"] != nil)
         }
+        LoomCompilation.compileEncoded = { source, prelude, libraries, trust, modules, sourceID in
+            try self.compileEncoded(source, prelude: prelude, trust: trust, modules: modules, sourceID: sourceID, includeTelegramReads: libraries?.libraries["telegram"] != nil)
+        }
     }
 
     private func proxy(_ failed: @escaping (Error) -> Void) -> LoomCompileServiceXPC? {
@@ -106,6 +109,10 @@ public final class LoomCompilerClient {
         return (result.document, result.sourceMap)
     }
 
+    public func compileEncoded(_ source: String, prelude: String?, trust: LoomTrust, modules: LoomModuleResolver? = nil, sourceID: String? = nil, includeTelegramReads: Bool = false) throws -> Data {
+        try compileReply(source, prelude: prelude, trust: trust, modules: modules, sourceID: sourceID, includeTelegramReads: includeTelegramReads, plugin: false, widget: false).bytes
+    }
+
     public func compilePlugin(_ source: String, sourceID: String, modules: @escaping LoomModuleResolver) throws -> Document {
         try compileRequest(source, prelude: nil, trust: .user, modules: modules, sourceID: sourceID,
                            includeTelegramReads: false, plugin: true).document
@@ -135,6 +142,19 @@ public final class LoomCompilerClient {
 
     private func compileRequest(_ source: String, prelude: String?, trust: LoomTrust, modules: LoomModuleResolver?,
                                 sourceID: String?, includeTelegramReads: Bool, plugin: Bool, widget: Bool = false) throws -> (document: Document, sourceMap: [Int32: Range<Int>], warnings: [LoomCompilation.Failure]) {
+        let (bytes, map, warnings) = try compileReply(source, prelude: prelude, trust: trust, modules: modules, sourceID: sourceID, includeTelegramReads: includeTelegramReads, plugin: plugin, widget: widget)
+        let document = try Document(data: bytes, limits: trust == .app ? .bundled : DecodeLimits())
+        guard let sourceMap = LoomCompilerXPCInterface.decodeSourceMap(map, nodeCount: document.nodes.count, sourceUTF16Count: source.utf16.count),
+              let diagnostics = LoomCompilerXPCInterface.decodeWarnings(warnings, source: source) else {
+            throw LoomCompilation.Failure(message: "invalid compiler reply")
+        }
+        let messages = diagnostics.map { LoomCompilation.Failure(message: $0.message, line: $0.line, column: $0.column) }
+        if !plugin && !widget { LoomCompilation.lastWarnings = messages }
+        return (document, sourceMap, messages)
+    }
+
+    private func compileReply(_ source: String, prelude: String?, trust: LoomTrust, modules: LoomModuleResolver?,
+                              sourceID: String?, includeTelegramReads: Bool, plugin: Bool, widget: Bool) throws -> (bytes: Data, map: Data, warnings: Data?) {
         guard LoomPlatform.allows(plugin ? .user : trust) else { throw LoomCompilation.Failure(message: LoomPlatform.untrustedContentUnavailable) }
         guard source.utf8.count <= LoomCompilerXPCInterface.maximumSourceBytes else { throw LoomCompilation.Failure(message: "the screen is larger than \(LoomCompilerXPCInterface.maximumSourceBytes / 1024) KB") }
         guard (prelude?.utf8.count ?? 0) <= LoomCompilerXPCInterface.maximumPreludeBytes else { throw LoomCompilation.Failure(message: "the component library is too large") }
@@ -176,14 +196,7 @@ public final class LoomCompilerClient {
         }
         let (bytes, map, warnings) = try response.get()
         guard bytes.count <= (widget ? LoomWidgetProfile.maximumDocumentBytes : LoomCompilerXPCInterface.maximumDocumentBytes) else { throw LoomCompilation.Failure(message: "the compiled screen is too large") }
-        let document = try Document(data: bytes, limits: trust == .app ? .bundled : DecodeLimits())
-        guard let sourceMap = LoomCompilerXPCInterface.decodeSourceMap(map, nodeCount: document.nodes.count, sourceUTF16Count: source.utf16.count),
-              let diagnostics = LoomCompilerXPCInterface.decodeWarnings(warnings, source: source) else {
-            throw LoomCompilation.Failure(message: "invalid compiler reply")
-        }
-        let messages = diagnostics.map { LoomCompilation.Failure(message: $0.message, line: $0.line, column: $0.column) }
-        if !plugin && !widget { LoomCompilation.lastWarnings = messages }
-        return (document, sourceMap, messages)
+        return (bytes, map, warnings)
     }
 }
 

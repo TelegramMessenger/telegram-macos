@@ -1,0 +1,3 @@
+func savedPeerTitle(chat) = chat.title ?? (chat.peerKind == "account" ? l10n("Peer.MyNotes")
+    : chat.peerKind == "anonymous" ? l10n("ChatList.AuthorHidden")
+    : chat.peerKind == "deleted" ? l10n("Peer.DeletedUser") : "")

@@ -1,7 +1,7 @@
 import XCTest
 import QuartzCore
-import StarsUI
-import PremiumStatusUI
+import SceneEffects
+import PremiumStatusViews
 
 final class StarsEmitterPauseTests: XCTestCase {
     override func setUp() {

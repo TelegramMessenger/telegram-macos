@@ -14,6 +14,34 @@ import format
 state active = true
 state width = 340
 state data = nil from paymentsReceipt.state(active)
+state preview = [] from paymentsReceipt.preview(data == nil ? nil : [data.title + "\n", data.description + "\n", data.botTitle])
+
+func previewLine(runs, weight, color) = map(runs ?? [], run =>
+    run.link == nil ?
+        ["text": run.text, "weight": weight, "color": color] :
+        ["text": run.text, "weight": weight, "color": color, "link": run.link])
+
+func previewSpans(lines) =
+    previewLine(lines[0], "medium", "text") +
+    previewLine(lines[1], "regular", "text") +
+    previewLine(lines[2], "regular", "secondary")
+
+func shippingAddress(address) = join(filter(
+    [address.city ?? "", address.streetLine1 ?? "", address.streetLine2 ?? "", address.state ?? ""],
+    line => line != ""), ", ")
+
+func detail(id, title, value) = ["id": id, "title": title, "value": value]
+
+func receiptDetails(receipt) {
+    let fields = receipt.requested
+    let info = receipt.info
+    return [detail("checkout_payment_method", l10n("Checkout.PaymentMethod"), receipt.credentialsTitle)] +
+        (fields.address ? [detail("checkout_shipping_info", l10n("Checkout.ShippingAddress"), shippingAddress(info.address))] : []) +
+        (receipt.shipping != nil ? [detail("checkout_flex_shipping", l10n("Checkout.ShippingMethod"), receipt.shipping.title)] : []) +
+        (fields.name ? [detail("checkout_name", l10n("Checkout.Name"), info.name ?? "")] : []) +
+        (fields.email ? [detail("checkout_email", l10n("Checkout.Email"), info.email ?? "")] : []) +
+        (fields.phone ? [detail("checkout_phone_number", l10n("Checkout.Phone"), paymentsReceipt.formatPhone(info.phone ?? ""))] : [])
+}
 
 on primary() {
     active = false
@@ -36,7 +64,7 @@ component ReceiptPrice(label, value, top, bottom = 7, total = false) {
 component ReceiptDetail(detail) {
     let phone = detail.id == "checkout_phone_number"
     Row(id: detail.id, enabled: false) {
-        RowTitle(text: l10n(detail.titleKey), enabled: false).lineLimit(1)
+        RowTitle(text: detail.title, enabled: false).lineLimit(1)
         Spacer()
         RowValue(text: detail.value).lineLimit(1).padding(leading: 16).offset(y: phone ? -1 : 0)
         if phone { RowNext().opacity(0.7).offset(y: -1) }
@@ -50,11 +78,13 @@ Screen {
             HStack(alignment: .top, spacing: 14) {
                 if data.photo != nil {
                     let side = max(0, (width - 40) / 2 - 42)
-                    let scale = min(side / max(1, data.photo.width), side / max(1, data.photo.height))
-                    Image(data.photo.image).frame(width: floor(data.photo.width * scale), height: floor(data.photo.height * scale)).cornerRadius(5).clip().id("invoice_photo")
+                    let photoWidth = data.photo.width ?? 200
+                    let photoHeight = data.photo.height ?? 200
+                    let scale = min(side / max(1, photoWidth), side / max(1, photoHeight))
+                    Image(data.photo.image).frame(width: floor(photoWidth * scale), height: floor(photoHeight * scale)).cornerRadius(5).clip().id("invoice_photo")
                 }
-                Text(spans: data.spans).font(.body).selectable().onLink { paymentsReceipt.openLink(url) }.id("preview")
-            }.padding(h: 14, v: 12).fillWidth()
+                Text(spans: previewSpans(preview)).font(.body).selectable().onLink { paymentsReceipt.openLink(url) }.id("preview")
+            }.padding(h: rowInset, v: 12).fillWidth()
         }
         SectionGap()
         if data.receipt == nil {
@@ -62,7 +92,7 @@ Screen {
         } else {
             let receipt = data.receipt
             let tip = receipt.tip == nil ? [] : [["label": l10n("Payments.Receipt.Tip"), "amount": receipt.tip]]
-            let prices = receipt.prices + tip
+            let prices = receipt.prices + (receipt.shipping?.prices ?? []) + tip
             if count(prices) > 0 {
                 Card(trailing: 0) {
                     for price, i in prices key i {
@@ -72,17 +102,18 @@ Screen {
                 }
                 SectionGap()
             }
-            if count(receipt.details) == 2 && receipt.details[1].id == "checkout_flex_shipping" {
-                Card { ReceiptDetail(detail: receipt.details[0]) }
+            let details = receiptDetails(receipt)
+            if count(details) == 2 && details[1].id == "checkout_flex_shipping" {
+                Card { ReceiptDetail(detail: details[0]) }
                 VStack(spacing: 0) {
                     VStack(spacing: 0) {
-                        ReceiptDetail(detail: receipt.details[1])
+                        ReceiptDetail(detail: details[1])
                         Spacer().frame(height: 1)
                     }.background(.card).cornerRadius(bottomLeading: 20, bottomTrailing: 20).clip().fillWidth()
-                }.padding(h: 20)
+                }.padding(h: pageInset)
             } else {
                 Card {
-                    for detail, i in receipt.details key detail.id {
+                    for detail, i in details key detail.id {
                         if i > 0 { RowSeparator() }
                         ReceiptDetail(detail: detail)
                     }

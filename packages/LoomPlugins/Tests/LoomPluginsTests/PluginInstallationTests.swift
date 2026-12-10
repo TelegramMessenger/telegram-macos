@@ -199,7 +199,7 @@ final class PluginInstallationTests: XCTestCase {
         }
         let deadline = Date(timeIntervalSinceNow: 3)
         while interface.interaction == nil, Date() < deadline { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.01)) }
-        let view = try XCTUnwrap(interface.interaction?.contentView as? LoomView)
+        let view = try XCTUnwrap(interface.interaction?.view)
         XCTAssertEqual(view.runtime.value(of: "heading")?.asString, "Install Fixture?")
         XCTAssertEqual(view.runtime.value(of: "signer")?.asString, "Made by Dictator")
         XCTAssertEqual(view.runtime.value(of: "points")?.asString, "Appears in Fixture — chat sidebar")
@@ -211,7 +211,7 @@ final class PluginInstallationTests: XCTestCase {
         XCTAssertTrue(registry.records.isEmpty)
     }
 
-    func testLocalArchivesRequireExactAppCertificate() throws {
+    func testLocalArchivesRequireTheAppCertificateOrTheTelegramKey() throws {
         let files = try fixture()
         let publisher = Curve25519.Signing.PrivateKey()
         let rogue = Curve25519.Signing.PrivateKey()
@@ -262,7 +262,7 @@ final class PluginInstallationTests: XCTestCase {
             copy["signature.json"] = try JSONEncoder().encode(LoomPluginSignature(keyID: LoomPluginInstallTrust.developerKeyID, signature: signature))
             return copy
         }
-        XCTAssertThrowsError(try local(signed(files, key: publisher)))
+        XCTAssertNoThrow(try local(signed(files, key: publisher)))
         XCTAssertEqual(try local(withCMS(goodSignature)).signer, "developer:fixture")
         XCTAssertThrowsError(try local(withCMS(otherSignature)))
         XCTAssertThrowsError(try local(signed(files, key: rogue)))
@@ -408,6 +408,18 @@ final class PluginInstallationTests: XCTestCase {
         XCTAssertEqual(LoomPluginRuntime.linkGrant(for: url, grants: package.manifest.requestedGrants), "links:docs.example.com")
         XCTAssertNil(LoomPluginRuntime.linkGrant(for: URL(string: "https://other.example.com")!, grants: package.manifest.requestedGrants))
         XCTAssertNil(LoomPluginRuntime.linkGrant(for: URL(string: "tg://resolve?domain=test")!, grants: ["links:*"]))
+        XCTAssertEqual(LoomPluginRuntime.linkGrant(for: URL(string: "tg://join?invite=abc")!, grants: ["links:telegram"]), "links:telegram")
+        XCTAssertEqual(LoomPluginRuntime.linkGrant(for: URL(string: "https://t.me/durov")!, grants: ["links:telegram"]), "links:telegram")
+        XCTAssertEqual(LoomPluginRuntime.linkGrant(for: URL(string: "https://telegram.dog/durov")!, grants: ["links:telegram"]), "links:telegram")
+        XCTAssertEqual(LoomPluginRuntime.linkGrant(for: URL(string: "https://t.me/durov")!, grants: ["links:t.me"]), "links:t.me")
+        XCTAssertNil(LoomPluginRuntime.linkGrant(for: URL(string: "https://durov.t.me")!, grants: ["links:telegram"]))
+        XCTAssertEqual(LoomPluginRuntime.linkGrant(for: URL(string: "https://durov.t.me")!, grants: ["links:*"]), "links:*")
+        XCTAssertFalse(LoomPluginRuntime.isTelegramLink(URL(string: "https://durov.t.me")!))
+        XCTAssertNil(LoomPluginRuntime.linkGrant(for: URL(string: "https://example.com")!, grants: ["links:telegram"]))
+        XCTAssertTrue(LoomPluginRuntime.isTelegramLink(URL(string: "https://T.me/durov")!))
+        XCTAssertFalse(LoomPluginRuntime.isTelegramLink(URL(string: "https://core.telegram.org")!))
+        let telegramWeb = try fixture(grants: ["links:telegram"], source: "import plugin\nButton(\"Open\") { let opened = await plugin.openURL(\"https://t.me/durov\") }")
+        XCTAssertNoThrow(try LoomPluginPackage(files: telegramWeb, compile: compile))
         let clipboard = try fixture(source: "import plugin\nButton(\"Copy\") { plugin.copyText(\"Fixture\") }")
         XCTAssertThrowsError(try LoomPluginPackage(files: clipboard, compile: compile))
     }
@@ -446,38 +458,85 @@ final class PluginInstallationTests: XCTestCase {
         while interface.interaction == nil, Date() < deadline {
             RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.01))
         }
-        let realSheet = try XCTUnwrap(interface.interaction?.contentView as? LoomView)
+        let realSheet = try XCTUnwrap(interface.interaction?.view)
         XCTAssertEqual(realSheet.element(id: "grant:messages.read")?.style.value, 1)
         XCTAssertEqual(realSheet.element(id: "grant:network:status.example.com")?.style.value, 0)
-        realSheet.onEmit?("toggle", [.string("messages.read")])
+        realSheet.onEmit?("grant", [.string("network:status.example.com")])
         realSheet.onEmit?("accept", [])
+        realSheet.handle("primary")
         realSheet.updateNow()
-        XCTAssertEqual(realSheet.element(id: "grant:messages.read")?.style.value, 1)
-        XCTAssertTrue(registry.records.isEmpty)
-        let package = try repository.package(archive, entry: entry, compile: compile)
-        let plan = try registry.prepare(package, replaceGrants: true)
-        let presentation = interface.makeReviewSheet(plan, review: try review(package), attribution: nil)
-        let sheet = presentation.view
-        sheet.onEmit = { _ = presentation.update($0, $1) }
-        defer { sheet.onEmit = nil }
-        sheet.updateNow()
-        func click(_ id: String) throws {
+        XCTAssertEqual(realSheet.element(id: "grant:network:status.example.com")?.style.value, 1)
+        XCTAssertTrue(registry.records.isEmpty, "the selection changes freely, but only a hardware click on Install installs")
+        func sheet(for package: LoomPluginPackage, in registry: LoomPluginRegistry) throws -> (LoomView, LoomPluginInterface.ReviewSheet) {
+            let plan = try registry.prepare(package, replaceGrants: true)
+            let presentation = interface.makeReviewSheet(plan, review: try review(package), attribution: nil)
+            let sheet = LoomPluginInterface.view("plugin.install", theme: .light, state: presentation.state,
+                                                 size: NSSize(width: 440, height: 1200), media: presentation.media)
+            presentation.attach(sheet)
+            sheet.onEmit = { _ = presentation.update($0, $1) }
+            sheet.handle("appear")
+            sheet.updateNow()
+            return (sheet, presentation)
+        }
+        func click(_ sheet: LoomView, _ id: String) throws {
             XCTAssertTrue(sheet.automationTap(try XCTUnwrap(sheet.element(id: id))))
             sheet.updateNow()
         }
-        let install = try XCTUnwrap(sheet.element(id: "accept"))
+        func installEnabled(_ sheet: LoomView) -> Bool { sheet.runtime.value(of: "accepted") == .bool(true) }
+        func installButton(_ sheet: LoomView) -> LoomRecord {
+            guard case let .record(fields)? = sheet.runtime.value(of: "button") else { return LoomRecord([:]) }
+            return fields
+        }
+
+        let (official, officialPresentation) = try sheet(for: try repository.package(archive, entry: entry, compile: compile), in: registry)
+        defer { official.onEmit = nil }
+        XCTAssertNil(official.element(id: "accept"), "Install is the modal's pinned button, not part of the scrolling content")
+        XCTAssertEqual(official.runtime.document.meta["button"]?.asString, "Plugins.Install")
+        XCTAssertEqual(official.runtime.document.meta["buttonEnabled"]?.asString, "accepted")
+        XCTAssertEqual(installButton(official)["title"], .string("Plugins.Install"))
+        XCTAssertEqual(installButton(official)["destructive"], .bool(false))
+        XCTAssertTrue(installEnabled(official))
+        try click(official, "grant:network:status.example.com")
+        XCTAssertNil(official.element(id: "phraseHint"), "an officially signed plugin only warns about high risk")
+        XCTAssertTrue(installEnabled(official))
+        XCTAssertEqual(installButton(official)["destructive"], .bool(true), "a high-risk selection turns the pinned Install red")
+        XCTAssertEqual(officialPresentation.acceptedGrants(), ["messages.read", "network:status.example.com"])
+
+        let developerTrust = LoomPluginInstallTrust(official: nil) { _, _ in "developer:fixture" }
+        var developerFiles = fixture
+        developerFiles["signature.json"] = try JSONEncoder().encode(LoomPluginSignature(keyID: LoomPluginInstallTrust.developerKeyID, signature: Data([1])))
+        let developerPackage = try LoomPluginPackage(files: developerFiles, verifier: developerTrust.verifier, compile: compile)
+        XCTAssertEqual(developerPackage.signer, "developer:fixture")
+        let developerRegistry = try LoomPluginRegistry(root: folder.appendingPathComponent("developer-registry"), store: { store },
+                                                       verifier: developerTrust.verifier, requireTrustedInstall: true, compile: compile)
+        let (developer, _) = try sheet(for: developerPackage, in: developerRegistry)
+        defer { developer.onEmit = nil }
+        try click(developer, "grant:network:status.example.com")
+        XCTAssertNil(developer.element(id: "phraseHint"), "a file signed with the app's own certificate is only warned about too")
+        XCTAssertTrue(installEnabled(developer))
+
+        var unsignedFiles = fixture
+        unsignedFiles["signature.json"] = nil
+        let unsignedPackage = try LoomPluginPackage(files: unsignedFiles, verifier: nil, compile: compile)
+        XCTAssertNil(unsignedPackage.signer)
+        let unsignedRegistry = try LoomPluginRegistry(root: folder.appendingPathComponent("unsigned-registry"), store: { store },
+                                                      requireTrustedInstall: false, compile: compile)
+        let (sheet, presentation) = try sheet(for: unsignedPackage, in: unsignedRegistry)
+        defer { sheet.onEmit = nil }
+        func click(_ id: String) throws { try click(sheet, id) }
+        func installDisabled() -> Bool { !installEnabled(sheet) }
         XCTAssertEqual(sheet.element(id: "grant:messages.read")?.style.value, 1)
         XCTAssertEqual(sheet.element(id: "grant:network:status.example.com")?.style.value, 0)
-        XCTAssertFalse(install.style.disabled)
+        XCTAssertFalse(installDisabled())
         XCTAssertNil(sheet.element(id: "phraseHint"))
         try click("grant:messages.read")
-        XCTAssertTrue(install.style.disabled)
+        XCTAssertTrue(installDisabled())
         XCTAssertNotNil(sheet.element(id: "requiredExplanation"))
         XCTAssertNil(presentation.acceptedGrants())
         try click("grant:messages.read")
-        XCTAssertFalse(install.style.disabled)
+        XCTAssertFalse(installDisabled())
         try click("grant:network:status.example.com")
-        XCTAssertTrue(install.style.disabled)
+        XCTAssertTrue(installDisabled())
         XCTAssertFalse(try XCTUnwrap(sheet.element(id: "phraseHint")).style.selectable)
         func field(in view: NSView) -> LoomPluginConfirmationField? {
             (view as? LoomPluginConfirmationField) ?? view.subviews.lazy.compactMap { field(in: $0) }.first
@@ -487,17 +546,157 @@ final class PluginInstallationTests: XCTestCase {
             field.insertText(String(character), replacementRange: field.selectedRange())
         }
         sheet.updateNow()
-        XCTAssertFalse(install.style.disabled)
+        XCTAssertFalse(installDisabled())
         field.insertText(" ", replacementRange: field.selectedRange())
         sheet.updateNow()
-        XCTAssertTrue(install.style.disabled)
+        XCTAssertTrue(installDisabled())
         try click("grant:network:status.example.com")
         XCTAssertNil(sheet.element(id: "phraseHint"))
-        XCTAssertFalse(install.style.disabled)
+        XCTAssertFalse(installDisabled())
         XCTAssertEqual(presentation.acceptedGrants(), ["messages.read"])
         XCTAssertTrue(registry.records.isEmpty)
         runtime.setAvailable(false)
         XCTAssertTrue(registry.records.isEmpty)
+    }
+
+    func testOptionalGrantsChosenOnNativeSwitchesAreInstalledAndShownOn() throws {
+        _ = NSApplication.shared
+        final class NativeSwitch: LoomNativeControl {
+            let view = NSView()
+            let changed: (Value) -> Void
+            init(_ changed: @escaping (Value) -> Void) { self.changed = changed }
+            func update(_ element: Element, theme: LoomTheme, animated: Bool) {}
+        }
+        var switches: [String: NativeSwitch] = [:]
+        let previousNatives = LoomSandboxNatives.installed
+        LoomSandboxNatives.installed = LoomSandboxNatives(controls: [.toggle], makeControl: { element, changed in
+            let control = NativeSwitch(changed)
+            switches[element.style.id] = control
+            return control
+        })
+        defer { LoomSandboxNatives.installed = previousNatives }
+
+        let folder = try temporaryDirectory()
+        let key = Curve25519.Signing.PrivateKey()
+        let trust = LoomPluginInstallTrust(publisherKey: key.publicKey.rawRepresentation)
+        let files = try fixture(grants: ["messages.read", "audio", "profile.read", "clipboard"], required: ["messages.read"])
+        let archive = try LoomPluginArchive.make(signed(files, key: key))
+        let repository = LoomPluginRepository(base: URL(string: "https://plugins.example.com")!, verify: try XCTUnwrap(trust.official)) { _, _, complete in
+            complete(.success(archive))
+            return {}
+        }
+        let manifest = try JSONDecoder().decode(LoomPluginManifest.self, from: XCTUnwrap(files["plugin.json"]))
+        let entry = LoomPluginRepository.Entry(id: manifest.id, name: manifest.name, author: manifest.author,
+                                               version: manifest.version, digest: LoomPluginPackage.hash(files))
+        let store = LoomStore(backend: LoomStoreMemoryBackend())
+        let registry = try LoomPluginRegistry(root: folder.appendingPathComponent("registry"), store: { store },
+                                              verifier: trust.verifier, requireTrustedInstall: true, compile: compile)
+        let runtime = LoomPluginRuntime(registry: registry, backend: { nil }, isPeerVisible: { _ in true })
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 480, height: 900), styleMask: .titled,
+                              backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        let interface = LoomPluginInterface(runtime: runtime, parent: window, placementFile: folder.appendingPathComponent("panels.json"),
+                                            theme: { .light }, compile: compile, trust: trust, dock: { _, _ in false })
+        defer { interface.dismiss() }
+        interface.presentModal = { request, event, closed in
+            let view = LoomPluginInterface.view(request.id, theme: .light, state: request.state, size: NSSize(width: 480, height: 900),
+                                                media: request.media, natives: true)
+            view.onEmit = event
+            view.handle("appear")
+            window.contentView = view
+            view.updateNow()
+            return LoomPluginModalPresentation(view: view, close: closed)
+        }
+        func mouseUp() throws -> NSEvent {
+            let event = try XCTUnwrap(CGEvent(mouseEventSource: nil, mouseType: .leftMouseUp, mouseCursorPosition: .zero, mouseButton: .left))
+            event.setIntegerValueField(.eventSourceUnixProcessID, value: 0)
+            return try XCTUnwrap(NSEvent(cgEvent: event))
+        }
+        func allowed(_ grants: Value?) -> [String: Bool] {
+            var result: [String: Bool] = [:]
+            for case let .record(fields) in grants?.asList ?? [] {
+                if let id = fields["id"]?.asString { result[id] = fields["allowed"] == .bool(true) }
+            }
+            return result
+        }
+
+        interface.download(entry, from: repository)
+        let deadline = Date(timeIntervalSinceNow: 3)
+        while interface.interaction == nil, Date() < deadline {
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.01))
+        }
+        let review = try XCTUnwrap(interface.interaction?.view)
+        review.updateNow()
+        XCTAssertEqual(allowed(review.runtime.value(of: "grants")),
+                       ["messages.read": true, "audio": false, "profile.read": false, "clipboard": false])
+        try XCTUnwrap(switches["grant:audio"], "the app hosts Toggle as a native switch").changed(.bool(true))
+        try XCTUnwrap(switches["grant:profile.read"]).changed(.bool(true))
+        review.updateNow()
+        XCTAssertEqual(allowed(review.runtime.value(of: "grants")),
+                       ["messages.read": true, "audio": true, "profile.read": true, "clipboard": false],
+                       "a native switch reports its change after its animation, outside any click, and the review keeps it")
+        XCTAssertTrue(registry.records.isEmpty)
+        XCTAssertEqual(review.runtime.value(of: "button"), .record(["title": .string("Plugins.Install"), "destructive": .bool(false)]))
+        XCTAssertEqual(review.runtime.value(of: "accepted"), .bool(true))
+
+        interface.currentEvent = { try? mouseUp() }
+        XCTAssertTrue(review.handle("primary", directInput: true))
+        let id = manifest.id
+        XCTAssertEqual(registry.record(id)?.grants, ["messages.read", "audio", "profile.read"])
+        XCTAssertNil(interface.interaction)
+
+        interface.handleSettingsAction("details", args: [.string(id)])
+        let state = interface.settingsState()
+        guard case let .record(selected)? = state["selected"] else { return XCTFail("the details page shows the installed plugin") }
+        XCTAssertEqual(allowed(selected["grants"]), ["messages.read": true, "audio": true, "profile.read": true, "clipboard": false])
+        let details = LoomPluginInterface.view("plugin.details", theme: .light, state: state, size: NSSize(width: 420, height: 1400))
+        details.updateNow()
+        XCTAssertEqual(details.element(id: "grant:audio")?.style.value, 1)
+        XCTAssertEqual(details.element(id: "grant:profile.read")?.style.value, 1)
+        XCTAssertEqual(details.element(id: "grant:clipboard")?.style.value, 0)
+    }
+
+    func testConfirmationModalRefusesActionsWithoutDirectHardwareInput() throws {
+        _ = NSApplication.shared
+        let root = try temporaryDirectory()
+        let store = LoomStore(backend: LoomStoreMemoryBackend())
+        let registry = try LoomPluginRegistry(root: root, store: { store }, requireTrustedInstall: true, compile: compile)
+        let runtime = LoomPluginRuntime(registry: registry, backend: { nil }, isPeerVisible: { _ in true })
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 620, height: 640), styleMask: .titled, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.makeKeyAndOrderFront(nil)
+        defer { window.close() }
+        let interface = LoomPluginInterface(runtime: runtime, parent: window, placementFile: root.appendingPathComponent("panels.json"),
+                                            theme: { .light }, compile: compile, dock: { _, _ in false })
+        defer { interface.dismiss() }
+        func mouseUp(pid: Int64) throws -> NSEvent {
+            let event = try XCTUnwrap(CGEvent(mouseEventSource: nil, mouseType: .leftMouseUp, mouseCursorPosition: .zero, mouseButton: .left))
+            event.setIntegerValueField(.eventSourceUnixProcessID, value: pid)
+            return try XCTUnwrap(NSEvent(cgEvent: event))
+        }
+        var answers: [Bool] = []
+        interface.confirmAction(heading: "Uninstall Fixture?", detail: "", primary: "Uninstall") { answers.append($0) }
+        let view = try XCTUnwrap(interface.interaction?.view)
+        view.updateNow()
+        XCTAssertNil(view.element(id: "accept"), "the confirmation is the modal's pinned button")
+        XCTAssertEqual(view.runtime.document.meta["button"]?.asString, "Plugins.Confirm")
+        XCTAssertEqual(view.runtime.value(of: "button"), .record(["title": .string("Uninstall"), "destructive": .bool(false)]))
+
+        view.onEmit?("accept", [])
+        view.handle("primary")
+        interface.currentEvent = { nil }
+        view.handle("primary", directInput: true)
+        interface.currentEvent = { try? mouseUp(pid: Int64(ProcessInfo.processInfo.processIdentifier)) }
+        view.handle("primary", directInput: true)
+        interface.currentEvent = { try? mouseUp(pid: 0) }
+        view.handle("primary", directInput: false)
+        XCTAssertTrue(answers.isEmpty, "A plugin, a script or UI automation confirmed without a hardware click")
+        XCTAssertNotNil(interface.interaction)
+
+        view.handle("primary", directInput: true)
+        XCTAssertEqual(answers, [true])
+        XCTAssertNil(interface.interaction)
     }
 
     func testConfirmationRequiresExactCaseInsensitiveText() {

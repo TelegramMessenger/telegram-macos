@@ -5,7 +5,7 @@ import LoomTelegram
 
 final class GroupEmojiPackFlowTests: XCTestCase {
     static let legacyBehaviour = [
-        "installed emoji packs (diceCache.emojies) are listed in order with the applied one checked: testInstalledListAndSearchButton",
+        "installed emoji packs are listed in order with the applied one checked: testInstalledListAndSearchButton",
         "the caller's selected pack is loaded and shown in the link card with its short name: testDirectRemovalOfInitiallySelectedPack",
         "typing a name looks the pack up (fetching = loading row, none = not-found row, result = the pack row); clearing the text cancels the lookup: testPasteLookupFailureCancellationAndPreview",
         "pasting a t.me/addstickers/ link keeps only the name: testPasteLookupFailureCancellationAndPreview",
@@ -19,7 +19,7 @@ final class GroupEmojiPackFlowTests: XCTestCase {
     ]
 
     private static func pack(_ id: String, _ name: String) -> Value {
-        .record(["id": .string(id), "title": .string(name), "shortName": .string(name), "count": .int(12), "media": .string("groupEmojiPack:\(id)")])
+        .record(["id": .string(id), "title": .string(name), "shortName": .string(name), "count": .int(12), "thumbnailResource": .string("thumb-\(id)")])
     }
 
     private final class Fixture {
@@ -38,6 +38,10 @@ final class GroupEmojiPackFlowTests: XCTestCase {
 
         func runtime(selected: Value = .null) throws -> LoomRuntime {
             let libraries = LoomTelegramLibraries.registry()
+            libraries.implementSource("groupEmojiPack.configuration") { _, _, update in
+                update(.record(["urlPrefix": "https://t.me/", "displayUrlPrefix": "t.me/", "selected": selected]))
+                return {}
+            }
             libraries.implementSource("groupEmojiPack.installed") { [weak self] _, _, update in
                 guard let self else { return {} }
                 update(.list([self.first, self.second]))
@@ -52,7 +56,7 @@ final class GroupEmojiPackFlowTests: XCTestCase {
                 guard !name.isEmpty else { update(.null); return {} }
                 self?.lookups.append(name)
                 self?.resolve = update
-                update(.record(["shortName": .string(name), "loading": .bool(true)]))
+                update(.record(["shortName": .string(name), "status": "fetching"]))
                 return { self?.cancelled.append(name) }
             }
             libraries.implementSource("groupEmojiPack.search") { [weak self] args, _, update in
@@ -60,7 +64,7 @@ final class GroupEmojiPackFlowTests: XCTestCase {
                 guard !query.isEmpty else { update(.null); return {} }
                 self?.searches.append(query)
                 self?.search = update
-                update(.record(["query": .string(query), "loading": .bool(true), "items": .list([])]))
+                update(.null)
                 return { self?.cancelled.append(query) }
             }
             libraries.implement("groupEmojiPack.shortName") { args in
@@ -78,19 +82,17 @@ final class GroupEmojiPackFlowTests: XCTestCase {
             let source = try String(contentsOf: root.appendingPathComponent("ChannelSettingsUI/Sources/ChannelSettingsUI/Loom/channel.groupemojipack.loom"), encoding: .utf8)
             let document = try LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app)
             let runtime = LoomRuntime(document: try Document(data: document.encoded()), lazy: false, libraries: libraries, trust: .app)
-            runtime.set("pastePrefix", .string("t.me/addstickers/"))
-            runtime.set("applied", selected)
             runtime.activateSources()
             _ = runtime.flush()
             return runtime
         }
 
         func finishSearch(_ query: String, packs: [Value]) {
-            search?(.record(["query": .string(query), "loading": .bool(false), "items": .list(packs)]))
+            search?(.record(["query": .string(query), "items": .list(packs)]))
         }
 
         func finishLookup(_ name: String, pack: Value) {
-            resolve?(.record(["shortName": .string(name), "loading": .bool(false), "pack": pack]))
+            resolve?(.record(["shortName": .string(name), "status": pack == .null ? "none" : "result", "pack": pack]))
         }
     }
 
@@ -204,8 +206,6 @@ final class GroupEmojiPackFlowTests: XCTestCase {
     func testPackLinkIsAPrefixedInputWithTheEditableLimit() throws {
         let fixture = Fixture()
         let runtime = try fixture.runtime()
-        runtime.set("prefix", .string("https://t.me/addstickers/"))
-        _ = runtime.flush()
         let field = try XCTUnwrap(find(runtime.root, id: "packLink"))
         XCTAssertEqual(field.kind, .textField)
         XCTAssertEqual(field.style.prefix, "https://t.me/addstickers/")

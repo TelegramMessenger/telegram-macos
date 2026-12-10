@@ -12,7 +12,36 @@ import communityRequests
 import navigate
 import ui
 
-state data = ["approvalRequired": false, "requests": nil] from communityRequests.state()
+state data = ["hasLoadedOnce": false, "banManageLinkedPeers": false, "requests": []] from communityRequests.state()
+
+func fullUserName(peer) {
+    let first = peer.firstName
+    let last = peer.lastName
+    let name = first != nil && last != nil ? first + " " + last : (first ?? last)
+    let phone = peer.phone
+    return first == nil && last == nil ? l10n("Peer.DeletedUser") : (name ? name : (phone ? phone : " "))
+}
+
+func compactUserName(peer) {
+    let first = peer.firstName
+    let last = peer.lastName
+    let phone = peer.phone
+    return first ? first : (last ? last : (phone ? phone : (first == nil && last == nil ? l10n("Peer.DeletedUser") : " ")))
+}
+
+func chatTitle(peer) {
+    let title = peer.title
+    return title ? title : (peer.user
+        ? (peer.anonymous ? l10n("ChatList.AuthorHidden") : fullUserName(peer))
+        : (peer == nil ? l10n("CommunityRequests.Unknown") : " "))
+}
+
+func requesterName(peer) {
+    let title = peer.title
+    return peer.user
+        ? (peer.anonymous ? l10n("ChatList.AuthorHidden") : compactUserName(peer))
+        : (title ? title : (peer == nil ? l10n("CommunityRequests.Someone") : " "))
+}
 
 on primary() {
     ui.confirm("addAllConfirmed", nil, l10n("CommunityRequests.AddAllConfirm"))
@@ -31,7 +60,7 @@ on link(url) {
 }
 
 on preview(id) {
-    let request = find(data.requests, request => request.id == id)
+    let request = data.hasLoadedOnce ? find(data.requests, request => request.id == id) : nil
     if request != nil {
         if request.visible {
             ui.done()
@@ -47,63 +76,74 @@ on messageRequester(id) {
     navigate.chat(id)
 }
 
-component RequestRow(request, separator) {
-    let requester = request.requester ?? l10n("CommunityRequests.Someone")
-    let suggestion = l10n("CommunityRequests.SuggestsGroupSuffix")
-    let title = request.title ?? l10n("CommunityRequests.Unknown")
-    let status = request.members > 0
-        ? l10n("CommunityRequests.MembersCount_other", request.members) + (request.visible ? "" : l10n("CommunityRequests.VisibleOnlyToMembersSuffix"))
-        : (request.visible ? "" : l10n("CommunityRequests.VisibleOnlyToMembers"))
+component RequestRow(request, separator, suggestion, actions, privateStatus, privateSuffix) {
+    let requester = requesterName(request.requester)
+    let title = chatTitle(request.peer)
+    let members = request.members
+    let visible = request.visible
+    let status = members > 0
+        ? l10n("CommunityRequests.MembersCount_other", members) + (visible ? "" : privateSuffix)
+        : (visible ? "" : privateStatus)
+    let hasStatus = status != ""
+    let id = request.id
 
     ZStack(alignment: .bottom) {
         HStack(spacing: 10, alignment: .top) {
-            Image(request.avatar).frame(width: 40, height: 40)
+            Image("peer:" + id).frame(width: 40, height: 40)
             VStack(spacing: 0, alignment: .leading) {
                 Text(spans: [
                     ["text": requester, "weight": "medium", "color": "accent"],
                     ["text": suggestion]
                 ]).font(.body).color(.secondary).lineLimit(1)
                 Text(title).font(size: 13, weight: "medium").color(.text).lineLimit(1).padding(top: 2)
-                if status != "" {
+                if hasStatus {
                     Text(status).font(size: 12).color(.secondary).lineLimit(1).padding(top: 2)
                 }
                 ZStack(alignment: .topLeading) {
                     HStack(spacing: 8, alignment: .top) {
-                        TextButton(title: l10n("CommunityRequests.Decline"), weight: "medium", color: "text", background: "surface", radius: 999, padH: 10, padV: 6, scale: 1.03)
-                            .pixelCenter().id("decline-" + request.id).onTap { communityRequests.update(request.id, false) }
-                        TextButton(title: l10n("CommunityRequests.Add"), weight: "medium", color: "accentText", background: "accent", radius: 999, padH: 10, padV: 6, scale: 1.03)
-                            .pixelCenter().id("add-" + request.id).onTap { communityRequests.update(request.id, true) }
+                        TextButton(title: actions[0], weight: "medium", color: "text", background: "surface", radius: 999, padH: 10, padV: 6, scale: 1.03)
+                            .pixelCenter().id("decline-" + id).onTap { communityRequests.update(id, false) }
+                        TextButton(title: actions[1], weight: "medium", color: "accentText", background: "accent", radius: 999, padH: 10, padV: 6, scale: 1.03)
+                            .pixelCenter().id("add-" + id).onTap { communityRequests.update(id, true) }
                     }
                 }.frame(height: 24).margin(top: 8)
             }.grow()
-        }.padding(h: 14, top: 10, bottom: 10).fillWidth().pressOpacity(1)
-            .id("request-" + request.id).onTap { emit("preview", request.id) }
-            .accessibility(title, role: "button", value: requester + suggestion + (status == "" ? "" : ", " + status))
-            .accessibilityAction([l10n("CommunityRequests.Decline"), l10n("CommunityRequests.Add")]) {
-                communityRequests.update(request.id, action == 1)
+        }.padding(h: rowInset, top: 10, bottom: 10).fillWidth().pressOpacity(1)
+            .id("request-" + id).onTap { emit("preview", id) }
+            .accessibility(title, role: "button", value: requester + suggestion + (hasStatus ? ", " + status : ""))
+            .accessibilityAction(actions) {
+                communityRequests.update(id, action == 1)
             }
         if separator { RowSeparator().fillWidth() }
     }
 }
 
 Screen {
+    let loading = !data.hasLoadedOnce
+    let requestCount = count(data.requests)
     SectionGap().frame(height: 10)
-    if data.approvalRequired {
+    if data.banManageLinkedPeers {
         Footer(text: l10n("CommunityRequests.ApprovalInfo")).id("approval")
         SectionGap()
     }
-    if data.requests == nil || count(data.requests) == 0 {
-        Text(l10n(data.requests == nil ? "CommunityRequests.Loading" : "CommunityRequests.Empty"))
+    if loading || requestCount == 0 {
+        Text(l10n(loading ? "CommunityRequests.Loading" : "CommunityRequests.Empty"))
             .font(.caption).color(.listGray).padding(h: 34, top: 16, bottom: 14)
-            .id(data.requests == nil ? "loading" : "empty")
+            .id(loading ? "loading" : "empty")
     } else {
-        Header(text: l10n("CommunityRequests.SuggestedHeader_other", count(data.requests)))
+        let suggestion = l10n("CommunityRequests.SuggestsGroupSuffix")
+        let actions = [l10n("CommunityRequests.Decline"), l10n("CommunityRequests.Add")]
+        let privateStatus = l10n("CommunityRequests.VisibleOnlyToMembers")
+        let privateSuffix = l10n("CommunityRequests.VisibleOnlyToMembersSuffix")
+        let lastIndex = requestCount - 1
+        Header(text: l10n("CommunityRequests.SuggestedHeader_other", requestCount))
         Card(trailing: 0) {
             List(spacing: 0) {
                 for request, i in data.requests key request.id {
-                    RequestRow(request: request, separator: i < count(data.requests) - 1)
+                    RequestRow(request: request, separator: i < lastIndex, suggestion: suggestion, actions: actions,
+                               privateStatus: privateStatus, privateSuffix: privateSuffix)
                 }
-            }.loadMore(token: count(data.requests)).fillWidth()
+            }.loadMore(token: requestCount).fillWidth()
         }
     }
 }

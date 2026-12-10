@@ -17,7 +17,7 @@ class MigrationTransportTests(unittest.TestCase):
         cls.addClassCleanup(cls.temporary.cleanup)
         root = Path(cls.temporary.name)
         explicit = os.environ.get("SPARKLE2_FRAMEWORK")
-        framework = build.framework_path(explicit, version="2.9.6") if explicit else build.build_sparkle2(root / "framework")
+        framework = build.framework_path(explicit, version="2.10.1") if explicit else build.build_sparkle2(root / "framework")
         source = (build.HERE / "Sparkle2Main.swift").read_text().split('if CommandLine.arguments.last == "--runtime"')[0]
         main = root / "main.swift"
         main.write_text(source + '''

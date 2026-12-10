@@ -7,6 +7,7 @@ import InputTextView
 import InputView
 import LoomCore
 import LoomUI
+import Postbox
 import SwiftSignalKit
 import TelegramContext
 import InlineStickers
@@ -205,13 +206,15 @@ final class ChatLoomDrawnTextRun {
     let range: NSRange
     let frame: CGRect
     let layout: TextViewLayout
+    let messageId: MessageId?
 
-    init(kind: Kind, part: String, range: NSRange, frame: CGRect, layout: TextViewLayout) {
+    init(kind: Kind, part: String, range: NSRange, frame: CGRect, layout: TextViewLayout, messageId: MessageId? = nil) {
         self.kind = kind
         self.part = part
         self.range = range
         self.frame = frame
         self.layout = layout
+        self.messageId = messageId
     }
 
     var region: ChatLoomTextBubble.Region {
@@ -226,11 +229,11 @@ final class ChatLoomDrawnTextRun {
     func perform(item: ChatHistoryMessageRow, window: Window?) -> Bool {
         switch kind {
         case .spoiler:
-            guard let messageId = item.message?.id else { return false }
+            guard let messageId = messageId ?? item.message?.id else { return false }
             item.chatInteraction.update({ $0.updatedInterfaceState({ $0.withRevealedSpoiler(messageId) }) })
             return true
         case let .quoteExpand(block):
-            guard let messageId = item.message?.id else { return false }
+            guard let messageId = messageId ?? item.message?.id else { return false }
             item.chatInteraction.toggleQuote(QuoteMessageIndex(messageId: messageId, index: block))
             return true
         case let .codeCopy(quote):
@@ -510,16 +513,16 @@ enum ChatLoomDrawnHostText {
         return result
     }
 
-    static func runs(part: String, layout: TextViewLayout, origin: CGPoint, fold: ChatLoomDrawnTextFold?) -> [ChatLoomDrawnTextRun] {
+    static func runs(part: String, layout: TextViewLayout, origin: CGPoint, fold: ChatLoomDrawnTextFold?, messageId: MessageId?) -> [ChatLoomDrawnTextRun] {
         var runs: [ChatLoomDrawnTextRun] = []
         for spoiler in spoilers(layout, fold: fold) {
             runs.append(ChatLoomDrawnTextRun(kind: .spoiler, part: part, range: spoiler.range,
-                                             frame: spoiler.frame.offsetBy(dx: origin.x, dy: origin.y), layout: layout))
+                                             frame: spoiler.frame.offsetBy(dx: origin.x, dy: origin.y), layout: layout, messageId: messageId))
         }
         if let fold, fold.canReveal {
             runs.append(ChatLoomDrawnTextRun(kind: .quoteExpand(block: fold.index), part: part,
                                              range: NSRange(location: 0, length: layout.attributedString.length),
-                                             frame: CGRect(origin: origin, size: fold.size), layout: layout))
+                                             frame: CGRect(origin: origin, size: fold.size), layout: layout, messageId: messageId))
         }
         if fold?.canReveal != true || fold?.layered == true {
             for (index, quote) in layout.blockQuotes.enumerated() where quote.header != nil {
@@ -731,20 +734,26 @@ enum ChatLoomDrawnTextIcons {
     private static var textCopiesScale: CGFloat = 0
     private static var foldingCopies: [String: CGImage] = [:]
     private static let limit = 16
+    private static let cacheLock = NSLock()
 
     static func textCopy(_ color: NSColor) -> CGImage? {
         guard color.type == .componentBased else {
             return NSImage(named: "Icon_CopyCode")?.precomposed(color, flipVertical: true)
         }
         let scale = System.backingScale
+        cacheLock.lock()
         if textCopiesScale != scale {
             textCopies.removeAll()
             textCopiesScale = scale
         }
-        if let image = textCopies[color] { return image }
+        let cached = textCopies[color]
+        cacheLock.unlock()
+        if let cached { return cached }
         guard let image = NSImage(named: "Icon_CopyCode")?.precomposed(color, flipVertical: true) else { return nil }
+        cacheLock.lock()
         if textCopies.count >= limit { textCopies.removeAll() }
         textCopies[color] = image
+        cacheLock.unlock()
         return image
     }
 
@@ -758,7 +767,10 @@ enum ChatLoomDrawnTextIcons {
             return source.precomposed(color, flipVertical: true, scale: scale)
         }
         let key = "\(ObjectIdentifier(source).hashValue)|\(color.argb)|\(color.alphaComponent)|\(source.size.width)x\(source.size.height)@\(scale)"
-        if let image = foldingCopies[key] { return image }
+        cacheLock.lock()
+        let cached = foldingCopies[key]
+        cacheLock.unlock()
+        if let cached { return cached }
         let drawing = DrawingContext(size: source.size, scale: scale, clear: true)
         drawing.withFlippedContext(vertical: true) { context in
             let bounds = CGRect(origin: .zero, size: drawing.size)
@@ -769,8 +781,10 @@ enum ChatLoomDrawnTextIcons {
             context.fill(bounds)
         }
         guard let image = drawing.generateImage() else { return nil }
+        cacheLock.lock()
         if foldingCopies.count >= limit { foldingCopies.removeAll() }
         foldingCopies[key] = image
+        cacheLock.unlock()
         return image
     }
 }

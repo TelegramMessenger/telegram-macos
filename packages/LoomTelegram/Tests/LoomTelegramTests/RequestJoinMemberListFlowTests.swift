@@ -51,7 +51,6 @@ final class RequestJoinMemberListFlowTests: XCTestCase {
                 }
                 return { [weak self] in self?.cancelledQueries.append(query) }
             }
-            libraries.implement("RequestJoinMemberList.noticeText") { args in .string("plain: " + args[0].text) }
             for name in ["RequestJoinMemberList.review", "RequestJoinMemberList.reviewAll", "RequestJoinMemberList.loadMore",
                          "RequestJoinMemberList.openInviteLinks", "inviteDetails.openProfile", "ui.menu", "ui.toast", "ui.pass"] {
                 libraries.implementAction(name) { [weak self] args, _ in self?.calls.append((name, args)) }
@@ -124,7 +123,7 @@ final class RequestJoinMemberListFlowTests: XCTestCase {
         XCTAssertEqual(screen.calls.map(\.0), ["inviteDetails.openProfile", "RequestJoinMemberList.openInviteLinks",
                                                 "ui.toast", "RequestJoinMemberList.review", "RequestJoinMemberList.review"])
         XCTAssertEqual(screen.calls.first?.1, ["10"])
-        XCTAssertEqual(screen.calls.first { $0.0 == "ui.toast" }?.1, ["plain: **Alice** has been added to the channel."])
+        XCTAssertEqual(screen.calls.first { $0.0 == "ui.toast" }?.1, ["Alice has been added to the channel."])
         XCTAssertEqual(screen.calls.suffix(2).map(\.1), [["10", .bool(true)], ["20", .bool(false)]])
         XCTAssertEqual(screen.runtime.value(of: "reviewed"), .list(["10", "20"]))
         screen.setData([], channel: true)
@@ -144,7 +143,7 @@ final class RequestJoinMemberListFlowTests: XCTestCase {
         screen.event("scrollEnd")
         try screen.tap("approve-20")
         XCTAssertNil(screen.elements()["20"])
-        XCTAssertEqual(screen.calls.first { $0.0 == "ui.toast" }?.1, ["plain: **Bob** has been added to the group."])
+        XCTAssertEqual(screen.calls.first { $0.0 == "ui.toast" }?.1, ["Bob has been added to the group."])
         screen.event("search", ["Nobody"])
         XCTAssertNotNil(screen.elements()["search-loading"])
         screen.setSearch("Nobody", rows: [])

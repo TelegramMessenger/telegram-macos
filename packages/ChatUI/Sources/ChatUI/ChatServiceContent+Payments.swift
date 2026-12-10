@@ -6,7 +6,8 @@ import CurrencyFormat
 import Localization
 import MessageTextUtils
 import MessageUtils
-import StarsUI
+import FeatureNavigation
+import InputDataUI
 import Strings
 import TelegramContext
 import TelegramTheme
@@ -52,7 +53,7 @@ extension ChatServiceContent {
                         _ = showModalProgress(signal: context.engine.payments.requestBotPaymentReceipt(messageId: message.id), for: context.window).startStandalone(next: { receipt in
                             if let transactionId = receipt.transactionId {
                                 let transaction = StarsContext.State.Transaction(flags: .isLocal, id: transactionId, count: .init(amount: .init(value: -media.totalAmount, nanos: 0), currency: .stars), date: message.timestamp, peer: .peer(.init(peer)), title: media.title, description: media.description, photo: media.photo, transactionDate: message.timestamp, transactionUrl: nil, paidMessageId: nil, giveawayMessageId: nil, media: [], subscriptionPeriod: nil, starGift: nil, floodskipNumber: nil, starrefCommissionPermille: nil, starrefPeerId: nil, starrefAmount: nil, paidMessageCount: nil, premiumGiftMonths: nil, adsProceedsFromDate: nil, adsProceedsToDate: nil)
-                                if let modal = Star_TransactionScreen(context: context, fromPeerId: context.peerId, peer: messageMainPeer(.init(message)), transaction: transaction) {
+                                if let modal = AppActions.perform(.featureMakeStarTransactionModal, context, (context.peerId, messageMainPeer(.init(message)), transaction)) ?? nil {
                                     showModal(with: modal, for: context.window)
                                 }
                             }
@@ -169,7 +170,7 @@ extension ChatServiceContent {
             if let peer = message.author {
                 let transaction = StarsContext.State.Transaction(flags: [.isRefund], id: transactionId, count: .init(amount: .init(value: totalAmount, nanos: 0), currency: .stars), date: message.timestamp, peer: .peer(.init(peer)), title: nil, description: nil, photo: nil, transactionDate: nil, transactionUrl: nil, paidMessageId: nil, giveawayMessageId: nil, media: [], subscriptionPeriod: nil, starGift: nil, floodskipNumber: nil, starrefCommissionPermille: nil, starrefPeerId: nil, starrefAmount: nil, paidMessageCount: nil, premiumGiftMonths: nil, adsProceedsFromDate: nil, adsProceedsToDate: nil)
                 let link = LinkHooks.shared.callbackLink("", { _ in
-                    if let modal = Star_TransactionScreen(context: context, fromPeerId: context.peerId, peer: .init(peer), transaction: transaction) {
+                    if let modal = AppActions.perform(.featureMakeStarTransactionModal, context, (context.peerId, .init(peer), transaction)) ?? nil {
                         showModal(with: modal, for: context.window)
                     }
                 })
@@ -204,17 +205,10 @@ extension ChatServiceContent {
             let text: String
             
             
-            let toPeer: Peer?
-            if authorId != context.peerId {
-                toPeer = context.myPeer
-            } else {
-                toPeer = message.peers[message.id.peerId]
-            }
-            
             if authorId == context.peerId {
-                text = L.notification.paidMessageRefundYou(starsString, toPeer?.compactDisplayTitle ?? authorName)
+                text = L.notification.paidMessageRefundYou(starsString, message.peers[message.id.peerId]?.compactDisplayTitle ?? authorName)
             } else {
-                text = L.notification.paidMessageRefund(toPeer?.compactDisplayTitle ?? authorName, starsString)
+                text = L.notification.paidMessageRefund(authorName, starsString)
             }
             
             appendLinkingAuthor(text, color: grayTextColor, font: NSFont.normal(theme.fontSize))

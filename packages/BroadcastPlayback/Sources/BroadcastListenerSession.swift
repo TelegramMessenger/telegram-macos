@@ -1,5 +1,5 @@
 import Foundation
-import HLSPlayback
+import AdaptiveStreaming
 
 // One ssrc's level since the last poll, as the audio core reports it (the maximum × 2, voice if any update had voice).
 public struct BroadcastAudioLevelSample: Equatable {

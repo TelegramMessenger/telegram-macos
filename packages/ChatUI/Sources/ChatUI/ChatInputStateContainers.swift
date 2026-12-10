@@ -1,4 +1,5 @@
 import AppAnalytics
+import LoomNativeShimmer
 import AlertsUI
 import Cocoa
 import TGUIKit
@@ -17,7 +18,8 @@ import ColorPalette
 import MessageUtils
 import FoundationUtils
 import ChatHistoryModel
-import PremiumUI
+import FeatureNavigation
+import InputDataUI
 import LocalAnimations
 import ChatModeTypes
 import LoomCore
@@ -234,7 +236,7 @@ public final class ChatInputBlockView: ChatInputStateView {
             linkAttribute: { link in
                 return (NSAttributedString.Key.link.rawValue, LinkHooks.shared.callbackLink(link, { value in
                     if value == "premium" {
-                        prem(with: PremiumBoardingController(context: context), for: context.window)
+                        AppActions.perform(.featureShowPremiumBoarding, context, (context.window, nil, false, nil, nil))
                     }
                 }))
             }

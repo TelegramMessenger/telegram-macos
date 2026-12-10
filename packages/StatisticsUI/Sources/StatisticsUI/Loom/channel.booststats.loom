@@ -133,12 +133,12 @@ component BoostLevel(status, group) {
             }
             if !group { Spacer().frame(height: 10) }
         }
-    }.padding(h: 20).fillWidth().id("level")
+    }.padding(h: pageInset).fillWidth().id("level")
     if group {
         VStack(spacing: 0) {
             Text(l10n("Stats.Boosts.GroupInfo")).font(.body).textAlign(.center).markdown("medium").padding(v: 10).fillWidth()
             Spacer().frame(height: 10)
-        }.padding(h: 20).fillWidth()
+        }.padding(h: pageInset).fillWidth()
         GroupActions().alignSelf(.center)
     }
 }
@@ -152,7 +152,7 @@ component OverviewTile(title, value, detail = "") {
                 Text(detail).font(size: 11, weight: .semibold).color(.secondary).lineLimit(1)
             }
         }.pixelCenter()
-    }.padding(h: 14, top: 11, bottom: 12).frame(height: 66).fillWidth().background(.card).cornerRadius(20).grow()
+    }.padding(h: rowInset, top: 11, bottom: 12).frame(height: 66).fillWidth().background(.card).cornerRadius(cardCornerRadius).grow()
 }
 
 component Overview(status) {
@@ -170,7 +170,7 @@ component Overview(status) {
                 Spacer().grow()
             }
         }
-    }.padding(h: 20).fillWidth().id("overview")
+    }.padding(h: pageInset).fillWidth().id("overview")
 }
 
 component BoostLink(link) {
@@ -264,7 +264,7 @@ FillScreen(bottom: 0) {
                     } else {
                         Card(trailing: 0) {
                             Text(l10n(isGroup ? "Stats.Boosts.NoBoostersYet.Group" : "Stats.Boosts.NoBoostersYet")).font(.body).color(.secondary)
-                                .markdown("medium").padding(h: 14, v: 12).fillWidth().id("empty-boosters")
+                                .markdown("medium").padding(h: rowInset, v: 12).fillWidth().id("empty-boosters")
                         }
                     }
                 }

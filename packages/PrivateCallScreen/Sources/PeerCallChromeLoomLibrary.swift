@@ -186,10 +186,23 @@ struct PeerCallSurfaceAppearance: Equatable {
     }
 }
 
+public struct PeerCallCaption: Equatable {
+    public let id: Int64
+    public let speaker: UInt32
+    public let name: String
+    public let text: String
+
+    public init(id: Int64, speaker: UInt32, name: String, text: String) {
+        self.id = id
+        self.speaker = speaker
+        self.name = name
+        self.text = text
+    }
+}
+
 final class PeerCallChromeLoomLibrary {
     private let state = ValuePromise<Value>(ignoreRepeated: true)
-    private let captions = ValuePromise<String>("", ignoreRepeated: true)
-    private let captionLayout = CallCaptionPresentation()
+    private let captions = ValuePromise<[PeerCallCaption]>([], ignoreRepeated: true)
     private let images: PeerCallChromeImages
     private var actions: [String: () -> Void] = [:]
     private var attractionStarts: [String: Double] = [:]
@@ -215,9 +228,9 @@ final class PeerCallChromeLoomLibrary {
         if let cachedAssets {
             return cachedAssets
         }
-        let settings = NSImage(resource: .icSettings)
-        let invite = NSImage(resource: .icAddPeople)
-        let assets = Assets(settings: settings.precomposed(.white), invite: invite.precomposed(.white), micro: NSImage(resource: .icMicrophoneoff).precomposed(.white), settingsSize: settings.size, inviteSize: invite.size)
+        let settings = PeerCallImageResource.icSettings.image
+        let invite = PeerCallImageResource.icAddPeople.image
+        let assets = Assets(settings: settings.precomposed(.white), invite: invite.precomposed(.white), micro: PeerCallImageResource.icMicrophoneoff.image.precomposed(.white), settingsSize: settings.size, inviteSize: invite.size)
         cachedAssets = assets
         return assets
     }
@@ -255,17 +268,21 @@ final class PeerCallChromeLoomLibrary {
         }
         libraries.implementSource("peerCallChrome.captions") { [weak self] _, _, update in
             guard let self else { return {} }
-            let disposable = self.captions.get().start(next: { update(.string($0)) })
+            let disposable = self.captions.get().start(next: { lines in
+                update(.list(lines.map { line in
+                    .record([
+                        "id": .string("\(line.id)"),
+                        "own": .bool(line.speaker == 0),
+                        "name": .string(line.name),
+                        "text": .string(line.text)
+                    ])
+                }))
+            })
             return { disposable.dispose() }
         }
         libraries.implement("peerCallChrome.participantTextSize") { args in
             let size = Self.textSize(args[0].text, font: .medium(.text))
             return .record(["width": .double(Double(size.width)), "height": .double(Double(size.height))])
-        }
-        libraries.implement("peerCallChrome.captionLayout") { [weak self] args in
-            guard let text = args.first?.asString, args.count == 3,
-                  let width = args[1].asDouble, let height = args[2].asDouble else { return .null }
-            return self?.captionLayout.value(text, width: width, height: height) ?? .null
         }
         libraries.implementSource("peerCallChrome.elapsed") { args, _, update in
             guard let referenceTime = args.first?.asDouble, referenceTime.isFinite else { return {} }
@@ -288,11 +305,8 @@ final class PeerCallChromeLoomLibrary {
         }
     }
 
-    func setCaptionText(_ text: String) {
-        if text.isEmpty {
-            captionLayout.clear()
-        }
-        captions.set(text)
+    func setCaptions(_ lines: [PeerCallCaption]) {
+        captions.set(lines)
     }
 
     func update(_ state: PeerCallState, arguments: Arguments, size: NSSize, hideOutside: Bool, largeVideo: Bool, keyAnimationDuration: Double, appearance: PeerCallSurfaceAppearance, loomView: LoomView? = nil) {

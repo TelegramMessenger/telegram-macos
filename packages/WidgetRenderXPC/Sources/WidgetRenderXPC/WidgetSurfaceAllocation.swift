@@ -1,6 +1,7 @@
 import Foundation
 import IOSurface
 import CoreVideo
+import CoreGraphics
 
 public enum WidgetSurfaceLayout {
     public static let maximumAxis = 16384
@@ -71,5 +72,14 @@ public final class WidgetSurfaceAllocation {
         Self.lock.lock()
         Self.retainedBytes -= bytes
         Self.lock.unlock()
+    }
+}
+
+public enum WidgetSurfaceColor {
+    public static let sRGB: CFPropertyList? = CGColorSpace(name: CGColorSpace.sRGB)?.copyPropertyList()
+
+    public static func adopt(_ surface: IOSurface) {
+        surface.removeAllAttachments()
+        if let sRGB { surface.setAttachment(sRGB, forKey: kIOSurfaceColorSpace as String) }
     }
 }

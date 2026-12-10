@@ -1,9 +1,13 @@
 import Cocoa
+import ChatPermissions
+import IdentifiedEquatable
 import TGUIKit
 import Postbox
 import TelegramCore
 import InAppSettings
-import TelegramMediaUtils
+import TelegramMediaImages
+import MediaFetchPolicy
+import MediaSenderTypes
 import FoundationUtils
 import SwiftSignalKit
 import TelegramTheme
@@ -33,9 +37,9 @@ public struct WalletFiatRateProjection: Equatable {
     }
 }
 
-public struct MessageEntryAdditionalData : Equatable {
+public struct MessageEntryAdditionalData : ValueEquatable {
 
-    public struct ReactionsProjection : Equatable {
+    public struct ReactionsProjection : ValueEquatable {
         public let hash: Int32
         public let enabledValues: [MessageReaction.Reaction]
 
@@ -45,8 +49,8 @@ public struct MessageEntryAdditionalData : Equatable {
             self.enabledValues = reactions.enabled.map { $0.value }
         }
 
-        public static func ==(lhs: ReactionsProjection, rhs: ReactionsProjection) -> Bool {
-            return lhs.hash == rhs.hash
+        public func isValueEqual(to other: ReactionsProjection) -> Bool {
+            return self.hash == other.hash
         }
 
     }
@@ -67,7 +71,7 @@ public struct MessageEntryAdditionalData : Equatable {
         }
     }
 
-    public struct AutoDownloadProjection : Equatable {
+    public struct AutoDownloadProjection : ValueEquatable {
         public let settings: AutomaticMediaDownloadSettings
         public let hash: UInt64
 
@@ -88,8 +92,8 @@ public struct MessageEntryAdditionalData : Equatable {
             self.hash = UInt64(bitPattern: Int64(hasher.finalize()))
         }
 
-        public static func ==(lhs: AutoDownloadProjection, rhs: AutoDownloadProjection) -> Bool {
-            return lhs.hash == rhs.hash
+        public func isValueEqual(to other: AutoDownloadProjection) -> Bool {
+            return self.hash == other.hash
         }
 
         public func isDownloable(_ message: Message) -> Bool {
@@ -171,7 +175,9 @@ public struct MessageEntryAdditionalData : Equatable {
     }
 
 
-    public static func ==(lhs: MessageEntryAdditionalData, rhs: MessageEntryAdditionalData) -> Bool {
+    public func isValueEqual(to other: MessageEntryAdditionalData) -> Bool {
+        let lhs = self
+        let rhs = other
         if lhs.isThreadLoading != rhs.isThreadLoading { return false }
         if lhs.factCheckRevealed != rhs.factCheckRevealed { return false }
         if lhs.solutionRevealed != rhs.solutionRevealed { return false }
@@ -219,7 +225,7 @@ public struct HighlightFoundText : Equatable {
     }
 }
 
-public struct ChatHistoryEntryData : Equatable {
+public struct ChatHistoryEntryData : ValueEquatable {
     public let location: MessageHistoryEntryLocation?
     public internal(set) var additionData: MessageEntryAdditionalData
     public let autoPlay: AutoplayMediaPreferences?
@@ -232,7 +238,9 @@ public struct ChatHistoryEntryData : Equatable {
         self.isFakeMessage = isFakeMessage
         self.isBelow = isBelow
     }
-    public static func ==(lhs: ChatHistoryEntryData, rhs: ChatHistoryEntryData) -> Bool {
+    public func isValueEqual(to other: ChatHistoryEntryData) -> Bool {
+        let lhs = self
+        let rhs = other
         if lhs.isFakeMessage != rhs.isFakeMessage { return false }
         if lhs.isBelow != rhs.isBelow { return false }
         if lhs.location != rhs.location { return false }
@@ -241,7 +249,7 @@ public struct ChatHistoryEntryData : Equatable {
     }
 }
 
-public enum ChatHistoryEntry: Identifiable, Comparable {
+public enum ChatHistoryEntry: Identifiable, ValueEquatable, ValueComparable {
     
     
     public enum TopicType : Equatable {
@@ -551,121 +559,127 @@ public func isEqualMessageList(lhs:[Message], rhs:[Message]) -> Bool {
 }
 
 
-public func ==(lhs: ChatHistoryEntry, rhs: ChatHistoryEntry) -> Bool {
-    switch lhs {
-    case let .MessageEntry(lMsg, lIdx, lRead, lRender, lType, lFwd, lData):
-        guard case let .MessageEntry(rMsg, rIdx, rRead, rRender, rType, rFwd, rData) = rhs else {
-            return false
-        }
-        if lRead != rRead { return false }
-        if lRender != rRender { return false }
-        if lIdx != rIdx { return false }
-        if lFwd != rFwd { return false }
-        if lType != rType { return false }
-        if lData != rData { return false }
-        return lMsg == rMsg
-    case let .groupedPhotos(lhsEntries, lhsGroupingKey):
-        guard case let .groupedPhotos(rhsEntries, rhsGroupingKey) = rhs else {
-            return false
-        }
-        if lhsGroupingKey != rhsGroupingKey { return false }
-        if lhsEntries.count != rhsEntries.count { return false }
-        for i in 0 ..< lhsEntries.count {
-            if lhsEntries[i] != rhsEntries[i] {
+extension ChatHistoryEntry {
+    public func isValueEqual(to other: ChatHistoryEntry) -> Bool {
+        let lhs = self
+        let rhs = other
+        switch lhs {
+        case let .MessageEntry(lMsg, lIdx, lRead, lRender, lType, lFwd, lData):
+            guard case let .MessageEntry(rMsg, rIdx, rRead, rRender, rType, rFwd, rData) = rhs else {
                 return false
             }
+            if lRead != rRead { return false }
+            if lRender != rRender { return false }
+            if lIdx != rIdx { return false }
+            if lFwd != rFwd { return false }
+            if lType != rType { return false }
+            if lData != rData { return false }
+            return lMsg == rMsg
+        case let .groupedPhotos(lhsEntries, lhsGroupingKey):
+            guard case let .groupedPhotos(rhsEntries, rhsGroupingKey) = rhs else {
+                return false
+            }
+            if lhsGroupingKey != rhsGroupingKey { return false }
+            if lhsEntries.count != rhsEntries.count { return false }
+            for i in 0 ..< lhsEntries.count {
+                if lhsEntries[i] != rhsEntries[i] {
+                    return false
+                }
+            }
+            return true
+        case let .UnreadEntry(lIdx, lRender, lTheme, lData):
+            guard case let .UnreadEntry(rIdx, rRender, rTheme, rData) = rhs else {
+                return false
+            }
+            if lRender != rRender { return false }
+            if lIdx != rIdx { return false }
+            if lData != rData { return false }
+            return lTheme == rTheme
+        case let .DateEntry(lIdx, lRender, lTheme, lData):
+            guard case let .DateEntry(rIdx, rRender, rTheme, rData) = rhs else {
+                return false
+            }
+            if lRender != rRender { return false }
+            if lIdx != rIdx { return false }
+            if lData != rData { return false }
+            return lTheme == rTheme
+        case let .bottom(lhsTheme):
+            guard case let .bottom(rhsTheme) = rhs else {
+                return false
+            }
+            return lhsTheme == rhsTheme
+        case let .empty(lhsIndex, lhsTheme):
+            guard case let .empty(rhsIndex, rhsTheme) = rhs else {
+                return false
+            }
+            if lhsIndex != rhsIndex { return false }
+            return lhsTheme == rhsTheme
+        case let .commentsHeader(lEmpty, lIdx, lType):
+            guard case let .commentsHeader(rEmpty, rIdx, rType) = rhs else {
+                return false
+            }
+            if lEmpty != rEmpty { return false }
+            if lType != rType { return false }
+            return lIdx == rIdx
+        case let .repliesHeader(lEmpty, lIdx, lType):
+            guard case let .repliesHeader(rEmpty, rIdx, rType) = rhs else {
+                return false
+            }
+            if lEmpty != rEmpty { return false }
+            if lType != rType { return false }
+            return lIdx == rIdx
+        case let .topThreadInset(lValue, lIdx, lType):
+            guard case let .topThreadInset(rValue, rIdx, rType) = rhs else {
+                return false
+            }
+            if lValue != rValue { return false }
+            if lType != rType { return false }
+            return lIdx == rIdx
+        case let .userInfo(lValue, lPeer, lGroups, lIdx, lRender, lTheme):
+            guard case let .userInfo(rValue, rPeer, rGroups, rIdx, rRender, rTheme) = rhs else {
+                return false
+            }
+            if lRender != rRender { return false }
+            if lIdx != rIdx { return false }
+            if lValue != rValue { return false }
+            if lGroups != rGroups { return false }
+            if lPeer != rPeer { return false }
+            return lTheme == rTheme
+        case let .topicSeparator(lIdx, lPeer, lType, lData):
+            guard case let .topicSeparator(rIdx, rPeer, rType, rData) = rhs else {
+                return false
+            }
+            if lType != rType { return false }
+            if lIdx != rIdx { return false }
+            if lData != rData { return false }
+            return lPeer == rPeer
+        case let .newThread(lIdx, lType, lData):
+            guard case let .newThread(rIdx, rType, rData) = rhs else {
+                return false
+            }
+            if lType != rType { return false }
+            if lIdx != rIdx { return false }
+            return lData == rData
         }
-        return true
-    case let .UnreadEntry(lIdx, lRender, lTheme, lData):
-        guard case let .UnreadEntry(rIdx, rRender, rTheme, rData) = rhs else {
-            return false
-        }
-        if lRender != rRender { return false }
-        if lIdx != rIdx { return false }
-        if lData != rData { return false }
-        return lTheme == rTheme
-    case let .DateEntry(lIdx, lRender, lTheme, lData):
-        guard case let .DateEntry(rIdx, rRender, rTheme, rData) = rhs else {
-            return false
-        }
-        if lRender != rRender { return false }
-        if lIdx != rIdx { return false }
-        if lData != rData { return false }
-        return lTheme == rTheme
-    case let .bottom(lhsTheme):
-        guard case let .bottom(rhsTheme) = rhs else {
-            return false
-        }
-        return lhsTheme == rhsTheme
-    case let .empty(lhsIndex, lhsTheme):
-        guard case let .empty(rhsIndex, rhsTheme) = rhs else {
-            return false
-        }
-        if lhsIndex != rhsIndex { return false }
-        return lhsTheme == rhsTheme
-    case let .commentsHeader(lEmpty, lIdx, lType):
-        guard case let .commentsHeader(rEmpty, rIdx, rType) = rhs else {
-            return false
-        }
-        if lEmpty != rEmpty { return false }
-        if lType != rType { return false }
-        return lIdx == rIdx
-    case let .repliesHeader(lEmpty, lIdx, lType):
-        guard case let .repliesHeader(rEmpty, rIdx, rType) = rhs else {
-            return false
-        }
-        if lEmpty != rEmpty { return false }
-        if lType != rType { return false }
-        return lIdx == rIdx
-    case let .topThreadInset(lValue, lIdx, lType):
-        guard case let .topThreadInset(rValue, rIdx, rType) = rhs else {
-            return false
-        }
-        if lValue != rValue { return false }
-        if lType != rType { return false }
-        return lIdx == rIdx
-    case let .userInfo(lValue, lPeer, lGroups, lIdx, lRender, lTheme):
-        guard case let .userInfo(rValue, rPeer, rGroups, rIdx, rRender, rTheme) = rhs else {
-            return false
-        }
-        if lRender != rRender { return false }
-        if lIdx != rIdx { return false }
-        if lValue != rValue { return false }
-        if lGroups != rGroups { return false }
-        if lPeer != rPeer { return false }
-        return lTheme == rTheme
-    case let .topicSeparator(lIdx, lPeer, lType, lData):
-        guard case let .topicSeparator(rIdx, rPeer, rType, rData) = rhs else {
-            return false
-        }
-        if lType != rType { return false }
-        if lIdx != rIdx { return false }
-        if lData != rData { return false }
-        return lPeer == rPeer
-    case let .newThread(lIdx, lType, lData):
-        guard case let .newThread(rIdx, rType, rData) = rhs else {
-            return false
-        }
-        if lType != rType { return false }
-        if lIdx != rIdx { return false }
-        return lData == rData
     }
-}
 
-public func <(lhs: ChatHistoryEntry, rhs: ChatHistoryEntry) -> Bool {
-    let lhsIndex = lhs.index
-    let rhsIndex = rhs.index
-    if lhsIndex == rhsIndex {
-        let lhsFake = lhs.isFakeMessage
-        let rhsFake = rhs.isFakeMessage
-        if lhsFake && !rhsFake {
-            return !lhs.isBelow
-        } else if !lhsFake && rhsFake {
-            return rhs.isBelow
+    public func isValueLess(than other: ChatHistoryEntry) -> Bool {
+        let lhs = self
+        let rhs = other
+        let lhsIndex = lhs.index
+        let rhsIndex = rhs.index
+        if lhsIndex == rhsIndex {
+            let lhsFake = lhs.isFakeMessage
+            let rhsFake = rhs.isFakeMessage
+            if lhsFake && !rhsFake {
+                return !lhs.isBelow
+            } else if !lhsFake && rhsFake {
+                return rhs.isBelow
+            }
+            return lhs.stableId.stableIndex < rhs.stableId.stableIndex
+        } else {
+            return lhsIndex < rhsIndex
         }
-        return lhs.stableId.stableIndex < rhs.stableId.stableIndex
-    } else {
-        return lhsIndex < rhsIndex
     }
 }
 
@@ -675,10 +689,17 @@ func sortedHistoryEntries(_ entries: [ChatHistoryEntry]) -> [ChatHistoryEntry] {
     if entries.indices.dropFirst().allSatisfy({ !(entries[$0] < entries[$0 - 1]) }) {
         return entries
     }
-    let order = entries.indices.sorted { lhs, rhs in
-        if entries[lhs] < entries[rhs] { return true }
-        if entries[rhs] < entries[lhs] { return false }
-        return lhs < rhs
+    let order: [Int]
+    if entries.count <= 2_048 {
+        let indices = entries.map(\.index)
+        order = entries.indices.sorted { lhs, rhs in
+            if indices[lhs] == indices[rhs] {
+                return entries[lhs] < entries[rhs]
+            }
+            return indices[lhs] < indices[rhs]
+        }
+    } else {
+        order = entries.indices.sorted { entries[$0] < entries[$1] }
     }
     return order.map { entries[$0] }
 }
@@ -963,11 +984,12 @@ public func messageEntries(_ messagesEntries: [MessageHistoryEntry], location: C
         }
     }
 
+    var previousBubblePair: (upper: Message, lower: Message, merged: Bool)?
     for (i, entry) in messagesEntries.enumerated() {
         var message = entry.message.withAppliedEphemeralReplacementMessage()
         
     
-        if message.media.isEmpty {
+        if message.media.isEmpty, !animatedEmojiStickers.isEmpty || !message.associatedMedia.isEmpty {
             if message.text.length <= 7 {
                 
                 let customRange: [(NSRange, Int64)] = message.textEntities?.entities.compactMap { entity in
@@ -1200,29 +1222,19 @@ public func messageEntries(_ messagesEntries: [MessageHistoryEntry], location: C
                 return shouldMergeBubbles(upper: upper, lower: lower, accountPeerId: accountPeerId)
             }
 
-            if let next = next {
-                if isSameGroup(message, next.message) {
-                    if let prev = prev {
-                        itemType = .Short(rank: rank, rankType: rankType, header: isSameGroup(prev.message, message) ? .short : .normal)
-                    } else {
-                        itemType = .Short(rank: rank, rankType: rankType, header: .normal)
-                    }
-                } else {
-                    if let prev = prev {
-                        let shouldGroup = isSameGroup(prev.message, message)
-                        itemType = .Full(rank: rank, rankType: rankType, header: shouldGroup ? .short : .normal)
-                    } else {
-                        itemType = .Full(rank: rank, rankType: rankType, header:  .normal)
-                    }
+            let joinsPrevious = prev.map { previous in
+                if let pair = previousBubblePair, pair.upper === previous.message, pair.lower === message {
+                    return pair.merged
                 }
-            } else {
-                if let prev = prev {
-                    let shouldGroup = isSameGroup(prev.message, message)
-                    itemType = .Full(rank: rank, rankType: rankType, header: shouldGroup ? .short : .normal)
-                } else {
-                    itemType = .Full(rank: rank, rankType: rankType, header: .normal)
-                }
-            }
+                return isSameGroup(previous.message, message)
+            } ?? false
+            let joinsNext = next.map { next in
+                let merged = isSameGroup(message, next.message)
+                previousBubblePair = (message, next.message, merged)
+                return merged
+            } ?? false
+            let header: ChatItemType.Header = joinsPrevious ? .short : .normal
+            itemType = joinsNext ? .Short(rank: rank, rankType: rankType, header: header) : .Full(rank: rank, rankType: rankType, header: header)
         }
         
         

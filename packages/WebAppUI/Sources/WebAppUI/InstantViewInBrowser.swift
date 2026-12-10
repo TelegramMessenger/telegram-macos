@@ -8,7 +8,6 @@ import SwiftSignalKit
 import TelegramCore
 import InAppSettings
 import TelegramContext
-import LocalAnimations
 import KeyboardKey
 import Postbox
 import TelegramTheme
@@ -60,13 +59,13 @@ public final class InstantViewInBrowser: LoomScreenController, BrowserPage {
             _ = updateInstantViewAppearanceSettingsInteractively(postbox: context.account.postbox, {
                 $0.withUpdatedFontSerif(false)
             }).start()
-        }, itemImage: serif ? nil : MenuAnimation.menu_check_selected.value))
+        }, itemImage: serif ? nil : BrowserHooks.shared.menuIcon(.checkSelected)))
 
         menu.addItem(ContextMenuItem("Georgia", handler: {
             _ = updateInstantViewAppearanceSettingsInteractively(postbox: context.account.postbox, {
                 $0.withUpdatedFontSerif(true)
             }).start()
-        }, itemImage: serif ? MenuAnimation.menu_check_selected.value : nil))
+        }, itemImage: serif ? BrowserHooks.shared.menuIcon(.checkSelected) : nil))
 
         return menu
     }
@@ -132,9 +131,18 @@ public final class InstantViewInBrowser: LoomScreenController, BrowserPage {
         ]
         for (key, modifiers, priority, name) in keys {
             window?.set(handler: { [weak self] _ in
-                self?.handle("key", [.string(name)]) == true ? .invoked : .rejected
+                if key == .Escape, (self?.window?.firstResponder as? NSTextView)?.hasMarkedText() == true { return .invokeNext }
+                return self?.loomView?.handleTaking("key", [.string(name)]) == true ? .invoked : .rejected
             }, with: self, for: key, priority: priority, modifierFlags: modifiers)
         }
+        window?.set(handler: { [weak self] event in
+            let name = event.modifierFlags.contains(.shift) ? "findPrevious" : "findNext"
+            return self?.loomView?.handleTaking("key", [.string(name)]) == true ? .invoked : .rejected
+        }, with: self, for: .G, priority: .medium, modifierFlags: [.command])
+        window?.set(handler: { [weak self] event in
+            let name = event.modifierFlags.contains(.shift) ? "findShiftReturn" : "findReturn"
+            return self?.loomView?.handleTaking("key", [.string(name)]) == true ? .invoked : .rejected
+        }, with: self, for: .Return, priority: .modal)
     }
 }
 

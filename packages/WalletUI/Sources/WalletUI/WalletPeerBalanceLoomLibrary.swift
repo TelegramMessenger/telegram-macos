@@ -46,23 +46,26 @@ final class WalletPeerBalanceLoomLibrary {
         }
     }
 
-    static func record(own: Bool, showsInfo: Bool, walletAvailable: Bool, name: String, balance: Int64?, address: String) -> Value {
+    static func record(peerId: Int64, accountPeerId: Int64, walletAddress: String?, walletAvailable: Bool, name: String, balance: Int64?, address: String?) -> Value {
         return .record([
-            "own": .bool(own),
-            "showsInfo": .bool(showsInfo),
+            "peerId": .int(Int(peerId)),
+            "accountPeerId": .int(Int(accountPeerId)),
+            "walletAddress": walletAddress.map(Value.string) ?? .null,
             "walletAvailable": .bool(walletAvailable),
             "name": .string(name),
-            "hasBalance": .bool(balance != nil),
-            "balance": .string(balance.map { formatGramsText($0, maxDecimalPositions: 2) } ?? ""),
-            "address": .string(address),
+            "balance": balance.map { .int(Int($0)) } ?? .null,
+            "address": address.map(Value.string) ?? .null,
+            "decimalSeparator": .string(walletDecimalSeparator),
+            "groupingSeparator": .string(walletGroupingSeparator),
         ])
     }
 
     static func make(context: any AccountContextProtocol, baseEnvironment: LoomUIEnvironment, environment: WalletUIEnvironment, walletContext: WalletContext, peer: Peer) -> Configuration {
         let session = WalletPeerBalanceLoomLibrary(context: context)
         let peerId = peer.id
+        let accountPeerId = context.peerId
         let name = environment.peerTitle(peer, compact: false)
-        let isOwnWallet = peerId == context.peerId
+        let isOwnWallet = peerId == accountPeerId
         let libraries = LoomLibraries(LoomTelegramLibraries.declarations)
 
         libraries.implementSource("walletPeerBalance.state") { _, _, update in
@@ -74,7 +77,8 @@ final class WalletPeerBalanceLoomLibrary {
             let disposable = combineLatest(queue: .mainQueue(), cardSignal, walletContext.state).start(next: { [weak session] walletCard, walletState in
                 session?.update(walletCard: walletCard, walletState: walletState, name: name)
                 let walletAvailable = WalletConfiguration.with(appConfiguration: context.appConfiguration).isAvailable
-                update(record(own: isOwnWallet, showsInfo: !isOwnWallet && walletState.walletAddress == nil, walletAvailable: walletAvailable, name: name, balance: walletCard?.balance, address: walletCard?.address ?? ""))
+                update(record(peerId: peerId.toInt64(), accountPeerId: accountPeerId.toInt64(), walletAddress: walletState.walletAddress,
+                              walletAvailable: walletAvailable, name: name, balance: walletCard?.balance, address: walletCard?.address))
             })
             return { disposable.dispose() }
         }

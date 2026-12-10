@@ -1,23 +1,23 @@
 import AppKit
 import AppAnalytics
 import AvatarUI
-import ChatUI
-import HiddenChats
 import InlineStickerLayer
+import HiddenChatHooks
+import FeatureNavigation
 import InputDataUI
-import LocalAnimations
 import LoomCore
 import LoomTelegram
 import LoomUI
 import Postbox
-import PremiumStatusUI
 import ShortPeerRow
 import SwiftSignalKit
 import TelegramContext
 import InlineStickers
-import Reactions
 import TelegramCore
-import TelegramMediaUtils
+import TelegramMediaImages
+import MediaFetchPolicy
+import MediaFileSaving
+import MediaSenderTypes
 import TelegramTheme
 import TelegramUtils
 import TGUIKit
@@ -158,7 +158,7 @@ public enum StoryViewersLoomLibrary {
                     self.lastPage = state
                     return state
                 }
-                let visibility = HiddenChatsContext.context(for: self.context.account).visibility
+                let visibility = FeatureHiddenChatsHooks.context(for: self.context.account).visibility
                 let updates = combineLatest(pages, visibility) |> mapToSignal { [weak self] state, visibility -> Signal<Value, NoError> in
                     guard let self, let state else { return .single(.null) }
                     let visible = state.items.filter { visibility.allowsActivity(from: $0.peer.id) }
@@ -166,7 +166,7 @@ public enum StoryViewersLoomLibrary {
                         return .single(self.records([], state: state, views: nil))
                     }
                     let keys = Set(visible.map { self.menuKey($0.peer.id) })
-                    return self.context.account.postbox.combinedView(keys: Array(keys))
+                    return self.context.engine.storyViewerMenuViews(keys: Array(keys))
                     |> deliverOnMainQueue
                     |> map { [weak self] views in
                         guard let self else { return .null }
@@ -180,18 +180,15 @@ public enum StoryViewersLoomLibrary {
         }
 
         private func storyRecord() -> Value {
-            let views = story.views
-            let expired = Int64(story.expirationTimestamp) + 86_400 < Int64(context.timestamp)
-            let restricted = story.privacy.map { $0.base != .everyone } ?? false
-            return .record([
+            .record([
                 "channel": .bool(isChannel),
-                "seen": .int(views?.seenCount ?? 0),
-                "reacted": .int(views?.reactedCount ?? 0),
-                "forwarded": .int(views?.forwardCount ?? 0),
-                "restricted": .bool(restricted),
-                "expired": .bool(expired),
                 "premium": .bool(context.isPremium),
-                "hasViews": .bool(views != nil),
+                "timestamp": .int(Int(context.timestamp)),
+                "expiresAt": .int(Int(story.expirationTimestamp)),
+                "audience": story.privacy.map { .int(Int($0.base.rawValue)) } ?? .null,
+                "views": story.views.map { views in
+                    .record(["seen": .int(views.seenCount), "reacted": .int(views.reactedCount), "forwarded": .int(views.forwardCount)])
+                } ?? .null,
             ])
         }
 
@@ -225,24 +222,24 @@ public enum StoryViewersLoomLibrary {
                 let view = views?.views[menuKey(peer.id)] as? PeerView
                 let cached = view?.cachedData as? CachedUserData
                 if let thumbnail = thumbnail(item, peer: peer) { images[id] = thumbnail }
-                let markSize = PremiumStatusControl.controlSize(peer, false, left: false)
-                let reaction: String
-                let spoken: String
+                let markSize = StoriesHooks.shared.premiumStatusControlSize(peer, false, false)
+                let ring = item.storyStats.map { "storyViewers:ring:\(id):\($0.totalCount):\($0.unseenCount):\($0.hasUnseenCloseFriends):\($0.hasLiveItems)" }
+                let reaction: Value
+                let builtinReaction: Bool
                 switch item.reaction {
                 case .builtin(let text):
-                    reaction = item.reaction == .defaultStoryLike ? "like" : "storyViewers:reaction:\(id):\(text)"
-                    spoken = text
+                    reaction = .string(text)
+                    builtinReaction = true
                 case let .custom(fileId):
-                    reaction = "storyViewers:reaction:\(id):\(fileId)"
-                    spoken = ""
+                    reaction = .string(String(fileId))
+                    builtinReaction = false
                 case .stars:
-                    reaction = "storyViewers:reaction:\(id):stars"
-                    spoken = ""
+                    reaction = .string("stars")
+                    builtinReaction = false
                 case nil:
-                    reaction = ""
-                    spoken = ""
+                    reaction = .null
+                    builtinReaction = false
                 }
-                let ring = item.storyStats.map { "storyViewers:ring:\(id):\($0.totalCount):\($0.unseenCount):\($0.hasUnseenCloseFriends):\($0.hasLiveItems)" } ?? ""
                 records.append(.record([
                     "id": .string(id),
                     "kind": .string(kind),
@@ -251,20 +248,17 @@ public enum StoryViewersLoomLibrary {
                     "shortName": .string(peer.compactDisplayTitle),
                     "date": .string(Self.date(item.timestamp, relativeTo: context.timestamp)),
                     "avatar": .string(LoomPeerAvatars.name(peer.id)),
-                    "ring": .bool(item.storyStats != nil),
-                    "ringImage": .string(ring),
-                    "repost": .bool(item.story != nil),
-                    "preview": .string(images[id] == nil ? "" : LoomMediaImages.name(id)),
-                    "reacted": .bool(item.reaction != nil),
-                    "reaction": .string(reaction),
-                    "spokenReaction": .string(spoken),
+                    "ringImage": ring.map(Value.string) ?? .null,
+                    "preview": images[id].map { _ in .string(LoomMediaImages.name(id)) } ?? .null,
+                    "reaction": reaction,
+                    "builtinReaction": .bool(builtinReaction),
                     "premium": .bool(peer.isPremium),
-                    "mark": .string(markSize.map { "storyViewers:mark:\(id):\($0.width):\(peer.emojiStatus?.fileId ?? 0)" } ?? ""),
+                    "mark": markSize.map { .string("storyViewers:mark:\(id):\($0.width):\(peer.emojiStatus?.fileId ?? 0)") } ?? .null,
                     "markWidth": .int(Int(markSize?.width ?? 0)),
-                    "hasMenu": .bool(cached != nil),
-                    "hidesStories": .bool(cached?.flags.contains(.isBlockedFromStories) == true),
-                    "blocked": .bool(cached?.isBlocked == true),
-                    "contact": .bool(view?.peerIsContact == true),
+                    "menu": cached.map { cached in
+                        .record(["hidesStories": .bool(cached.flags.contains(.isBlockedFromStories)), "blocked": .bool(cached.isBlocked),
+                                 "contact": .bool(view?.peerIsContact == true)])
+                    } ?? .null,
                 ]))
             }
             let nextKeys = Set(images.keys)
@@ -285,7 +279,7 @@ public enum StoryViewersLoomLibrary {
         private static func date(_ timestamp: Int32, relativeTo now: Int32) -> String {
             let date = Date(timeIntervalSince1970: TimeInterval(timestamp))
             if Calendar.current.isDate(date, inSameDayAs: Date(timeIntervalSince1970: TimeInterval(now))) {
-                return stringForRelativeTimestamp(relativeTimestamp: timestamp, relativeTo: now)
+                return StoriesHooks.shared.formatRelativeTimestamp(timestamp, now)
             }
             return DateSelectorUtil.chatFullDateFormatter.string(from: date)
         }
@@ -322,7 +316,7 @@ public enum StoryViewersLoomLibrary {
 
         func updateViewer(_ id: PeerId, action: String, event: String, call: LoomCall) {
             guard rows.values.contains(where: { $0.peer.id == id }) else { return }
-            let signal = context.account.postbox.peerView(id: id) |> take(1) |> deliverOnMainQueue
+            let signal = context.engine.storyViewerMenuView(peerId: id) |> take(1) |> deliverOnMainQueue
             menuLookup.set(signal.start(next: { [weak self] view in
                 guard let self, let peer = peerViewMainPeer(view), let cached = view.cachedData as? CachedUserData else { return }
                 let key: String
@@ -354,11 +348,13 @@ public enum StoryViewersLoomLibrary {
             guard parts.count >= 3, parts[0] == "storyViewers", let item = rows[String(parts[2])] else { return nil }
             switch parts[1] {
             case "mark":
-                return StoryViewerArtwork { _, view in
-                    let layer = PremiumStatusLayer.layer(item.peer._asPeer(), account: self.context.account, inlinePacksContext: self.context.inlinePacksContext, left: false, isSelected: false, cached: nil, animated: false)
-                    layer?.visibilityView = view
-                    return layer
-                }
+                return StoryViewerArtwork(makeHostedLayer: { _, view in
+                    guard let result = StoriesHooks.shared.makePremiumStatusLayer(item.peer._asPeer(), self.context, false, false) else {
+                        return nil
+                    }
+                    result.setVisibilityView(view)
+                    return result
+                })
             case "ring":
                 guard let stats = item.storyStats else { return nil }
                 let component = AvatarStoryIndicatorComponent(stats: stats, presentation: presentation)
@@ -383,10 +379,10 @@ public enum StoryViewersLoomLibrary {
                 if case let .view(view) = item { file = view.reactionFile } else { file = nil }
                 layer = InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext, emoji: .init(fileId: id, file: file, emoji: ""), size: size, playPolicy: .onceEnd)
             case .builtin:
-                guard let animation = context.reactions.available?.reactions.first(where: { $0.value == item.reaction }) else { return nil }
+                guard let animation = (AppActions.perform(.storiesAvailableReactions, context) ?? nil)?.reactions.first(where: { $0.value == item.reaction }) else { return nil }
                 layer = InlineStickerItemLayer(account: context.account, file: animation.selectAnimation._parse(), size: size, playPolicy: .onceEnd)
             case .stars:
-                layer = InlineStickerItemLayer(account: context.account, file: LocalAnimatedSticker.star_currency_new.file, size: size)
+                layer = InlineStickerItemLayer(account: context.account, file: storiesBundleStickerFile("star_currency_new"), size: size)
             case nil:
                 return nil
             }
@@ -398,26 +394,36 @@ public enum StoryViewersLoomLibrary {
 
 private final class StoryViewerArtwork: LoomHostedLayer {
     let layer = CALayer()
-    private let makeLayer: (CGSize, NSView?) -> CALayer?
+    private let makeLayer: (CGSize, NSView?) -> (layer: CALayer, setVisibilityView: (NSView?) -> Void)?
+    private var setVisibilityView: ((NSView?) -> Void)?
     private weak var view: NSView?
     private var currentSize: CGSize = .zero
 
     init(_ makeLayer: @escaping (CGSize, NSView?) -> CALayer?) {
-        self.makeLayer = makeLayer
+        self.makeLayer = { size, view in
+            guard let layer = makeLayer(size, view) else { return nil }
+            return (layer, { _ in })
+        }
+    }
+
+    init(makeHostedLayer: @escaping (CGSize, NSView?) -> (layer: CALayer, setVisibilityView: (NSView?) -> Void)?) {
+        self.makeLayer = makeHostedLayer
     }
 
     func hosted(in view: NSView?) {
         self.view = view
-        (layer.sublayers?.first as? PremiumStatusLayer)?.visibilityView = view
+        self.setVisibilityView?(view)
     }
 
     func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {
         guard size != currentSize, size.width > 0, size.height > 0 else { return }
         currentSize = size
         layer.sublayers?.forEach { $0.removeFromSuperlayer() }
-        if let artwork = makeLayer(size, view) {
-            artwork.frame = CGRect(origin: .zero, size: size)
-            layer.addSublayer(artwork)
+        setVisibilityView = nil
+        if let result = makeLayer(size, view) {
+            result.layer.frame = CGRect(origin: .zero, size: size)
+            layer.addSublayer(result.layer)
+            setVisibilityView = result.setVisibilityView
         }
     }
 }

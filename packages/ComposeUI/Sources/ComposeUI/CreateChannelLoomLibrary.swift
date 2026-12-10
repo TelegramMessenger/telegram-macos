@@ -1,6 +1,7 @@
 import Cocoa
-import FilePanels
-import HiddenChats
+import FilePanelHooks
+import HiddenChatHooks
+import FeatureNavigation
 import InputDataUI
 import Localization
 import LoomCore
@@ -10,7 +11,7 @@ import ShortPeerRow
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
-import TelegramMediaUtils
+import TelegramMediaImages
 import TelegramUtils
 import TGUIKit
 
@@ -28,7 +29,7 @@ enum CreateChannelLoomLibrary {
                 availability = .single([]) |> then(context.engine.peers.channelAddressNameAssignmentAvailability(peerId: nil)
                     |> mapToSignal { result -> Signal<[Peer], NoError> in
                         guard case .addressNameLimitReached = result else { return .single([]) }
-                        return combineLatest(context.engine.peers.adminedPublicChannels(), HiddenChatsContext.context(for: context.account).visibility)
+                        return combineLatest(context.engine.peers.adminedPublicChannels(), FeatureHiddenChatsHooks.context(for: context.account).visibility)
                         |> map { channels, visibility in channels.filter { visibility.isVisible($0.peer.id) }.map { $0.peer._asPeer() } }
                     })
             } else {
@@ -181,7 +182,7 @@ enum CreateChannelLoomLibrary {
         func pickPhoto(reply: @escaping (String) -> Void) {
             guard !picking else { return }
             picking = true
-            filePanel(with: photoExts, allowMultiple: false, canChooseDirectories: false, for: context.window, completion: { [weak self] paths in
+            FeatureFilePanelsHooks.filePanel(with: FeatureFilePanelsHooks.photoExts, allowMultiple: false, canChooseDirectories: false, for: context.window, completion: { [weak self] paths in
                 guard let self else { return }
                 guard let path = paths?.first else {
                     self.picking = false

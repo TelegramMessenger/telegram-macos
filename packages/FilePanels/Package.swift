@@ -11,7 +11,6 @@ let package = Package(
     dependencies: [
         .package(name: "SharedCore", path: "../SharedCore"),
         .package(name: "TelegramTheme", path: "../TelegramTheme"),
-        .package(name: "AppAnalytics", path: "../AppAnalytics"),
     ],
     targets: [
         .target(
@@ -19,7 +18,6 @@ let package = Package(
             dependencies: [
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "TelegramTheme", package: "TelegramTheme", condition: nil),
-                .product(name: "AppAnalytics", package: "AppAnalytics", condition: nil),
             ],
             path: "Sources/FilePanels"),
     ]

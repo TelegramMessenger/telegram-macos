@@ -40,6 +40,7 @@ func checkerX() = floor(centerX() - side() / 2)
 func checkerY() = floor(centerY() - side() / 2)
 func subjectBox() = side() - 2 * floor(side() * 0.08)
 func preview() = outlined ? subject.outlined : subject.plain
+func previewImage() = subject.id == nil ? preview().image : (outlined ? "cutout:outlined:" : "cutout:plain:") + subject.id
 func subjectScale() = min(subjectBox() / max(1, preview().width), subjectBox() / max(1, preview().height))
 func subjectW() = max(1, floor(preview().width * subjectScale()))
 func subjectH() = max(1, floor(preview().height * subjectScale()))
@@ -192,7 +193,7 @@ ZStack(alignment: .topLeading) {
     if subject != nil {
         ZStack {
             ZStack {
-                Image(preview().image)
+                Image(previewImage())
                     .contentMode("stretch")
                     .frame(width: subjectW(), height: subjectH())
                     .shadow(color: "#ffffff", radius: 10, x: 0, y: 0, opacity: 0)

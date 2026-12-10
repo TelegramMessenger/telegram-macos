@@ -6,7 +6,6 @@ import LoomCore
 import LoomTelegram
 import LoomUI
 import Postbox
-import SelectPeersUI
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -97,7 +96,7 @@ enum CreateGroupLoomLibrary {
 
         libraries.implementAction("groupCreate.addMembers") { args, call in
             let event = args[0].text
-            holder.picker.set(selectModalPeers(window: context.window, context: context, title: L.compose.selectUsers, settings: [.contacts, .remote], excludePeerIds: peerIds(args[1])).start(next: { picked in
+            holder.picker.set((AppActions.perform(.composeSelectModalPeers, context, (context.window, L.compose.selectUsers, peerIds(args[1]))) ?? .complete()).start(next: { picked in
                 call.send(event, [ids(picked)])
             }))
         }

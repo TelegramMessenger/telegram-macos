@@ -224,7 +224,7 @@ final class AudioPlayerListFlowTests: XCTestCase {
 
     func testProfilePlayerRoutesControlsAndMaintainsProgress() throws {
         let flow = try Flow(documentID: "audio.profileplayer")
-        flow.runtime.set("palette", ["top": "#8764e7", "bottom": "#374581", "pattern": "music-pattern:42"])
+        flow.runtime.set("palette", ["top": "#8764e7", "bottom": "#374581", "patternId": "42"])
         flow.publishTracks(tracks([track("one"), track("two")], mode: "profile"))
         let clock: Value = ["duration": 120, "begin": 400, "offset": 40, "speed": 1, "seek": 1]
         flow.publishPlayback(playback(clock: clock))
@@ -359,22 +359,13 @@ final class AudioPlayerListFlowTests: XCTestCase {
     }
 
     private func tracks(_ items: [Value], mode: Value = "chat", anchor: Value = "two", movable: Bool = false, earlier: Bool = false, later: Bool = false) -> Value {
-        let anchorIndex = items.firstIndex { value in
-            guard case let .record(fields) = value else { return false }
-            return fields["id"] == anchor
-        }
-        let indexed = items.enumerated().map { index, value -> Value in
-            guard case var .record(fields) = value else { return value }
-            fields["index"] = .int(index)
-            return .record(fields)
-        }
-        return ["items": .list(indexed), "mode": mode, "title": "Taylor", "anchor": anchor, "anchorIndex": anchorIndex.map(Value.int) ?? .null, "movable": .bool(movable), "hasEarlier": .bool(earlier), "hasLater": .bool(later)]
+        ["items": .list(items), "mode": mode, "title": "Taylor", "anchor": anchor, "movable": .bool(movable), "hasEarlier": .bool(earlier), "hasLater": .bool(later)]
     }
 
     private func playback(progress: Value = 0.333, playing: Bool = true, canStep: Bool = true, order: Value = "normal", iteration: Value = "none", saveId: Value = "101", trackId: Value = "one", clock: Value = .null, artist: Value = "The Artist") -> Value {
         [
-            "trackId": trackId, "playing": .bool(playing), "hasBars": true, "title": "One", "artist": artist, "clock": clock,
-            "cover": "", "saveId": saveId, "progress": progress, "ranges": [[0.2, 0.5]], "played": "00:40", "remaining": "01:20",
+            "trackId": trackId, "playing": .bool(playing), "stopped": false, "title": "One", "artist": artist, "clock": clock,
+            "cover": .null, "saveId": saveId, "progress": progress, "ranges": [[0.2, 0.5]], "played": 40, "remaining": 80,
             "canPause": .bool(playing), "previous": .bool(canStep), "next": .bool(canStep), "order": order, "repeat": iteration
         ]
     }
@@ -406,9 +397,11 @@ final class AudioPlayerListFlowTests: XCTestCase {
         init(documentID: String = "audio.playerlist") throws {
             var root = URL(fileURLWithPath: #filePath)
             for _ in 0..<4 { root.deleteLastPathComponent() }
-            let source = try String(contentsOf: root.appendingPathComponent("AudioPlayerUI/Sources/AudioPlayerUI/Loom/\(documentID).loom"), encoding: .utf8)
+            let file = root.appendingPathComponent("AudioPlayerUI/Sources/AudioPlayerUI/Loom/\(documentID).loom")
             let libraries = LoomTelegramLibraries.registry()
-            document = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
+            let prelude = try LoomCompiler.PreparedPrelude(LoomPrelude.telegram)
+            let binary = try XCTUnwrap(LoomScreenBuild.compile(file: file, prelude: prelude, libraries: libraries).binary)
+            document = try Document(data: binary, limits: .bundled)
             runtime = LoomRuntime(document: document, libraries: libraries, trust: .app)
             runtime.lazyAllowed = false
             for name in ["audioPlaylist.tracks", "audioPlaylist.playback", "audioPlaylist.savedIds", "audioPlaylist.scrollPosition"] {

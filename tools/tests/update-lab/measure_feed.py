@@ -17,7 +17,7 @@ with tempfile.TemporaryDirectory(prefix="feed-budget-") as temporary:
     subprocess.run([str(tool), "sign-feed", str(feed), str(folder / "key")], check=True)
     source = (ROOT / UPDATER).read_text()
     output = {"feed_bytes": feed.stat().st_size, "samples_per_path": 200}
-    for role, version in [("baseline", "1.21.0"), ("candidate", "2.9.6")]:
+    for role, version in [("baseline", "1.21.0"), ("candidate", "2.10.1")]:
         main = folder / "main.swift"
         helpers = ""
         if role == "candidate":

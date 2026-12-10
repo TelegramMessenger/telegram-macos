@@ -4,24 +4,17 @@ import PackageDescription
 
 let deps: [(String, String)] = [
     ("SharedCore", "../SharedCore"),
-    ("HiddenChats", "../HiddenChats"),
     ("TelegramTheme", "../TelegramTheme"),
     ("TelegramContext", "../TelegramContext"),
     ("InlineStickers", "../InlineStickers"),
     ("TelegramUtils", "../TelegramUtils"),
-    ("TelegramMediaUtils", "../TelegramMediaUtils"),
-    ("MessageUtils", "../MessageUtils"),
-    ("LocalAnimations", "../LocalAnimations"),
     ("ShortPeerRow", "../ShortPeerRow"),
-    ("AlertsUI", "../AlertsUI"),
-    ("InputTextView", "../InputTextView"),
-    ("ChatHistoryModel", "../ChatHistoryModel"),
-    ("ChatUI", "../ChatUI"),
-    ("EntertainmentUI", "../EntertainmentUI"),
-    ("ChatListUI", "../ChatListUI"),
+    ("BasicAlerts", "../BasicAlerts"),
     ("ChatModeTypes", "../ChatModeTypes"),
     ("InlineStickerLayer", "../InlineStickerLayer"),
     ("InputDataUI", "../InputDataUI"),
+    ("HiddenChatHooks", "../HiddenChatHooks"),
+    ("FeatureNavigation", "../FeatureNavigation"),
     ("AppAnalytics", "../AppAnalytics"),
 ]
 
@@ -40,6 +33,7 @@ let package = Package(
         .target(
             name: "ShareUI",
             dependencies: [
+                .product(name: "ChatPermissions", package: "ChatModeTypes"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
@@ -52,7 +46,6 @@ let package = Package(
                 "ShareUI",
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "TelegramContext", package: "TelegramContext"),
-                .product(name: "ChatUI", package: "ChatUI"),
                 .product(name: "ChatModeTypes", package: "ChatModeTypes"),
                 .product(name: "rnoise", package: "rnoise"),
             ],

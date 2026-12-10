@@ -1,6 +1,5 @@
 import AppKit
 import MapKit
-import AvatarUI
 import Localization
 import LoomCore
 import LoomTelegram
@@ -10,6 +9,24 @@ import SwiftSignalKit
 import TelegramCore
 import TelegramContext
 import TGUIKit
+
+public protocol LocationAvatarLayerHost: AnyObject {
+    var layer: CALayer { get }
+    func setDisplayView(_ view: NSView?)
+    func updateScale(_ scale: CGFloat)
+    func setPeer(account: Account, peer: Peer?)
+}
+
+public protocol LocationVenueImages: AnyObject {
+    var imageSource: LoomImageSource { get }
+    func updateVenueIcons(_ icons: [String: TelegramMediaImage], account: Account)
+    func iconName(_ key: String) -> String
+}
+
+public enum LocationUIHooks {
+    public static var makeAvatarLayer: (NSFont, CGRect, CGFloat) -> (any LocationAvatarLayerHost)? = { _, _, _ in nil }
+    public static var makeVenueImages: (LoomImageSource?) -> (any LocationVenueImages)? = { _ in nil }
+}
 
 public enum LocationLoomLibrary {
     private final class Author {
@@ -45,7 +62,7 @@ public enum LocationLoomLibrary {
             let disposable = (context.account.postbox.messageView(messageId) |> deliverOnMainQueue).start(next: { view in
                 author.peer = view.message?.effectiveAuthor
                 revision += 1
-                let map = view.message?.anyMedia as? TelegramMediaMap
+                let map = view.message?.media.first as? TelegramMediaMap
                 update(.record([
                     "coordinate": map.map { .record(["latitude": .double($0.latitude), "longitude": .double($0.longitude)]) } ?? .null,
                     "revision": .int(revision),
@@ -202,7 +219,7 @@ private final class LiveLocationPinView: MKAnnotationView {
     static let reuseIdentifier = "live-location-peer"
 
     private let border = CALayer()
-    private let avatar = AvatarImageLayer(font: .avatar(14))
+    private let avatar = LocationUIHooks.makeAvatarLayer(.avatar(14), CGRect(x: 10, y: 10, width: 40, height: 40), NSScreen.main?.backingScaleFactor ?? 2)
     private var pressed = false
 
     override var isFlipped: Bool { false }
@@ -225,10 +242,9 @@ private final class LiveLocationPinView: MKAnnotationView {
         border.shadowPath = CGPath(ellipseIn: border.bounds, transform: nil)
         layer?.addSublayer(border)
 
-        avatar.frame = CGRect(x: 10, y: 10, width: 40, height: 40)
-        avatar.layoutContent()
-        avatar.updateScale(NSScreen.main?.backingScaleFactor ?? 2)
-        layer?.addSublayer(avatar)
+        if let avatar {
+            layer?.addSublayer(avatar.layer)
+        }
 
         updateAvatar()
     }
@@ -242,23 +258,23 @@ private final class LiveLocationPinView: MKAnnotationView {
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         guard let window else {
-            avatar.displayView = nil
+            avatar?.setDisplayView(nil)
             return
         }
-        avatar.updateScale(window.backingScaleFactor)
-        avatar.displayView = self
+        avatar?.updateScale(window.backingScaleFactor)
+        avatar?.setDisplayView(self)
     }
 
     override func viewDidChangeBackingProperties() {
         super.viewDidChangeBackingProperties()
         if let window {
-            avatar.updateScale(window.backingScaleFactor)
+            avatar?.updateScale(window.backingScaleFactor)
         }
     }
 
     private func updateAvatar() {
         if let pin = annotation as? LiveLocationPin {
-            avatar.setPeer(account: pin.account, peer: pin.peer)
+            avatar?.setPeer(account: pin.account, peer: pin.peer)
         }
     }
 

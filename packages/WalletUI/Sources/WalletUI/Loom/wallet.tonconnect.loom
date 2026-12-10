@@ -54,8 +54,8 @@ component SigningCard(content) {
                 }.fillWidth()
                 Text(l10n("Wallet.TonConnectSigningRowItem.BinaryWarning")).font(size: 14).color(.text).fillWidth()
             }
-        }.padding(h: 16, v: 14).background(.card).cornerRadius(20).fillWidth()
-    }.padding(h: 20).fillWidth()
+        }.padding(h: 16, v: 14).background(.card).cornerRadius(cardCornerRadius).fillWidth()
+    }.padding(h: pageInset).fillWidth()
 }
 
 Screen {
@@ -79,12 +79,12 @@ Screen {
                 let permissions = [l10n("Wallet.Controller.PermissionViewWallet")] + map(filter(data.permissions, p => p.kind == "proof"), p => l10n("Wallet.Controller.PermissionProof", p.domain))
                 Text(join(permissions, "\n\n")).font(size: 13).color(.text).textAlign(.center).lineBreak(.balance).padding(h: 44).fillWidth().id("permission")
                 SectionGap().frame(height: 18)
-                Media("wallet.card").padding(h: 20).id("card")
+                Media("wallet.card").padding(h: pageInset).id("card")
                 SectionGap().frame(height: 20)
                 Text(l10n("Wallet.Controller.NoFundsWithoutPermission", data.applicationName)).font(size: 12).color(.secondary).textAlign(.center).lineBreak(.balance).padding(h: 44).fillWidth().id("notice")
             } else {
                 SectionGap().frame(height: 15)
-                Media("wallet.transferCard").padding(h: 20).id("transferCard")
+                Media("wallet.transferCard").padding(h: pageInset).id("transferCard")
                 let fee = feeText(data)
                 if fee != "" {
                     SectionGap().frame(height: 18)

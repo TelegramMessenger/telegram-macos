@@ -4,7 +4,7 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[3]
-source = (ROOT / 'packages/TelegramMedia/Sources/IsolatedMediaInput.swift').read_text().split('public func isolatedMediaThumbnail', 1)[1]
+source = (ROOT / 'packages/LottiePlayer/Sources/LottiePlayer/IsolatedMediaInput.swift').read_text().split('public func isolatedMediaThumbnail', 1)[1]
 routing = (ROOT / 'packages/TelegramMediaUtils/Sources/TelegramMediaUtils/FetchCachedRepresentations.swift').read_text().split('private func requiresIsolatedVideoThumbnail', 1)[1].split('private func isolatedThumbnailRepresentation', 1)[0]
 program = Path(__file__).with_name('ThumbnailLifecycleTests.swift').read_text().replace('THUMBNAIL_IMPLEMENTATION', 'public func isolatedMediaThumbnail' + source).replace('ROUTING_IMPLEMENTATION', 'private func requiresIsolatedVideoThumbnail' + routing)
 with tempfile.TemporaryDirectory(prefix='media-thumbnail-') as directory:

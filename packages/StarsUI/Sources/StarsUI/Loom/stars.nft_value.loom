@@ -16,6 +16,18 @@ func heading() = data.valueIsAverage
 
 func money(amount) = format.currency(amount, data.currency)
 
+func linkedSpan(text, target) = ["text": text, "link": target, "color": "accent"]
+
+func listingSpans(text, target, sticker) {
+    let marker = "🤡"
+    let position = indexOf(text, marker)
+    return position >= 0 ? [
+        linkedSpan(substring(text, 0, position), target),
+        ["text": marker, "emoji": sticker, "link": target, "size": 13],
+        linkedSpan(substring(text, position + 1), target)
+    ] : [linkedSpan(text, target)]
+}
+
 func priceIncrease() = data.initialSalePrice > 0 && data.lastSalePrice > data.initialSalePrice
     ? "+" + format.percent(1.0 * (data.lastSalePrice - data.initialSalePrice) / data.initialSalePrice)
     : ""
@@ -81,7 +93,7 @@ component SaleRow(entry, labelWidth, separator) {
 }
 
 component Listing(label, target, id) {
-    Text(spans: starGiftNftValue.listingSpans(label, target, data.baseSticker))
+    Text(spans: listingSpans(label, target, data.baseSticker))
         .font(.row).color(.accent).textAlign(.center).onLink { emit("listing", url) }.id(id)
         .padding(leading: 27, top: 6, bottom: 5, trailing: 27).fillWidth()
 }
@@ -89,7 +101,7 @@ component Listing(label, target, id) {
 Screen {
     if data.ready {
         let rows = prices()
-        let labelWidth = starGiftNftValue.labelWidth(map(rows, row => row.label)) + 20
+        let labelWidth = max(map(rows, row => starGiftNftValue.measureLabel(row.label))) + 20
         ValuationHeader()
         Text(heading()).font(.body).color(.text).textAlign(.center).markdown("semibold")
             .padding(leading: 27, top: 6, bottom: 5, trailing: 27).fillWidth().id("description")
@@ -98,12 +110,12 @@ Screen {
             for row, i in rows key row.id {
                 SaleRow(entry: row, labelWidth: labelWidth, separator: i < count(rows) - 1)
             }
-        }.background(.card).cornerRadius(20, curve: "continuous").border(.separator, 1).clip().fillWidth().margin(h: 20)
+        }.background(.card).cornerRadius(20, curve: "continuous").border(.separator, 1).clip().fillWidth().margin(h: pageInset)
         SectionGap()
         if data.listedCount != nil {
             Listing(label: l10n("StarGift.Value.Listing.Telegram", data.listedCount, "🤡"), target: "telegram", id: "telegram_listing")
         }
-        if data.fragmentListedCount != nil && data.fragmentListedUrl != nil {
+        if !data.restrictGiftResaleToStars && data.fragmentListedCount != nil && data.fragmentListedUrl != nil {
             if data.listedCount != nil { SectionGap().frame(height: 10) }
             Listing(label: l10n("StarGift.Value.Listing.Fragment", data.fragmentListedCount, "🤡"), target: data.fragmentListedUrl, id: "fragment_listing")
         }

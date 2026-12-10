@@ -14,7 +14,7 @@ public enum AIAssistantLoomLibrary {
             _ = (AIAssistantService.shared.perform { $0.saveAgent(id: id, name: name, instructions: instructions, avatar: avatar, speed: nil) } |> deliverOnMainQueue).start(next: { saved in
                 call.send(event, [.string(""), saved.loomValue])
             }, error: { error in
-                call.send(event, [.string(AIAssistantChatContents.describe(error)), .null])
+                call.send(event, [error.loomValue, .null])
             })
         }
     }

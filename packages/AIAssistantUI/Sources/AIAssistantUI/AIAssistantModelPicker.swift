@@ -3,8 +3,8 @@ import Cocoa
 import TGUIKit
 import SwiftSignalKit
 import TelegramTheme
-import LocalAnimations
-import AlertsUI
+import InputDataUI
+import BasicAlerts
 import ChatModeTypes
 import TelegramContext
 import LocalAgent
@@ -96,7 +96,7 @@ final class AIAssistantModelPicker {
         }
         let rest = catalog.filter { !featured.contains($0) }
         if !rest.isEmpty {
-            let more = ContextMenuItem(L.aiAssistant.modelPickerMoreModels, itemImage: MenuAnimation.menu_more.value)
+            let more = ContextMenuItem(L.aiAssistant.modelPickerMoreModels, itemImage: LoomAppMenuHooks.menuAnimationIcon("menu_more"))
             let submenu = ContextMenu()
             let groups = Dictionary(grouping: rest) { model -> String in
                 model.contains("/") ? String(model.split(separator: "/").first ?? "") : ""
@@ -123,7 +123,7 @@ final class AIAssistantModelPicker {
             items.append(more)
         }
         items.append(ContextSeparatorItem())
-        let providerItem = ContextMenuItem(L.aiAssistant.modelPickerProvider(info.providerTitle), itemImage: MenuAnimation.menu_gear.value)
+        let providerItem = ContextMenuItem(L.aiAssistant.modelPickerProvider(info.providerTitle), itemImage: LoomAppMenuHooks.menuAnimationIcon("menu_gear"))
         let providerMenu = ContextMenu()
         for provider in info.providers {
             providerMenu.addItem(ContextMenuItem(provider.title, handler: {

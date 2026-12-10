@@ -59,7 +59,7 @@ on toggle(id) { showInChat = !showInChat }
 on deleteConfirmed() { ai.deleteShortcut(original.id); ui.done("deleted") }
 
 component StepsHelp(text) {
-    Text(text).font(size: 12).color(.listGray).markdown().padding(leading: 34, top: 9, bottom: 2, trailing: 20)
+    Text(text).font(size: 12).color(.listGray).markdown().padding(leading: headerInset, top: 9, bottom: 2, trailing: pageInset)
 }
 
 Screen {
@@ -93,7 +93,7 @@ Screen {
         InputRow(text: $script, id: "script", placeholder: l10n("AIShortcut.EditorController.ScriptPlaceholder"), limit: 6000, counter: true)
         RowSeparator()
         HStack(spacing: 0) { RowTitle(text: l10n("AIShortcut.EditorController.AddStep"), color: "accent"); Spacer() }
-            .padding(h: 14).frame(minHeight: 40).fillWidth().pressColor(.highlight).tapOnPress().id("steps")
+            .padding(h: rowInset).frame(minHeight: 40).fillWidth().pressColor(.highlight).tapOnPress().id("steps")
             .onTap { ui.menu("step", stepExamples()) }
             .onMenu { ui.menu("step", stepExamples()) }
     }

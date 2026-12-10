@@ -94,9 +94,9 @@ public final class PeerCallScreen : ViewController {
         }))
     }
     
-    public func setCaptionText(_ signal: Signal<String, NoError>) {
-        captionDisposable.set((signal |> deliverOnMainQueue).start(next: { [weak self] text in
-            self?.genericView.setCaptionText(text)
+    public func setCaptions(_ signal: Signal<[PeerCallCaption], NoError>) {
+        captionDisposable.set((signal |> deliverOnMainQueue).start(next: { [weak self] lines in
+            self?.genericView.setCaptions(lines)
         }))
     }
 
@@ -413,7 +413,7 @@ public final class PeerCallScreen : ViewController {
         
         if state.externalState.canBeRemoved, self.onCompletion != nil {
             captionDisposable.set(nil)
-            genericView.setCaptionText("")
+            genericView.setCaptions([])
             closeAllModals(window: screen)
             let isFullScreen = screen.isFullScreen
             if isFullScreen {

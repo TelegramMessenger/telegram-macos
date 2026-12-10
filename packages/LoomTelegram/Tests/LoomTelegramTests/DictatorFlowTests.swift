@@ -5,14 +5,16 @@ import LoomCore
 import LoomTelegram
 
 final class DictatorFlowTests: XCTestCase {
-    private static func fixture(installed: Bool, managed: Bool, task: String = "", update: Bool = false) -> Value {
+    private static func fixture(installed: Bool, managed: Bool, task: String = "idle", update: Bool = false) -> Value {
         .record([
-            "app": installed ? .record(["path": .string("/Applications/Dictator.app"), "version": .string("1.2 (42)"), "running": .bool(true)]) : .null,
+            "app": installed ? .record(["path": .string("/Applications/Dictator.app"), "version": .string("1.2"), "build": .int(42), "running": .bool(true)]) : .null,
             "task": .record(["kind": .string(task), "progress": .int(30)]),
-            "notice": update ? .record(["kind": .string("available"), "title": .string("1.3 (43)"), "size": .string("10 MB"), "build": .int(43)]) : .null,
-            "connection": .string("Online"),
+            "notice": update ? .record(["kind": .string("available"), "version": .string("1.3"), "sizeText": .string("10 MB"), "build": .int(43)]) : .null,
+            "connection": .record(["kind": .string("connected"), "phase": .string("ready"), "ready": .bool(true), "paired": .bool(true), "hasKey": .bool(true)]),
+            "enabled": .bool(true),
             "managesApp": .bool(managed),
-            "dataPath": .string("~/Library/Application Support/Dictator"),
+            "dataPath": .string("/Users/test/Library/Application Support/Dictator"),
+            "homePath": .string("/Users/test"),
         ])
     }
 
@@ -47,7 +49,7 @@ final class DictatorFlowTests: XCTestCase {
 
     func testInstallAndReleaseNavigation() throws {
         var calls: [String] = []
-        let (runtime, publish) = try run(initial: Self.fixture(installed: false, managed: false, task: "Checking")) { calls.append($0) }
+        let (runtime, publish) = try run(initial: Self.fixture(installed: false, managed: false, task: "checking")) { calls.append($0) }
         runtime.handle("open", [.string("install")])
         XCTAssertTrue(calls.isEmpty)
         publish(Self.fixture(installed: false, managed: false))

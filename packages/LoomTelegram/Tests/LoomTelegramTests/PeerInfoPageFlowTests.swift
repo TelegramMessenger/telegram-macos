@@ -258,4 +258,52 @@ final class PeerInfoPageFlowTests: XCTestCase {
         XCTAssertEqual(runtime.value(of: "title"), .string("Club"))
         XCTAssertEqual(runtime.value(of: "titleSession"), .int(1))
     }
+
+    func testCardAccessibilityUsesTheNativeRoleAndKeepsPressArguments() throws {
+        let sink = Sink()
+        let key = "c2/"
+        guard case var .record(info) = cardRow(2, key: key, x: 50, width: 380, height: 57) else {
+            return XCTFail("Expected an info card")
+        }
+        info["ax"] = .record(["personalChannel": .record(["label": "Channel", "nativeRole": "AXButton", "value": "Summary"])])
+        let footer: Value = .record(["id": "a0", "kind": "footer", "height": 35, "textX": 14, "textY": 5,
+                                     "textWidth": 100, "textHeight": 16, "spans": [.record(["text": "Edit"])], "exposesLinks": false])
+        let edit: Value = .record(["session": 3, "key": "c3/", "width": 380,
+                                   "cards": [.record(["id": 1, "rows": .list([footer])])]])
+        var row: LoomRecord = ["id": 3, "media": "peerinfo-row:3", "height": 35, "x": 50, "edit": edit,
+                               "ax": .record(["rowCount": 1, "includesChildren": false,
+                                              "footer": .record(["label": "Edit", "nativeRole": "AXLink"])])]
+        let runtime = try runtime([.record(info), .record(row)], sink: sink)
+        _ = media(runtime)
+        let channel = try XCTUnwrap(element(runtime, "peerinfo-row:2"))
+        XCTAssertEqual(channel.style.accessibilityRole, "button")
+        XCTAssertEqual(channel.style.accessibilityValue, "Summary")
+        runtime.perform(action: try XCTUnwrap(channel.style.onAccessibilityPress), on: channel)
+        let link = try XCTUnwrap(element(runtime, "peerinfo-row:3"))
+        XCTAssertEqual(link.style.accessibilityRole, "link")
+        runtime.perform(action: try XCTUnwrap(link.style.onAccessibilityPress), on: link)
+        XCTAssertEqual(sink.calls, [["button", "-1", "accessibilityPress", key], ["tap", "-1", "c3/"]])
+
+        row["ax"] = .record(["rowCount": 1, "includesChildren": true,
+                             "footer": .record(["label": "Edit", "nativeRole": "AXLink"])])
+        runtime.set("rows", .list([.record(info), .record(row)]))
+        _ = runtime.flush()
+        _ = media(runtime)
+        XCTAssertNil(try XCTUnwrap(element(runtime, "peerinfo-row:3")).style.onAccessibilityPress)
+    }
+
+    func testCardsAnimateOnlyWhenTheNativeResizeRequestsIt() throws {
+        let hours: Value = .record(["id": "c2/r0", "kind": "hours", "height": 48, "days": [], "daysY": 48, "daysHeight": 0])
+        var card: LoomRecord = ["key": "c2/", "width": 380, "rows": .list([hours]), "resizeDuration": 0]
+        var row: LoomRecord = ["id": 2, "media": "peerinfo-row:2", "height": 48, "x": 50, "card": .record(card)]
+        let runtime = try runtime([.record(row)])
+        for (request, duration) in [(true, 0.2), (false, 0)] {
+            card["resizeAnimation"] = .record(["requested": .bool(request), "duration": 0.2])
+            row["card"] = .record(card)
+            runtime.set("rows", .list([.record(row)]))
+            _ = runtime.flush()
+            _ = media(runtime)
+            XCTAssertEqual(try XCTUnwrap(element(runtime, "c2/r0")).style.animation, duration, accuracy: 0.001)
+        }
+    }
 }

@@ -11,8 +11,6 @@ let package = Package(
     dependencies: [
         .package(name: "SharedCore", path: "../SharedCore"),
         .package(name: "TelegramContext", path: "../TelegramContext"),
-        .package(name: "PhoneNumberUtils", path: "../PhoneNumberUtils"),
-        .package(name: "LocalAnimations", path: "../LocalAnimations"),
         .package(name: "InputDataUI", path: "../InputDataUI"),
         .package(name: "Loom", path: "../Loom"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
@@ -23,8 +21,6 @@ let package = Package(
             dependencies: [
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "TelegramContext", package: "TelegramContext", condition: nil),
-                .product(name: "PhoneNumberUtils", package: "PhoneNumberUtils", condition: nil),
-                .product(name: "LocalAnimations", package: "LocalAnimations", condition: nil),
                 .product(name: "InputDataUI", package: "InputDataUI"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),

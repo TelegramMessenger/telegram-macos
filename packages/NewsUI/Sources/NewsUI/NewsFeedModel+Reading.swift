@@ -8,15 +8,19 @@ import TelegramCore
 import TelegramContext
 import TelegramTheme
 import TelegramUtils
-import Localization
 import InAppSettings
 
 extension NewsFeedModel {
+    private var visibleReaderList: NewsFeedList? {
+        guard readerPage == currentPage, let readerList, readerList.view?.window != nil, readerList.count > 0 else { return nil }
+        return readerList
+    }
+
     func updateHistoryPreload() {
         guard isShown, isAttached else {
             return
         }
-        let tableView = activeFeedTable
+        let tableView = searchLink == nil ? visibleReaderList ?? activeFeedTable : activeFeedTable
         var peerIds: [PeerId] = []
         tableView.enumerateVisibleItems(inset: tableView.frame.height / 2, with: { item in
             if let item = item as? NewsPostRowItem, !peerIds.contains(item.post.peer.id) {
@@ -30,8 +34,9 @@ extension NewsFeedModel {
     func trackNewsReading(activity: Bool = false) {
         let tracksFeed = self.isShown && self.searchLink == nil
         let tab = self.stateValue.with { $0.tab }
-        let forYou = self.forYouList.feed
-        let added = self.addedList.feed
+        let reader = visibleReaderList
+        let forYou = tab == .recommended ? reader ?? self.forYouList.feed : self.forYouList.feed
+        let added = tab == .added ? reader ?? self.addedList.feed : self.addedList.feed
         self.forYouReadTracking?.update(visible: tracksFeed && tab == .recommended ? { [weak forYou] in forYou?.visible() } : nil, activity: activity)
         self.addedReadTracking?.update(visible: tracksFeed && tab == .added ? { [weak added] in added?.visible() } : nil, activity: activity)
         self.searchLink?.tracking(self.isShown, activity)
@@ -48,7 +53,7 @@ extension NewsFeedModel {
         guard stateValue.with({ $0.tab }) == .added else {
             return
         }
-        let tableView = addedList.feed
+        let tableView = visibleReaderList ?? addedList.feed
         let topInset = tableView.contentInsets.top
         let viewport = NSMakeRect(0, tableView.documentOffset.y + topInset, tableView.frame.width, tableView.frame.height - topInset).insetBy(dx: 0, dy: -0.5)
         var newest: EngineFeedPosition?
@@ -98,15 +103,35 @@ extension NewsFeedModel {
             return
         }
         let now = context.timestamp
-        let tableView = activeFeedTable
-        var changed = false
+        let started = CACurrentMediaTime()
+        var rows = 0
+        var changed = 0
+        NewsFeedTrace.section("times") {
+            updateVisibleTimes(in: activeFeedTable, now: now, rows: &rows, changed: &changed)
+            if let reader = visibleReaderList {
+                updateVisibleTimes(in: reader, now: now, rows: &rows, changed: &changed)
+            }
+        }
+        if NewsFeedTrace.enabled {
+            NewsFeedTrace.log("times rows \(rows) changed \(changed) \(String(format: "%.3f", (CACurrentMediaTime() - started) * 1000)) ms")
+        }
+    }
+
+    private func updateVisibleTimes(in tableView: NewsFeedList, now: Int32, rows: inout Int, changed: inout Int) {
+        var updated = 0
+        var visited = 0
         tableView.enumerateVisibleItems(with: { item in
-            if let item = item as? NewsPostRowItem, item.updateTime(now: now) {
-                changed = true
+            if let item = item as? NewsPostRowItem {
+                visited += 1
+                if item.updateTime(now: now) {
+                    updated += 1
+                }
             }
             return true
         })
-        if changed {
+        rows += visited
+        changed += updated
+        if updated > 0 {
             tableView.republishRows()
         }
     }
@@ -115,14 +140,31 @@ extension NewsFeedModel {
         guard isAttached else {
             return
         }
-        addedList.updatePill(title: pillTitle(), animated: animated)
-        forYouList.updatePill(title: forYouPillTitle(), animated: animated)
+        if !addedList.feed.isRestoring, !addedList.feed.isUnloaded {
+            addedList.updatePill(unreadAbove: addedUnreadAbove(in: addedList.feed), animated: animated)
+        }
+        if !forYouList.feed.isRestoring, !forYouList.feed.isUnloaded {
+            forYouList.updatePill(unreadAbove: forYouHasUnseenAbove(in: forYouList.feed, unseen: &forYouUnseenPosts) ? 0 : nil, animated: animated)
+        }
+        if let readerPane, !readerPane.feed.isRestoring {
+            readerPane.updatePill(unreadAbove: readerUnreadAbove(readerPane.feed), animated: animated)
+        }
     }
 
-    func forYouPillTitle() -> String? {
-        guard !forYouUnseenPosts.isEmpty, searchLink == nil,
-              stateValue.with({ $0.reloading }) != .recommended else { return nil }
-        let table = forYouList.feed
+    private func readerUnreadAbove(_ table: NewsFeedList) -> Int? {
+        switch readerPage {
+        case 0:
+            return forYouHasUnseenAbove(in: table, unseen: &readerForYouUnseenPosts) ? 0 : nil
+        case 1:
+            return addedUnreadAbove(in: table)
+        default:
+            return nil
+        }
+    }
+
+    private func forYouHasUnseenAbove(in table: NewsFeedList, unseen: inout NewsForYouUnseenPosts) -> Bool {
+        guard !unseen.isEmpty, searchLink == nil,
+              stateValue.with({ $0.reloading }) != .recommended else { return false }
         let topInset = table.contentInsets.top
         let viewport = CGRect(x: 0, y: table.documentOffset.y + topInset, width: table.frame.width, height: max(0, table.frame.height - topInset))
         var firstVisible: Int?
@@ -137,22 +179,21 @@ extension NewsFeedModel {
             }
             return firstFullyVisible == nil
         })
-        let show = forYouUnseenPosts.hasPostsAbove(rows: table.allItems.map(\.stableId), firstVisible: firstVisible, firstFullyVisible: firstFullyVisible, atTop: isAtTop(table))
-        return show ? newsNewPostsPillTitle() : nil
+        let atTop = isAtTop(table)
+        return unseen.hasPostsAbove(rows: table.allItems.lazy.map(\.stableId), firstVisible: firstVisible, firstFullyVisible: firstFullyVisible, atTop: atTop)
     }
 
-    func pillTitle() -> String? {
+    private func addedUnreadAbove(in tableView: NewsFeedList) -> Int? {
         let state = stateValue.with { $0 }
         guard searchLink == nil, !addedJumpInFlight, !state.addedJumping, state.reloading != .added, let feed = state.added else {
             return nil
         }
         if feed.state.hasNewer {
-            return newsNewPostsPillTitle()
+            return 0
         }
         guard let readMax = feed.state.readMaxPosition else {
             return nil
         }
-        let tableView = addedList.feed
         let viewportMinY = tableView.documentOffset.y + tableView.contentInsets.top
         var firstVisibleIndex: Int?
         tableView.enumerateVisibleItems(with: { item in
@@ -167,17 +208,11 @@ extension NewsFeedModel {
         }
         var unreadAbove = 0
         for index in 0 ..< firstVisibleIndex {
-            if let item = tableView.item(at: index) as? NewsPostRowItem, item.post.position > readMax {
+            if let item = tableView.item(at: index), item is NewsPostRowItem, let post = item.feedPost, post.position > readMax {
                 unreadAbove += 1
             }
         }
-        if unreadAbove == 0 {
-            return nil
-        }
-        let key = "News.NewPostsCount_other"
-        let translation = translate(key: key, [unreadAbove])
-        let title = translation == key || translation == "UndefinedKey" ? L.news.controllerNewCount(unreadAbove) : translation
-        return "↑ \(title)"
+        return unreadAbove > 0 ? unreadAbove : nil
     }
 
     func pillTapped() {

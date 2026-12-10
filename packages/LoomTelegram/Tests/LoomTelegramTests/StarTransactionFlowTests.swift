@@ -26,6 +26,7 @@ final class StarTransactionFlowTests: XCTestCase {
         var menus: [(event: String, items: Value)] = []
         var confirms: [(event: String, title: String, text: String, button: String)] = []
         var convertQuoteResult: Value = .null
+        var convertSucceeds = true
         var publish: ((Value) -> Void)?
     }
 
@@ -78,8 +79,9 @@ final class StarTransactionFlowTests: XCTestCase {
         libraries.implementAction("starTransaction.openStars") { _, _ in
             flow.calls.append("openStars")
         }
-        libraries.implementAction("starTransaction.convertToStars") { _, _ in
+        libraries.implementAction("starTransaction.convertToStars") { args, call in
             flow.calls.append("convertToStars")
+            call.send(args.first?.asString ?? "", [.bool(flow.convertSucceeds)])
         }
         libraries.implementAction("starTransaction.toggleProfileVisibility") { _, _ in
             flow.calls.append("toggleProfileVisibility")
@@ -211,6 +213,13 @@ final class StarTransactionFlowTests: XCTestCase {
         return nil
     }
 
+    private func drainMain(_ runtime: LoomRuntime) {
+        for _ in 0 ..< 4 {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+            _ = runtime.flush()
+        }
+    }
+
     private func tap(_ runtime: LoomRuntime, _ id: String) throws {
         let el = try XCTUnwrap(find(runtime.root, id: id), id)
         runtime.perform(action: try XCTUnwrap(el.style.onTap, id), on: el)
@@ -324,6 +333,7 @@ final class StarTransactionFlowTests: XCTestCase {
         try XCTUnwrap(flow.publish)(transaction([
             "purpose": "starGift", "hasStarGift": true, "hasReference": true, "author": ["address": "gifts"],
             "peer": ["id": "200", "compact": "Alice", "user": true], "ownerPeer": ["channel": false],
+            "convertDeadline": 100, "now": 50,
             "gift": ["title": "Red Rose", "generic": ["price": 50], "saved": true, "convertStars": 42, "canUpgrade": true]
         ]))
         _ = runtime.flush()
@@ -344,6 +354,7 @@ final class StarTransactionFlowTests: XCTestCase {
         XCTAssertEqual(flow.confirms.last?.text, "Convert gift from Alice for 42 Stars until Nov 28, 2026?")
         XCTAssertEqual(flow.confirms.last?.button, "Convert")
         runtime.handle("convertConfirmed")
+        drainMain(runtime)
         XCTAssertEqual(flow.calls.suffix(3), ["convertToStars", "done", "toast:Converted to Stars"])
 
         try tap(runtime, "badge.visibility")
@@ -375,6 +386,34 @@ final class StarTransactionFlowTests: XCTestCase {
         XCTAssertEqual(flow.confirms.last?.event, "deleteConfirmed")
         runtime.handle("deleteConfirmed")
         XCTAssertEqual(flow.calls.suffix(3), ["deleteGift", "done", "toast:Gift deleted"])
+    }
+
+    func testExpiredConversionHidesTheBadgeButKeepsProfileVisibility() throws {
+        let flow = Flow()
+        let runtime = try makeRuntime(flow)
+        let publish = try XCTUnwrap(flow.publish)
+        let gift: Value = ["title": "Red Rose", "generic": ["price": 50], "saved": true, "convertStars": 42]
+        publish(transaction(["purpose": "starGift", "hasStarGift": true, "hasReference": true, "convertDeadline": 100, "now": 99, "gift": gift]))
+        _ = runtime.flush()
+        XCTAssertNotNil(find(runtime.root, id: "badge.value"))
+
+        publish(transaction(["purpose": "starGift", "hasStarGift": true, "hasReference": true, "convertDeadline": 100, "now": 100, "gift": gift]))
+        _ = runtime.flush()
+        XCTAssertNil(find(runtime.root, id: "badge.value"))
+        XCTAssertNotNil(find(runtime.root, id: "badge.visibility"))
+
+        publish(transaction(["purpose": "starGift", "hasStarGift": true, "hasReference": true, "convertDeadline": .null, "now": 100, "gift": gift]))
+        _ = runtime.flush()
+        XCTAssertNil(find(runtime.root, id: "badge.value"))
+
+        flow.convertSucceeds = false
+        let before = flow.calls.count
+        runtime.handle("convertConfirmed")
+        drainMain(runtime)
+        XCTAssertEqual(Array(flow.calls.dropFirst(before)), ["convertToStars", "toast:Too late to convert"])
+
+        try tap(runtime, "actionButton")
+        XCTAssertEqual(flow.calls.suffix(3), ["toggleProfileVisibility", "toast:Gift hidden from profile", "done"])
     }
 
     func testUniqueGiftActionsPrepaidGiftUpgradeAndDisplayButton() throws {

@@ -4,14 +4,16 @@ import LoomCore
 import LoomTelegram
 
 final class GroupStickerSetFlowTests: XCTestCase {
-    private static func pack(_ id: String, _ name: String, selectable: Bool = true) -> Value {
-        .record(["id": .string(id), "title": .string(name), "shortName": .string(name), "count": .int(12), "media": .string("groupEmojiPack:\(id)"), "selectable": .bool(selectable)])
+    private static func pack(_ id: String, _ name: String, hasFirstItem: Bool? = nil) -> Value {
+        .record(["id": .string(id), "title": .string(name), "shortName": .string(name),
+                 "count": .int(12), "itemCount": .int(1), "media": .string("groupEmojiPack:\(id)"),
+                 "hasFirstItem": hasFirstItem.map(Value.bool) ?? .null])
     }
 
     private final class Fixture {
-        let first = GroupStickerSetFlowTests.pack("1", "cats")
-        let second = GroupStickerSetFlowTests.pack("2", "dogs")
-        let broken = GroupStickerSetFlowTests.pack("4", "empty", selectable: false)
+        let first = GroupStickerSetFlowTests.pack("1", "cats", hasFirstItem: true)
+        let second = GroupStickerSetFlowTests.pack("2", "dogs", hasFirstItem: true)
+        let broken = GroupStickerSetFlowTests.pack("4", "empty", hasFirstItem: false)
         let remote = GroupStickerSetFlowTests.pack("3", "party")
         var initial: ((Value) -> Void)?
         var resolve: ((Value) -> Void)?
@@ -41,7 +43,9 @@ final class GroupStickerSetFlowTests: XCTestCase {
                 update(.record(["shortName": .string(name), "loading": .bool(true), "pack": .null]))
                 return { self?.cancelled.append(name) }
             }
-            libraries.implement("groupStickerSet.mentionLinks") { args in .string("linked " + args[0].text) }
+            libraries.implement("groupStickerSet.mentionParts") { _ in
+                .list([.record(["text": .string("linked ")]), .record(["mention": .string("stickers")])])
+            }
             libraries.implement("groupEmojiPack.shortName") { args in
                 .string(args[0].text.replacingOccurrences(of: "https://" + args[1].text, with: ""))
             }
@@ -57,7 +61,7 @@ final class GroupStickerSetFlowTests: XCTestCase {
             let source = try String(contentsOf: root.appendingPathComponent("ChannelSettingsUI/Sources/ChannelSettingsUI/Loom/channel.groupstickerset.loom"), encoding: .utf8)
             let document = try LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app)
             let runtime = LoomRuntime(document: try Document(data: document.encoded()), lazy: false, libraries: libraries, trust: .app)
-            runtime.set("pastePrefix", .string("t.me/addstickers/"))
+            runtime.set("urlDisplayPrefix", .string("t.me/"))
             runtime.activateSources()
             _ = runtime.flush()
             return runtime
@@ -108,7 +112,7 @@ final class GroupStickerSetFlowTests: XCTestCase {
         XCTAssertEqual(runtime.value(of: "input"), .string("dogs"))
         XCTAssertNotNil(find(runtime.root, id: "currentPack"))
         XCTAssertEqual(runtime.value(of: "canSave"), .bool(false))
-        XCTAssertTrue(texts(runtime.root).contains { $0.hasPrefix("linked ") })
+        XCTAssertTrue(texts(runtime.root).contains("linked [@stickers](stickers)"))
         XCTAssertTrue(fixture.lookups.isEmpty)
     }
 

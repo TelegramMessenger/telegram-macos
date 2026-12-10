@@ -13,7 +13,7 @@ public enum ContactsLoomLibrary {
     static func make(context: any AccountContextProtocol) -> LoomLibraries {
         let libraries = LoomLibraries([LoomTelegramLibraries.contacts])
         libraries.implement("contacts.formatPhone") { [weak context] args in
-            let number = args[0].text.filter { "0123456789+ ".contains($0) }
+            let number = args[0].text
             guard !number.isEmpty, let context else { return .string(number) }
             return .string(AppActions.perform(.chatListFormatPhoneNumber, context, number) ?? number)
         }

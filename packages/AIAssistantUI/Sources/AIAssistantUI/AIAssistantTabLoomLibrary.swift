@@ -16,22 +16,12 @@ struct AIAssistantTabPresentation {
         Self(floatingAvailable: AIFloatingAssistant.isAvailable, floatingShown: AIFloatingAssistant.isShown, bottomInset: bottomInset)
     }
 
-    var footerHeight: CGFloat {
-        floatingAvailable && !floatingShown ? 48 : 0
-    }
-
     var record: Value {
         .record([
             "floatingAvailable": .bool(floatingAvailable),
             "floatingShown": .bool(floatingShown),
             "bottomInset": .double(Double(bottomInset)),
         ])
-    }
-}
-
-extension AIAssistantChats {
-    public static var tabFooterHeight: CGFloat {
-        AIAssistantTabPresentation.live().footerHeight
     }
 }
 

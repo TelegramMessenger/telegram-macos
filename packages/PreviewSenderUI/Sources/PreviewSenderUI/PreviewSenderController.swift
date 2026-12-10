@@ -1,5 +1,4 @@
 import AppAnalytics
-import ChatUI
 import Cocoa
 import InputDataUI
 import LoomUI
@@ -8,7 +7,7 @@ import TelegramTheme
 
 public func PreviewSenderController(
     urls: [URL],
-    chatInteraction: ChatInteraction,
+    chatInteraction: AnyObject,
     asMedia: Bool = true,
     attributedString: NSAttributedString? = nil,
     presentation: TelegramPresentationTheme? = nil,
@@ -17,13 +16,16 @@ public func PreviewSenderController(
     storyAttachment: Bool = false,
     chatComposer: Bool = false
 ) -> LoomModalController? {
-    let context = chatInteraction.interactionContext
+    guard let chatSession = PreviewSenderChatHooks.shared.makeChatSession(chatInteraction) else {
+        return nil
+    }
+    let context = chatSession.context
     guard let environment = presentation.flatMap({ InputDataUIHooks.shared.loomEnvironment($0) }) ?? (context as? LoomUIContextProviding)?.loomUI else {
         return nil
     }
     let config = PreviewSenderLoomLibrary.make(
         urls: urls,
-        chatInteraction: chatInteraction,
+        chatSession: chatSession,
         asMedia: asMedia,
         attributedString: attributedString,
         presentation: presentation,
@@ -48,17 +50,20 @@ public func PreviewSenderController(
 
 public func PreviewSenderController(
     appFile: TelegramMediaFile,
-    chatInteraction: ChatInteraction,
+    chatInteraction: AnyObject,
     presentation: TelegramPresentationTheme? = nil,
     analyticsContext: AnalyticsContext? = nil
 ) -> LoomModalController? {
-    let context = chatInteraction.interactionContext
+    guard let chatSession = PreviewSenderChatHooks.shared.makeChatSession(chatInteraction) else {
+        return nil
+    }
+    let context = chatSession.context
     guard let environment = presentation.flatMap({ InputDataUIHooks.shared.loomEnvironment($0) }) ?? (context as? LoomUIContextProviding)?.loomUI else {
         return nil
     }
     let config = PreviewSenderLoomLibrary.make(
         appFile: appFile,
-        chatInteraction: chatInteraction,
+        chatSession: chatSession,
         presentation: presentation,
         analyticsContext: analyticsContext
     )

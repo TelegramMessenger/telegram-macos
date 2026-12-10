@@ -1,0 +1,108 @@
+test "Zero targets can still request deletion and send empty selections" {
+    scenario("empty")
+    expect(modalTitle == "Delete 0 Messages")
+    expect(element("delete").text == "Delete Messages")
+    expect(!element("ban").exists)
+    expect(button.enabled)
+    handle("primary")
+    expectCall("groupMessageModeration.authorize", args: ["authorized", "Delete 0 Messages", "مجموعة طويلة جدًا لاختبار اتجاه الكتابة\n\nDelete", "Done"])
+    handle("authorized", args: ["allowed"])
+    expectCall("groupMessageModeration.apply", args: ["applied", [
+        "delete": true, "spam": false, "history": [], "reactions": [], "ban": [], "banFully": true,
+        "rights": [], "community": false, "creatorIds": []
+    ]])
+}
+
+test "A resolved single author uses the compact RTL name" {
+    expect(element("delete").text == "Delete Message")
+    expect(element("history").text == "Delete all from سارة صاحبة الاسم الطويل جدًا 0/2")
+    expect(!element("allReactions").exists)
+    tap("expand.history")
+    expect(element("allMessages").visible)
+    expect(element("allReactions").visible)
+    tap("allReactions")
+    expect(history == [])
+    expect(reactions == ["90"])
+}
+
+test "An unresolved target keeps the singular fallback without author rows" {
+    scenario("unknown")
+    expect(element("history").text == "Delete All Messages")
+    expect(!element("expand.history").exists)
+    expect(!element("history.91").exists)
+    expect(!element("allReactions").exists)
+    expect(!element("ban").exists)
+}
+
+test "Multiple authors keep source order and skip unresolved rows" {
+    scenario("many")
+    expect(modalTitle == "Delete 2 Messages")
+    tap("expand.history")
+    expect(element("history.92").text == "Other")
+    expect(element("history.90").text == "سارة صاحبة الاسم الطويل جدًا العضو")
+    expect(element("history.92").frame.y < element("history.90").frame.y)
+    expect(!element("history.91").exists)
+    expect(!element("allReactions").exists)
+    tap("history.92")
+    expect(history == ["92"])
+    tap("ban")
+    expect(banned == ["91", "92", "90"])
+}
+
+test "A reaction uses its own title and keeps independent author actions" {
+    scenario("reaction")
+    expect(modalTitle == "Delete 1 Reaction")
+    expect(element("delete").text == "Delete Reaction")
+    tap("delete")
+    expect(!button.enabled)
+    tap("expand.history")
+    tap("allReactions")
+    expect(button.enabled)
+    expect(history == [])
+    expect(reactions == ["90"])
+    handle("primary")
+    handle("authorized", args: ["allowed"])
+    expectCall("groupMessageModeration.apply", args: ["applied", [
+        "delete": false, "spam": false, "history": [], "reactions": ["90"], "ban": [], "banFully": true,
+        "rights": [33554432, 4, 131072, 524288, 1048576, 16, 4194304, 16777216, 8388608, 2097152, 128, 256, 134217728],
+        "community": false, "creatorIds": []
+    ]])
+}
+
+test "Default bans disable their rows and embed links still depend on text" {
+    tap("ban")
+    handle("link", args: ["part"])
+    expect(element("permission.131072").disabled)
+    expect(element("permission.media").text == "Send Media 10/10")
+    tap("permission.media")
+    expect(element("permission.524288").disabled)
+    tap("permission.128")
+    expect(element("permission.media").text == "Send Media 9/10")
+    handle("primary")
+    expectCall("groupMessageModeration.authorize", args: ["authorized", "Delete 1 Messages", "مجموعة طويلة جدًا لاختبار اتجاه الكتابة\n\nDone", "Done"])
+    handle("authorized", args: ["allowed"])
+    expectCall("groupMessageModeration.apply", args: ["applied", [
+        "delete": true, "spam": false, "history": [], "reactions": [], "ban": ["90"], "banFully": false,
+        "rights": [4, 131072, 524288, 1048576, 16, 4194304, 16777216, 8388608, 2097152, 256, 134217728],
+        "community": false, "creatorIds": []
+    ]])
+}
+
+test "Community warning keeps creator order and omits unavailable chat details" {
+    scenario("community")
+    expect(element("community").visible)
+    tap("community")
+    handle("primary")
+    handle("authorized", args: ["allowed"])
+    expectCall("ui.confirm", args: [
+        "communityConfirmed", "Warning",
+        "Banning سارة صاحبة الاسم الطويل جدًا will also remove 3 of their chats from the community.\n\nمجموعة · 19 members\nChat", "Ban"
+    ])
+    expectCall("groupMessageModeration.apply", count: 0)
+    handle("communityConfirmed")
+    expectCall("groupMessageModeration.apply", args: ["applied", [
+        "delete": true, "spam": false, "history": [], "reactions": [], "ban": [], "banFully": true,
+        "rights": [33554432, 4, 131072, 524288, 1048576, 16, 4194304, 16777216, 8388608, 2097152, 128, 256, 134217728],
+        "community": true, "creatorIds": ["901", "902", "903"]
+    ]])
+}

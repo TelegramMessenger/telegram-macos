@@ -8,6 +8,7 @@ import SwiftSignalKit
 import Postbox
 import ChatHistoryModel
 import Localization
+import FeatureNavigation
 import InputDataUI
 import TelegramContext
 import TelegramTheme
@@ -97,8 +98,8 @@ final class ChatSearchController {
             })
         }
         self.chatInteraction.movePeerToInput = { [weak self] peer in
-            self?.searchView.completeToken(peer.compactDisplayTitle)
             self?.inputInteraction.update({ $0.updatedPeerId(peer.id) })
+            self?.searchView.completeToken(peer.compactDisplayTitle)
         }
         self.chatInteraction.focusMessageId = { [weak self] fromId, messageId, state in
             self?.parentInteractions.focusMessageId(fromId, messageId, state)
@@ -171,7 +172,12 @@ final class ChatSearchController {
 
     private func initialize(_ state: ChatHeaderState) {
         tokenDisposable.set(searchView.tokenPromise.get().start(next: { [weak self] state in
-            self?.inputInteraction.update({ $0.updatedTokenState(state) })
+            guard let self else { return }
+            let peerId = self.inputInteraction.state.peerId
+            self.inputInteraction.update({ $0.updatedTokenState(state) })
+            if peerId != self.inputInteraction.state.peerId {
+                self.searchView.searchInteractions?.textModified(.init(state: self.searchView.state, request: self.searchView.query, responder: true))
+            }
         }))
 
         searchView.searchInteractions = SearchInteractions({ [weak self] state, _ in
@@ -201,6 +207,10 @@ final class ChatSearchController {
                     self.parentInteractions.updateSearchRequest(SearchMessagesResultState(state.request, []))
                     self.parentInteractions.loadingMessage.set(.single(true))
                     self.query.set(SearchStateQuery(state.request, nil))
+                } else {
+                    self.parentInteractions.updateSearchRequest(SearchMessagesResultState(state.request, []))
+                    self.parentInteractions.loadingMessage.set(.single(false))
+                    self.query.set(SearchStateQuery(nil, nil))
                 }
             case .emojiTag:
                 self.parentInteractions.updateSearchRequest(SearchMessagesResultState(state.request, []))
@@ -353,7 +363,7 @@ final class ChatSearchController {
         inputContextHelper.updateLayout(animated: transition.isAnimated)
     }
 
-    func remove(animated: Bool) {
+    func remove() {
         guard !isRemoved else { return }
         isRemoved = true
         searchView.searchInteractions = nil
@@ -361,7 +371,7 @@ final class ChatSearchController {
         disposable.set(nil)
         contextQueryState?.1.dispose()
         contextQueryState = nil
-        showResults(nil, selectIndex: nil, animated: animated)
+        inputContextHelper.dismiss()
         parentInteractions.loadingMessage.set(.single(false))
         inputInteraction.update { $0.updatedTokenState(.none).updatedSelectedIndex(-1).updatedMessages(([], nil)).updatedSearchState(SearchState(state: .None, request: "")) }
         parentInteractions.updateSearchRequest(SearchMessagesResultState("", []))

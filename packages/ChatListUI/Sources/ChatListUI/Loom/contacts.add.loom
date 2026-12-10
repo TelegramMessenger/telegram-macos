@@ -22,8 +22,14 @@ state attempt = 0
 state request = nil
 state importResult = nil from contacts.importPhone("imported", request)
 
+func phoneInput(raw) {
+    let value = str(raw)
+    let characters = map(range(count(value)), index => substring(value, index, index + 1))
+    return join(filter(characters, character => contains("0123456789+ ", character)), "")
+}
+
 on input(id, raw, list) {
-    if id == "phone" { phone = contacts.formatPhone(raw) }
+    if id == "phone" { phone = contacts.formatPhone(phoneInput(raw)) }
     if id == "note" { noteEntities = list } else { phoneError = "" }
 }
 
@@ -78,7 +84,7 @@ Screen {
         InputRow(text: $phone, id: "phone", placeholder: l10n("Contacts.PhoneNumber.Placeholder"), limit: 30)
     }
     if phoneError != "" {
-        InputError(text: l10n(phoneError)).padding(leading: 34, top: 2, bottom: 2, trailing: 6)
+        InputError(text: l10n(phoneError)).padding(leading: headerInset, top: 2, bottom: 2, trailing: 6)
     }
     SectionGap()
     Card(trailing: 0) {

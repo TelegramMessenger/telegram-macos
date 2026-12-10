@@ -5,7 +5,7 @@ import LoomUI
 import Postbox
 import SwiftSignalKit
 import TelegramCore
-import TelegramMedia
+import GIFPlayer
 import TelegramTheme
 
 final class InstantPageGifLayer: LoomHostedLayer {

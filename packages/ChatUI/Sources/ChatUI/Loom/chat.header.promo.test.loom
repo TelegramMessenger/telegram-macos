@@ -1,0 +1,41 @@
+test "Missing promo keeps the panel and its actions" {
+    set(panel: ["dismissWidth": 24, "dismissY": 6, "label": ""])
+    expect(element("open").visible)
+    expect(element("open").text == "")
+    expect(element("dismiss").frame.x == 346)
+    tap("open")
+    expectCall("chatHeader.openPromo", args: [""], count: 1)
+    tap("dismiss")
+    expectCall("chatHeader.dismissPromo", args: [""], count: 1)
+}
+
+test "Proxy promo keeps title before text" {
+    set(panel: ["dismissWidth": 24, "dismissY": 6, "title": "Proxy Sponsor", "text": "This channel is shown by your proxy server", "boxW": 310, "boxH": 38, "boxY": -1, "headerHeight": 16, "header": [["text": "Proxy Sponsor", "size": 13, "weight": "medium"]], "message": [["text": "This channel is shown by your proxy server", "size": 13]]])
+    expect(element("open").text == "Proxy Sponsor This channel is shown by your proxy server")
+    expect(element("dismiss").frame.x == 346)
+    tap("open")
+    expectCall("chatHeader.openPromo", args: [""], count: 1)
+}
+
+test "Empty and one-line promos preserve the shown text" {
+    set(panel: ["dismissWidth": 24, "dismissY": 6, "title": "", "text": "", "boxW": 310, "boxH": 38, "boxY": -1, "headerHeight": 0, "header": [], "message": []])
+    expect(element("open").text == "")
+    set(panel: ["dismissWidth": 24, "dismissY": 6, "title": "Proxy Sponsor", "text": "", "boxW": 310, "boxH": 38, "boxY": -1, "headerHeight": 16, "header": [["text": "Proxy Sponsor", "size": 13]], "message": []])
+    expect(element("open").text == "Proxy Sponsor")
+    set(panel: ["dismissWidth": 24, "dismissY": 6, "title": "", "text": "A sponsor message", "boxW": 310, "boxH": 38, "boxY": -1, "headerHeight": 0, "header": [], "message": [["text": "A sponsor message", "size": 13]]])
+    expect(element("open").text == "A sponsor message")
+}
+
+test "Unknown PSA preserves its fallback text" {
+    set(panel: ["dismissWidth": 24, "dismissY": 6, "title": "Public Service Announcement", "text": "psa.chat.text", "boxW": 310, "boxH": 38, "boxY": -1, "headerHeight": 16, "header": [["text": "Public Service Announcement", "size": 13]], "message": [["text": "psa.chat.text", "size": 13]]])
+    expect(element("open").text == "Public Service Announcement psa.chat.text")
+    tap("open")
+    expectCall("chatHeader.openPromo", args: [""], count: 1)
+}
+
+test "A long RTL PSA preserves the full message and dismiss position" {
+    set(panel: ["dismissWidth": 24, "dismissY": 6, "title": "تنبيه", "text": "تنبيه للقناة والمشتركين عند فتح الرسائل أو مشاركة المنشورات عبر الأجهزة المتصلة", "boxW": 310, "boxH": 38, "boxY": -1, "headerHeight": 16, "header": [["text": "تنبيه", "size": 13]], "message": [["text": "تنبيه للقناة والمشتركين عند فتح الرسائل أو مشاركة المنشورات عبر الأجهزة المتصلة", "size": 13]]])
+    expect(element("open").text == "تنبيه تنبيه للقناة والمشتركين عند فتح الرسائل أو مشاركة المنشورات عبر الأجهزة المتصلة")
+    expect(element("dismiss").frame.x == 346)
+    expect(element("dismiss").frame.y == element("open").frame.y + 6)
+}

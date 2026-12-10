@@ -145,8 +145,8 @@ enum ChatCompactForward {
 
     static func supports(_ message: Message, psa: Bool = false) -> Bool {
         guard let forward = message.forwardInfo else { return true }
-        return !message.isImported && (psa || forward.psaType == nil) && !forward.authorTitle.isEmpty
-            && forward.author?.isScam != true && forward.author?.isFake != true
+        let hasTitle = !forward.authorTitle.isEmpty || (forward.source?.isChannel == true && !forward.source!.displayTitle.isEmpty)
+        return !message.isImported && (psa || forward.psaType == nil) && hasTitle
     }
 
     static func supportsHiddenName(_ message: Message) -> Bool {
@@ -181,7 +181,8 @@ enum ChatCompactForward {
         let title: String
         let link: Any?
         if let source = forward.source, source.isChannel {
-            title = forward.author?.id == source.id ? source.displayTitle : "\(source.displayTitle) (\(forward.authorTitle))"
+            let authorTitle = forward.authorTitle
+            title = (forward.author?.id == source.id || authorTitle.isEmpty) ? source.displayTitle : "\(source.displayTitle) (\(authorTitle))"
             let context = interaction.interactionContext
             let address = source.addressName ?? "c/\(source.id.id._internalGetInt64Value())"
             let post = forward.sourceMessageId.map { String($0.id) } ?? ""
@@ -228,18 +229,21 @@ enum ChatCompactForward {
         } else {
             name = title
         }
+        let avatarPeer = forward.author ?? (forward.source?.isChannel == true ? forward.source : nil)
         let string: String
         if let psaType = forward.psaType {
             string = localizedPsa("psa.title.bubbles_new", type: psaType, args: [title])
         } else {
-            string = forward.author == nil ? L.chat.bubblesForwardedFromNew(name) : L.chat.bubblesForwardedFromWithPhoto(name)
+            string = avatarPeer == nil ? L.chat.bubblesForwardedFromNew(name) : L.chat.bubblesForwardedFromWithPhoto(name)
         }
         let text = NSMutableAttributedString(attributedString: .initialize(string: string, color: forward.psaType != nil ? linkColor : !hasBubble ? presentation.colors.grayText : incoming ? linkColor : presentation.chat.grayText(false, true), font: .normal(.short)))
         var photo: (peer: Peer, range: NSRange)?
         let range = string.nsstring.range(of: forward.psaType != nil ? title : name)
-        if let link, range.location != NSNotFound {
-            text.addAttribute(.link, value: link, range: range)
-            if let author = forward.author {
+        if range.location != NSNotFound {
+            if let link {
+                text.addAttribute(.link, value: link, range: range)
+            }
+            if let author = avatarPeer {
                 text.addAttribute(.font, value: NSFont.medium(.short), range: range)
                 let placeholder = string.nsstring.range(of: ":##")
                 if placeholder.location != NSNotFound, NSMaxRange(placeholder) < range.location {

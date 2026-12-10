@@ -6,8 +6,7 @@ import LoomCore
 import LoomTelegram
 import LoomUI
 import Postbox
-import PremiumStatusUI
-import PremiumUI
+import PremiumStatusViews
 import ShortPeerRow
 import SwiftSignalKit
 import TGUIKit
@@ -76,7 +75,7 @@ enum SimilarChannelsLoomLibrary {
             let presentation = origin.beginPresentation()
             defer { presentation.end() }
             Analytics.shared.send(AnalyticsEvents.peerInfoRecommendationSelect(kind: .channel, selection: .premium), scope: origin.scope)
-            prem(with: PremiumBoardingController(context: context, source: .recommended_channels, analyticsContext: origin), for: context.window)
+            PeerInfoUIHooks.shared.showPremiumBoarding(context, .recommendedChannels, false, origin)
         }
 
         return (libraries, images, screenEnvironment)
@@ -103,8 +102,7 @@ enum SimilarChannelsLoomLibrary {
 
     static func record(channels: RecommendedChannels?, isPremium: Bool, limit: Int32, hasProfileTheme: Bool, plain: Bool) -> Value {
         .record([
-            "available": .bool(channels != nil),
-            "channels": .list(channels?.channels.map(channelRecord) ?? []),
+            "channels": channels.map { .list($0.channels.map(channelRecord)) } ?? .null,
             "isPremium": .bool(isPremium),
             "limit": .int(Int(limit)),
             "hasProfileTheme": .bool(hasProfileTheme),
@@ -114,20 +112,17 @@ enum SimilarChannelsLoomLibrary {
 
     private static func channelRecord(_ channel: RecommendedChannels.Channel) -> Value {
         let peer = channel.peer._asPeer()
-        let id = String(peer.id.toInt64())
         let count = Int(channel.subscribers)
         let status = L.peerMedia.statusSubscribers(count)
             .replacingOccurrences(of: String(count), with: count.prettyNumber)
-        let markWidth = PremiumStatusControl.controlSize(peer, false, left: false)?.width
-        let leftMark = PremiumStatusControl.hasControl(peer, left: true)
+        let markWidth = PremiumStatusControl.controlSize(peer, false, left: false).map { Int($0.width) }
         return .record([
-            "id": .string(id),
-            "title": .string(peer.displayTitle),
+            "id": .string(String(peer.id.toInt64())),
+            "title": .string(peer is TelegramUser ? peer.displayTitle : peer.rawDisplayTitle),
             "avatar": .string(LoomPeerAvatars.name(peer.id)),
             "status": .string(status),
-            "mark": .string(markWidth == nil ? "" : "peerStatus:\(id)"),
-            "markWidth": .int(Int(markWidth ?? 16)),
-            "leftMark": .string(leftMark ? "peerStatus:\(id):left" : ""),
+            "markWidth": markWidth.map(Value.int) ?? .null,
+            "verificationIcon": .bool(peer.verificationIconFileId != nil),
             "trust": .string(PremiumStatusControl.accessibilityTrustLabel(peer) ?? ""),
         ])
     }

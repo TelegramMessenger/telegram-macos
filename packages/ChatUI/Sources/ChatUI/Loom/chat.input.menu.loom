@@ -5,8 +5,19 @@ meta background = "clear"
 meta acceptsFocus = false
 meta structuralAnimation = 0
 
+func chatInputSenderStatus(item) {
+    let isGroup = item.isGroup || item.isSupergroup
+    return item.isUser ? l10n("Chat.SendAs.PersonalAccount")
+        : isGroup ? (item.subscribers == nil ? l10n("Peer.Status.group") : l10n("Chat.SendAs.Group_other", item.subscribers))
+        : (item.subscribers == nil ? l10n("Peer.Status.channel") : l10n("Chat.SendAs.Channel_other", item.subscribers))
+}
+
+func chatInputMenuItem(item) = item.sendAsAvatar != nil
+    ? ["title": item.title, "id": item.id, "avatar": item.sendAsAvatar, "status": chatInputSenderStatus(item), "ring": item.selected, "lock": item.requiresPremium && !item.isPremium]
+    : (item.items == nil ? item : [...item, "items": map(item.items, entry => chatInputMenuItem(entry))])
+
 on menu(items) {
-    ui.menu("picked", items, "hovered")
+    ui.menu("picked", map(items, item => chatInputMenuItem(item)), "hovered")
 }
 
 on picked(id) {

@@ -1,0 +1,33 @@
+test "shows the defaults and toggles the Added sources and translation" {
+    set(settings: ["excludeArchive": false, "filterIds": [], "openAdded": false, "translateTo": nil, "doNotTranslate": []], folders: [["id": 2, "title": "Work"], ["id": 3, "title": "News"]])
+    expect(element("archive").exists)
+    expect(!element("translateTo").exists)
+    tap("archive")
+    expectCall("newsSettings.setArchive", args: [false])
+    tap("translate")
+    expectCall("newsSettings.setTranslation")
+    set(settings: ["excludeArchive": true, "filterIds": [3], "openAdded": false, "translateTo": "en", "doNotTranslate": ["ru"]])
+    expect(element("translateTo").exists)
+    expect(element("doNotTranslate").exists)
+    tap("translate")
+    expectCall("newsSettings.setTranslation", args: [nil, ["ru"]])
+}
+
+test "applies folder and language picks from pushed pages" {
+    handle("folders", args: [[2]])
+    expectCall("newsSettings.setFolders", args: [[2]])
+    set(settings: ["excludeArchive": false, "filterIds": [], "openAdded": false, "translateTo": "en", "doNotTranslate": ["de", "fr"]])
+    handle("translateTo", args: [["de"]])
+    expectCall("newsSettings.setTranslation", args: ["de", ["fr"]])
+    handle("doNotTranslate", args: [["it"]])
+    expectCall("newsSettings.setTranslation", args: ["en", ["it"]])
+}
+
+test "lists chosen interests, opens the editor and switches the view" {
+    set(mode: 1, interests: ["loaded": true, "failed": false, "categories": [["id": 1, "title": "Tech", "emoji": "", "selected": true], ["id": 2, "title": "Art", "emoji": "", "selected": false]]])
+    expect(element("interestsChosen").exists)
+    tap("interests")
+    tap("modeCompact")
+    expectCall("newsSettings.setView", args: [0])
+    expect(state("mode") == 0)
+}

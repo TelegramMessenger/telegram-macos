@@ -56,7 +56,8 @@ final class ChatListScrollOverlapTests: XCTestCase {
         }
         if let cached = cachedSourceData { return cached }
         let markup = try String(contentsOf: sourceURL, encoding: .utf8)
-        let data = try LoomCompiler.compile(markup, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded()
+        let data = try LoomCompiler.compile(markup, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app,
+                                                     modules: LoomScreenBuild.moduleFiles(root: sourceURL.deletingLastPathComponent())).encoded()
         cachedSourceData = data
         return data
     }

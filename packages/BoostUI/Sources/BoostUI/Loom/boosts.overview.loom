@@ -176,7 +176,7 @@ component PerkLevel(level) {
             VStack(spacing: 0) { Divider().color("listGray@0.25") }.grow()
             Spacer().frame(width: pill + 40)
             VStack(spacing: 0) { Divider().color("listGray@0.25") }.grow()
-        }.pixelCenter().padding(h: 20).frame(height: 50).fillWidth()
+        }.pixelCenter().padding(h: pageInset).frame(height: 50).fillWidth()
         HStack(spacing: 0) {
             Text(title).font(size: 13, weight: .medium).color(.white).lineLimit(1).padding(h: 12, v: 8)
                 .gradient(colors: ["#9076ff", "#bc6de8"], start: [0, 0.5], end: [1, 1]).cornerRadius(999, curve: "continuous")
@@ -205,7 +205,7 @@ FillScreen(bottom: onlyFeatures || (admin() && status.next != nil) ? 20 : 0) {
             }
             BoostMeter(width: 340, fraction: progress())
             Text(description()).font(size: 13).color(.text).markdown("medium").textAlign(.center).padding(top: 10).fillWidth()
-        }.pixelCenter("round").padding(h: 20, top: 10).fillWidth()
+        }.pixelCenter("round").padding(h: pageInset, top: 10).fillWidth()
         if admin() && status.next != nil {
             SectionGap()
             Card(trailing: 0) {
@@ -227,7 +227,7 @@ FillScreen(bottom: onlyFeatures || (admin() && status.next != nil) ? 20 : 0) {
             }.spacing(0).justify(.center).pixelCenter("round").frame(height: 40).fillWidth()
                 .gradient(colors: ["premiumGradientStart", "premiumAccent", "premiumGradientEnd"], start: [0, 1], end: [1, 0])
                 .cornerRadius(20, curve: "continuous").pressScale(1.03).pressOpacity(1)
-                .disabled(applying).margin(h: 20, v: 20).id("accept").onTap { emit("accept") }
+                .disabled(applying).margin(h: pageInset, v: 20).id("accept").onTap { emit("accept") }
         }
     }
     for level in levels() key level {
@@ -237,7 +237,7 @@ FillScreen(bottom: onlyFeatures || (admin() && status.next != nil) ? 20 : 0) {
                 Image("icon.boostPerk." + entry.kind)
                 Text(entry.title).font(size: 13, weight: .medium).color(.text).lineLimit(1)
                 Spacer()
-            }.pixelCenter("round").padding(h: 20).frame(height: 40).fillWidth().id("perk-\(level)-\(entry.kind)")
+            }.pixelCenter("round").padding(h: pageInset).frame(height: 40).fillWidth().id("perk-\(level)-\(entry.kind)")
         }
     }
 }

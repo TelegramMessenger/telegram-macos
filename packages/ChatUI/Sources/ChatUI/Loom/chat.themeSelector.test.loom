@@ -1,0 +1,76 @@
+test "Waits for the theme catalog" {
+    expect(!ready)
+    expect(!element("none").exists)
+    expect(!element("apply").exists)
+    expect(!element("wallpaper").exists)
+}
+
+test "An empty catalog shows only the default theme" {
+    scenario("empty")
+    expect(ready)
+    expect(selection == "none")
+    expect(element("none").text == "No\nTheme ❌")
+    expect(!element("apply").exists)
+    expect(!element("removeWallpaper").exists)
+    expect(!element("loadMore").exists)
+    tap("none")
+    expectCall("chatThemeSelector.preview", args: ["none", true])
+}
+
+test "An empty collectible page still offers the next page" {
+    scenario("paging")
+    expect(element("none").visible)
+    expect(element("loadMore").text == "Show More")
+    expect(element("none").frame.x < element("loadMore").frame.x)
+    tap("loadMore")
+    expectCall("chatThemeSelector.loadMore", args: [])
+}
+
+test "A unique gift keeps the wallpaper check and transfer arguments" {
+    scenario("one")
+    expect(element("removeWallpaper").visible)
+    expect(!element("apply").exists)
+    tap("gift:Long-Gift")
+    expectCall("chatThemeSelector.preview", args: ["gift:Long-Gift", true])
+    tap("apply")
+    expectCall("chatThemeSelector.checkOwner", args: ["gift:Long-Gift", "ownerChecked"])
+    handle("ownerChecked", args: ["gift:Long-Gift", "transfer", "سارة صاحبة الاسم الطويل جدًا"])
+    expectCall("chatThemeSelector.apply", count: 0)
+    handle("transferConfirmed")
+    expectCall("chatThemeSelector.apply", args: ["gift:Long-Gift", true])
+    expectCall("ui.done", args: [false])
+}
+
+test "RTL catalog preserves gift order and the distinct emoji IDs" {
+    scenario("many")
+    expect(element("none").frame.x < element("gift:Long-Gift").frame.x)
+    expect(element("gift:Long-Gift").frame.x < element("emoji:❤️").frame.x)
+    expect(element("emoji:❤️").frame.x < element("gift:9007199254740993").frame.x)
+    expect(element("gift:9007199254740993").frame.x < element("emoji:❤").frame.x)
+    expect(element("emoji:❤").frame.x < element("emoji:👩🏽‍❤️‍👩🏻").frame.x)
+    expect(element("emoji:👩🏽‍❤️‍👩🏻").frame.x < element("emoji:").frame.x)
+    expect(element("emoji:").frame.x < element("loadMore").frame.x)
+    expect(element("emoji:❤️").text == "")
+    expect(element("emoji:❤").text == "❤")
+    expect(element("emoji:👩🏽‍❤️‍👩🏻").text == "👩🏽‍❤‍👩🏻")
+    expect(element("emoji:").text == "")
+    tap("emoji:❤️")
+    expectCall("chatThemeSelector.preview", args: ["emoji:❤️", true])
+    tap("gift:9007199254740993")
+    expectCall("chatThemeSelector.preview", args: ["gift:9007199254740993", true])
+    tap("colorful")
+    expectCall("chatThemeSelector.preview", args: ["gift:9007199254740993", false])
+}
+
+test "An unknown installed theme falls back to the default wallpaper" {
+    scenario("unknown")
+    expect(selection == "emoji:👻")
+    expect(!element("emoji:👻").exists)
+    expect(!element("apply").exists)
+    expect(element("removeWallpaper").visible)
+    handle("select", args: ["emoji:👻"])
+    expectCall("chatThemeSelector.preview", count: 0)
+    tap("removeWallpaper")
+    expectCall("chatThemeSelector.removeWallpaper", args: [])
+    expectCall("ui.done", args: [true])
+}

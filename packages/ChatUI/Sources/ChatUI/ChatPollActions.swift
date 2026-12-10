@@ -52,7 +52,7 @@ enum ChatPollActions {
 
     static func canAddOption(poll: TelegramMediaPoll, isClosed: Bool, appConfiguration: AppConfiguration) -> Bool {
         let optionsLimit = Int(appConfiguration.getGeneralValue("poll_answers_max", orElse: 10))
-        return poll.openAnswers && !isClosed && poll.options.count < optionsLimit
+        return poll.openAnswers && !isClosed && poll.pollId.namespace == Namespaces.Media.CloudPoll && poll.options.count < optionsLimit
     }
 
     static func actionButtonText(poll: TelegramMediaPoll, isClosed: Bool, isBotQuiz: Bool, hasSelected: Bool) -> String? {

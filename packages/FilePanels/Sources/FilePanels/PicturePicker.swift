@@ -2,15 +2,16 @@ import Cocoa
 import LoomNative
 import TelegramTheme
 import Quartz
-import AppAnalytics
 
 fileprivate class PickerObserver: NSObject {
     fileprivate var completion: ((NSImage?) -> Void)?
+    fileprivate var hide: ((AnyObject) -> Void)?
     
     @objc fileprivate func validated(_ picker:IKPictureTaker, _ code:Int, _ contextInfo:Any?) {
         guard let completion = self.completion else { return }
         self.completion = nil
-        Analytics.shared.screens.hideStandalone(owner: picker)
+        self.hide?(picker)
+        self.hide = nil
         if activePicturePicker === self {
             activePicturePicker = nil
         }
@@ -34,14 +35,13 @@ fileprivate class PickerObserver: NSObject {
 private var activePicturePicker: PickerObserver?
 
 public func pickImage(for window:NSWindow, maxSize:NSSize = NSMakeSize(640, 640), fileFirst: Bool = false, completion:@escaping (NSImage?) -> Void) {
-    pickImage(for: window, maxSize: maxSize, fileFirst: fileFirst, analyticsContext: nil, completion: completion)
+    pickImage(for: window, maxSize: maxSize, fileFirst: fileFirst, presentation: nil, completion: completion)
 }
 
-public func pickImage(for window:NSWindow, maxSize:NSSize = NSMakeSize(640, 640), fileFirst: Bool = false, analyticsContext: AnalyticsContext?, completion:@escaping (NSImage?) -> Void) {
-    let analyticsContext = analyticsContext ?? Analytics.shared.unresolvedContext()
-    let analyticsPresentation = analyticsContext.beginPresentation()
+public func pickImage(for window:NSWindow, maxSize:NSSize = NSMakeSize(640, 640), fileFirst: Bool = false, presentation: FilePanelPresentationProvider?, completion:@escaping (NSImage?) -> Void) {
+    let presentation = (presentation ?? FilePanelsHooks.shared?.beginPresentation)?(.photoPicker)
     guard activePicturePicker == nil else {
-        defer { analyticsPresentation.end() }
+        defer { presentation?.end() }
         completion(nil)
         return
     }
@@ -53,16 +53,17 @@ public func pickImage(for window:NSWindow, maxSize:NSSize = NSMakeSize(640, 640)
     if fileFirst {
     }
     observer.completion = { image in
-        defer { analyticsPresentation.end() }
+        defer { presentation?.end() }
         completion(image)
     }
+    observer.hide = presentation?.hide
     
     if let window = NSApp.window(withWindowNumber: taker.windowNumber) {
         window.appearance = theme.appearance
     }
 
 
-    Analytics.shared.screens.showStandalone(.systemPhotoPicker, owner: taker, context: analyticsContext)
+    presentation?.show(taker)
     taker.beginSheet(for: window, withDelegate: observer, didEnd: #selector(PickerObserver.validated(_:_:_:)), contextInfo: nil)
     
     

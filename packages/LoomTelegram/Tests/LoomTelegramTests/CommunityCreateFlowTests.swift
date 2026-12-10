@@ -124,6 +124,9 @@ final class CommunityCreateFlowTests: XCTestCase {
         XCTAssertEqual(try chatTexts(in: runtime), ["Fixture Group", "125 members"])
         calls.updateCount?(.int(0))
         XCTAssertEqual(try chatTexts(in: runtime), ["Fixture Group"])
+        calls.updateCount?(.int(125))
+        calls.updateCount?(.null)
+        XCTAssertEqual(try chatTexts(in: runtime), ["Fixture Group"])
 
         XCTAssertTrue(runtime.handle("primary"))
         runtime.set("title", .string(" \n "))

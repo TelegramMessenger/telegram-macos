@@ -27,7 +27,7 @@ Scope: app code under `packages/` and `Telegram-Mac/`. Code in `submodules/` (Te
 
 ## Agent confirmations (`LocalAgentPendingConfirmation`)
 
-One pending-confirmation model (packages/LocalAgent/Sources/LocalAgent/LocalAgentPendingConfirmation.swift): `id` (UUID), `kind` (`draft.tool`), the `LocalAgentConfirmation` payload, `expires`, and an outcome (approved, declined, expired) with its source (`mac`, or `bot` for Dictator's remote control bot chat, whose buttons show on the phone and in Telegram on the Mac). `settle` is first-wins under a lock; observers hear the outcome once, and a late observer hears it at once.
+One pending-confirmation model (tools/agent-harness/Packages/LocalAgent/Sources/LocalAgent/LocalAgentPendingConfirmation.swift): `id` (UUID), `kind` (`draft.tool`), the `LocalAgentConfirmation` payload, `expires`, and an outcome (approved, declined, expired) with its source (`mac`, or `bot` for Dictator's remote control bot chat, whose buttons show on the phone and in Telegram on the Mac). `settle` is first-wins under a lock; observers hear the outcome once, and a late observer hears it at once.
 
 | State | Rendered as | Leaves when |
 |---|---|---|
@@ -277,7 +277,7 @@ This pass revisited the open call, chat, authentication, media, update, payment 
 | Checking an invoice | Close sheet or progress overlay | Payment submitted | Request remains active | The overlay may close while the request delivers its outcome. Mini Apps receive the controller result even after the sheet deallocates. [Stars checkout](../packages/StarsUI/Sources/StarsUI/Star_PurchaseInApp.swift), [card checkout](../packages/PaymentsUI/Sources/PaymentsUI/PaymentsCheckoutController.swift), [Mini App bridge](../Telegram-Mac/packages-integration/hooks/BrowserHooksInstall.swift) |
 | Card payment in flight | Server requests verification | Checkout still open | Waiting for verification | Keep Pay locked through the verification. A successful return reports paid. Closing verification while the checkout is open permits retry. [Card checkout](../packages/PaymentsUI/Sources/PaymentsUI/PaymentsCheckoutController.swift) |
 | No export, preparing takeout or exporting | Export requested | Shared slot free | Preparing or exporting | Hold the first job across modal dismissal and hand over ownership on takeout success. Further requests preserve the existing job. Release after delay, failure or job completion. [Export entry points](../packages/ChatExportUI/Sources/ChatExportUI/ChatExportController.swift) |
-| Video segment preparing or finishing | Pause or send | Callback belongs to current recorder | Pending stop or paused preview | Wait for preparation and segment finish, use measured duration and ignore duplicate finish callbacks. The native writer cancels an empty segment before invoking its normal finished callback. [Pipeline](../packages/MediaRecorderUI/Sources/MediaRecorderUI/VideoRecorderPipeline.swift), [movie recorder](../packages/TGVideoCameraMovie/Sources/TGVideoCameraMovieRecorder.m) |
+| Video segment preparing or finishing | Pause or send | Callback belongs to current recorder | Pending stop or paused preview | Wait for preparation and segment finish, use measured duration and ignore duplicate finish callbacks. The native writer cancels an empty segment before invoking its normal finished callback. [Pipeline](../packages/MediaRecorder/Sources/MediaRecorder/VideoRecorderPipeline.swift), [movie recorder](../packages/TGVideoCameraMovie/Sources/TGVideoCameraMovieRecorder.m) |
 | In-chat search with outstanding request | Cancel or replace search header | Header removed | Closed | Dispose result and mention lookup subscriptions before clearing highlights and loading. [Search controller](../packages/ChatUI/Sources/ChatUI/ChatSearchController.swift) |
 | Authorizing voice recording | Permission or paid confirmation | Same chat and normal composer, no recorder, hold still down when applicable | Recording | Publish recording state in the same main-queue turn that starts the recorder, enabling keyboard and mouse handlers immediately. [Chat controller](../packages/ChatUI/Sources/ChatUI/ChatController.swift) |
 
@@ -1023,7 +1023,7 @@ The lifecycle is Idle (paused, no AU) → Recording (`!paused`, AU running) → 
 
 #### MEDIA-M7. `VideoRecorderPipeline` + `TGVideoCameraMovieRecorder` (video message recording)
 **Files:**
-- `packages/MediaRecorderUI/Sources/MediaRecorderUI/VideoRecorderPipeline.swift`, with the status enum in `VideoCameraStructures.swift:29-39`.
+- `packages/MediaRecorder/Sources/MediaRecorder/VideoRecorderPipeline.swift`, with the status enum in `VideoCameraStructures.swift:29-39`.
 - Recorder: `packages/TGVideoCameraMovie/Sources/TGVideoCameraMovieRecorder.m`.
 
 **States**
@@ -1065,7 +1065,7 @@ The lifecycle is Idle (paused, no AU) → Recording (`!paused`, AU running) → 
 **Violations:** MEDIA-B5 (V2) and MEDIA-B6 (V1/V3), both fixed.
 
 #### MEDIA-M8. `ChatRecordingState` submission machine
-**File:** `packages/MediaRecorderUI/Sources/MediaRecorderUI/ChatRecordingState.swift`.
+**File:** `packages/MediaRecorder/Sources/MediaRecorder/ChatRecordingState.swift`.
 
 **States**
 - `submissionState`: `.idle | .preparing | .failed` (37-41, 82).
@@ -1574,7 +1574,7 @@ deinit `self.chatInteraction.remove(observer:)` targets the private interaction,
 #### CHAT-M7. Voice/video recording start
 
 Files: `CC:4547-4747`, `CC:11277-11298` (shortcut), `CC:11356-11358`, `CC:11461-11468` (Esc/Return),
-`packages/MediaRecorderUI/Sources/MediaRecorderUI/ChatRecordingState.swift:131-292`, `ChatInputRecordingView.swift:580-600`.
+`packages/MediaRecorder/Sources/MediaRecorder/ChatRecordingState.swift:131-292`, `ChatInputRecordingView.swift:580-600`.
 
 States: Idle → (guard `recordingState == nil && state == .normal`, `CC:4583`) → AwaitingPermission (async,
 `deliverOnMainQueue`) → [paid alert] → Started (`state.start()`, `CC:4611`) → Visible (`withRecordingState` after
@@ -2215,7 +2215,7 @@ Invariants: the flag is cleared only by a finished rebuild, so a quit before the
 
 Spotlight items (`SpotlightContext`, `Telegram-Mac/utils/Spotlight.swift`) are built and indexed on a serial utility queue; the indexed items live only on that queue, and `deinit` deletes them there, after any update already queued. The keyboard-language cache (`LocalAgentLanguages.keyboardLanguages`, main thread only because of TIS) is filled 3 s after launch instead of before `NSApplicationMain`; until then only main-thread callers, which read it fresh, see keyboard languages.
 
-#### APP-M11. Dictator from Settings: install, update, uninstall. `DictatorInstaller` in `packages/LocalAgent/Sources/LocalAgent/DictatorInstaller.swift`, checks in `DictatorInstall.swift`, panel in `packages/AIAssistantUI/Sources/AIAssistantUI/DictatorController.swift`
+#### APP-M11. Dictator from Settings: install, update, uninstall. `DictatorInstaller` in `tools/agent-harness/Packages/LocalAgent/Sources/LocalAgent/DictatorInstaller.swift`, checks in `DictatorInstall.swift`, panel in `packages/AIAssistantUI/Sources/AIAssistantUI/DictatorController.swift`
 
 The Settings row "Dictator" (every build: Debug, Beta, Stable and App Store) opens the Dictator panel. The installer is a main-queue singleton whose state (`app`, `task`, `notice`) feeds both the row and the panel.
 
@@ -2983,7 +2983,7 @@ LocalAgent access starts unavailable until authoritative passcode state arrives;
 
 #### Screen lock and agent access
 
-`LocalAgentLockPolicy.access(passcodeEnabled:screenLocked:passcodeLocked:locksWithScreen:)` (`packages/LocalAgent/Sources/LocalAgent/LocalAgentLockPolicy.swift:34`) decides; `SharedNotificationManager` (`Telegram-Mac/account/SharedNotificationManager.swift:177-216`) applies it. Inputs: the passcode is known only after the first passcode-trigger decision (`hasPasscodeState`) and the first `accessChallengeData()` value (`isLockable`, `:274`); `screenLock` and `passcodeLock` from `LockNotificationsData`; `locksWithScreen` is `local_agent_locks_with_screen` in Telegram's `UserDefaults` (off by default, Settings → AI Assistant → Lock When the Mac Locks; it lives outside the permission files Dictator can write, and the AI Assistant settings, agent access, connect, Dictator and agent profile screens register with `AIAssistantProtectedScreens`, so the agent's UI actions are refused there).
+`LocalAgentLockPolicy.access(passcodeEnabled:screenLocked:passcodeLocked:locksWithScreen:)` (`tools/agent-harness/Packages/LocalAgent/Sources/LocalAgent/LocalAgentLockPolicy.swift:34`) decides; `SharedNotificationManager` (`Telegram-Mac/account/SharedNotificationManager.swift:177-216`) applies it. Inputs: the passcode is known only after the first passcode-trigger decision (`hasPasscodeState`) and the first `accessChallengeData()` value (`isLockable`, `:274`); `screenLock` and `passcodeLock` from `LockNotificationsData`; `locksWithScreen` is `local_agent_locks_with_screen` in Telegram's `UserDefaults` (off by default, Settings → AI Assistant → Lock When the Mac Locks; it lives outside the permission files Dictator can write, and the AI Assistant settings, agent access, connect, Dictator and agent profile screens register with `AIAssistantProtectedScreens`, so the agent's UI actions are refused there).
 
 | Result | When | Effects |
 |---|---|---|
@@ -3091,7 +3091,7 @@ The canvas is the AppKit text-input client. It owns the marked range and selecti
 | Composing | Insert committed text or unmark | Input client completes the run | Editing | Finish with the resulting text and release the original snapshot. |
 | Composing | Undo or document replacement | A different model is installed | Editing | End marked state and load the replacement model. |
 
-[Canvas text-input callbacks](../packages/RichTextEditorUI/Sources/RichTextEditorUI/Canvas/DocumentCanvasView%2BTextInput.swift) · [Modal key handling](../packages/ChatUI/Sources/ChatUI/RichTextEditorWindowController.swift)
+[Canvas text-input callbacks](../packages/RichTextEditorViews/Sources/RichTextEditorViews/Canvas/DocumentCanvasView%2BTextInput.swift) · [Modal key handling](../packages/ChatUI/Sources/ChatUI/RichTextEditorWindowController.swift)
 
 ### Quote selection and reply
 
@@ -3220,10 +3220,10 @@ Invariants: at most 2 frames in flight on at most 3 slots; a slot is copied on t
 |---|---|---|
 | Unresolved | Background thread reads mode | Resolve through isolated image decoding, cache only success |
 | Unresolved | Main thread reads mode | Start background work once; return bundled placeholder |
-| Loading | Another main-thread read | Return placeholder without blocking or duplicate work |
+| Loading | Another main-thread read | Keep displaying any previously resolved image for this wallpaper and palette darkness. Use the bundled placeholder on a first selection |
 | Loading | Decode succeeds | Store pixels and wallpaper cache entry; coalesce a main-thread appearance refresh |
 | Loading | Decode fails | Keep the cache empty; allow a subsequent read to retry after one second |
-| Ready | Theme with the same wallpaper/palette is derived | Reuse the already decoded image, including smaller preview sizes |
+| Ready | Theme with the same wallpaper/palette is derived | Reuse the decoded image when it covers the requested size. For a larger request, keep the existing image visible while decoding at the new size |
 | Ready | Async refresh runs after the active theme changed | Copy the current global theme, never restore the completed request's old theme |
 
 An appearance refresh increments a revision in a new theme copy so existing value-equality filtering delivers the decoded wallpaper. Derived themes preserve that revision. Emoticon wallpapers retain their theme-specific lookup and do not inherit a different emoticon theme's background. Pending work captures its theme weakly, and no registry retains views or themes.

@@ -12,7 +12,7 @@ import LoomCore
 import LoomUI
 import InAppSettings
 import TelegramUtils
-import HTMLBubbles
+import ChatHistoryModel
 
 public final class ChatListLoomBench {
     public let controller: ViewController
@@ -244,7 +244,7 @@ public final class ChatListLoomBench {
         return result
     }
 
-    static var htmlDemoIds: [String] { HTMLDemoCatalog.chats.map(\.id) }
+    static var htmlDemoIds: [String] { ChatHTMLDemoHooks.shared.chatIds() }
 
     public static func sampleArchive(_ items: [EngineChatList.Item], mix: String) -> UIChatListEntry? {
         if mix == "banner" { return .grace(true) }
@@ -310,7 +310,7 @@ public final class ChatListLoomBench {
         case let .aiChat(item, appearMode, hideContent):
             return AIChatListRowItem(size, context: context, stableId: entry.stableId, item: item, appearMode: appearMode, hideContent: hideContent)
         case let .htmlDemo(_, id):
-            if let chat = HTMLDemoCatalog.chat(id) { return HTMLDemoChatListRowItem(size, context: context, stableId: entry.stableId, chat: chat) }
+            if let chat = ChatHTMLDemoHooks.shared.chatPreview(id) { return HTMLDemoChatListRowItem(size, context: context, stableId: entry.stableId, chat: chat) }
         default:
             break
         }
@@ -348,15 +348,48 @@ public final class ChatListLoomBench {
         if ["topics", "topicsShort", "hiddenTopics", "monoTopics"].contains(mix) {
             return sampleTopicItems(users, base: base, moved: moved, mono: mix == "monoTopics")
         }
-        return users.enumerated().map { i, user in
-            let mono = mix == "mono" && i % 3 == 1 ? sampleMonoforum(user, index: i) : nil
-            let forums = mix == "forum" || mix == "peerChips" || mix.hasPrefix("hidden")
-            let community = mix == "community" && i % 3 == 1 ? sampleCommunity(user, index: i) : nil
-            let special: Peer? = forums && i % 3 == 1 ? sampleForum(user, index: i) : (community?.0 ?? ((mix == "community" || forums) && i % 3 == 2 ? sampleGroup(user, index: i) : nil))
-            let saved: Peer? = mix == "saved" && i < 2 ? sampleSavedPeer(i == 0 ? me : nil, user: user) : (mix == "anonSaved" && i == 1 ? sampleSavedPeer(nil, user: user) : nil)
-            let peer = saved ?? special ?? mono?.0 ?? (mix == "miniapp" && i % 3 == 1 ? sampleBot(user) : (mix == "marks" ? sampleMarkPeer(user, index: i) : (mix == "emoji" ? sampleEmojiPeer(user, index: i) : user)))
+        let forums = mix == "forum" || mix == "peerChips" || mix.hasPrefix("hidden")
+        var items: [EngineChatList.Item] = []
+        items.reserveCapacity(users.count)
+        for (i, user) in users.enumerated() {
+            let mono: (Peer, Peer)? = mix == "mono" && i % 3 == 1 ? sampleMonoforum(user, index: i) : nil
+            let community: (Peer, Peer)? = mix == "community" && i % 3 == 1 ? sampleCommunity(user, index: i) : nil
+            let special: Peer?
+            if forums && i % 3 == 1 {
+                special = sampleForum(user, index: i)
+            } else if let commPeer = community?.0 {
+                special = commPeer
+            } else if (mix == "community" || forums) && i % 3 == 2 {
+                special = sampleGroup(user, index: i)
+            } else {
+                special = nil
+            }
+            let saved: Peer?
+            if mix == "saved" && i < 2 {
+                saved = sampleSavedPeer(i == 0 ? me : nil, user: user)
+            } else if mix == "anonSaved" && i == 1 {
+                saved = sampleSavedPeer(nil, user: user)
+            } else {
+                saved = nil
+            }
+            let peer: Peer
+            if let saved {
+                peer = saved
+            } else if let special {
+                peer = special
+            } else if let monoPeer = mono?.0 {
+                peer = monoPeer
+            } else if mix == "miniapp" && i % 3 == 1 {
+                peer = sampleBot(user)
+            } else if mix == "marks" {
+                peer = sampleMarkPeer(user, index: i)
+            } else if mix == "emoji" {
+                peer = sampleEmojiPeer(user, index: i)
+            } else {
+                peer = user
+            }
             let isMoved = moved == i
-            let timestamp = isMoved ? base - 5 : base - Int32(i) * 3_600
+            let timestamp: Int32 = isMoved ? base - 5 : base - Int32(i) * 3_600
             let incoming = i % 4 != 1 || special != nil
             var peers = SimpleDictionary<PeerId, Peer>()
             peers[peer.id] = peer
@@ -364,15 +397,48 @@ public final class ChatListLoomBench {
             peers[author.id] = author
             if let child = community?.1 { peers[child.id] = child }
             let id = MessageId(peerId: community?.1.id ?? peer.id, namespace: Namespaces.Message.Cloud, id: 1000 + Int32(i))
-            let message = Message(stableId: UInt32(1000 + i), stableVersion: isMoved ? 1 : 0, id: id, globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: timestamp, flags: incoming ? [.Incoming] : [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: incoming ? author : nil, text: isMoved ? "A new message arrived just now" : (mix == "emoji" ? sampleEmojiText(i).text : sampleTexts[i % sampleTexts.count]), attributes: mix == "emoji" && !isMoved ? sampleEmojiText(i).attributes : [], media: [], peers: peers, associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+            let messageText: String
+            let messageAttributes: [MessageAttribute]
+            if isMoved {
+                messageText = "A new message arrived just now"
+                messageAttributes = []
+            } else if mix == "emoji" {
+                let sample = sampleEmojiText(i)
+                messageText = sample.text
+                messageAttributes = sample.attributes
+            } else {
+                messageText = sampleTexts[i % sampleTexts.count]
+                messageAttributes = []
+            }
+            let messageFlags: MessageFlags = incoming ? [.Incoming] : []
+            let message = Message(stableId: UInt32(1000 + i), stableVersion: isMoved ? 1 : 0, id: id, globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: timestamp, flags: messageFlags, tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: incoming ? author : nil, text: messageText, attributes: messageAttributes, media: [], peers: peers, associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
             let unread: Int32 = isMoved ? 7 : (i % 3 == 0 ? Int32(i % 9 + 1) : 0)
             let outgoingRead: Int32 = i % 8 == 1 ? 0 : 2000
             let readState = CombinedPeerReadState(states: [(Namespaces.Message.Cloud, .idBased(maxIncomingReadId: unread > 0 ? 0 : 2000, maxOutgoingReadId: outgoingRead, maxKnownId: 2000, count: unread, markedUnread: false))])
             let muted = i % 5 == 2
             let pinned: UInt16? = i < 3 ? UInt16(3 - i) : nil
             let index = ChatListIndex(pinningIndex: pinned, messageIndex: MessageIndex(message))
-            return EngineChatList.Item(id: .chatList(peer.id), index: .chatList(index), messages: [EngineMessage(message)], readCounters: EnginePeerReadCounters(state: readState, isMuted: muted), isMuted: muted, draft: nil, threadData: nil, renderedPeer: mix == "noPeer" && i == 1 ? EngineRenderedPeer(peerId: peer.id, peers: [:], associatedMedia: [:]) : (mono.map { EngineRenderedPeer(peerId: $0.0.id, peers: [$0.0.id: EnginePeer($0.0), $0.1.id: EnginePeer($0.1)], associatedMedia: [:]) } ?? EngineRenderedPeer(peer: EnginePeer(peer))), presence: mix == "online" && i % 2 == 0 ? EnginePeer.Presence(status: .present(until: Int32.max), lastActivity: 0) : nil, hasUnseenMentions: i % 13 == 6, hasUnseenReactions: i % 17 == 8, hasUnseenPollVotes: mix == "marks" && i % 6 == 2, forumTopicData: forums && i % 6 == 4 ? sampleTopics(i, peerId: peer.id).first : nil, topForumTopicItems: forums && i % 6 == 1 ? sampleTopics(i, peerId: peer.id, threadPeers: mix == "peerChips" ? users : []) : [], hasFailed: false, isContact: true, autoremoveTimeout: mix == "marks" && (i % 6 == 0 || i % 12 == 3) ? (i % 12 == 0 ? 86_400 : 604_800) : nil, storyStats: sampleStories(i, mix: mix), displayAsTopicList: false, isPremiumRequiredToMessage: false, mediaDraftContentType: nil)
-        }.sorted { $0.index > $1.index }
+            let renderedPeer: EngineRenderedPeer
+            if mix == "noPeer" && i == 1 {
+                renderedPeer = EngineRenderedPeer(peerId: peer.id, peers: [:], associatedMedia: [:])
+            } else if let mono {
+                renderedPeer = EngineRenderedPeer(peerId: mono.0.id, peers: [mono.0.id: EnginePeer(mono.0), mono.1.id: EnginePeer(mono.1)], associatedMedia: [:])
+            } else {
+                renderedPeer = EngineRenderedPeer(peer: EnginePeer(peer))
+            }
+            let presence: EnginePeer.Presence? = mix == "online" && i % 2 == 0 ? EnginePeer.Presence(status: .present(until: Int32.max), lastActivity: 0) : nil
+            let forumTopicData: EngineChatList.ForumTopicData? = forums && i % 6 == 4 ? sampleTopics(i, peerId: peer.id).first : nil
+            let topForumTopicItems: [EngineChatList.ForumTopicData] = forums && i % 6 == 1 ? sampleTopics(i, peerId: peer.id, threadPeers: mix == "peerChips" ? users : []) : []
+            let autoremoveTimeout: Int32?
+            if mix == "marks" && (i % 6 == 0 || i % 12 == 3) {
+                autoremoveTimeout = i % 12 == 0 ? 86_400 : 604_800
+            } else {
+                autoremoveTimeout = nil
+            }
+            let item = EngineChatList.Item(id: .chatList(peer.id), index: .chatList(index), messages: [EngineMessage(message)], readCounters: EnginePeerReadCounters(state: readState, isMuted: muted), isMuted: muted, draft: nil, threadData: nil, renderedPeer: renderedPeer, presence: presence, hasUnseenMentions: i % 13 == 6, hasUnseenReactions: i % 17 == 8, hasUnseenPollVotes: mix == "marks" && i % 6 == 2, forumTopicData: forumTopicData, topForumTopicItems: topForumTopicItems, hasFailed: false, isContact: true, autoremoveTimeout: autoremoveTimeout, storyStats: sampleStories(i, mix: mix), displayAsTopicList: false, isPremiumRequiredToMessage: false, mediaDraftContentType: nil)
+            items.append(item)
+        }
+        return items.sorted { $0.index > $1.index }
     }
 
     public static let sampleTopicNames = ["General", "Design review", "Releases", "Random", "Support", "Announcements", "Weekend plans", "Bugs and crashes", "Music", "Off-topic"]
@@ -381,23 +447,32 @@ public final class ChatListLoomBench {
         guard let first = users.first else { return [] }
         let forum: Peer = mono ? sampleMonoforum(first, index: 0).0 : TelegramChannel(id: PeerId(namespace: Namespaces.Peer.CloudChannel, id: PeerId.Id._internalFromInt64Value(7_781_000)), accessHash: nil, title: first.compactDisplayTitle + " Forum", username: nil, photo: [], creationDate: 0, version: 0, participationStatus: .member, info: .group(.init(flags: [])), flags: [.isForum, .isCreator], restrictionInfo: nil, adminRights: nil, bannedRights: nil, defaultBannedRights: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, emojiStatus: nil, approximateBoostLevel: nil, subscriptionUntilDate: nil, verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: nil)
         let colors: [Int32] = [0x6FB9F0, 0xFFD67E, 0xCB86DB, 0x8EEE98, 0xFF93B2, 0xFB6F5F]
-        return users.enumerated().map { i, user in
+        var items: [EngineChatList.Item] = []
+        items.reserveCapacity(users.count)
+        for (i, user) in users.enumerated() {
             let threadId: Int64 = i == 0 ? 1 : 100 + Int64(i)
             let isMoved = moved == i
-            let timestamp = isMoved ? base - 5 : base - Int32(i) * 3_600
+            let timestamp: Int32 = isMoved ? base - 5 : base - Int32(i) * 3_600
             let incoming = i % 4 != 1
             var peers = SimpleDictionary<PeerId, Peer>()
             peers[forum.id] = forum
             peers[user.id] = user
-            let message = Message(stableId: UInt32(5000 + i), stableVersion: isMoved ? 1 : 0, id: MessageId(peerId: forum.id, namespace: Namespaces.Message.Cloud, id: 1000 + Int32(i)), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: threadId, timestamp: timestamp, flags: incoming ? [.Incoming] : [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: incoming ? user : nil, text: isMoved ? "A new message arrived just now" : sampleTexts[i % sampleTexts.count], attributes: [], media: [], peers: peers, associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+            let messageFlags: MessageFlags = incoming ? [.Incoming] : []
+            let messageText: String = isMoved ? "A new message arrived just now" : sampleTexts[i % sampleTexts.count]
+            let message = Message(stableId: UInt32(5000 + i), stableVersion: isMoved ? 1 : 0, id: MessageId(peerId: forum.id, namespace: Namespaces.Message.Cloud, id: 1000 + Int32(i)), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: threadId, timestamp: timestamp, flags: messageFlags, tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: incoming ? user : nil, text: messageText, attributes: [], media: [], peers: peers, associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
             let unread: Int32 = isMoved ? 7 : (i % 3 == 0 ? Int32(i % 9 + 1) : 0)
             let muted = i % 5 == 2
-            let title = i < sampleTopicNames.count ? sampleTopicNames[i] : "\(sampleTopicNames[i % sampleTopicNames.count]) \(i)"
-            let data = MessageHistoryThreadData(creationDate: base - 86_400, isOwnedByMe: i % 2 == 0, author: user.id, info: .init(title: title, icon: nil, iconColor: colors[i % colors.count]), incomingUnreadCount: unread, isMarkedUnread: false, maxIncomingReadId: unread > 0 ? 0 : 2000, maxKnownMessageId: 2000, maxOutgoingReadId: i % 8 == 1 ? 0 : 2000, isClosed: i % 5 == 3, isHidden: false, notificationSettings: .defaultSettings, isMessageFeeRemoved: false)
-            let readState = CombinedPeerReadState(states: [(Namespaces.Message.Cloud, .idBased(maxIncomingReadId: unread > 0 ? 0 : 2000, maxOutgoingReadId: i % 8 == 1 ? 0 : 2000, maxKnownId: 2000, count: unread, markedUnread: false))])
+            let title: String = i < sampleTopicNames.count ? sampleTopicNames[i] : "\(sampleTopicNames[i % sampleTopicNames.count]) \(i)"
+            let maxIncomingReadId: Int32 = unread > 0 ? 0 : 2000
+            let maxOutgoingReadId: Int32 = i % 8 == 1 ? 0 : 2000
+            let data = MessageHistoryThreadData(creationDate: base - 86_400, isOwnedByMe: i % 2 == 0, author: user.id, info: .init(title: title, icon: nil, iconColor: colors[i % colors.count]), incomingUnreadCount: unread, isMarkedUnread: false, maxIncomingReadId: maxIncomingReadId, maxKnownMessageId: 2000, maxOutgoingReadId: maxOutgoingReadId, isClosed: i % 5 == 3, isHidden: false, notificationSettings: .defaultSettings, isMessageFeeRemoved: false)
+            let readState = CombinedPeerReadState(states: [(Namespaces.Message.Cloud, .idBased(maxIncomingReadId: maxIncomingReadId, maxOutgoingReadId: maxOutgoingReadId, maxKnownId: 2000, count: unread, markedUnread: false))])
             let pinned: UInt16? = i < 2 ? UInt16(2 - i) : nil
-            return EngineChatList.Item(id: .forum(threadId), index: .forum(pinnedIndex: pinned.map { .index(Int($0)) } ?? .none, timestamp: timestamp, threadId: threadId, namespace: Namespaces.Message.Cloud, id: message.id.id), messages: [EngineMessage(message)], readCounters: EnginePeerReadCounters(state: readState, isMuted: muted), isMuted: muted, draft: nil, threadData: data, renderedPeer: EngineRenderedPeer(peer: EnginePeer(forum)), presence: nil, hasUnseenMentions: i % 13 == 6, hasUnseenReactions: i % 17 == 8, hasUnseenPollVotes: false, forumTopicData: nil, topForumTopicItems: [], hasFailed: false, isContact: false, autoremoveTimeout: nil, storyStats: nil, displayAsTopicList: false, isPremiumRequiredToMessage: false, mediaDraftContentType: nil)
-        }.sorted { $0.index > $1.index }
+            let itemIndex: EngineChatList.Item.Index = .forum(pinnedIndex: pinned.map { .index(Int($0)) } ?? .none, timestamp: timestamp, threadId: threadId, namespace: Namespaces.Message.Cloud, id: message.id.id)
+            let item = EngineChatList.Item(id: .forum(threadId), index: itemIndex, messages: [EngineMessage(message)], readCounters: EnginePeerReadCounters(state: readState, isMuted: muted), isMuted: muted, draft: nil, threadData: data, renderedPeer: EngineRenderedPeer(peer: EnginePeer(forum)), presence: nil, hasUnseenMentions: i % 13 == 6, hasUnseenReactions: i % 17 == 8, hasUnseenPollVotes: false, forumTopicData: nil, topForumTopicItems: [], hasFailed: false, isContact: false, autoremoveTimeout: nil, storyStats: nil, displayAsTopicList: false, isPremiumRequiredToMessage: false, mediaDraftContentType: nil)
+            items.append(item)
+        }
+        return items.sorted { $0.index > $1.index }
     }
 
     static let sampleFolders: FilterData = {

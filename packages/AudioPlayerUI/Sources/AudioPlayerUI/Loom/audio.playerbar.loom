@@ -1,5 +1,6 @@
 meta background = "clear"
 meta acceptsFocus = false
+meta chrome = true
 meta structuralAnimation = 0
 
 state bar = ["title": "", "artist": "", "artistColor": "#808080", "canOpen": false, "controls": [], "previous": 0, "next": 0, "dismiss": 0, "rate": 0, "volume": 0, "mode": 0, "playLabel": "", "fetchTint": "#808080", "rangeColor": "#808080", "previewColor": "#808080"]

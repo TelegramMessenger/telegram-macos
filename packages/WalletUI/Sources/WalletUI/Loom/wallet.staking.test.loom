@@ -1,0 +1,27 @@
+test "the introduction opens the stake amount form" {
+    expect(!element("stakingPrimary").disabled)
+    handle("primary")
+    expectCall("ui.done", args: ["stake"])
+}
+test "a position offers both staking and unstaking" {
+    scenario("position")
+    expect(!element("stakingPrimary").disabled && !element("unstake").disabled)
+    tap("unstake")
+    expectCall("ui.done", args: ["unstake"])
+}
+test "a halted pool disables both operations" {
+    scenario("halted")
+    expect(element("stakingPrimary").disabled && element("unstake").disabled)
+    handle("primary")
+    expectCall("ui.done", count: 0)
+}
+test "staking help closes the sheet" {
+    scenario("help")
+    handle("primary")
+    expectCall("ui.done", args: [""])
+}
+test "withdrawal status closes without opening an amount form" {
+    scenario("withdrawal")
+    handle("primary")
+    expectCall("ui.done", args: [""])
+}

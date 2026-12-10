@@ -1,3 +1,4 @@
+import AppKit
 import XCTest
 import TelegramCore
 import Localization
@@ -22,6 +23,15 @@ final class PeerCallActionTests: XCTestCase {
             for j in i + 1 ..< images.count {
                 XCTAssertFalse(images[i] === images[j], "\(allTypes[i]) vs \(allTypes[j])")
             }
+        }
+    }
+
+    func testEveryCallImageLoadsFromThePackageBundleByName() {
+        for resource in PeerCallImageResource.allCases {
+            let image = resource.image
+            XCTAssertGreaterThan(image.size.width, 0, resource.rawValue)
+            XCTAssertGreaterThan(image.size.height, 0, resource.rawValue)
+            XCTAssertNotNil(image.cgImage(forProposedRect: nil, context: nil, hints: nil), resource.rawValue)
         }
     }
 

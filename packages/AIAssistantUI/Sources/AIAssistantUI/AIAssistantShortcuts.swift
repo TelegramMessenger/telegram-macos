@@ -7,8 +7,7 @@ import Postbox
 import ChatModeTypes
 import TelegramContext
 import TelegramTheme
-import AlertsUI
-import LocalAnimations
+import BasicAlerts
 import LocalAgent
 import InputDataUI
 import LoomCore
@@ -83,15 +82,15 @@ final class AIAssistantShortcuts {
                     return
                 }
                 self.chipsHidden = !self.chipsHidden
-            }, itemImage: MenuAnimation.menu_apps.value))
+            }, itemImage: LoomAppMenuHooks.menuAnimationIcon("menu_apps")))
         }
         items.append(ContextMenuItem(L.aiAssistant.shortcutsNewShortcut, handler: { [weak self, weak contents] in
             self?.chipsHidden = false
             self?.edit(nil, window: contents?.floatingWindow)
-        }, itemImage: MenuAnimation.menu_add.value))
+        }, itemImage: LoomAppMenuHooks.menuAnimationIcon("menu_add")))
         items.append(ContextMenuItem(L.aiAssistant.shortcutsShortcutLibrary, handler: { [weak self, weak contents] in
             self?.openLibrary(contents: contents)
-        }, itemImage: MenuAnimation.menu_folder.value))
+        }, itemImage: LoomAppMenuHooks.menuAnimationIcon("menu_folder")))
         return items
     }
 
@@ -173,19 +172,19 @@ final class AIAssistantShortcuts {
             case .separator:
                 return ContextSeparatorItem()
             case .stop:
-                return ContextMenuItem(L.aiAssistant.shortcutsStop, handler: handler, itemImage: MenuAnimation.menu_clear_history.value)
+                return ContextMenuItem(L.aiAssistant.shortcutsStop, handler: handler, itemImage: LoomAppMenuHooks.menuAnimationIcon("menu_clear_history"))
             case .keep:
-                return ContextMenuItem(L.aiAssistant.shortcutsKeepInAllChats, handler: handler, itemImage: MenuAnimation.menu_pin.value)
+                return ContextMenuItem(L.aiAssistant.shortcutsKeepInAllChats, handler: handler, itemImage: LoomAppMenuHooks.menuAnimationIcon("menu_pin"))
             case .edit:
-                return ContextMenuItem(L.aiAssistant.shortcutsEdit, handler: handler, itemImage: MenuAnimation.menu_edit.value)
+                return ContextMenuItem(L.aiAssistant.shortcutsEdit, handler: handler, itemImage: LoomAppMenuHooks.menuAnimationIcon("menu_edit"))
             case .library:
-                return ContextMenuItem(L.aiAssistant.shortcutsShortcutLibraryMenu, handler: handler, itemImage: MenuAnimation.menu_folder.value)
+                return ContextMenuItem(L.aiAssistant.shortcutsShortcutLibraryMenu, handler: handler, itemImage: LoomAppMenuHooks.menuAnimationIcon("menu_folder"))
             case .hide:
-                return ContextMenuItem(L.aiAssistant.shortcutsDontSuggest, handler: handler, itemMode: .destruct, itemImage: MenuAnimation.menu_hide.value)
+                return ContextMenuItem(L.aiAssistant.shortcutsDontSuggest, handler: handler, itemMode: .destruct, itemImage: LoomAppMenuHooks.menuAnimationIcon("menu_hide"))
             case .remove:
-                return ContextMenuItem(L.aiAssistant.shortcutsRemoveFromAllChats, handler: handler, itemImage: MenuAnimation.menu_clear_history.value)
+                return ContextMenuItem(L.aiAssistant.shortcutsRemoveFromAllChats, handler: handler, itemImage: LoomAppMenuHooks.menuAnimationIcon("menu_clear_history"))
             case .delete:
-                return ContextMenuItem(L.aiAssistant.shortcutsDelete, handler: handler, itemMode: .destruct, itemImage: MenuAnimation.menu_delete.value)
+                return ContextMenuItem(L.aiAssistant.shortcutsDelete, handler: handler, itemMode: .destruct, itemImage: LoomAppMenuHooks.menuAnimationIcon("menu_delete"))
             }
         }
     }
@@ -245,6 +244,25 @@ final class AIAssistantShortcuts {
         if let problem = AIShortcutScript.check(shortcut.script, tools: LocalAgentCatalog.tools) {
             contents.shortcutNote(L.aiAssistant.shortcutsCannotRun(shortcut.displayIcon, shortcut.title, problem.description))
             done?(.failed(line: problem.line, message: problem.message))
+            return
+        }
+        if shortcut.needsReview == true {
+            guard let window = contents.window() else {
+                done?(.cancelled)
+                return
+            }
+            verifyAlert(for: window, header: L.aiAssistant.shortcutsReviewHeader(shortcut.title), information: L.aiAssistant.shortcutsReviewInformation(shortcut.script), ok: L.aiAssistant.shortcutsContinue, successHandler: { [weak self, weak contents] _ in
+                guard let self, let contents else {
+                    return
+                }
+                var reviewed = shortcut
+                reviewed.needsReview = nil
+                let saved = self.store.save(reviewed)
+                self.changed()
+                self.run(saved, contents: contents, focus: picked, done: done)
+            }, cancelHandler: {
+                done?(.cancelled)
+            })
             return
         }
         let focus = picked ?? contents.takeShortcutFocus()

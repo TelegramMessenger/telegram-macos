@@ -7,7 +7,7 @@ import Postbox
 import TelegramCore
 import TGUIKit
 import TelegramContext
-import TelegramMedia
+import LottiePlayer
 
 final class QrStudioExportSticker {
     let frames: [CGImage]

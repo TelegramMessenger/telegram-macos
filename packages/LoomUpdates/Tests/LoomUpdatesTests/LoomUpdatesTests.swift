@@ -225,7 +225,10 @@ final class LoomUpdatesTests: XCTestCase {
         XCTAssertEqual(store.binary(id: "chat.info"), screen)
         XCTAssertNil(store.binary(id: "chat.row"))
         XCTAssertEqual(fixture.changes, [["chat.info"]])
-        XCTAssertTrue(store.status.contains("r10, 1 screen"))
+        let status = store.status
+        XCTAssertEqual(status.revision, 10)
+        XCTAssertEqual(status.screenCount, 1)
+        XCTAssertTrue(status.rejected.isEmpty)
 
         let relaunched = fixture.store()
         XCTAssertEqual(relaunched.installedRevision, 10)
@@ -591,6 +594,7 @@ final class LoomUpdatesTests: XCTestCase {
         XCTAssertEqual(found.keys.sorted(), ["chat.info", "chat.row"])
         XCTAssertEqual(try String(contentsOf: found["chat.info"]!, encoding: .utf8), Fixture.revisedSource)
         XCTAssertEqual(try String(contentsOf: found["chat.row"]!, encoding: .utf8), Fixture.screen)
+        XCTAssertEqual(catalog.verifiedData(found["chat.info"]!), Data(Fixture.revisedSource.utf8), "a channel-replaced screen's source is checked against its revision archive")
         XCTAssertTrue(FileManager.default.fileExists(atPath: found["chat.info"]!.deletingLastPathComponent().appendingPathComponent("components.loom").path))
         XCTAssertTrue(catalog.covers(served: served))
         XCTAssertEqual(catalog.sources(served: [:])["chat.info"].map { try? String(contentsOf: $0, encoding: .utf8) }, Fixture.screen, "the bundle's own screen keeps the build's source")
@@ -673,6 +677,24 @@ final class LoomUpdatesTests: XCTestCase {
         let installation = try store.install(archive: archive, update: try fixture.update(archive, revision: 12))
         XCTAssertEqual(installation.accepted, ["chat.info", "chat.row"])
         XCTAssertEqual(store.binary(id: "chat.row"), row)
+    }
+
+    func testArchiveOffsetsAreRelativeToTheProvidedDataSlice() throws {
+        let manifest = Data("{}".utf8)
+        let screen = Data(repeating: 42, count: 8192)
+        var archive = zip([("manifest.json", manifest), ("chat.row.loomb", screen)])
+        let comment = Data("archive comment".utf8)
+        archive[archive.endIndex - 2] = UInt8(comment.count)
+        archive.append(comment)
+        var envelope = Data(repeating: 0, count: 51)
+        envelope.append(archive)
+        envelope.append(Data(repeating: 0, count: 17))
+        let slice = envelope[51 ..< (51 + archive.count)]
+        XCTAssertEqual(try LoomUpdateArchive.names(slice), ["manifest.json", "chat.row.loomb"])
+        XCTAssertEqual(try LoomUpdateArchive.files(slice, only: ["manifest.json"]), ["manifest.json": manifest])
+        let files = try LoomUpdateArchive.files(slice)
+        XCTAssertEqual(files["chat.row.loomb"], screen)
+        XCTAssertEqual(files["chat.row.loomb"]?.startIndex, 0)
     }
 
     func testActivatingAFullSizeUpdateStaysCheap() throws {
@@ -830,6 +852,11 @@ final class LoomUpdatesTests: XCTestCase {
         XCTAssertFalse(manager.fileExists(atPath: folder.appendingPathComponent("chat.info.test.loom").path))
         XCTAssertFalse(manager.fileExists(atPath: sources.directory.appendingPathComponent("beta/283600/sources/packages/LoomTelegram").path))
         XCTAssertFalse(manager.fileExists(atPath: channel.downloads[0].deletingLastPathComponent().path))
+        XCTAssertEqual(catalog.verifiedData(info.source), Data(Fixture.screen.utf8), "an unpacked source reads back only with the signed archive's bytes")
+        XCTAssertNotNil(catalog.verifiedData(folder.appendingPathComponent("components.loom")), "modules next to a screen are covered too")
+        try Data("Text(\"swapped\")".utf8).write(to: info.source)
+        XCTAssertNil(catalog.verifiedData(info.source), "a source another process changed after unpacking is refused")
+        XCTAssertNil(catalog.verifiedData(folder.appendingPathComponent("nothing.loom")))
 
         channel.index = nil
         XCTAssertEqual(cached(makeSources(channel)), catalog)

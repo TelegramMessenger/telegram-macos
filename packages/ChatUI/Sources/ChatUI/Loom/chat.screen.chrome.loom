@@ -1,4 +1,5 @@
 import chatScreenChrome
+import "./chat.navigate.badge.loom"
 
 meta background = "clear"
 meta acceptsFocus = false
@@ -91,18 +92,19 @@ component EdgeEffect(e) {
 func navTransition(b) = (b.fade ? "fade" : "") + "|" + (b.exits ? (b.id == "scroller" ? "fade" : "shrink@0.01") : "")
 
 component Badge(b) {
+    let height = navigationBadgeHeight(b.badge)
     HStack(spacing: 0) {
         HStack(spacing: 0) {
-            Text(b.badge).font(size: 11, weight: .bold).color("accentText").lineLimit(1).padding(h: 4)
-        }.justify(.center).pixelCenter("round").frame(minWidth: b.bh, height: b.bh).background(.accent).cornerRadius(b.bh / 2, curve: "drawn")
-    }.margin(leading: b.bx - 12, top: -12)
+            Text(b.badge.text).font(size: 11, weight: .bold).color("accentText").lineLimit(1).padding(h: 4)
+        }.justify(.center).pixelCenter("round").frame(minWidth: height, height: height).background(.accent).cornerRadius(height / 2, curve: "drawn")
+    }.margin(leading: navigationBadgeX(b.badge, height, b.scale) - 12, top: -12)
 }
 
 component NavButton(b) {
     ZStack(alignment: .topLeading) {
         ZStack(alignment: .topLeading) {
             Image(b.icon).pressImage(b.active).frame(width: b.iw, height: b.ih).margin(leading: (40 - b.iw) / 2, top: (40 - b.ih) / 2)
-            if b.badge != "" {
+            if b.count > 0 {
                 Badge(b: b)
             }
         }

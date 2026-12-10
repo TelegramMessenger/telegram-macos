@@ -255,7 +255,7 @@ A missing optional field has value `nil`. Timestamps use Unix seconds. Collectio
 | Translation availability | `manualEnabled`, `autoEnabled`, `summaryEnabled`, `peerAutoTranslate`, `peerTranslationHidden` |
 | Message summary | `messageId`, `hasSummary`, `summaryText`, `summaryFromLang`, `hasTranslation`, `translationText`, `translationToLang` |
 | Channel / Group / Message stats | Period timestamps, `StatsValue` pairs (`{current, previous}`), top posters/admins/inviters, post interactions, view/forward/reaction counters. |
-| Media | `kind`, `id`, `resourceId`, `image`, `mimeType`, `representations` (`[{resourceId, width, height}]`) |
+| Media | `kind` (`photo` or `file`), `id`, `resourceId`, `image`, `mimeType`, `representations` (`[{resourceId, width, height}]`); a file also has `fileKind` (`document`, `voice`, `round`, `video`, `gif`, `sticker` or `audio`), `fileName` (up to 256 characters, or nil) and `duration` (whole seconds, or nil) |
 | Sticker pack | `id`, `title`, `name`, `count`. Sticker items have `id` and `file`. |
 | Story | `id`, `timestamp`, `expiresAt`, `text`, `isPinned`, `isPublic`, `isExpired`, `media`, `myReaction` |
 | Gift | `kind`, `id`, `title`, `media`, `slug`, `number` |

@@ -9,7 +9,7 @@ import TelegramCore
 import TelegramLinks
 import TGUIKit
 
-protocol PeerMediaMyStoriesPage: AnyObject {
+public protocol PeerMediaMyStoriesPage: AnyObject {
     func profileMenuItems(select: @escaping () -> Void) -> [ContextMenuItem]
     func toggleSelection()
     func openArchive()
@@ -123,6 +123,24 @@ func peerMediaSelectionSurface(inProfile: Bool, rowTheme: PeerInfoRowTheme?) -> 
         "foreground": .string(PeerInfoLoomRowsItem.hex(rowTheme.textColor)),
         "secondary": .string(PeerInfoLoomRowsItem.hex(rowTheme.grayTextColor)),
     ])
+}
+
+func peerMediaSupportsSelection(_ mode: PeerMediaCollectionMode) -> Bool {
+    switch mode {
+    case .photoOrVideo, .gifs, .file, .webpage, .music, .voice, .members:
+        return true
+    default:
+        return false
+    }
+}
+
+func peerMediaHasMoreMenu(_ mode: PeerMediaCollectionMode) -> Bool {
+    switch mode {
+    case .stories, .archiveStories, .gifts:
+        return true
+    default:
+        return peerMediaSupportsSelection(mode)
+    }
 }
 
 func peerMediaBasicActions<Item>(_ items: [Item], selectedCount: Int, canDelete: (Item) -> Bool, canForward: (Item) -> Bool) -> (delete: Bool, forward: Bool) {
@@ -290,14 +308,7 @@ struct PeerMediaPendingTab: Equatable {
     let until: Double
 }
 
-func peerMediaInitialTab(_ pending: PeerMediaPendingTab?, now: Double, loaded: Bool, modes: [PeerMediaCollectionMode]) -> (initial: PeerMediaCollectionMode?, pending: PeerMediaPendingTab?) {
-    guard let pending else { return (nil, nil) }
-    guard loaded else { return (pending.mode, pending) }
-    if now > pending.until {
-        return (nil, nil)
-    }
-    if modes.contains(pending.mode) {
-        return (pending.mode, nil)
-    }
-    return (nil, pending)
+func peerMediaPendingInitialTab(_ pending: PeerMediaPendingTab?, now: Double, loaded: Bool, modes: [PeerMediaCollectionMode]) -> PeerMediaPendingTab? {
+    guard let pending, loaded else { return pending }
+    return now > pending.until || modes.contains(pending.mode) ? nil : pending
 }

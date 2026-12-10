@@ -70,19 +70,25 @@ enum InstantVideoPIPLoomLibrary {
         }
     }
 
-    static func ring(_ state: APState?) -> Value {
+    private static func playback(_ state: APState?) -> Value {
         switch state {
         case let .playing(_, _, progress)?:
-            return .record(["state": .string("impossible"), "progress": .double(progress), "force": .bool(false)])
+            return .record(["phase": .string("playing"), "progress": .double(progress)])
         case let .paused(_, _, progress)?:
-            return .record(["state": .string("impossible"), "progress": .double(progress), "force": .bool(true)])
-        default:
-            return .record(["state": .string("none"), "progress": .double(0), "force": .bool(false)])
+            return .record(["phase": .string("paused"), "progress": .double(progress)])
+        case let .fetching(progress)?:
+            return .record(["phase": .string("fetching"), "progress": .double(Double(progress))])
+        case .waiting?:
+            return .record(["phase": .string("waiting")])
+        case .stoped?:
+            return .record(["phase": .string("stopped")])
+        case nil:
+            return .null
         }
     }
 
     static func make(
-        ring: @escaping (@escaping (Value) -> Void) -> () -> Void,
+        playback: @escaping (@escaping (APState?) -> Void) -> () -> Void,
         place: @escaping (NSPoint, Bool) -> Void,
         slideOut: @escaping (NSPoint, Bool) -> Void,
         fade: @escaping (CGFloat, Bool) -> Void,
@@ -91,7 +97,7 @@ enum InstantVideoPIPLoomLibrary {
     ) -> LoomLibraries {
         let libraries = LoomLibraries([LoomTelegramLibraries.videoPip])
         libraries.implementSource("videoPip.ring") { _, _, update in
-            ring(update)
+            playback { update(Self.playback($0)) }
         }
         libraries.implementAction("videoPip.place") { args, _ in
             guard args.count >= 3, let x = args[0].asDouble, let y = args[1].asDouble else { return }
@@ -117,7 +123,7 @@ enum InstantVideoPIPLoomLibrary {
     static func page(
         context: any AccountContextProtocol,
         video: GIFPlayerView,
-        ring: @escaping (@escaping (Value) -> Void) -> () -> Void,
+        playback: @escaping (@escaping (APState?) -> Void) -> () -> Void,
         place: @escaping (NSPoint, Bool) -> Void,
         slideOut: @escaping (NSPoint, Bool) -> Void,
         fade: @escaping (CGFloat, Bool) -> Void,
@@ -132,7 +138,7 @@ enum InstantVideoPIPLoomLibrary {
             .bundled(id: "chat.instant_video_pip", bundle: .module),
             environment: environment,
             account: context,
-            libraries: make(ring: ring, place: place, slideOut: slideOut, fade: fade, playOrPause: playOrPause, stop: stop),
+            libraries: make(playback: playback, place: place, slideOut: slideOut, fade: fade, playOrPause: playOrPause, stop: stop),
             media: { element, _ in
                 element.style.image.hasPrefix("videoPip:video:") ? control : nil
             }

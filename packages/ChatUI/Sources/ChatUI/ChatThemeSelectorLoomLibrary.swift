@@ -1,7 +1,6 @@
 import Cocoa
 import FoundationUtils
 import InputDataUI
-import Localization
 import LoomCore
 import LoomTelegram
 import LoomUI
@@ -204,29 +203,28 @@ enum ChatThemeSelectorLoomLibrary {
             return nil
         }
 
-        func catalog(_ themes: [ThemeTuple], canLoadMore: Bool, stickers: [String: StickerPackItem], files: LoomStickerFiles?) -> Value {
-            var order: [Value] = []
-            var nextItems: [String: ThemeTuple] = [:]
-            var records: [String: Value] = [:]
+        func catalog(_ entries: [ThemeTuple], canLoadMore: Bool, stickers: [String: StickerPackItem], files: LoomStickerFiles?) -> Value {
+            let defaultTheme = ThemeTuple(theme: theme, index: -1)
+            var themes: [Value] = []
+            var wallpaperTokens = ["none": wallpaperToken(defaultTheme.theme.wallpaper)]
+            var nextItems = ["none": defaultTheme]
             var nextThumbnails: [String: (name: String, image: CGImage)] = [:]
-            for entry in [ThemeTuple(theme: theme, index: -1)] + themes {
+            for entry in entries {
                 let id = ChatThemeSelectorLoomLibrary.id(entry.chatTheme)
                 guard nextItems[id] == nil else { continue }
                 nextItems[id] = entry
-                order.append(.string(id))
 
-                var emoji = ""
-                var label = L.chat.chatThemeNoTheme.replacingOccurrences(of: "\n", with: " ")
+                var fields: [String: Value] = ["id": .string(id)]
                 var file: TelegramMediaFile?
                 switch entry.chatTheme {
                 case let .emoticon(value):
-                    emoji = value.strippedEmoji
-                    label = emoji
+                    let emoji = value.strippedEmoji
+                    fields["emoji"] = .string(emoji)
                     file = stickers[emoji]?.file._parse()
                 case let .gift(gift, _):
-                    label = L.voiceOver.commonGift
                     if let unique = gift.unique {
-                        label += ", \(unique.title) #\(unique.number)"
+                        fields["giftTitle"] = .string(unique.title)
+                        fields["giftNumber"] = .int(Int(unique.number))
                         file = unique.file
                     }
                 case nil:
@@ -238,19 +236,28 @@ enum ChatThemeSelectorLoomLibrary {
                     imageName = thumbnails[id].flatMap { $0.image === image ? $0.name : nil } ?? imagePrefix + UUID().uuidString + "#" + id
                     nextThumbnails[id] = (imageName, image)
                 }
-                records[id] = .record([
-                    "label": .string(entry.isLoading ? L.voiceOver.commonLoading : label),
-                    "emoji": .string(emoji),
-                    "sticker": .string(file.flatMap { files?.register($0) } ?? ""),
-                    "avatar": .string(owner(of: entry.chatTheme).map(LoomPeerAvatars.name) ?? ""),
-                    "image": .string(imageName),
-                    "loading": .bool(entry.isLoading),
-                    "wallpaper": wallpaperToken(entry.theme.wallpaper),
-                ])
+                fields["sticker"] = .string(file.flatMap { files?.register($0) } ?? "")
+                fields["avatar"] = .string(owner(of: entry.chatTheme).map(LoomPeerAvatars.name) ?? "")
+                fields["image"] = .string(imageName)
+                wallpaperTokens[id] = wallpaperToken(entry.theme.wallpaper)
+                themes.append(.record(fields))
             }
             items = nextItems
             thumbnails = nextThumbnails
-            return .record(["order": .list(order), "tiles": .record(records), "canLoadMore": .bool(canLoadMore), "hasWallpaper": .bool(theme.hasWallpaper)])
+            let appearance = theme
+            let wallpaperKind: String
+            switch appearance.wallpaper.wallpaper {
+            case .color: wallpaperKind = "color"
+            case .none: wallpaperKind = "none"
+            default: wallpaperKind = "other"
+            }
+            return .record([
+                "themes": .list(themes),
+                "wallpapers": .record(wallpaperTokens),
+                "canLoadMore": .bool(canLoadMore),
+                "appearanceBubbled": .bool(appearance.bubbled),
+                "wallpaperKind": .string(wallpaperKind),
+            ])
         }
     }
 }

@@ -51,19 +51,21 @@ final class MainUpdateCaption {
                                                maximumWidth: max(280, capsuleWidth), registry: registry))
     }
 
-    func updateAge(_ value: Int, visible: Bool, critical: Bool) {
+    func updateAge(_ value: Int, refreshCaption: Bool) {
         guard value != age else { return }
         age = value
-        guard age > 0, visible, !critical, let (phase, theme, agesUpdate) = latest,
-              agesUpdate, phase == .ready || phase == .installing else { return }
+        guard refreshCaption, let (phase, theme, agesUpdate) = latest else { return }
         publish(phase, theme: theme, agesUpdate: agesUpdate)
     }
 }
 
 public enum MainShellLoomLibrary {
-    public static func shellCornerRadius(compact: Bool) -> CGFloat {
+    public static func shellCornerRadius(compact: Bool, systemRadius: CGFloat? = nil) -> CGFloat {
         if compact {
             return 0
+        }
+        if let systemRadius {
+            return systemRadius
         }
         if #available(macOS 26.0, *) {
             return 20
@@ -78,13 +80,13 @@ public enum MainShellLoomLibrary {
     static func connectingRecord(_ status: MainConnectingStatus?, measureWidth: Bool, palette: LoomTheme?, titleRegistry: LoomHostText) -> Value {
         guard let status else {
             titleRegistry.unregister("status")
-            return .record(["visible": .bool(false), "text": .string(""), "progress": .bool(false), "width": .int(40)])
+            return .null
         }
-        var fields: [String: Value] = ["visible": .bool(true), "text": .string(status.text), "progress": .bool(status.progress), "width": .double(collapsedSide)]
+        var fields: [String: Value] = ["text": .string(status.text), "progress": .bool(status.progress)]
         guard measureWidth, let palette else { return .record(fields) }
         let attributed = NSAttributedString.initialize(string: status.text, color: theme.colors.text, font: .medium(.text))
         let title = TextSystem.shapeAttributedText(attributed, maxWidth: 200, alignment: .natural)
-        fields["width"] = .double(52 + (title?.size.width ?? 0))
+        fields["textWidth"] = .double(Double(title?.size.width ?? 0))
         guard let title else {
             titleRegistry.unregister("status")
             return .record(fields)
@@ -97,22 +99,26 @@ public enum MainShellLoomLibrary {
 
     static func updateRecord(_ phase: MainUpdatePhase, theme: TelegramPresentationTheme, agesUpdate: Bool = true,
                              title: String = L.update.updateTelegram, maximumWidth: CGFloat = 280, registry: LoomHostText? = nil) -> Value {
-        func foreground(_ tint: NSColor) -> Value {
-            .string(tint.lightness > 0.8 ? "#000000" : "#ffffff")
+        func rgb(_ color: NSColor) -> Value {
+            var red: CGFloat = 0
+            var green: CGFloat = 0
+            var blue: CGFloat = 0
+            color.getRed(&red, green: &green, blue: &blue, alpha: nil)
+            return .record(["red": .double(red), "green": .double(green), "blue": .double(blue)])
         }
         var fields: [String: Value] = [
             "phase": .string(phase.rawValue),
             "agesUpdate": .bool(agesUpdate),
-            "commonForeground": foreground(theme.colors.accent),
-            "importantForeground": foreground(theme.colors.greenUI),
-            "criticalForeground": foreground(theme.colors.redUI),
+            "accentRGB": rgb(theme.colors.accent),
+            "greenRGB": rgb(theme.colors.greenUI),
+            "redRGB": rgb(theme.colors.redUI),
         ]
         switch phase {
         case .ready, .critical:
             let font = NSFont.medium(.title)
             let whiteText = NSAttributedString.initialize(string: title, color: .white, font: font)
             let white = TextSystem.shapeAttributedText(whiteText, maxWidth: maximumWidth, alignment: .natural, lineLimit: 1)
-            fields["width"] = .double((white?.size.width ?? 0) + collapsedSide)
+            fields["titleWidth"] = .double(Double(white?.size.width ?? 0))
             if let registry {
                 fields["titleHeight"] = .double(Double(white?.size.height ?? 0))
                 if let white {
@@ -130,9 +136,8 @@ public enum MainShellLoomLibrary {
         case .unavailable:
             registry?.unregister("white")
             registry?.unregister("black")
-            fields["width"] = .double(collapsedSide)
         case .installing:
-            fields["width"] = .double(60)
+            break
         }
         return .record(fields)
     }
@@ -327,10 +332,7 @@ public final class MainUpdateChrome: NSView {
     private var isShowingUpdate: Bool { screen.currentState["visible"]?.isTruthy == true }
 
     public var preferredWidth: CGFloat {
-        if compact { return MainShellLoomLibrary.collapsedSide }
-        guard case let .record(update)? = screen.currentState["update"] else { return MainShellLoomLibrary.collapsedSide }
-        if update["phase"]?.text == "installing" { return 60 }
-        return CGFloat(update["width"]?.asDouble ?? Double(MainShellLoomLibrary.collapsedSide))
+        CGFloat(screen.currentState["preferredWidth"]?.asDouble ?? Double(MainShellLoomLibrary.collapsedSide))
     }
 
     private func stateChanged() {
@@ -350,8 +352,8 @@ public final class MainUpdateChrome: NSView {
         if changed {
             bottomOverlayChanged?()
         }
-        caption.updateAge(screen.currentState["age"]?.asInt ?? 0, visible: !hidden,
-                          critical: screen.currentState["critical"]?.isTruthy == true)
+        caption.updateAge(screen.currentState["age"]?.asInt ?? 0,
+                          refreshCaption: screen.currentState["refreshCaption"]?.isTruthy == true)
     }
 
     private func layoutScreen() {

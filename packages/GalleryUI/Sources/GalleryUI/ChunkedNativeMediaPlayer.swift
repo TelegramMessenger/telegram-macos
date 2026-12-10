@@ -4,7 +4,9 @@ import TGUIKit
 import Postbox
 import SwiftSignalKit
 import TelegramMediaPlayer
-import TelegramMedia
+import MediaPlayerCore
+import ChunkMediaPlayer
+import VideoPreload
 import RangeSet
 import TelegramCore
 import InAppSettings

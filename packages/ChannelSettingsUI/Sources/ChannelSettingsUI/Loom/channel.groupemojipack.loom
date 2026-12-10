@@ -17,19 +17,33 @@ state pastePrefix = ""
 state shortName = ""
 state applied = nil
 state published = nil
+state configuration = nil from groupEmojiPack.configuration()
 state installed = [] from groupEmojiPack.installed()
 state initial = nil from groupEmojiPack.initial()
 state results = nil from groupEmojiPack.search(searching ? query : "")
 state resolution = nil from groupEmojiPack.resolve(shortName)
 
+func thumbnailName(pack) = "groupEmojiPack:\(pack.id):\(pack.thumbnailResource)"
 func searchingPacks() = searching && query != ""
-func searchLoading() = results.query != query || results.loading
-func linkLoading() = shortName != "" && (resolution.shortName != shortName || resolution.loading)
+func searchLoading() = results.query != query
+func linkLoading() = shortName != "" && (resolution.shortName != shortName || resolution.status == "fetching")
 func appliedPack() = applied != nil && applied.id == initial.id ? initial : applied
 func shownPack() = shortName == "" ? appliedPack() : (linkLoading() ? nil : resolution.pack)
 func listedPack() = linkLoading() ? appliedPack() : shownPack()
-func localPacks() = listedPack() != nil && count(filter(installed, pack => pack.id == listedPack().id)) == 0 ? [listedPack()] + installed : installed
+func localPacks() {
+    let listed = listedPack()
+    return listed != nil && !any(installed, pack => pack.id == listed.id) ? [listed] + installed : installed
+}
 func visiblePacks() = searchingPacks() ? results.items : localPacks()
+
+on change(slot) {
+    if slot == "configuration" {
+        prefix = configuration.urlPrefix + "addstickers/"
+        pastePrefix = configuration.displayUrlPrefix + "addstickers/"
+        applied = configuration.selected
+        input = applied.shortName ?? ""
+    }
+}
 
 on input(id, text) {
     if id == "packLink" {
@@ -59,7 +73,7 @@ on link(url) { stickerPreview.openBot() }
 on open(id) {
     if id == "currentPack" && shownPack() != nil {
         groupEmojiPack.preview(shownPack().id, shownPack().id == applied.id)
-    } else if count(filter(visiblePacks(), pack => pack.id == id)) > 0 {
+    } else if any(visiblePacks(), pack => pack.id == id) {
         groupEmojiPack.preview(id, id == applied.id)
     }
 }
@@ -93,8 +107,8 @@ component PackRow(pack, id, checked = false, removable = false, separator = fals
     ZStack(alignment: .bottomLeading) {
         Row(id: id, height: 50) {
             HStack(spacing: 0) {
-                if pack.media != "" {
-                    Media(pack.media).frame(width: 35, height: 35)
+                if pack.thumbnailResource != nil {
+                    Media(thumbnailName(pack)).frame(width: 35, height: 35)
                 } else {
                     Spacer().frame(width: 35)
                 }
@@ -126,21 +140,22 @@ component LinkNotFound() {
             Spacer()
             Text(l10n("GroupStickers.EmptyDesc.Emoji")).font(.body).color(.secondary).lineLimit(1)
         }.padding(v: 8).frame(height: 50).fillWidth()
-    }.pixelCenter("round").padding(h: 14).frame(height: 50).fillWidth().id("linkNotFound")
+    }.pixelCenter("round").padding(h: rowInset).frame(height: 50).fillWidth().id("linkNotFound")
 }
 
 component PackList(packs) {
     VStack(spacing: 0, alignment: .leading) {
         Header(text: l10n("Group.EmojiPack.Header"))
         let installedCount = count(installed)
+        let listedId = listedPack().id
         List(spacing: 0) {
             for pack, i in packs key pack.id {
                 let top = installedCount <= 1 || i == 0 ? 20 : 0
                 let bottom = installedCount <= 1 || i == installedCount - 1 ? 20 : 0
-                PackRow(pack: pack, id: pack.id, checked: pack.id == listedPack().id, separator: bottom == 0)
+                PackRow(pack: pack, id: pack.id, checked: pack.id == listedId, separator: bottom == 0)
                     .background(.card).cornerRadius(topLeading: top, topTrailing: top, bottomLeading: bottom, bottomTrailing: bottom).clip()
             }
-        }.padding(h: 20).fillWidth()
+        }.padding(h: pageInset).fillWidth()
     }.frame(maxWidth: 640)
 }
 
@@ -169,9 +184,10 @@ FillScreen(bottom: 0) {
     } else if searchingPacks() && count(results.items) == 0 {
         EmptyState().id("searchEmpty")
     } else {
-        if count(visiblePacks()) > 0 {
+        let packs = visiblePacks()
+        if count(packs) > 0 {
             VStack(spacing: 0) {
-                PackList(packs: visiblePacks())
+                PackList(packs: packs)
             }.pixelCenter().fillWidth()
         }
         SectionGap()

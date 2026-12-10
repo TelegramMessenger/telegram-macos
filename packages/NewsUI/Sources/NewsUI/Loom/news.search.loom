@@ -2,6 +2,8 @@ import newsSearch
 import newsList
 import "./news.post.loom"
 
+func searchResultStatus(postCount) = postCount == nil ? "failed" : (postCount == 0 ? "empty" : "posts")
+
 component NewsSearchPanel(rows, avatars, status, bottomInset, pinch, pinchAnimation, anchorY) {
     ZStack(alignment: .top) {
         ZStack(alignment: .top) {

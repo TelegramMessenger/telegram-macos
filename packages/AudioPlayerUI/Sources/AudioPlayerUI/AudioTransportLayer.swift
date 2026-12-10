@@ -4,7 +4,7 @@ import LocalAnimations
 import LoomCore
 import LoomUI
 import SwiftSignalKit
-import TelegramMedia
+import LottiePlayer
 
 final class AudioTransportLayer: LoomHostedLayer {
     let layer = CALayer()

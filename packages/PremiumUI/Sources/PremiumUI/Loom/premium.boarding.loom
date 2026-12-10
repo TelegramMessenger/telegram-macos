@@ -140,7 +140,7 @@ component SceneHeader() {
                 .onLink { premiumBoarding.link("closed", url) }
             Text(spans: body).font(size: 13).color(.text).textAlign(.center).fillWidth()
                 .onLink { premiumBoarding.link("closed", url) }
-        }.padding(h: 20, top: sticker ? 145 : 135, bottom: h.hasEmojiStatus ? 30 : 20).fillWidth()
+        }.padding(h: pageInset, top: sticker ? 145 : 135, bottom: h.hasEmojiStatus ? 30 : 20).fillWidth().frame(maxWidth: standalone() ? 640 : nil).alignSelf(.center)
     }.fillWidth().id("header").accessibility(h.label ?? trim(title), role: "staticText", value: h.detail ?? trim(plainInfo))
 }
 
@@ -234,13 +234,13 @@ component Content() {
     if !standalone() {
         Perks(list: premiumIds)
         if !data.isPremium {
-            Text(spans: data.status).font(.caption).color(.listGray).padding(leading: 34, top: 9, bottom: 2, trailing: 20).fillWidth()
+            Text(spans: data.status).font(.caption).color(.listGray).padding(leading: headerInset, top: 9, bottom: 2, trailing: pageInset).fillWidth()
                 .id("status").onLink { premiumBoarding.link("closed", url) }
         } else {
             SectionGap()
             Header(text: upper(l10n("Premium.Boarding.About.Title")))
             Card(trailing: 0) {
-                Text(l10n("Premium.Boarding.About.Text")).font(size: 13).color(.text).markdown().padding(h: 14, v: 12).fillWidth().id("about")
+                Text(l10n("Premium.Boarding.About.Text")).font(size: 13).color(.text).markdown().padding(h: rowInset, v: 12).fillWidth().id("about")
             }
             Footer(text: l10n("Premium.Boarding.About.Tos"))
         }
@@ -271,7 +271,7 @@ component AcceptButton() {
 
 component AcceptBar() {
     ZStack(alignment: .topLeading) {
-        AcceptButton().margin(h: 20, top: 10, bottom: 10)
+        AcceptButton().margin(h: pageInset, top: 10, bottom: 10)
         Divider().opacity(atBottom() ? 0 : 1).animation(duration: 0.2, curve: "easeOut")
     }.frame(height: 60).fillWidth().background(atBottom() ? "background" : "card").animation(duration: 0.2, curve: "easeOut").id("acceptbar")
 }

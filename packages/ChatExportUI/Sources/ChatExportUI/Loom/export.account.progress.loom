@@ -79,7 +79,7 @@ Screen {
         if data.password { PasswordSection() }
         Header(text: l10n("ExportData.OverallHeader"))
         if data.phase == "failed" {
-            Text(data.failure).font(.caption).color(.red).padding(leading: 34, top: 9, bottom: 2, trailing: 20).id("failure")
+            Text(data.failure).font(.caption).color(.red).padding(leading: headerInset, top: 9, bottom: 2, trailing: pageInset).id("failure")
         } else if data.phase == "completed" {
             Card(trailing: 0) { LinkRow(title: l10n("Context.ShowInFinder"), id: "result").color(.accent) }
         } else if data.peerId != nil {
@@ -103,7 +103,7 @@ Screen {
             let peer = chat(f.peerId)
             SectionGap()
             Card(trailing: 0) { PeerRow(id: "failed." + f.peerId, avatar: peer.avatar ?? "", title: peer.title ?? "", status: l10n("ChatExport.Failed"), statusColor: "red", height: 46, photo: 32) }
-            Text(f.reason).font(.caption).color(.red).padding(leading: 34, top: 9, bottom: 2, trailing: 20)
+            Text(f.reason).font(.caption).color(.red).padding(leading: headerInset, top: 9, bottom: 2, trailing: pageInset)
         }
     }
 }

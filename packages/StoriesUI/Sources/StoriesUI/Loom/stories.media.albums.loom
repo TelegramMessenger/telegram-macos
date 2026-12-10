@@ -4,7 +4,7 @@ import ui
 meta background = "clear"
 meta acceptsFocus = false
 
-state data = ["chips": [], "access": false, "reorder": false, "shareable": false, "ink": "text", "fill": "text@0.05"] from storyMedia.albums()
+state data = ["collections": [], "access": false, "hasAddress": false, "ink": nil, "selectionFill": nil] from storyMedia.albums()
 state pending = ["id": 0, "token": ""]
 
 func moved(l, from, to) = from < to ? slice(l, 0, from) + slice(l, from + 1, to + 1) + [l[from]] + slice(l, to + 1, count(l)) : slice(l, 0, to) + [l[from]] + slice(l, to, from) + slice(l, from + 1, count(l))
@@ -22,7 +22,7 @@ on open(id, kind) {
 on menu(id, kind) {
     if kind == "album" && data.access {
         ui.menu("albumMenu", [["title": l10n("StoryMedia.Album.ContextMenu.AddStories"), "id": ["add", id], "icon": "menu_add"]]
-            + (data.shareable ? [["title": l10n("Modal.Share"), "id": ["share", id], "icon": "menu_share"]] : [])
+            + (data.hasAddress ? [["title": l10n("Modal.Share"), "id": ["share", id], "icon": "menu_share"]] : [])
             + [["title": l10n("StoryMedia.Album.ContextMenu.Rename"), "id": ["rename", id], "icon": "menu_edit"], ["separator": true], ["title": l10n("StoryMedia.Album.ContextMenu.Delete"), "id": ["delete", id], "icon": "menu_delete", "destructive": true]])
     }
 }
@@ -37,7 +37,7 @@ on albumMenu(pick) {
 }
 
 on deleteReady(id, token) {
-    let chip = find(data.chips, c => c.id == id)
+    let chip = find(data.collections, c => c.id == id)
     if chip != nil {
         pending = ["id": id, "token": token]
         ui.confirm("deleteConfirmed", nil, l10n("StoryMedia.Album.ContextMenu.Delete.Confirm", chip.title), nil)
@@ -75,14 +75,17 @@ component AlbumChip(chip, ink, fill, fixed) {
 HStack(spacing: 0) {
     ScrollView(.horizontal) {
         HStack(spacing: 0) {
-            for chip, i in data.chips key chip.id {
-                AlbumChip(chip: chip, ink: data.ink, fill: data.fill, fixed: chip.kind != "album" || !data.reorder)
+            let canReorder = data.access && data.collections[2].kind == "album"
+            let ink = data.ink ?? "text"
+            let fill = data.selectionFill ?? "text@0.05"
+            for chip, i in data.collections key chip.id {
+                AlbumChip(chip: chip, ink: ink, fill: fill, fixed: chip.kind != "album" || !canReorder)
             }.onMove {
-                let source = data.chips[from]
-                let target = data.chips[to]
-                data["chips"] = moved(data.chips, from, to)
+                let source = data.collections[from]
+                let target = data.collections[to]
+                data["collections"] = moved(data.collections, from, to)
                 storyMedia.reorderAlbums(source.id, target.id)
             }
         }
     }.id("albums")
-}.justify(.center).padding(h: 20).frame(height: 40).fillWidth().pixelCenter("round")
+}.justify(.center).padding(h: pageInset).frame(height: 40).fillWidth().pixelCenter("round")

@@ -1,16 +1,7 @@
 import Cocoa
-import InputDataUI
-import Localization
 import LoomCore
 import LoomTelegram
-import LoomUI
-import Postbox
 import SwiftSignalKit
-import TelegramContext
-import TelegramCore
-import TelegramMediaUtils
-import TelegramTheme
-import TelegramUtils
 
 enum StoryMediaLoomLibrary {
     struct Actions {
@@ -36,7 +27,7 @@ enum StoryMediaLoomLibrary {
         var loadMore: () -> Void = {}
     }
 
-    enum AlbumChip {
+    enum Collection {
         case all(selected: Bool)
         case album(id: Int64, title: String, selected: Bool)
         case add
@@ -53,33 +44,30 @@ enum StoryMediaLoomLibrary {
         }
     }
 
-    static func panelRecord(selection: [Int32], archived: Bool, onStage: Bool, access: Bool, album: Bool, hasItems: Bool, ink: NSColor?, tint: NSColor?) -> Value {
+    static func panelRecord(selection: [Int32], archived: Bool, onStage: Bool, access: Bool, selectedCollection: Int64, itemCount: Int?, ink: NSColor?, tint: NSColor?) -> Value {
         .record([
             "selection": .list(selection.map { .int(Int($0)) }),
             "archived": .bool(archived),
             "onStage": .bool(onStage),
             "access": .bool(access),
-            "album": .bool(album),
-            "hasItems": .bool(hasItems),
-            "ink": .string(ink.map(hex) ?? "text"),
+            "selectedCollection": .int(Int(selectedCollection)),
+            "itemCount": itemCount.map(Value.int) ?? .null,
+            "ink": ink.map { .string(hex($0)) } ?? .null,
             "tint": tint.map { .string(hex($0)) } ?? .null,
-            "addTint": .string(tint.map(hex) ?? "accent"),
         ])
     }
 
-    static func barRecord(selecting: Bool, archived: Bool, hasItems: Bool) -> Value {
-        .record(["selecting": .bool(selecting), "archived": .bool(archived), "hasItems": .bool(hasItems)])
+    static func barRecord(selecting: Bool, archived: Bool, itemCount: Int?) -> Value {
+        .record(["selecting": .bool(selecting), "archived": .bool(archived), "itemCount": itemCount.map(Value.int) ?? .null])
     }
 
-    static func albumsRecord(chips: [AlbumChip], access: Bool, shareable: Bool, ink: NSColor?) -> Value {
-        let albums = chips.filter { if case .album = $0 { return true } else { return false } }.count
-        return .record([
-            "chips": .list(chips.map(\.record)),
+    static func albumsRecord(collections: [Collection], access: Bool, hasAddress: Bool, ink: NSColor?) -> Value {
+        .record([
+            "collections": .list(collections.map(\.record)),
             "access": .bool(access),
-            "reorder": .bool(access && albums > 1),
-            "shareable": .bool(shareable),
-            "ink": .string(ink.map(hex) ?? "text"),
-            "fill": .string(ink.map { hex($0.withAlphaComponent($0.alphaComponent * 0.05)) } ?? "text@0.05"),
+            "hasAddress": .bool(hasAddress),
+            "ink": ink.map { .string(hex($0)) } ?? .null,
+            "selectionFill": ink.map { .string(hex($0.withAlphaComponent($0.alphaComponent * 0.05))) } ?? .null,
         ])
     }
 

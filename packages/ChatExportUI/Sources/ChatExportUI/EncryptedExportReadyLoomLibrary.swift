@@ -1,4 +1,4 @@
-import AlertsUI
+import BasicAlerts
 import Cocoa
 import CoreText
 import ExportArchive

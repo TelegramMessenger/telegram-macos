@@ -323,18 +323,72 @@ final class ChatInputDocumentFlowTests: XCTestCase {
         XCTAssertNil(element("glass.group", in: runtime.root), legacyBehaviors[8])
     }
 
-    func testDisallowedTextIsATappableLoomOverlay() throws {
+    private func textLock(on: Bool = true, boost: Bool, allowed: [String]) -> Value {
+        .record(LoomRecord([
+            "on": .bool(on), "x": .double(74), "y": .double(12), "w": .double(400), "h": .double(40),
+            "boost": .bool(boost), "allowed": .list(allowed.map(Value.string)), "color": .string("#8e8e93ff"),
+        ]))
+    }
+
+    func testTextLockExplainsAllowedKindsOrOpensBoost() throws {
+        let behaviors = [
+            "Where a group bans text but allows other messages, the text field shows a lock and Text is not Allowed over it",
+            "A click on the lock lists what the group still allows, as iOS does; with nothing allowed it says that sending messages is not allowed",
+            "A click opens the boost flow instead when boosting the group lifts the text ban, and the cover reads as that action",
+            "Pasting text into the locked field answers with the same hint, and never opens the boost flow by itself",
+        ]
         let libraries = LoomTelegramLibraries.registry()
-        var taps = 0
-        libraries.implementAction("chatInputDisallow.tap") { _, _ in taps += 1 }
-        let runtime = LoomRuntime(document: try compile("chat.input"), libraries: libraries, trust: .app)
+        var calls: [String] = []
+        libraries.implementAction("chatInputDisallow.tap") { _, _ in calls.append("boost") }
+        libraries.implementAction("ui.toast") { args, _ in calls.append("toast:" + args[0].text) }
+        let strings = DefaultEnvironment(strings: [
+            "Channel.Persmission.MessageBlock": "Text is not Allowed",
+            "Channel.Persmission.Denied.SendMessages.DefaultRestrictedText": "Sending messages is not allowed in this group.",
+            "Chat.SendAllowedContentText": "The admins of this group only allow to send %@.",
+            "Chat.SendAllowedContentTypePhoto": "photos",
+            "Chat.SendAllowedContentTypeVideo": "videos",
+            "Chat.SendAllowedContentTypeSticker": "stickers & GIFs",
+            "BoostGroup.ChatInput.Action": "Boost this group to send messages",
+        ])
+        let runtime = LoomRuntime(document: try compile("chat.input"), environment: strings, libraries: libraries, trust: .app)
         open(runtime, rows: [], field: CGRect(x: 62, y: 12, width: 464, height: 40))
-        XCTAssertTrue(runtime.handle("disallow", [.record(LoomRecord(["on": .bool(true), "x": .double(74), "y": .double(12), "w": .double(400), "h": .double(40), "label": .string("Sending text is not allowed")]))]))
+        XCTAssertTrue(runtime.handle("disallow", [textLock(boost: false, allowed: ["photo", "video", "sticker"])]))
         layout(runtime, size: CGSize(width: 600, height: 120))
-        let overlay = try XCTUnwrap(element("chat.input.disallow", in: runtime.root))
-        XCTAssertEqual(frames(runtime)["chat.input.disallow"], CGRect(x: 74, y: 12, width: 400, height: 40))
+
+        let overlay = try XCTUnwrap(element("chat.input.disallow", in: runtime.root), behaviors[0])
+        XCTAssertEqual(frames(runtime)["chat.input.disallow"], CGRect(x: 74, y: 12, width: 400, height: 40), behaviors[0])
+        XCTAssertEqual(try XCTUnwrap(element("chat.input.disallow.lock", in: runtime.root)).style.image, "icon.menuLock", behaviors[0])
+        XCTAssertEqual(try XCTUnwrap(element("chat.input.disallow.text", in: runtime.root)).style.text, "Text is not Allowed", behaviors[0])
+        XCTAssertEqual(overlay.style.cursor, "arrow", behaviors[1])
+        let hint = "The admins of this group only allow to send photos, videos, stickers & GIFs."
+        XCTAssertEqual(overlay.style.accessibilityLabel, hint, behaviors[1])
         runtime.perform(action: try XCTUnwrap(overlay.style.onTap), on: overlay)
-        XCTAssertEqual(taps, 1)
+        XCTAssertEqual(calls, ["toast:" + hint], behaviors[1])
+
+        XCTAssertTrue(runtime.handle("disallowTap", [.bool(true)]))
+        XCTAssertEqual(calls, ["toast:" + hint, "toast:" + hint], behaviors[3])
+
+        calls.removeAll()
+        XCTAssertTrue(runtime.handle("disallow", [textLock(boost: false, allowed: [])]))
+        layout(runtime, size: CGSize(width: 600, height: 120))
+        let empty = try XCTUnwrap(element("chat.input.disallow", in: runtime.root))
+        runtime.perform(action: try XCTUnwrap(empty.style.onTap), on: empty)
+        XCTAssertEqual(calls, ["toast:Sending messages is not allowed in this group."], behaviors[1])
+
+        calls.removeAll()
+        XCTAssertTrue(runtime.handle("disallow", [textLock(boost: true, allowed: ["photo"])]))
+        layout(runtime, size: CGSize(width: 600, height: 120))
+        let boostable = try XCTUnwrap(element("chat.input.disallow", in: runtime.root))
+        XCTAssertEqual(boostable.style.cursor, "pointingHand", behaviors[2])
+        XCTAssertEqual(boostable.style.accessibilityLabel, "Boost this group to send messages", behaviors[2])
+        runtime.perform(action: try XCTUnwrap(boostable.style.onTap), on: boostable)
+        XCTAssertEqual(calls, ["boost"], behaviors[2])
+        XCTAssertTrue(runtime.handle("disallowTap", [.bool(true)]))
+        XCTAssertEqual(calls, ["boost", "toast:The admins of this group only allow to send photos."], behaviors[3])
+
+        XCTAssertTrue(runtime.handle("disallow", [textLock(on: false, boost: false, allowed: [])]))
+        layout(runtime, size: CGSize(width: 600, height: 120))
+        XCTAssertNil(element("chat.input.disallow", in: runtime.root))
     }
 
     func testKeyboardRowScrollsInsideItsViewport() throws {

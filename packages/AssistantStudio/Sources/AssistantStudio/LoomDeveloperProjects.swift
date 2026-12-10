@@ -409,7 +409,9 @@ public final class LoomDeveloperProjects {
     }
 
     public func paths(_ key: String) -> [String] {
-        ((try? files(key)) ?? [:]).keys.sorted { Self.order($0) < Self.order($1) }
+        guard project(key) != nil, let directory = try? DeveloperDirectory(URL(fileURLWithPath: key, isDirectory: true)),
+              let paths = try? Self.folderPaths(directory) else { return [] }
+        return paths.sorted { Self.order($0) < Self.order($1) }
     }
 
     static func order(_ path: String) -> String {
@@ -776,13 +778,31 @@ public final class LoomDeveloperProjects {
         try DeveloperDirectory(url.deletingLastPathComponent()).read(url.lastPathComponent, limit: limit)
     }
 
-    static func readFolder(_ folder: URL) throws -> [String: Data] {
-        let directory = try DeveloperDirectory(folder)
+    static func folderPaths(_ directory: DeveloperDirectory) throws -> [String] {
         let paths = try directory.files(allowed: DraftStore.allowedPath, descend: { path in
             ["documents", "assets", "l10n", "tests"].contains(path)
                 || (path.hasPrefix("documents/") && path.split(separator: "/").count < 4)
         }, limit: DraftStore.maxFiles * 8)
         guard paths.count <= DraftStore.maxFiles else { throw StudioError.budget("Too many project files") }
+        return paths
+    }
+
+    static func isSource(_ path: String) -> Bool {
+        !path.hasPrefix("assets/")
+    }
+
+    static func fileIdentities(_ folder: URL) throws -> [String: DeveloperDirectory.FileIdentity] {
+        let directory = try DeveloperDirectory(folder)
+        var identities: [String: DeveloperDirectory.FileIdentity] = [:]
+        for path in try folderPaths(directory) {
+            identities[path] = try directory.identity(path)
+        }
+        return identities
+    }
+
+    static func readFolder(_ folder: URL, including: (String) -> Bool = { _ in true }) throws -> [String: Data] {
+        let directory = try DeveloperDirectory(folder)
+        let paths = try folderPaths(directory).filter(including)
         var files: [String: Data] = [:]
         var remaining = DraftStore.maxTotalBytes
         for path in paths {

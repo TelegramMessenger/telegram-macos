@@ -8,18 +8,7 @@ import LoomCore
 import LocalAgent
 
 public enum AIRoutineLoomLibrary {
-    static let repeatChoices: [Int] = [0, 60, 120, 360, 720, 1440, 10080]
-    static let watchChoices: [Int] = [1, 5, 15, 30, 60, 180, 1440]
-
     public static func install(_ libraries: LoomLibraries) {
-        libraries.implement("ai.routineEvery") { args in
-            return .string(AIRoutineText.every(args.first?.asInt ?? 0))
-        }
-        libraries.implement("ai.routineIntervals") { args in
-            return .list(intervals(kind: args.first?.text ?? "", current: args.count > 1 ? args[1].asInt : nil).map { minutes in
-                .record(["title": .string(AIRoutineText.every(minutes)), "id": .int(minutes)])
-            })
-        }
         libraries.implementAction("ai.pickChat") { args, call in
             guard let event = args.first?.text, let screen = screen(call), let context = screen.account as? any AccountContextProtocol else { return }
             AIAssistantChatContents.pickChat?(context, bestWindow(context, screen), { peerId in
@@ -34,17 +23,11 @@ public enum AIRoutineLoomLibrary {
             let event = args[0].text
             let request = save(routine, title: args[2].text, instructions: args[3].text, everyMinutes: args[4].asInt ?? 0, nextRun: args[5].asDouble ?? 0, chats: args[6])
             _ = (request |> deliverOnMainQueue).start(next: { saved in
-                call.send(event, [.string(""), saved.loomValue(display: AIRoutineText.title(saved))])
+                call.send(event, [.string(""), saved.loomValue])
             }, error: { error in
-                call.send(event, [.string(AIAssistantChatContents.describe(error)), .null])
+                call.send(event, [error.loomValue, .null])
             })
         }
-    }
-
-    static func intervals(kind: String, current: Int?) -> [Int] {
-        let choices = kind == "watch" ? watchChoices : repeatChoices
-        guard let current, !choices.contains(current) else { return choices }
-        return (choices + [current]).sorted()
     }
 
     static func save(_ routine: LocalAgentRoutine, title: String, instructions: String, everyMinutes: Int, nextRun: Double, chats: Value) -> Signal<LocalAgentRoutine, LocalAgentError> {
@@ -83,7 +66,7 @@ public enum AIRoutineLoomLibrary {
 
 extension LocalAgentRoutine {
     func loomState(titles: [Int64: String]) -> [String: Value] {
-        var state: [String: Value] = ["routine": loomValue(display: AIRoutineText.title(self)), "name": .string(title)]
+        var state: [String: Value] = ["routine": loomValue, "name": .string(title)]
         switch self {
         case let .automation(automation):
             state["instructions"] = .string(automation.instructions)
@@ -91,7 +74,6 @@ extension LocalAgentRoutine {
             state["nextRun"] = .double(automation.nextRun?.timeIntervalSince1970 ?? 0)
         case let .hook(hook):
             state["instructions"] = .string(hook.instructions)
-            state["allChats"] = .bool(hook.chats == nil)
             state["chats"] = .list((hook.chats ?? []).map { id in
                 .record(["id": .int(Int(id)), "title": .string(titles[id] ?? "")])
             })
@@ -99,21 +81,19 @@ extension LocalAgentRoutine {
         return state
     }
 
-    func loomValue(display: String) -> Value {
+    var loomValue: Value {
         switch self {
         case let .automation(a):
             return .record([
                 "kind": .string(a.kind.rawValue), "id": .int(a.id), "title": .string(a.title), "instructions": .string(a.instructions),
                 "everyMinutes": .int(a.everyMinutes), "paused": .bool(a.paused), "nextRun": a.nextRun.map { .double($0.timeIntervalSince1970) } ?? .null,
                 "lastResult": a.lastResult.map { .string($0) } ?? .null, "chatKey": .string(a.chatKey), "agent": a.agent.map { .int($0) } ?? .null,
-                "display": .string(display),
             ])
         case let .hook(h):
             return .record([
                 "kind": .string("hook"), "id": .int(h.id), "event": .string(h.event), "title": .string(h.title), "instructions": .string(h.instructions),
                 "chats": h.chats.map { .list($0.map { .int(Int($0)) }) } ?? .null, "paused": .bool(h.paused), "runs": .int(h.runs),
                 "agent": h.agent.map { .int($0) } ?? .null, "lastRun": h.lastRun.map { .double($0.timeIntervalSince1970) } ?? .null,
-                "display": .string(display),
             ])
         }
     }

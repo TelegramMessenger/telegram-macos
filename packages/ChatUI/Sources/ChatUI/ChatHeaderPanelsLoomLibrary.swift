@@ -1,13 +1,12 @@
 import AlertsUI
 import Cocoa
+import FeatureNavigation
 import InputDataUI
 import LocalAnimations
-import Localization
 import LoomCore
 import LoomTelegram
 import LoomUI
 import ShortPeerRow
-import Strings
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -26,6 +25,8 @@ enum ChatHeaderLoomPanels {
 
     static func libraries(_ chatInteraction: ChatInteraction, panel: Signal<Value, NoError>, perform: @escaping (String, LoomChatHeaderAction, [Value]) -> Void) -> LoomLibraries {
         let libraries = LoomLibraries([LoomTelegramLibraries.chatHeader])
+        let groupCallTextMetrics = ChatGroupCallTextMetrics()
+        libraries.implement("chatHeader.groupCallTextMetrics", groupCallTextMetrics.measure)
         libraries.implementAction("chatHeader.restartTopic") { [weak chatInteraction] _, _ in
             chatInteraction?.restartTopic()
         }
@@ -219,26 +220,13 @@ enum ChatHeaderLoomPanels {
         }
     }
 
-    static func button(_ id: String, _ title: String, color: String, icon: String = "", highlight: String = "") -> Value {
-        .record(["id": .string(id), "title": .string(title), "color": .string(color), "icon": .string(icon), "highlight": .string(highlight)])
-    }
-
-    static func actions(_ buttons: [Value], dismiss: Bool, areaInset: CGFloat = 0, height: CGFloat = 35, fit: Bool = false, panelHeight: CGFloat = 36, status: Value = .list([]), statusY: CGFloat = 0) -> Value {
-        .record(["buttons": .list(buttons), "dismiss": .bool(dismiss), "dismissWidth": .double(Double(dismissSize.width)), "dismissY": .double(Double(centerY(dismissSize.height, in: panelHeight))),
-                 "areaInset": .double(Double(areaInset)), "height": .double(Double(height)), "fit": .bool(fit), "status": status, "statusY": .double(Double(statusY))])
-    }
-
-    static func boldMarkerSpans(_ text: String) -> Value {
-        let pieces = text.components(separatedBy: "**")
-        var spans: [Value] = []
-        for (index, piece) in pieces.enumerated() where !piece.isEmpty {
-            var span: [String: Value] = ["text": .string(piece)]
-            if index % 2 == 1, index < pieces.count - 1 {
-                span["weight"] = .string("medium")
-            }
-            spans.append(.record(span))
-        }
-        return .list(spans)
+    static var dismissIcon: Value {
+        let size = dismissSize
+        return .record([
+            "width": .double(Double(size.width)),
+            "height": .double(Double(size.height)),
+            "scale": .double(Double(System.backingScale)),
+        ])
     }
 
     static var dismissSize: NSSize {
@@ -395,24 +383,16 @@ final class ChatAddContactLoomView: ChatHeaderLoomPanelView {
     override class var childControlIds: Set<String> { ["add", "block", "unarchive", "dismiss"] }
 
     override class func record(_ state: ChatHeaderState, chatInteraction: ChatInteraction) -> Value {
-        guard case let .addContact(canBlock, autoArchived) = state.main else { return ChatHeaderLoomPanels.actions([], dismiss: true) }
-        var buttons: [Value] = []
-        if !autoArchived {
-            let title: String
-            if !canBlock, let peer = chatInteraction.peer {
-                title = L.peerInfo.addUserToContact(peer.compactDisplayTitle)
-            } else {
-                title = L.peerInfo.addContact
-            }
-            buttons.append(ChatHeaderLoomPanels.button("add", title, color: "text"))
+        guard case let .addContact(canBlock, autoArchived) = state.main else {
+            return .record(["kind": .string("empty"), "dismissIcon": ChatHeaderLoomPanels.dismissIcon])
         }
-        if canBlock {
-            buttons.append(ChatHeaderLoomPanels.button("block", L.peerInfo.blockUser, color: "red"))
-        }
-        if autoArchived {
-            buttons.append(ChatHeaderLoomPanels.button("unarchive", L.peerInfo.unarchive, color: "text"))
-        }
-        return ChatHeaderLoomPanels.actions(buttons, dismiss: true)
+        return .record([
+            "kind": .string("contact"),
+            "canBlock": .bool(canBlock),
+            "autoArchived": .bool(autoArchived),
+            "peerTitle": chatInteraction.peer.map { .string($0.compactDisplayTitle) } ?? .null,
+            "dismissIcon": ChatHeaderLoomPanels.dismissIcon,
+        ])
     }
 
     override func perform(_ action: LoomChatHeaderAction, arguments: [Value]) {
@@ -425,7 +405,7 @@ final class ChatShareInfoLoomView: ChatHeaderLoomPanelView {
     override class var childControlIds: Set<String> { ["share", "dismiss"] }
 
     static func record(height: CGFloat) -> Value {
-        ChatHeaderLoomPanels.actions([ChatHeaderLoomPanels.button("share", L.peerInfo.shareMyInfo, color: "text")], dismiss: true, height: height, fit: true, panelHeight: height)
+        .record(["kind": .string("share"), "panelHeight": .double(Double(height)), "dismissIcon": ChatHeaderLoomPanels.dismissIcon])
     }
 
     override class func record(_ state: ChatHeaderState, chatInteraction: ChatInteraction) -> Value {
@@ -445,49 +425,25 @@ final class ChatReportLoomView: ChatHeaderLoomPanelView {
     override class var screenId: String { "chat.header.actions" }
     override class var childControlIds: Set<String> { ["report", "blockBot", "unarchive", "dismiss", "status"] }
 
-    static func record(_ state: ChatHeaderState, chatInteraction: ChatInteraction, width: CGFloat?) -> Value {
-        guard case let .report(autoArchived, _, invitedBot) = state.main else { return ChatHeaderLoomPanels.actions([], dismiss: true) }
-        var buttons: [Value] = []
-        if invitedBot.isEmpty || invitedBot.contains(.canReport) {
-            buttons.append(ChatHeaderLoomPanels.button("report", L.chat.headerReportSpam, color: "red"))
+    static func record(_ state: ChatHeaderState, width: CGFloat) -> Value {
+        guard case let .report(autoArchived, status, invitedBot) = state.main else {
+            return .record(["kind": .string("empty"), "dismissIcon": ChatHeaderLoomPanels.dismissIcon])
         }
-        let blockBot = invitedBot.contains(.canBlock)
-        if blockBot {
-            buttons.append(ChatHeaderLoomPanels.button("blockBot", L.chat.headerControllerBlockBot, color: "red"))
-        }
-        if autoArchived {
-            buttons.append(ChatHeaderLoomPanels.button("unarchive", L.peerInfo.unarchive, color: "text"))
-        }
-        let areaInset = blockBot ? ChatHeaderLoomPanels.dismissSize.width + 18 : 0
-        guard case let .report(_, status?, _) = state.main else {
-            return ChatHeaderLoomPanels.actions(buttons, dismiss: true, areaInset: areaInset)
-        }
-        return ChatHeaderLoomPanels.actions(buttons, dismiss: true, areaInset: areaInset, height: 66 - .borderSize, panelHeight: 66, status: ChatReportLoomView.statusSpans(status.fileId), statusY: 66 - 5 - ChatReportLoomView.statusHeight(width ?? 380))
-    }
-
-    static func statusText() -> String {
-        L.customStatus.reportSpam
-    }
-
-    static func statusSpans(_ fileId: Int64) -> Value {
-        var spans: [[String: Value]] = []
-        var rest = Substring(statusText())
-        if let marker = rest.range(of: clown) {
-            spans.append(["text": .string(String(rest[..<marker.lowerBound]))])
-            spans.append(["text": .string(clown), "emoji": .string("\(fileId)")])
-            rest = rest[marker.upperBound...]
-        }
-        if let open = rest.range(of: "["), let close = rest.range(of: "]()", range: open.upperBound..<rest.endIndex) {
-            spans.append(["text": .string(String(rest[..<open.lowerBound]))])
-            spans.append(["text": .string(String(rest[open.upperBound..<close.lowerBound])), "weight": .string("medium"), "color": .string("link"), "link": .string("premium")])
-            rest = rest[close.upperBound...]
-        }
-        spans.append(["text": .string(String(rest))])
-        return .list(spans.filter { $0["text"] != .string("") }.map { .record($0) })
+        return .record([
+            "kind": .string("report"),
+            "autoArchived": .bool(autoArchived),
+            "hasInvitedBotFlags": .bool(!invitedBot.isEmpty),
+            "canReport": .bool(invitedBot.contains(.canReport)),
+            "canBlock": .bool(invitedBot.contains(.canBlock)),
+            "statusFileId": status.map { .string(String($0.fileId)) } ?? .null,
+            "statusHeight": status.map { _ in .double(Double(statusHeight(width))) } ?? .null,
+            "border": .double(Double(CGFloat.borderSize)),
+            "dismissIcon": ChatHeaderLoomPanels.dismissIcon,
+        ])
     }
 
     static func statusHeight(_ width: CGFloat) -> CGFloat {
-        let attr = parseMarkdownIntoAttributedString(statusText(), attributes: MarkdownAttributes(body: MarkdownAttributeSet(font: .normal(.short), textColor: theme.colors.grayText), bold: MarkdownAttributeSet(font: .medium(.short), textColor: theme.colors.grayText), link: MarkdownAttributeSet(font: .medium(.short), textColor: theme.colors.link), linkAttribute: { contents in
+        let attr = parseMarkdownIntoAttributedString(L.customStatus.reportSpam, attributes: MarkdownAttributes(body: MarkdownAttributeSet(font: .normal(.short), textColor: theme.colors.grayText), bold: MarkdownAttributeSet(font: .medium(.short), textColor: theme.colors.grayText), link: MarkdownAttributeSet(font: .medium(.short), textColor: theme.colors.link), linkAttribute: { contents in
             return (NSAttributedString.Key.link.rawValue, contents as Any)
         }))
         let layout = TextViewLayout(attr, alignment: .center)
@@ -497,11 +453,11 @@ final class ChatReportLoomView: ChatHeaderLoomPanelView {
 
     override func sizeRecord(_ size: NSSize) -> Value? {
         guard case .report(_, _?, _) = headerState.main else { return nil }
-        return ChatReportLoomView.record(headerState, chatInteraction: chatInteraction, width: size.width)
+        return ChatReportLoomView.record(headerState, width: size.width)
     }
 
     override class func record(_ state: ChatHeaderState, chatInteraction: ChatInteraction) -> Value {
-        record(state, chatInteraction: chatInteraction, width: nil)
+        record(state, width: 380)
     }
 
     override func perform(_ action: LoomChatHeaderAction, arguments: [Value]) {
@@ -514,7 +470,7 @@ final class ChatSetBotPhotoLoomView: ChatHeaderLoomPanelView {
     override class var childControlIds: Set<String> { ["setPhoto"] }
 
     override class func record(_ state: ChatHeaderState, chatInteraction: ChatInteraction) -> Value {
-        ChatHeaderLoomPanels.actions([ChatHeaderLoomPanels.button("setPhoto", L.chatHeader.controllerSetProfilePhoto, color: "accent", icon: "icon.chatAttachCamera", highlight: "accentHighlight")], dismiss: false)
+        .record(["kind": .string("photo"), "dismissIcon": ChatHeaderLoomPanels.dismissIcon])
     }
 
     override func perform(_ action: LoomChatHeaderAction, arguments: [Value]) {
@@ -528,7 +484,7 @@ final class ChatTranslateLoomView: ChatHeaderLoomPanelView {
 
     struct Line: Equatable {
         let key: Int
-        var text: String
+        var translation: Value
         var y: CGFloat
         var alpha: CGFloat
         var motion: ChatHeaderLoomMotion
@@ -552,15 +508,12 @@ final class ChatTranslateLoomView: ChatHeaderLoomPanelView {
         return previous.motion
     }
 
-    static func text(_ state: ChatHeaderState) -> String {
-        guard let translate = state.translate, let language = Translate.find(translate.to) else { return "" }
-        if translate.translate {
-            if let from = translate.from.flatMap(Translate.find) {
-                return L.chat.translateShowOriginal + " (\(from.language))"
-            }
-            return L.chat.translateShowOriginal
-        }
-        return L.chat.translateTo(_NSLocalizedString(language.localizationKey))
+    static func translation(_ state: ChatPresentationInterfaceState.TranslateState?) -> Value {
+        .record([
+            "targetKey": state.flatMap { Translate.find($0.to) }.map { .string($0.localizationKey) } ?? .null,
+            "original": state?.from.flatMap(Translate.find).map { .string($0.language) } ?? .null,
+            "translated": .bool(state?.translate == true),
+        ])
     }
 
     static func slide(translated: Bool, height: CGFloat) -> (removeTo: CGFloat, appearFrom: CGFloat) {
@@ -572,7 +525,7 @@ final class ChatTranslateLoomView: ChatHeaderLoomPanelView {
     }
 
     static func record(_ state: ChatHeaderState, height: CGFloat) -> Value {
-        record(state, lines: [Line(key: 0, text: text(state), y: 0, alpha: 1, motion: .none)], height: height, width: 0, resize: .none)
+        record(state, lines: [Line(key: 0, translation: translation(state.translate), y: 0, alpha: 1, motion: .none)], height: height, width: 0, resize: .none)
     }
 
     static func record(_ state: ChatHeaderState, lines: [Line], height: CGFloat, width: CGFloat, resize: ChatHeaderLoomMotion, morph: ChatHeaderLoomMotion = .none) -> Value {
@@ -580,7 +533,7 @@ final class ChatTranslateLoomView: ChatHeaderLoomPanelView {
         let items: [Value] = lines.map { line in
             .record([
                 "key": .double(Double(line.key)),
-                "text": .string(line.text),
+                "translation": line.translation,
                 "y": .double(Double(line.y)),
                 "alpha": .double(Double(line.alpha)),
                 "duration": .double(line.motion.duration),
@@ -588,11 +541,11 @@ final class ChatTranslateLoomView: ChatHeaderLoomPanelView {
             ])
         }
         return .record([
-            "text": .string(lines.last?.text ?? ""),
+            "translation": lines.last?.translation ?? translation(state.translate),
             "lines": .list(items),
-            "translated": .bool(state.translate?.translate == true),
             "actionsWidth": .double(Double(actions.width)),
-            "actionsY": .double(Double(ChatHeaderLoomPanels.centerY(actions.height, in: height))),
+            "actionsHeight": .double(Double(actions.height)),
+            "backingScale": .double(Double(System.backingScale)),
             "height": .double(Double(height)),
             "width": .double(Double(width)),
             "resize": .double(resize.duration),
@@ -604,7 +557,7 @@ final class ChatTranslateLoomView: ChatHeaderLoomPanelView {
     override func initialRecord(_ state: ChatHeaderState) -> Value {
         translateState = state.translate
         nextKey += 1
-        lines = [Line(key: nextKey, text: ChatTranslateLoomView.text(state), y: 0, alpha: 1, motion: .none)]
+        lines = [Line(key: nextKey, translation: ChatTranslateLoomView.translation(state.translate), y: 0, alpha: 1, motion: .none)]
         return currentRecord(frame.size)
     }
 
@@ -617,29 +570,29 @@ final class ChatTranslateLoomView: ChatHeaderLoomPanelView {
     override func update(with state: ChatHeaderState, animated: Bool) {
         let updated = state.translate?.translate != translateState?.translate
         translateState = state.translate
-        let text = ChatTranslateLoomView.text(state)
+        let translation = ChatTranslateLoomView.translation(state.translate)
         if updated && animated && frame.height > 0 && !lines.isEmpty {
-            begin(text, translated: state.translate?.translate == true)
+            begin(translation, translated: state.translate?.translate == true)
         } else if updated || !animated || lines.isEmpty {
             removals.values.forEach { $0.cancel() }
             removals.removeAll()
             morph = .none
             nextKey += 1
-            lines = [Line(key: nextKey, text: text, y: 0, alpha: 1, motion: .none)]
+            lines = [Line(key: nextKey, translation: translation, y: 0, alpha: 1, motion: .none)]
         } else if var current = lines.popLast() {
-            current.text = text
+            current.translation = translation
             lines.append(current)
         }
         super.update(with: state, animated: animated)
     }
 
-    private func begin(_ text: String, translated: Bool) {
+    private func begin(_ translation: Value, translated: Bool) {
         let (removeTo, appearFrom) = ChatTranslateLoomView.slide(translated: translated, height: frame.height)
         nextKey += 1
         let key = nextKey
         let leaving = lines.last?.key
         morph = ChatTranslateLoomView.morphMotion
-        lines.append(Line(key: key, text: text, y: appearFrom, alpha: 0, motion: .none))
+        lines.append(Line(key: key, translation: translation, y: appearFrom, alpha: 0, motion: .none))
         push(currentRecord(frame.size))
         if let document {
             document.flushNow()
@@ -713,19 +666,16 @@ final class ChatRequestChatLoomView: ChatHeaderLoomPanelView {
 
     static func record(_ state: ChatHeaderState, width: CGFloat, singleLineWidth: CGFloat = .greatestFiniteMagnitude) -> Value {
         guard case let .requestChat(text, _) = state.main else { return .null }
-        let dismiss = ChatHeaderLoomPanels.dismissSize
-        var overflowY: CGFloat = 0
+        var wrappedHeight: CGFloat = 36
         if width > 0, singleLineWidth > width - 60 {
             let layout = ChatRequestChatLoomView.layout(text)
             layout.measure(width: width - 60)
-            overflowY = min(0, round((36 - layout.layoutSize.height) / 2))
+            wrappedHeight = layout.layoutSize.height
         }
         return .record([
-            "spans": ChatHeaderLoomPanels.boldMarkerSpans(text),
-            "text": .string(text.replacingOccurrences(of: "**", with: "")),
-            "dismissWidth": .double(Double(dismiss.width)),
-            "dismissY": .double(Double(ChatHeaderLoomPanels.centerY(dismiss.height))),
-            "overflowY": .double(Double(overflowY)),
+            "markedTitle": .string(text),
+            "dismissIcon": ChatHeaderLoomPanels.dismissIcon,
+            "wrappedHeight": .double(Double(wrappedHeight)),
         ])
     }
 
@@ -764,14 +714,6 @@ final class ChatBotManagerLoomView: ChatHeaderLoomPanelView {
 
     override class func record(_ state: ChatHeaderState, chatInteraction: ChatInteraction) -> Value {
         guard let data = state.botManager else { return .null }
-        let status: String
-        if data.settings.isPaused {
-            status = L.chat.botManagerPaused
-        } else if data.settings.canReply {
-            status = L.chat.botManagerFullAccess
-        } else {
-            status = L.chat.botManagerReadOnly
-        }
         let stop = data.settings.isPaused ? L.chat.botManagerStart : L.chat.botManagerStop
         let stopLayout = TextViewLayout(.initialize(string: stop, color: theme.colors.underSelectedColor, font: .medium(.text)), maximumNumberOfLines: 1, truncationType: .end, alignment: .center)
         stopLayout.measure(width: .greatestFiniteMagnitude)
@@ -779,13 +721,13 @@ final class ChatBotManagerLoomView: ChatHeaderLoomPanelView {
         return .record([
             "avatar": .string(LoomPeerAvatars.name(data.peer.id)),
             "title": .string(data.peer._asPeer().displayTitle),
-            "status": .string(status),
-            "stop": .string(stop),
-            "showStop": .bool(data.settings.canReply || data.settings.isPaused),
-            "stopWidth": .double(Double(stopLayout.layoutSize.width + 8)),
-            "stopHeight": .double(Double(stopLayout.layoutSize.height + 4)),
+            "isPaused": .bool(data.settings.isPaused),
+            "canReply": .bool(data.settings.canReply),
+            "stopTextWidth": .double(Double(stopLayout.layoutSize.width)),
+            "stopTextHeight": .double(Double(stopLayout.layoutSize.height)),
             "setupWidth": .double(Double(setup.width)),
-            "setupY": .double(Double(ChatHeaderLoomPanels.centerY(setup.height, in: 40))),
+            "setupHeight": .double(Double(setup.height)),
+            "backingScale": .double(Double(System.backingScale)),
         ])
     }
 
@@ -800,23 +742,12 @@ final class ChatRemovePaidLoomView: ChatHeaderLoomPanelView {
 
     override class func record(_ state: ChatHeaderState, chatInteraction: ChatInteraction) -> Value {
         guard case let .removePaidMessages(peer, amount) = state.main else { return .null }
-        let text: String
-        if let data = chatInteraction.presentation.removePaidMessageFeeData {
-            text = L.chat.headerRemoveFeeMonoforumText(data.peer._asPeer().compactDisplayTitle.prefixWithDots(30), clown_space + amount.stringValue)
-        } else {
-            text = L.chat.headerRemoveFeeText(peer.compactDisplayTitle.prefixWithDots(30), clown_space + amount.stringValue)
-        }
-        var spans: [Value] = []
-        if let marker = text.range(of: clown) {
-            spans = [
-                .record(["text": .string(String(text[..<marker.lowerBound]))]),
-                .record(["text": .string(clown), "emoji": .string("image:star_small")]),
-                .record(["text": .string(String(text[marker.upperBound...]))]),
-            ]
-        } else {
-            spans = [.record(["text": .string(text)])]
-        }
-        return .record(["spans": .list(spans), "text": .string(text.replacingOccurrences(of: clown, with: ""))])
+        let monoforum = chatInteraction.presentation.removePaidMessageFeeData?.peer._asPeer()
+        return .record([
+            "peerTitle": .string((monoforum ?? peer).compactDisplayTitle),
+            "monoforum": .bool(monoforum != nil),
+            "amount": .double(amount.totalValue),
+        ])
     }
 
     override func perform(_ action: LoomChatHeaderAction, arguments: [Value]) {
@@ -832,10 +763,6 @@ final class ChatHeaderPendingAvatars: LoomImageSource {
 
     init(account: Account, fallback: LoomImageSource?) {
         self.avatars = LoomPeerAvatars(account: account, fallback: fallback, placeholderFont: { size in .avatar(size.height / 3 + 3) })
-    }
-
-    static func clipName(_ peerId: PeerId) -> String {
-        clipPrefix + String(peerId.toInt64())
     }
 
     func handles(_ name: String) -> Bool {
@@ -898,22 +825,15 @@ final class ChatPendingRequestsLoomView: ChatHeaderLoomPanelView {
     }
 
     override class func record(_ state: ChatHeaderState, chatInteraction: ChatInteraction) -> Value {
-        guard case let .pendingRequests(count, _) = state.main else { return .null }
-        let peers = ChatPendingRequestsLoomView.peers(state)
+        guard case let .pendingRequests(count, importers) = state.main else { return .null }
         let title = L.chat.headerRequestToJoin(count)
         let layout = TextViewLayout(.initialize(string: title, color: theme.colors.text, font: .medium(.text)), maximumNumberOfLines: 1)
         layout.measure(width: .greatestFiniteMagnitude)
-        let avatars: [Value] = peers.enumerated().reversed().map { index, peer in
-            .record(["key": .string(String(peer.id.toInt64())), "name": .string(index == 0 ? LoomPeerAvatars.name(peer.id) : ChatHeaderPendingAvatars.clipName(peer.id)), "x": .double(Double(index * 27))])
-        }
-        let dismiss = ChatHeaderLoomPanels.dismissSize
         return .record([
-            "avatars": .list(avatars),
-            "count": .double(Double(peers.count)),
-            "title": .string(title),
+            "importerIds": .list(importers.map { $0.peer.peer.map { .string(String($0.id.toInt64())) } ?? .null }),
+            "total": .int(count),
             "titleWidth": .double(Double(layout.layoutSize.width)),
-            "dismissWidth": .double(Double(dismiss.width)),
-            "dismissY": .double(Double(ChatHeaderLoomPanels.centerY(dismiss.height))),
+            "dismissIcon": ChatHeaderLoomPanels.dismissIcon,
         ])
     }
 
@@ -995,7 +915,7 @@ final class ChatHeaderClusterLoomView: ChatHeaderLoomPanelView {
         let list: [Value] = zip(buttons, names).map { button, name in
             let size = button.image?.backingSize ?? .zero
             return .record(["id": .string(button.id), "icon": .string(name), "w": .double(Double(size.width)), "h": .double(Double(size.height)),
-                            "label": .string(button.label), "value": .string(button.value), "morph": .string(button.id == "menu" && done ? "done" : button.id)])
+                            "label": .string(button.label), "value": .string(button.value)])
         }
         push(.record(["buttons": .list(list), "done": .bool(done), "duration": .double(duration)]))
     }

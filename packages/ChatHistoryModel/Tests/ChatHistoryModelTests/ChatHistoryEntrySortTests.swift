@@ -19,6 +19,16 @@ final class ChatHistoryEntrySortTests: XCTestCase {
         entries.map { "\($0.index)|\($0.stableId)" }
     }
 
+    func testStableOrderAtProjectionWindowBoundaries() {
+        for count in [2_047, 2_048, 2_049, 4_096] {
+            let entries = (0 ..< count).map { position in
+                let value = Int32((position * 7) % 19)
+                return self.entry(value, timestamp: 1_000 + value % 3, kind: position % 3)
+            }
+            XCTAssertEqual(self.signature(sortedHistoryEntries(entries)), self.signature(entries.sorted()))
+        }
+    }
+
     func testSortedHistoryEntriesMatchesTheStandardSortIncludingTies() {
         var generator = SystemRandomNumberGenerator()
         for round in 0 ..< 200 {

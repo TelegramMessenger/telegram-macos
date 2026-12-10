@@ -64,17 +64,9 @@ enum PeerInfoPillLoomLibrary {
         return libraries
     }
 
-    static func weight(_ font: NSFont) -> String {
+    static func weightTrait(_ font: NSFont) -> Value {
         let traits = font.fontDescriptor.object(forKey: .traits) as? [NSFontDescriptor.TraitKey: Any]
-        let value = (traits?[.weight] as? NSNumber).map { CGFloat($0.doubleValue) } ?? 0
-        if value >= NSFont.Weight.bold.rawValue - 0.01 {
-            return "bold"
-        } else if value >= NSFont.Weight.semibold.rawValue - 0.01 {
-            return "semibold"
-        } else if value >= NSFont.Weight.medium.rawValue - 0.01 {
-            return "medium"
-        }
-        return "regular"
+        return .double((traits?[.weight] as? NSNumber)?.doubleValue ?? 0)
     }
 
     static func spans(_ string: NSAttributedString) -> [Value] {
@@ -87,7 +79,7 @@ enum PeerInfoPillLoomLibrary {
             }
             if let font = attributes[.font] as? NSFont {
                 span["size"] = .double(Double(font.pointSize))
-                span["weight"] = .string(weight(font))
+                span["weightTrait"] = weightTrait(font)
             }
             out.append(.record(span))
         }
@@ -100,8 +92,14 @@ enum PeerInfoPillLoomLibrary {
             "id": .int(id),
             "spans": .list(spans(string)),
             "size": .double(Double(font.pointSize)),
-            "weight": .string(weight(font)),
-            "x": .double(Double(frame.minX + penOffset)),
+            "weightTrait": weightTrait(font),
+            "fontWeights": .record([
+                "bold": .double(Double(NSFont.Weight.bold.rawValue)),
+                "semibold": .double(Double(NSFont.Weight.semibold.rawValue)),
+                "medium": .double(Double(NSFont.Weight.medium.rawValue)),
+            ]),
+            "penOffset": .double(Double(penOffset)),
+            "x": .double(Double(frame.minX)),
             "y": .double(Double(frame.minY)),
             "w": .double(Double(frame.width)),
             "h": .double(Double(frame.height)),
@@ -111,17 +109,17 @@ enum PeerInfoPillLoomLibrary {
     static func record(size: NSSize, texts: [PeerInfoLoomPillText], images: [PeerInfoLoomPillImage], glass: PeerInfoLoomPillGlass?,
                        fill: NSColor, label: String, outset: CGFloat, radius: CGFloat? = nil, media: [PeerInfoLoomPillImage] = []) -> PeerInfoLoomPillRecord {
         var names: [String: CGImage] = [:]
-        let imageRecords: [Value] = images.enumerated().compactMap { index, image in
-            let name: String
-            if let source = image.source {
-                name = source
+        let imageRecords: [Value] = images.enumerated().map { index, image in
+            let name: String?
+            if image.source == nil, let cgImage = image.image {
+                let key = PeerInfoLoomActionImages.prefix + "pill:" + image.name
+                names[key] = cgImage
+                name = key
             } else {
-                guard let cgImage = image.image else { return nil }
-                name = PeerInfoLoomActionImages.prefix + "pill:" + image.name
-                names[name] = cgImage
+                name = image.source
             }
             return .record([
-                "id": .int(index), "name": .string(name),
+                "id": .int(index), "name": name.map(Value.string) ?? .null,
                 "x": .double(Double(image.frame.minX)), "y": .double(Double(image.frame.minY)),
                 "w": .double(Double(image.frame.width)), "h": .double(Double(image.frame.height)),
             ])
@@ -130,9 +128,10 @@ enum PeerInfoPillLoomLibrary {
         if let glass {
             glassValue = .record([
                 "radius": .double(Double(glass.radius)),
-                "tint": glass.tint.map(PeerInfoLoomActionsRecord.tint) ?? .string(""),
-                "tintAlpha": .double(Double(glass.tintAlpha ?? glass.tint?.alphaComponent ?? 0.2)),
-                "appearance": .string(glass.appearance == .forceDark ? "dark" : glass.appearance == .forceLight ? "light" : ""),
+                "tint": glass.tint.map(PeerInfoLoomActionsRecord.tint) ?? .null,
+                "tintColorAlpha": glass.tint.map { .double(Double($0.alphaComponent)) } ?? .null,
+                "tintAlpha": glass.tintAlpha.map { .double(Double($0)) } ?? .null,
+                "appearance": glass.appearance.map { .string(String(describing: $0)) } ?? .null,
                 "shadow": .bool(glass.shadow),
             ])
         } else {
@@ -146,10 +145,10 @@ enum PeerInfoPillLoomLibrary {
             "glass": glassValue,
             "fill": .string(PeerInfoLoomRowsItem.hex(fill)),
             "label": .string(label),
-            "radius": .double(Double(radius ?? size.height / 2)),
+            "radius": radius.map { .double(Double($0)) } ?? .null,
             "media": .list(media.enumerated().map { index, item in
                 .record([
-                    "id": .int(index), "name": .string(item.source ?? item.name),
+                    "id": .int(index), "name": .string(item.name), "source": item.source.map(Value.string) ?? .null,
                     "x": .double(Double(item.frame.minX)), "y": .double(Double(item.frame.minY)),
                     "w": .double(Double(item.frame.width)), "h": .double(Double(item.frame.height)),
                 ])
@@ -165,7 +164,7 @@ enum PeerInfoPhotoEditLoomLibrary {
             "size": .double(Double(dimension)),
             "radius": .double(Double(radius)),
             "progress": progress.map { .double(Double($0)) } ?? .null,
-            "upload": .string(upload ?? ""),
+            "upload": upload.map(Value.string) ?? .null,
         ])
     }
 }
@@ -175,18 +174,14 @@ enum PeerInfoTooltipLoomLibrary {
     static let verticalInset: CGFloat = 3
     static let cornerRadius: CGFloat = 10
     static let arrowSize = NSMakeSize(18, 7)
-    static let anchorSpacing: CGFloat = 3
     static let sideInset: CGFloat = 10
-    static let shimmerWidth: CGFloat = 60
 
     static func size(text: NSSize) -> NSSize {
         NSMakeSize(text.width + horizontalInset * 2, text.height + verticalInset * 2 + arrowSize.height)
     }
 
-    static func placement(size: NSSize, anchor: NSRect, containerWidth: CGFloat, flipped: Bool) -> NSPoint {
-        let x = min(max(sideInset, anchor.midX - size.width / 2), containerWidth - size.width - sideInset)
-        let y = flipped ? anchor.minY - anchorSpacing - size.height : anchor.maxY + anchorSpacing
-        return NSMakePoint(x, y)
+    static func horizontalPosition(size: NSSize, anchor: NSRect, containerWidth: CGFloat) -> CGFloat {
+        min(max(sideInset, anchor.midX - size.width / 2), containerWidth - size.width - sideInset)
     }
 
     static func outline(size: NSSize, arrowX: CGFloat) -> CGPath {
@@ -269,7 +264,6 @@ enum PeerInfoTooltipLoomLibrary {
             "fill": .string(PeerInfoLoomRowsItem.hex(fill)),
             "mask": .string(mask),
             "text": text,
-            "band": .double(Double(shimmerWidth)),
         ])
     }
 }

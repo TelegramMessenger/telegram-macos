@@ -7,70 +7,89 @@ import LoomUI
 @available(macOS 10.15, *)
 final class WalletTransactionCollectibleCaptions {
     private let registry: LoomHostText
-    private var previous: (geometry: Value, appearance: Appearance, scale: CGFloat, result: Value)?
+    private var previous: (captions: Value, width: CGFloat, appearance: Appearance, scale: CGFloat, result: Value)?
 
     init(registry: LoomHostText) {
         self.registry = registry
     }
 
-    func apply(to geometry: Value) -> Value {
-        guard case let .record(layout) = geometry, let width = layout["textWidth"]?.asDouble else { return geometry }
+    func implement(_ libraries: LoomLibraries) {
+        libraries.implement("walletHero.textMetrics") { args in
+            guard args.count >= 2, let width = args[1].asDouble else { return .null }
+            return self.measure(args[0], width: CGFloat(width))
+        }
+    }
+
+    private func measure(_ captions: Value, width: CGFloat) -> Value {
+        guard case let .record(fields) = captions else { return .null }
         let appearance = appAppearance
         let scale = System.backingScale
-        if let previous, previous.geometry == geometry, previous.appearance == appearance, previous.scale == scale {
+        if let previous, previous.captions == captions, previous.width == width, previous.appearance == appearance, previous.scale == scale {
             return previous.result
         }
 
         let palette = appearance.presentation.colors
-        let gift = layout["gift"]?.isTruthy == true
-        let pill = layout["pill"]?.isTruthy == true
-        let glass = layout["glass"]?.isTruthy == true
-        let multiline = layout["multiline"]?.isTruthy == true
-        let titleSpans = layout["title"] ?? .list([])
-        let title = NSMutableAttributedString()
-        for case let .record(span) in titleSpans.asList ?? [] {
-            let color: NSColor
-            switch span["color"]?.text {
-            case "white": color = .white
-            case "white@0.6": color = NSColor.white.withAlphaComponent(0.6)
-            case "secondary": color = palette.grayText
-            default: color = palette.text
+        func color(_ token: Value?) -> NSColor {
+            switch token?.text {
+            case "white": return .white
+            case "white@0.6": return NSColor.white.withAlphaComponent(0.6)
+            case "secondary": return palette.grayText
+            default: return palette.text
             }
-            let font = NSFont.medium(CGFloat(span["size"]?.asDouble ?? 20))
-            title.append(string: span["text"]?.text ?? "", color: color, font: font)
         }
 
-        let subtitle = layout["subtitle"]?.text ?? ""
-        let subtitleColor: NSColor = pill ? .white : gift ? NSColor.white.withAlphaComponent(0.6) : palette.grayText
-        let subtitleFont: NSFont = pill ? (glass ? .normal(.short) : .medium(.short)) : .normal(.text)
-        let subtitleText = NSAttributedString.initialize(string: subtitle, color: subtitleColor, font: subtitleFont)
-        let description = layout["description"]?.text ?? ""
+        let name = fields["name"]?.text ?? ""
+        let measuringTitle = NSMutableAttributedString(attributedString: walletCollectibleNameAttributedString(name, font: .medium(20)))
+        if let size = fields["serialSize"]?.asDouble, let range = name.range(of: "#[0-9]+$", options: .regularExpression) {
+            measuringTitle.addAttribute(.font, value: NSFont.medium(CGFloat(size)), range: NSRange(range, in: name))
+        }
+        let titleHeight = WalletDetailsLoomLibrary.measure(measuringTitle, width: width, lineLimit: 2, alignment: .center).size.height
+
+        let title = NSMutableAttributedString()
+        for case let .record(span) in fields["title"]?.asList ?? [] {
+            let font = NSFont.medium(CGFloat(span["size"]?.asDouble ?? 20))
+            title.append(string: span["text"]?.text ?? "", color: color(span["color"]), font: font)
+        }
+
+        let subtitle = fields["subtitle"]?.text ?? ""
+        let subtitleSize = CGFloat(fields["subtitleSize"]?.asDouble ?? 13)
+        let subtitleFont: NSFont = fields["subtitleWeight"]?.text == "medium" ? .medium(subtitleSize) : .normal(subtitleSize)
+        let subtitleLines = fields["subtitleLines"]?.asInt
+        let subtitleText = NSAttributedString.initialize(string: subtitle, color: color(fields["subtitleColor"]), font: subtitleFont)
+        let subtitleHeight = subtitle.isEmpty ? 0 : WalletDetailsLoomLibrary.measure(
+            .initialize(string: subtitle, color: .black, font: subtitleFont), width: width, lineLimit: subtitleLines, alignment: .center
+        ).size.height
+
+        let description = fields["description"]?.text ?? ""
         let descriptionText = NSAttributedString.initialize(string: description, color: palette.grayText, font: .normal(.text))
-        let titleLayout = WalletDetailsLoomLibrary.shape(title, width: CGFloat(width), lineLimit: 2, alignment: .center)
-        let subtitleLayout = subtitle.isEmpty ? nil : WalletDetailsLoomLibrary.shape(subtitleText, width: CGFloat(width), lineLimit: multiline ? nil : 1, alignment: .center)
-        let descriptionLayout = description.isEmpty ? nil : WalletDetailsLoomLibrary.shape(descriptionText, width: CGFloat(width), alignment: .center)
-        let chevron = layout["subtitleTap"]?.isTruthy == true ? theme.icons.generalNext.backingSize : .zero
+        let descriptionHeight = description.isEmpty ? 0 : WalletDetailsLoomLibrary.measure(
+            .initialize(string: description, color: .black, font: .normal(.text)), width: width, alignment: .center
+        ).size.height
 
-        var fields = layout
-        fields["title"] = spans(titleLayout, id: "transaction-collectible-title", fallback: titleSpans)
-        fields["titleSpoken"] = .string(TGUIKitAccessibility.spokenText(title))
-        fields["subtitleSpoken"] = .string(TGUIKitAccessibility.spokenText(subtitleText))
-        fields["descriptionSpoken"] = .string(TGUIKitAccessibility.spokenText(descriptionText))
-        fields["subtitleSpans"] = spans(subtitleLayout, id: "transaction-collectible-subtitle", fallback: .list([.record(["text": .string(subtitle)])]))
-        fields["chevronWidth"] = .double(Double(chevron.width))
-        fields["chevronHeight"] = .double(Double(chevron.height))
-        fields["subtitleWidth"] = subtitleLayout.map { .double(Double($0.size.width)) } ?? .null
-        fields["descriptionSpans"] = spans(descriptionLayout, id: "transaction-collectible-description", fallback: .list([.record(["text": .string(description)])]))
-
-        let result = Value.record(fields)
-        previous = (geometry, appearance, scale, result)
+        let titleLayout = WalletDetailsLoomLibrary.shape(title, width: width, lineLimit: 2, alignment: .center)
+        let subtitleLayout = subtitle.isEmpty ? nil : WalletDetailsLoomLibrary.shape(subtitleText, width: width, lineLimit: subtitleLines, alignment: .center)
+        let descriptionLayout = description.isEmpty ? nil : WalletDetailsLoomLibrary.shape(descriptionText, width: width, alignment: .center)
+        let chevron = theme.icons.generalNext.backingSize
+        let result = Value.record([
+            "scale": .double(Double(scale)),
+            "titleHeight": .double(Double(titleHeight)),
+            "subtitleTextHeight": .double(Double(subtitleHeight)),
+            "descriptionHeight": .double(Double(descriptionHeight)),
+            "title": spans(titleLayout, id: "transaction-collectible-title"),
+            "subtitleSpans": spans(subtitleLayout, id: "transaction-collectible-subtitle"),
+            "descriptionSpans": spans(descriptionLayout, id: "transaction-collectible-description"),
+            "subtitleWidth": subtitleLayout.map { .double(Double($0.size.width)) } ?? .null,
+            "chevronWidth": .double(Double(chevron.width)),
+            "chevronHeight": .double(Double(chevron.height)),
+        ])
+        previous = (captions, width, appearance, scale, result)
         return result
     }
 
-    private func spans(_ layout: LoomHostTextLayout?, id: String, fallback: Value) -> Value {
+    private func spans(_ layout: LoomHostTextLayout?, id: String) -> Value {
         guard let layout else {
             registry.unregister(id)
-            return fallback
+            return .null
         }
         return registry.registerWalletSpans(layout, id: id)
     }

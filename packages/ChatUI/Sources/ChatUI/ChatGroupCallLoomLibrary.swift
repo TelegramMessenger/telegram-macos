@@ -1,13 +1,10 @@
-import AvatarUI
 import Cocoa
 import InputDataUI
-import Localization
 import LoomCore
 import LoomTelegram
 import LoomUI
 import Postbox
 import ShortPeerRow
-import Strings
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -114,35 +111,66 @@ enum ChatGroupCallLoomAvatars {
     }
 }
 
+final class ChatGroupCallTextMetrics {
+    private var cached: (arguments: [Value], theme: ObjectIdentifier, metrics: Value)?
+
+    func measure(_ arguments: [Value]) -> Value {
+        guard arguments.count == 7,
+              let title = arguments[0].asString,
+              let join = arguments[1].asString,
+              let members = arguments[2].asString,
+              let count = arguments[3].asString,
+              let timer = arguments[4].asString,
+              let titleWidth = arguments[5].asFiniteDouble,
+              let membersWidth = arguments[6].asFiniteDouble else { return .null }
+        let currentTheme = theme
+        let themeId = ObjectIdentifier(currentTheme)
+        if let cached, cached.arguments == arguments, cached.theme == themeId {
+            return cached.metrics
+        }
+
+        let titleLayout = TextViewLayout(.initialize(string: title, color: currentTheme.colors.text, font: .medium(.text)), maximumNumberOfLines: 1)
+        titleLayout.measure(width: titleWidth)
+        let joinLayout = TextViewLayout(.initialize(string: join, color: currentTheme.colors.underSelectedColor, font: .medium(.text)), maximumNumberOfLines: 1)
+        joinLayout.measure(width: .greatestFiniteMagnitude)
+        let membersLayout = DynamicCounterTextView.make(for: members, count: count, font: .normal(.short), textColor: currentTheme.colors.grayText, width: membersWidth)
+        let timerLayout = timer.isEmpty ? nil : DynamicCounterTextView.make(for: timer, count: timer, font: .avatar(13), textColor: .white, width: .greatestFiniteMagnitude)
+
+        let metrics: Value = .record([
+            "titleHeight": .double(Double(titleLayout.layoutSize.height)),
+            "joinWidth": .double(Double(joinLayout.layoutSize.width)),
+            "joinHeight": .double(Double(joinLayout.layoutSize.height)),
+            "members": .list(Self.segments(membersLayout)),
+            "timerSegments": .list(timerLayout.map(Self.segments) ?? []),
+            "timerWidth": .double(Double(timerLayout?.size.width ?? 0)),
+            "timerHeight": .double(Double(timerLayout?.size.height ?? 0)),
+        ])
+        cached = (arguments, themeId, metrics)
+        return metrics
+    }
+
+    private static func segments(_ value: DynamicCounterTextView.Value) -> [Value] {
+        value.values.map { layout, _ in
+            let string = layout.attributedString.string
+            let width = string == " " ? 4 : layout.layoutSize.width
+            return .record(["text": .string(string), "digit": .bool(Int(string) != nil), "w": .double(Double(width))])
+        }
+    }
+}
+
 final class ChatGroupCallLoomView: ChatHeaderLoomPanelView {
     override class var screenId: String { "chat.header.groupcall" }
     override class var childControlIds: Set<String> { ["open", "join", "timer"] }
 
-    static let avatarPrefix = "groupcall:"
-    static let avatarSize = NSMakeSize(38, 38)
-
-    private enum TimerPlacement {
-        case layout
-        case tick(animated: Bool)
-
-        var trailingInset: CGFloat {
-            if case .tick = self { return 23 }
-            return 10
-        }
-
-        var animates: Bool {
-            if case let .tick(animated) = self { return animated }
-            return false
-        }
-    }
-
     private var order: [PeerId] = []
     private var pendingAnimated = false
     private var tick: SwiftSignalKit.Timer?
-    private var timerPlacement = TimerPlacement.layout
-    private var countdownText: String?
-    private var countdownGlyphTransition = ""
+    private var timerTickAnimation: Bool?
+    private var remainingSeconds: Int?
+    private var previousRemainingSeconds: Int?
     private var membersMeasurementWidth: CGFloat?
+    private var lastCount: Int?
+    private var countChange: (before: Int, after: Int)?
     private var avatarLevels: [PeerId: ChatGroupCallLoomAvatars.Level] = [:]
     private var blobs: Set<PeerId> = []
     private var dimmed = false
@@ -155,157 +183,84 @@ final class ChatGroupCallLoomView: ChatHeaderLoomPanelView {
         return LoomPeerAvatars(account: chatInteraction.interactionContext.account, fallback: (chatInteraction.interactionContext as? LoomUIContextProviding)?.loomImages, placeholderFont: { size in .avatar(size.height / 3 + 3) })
     }
 
-    static func peers(_ state: ChatHeaderState) -> [Peer] {
+    private static func peers(_ state: ChatHeaderState) -> [Peer] {
         guard let participants = state.voiceChat?.data?.topParticipants else { return [] }
         return participants.compactMap { $0.peer?._asPeer() }
     }
 
-    static func name(_ peerId: PeerId) -> String {
-        avatarPrefix + String(peerId.toInt64())
-    }
-
-    static func avatarsX(count: Int, width: CGFloat) -> CGFloat {
-        if count == 3 || count == 0 {
-            return round((width - (25 * 3 + 10)) / 2)
-        }
-        let size = CGFloat(count) * 30 - CGFloat(count - 1) * 3
-        return floorToScreenPixels(System.backingScale, (width - size) / 2)
-    }
-
-    static func scheduleText(_ scheduled: Int32) -> String {
-        timerText(Int(scheduled - Int32(Date().timeIntervalSince1970)))
-    }
-
-    static func segments(_ value: DynamicCounterTextView.Value) -> [Value] {
-        value.values.map { layout, _ in
-            let string = layout.attributedString.string
-            let width = string == " " ? 4 : layout.layoutSize.width
-            return .record(["text": .string(string), "digit": .bool(Int(string) != nil), "w": .double(Double(width))])
-        }
-    }
-
-    static func gradientAxis(_ size: NSSize) -> Value {
-        let w2 = size.width * size.width, h2 = size.height * size.height
-        let k = (w2 + h2) / max(1, w2 * w2 + h2 * h2)
-        return .list([.double(Double(w2 * k)), .double(Double(h2 * k))])
-    }
-
-    static func avatarRecords(_ peers: [Peer], width: CGFloat, loom: Bool, levels: [PeerId: ChatGroupCallLoomAvatars.Level], blobs: Set<PeerId>) -> [Value] {
-        let x = avatarsX(count: max(peers.count, 1), width: width)
+    private static func avatarRecords(_ peers: [Peer], levels: [PeerId: ChatGroupCallLoomAvatars.Level], blobs: Set<PeerId>) -> [Value] {
         let size = ChatGroupCallLoomAvatars.renderSize
         let inset = ChatGroupCallLoomAvatars.inset
-        return peers.enumerated().reversed().map { index, peer in
+        return peers.map { peer in
             let level = levels[peer.id] ?? .silent
-            return .record(LoomRecord([
+            return .record([
                 "key": .string(String(peer.id.toInt64())),
-                "name": .string(name(peer.id)),
-                "loom": .bool(loom),
                 "image": .string(LoomPeerAvatars.contentName(peer.id, size: size, inset: inset, clipped: false)),
                 "clip": .string(LoomPeerAvatars.contentName(peer.id, size: size, inset: inset, clipped: true)),
-                "clipped": .bool(index != 0),
-                "x": .double(Double(x + CGFloat(index) * (avatarSize.width - 14))),
                 "level": .double(level.level),
                 "speaking": .bool(level.speaking),
                 "blob": .bool(blobs.contains(peer.id)),
                 "scale": .double(level.scale),
-            ]))
+            ])
         }
     }
 
-    private static func fields(_ state: ChatHeaderState, width: CGFloat, rollUp: Bool, membersMeasurementWidth: CGFloat? = nil, countdownText: String? = nil, countdownGlyphTransition: String = "") -> [String: Value]? {
-        guard let data = state.voiceChat else { return nil }
-        let participantsCount = data.data?.participantCount ?? 0
-        let members: String
-        let count: String
-        var timer = ""
-        var timerSize = NSSize.zero
-        var timerSegments: [Value] = []
-        if let scheduled = data.activeCall.scheduleTimestamp, participantsCount == 0 {
-            members = L.chat.groupCallScheduledStatus(stringForMediumDate(timestamp: scheduled))
-            count = ""
-            timer = countdownText ?? scheduleText(scheduled)
-            let layout = DynamicCounterTextView.make(for: timer, count: timer, font: .avatar(13), textColor: .white, width: .greatestFiniteMagnitude)
-            timerSize = layout.size
-            timerSegments = segments(layout)
-        } else {
-            count = "\(Int(participantsCount).formattedWithSeparator)"
-            members = L.chat.groupCallMembers(participantsCount).replacingOccurrences(of: "\(participantsCount)", with: count)
+    private static func remainingSeconds(until scheduled: Int32) -> Int {
+        Int(scheduled - Int32(Date().timeIntervalSince1970))
+    }
+
+    private static func fields(_ state: ChatHeaderState, width: CGFloat, membersMeasurementWidth: CGFloat? = nil, remainingSeconds: Int? = nil, previousRemainingSeconds: Int? = nil, countChange: (before: Int, after: Int)? = nil) -> [String: Value]? {
+        guard let call = state.voiceChat else { return nil }
+        let scheduledAt = call.activeCall.scheduleTimestamp
+        let participantCount = call.data?.participantCount
+        var scheduledDate: String?
+        var countdown: Int?
+        if let scheduledAt, (participantCount ?? 0) == 0 {
+            scheduledDate = stringForMediumDate(timestamp: scheduledAt)
+            countdown = remainingSeconds ?? Self.remainingSeconds(until: scheduledAt)
         }
-        var title = data.activeCall.scheduleTimestamp != nil ? L.chat.groupCallScheduledTitle : L.chat.groupCallTitle
-        if data.activeCall.scheduleTimestamp == nil, data.isLive {
-            title = L.chat.groupCallLiveTitle
-        }
-        let titleLayout = TextViewLayout(.initialize(string: title, color: theme.colors.text, font: .medium(.text)), maximumNumberOfLines: 1)
-        titleLayout.measure(width: max(0, width - 100))
-        let joinLayout = TextViewLayout(.initialize(string: L.chat.groupCallJoin, color: theme.colors.underSelectedColor, font: .medium(.text)), maximumNumberOfLines: 1)
-        joinLayout.measure(width: .greatestFiniteMagnitude)
-        let joinSize = NSSize(width: joinLayout.layoutSize.width + 14, height: joinLayout.layoutSize.height + 8)
-        let timerWidth = timerSize.width + 10
-        let membersLayout = DynamicCounterTextView.make(for: members, count: count, font: .normal(.short), textColor: theme.colors.grayText, width: max(0, (membersMeasurementWidth ?? width) / 2))
         return [
-            "title": .string(title),
-            "titleY": .double(Double(20 - titleLayout.layoutSize.height)),
-            "members": .list(segments(membersLayout)),
-            "membersLabel": .string(members),
-            "rollUp": .bool(rollUp),
-            "membersY": .double(20),
-            "joinShown": .bool(timer.isEmpty),
-            "joinActive": .bool(data.data?.groupCall == nil),
-            "join": .string(L.chat.groupCallJoin),
-            "joinWidth": .double(Double(joinSize.width)),
-            "joinHeight": .double(Double(joinSize.height)),
-            "joinY": .double(Double(ChatHeaderLoomPanels.centerY(joinSize.height, in: 40))),
-            "timer": .string(timer),
-            "timerSegments": .list(timerSegments),
-            "timerGlyphTransition": .string(countdownGlyphTransition),
-            "timerAxis": gradientAxis(NSSize(width: timerWidth, height: 24)),
-            "timerWidth": .double(Double(timerWidth)),
-            "timerTextY": .double(Double(round((24 - timerSize.height) / 2))),
+            "scheduledAt": scheduledAt.map { .int(Int($0)) } ?? .null,
+            "scheduledDate": scheduledDate.map(Value.string) ?? .null,
+            "participantCount": participantCount.map(Value.int) ?? .null,
+            "isLive": .bool(call.isLive),
+            "hasLocalCall": .bool(call.data?.groupCall != nil),
+            "remainingSeconds": countdown.map(Value.int) ?? .null,
+            "previousRemainingSeconds": previousRemainingSeconds.map(Value.int) ?? .null,
+            "countBeforeChange": countChange.map { .int($0.before) } ?? .null,
+            "countAfterChange": countChange.map { .int($0.after) } ?? .null,
+            "layoutWidth": .double(Double(width)),
+            "membersMeasurementWidth": .double(Double(membersMeasurementWidth ?? width)),
+            "textBackingScale": .double(Double(System.backingScale)),
         ]
     }
 
-    static func record(_ state: ChatHeaderState, width: CGFloat, rollUp: Bool = true, loom: Bool = true, levels: [PeerId: ChatGroupCallLoomAvatars.Level] = [:], blobs: Set<PeerId> = [], dim: Bool = false) -> Value {
-        guard let fields = fields(state, width: width, rollUp: rollUp) else { return .null }
-        return record(fields, state: state, width: width, loom: loom, levels: levels, blobs: blobs, dim: dim, timerPlacement: .layout)
-    }
-
-    private static func record(_ fields: [String: Value], state: ChatHeaderState, width: CGFloat, loom: Bool, levels: [PeerId: ChatGroupCallLoomAvatars.Level], blobs: Set<PeerId>, dim: Bool, timerPlacement: TimerPlacement) -> Value {
+    private static func record(_ fields: [String: Value], state: ChatHeaderState, levels: [PeerId: ChatGroupCallLoomAvatars.Level] = [:], blobs: Set<PeerId> = [], dim: Bool = false, timerTickAnimation: Bool? = nil) -> Value {
         var fields = fields
-        fields["avatars"] = .list(avatarRecords(peers(state), width: width, loom: loom, levels: levels, blobs: blobs))
-        fields["avatarsShown"] = .bool(width >= 300)
+        fields["avatars"] = .list(avatarRecords(peers(state), levels: levels, blobs: blobs))
+        fields["backingScale"] = .double(Double(System.backingScale))
+        fields["loom"] = .bool(true)
         fields["dim"] = .bool(dim)
-        fields["timerX"] = .double(Double(width - timerPlacement.trailingInset) - (fields["timerWidth"]?.asDouble ?? 0))
-        fields["animateTimer"] = .bool(timerPlacement.animates)
-        return .record(LoomRecord(fields))
+        fields["timerTickAnimation"] = timerTickAnimation.map(Value.bool) ?? .null
+        return .record(fields)
     }
 
     override class func record(_ state: ChatHeaderState, chatInteraction: ChatInteraction) -> Value {
-        record(state, width: 380)
+        guard let fields = fields(state, width: 380) else { return .null }
+        return record(fields, state: state)
     }
 
-    private var lastCount: Int?
-    private var rollUp = true
-
-    private static func countdownMagnitude(_ text: String) -> Int {
-        Int(text.compactMap { Int(String($0)).map(String.init) }.joined()) ?? 0
-    }
-
-    private func updateCountdownText(_ scheduled: Int32, animated: Bool) {
-        let text = Self.scheduleText(scheduled)
-        if let countdownText, animated, text != countdownText {
-            countdownGlyphTransition = Self.countdownMagnitude(text) < Self.countdownMagnitude(countdownText) ? "pushUp" : "push"
-        } else {
-            countdownGlyphTransition = ""
-        }
-        countdownText = text
+    private func updateCountdown(_ scheduled: Int32, animated: Bool) {
+        previousRemainingSeconds = animated ? remainingSeconds : nil
+        remainingSeconds = Self.remainingSeconds(until: scheduled)
     }
 
     private func scheduleTick(_ scheduled: Int32, animatesPlacement: Bool) {
         let tick = SwiftSignalKit.Timer(timeout: 0.5, repeat: false, completion: { [weak self] timer in
             guard let self, self.tick === timer else { return }
             self.base = nil
-            self.updateCountdownText(scheduled, animated: true)
-            self.timerPlacement = .tick(animated: animatesPlacement)
+            self.updateCountdown(scheduled, animated: true)
+            self.timerTickAnimation = animatesPlacement
             self.push(self.currentRecord(width: self.frame.width))
             if self.tick === timer {
                 self.scheduleTick(scheduled, animatesPlacement: animatesPlacement)
@@ -319,13 +274,13 @@ final class ChatGroupCallLoomView: ChatHeaderLoomPanelView {
         let fields: [String: Value]
         if let base, base.width == width {
             fields = base.fields
-        } else if let built = Self.fields(headerState, width: width, rollUp: rollUp, membersMeasurementWidth: membersMeasurementWidth, countdownText: countdownText, countdownGlyphTransition: countdownGlyphTransition) {
+        } else if let built = Self.fields(headerState, width: width, membersMeasurementWidth: membersMeasurementWidth, remainingSeconds: remainingSeconds, previousRemainingSeconds: previousRemainingSeconds, countChange: countChange) {
             fields = built
             base = (width, built)
         } else {
             return .null
         }
-        return ChatGroupCallLoomView.record(fields, state: headerState, width: width, loom: true, levels: avatarLevels, blobs: blobs, dim: dimmed, timerPlacement: timerPlacement)
+        return ChatGroupCallLoomView.record(fields, state: headerState, levels: avatarLevels, blobs: blobs, dim: dimmed, timerTickAnimation: timerTickAnimation)
     }
 
     override func update(with state: ChatHeaderState, animated: Bool) {
@@ -345,21 +300,21 @@ final class ChatGroupCallLoomView: ChatHeaderLoomPanelView {
     }
 
     override func updateLayout(size: NSSize, transition: ContainedViewLayoutTransition) {
-        timerPlacement = .layout
+        timerTickAnimation = nil
         super.updateLayout(size: size, transition: transition)
     }
 
     override func layout() {
-        timerPlacement = .layout
+        timerTickAnimation = nil
         super.layout()
     }
 
     override func prepare(_ state: ChatHeaderState) {
-        timerPlacement = .layout
+        timerTickAnimation = nil
         membersMeasurementWidth = frame.width
         let count = state.voiceChat?.data?.participantCount
         if let count, let lastCount, count != lastCount {
-            rollUp = count > lastCount
+            countChange = (lastCount, count)
         }
         lastCount = count
         base = nil
@@ -372,11 +327,11 @@ final class ChatGroupCallLoomView: ChatHeaderLoomPanelView {
         tick?.invalidate()
         tick = nil
         if let scheduled = state.voiceChat?.activeCall.scheduleTimestamp, (count ?? 0) == 0 {
-            updateCountdownText(scheduled, animated: pendingAnimated)
+            updateCountdown(scheduled, animated: pendingAnimated)
             scheduleTick(scheduled, animatesPlacement: pendingAnimated)
         } else {
-            countdownText = nil
-            countdownGlyphTransition = ""
+            remainingSeconds = nil
+            previousRemainingSeconds = nil
         }
         if let data = state.voiceChat?.data, data.groupCall == nil {
             levels.update(speakers: data.activeSpeakers)

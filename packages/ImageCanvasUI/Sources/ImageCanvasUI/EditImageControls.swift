@@ -6,7 +6,7 @@ import SwiftSignalKit
 import ColorPalette
 import Localization
 import TelegramTheme
-import TelegramMediaUtils
+import TelegramMediaImages
 
 private let editImageCanvasSourceQueue = DispatchQueue(label: "org.telegram.EditImageCanvasSources", qos: .userInitiated)
 

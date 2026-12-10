@@ -10,8 +10,8 @@ import groupEmojiPack
 import stickerPreview
 import ui
 
-state prefix = ""
-state pastePrefix = ""
+state urlPrefix = nil
+state urlDisplayPrefix = nil
 state input = ""
 state edited = false
 state picked = nil
@@ -29,6 +29,9 @@ func failed() = lookup != "" && !resolving() && resolution.pack == nil
 func shownPack() = loaded() != nil ? loaded() : (!edited ? initial.pack : nil)
 func selectedId() = loaded() != nil ? loaded().id : (initial.pack != nil ? initial.pack.id : "")
 func savable() = !saving && (loaded() != nil || (edited && input == ""))
+func stickerLink(prefix) = prefix == nil ? "" : prefix + "addstickers/"
+func stickerCount(pack) = pack.hasFirstItem == nil || pack.count == 0 ? pack.itemCount : pack.count
+func mentionLinks(text) = join(map(groupStickerSet.mentionParts(text), part => part.mention == nil ? part.text : "[@\(part.mention)](\(part.mention))"), "")
 
 on change(name) {
     if name == "initial" && initial.ready {
@@ -41,7 +44,7 @@ on change(name) {
 }
 
 on input(id, text) {
-    if id == "packLink" { emit("editLink", groupEmojiPack.shortName(text, pastePrefix)) }
+    if id == "packLink" { emit("editLink", groupEmojiPack.shortName(text, stickerLink(urlDisplayPrefix))) }
 }
 
 on editLink(name) {
@@ -53,9 +56,9 @@ on editLink(name) {
 }
 
 on open(id) {
-    let matches = filter(installed, pack => pack.id == id && pack.selectable)
-    if count(matches) > 0 {
-        picked = matches[0]
+    let match = first(installed, pack => pack.id == id && pack.hasFirstItem)
+    if match != nil {
+        picked = match
         input = picked.shortName
         edited = true
         lookup = ""
@@ -87,7 +90,7 @@ component PackRow(pack, id, checked = false, separator = false) {
                 VStack(spacing: 0, alignment: .leading) {
                     Text(pack.title).font(.row).color(.text).lineLimit(1)
                     Spacer()
-                    Text(l10n("Stickers.Set.Count1_other", pack.count)).font(.body).color(.secondary).lineLimit(1)
+                    Text(l10n("Stickers.Set.Count1_other", stickerCount(pack))).font(.body).color(.secondary).lineLimit(1)
                 }.padding(leading: 15, top: 7, bottom: 7).frame(height: 50).fillWidth()
                 HStack(spacing: 0) {
                     Spacer()
@@ -109,18 +112,19 @@ component LinkNotFound() {
             Spacer()
             Text(l10n("GroupStickers.EmptyDesc")).font(.body).color(.secondary).lineLimit(1)
         }.padding(v: 8).frame(height: 50).fillWidth()
-    }.pixelCenter("round").padding(h: 14).frame(height: 50).fillWidth().id("linkNotFound")
+    }.pixelCenter("round").padding(h: rowInset).frame(height: 50).fillWidth().id("linkNotFound")
 }
 
 FillScreen(bottom: 0) {
     SectionGap()
     VStack(spacing: 0) {
         VStack(spacing: 0, alignment: .leading) {
+            let currentPack = shownPack()
             Card(trailing: 0) {
                 ZStack(alignment: .bottomLeading) {
                     ZStack(alignment: .topTrailing) {
                         HStack(spacing: 0) {
-                            TextField("", text: $input).limit(55).prefix(prefix).id("packLink").fillWidth()
+                            TextField("", text: $input).limit(55).prefix(stickerLink(urlPrefix)).id("packLink").fillWidth()
                                 .accessibility(l10n("PeerInfo.SetGroupStickersSet"))
                                 .onChange { emit("input", "packLink", newValue) }
                                 .onTap { emit("submit", "packLink") }
@@ -130,35 +134,36 @@ FillScreen(bottom: 0) {
                             .accessibility(l10n("VoiceOver.Common.Clear"), role: "button")
                             .onTap { if input != "" { emit("editLink", "") } }
                     }.fillWidth()
-                    if resolving() || failed() || shownPack() != nil { Divider().padding(leading: 16, trailing: 14) }
+                    if resolving() || failed() || currentPack != nil { Divider().padding(leading: 16, trailing: 14) }
                 }.fillWidth()
                 if resolving() {
                     LoadingRow(height: 51).id("linkLoading")
                 } else if failed() {
                     LinkNotFound()
-                } else if shownPack() != nil {
-                    PackRow(pack: shownPack(), id: "currentPack")
+                } else if currentPack != nil {
+                    PackRow(pack: currentPack, id: "currentPack")
                 }
             }
-            Text(groupStickerSet.mentionLinks(l10n("GroupStickers.CreateDescription")))
+            Text(mentionLinks(l10n("GroupStickers.CreateDescription")))
                 .font(.body).color(.secondary).markdown("links").onLink { emit("link", url) }
-                .padding(leading: 34, top: 9, bottom: 2, trailing: 20)
+                .padding(leading: headerInset, top: 9, bottom: 2, trailing: pageInset)
         }.frame(maxWidth: 640)
     }.pixelCenter().fillWidth()
     SectionGap()
     VStack(spacing: 0) {
         VStack(spacing: 0, alignment: .leading) {
             Text(l10n("GroupStickers.ChooseHeader")).id("installedHeader")
-                .font(.body).color(.secondary).padding(leading: 34, top: 4, bottom: 7, trailing: 20)
+                .font(.body).color(.secondary).padding(leading: headerInset, top: 4, bottom: 7, trailing: pageInset)
             let total = count(installed)
+            let selection = selectedId()
             List(spacing: 0) {
                 for pack, i in installed key pack.id {
                     let top = total <= 1 || i == 0 ? 20 : 0
                     let bottom = total <= 1 || i == total - 1 ? 20 : 0
-                    PackRow(pack: pack, id: pack.id, checked: pack.id == selectedId(), separator: bottom == 0)
+                    PackRow(pack: pack, id: pack.id, checked: pack.id == selection, separator: bottom == 0)
                         .background(.card).cornerRadius(topLeading: top, topTrailing: top, bottomLeading: bottom, bottomTrailing: bottom).clip()
                 }
-            }.padding(h: 20).fillWidth()
+            }.padding(h: pageInset).fillWidth()
         }.frame(maxWidth: 640)
     }.pixelCenter().fillWidth()
     SectionGap()

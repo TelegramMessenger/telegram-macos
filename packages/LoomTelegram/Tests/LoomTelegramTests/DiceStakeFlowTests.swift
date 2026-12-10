@@ -16,6 +16,7 @@ final class DiceStakeFlowTests: XCTestCase {
     private final class Stubs {
         var calls: [String] = []
         var updatePrevious: ((Value) -> Void)?
+        var updateSticker: ((Value) -> Void)?
     }
 
     private func runtime(_ stubs: Stubs, balance: Int? = 5_000_000_000) throws -> LoomRuntime {
@@ -24,11 +25,10 @@ final class DiceStakeFlowTests: XCTestCase {
         let path = root.appendingPathComponent("ChatUI/Sources/ChatUI/Loom/chat.dice.stake.loom")
         let source = try String(contentsOf: path, encoding: .utf8)
         let libraries = LoomTelegramLibraries.registry()
-        let rolls: [Value] = (0..<7).map { .record(["id": .int($0), "side": .int(min(6, $0 + 1)), "jackpot": .bool($0 == 6), "text": .string("x\($0)")]) }
         libraries.implementSource("diceStake.state") { _, _, update in
             update(.record([
-                "balance": balance.map { .int($0) } ?? .null, "balanceLabel": .string("5"), "rolls": .list(rolls),
-                "presets": .list([.record(["id": .int(0), "items": .list([.record(["label": .string("0.1")]), .record(["label": .string("1")]), .record(["label": .string("2")])])])]),
+                "balance": balance.map { .int($0) } ?? .null, "balanceLabel": .string("5"), "parameters": .list([]),
+                "presetLabels": .list([.string("0.1"), .string("1"), .string("2")]),
                 "minStake": .int(100_000_000), "maxStake": .int(10_000_000_000), "minLabel": .string("0.1"), "maxLabel": .string("10"),
             ]))
             return {}
@@ -37,13 +37,15 @@ final class DiceStakeFlowTests: XCTestCase {
             stubs.updatePrevious = update
             return {}
         }
-        libraries.implementSource("diceStake.sticker") { _, _, _ in {} }
+        libraries.implementSource("diceStake.sticker") { _, _, update in
+            stubs.updateSticker = update
+            return {}
+        }
         libraries.implement("diceStake.parse") { args in
             guard let value = Double(args[0].text), value != 0 else { return .null }
             return .int(Int(value * 1_000_000_000))
         }
-        libraries.implement("diceStake.usd") { args in .string("~$" + args[0].text) }
-        libraries.implement("diceStake.streakSpans") { args in .list([.record(["text": args[0]])]) }
+        libraries.implement("diceStake.usd") { args in .string("$" + args[0].text) }
         libraries.implementAction("diceStake.topUp") { args, _ in stubs.calls.append("topUp \(args[0].asInt ?? -1)") }
         libraries.implementAction("diceStake.send") { args, _ in stubs.calls.append("send \(args.first?.asInt.map(String.init) ?? "nil")") }
         libraries.implementAction("ui.shake") { args, _ in stubs.calls.append("shake " + args[0].text) }
@@ -80,6 +82,10 @@ final class DiceStakeFlowTests: XCTestCase {
             XCTAssertNotNil(element(runtime, id), id)
         }
         XCTAssertEqual(element(runtime, "sticker")?.style.image, "lottie:dice_roll:once")
+        stubs.updateSticker?(.record(["face": .int(1), "other": .int(1), "sequence": .int(1)]))
+        XCTAssertEqual(element(runtime, "sticker")?.style.image, "diceStake:file:1")
+        stubs.updateSticker?(.record(["face": .int(1), "other": .int(1), "sequence": .int(2)]))
+        XCTAssertEqual(element(runtime, "sticker")?.style.image, "diceStake:file:2")
         stubs.updatePrevious?(.string("2"))
         _ = runtime.flush()
         XCTAssertEqual(runtime.value(of: "stake"), .string("2"))

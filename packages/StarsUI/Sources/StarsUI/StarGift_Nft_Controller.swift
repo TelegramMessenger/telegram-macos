@@ -53,6 +53,52 @@ public func StarGift_Nft_Controller(
     return controller
 }
 
+public func profileGiftQuickLookController(
+    context: any AccountContextProtocol,
+    peer: EnginePeer,
+    unique: StarGift.UniqueGift,
+    gift: ProfileGiftsContext.State.StarGift,
+    giftsContext: ProfileGiftsContext?
+) -> ModalViewController? {
+    StarGift_Nft_Controller(
+        context: context,
+        gift: gift.gift,
+        source: .quickLook(peer, unique),
+        purpose: profileGiftQuickLookPurpose(gift, unique: unique),
+        giftsContext: giftsContext,
+        pinnedInfo: gift.reference.flatMap { .init(pinnedInfo: gift.pinnedToTop, reference: $0) }
+    )
+}
+
+func profileGiftQuickLookPurpose(_ gift: ProfileGiftsContext.State.StarGift, unique: StarGift.UniqueGift) -> Star_TransactionPurpose {
+    .starGift(
+        gift: gift.gift,
+        convertStars: gift.convertStars,
+        text: gift.text,
+        entities: gift.entities,
+        nameHidden: gift.nameHidden,
+        savedToProfile: gift.savedToProfile,
+        converted: false,
+        fromProfile: true,
+        upgraded: false,
+        prepaidUpgradeHash: gift.prepaidUpgradeHash,
+        transferStars: gift.transferStars,
+        canExportDate: gift.canExportDate,
+        reference: gift.reference,
+        sender: gift.fromPeer,
+        saverId: nil,
+        canTransferDate: gift.canTransferDate,
+        canResaleDate: gift.canResaleDate,
+        dropOriginalDetailsStars: gift.dropOriginalDetailsStars,
+        canUpgrade: gift.canUpgrade,
+        number: gift.number,
+        isRefunded: gift.isRefunded,
+        canCraftAt: gift.canCraftAt,
+        craftChancePermille: unique.craftChancePermille,
+        upgradeStars: gift.upgradeStars
+    )
+}
+
 public func StarGift_Sell_Controller(
     context: (any AccountContextProtocol),
     resellPrice: [CurrencyAmount]?,

@@ -405,6 +405,14 @@ public final class TelegramWriteJournal {
         return entry
     }
 
+    @discardableResult
+    public func recordHostWrite(pluginId: String, operation: TelegramWriteOperation, permission: TelegramReadPermission,
+                                decision: TelegramWriteDecision, timestamp: TimeInterval, targetPeerId: String?,
+                                errorCode: TelegramAPIErrorCode? = nil) -> TelegramWriteJournalEntry {
+        record(pluginId: pluginId, operation: operation, permission: permission, decision: decision, timestamp: timestamp,
+               targetPeerId: targetPeerId, errorCode: errorCode)
+    }
+
     fileprivate func acquireWriteSlot(pluginId: String, time: TimeInterval, limits: TelegramWriteLimits) -> Bool {
         lock.lock()
         defer { lock.unlock() }

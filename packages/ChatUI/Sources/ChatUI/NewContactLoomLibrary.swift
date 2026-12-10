@@ -25,21 +25,21 @@ public enum NewContactLoomLibrary {
                 avatars = LoomPeerAvatars(account: context.account, fallback: screen.images)
                 screen.images = avatars
             }
-            let disposable = (context.account.postbox.peerView(id: peerId) |> deliverOnMainQueue).start(next: { view in
-                guard let user = view.peers[peerId] as? TelegramUser else {
+            let candidate = context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId),
+                                                          TelegramEngine.EngineData.Item.Peer.PeerSettings(id: peerId))
+            let disposable = (candidate |> deliverOnMainQueue).start(next: { peer, settings in
+                guard case let .user(user)? = peer else {
                     update(.null)
                     return
                 }
                 avatars.update([user])
-                let settings = (view.cachedData as? CachedUserData)?.peerStatusSettings
-                let phone = user.phone.flatMap { $0.isEmpty ? nil : $0 }
                 update(.record([
-                    "firstName": .string(user.firstName ?? ""),
-                    "lastName": .string(user.lastName ?? ""),
-                    "phone": phone.map(Value.string) ?? .null,
-                    "displayPhone": phone.map { .string(formatPhoneNumber($0)) } ?? .null,
+                    "firstName": user.firstName.map(Value.string) ?? .null,
+                    "lastName": user.lastName.map(Value.string) ?? .null,
+                    "phone": user.phone.map(Value.string) ?? .null,
+                    "displayPhone": user.phone.map { .string(formatPhoneNumber($0)) } ?? .null,
                     "avatar": .string(LoomPeerAvatars.name(peerId)),
-                    "canSharePhone": .bool(settings?.contains(.addExceptionWhenAddingContact) == true),
+                    "addExceptionWhenAddingContact": .bool(settings?.contains(.addExceptionWhenAddingContact) == true),
                 ]))
             })
             return { disposable.dispose() }

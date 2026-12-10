@@ -85,7 +85,7 @@ Screen {
                     }.padding(leading: 10, top: 9, trailing: 10).frame(height: 40).fillWidth()
                 }.fillWidth()
                 Divider().fillWidth().frame(height: data.separatorHeight ?? 0.5).margin(h: 10, top: 40)
-            }.frame(height: 80).fillWidth().background(.surface).cornerRadius(10).margin(h: 20, v: 10).id("phoneCard").accessibility(l10n("SecureId.PhoneNumber"), role: "groupWithChildren")
+            }.frame(height: 80).fillWidth().background(.surface).cornerRadius(10).margin(h: pageInset, v: 10).id("phoneCard").accessibility(l10n("SecureId.PhoneNumber"), role: "groupWithChildren")
         }
         Footer(text: l10n("SecureId.PhoneNumber.Note"))
     }

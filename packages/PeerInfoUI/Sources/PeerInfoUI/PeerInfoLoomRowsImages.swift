@@ -7,7 +7,7 @@ import TelegramTheme
 import TelegramContext
 import InlineStickers
 import TelegramUtils
-import TelegramMediaUtils
+import TelegramMediaImages
 import InputDataUI
 import LoomCore
 import LoomUI
@@ -134,7 +134,8 @@ final class PeerInfoLoomRowsImages: LoomImageSource {
         guard size.width > 10, size.height > 0, let context, let fileId = Int64(id),
               let sticker = inlineStickers[fileId], let emoji = sticker.item.customEmojiAttribute else { return nil }
         let layer = InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext,
-                                           emoji: emoji, size: size, playPolicy: sticker.item.playPolicy ?? .loop, textColor: sticker.textColor)
+                                           emoji: emoji, size: size, playPolicy: sticker.item.playPolicy ?? .loop, textColor: sticker.textColor,
+                                           isSelected: profileLabelTint != nil && emoji.file?.mimeType == "bundle/jpeg")
         return RowStickerMedia(layer, context: context)
     }
 

@@ -1,3 +1,12 @@
+import "./plugin.parts.loom"
+meta presentation = "modal"
+meta titleState = "heading"
+meta subtitleState = "subtitle"
+meta closeButton = true
+meta button = "Plugins.ApproveAndRun"
+meta buttonState = "button"
+meta width = 400
+
 state heading = ""
 state pluginName = ""
 state permission = ""
@@ -7,37 +16,41 @@ state preview = ""
 state fields = []
 state undoNote = ""
 state destructive = false
+state subtitle = ""
+state button = ["title": "Plugins.ApproveAndRun", "destructive": false]
 
-VStack(spacing: 14, alignment: .leading) {
-    VStack(spacing: 4, alignment: .leading) {
-        Text(heading).font(size: 19, weight: .semibold).color(.text)
-        Text(permission == "" ? pluginName : "\(pluginName) · \(permission)").font(size: 12).color(.secondary).fillWidth()
-    }.fillWidth()
-    ScrollView {
-        VStack(spacing: 8, alignment: .leading) {
-            if target != "" {
-                Text(target).font(size: 14, weight: .semibold).color(.text).fillWidth()
-            }
-            if preview != "" {
-                VStack(spacing: 6, alignment: .leading) {
-                    Text(l10n("Plugins.ActionPreview")).font(size: 12, weight: .semibold).color(.secondary)
-                    Text(preview).font(size: 13).color(.text).fillWidth()
-                }.padding(12).fillWidth().background(.highlight).cornerRadius(8)
-            }
-            for field in fields key field.id {
-                VStack(spacing: 4, alignment: .leading) {
-                    Text(field.label).font(size: 12, weight: .semibold).color(.secondary).fillWidth()
-                    Text(field.value).font(size: 12).color(.text).fillWidth()
-                }.padding(8).fillWidth().background(.highlight).cornerRadius(6)
-            }
-        }.fillWidth()
-    }.grow(1)
-    if undoNote != "" {
-        Text(undoNote).font(size: 12).color(destructive ? .text : .secondary).fillWidth()
+func subtitleText() = permission == "" ? pluginName : "\(pluginName) · \(permission)"
+func confirmTitle() = primary != "" ? primary : (destructive ? l10n("Plugins.Confirm") : l10n("Plugins.ApproveAndRun"))
+
+on appear() {
+    subtitle = subtitleText()
+    button = ["title": confirmTitle(), "destructive": destructive]
+}
+on primary() { emit("confirm") }
+
+Screen {
+    if target != "" {
+        Text(target).font(size: 14, weight: .medium).color(.text).textAlign(.center).padding(h: pageInset, top: 4).fillWidth().id("target")
     }
-    HStack(spacing: 14) {
-        Spacer()
-        Button(l10n("Plugins.Cancel")) { emit("cancel") }.id("cancel")
-        Button(primary != "" ? primary : (destructive ? l10n("Plugins.Confirm") : l10n("Plugins.ApproveAndRun"))) { emit("confirm") }.id("confirm")
-    }.fillWidth()
-}.padding(20).fillWidth().fillHeight().background(.background)
+    if preview != "" {
+        SectionGap()
+        Header(text: l10n("Plugins.ActionPreview"))
+        Card(trailing: 0) {
+            Text(preview).font(.body).color(.text).padding(h: rowInset, v: 12).fillWidth().id("preview")
+        }
+    }
+    if fields.count > 0 {
+        SectionGap()
+        Card(trailing: 0) {
+            for field, i in fields key field.id {
+                if i > 0 { RowSeparator() }
+                VStack(spacing: 3, alignment: .leading) {
+                    Text(field.label).font(size: 12).color(.secondary).fillWidth()
+                    Text(field.value).font(.body).color(.text).fillWidth()
+                }.padding(h: rowInset, v: 10).fillWidth().id(field.id)
+            }
+        }
+    }
+    if undoNote != "" { Footer(text: undoNote) }
+    SectionGap()
+}

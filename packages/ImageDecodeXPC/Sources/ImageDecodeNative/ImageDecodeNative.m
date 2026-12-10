@@ -6,6 +6,7 @@
 @implementation ImageDecodeWebP {
     NSData *_data;
     WebPAnimDecoder *_decoder;
+    CGImageRef _stillFrame;
     WebPDemuxer *_demux;
     NSUInteger _nextFrame;
     CGColorSpaceRef _colorSpace;
@@ -25,7 +26,7 @@
     ImageDecodeWebPBudget *previous = ImageDecodeWebPBudgetBegin(_budget, _metadataBudget);
     _demux = WebPDemux(&input);
     ImageDecodeWebPBudgetEnd(previous);
-    if (_demux == NULL) return nil;
+    if (_demux == NULL || ImageDecodeWebPBudgetInvalidFree(_budget)) return nil;
     _width = WebPDemuxGetI(_demux, WEBP_FF_CANVAS_WIDTH);
     _height = WebPDemuxGetI(_demux, WEBP_FF_CANVAS_HEIGHT);
     _frameCount = WebPDemuxGetI(_demux, WEBP_FF_FRAME_COUNT);
@@ -35,6 +36,7 @@
 }
 
 - (void)dealloc {
+    if (_stillFrame != NULL) CGImageRelease(_stillFrame);
     if (_decoder != NULL) WebPAnimDecoderDelete(_decoder);
     if (_demux != NULL) WebPDemuxDelete(_demux);
     if (_colorSpace != NULL) CGColorSpaceRelease(_colorSpace);
@@ -56,14 +58,19 @@
 
 - (nullable CGImageRef)createFrameAtIndex:(NSUInteger)index {
     if (index >= _frameCount) return NULL;
+    if (_stillFrame != NULL) return CGImageRetain(_stillFrame);
     ImageDecodeWebPBudget *previous = ImageDecodeWebPBudgetBegin(_budget, _metadataBudget + _width * _height * 36);
     CGImageRef result = [self createAdmittedFrameAtIndex:index];
-    if (result == NULL || self.nativeAllocationBytes > _metadataBudget + _width * _height * 12) {
+    if (result == NULL || ImageDecodeWebPBudgetInvalidFree(_budget) || self.nativeAllocationBytes > _metadataBudget + _width * _height * 12) {
         if (_decoder != NULL) WebPAnimDecoderDelete(_decoder);
         _decoder = NULL;
         _nextFrame = 0;
         if (result != NULL) CGImageRelease(result);
         result = NULL;
+    } else if (_frameCount == 1) {
+        _stillFrame = CGImageRetain(result);
+        WebPAnimDecoderDelete(_decoder);
+        _decoder = NULL;
     }
     ImageDecodeWebPBudgetEnd(previous);
     return result;

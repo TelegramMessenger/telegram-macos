@@ -2,6 +2,7 @@ import AppKit
 import XCTest
 import InlineMediaGrid
 import LoomCore
+import LoomNativeShimmer
 import Postbox
 import ShortPeerRow
 import TelegramCore

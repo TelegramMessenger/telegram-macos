@@ -3,7 +3,7 @@ import AVFoundation
 import AudioToolbox
 import CoreImage
 import SwiftSignalKit
-import TelegramMediaUtils
+import TelegramMediaImages
 
 public enum EditVideoTool: String, CaseIterable, Equatable {
     case enhance

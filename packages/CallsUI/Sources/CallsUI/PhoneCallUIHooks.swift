@@ -21,6 +21,10 @@ public extension AppAction where Input == (Window, String, Set<PeerId>), Output 
     static var phoneCallSelectModalPeers: Self { .init("phoneCall.selectModalPeers") }
 }
 
+public extension AppAction where Input == (Window, String, Int32, String, () -> Void, String), Output == Signal<[PeerId], NoError> {
+    static var phoneCallSelectNewCallPeers: Self { .init("phoneCall.selectNewCallPeers") }
+}
+
 public extension AppAction where Input == (GroupCallInfo, InternalGroupCallReference), Output == Signal<ConferenceCallJoinResult, NoError> {
     static var phoneCallRequestOrJoinConferenceCall: Self { .init("phoneCall.requestOrJoinConferenceCall") }
 }

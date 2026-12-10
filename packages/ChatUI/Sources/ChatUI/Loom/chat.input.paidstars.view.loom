@@ -1,11 +1,15 @@
 import chatPaidStars
 
+func paidStarsCenter(available, content, scale) = scale == nil ? 0 : floor((available - content) / 2 * scale) / scale
+
 component ChatInputPaidStarsPart(key, st) {
     let idp = key == "" ? "" : key + "."
     let p = st.p
+    let gap = 4
+    let iconX = paidStarsCenter(p.w, p.iconW + gap + p.textW, p.scale)
     ZStack(alignment: .topLeading) {
-        Image(p.icon).frame(width: p.iconW, height: p.iconH).margin(leading: p.iconX, top: p.iconY).id(idp + "star")
-        Text(p.price).font(size: 13, weight: .medium).color(p.fg).lineLimit(1).margin(leading: p.textX, top: p.textY).id(idp + "price")
+        Image(p.icon).frame(width: p.iconW, height: p.iconH).margin(leading: iconX, top: paidStarsCenter(p.h, p.iconH, p.scale)).id(idp + "star")
+        Text(p.price).font(size: 13, weight: .medium).color(p.fg).lineLimit(1).margin(leading: p.scale == nil ? 0 : iconX + p.iconW + gap, top: paidStarsCenter(p.h, p.textH, p.scale)).id(idp + "price")
     }
         .frame(width: p.w, height: 32)
         .background(p.bg)
@@ -14,4 +18,5 @@ component ChatInputPaidStarsPart(key, st) {
         .pressOpacity(1)
         .accessibility(p.label, role: p.label == "" ? "none" : "button")
         .onTap { chatPaidStars.send() }
+        .id(idp + "paidStars")
 }

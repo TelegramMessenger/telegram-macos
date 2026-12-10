@@ -73,7 +73,7 @@ on result(result, seconds, silent) {
             walletAuthorize.clear()
             valueLength = 0
             status = ""
-            cooldown = seconds
+            cooldown = max(0, seconds)
             cooldownRun += 1
         } else if result == "empty" {
             valueLength = 0

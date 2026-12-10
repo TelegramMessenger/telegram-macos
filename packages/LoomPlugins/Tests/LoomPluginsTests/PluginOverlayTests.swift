@@ -125,7 +125,7 @@ final class PluginOverlayTests: XCTestCase {
         XCTAssertTrue(refusal("state context = [:]\nstate typed = \"\"\nTextField(\"Type\", text: $typed)")?.contains("unsupported views in screen overlays") == true, "overlays have no text input")
         XCTAssertNotNil(refusal("state context = [:]\nZStack { Text(\"a\") }.physics()"))
         XCTAssertTrue(LoomPluginRuntime.allowedViews.contains("Scene3D"))
-        XCTAssertFalse(LoomPluginRuntime.allowedViews.contains("Particles"))
+        XCTAssertTrue(LoomPluginRuntime.allowedViews.contains("Particles"), "pages and panels get one-shot particles")
     }
 
     func testParticleCaps() throws {
@@ -376,6 +376,38 @@ final class PluginOverlayTests: XCTestCase {
         try registry.remove(pluginID)
         XCTAssertNil(overlay.superview, "removing detaches")
         XCTAssertTrue(runtime.sessions(plugin: pluginID).isEmpty)
+    }
+
+    func testChatOverlayInstalledWhileTheChatIsOpenAttachesWithoutNavigatingAgain() throws {
+        _ = NSApplication.shared
+        let store = LoomStore(backend: LoomStoreMemoryBackend())
+        let registry = try LoomPluginRegistry(root: scratch(), store: { store })
+        let runtime = LoomPluginRuntime(registry: registry, backend: { nil }, isPeerVisible: { _ in true })
+        let (window, container, _) = screen()
+        let interface = LoomPluginInterface(runtime: runtime, parent: window, placementFile: try scratch().appendingPathComponent("panels.json"),
+                                            theme: { .light }, localize: { $0 }, dock: { _, _ in false })
+        defer { interface.overlays.detachAll() }
+        interface.overlays.configure = { $0.windowVisible = { _ in true }; $0.reducesMotion = { false } }
+        interface.overlays.showContext(.chat, peer: LoomPluginPeer(namespace: 0, id: 42), in: container)
+        XCTAssertNil(interface.overlays.overlay(in: container)?.superview)
+
+        let source = "state context = [:]\nText(\"chat\").id(\"label\")"
+        let entries: [JSON] = [["id": "chat", "point": "overlay", "document": "main", "title": "Chat", "target": "chat"]]
+        try registry.install(registry.prepare(LoomPluginPackage(files: files(source, entries: entries))), consent: ["ui.overlay"])
+        let overlay = try XCTUnwrap(interface.overlays.overlay(in: container))
+        XCTAssertTrue(overlay.superview === container, "installing attaches over the open chat at once")
+        XCTAssertTrue(container.subviews.last === overlay)
+        XCTAssertEqual(overlay.pluginViews.first?.element(id: "label")?.style.text, "chat")
+
+        container.addSubview(NSView(frame: container.bounds))
+        interface.refreshOverlays()
+        XCTAssertTrue(container.subviews.last === overlay, "a refresh lifts the overlay above views the chat added later")
+
+        interface.overlays.showContext(nil, peer: nil, in: nil)
+        XCTAssertNil(overlay.superview, "leaving the chat detaches")
+        try registry.setEnabled(false, plugin: pluginID)
+        try registry.setEnabled(true, plugin: pluginID)
+        XCTAssertNil(interface.overlays.overlay(in: container)?.superview, "a closed chat is not attached again")
     }
 
     func testRefreshDropsScreensThatLeftTheWindow() throws {

@@ -27,12 +27,18 @@ final class DesktopCaptureFlowTests: XCTestCase {
         return runtime
     }
 
-    private func tile(_ id: String, _ title: String, available: Bool = true) -> Value {
-        .record(["id": .string(id), "title": .string(title), "available": .bool(available)])
+    private func tile(_ id: String, _ title: String) -> Value {
+        .record(["id": .string(id), "title": .string(title)])
     }
 
-    private func state(_ tiles: [Value], selected: String) -> Value {
-        .record(["ready": .bool(true), "tiles": .list(tiles), "selected": .string(selected), "accent": .string("#4c8cffff"), "secondary": .string("#8e8e93ff")])
+    private func state(cameras: [Value] = [], screens: [Value] = [], windows: [Value] = [], selected: String,
+                       cameraAccess: Bool = true, sharingAccess: Bool = true) -> Value {
+        .record([
+            "ready": .bool(true), "cameras": .list(cameras), "screens": .list(screens), "windows": .list(windows),
+            "selected": .string(selected), "cameraAccess": .bool(cameraAccess), "sharingAccess": .bool(sharingAccess),
+            "accent": .list([.double(76.0 / 255), .double(140.0 / 255), .int(1), .int(1)]),
+            "secondary": .list([.double(142.0 / 255), .double(142.0 / 255), .double(147.0 / 255), .int(1)]),
+        ])
     }
 
     private func elements(_ root: Element) -> [Element] {
@@ -41,8 +47,8 @@ final class DesktopCaptureFlowTests: XCTestCase {
 
     private func realized(_ runtime: LoomRuntime) -> [Element] {
         _ = runtime.flush()
-        if let list = runtime.lazyForEaches.first {
-            for row in 0..<3 { _ = runtime.realize(list, row: row) }
+        for list in runtime.lazyForEaches {
+            for row in 0..<list.rowCount { _ = runtime.realize(list, row: row) }
         }
         return elements(runtime.root)
     }
@@ -58,13 +64,14 @@ final class DesktopCaptureFlowTests: XCTestCase {
     func testTilesShowPreviewsOnlyWhenAvailableAndSelectOnTap() throws {
         let calls = Calls()
         let runtime = try screen(calls)
-        try XCTUnwrap(calls.publish)(state([
-            tile("camera:cam", "FaceTime HD Camera"),
-            tile("desktop:screen-1", "Built-in Display"),
-            tile("desktop:window-7", "Notes", available: false),
-        ], selected: "desktop:screen-1"))
+        let publish = try XCTUnwrap(calls.publish)
+        let cameras = [tile("camera:cam", "FaceTime HD Camera")]
+        let screens = [tile("desktop:screen-1", "Built-in Display")]
+        let windows = [tile("desktop:window-7", "Notes")]
+        publish(state(cameras: cameras, screens: screens, windows: windows,
+                      selected: "desktop:screen-1", sharingAccess: false))
         let media = realized(runtime).filter { $0.kind == .media }.map { $0.style.image }
-        XCTAssertEqual(media, ["desktopCapture:camera:cam", "desktopCapture:desktop:screen-1"])
+        XCTAssertEqual(media, ["desktopCapture:camera:cam"])
         XCTAssertTrue(realized(runtime).contains { $0.style.text == "Notes" })
 
         XCTAssertEqual(ringOpacity("desktop:screen-1", in: runtime), 1)
@@ -76,12 +83,19 @@ final class DesktopCaptureFlowTests: XCTestCase {
         let notes = try XCTUnwrap(element("desktop:window-7", in: runtime))
         runtime.perform(action: try XCTUnwrap(notes.style.onTap), on: notes)
         XCTAssertEqual(calls.selected, ["desktop:window-7"])
+
+        publish(state(cameras: cameras, screens: screens, windows: windows,
+                      selected: "desktop:window-7", cameraAccess: false))
+        XCTAssertEqual(realized(runtime).filter { $0.kind == .media }.map { $0.style.image },
+                       ["desktopCapture:desktop:screen-1", "desktopCapture:desktop:window-7"])
+        XCTAssertEqual(ringOpacity("desktop:screen-1", in: runtime), 0)
+        XCTAssertEqual(ringOpacity("desktop:window-7", in: runtime), 1)
     }
 
     func testUnavailableCaptionRoundsToTheLegacyWholePointCenter() throws {
         let calls = Calls()
         let runtime = try screen(calls)
-        try XCTUnwrap(calls.publish)(state([tile("desktop:window-7", "Code", available: false)], selected: "desktop:window-7"))
+        try XCTUnwrap(calls.publish)(state(windows: [tile("desktop:window-7", "Code")], selected: "desktop:window-7", sharingAccess: false))
         let caption = try XCTUnwrap(realized(runtime).first { $0.style.text == "Code" })
         let layout = LayoutEngine(measurer: FixedMeasurer())
         layout.layout(runtime.root, in: CGSize(width: 700, height: 90))

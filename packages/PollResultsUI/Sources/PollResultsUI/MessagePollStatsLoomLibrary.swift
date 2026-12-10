@@ -1,4 +1,3 @@
-import Cocoa
 import LoomCore
 import LoomTelegram
 import Postbox
@@ -26,17 +25,19 @@ enum MessagePollStatsLoomLibrary {
     }
 
     private static func record(_ graph: StatsGraph?, charts: (any PollStatsChartBuilder)?) -> Value {
-        guard let graph else {
-            return .record([
-                "ready": .bool(true), "loading": .bool(true), "onDemand": .bool(false),
-                "chart": charts?.setSkeleton("votes", seriesCount: 2) ?? .record(["id": .string("votes"), "state": .string("skeleton"), "seriesCount": .int(2)])
-            ])
+        let state: Value
+        let chart: Value?
+        if let graph {
+            if case .OnDemand = graph {
+                state = .string("onDemand")
+            } else {
+                state = .string("available")
+            }
+            chart = charts?.updateLines("votes", graph: graph, seriesCount: 2)
+        } else {
+            state = .null
+            chart = charts?.setSkeleton("votes", seriesCount: 2)
         }
-        let onDemand: Bool
-        if case .OnDemand = graph { onDemand = true } else { onDemand = false }
-        return .record([
-            "ready": .bool(true), "loading": .bool(false), "onDemand": .bool(onDemand),
-            "chart": charts?.updateLines("votes", graph: graph, seriesCount: 2) ?? .record(["id": .string("votes"), "state": .string("unavailable")])
-        ])
+        return ["graphState": state, "chart": chart ?? .null]
     }
 }

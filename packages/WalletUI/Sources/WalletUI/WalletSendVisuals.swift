@@ -1,12 +1,12 @@
 import Cocoa
 import TGUIKit
+import PeerAvatarHooks
 import InputDataUI
 import LoomCore
 import LoomUI
 import Localization
 import TelegramTheme
 import WalletContext
-import ShortPeerRow
 
 @available(macOS 10.15, *)
 private enum WalletSendRateFontCache {
@@ -57,6 +57,9 @@ final class WalletSendVisuals {
         func shake(silent: Bool) { input.shake(beep: !silent) }
 
         func update(_ element: Element, theme loomTheme: LoomTheme, animated: Bool) {
+            if let editor = responder as? NSTextView, editor.isEditable == element.style.disabled {
+                editor.isEditable = !element.style.disabled
+            }
             let size = element.frame.size
             guard let value = model(), size.width > 0, size.height > 0,
                   value != applied || size != appliedSize || loomTheme.identity != appliedTheme else { return }
@@ -269,9 +272,9 @@ final class WalletSendVisuals {
     private var isPresented = false
 
     let presenter: WalletSendRecipientPresenter
-    private let avatars: LoomPeerAvatars
+    private let avatars: any FeaturePeerAvatarSource
 
-    init(environment: WalletUIEnvironment, avatars: LoomPeerAvatars, state: @escaping () -> WalletSendState) {
+    init(environment: WalletUIEnvironment, avatars: any FeaturePeerAvatarSource, state: @escaping () -> WalletSendState) {
         self.environment = environment
         self.avatars = avatars
         self.state = state

@@ -12,14 +12,30 @@ import autoremove
 import ui
 
 state onlyDelete = false
-state chat = ["ready": false, "timeout": 0, "canSetTimer": false, "canClearHistory": false, "canClearForEveryone": false, "kind": "", "title": ""] from autoremove.chat()
+state chat = ["ready": false] from autoremove.chat()
 state pickedTimeout = nil
 state pendingTimeout = nil
 state clearing = false
 
-func selectedTimeout() = pickedTimeout ?? chat.timeout
+let revokeIntervalForever = 2147483647
+
+func currentTimeout() = chat.timeout ?? 0
+func selectedTimeout() = pickedTimeout ?? currentTimeout()
+func canSetTimer() = chat.canManageDestructTimer && !chat.isSelf
+func canClearForEveryone() = chat.isCloudUser && !chat.isAccountPeer && !chat.isBot && chat.revokeInterval == revokeIntervalForever
+
+func userTitle(user) {
+    let first = user.firstName
+    let last = user.lastName
+    let name = (first ?? "") + (last == nil ? "" : (first == nil ? "" : " ") + last)
+    return user.isAnonymousSavedMessages ? l10n("ChatList.AuthorHidden") :
+        first == nil && last == nil ? l10n("Peer.DeletedUser") :
+        !isEmpty(name) ? name : !isEmpty(user.phone ?? "") ? user.phone : " "
+}
+
+func chatTitle() = chat.user == nil ? chat.title : userTitle(chat.user)
 func presets() = [0, 86400, 604800, 2678400]
-func durations() = sort(presets() + (contains(presets(), chat.timeout) ? [] : [chat.timeout]))
+func durations() = sort(presets() + (contains(presets(), currentTimeout()) ? [] : [currentTimeout()]))
 func units(seconds, unit) = (seconds - seconds % unit) / unit
 func timeoutTitle(seconds) = seconds == 0 ? l10n("AutoremoveMessages.Never") :
     seconds < 60 ? l10n("Timer.Seconds_other", seconds) :
@@ -29,20 +45,20 @@ func timeoutTitle(seconds) = seconds == 0 ? l10n("AutoremoveMessages.Never") :
     seconds < 2419200 ? l10n("Timer.Weeks_other", units(seconds, 604800)) :
     l10n("Timer.Months_other", units(seconds, 2419200))
 
-func confirmText() = chat.kind == "saved" ? l10n("peerInfo.Confirm.ClearHistory.SavedMesssages") :
-    chat.canClearForEveryone || chat.kind == "secret" ? l10n("peerInfo.Confirm.ClearHistory.UserBothSides") :
-    chat.kind == "user" ? l10n("peerInfo.Confirm.ClearHistory.User") : l10n("peerInfo.Confirm.ClearHistory.Group")
+func confirmText() = chat.isSelf ? l10n("peerInfo.Confirm.ClearHistory.SavedMesssages") :
+    canClearForEveryone() || chat.isSecretChat ? l10n("peerInfo.Confirm.ClearHistory.UserBothSides") :
+    chat.user != nil ? l10n("peerInfo.Confirm.ClearHistory.User") : l10n("peerInfo.Confirm.ClearHistory.Group")
 
 on select(id, index) {
     let value = durations()[index]
-    if id == "timeout" && chat.canSetTimer && pendingTimeout == nil && value != nil {
-        pickedTimeout = value == chat.timeout ? nil : value
+    if id == "timeout" && canSetTimer() && pendingTimeout == nil && value != nil {
+        pickedTimeout = value == currentTimeout() ? nil : value
     }
 }
 
 on primary() {
     if chat.ready && pendingTimeout == nil && !clearing {
-        if !chat.canSetTimer || selectedTimeout() == chat.timeout {
+        if !canSetTimer() || selectedTimeout() == currentTimeout() {
             ui.done()
         } else {
             pendingTimeout = selectedTimeout()
@@ -83,8 +99,8 @@ SettingsScreen {
                 }.onTap {
                     if pendingTimeout == nil && !clearing {
                         let button = l10n("PeerInfo.Confirm.Clear")
-                        if chat.canClearForEveryone {
-                            ui.confirmOption("confirmed", confirmText(), button, l10n("Chat.Message.DeleteForMeAndPerson", chat.title))
+                        if canClearForEveryone() {
+                            ui.confirmOption("confirmed", confirmText(), button, l10n("Chat.Message.DeleteForMeAndPerson", chatTitle()))
                         } else {
                             ui.confirm("confirmed", nil, confirmText(), button)
                         }
@@ -94,7 +110,7 @@ SettingsScreen {
         } else {
             StickerHeaderContent(source: "lottie:destructor", bottom: 20) {}
         }
-        if chat.canSetTimer {
+        if canSetTimer() {
             SectionGap()
             Header(text: l10n("AutoremoveMessages.Header"))
             let values = durations()

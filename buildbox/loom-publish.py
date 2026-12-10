@@ -36,6 +36,7 @@ PROTECTED_IDS = ("settings.appupdate",)
 SCREEN_ID = re.compile(r"^[A-Za-z0-9_-][A-Za-z0-9._-]{0,95}$")
 ABI_ROOTS = (
     "packages/LoomNative/Sources",
+    "packages/LoomNativeShimmer/Sources",
     "packages/LoomAppKit/Sources",
     "packages/LoomTelegram/Sources/LoomTelegram",
     "Telegram-Mac/packages-integration/hooks/LoomUIInstall.swift",

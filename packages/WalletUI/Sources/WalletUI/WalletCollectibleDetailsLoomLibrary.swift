@@ -7,6 +7,7 @@ import TelegramContext
 import TelegramTheme
 import TelegramUtils
 import Localization
+import FeatureNavigation
 import InputDataUI
 import CurrencyFormat
 import WalletContext

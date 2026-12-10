@@ -8,17 +8,16 @@ import InAppSettings
 import Localization
 import TelegramContext
 import TelegramUtils
-import TelegramMediaUtils
-import AlertsUI
-import SelectPeersUI
+import TelegramMediaImages
+import BasicAlerts
 import InputDataUI
 
 
 public func createGroup<Context: AccountContextProtocol>(with context: Context, selectedPeers:Set<PeerId> = Set()) {
     let selectedPromise: Promise<[PeerId]> = Promise()
-    guard let selectController = SelectPeersController(titles: ComposeTitles(L.compose.selectUsers, L.compose.next), context: context, settings: [.contacts, .remote], isNewGroup: true, selectedPeers: selectedPeers, onComplete: { peerIds in
+    guard let selectController = AppActions.perform(.composeMakeNewGroupSelectPeersController, context, (L.compose.selectUsers, L.compose.next, selectedPeers, { peerIds in
         selectedPromise.set(.single(peerIds))
-    }) else {
+    })).flatMap({ $0 }) else {
         return
     }
     context.bindings.rootNavigation().push(selectController)
@@ -278,39 +277,5 @@ private func completion<T>(of promise: Promise<T>, until controller: ViewControl
             subscriber.putCompletion()
         }
         return disposable
-    }
-}
-
-private func execute<T1, T2, V2, Context: AccountContextProtocol>(context: Context, _ c1Controller: ViewController, _ c1Complete: Promise<T1>, _ c2: @escaping() -> EmptyComposeController<T1, T2, V2, Context>) -> Signal<(T1,T2), NoError> {
-    context.bindings.rootNavigation().push(c1Controller)
-    return completion(of: c1Complete, until: c1Controller) |> mapToSignal { (c1Next) -> Signal<(T1,T2), NoError> in
-        let c2Controller = c2()
-        context.bindings.rootNavigation().push(c2Controller)
-        c2Controller.restart(with: ComposeState(c1Next))
-        return completion(of: c2Controller.onComplete, until: c2Controller) |> mapToSignal{ (c2Next) -> Signal<(T1,T2), NoError> in
-            return .single((c1Next,c2Next))
-        }
-    }
-}
-
-private func push<I,O,V,Context: AccountContextProtocol>(context: Context, controller:EmptyComposeController<I,O,V,Context>) -> Signal<O, NoError> {
-    context.bindings.rootNavigation().push(controller)
-    return controller.onComplete.get()
-}
-
-private func push<I,O,V,Context: AccountContextProtocol>(context: Context, controller:EmptyComposeController<I,O,V,Context>, input:I) -> Signal<O, NoError> {
-    context.bindings.rootNavigation().push(controller)
-    controller.restart(with: ComposeState(input))
-    return controller.onComplete.get()
-}
-
-private func execute<T1, I1, T2, T3, V1, V2, V3, Context: AccountContextProtocol>(context: Context, _ c1: @escaping () -> EmptyComposeController<I1,T1,V1,Context>, _ c2: @escaping() -> EmptyComposeController<T1, T2, V2, Context>, _ c3: @escaping() -> EmptyComposeController<T2, T3, V3, Context>) -> Signal<T3, NoError> {
-    
-    return push(context: context, controller: c1()) |> mapToSignal { (c1Next) -> Signal<T3, NoError> in
-        return push(context: context, controller: c2(), input:c1Next) |> mapToSignal{ (c2Next) -> Signal<T3, NoError> in
-            return push(context: context, controller: c3(), input:c2Next) |> mapToSignal{ (c3Next) -> Signal<T3, NoError> in
-                return .single(c3Next)
-            }
-        }
     }
 }

@@ -20,14 +20,16 @@ enum CallRatingLoomLibrary {
                 call.send(event, [stars])
             })
         }
-        libraries.implementAction("callRating.submit") { args, _ in
-            guard let stars = args.first?.asInt, (1...5).contains(stars) else { return }
+        libraries.implementAction("callRating.openFeedback") { args, _ in
+            guard let stars = args.first?.asInt else { return }
             DispatchQueue.main.async {
-                if stars < 4 {
-                    _ = LoomScreens.open("calls.feedback", context: context, state: CallFeedbackLoom.state(callId: callId, starsCount: stars, userInitiated: userInitiated, isVideo: isVideo), presentation: .modal)
-                } else {
-                    _ = rateCallAndSendLogs(context: context, callId: callId, starsCount: stars, comment: "", userInitiated: userInitiated, includeLogs: false).start()
-                }
+                _ = LoomScreens.open("calls.feedback", context: context, state: CallFeedbackLoom.state(callId: callId, starsCount: stars, userInitiated: userInitiated, isVideo: isVideo), presentation: .modal)
+            }
+        }
+        libraries.implementAction("callRating.rate") { args, _ in
+            guard let stars = args.first?.asInt else { return }
+            DispatchQueue.main.async {
+                _ = rateCallAndSendLogs(context: context, callId: callId, starsCount: stars, comment: "", userInitiated: userInitiated, includeLogs: false).start()
             }
         }
         return libraries

@@ -306,7 +306,7 @@ component PostSearchApproval(row) {
         } else {
             Spacer().frame(height: 10)
         }
-    }.padding(h: 20).justify(.center).pixelCenter().frame(height: max(row.height, viewportHeight)).fillWidth().id(row.id)
+    }.padding(h: pageInset).justify(.center).pixelCenter().frame(height: max(row.height, viewportHeight)).fillWidth().id(row.id)
 }
 
 component SearchContent(row, active, lit) {
@@ -332,7 +332,7 @@ component SearchContent(row, active, lit) {
                 VStack(spacing: 0, alignment: .center) {
                     Text(row.title).font(size: 15, weight: .medium).color(row.emptyTextColor).textAlign(.center)
                     Text(row.status).font(size: 13).color(row.emptyTextColor).textAlign(.center)
-                }.padding(h: 20).fillWidth()
+                }.padding(h: pageInset).fillWidth()
             }.margin(top: max(0, max(row.height, viewportHeight) / 2 - 100))
         }.frame(height: max(row.height, viewportHeight)).fillWidth().id(row.id)
     } else if row.kind == "approve" {
@@ -342,7 +342,7 @@ component SearchContent(row, active, lit) {
             if (row.emptyIcon ?? "") != "" { Image(row.emptyIcon).accessibility(role: "none") }
             Text(row.title).font(size: 15, weight: .medium).color("secondary").textAlign(.center)
             if (row.status ?? "") != "" { Text(row.status).font(size: 13).color("secondary").textAlign(.center) }
-        }.padding(h: 20).frame(height: max(row.height, viewportHeight)).fillWidth().id(row.id)
+        }.padding(h: pageInset).frame(height: max(row.height, viewportHeight)).fillWidth().id(row.id)
     } else if row.kind == "disclaimer" {
         Text(row.title).font(size: 12).color("secondary").textAlign(.center).padding(h: 10)
             .frame(height: row.height).fillWidth().id(row.id).onTap { emit("disclaimer", row.id, row.token) }.accessibility(row.title, role: "button")

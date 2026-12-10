@@ -36,33 +36,23 @@ final class ChatHeaderMonoforumFlowTests: XCTestCase {
         return element.frame.offsetBy(dx: origin.x, dy: origin.y)
     }
 
-    private func tab(_ key: String, title: String, selected: Bool, left: Double, menu: Bool, icon: String = "") -> Value {
-        .record([
-            "key": .string(key),
-            "spans": .list([.record(["text": .string(title)])]),
-            "label": .string(title),
-            "selected": .bool(selected),
-            "left": .double(left),
-            "right": .double(10),
-            "menu": .bool(menu),
-            "icon": .string(icon),
-            "iconW": .double(icon.isEmpty ? 0 : 19),
-            "iconH": .double(icon.isEmpty ? 0 : 17),
-        ])
-    }
-
-    private func make(_ calls: Calls, selected: Int = 1, movable: [Value] = [.int(0), .int(0)]) throws -> LoomRuntime {
+    private func make(_ calls: Calls, topicIds: (Int, Int) = (11, 12), selectedId: Int = 11, pinned: Bool = false) throws -> LoomRuntime {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0..<4 { root.deleteLastPathComponent() }
         let source = try String(contentsOf: root.appendingPathComponent("ChatUI/Sources/ChatUI/Loom/chat.header.monoforum.loom"), encoding: .utf8)
         let libraries = LoomTelegramLibraries.registry()
-        let tabs: [Value] = [
-            tab("0", title: "All", selected: selected == 0, left: 0, menu: false),
-            tab("11", title: "Topic", selected: selected == 1, left: 10, menu: true, icon: "badge"),
-            tab("12", title: "Other", selected: selected == 2, left: 10, menu: true),
+        let items: [Value] = [
+            .record(["id": .int(topicIds.0), "label": .string("Topic"),
+                     "spans": .list([.record(["text": .string("🤡"), "emoji": .string("monoforum.emoji.42")]), .record(["text": .string("  Topic")])]),
+                     "pinnedIndex": pinned ? .int(0) : .null,
+                     "icon": .string("badge"), "iconW": .double(19), "iconH": .double(17)]),
+            .record(["id": .int(topicIds.1), "label": .string("Other"),
+                     "spans": .list([.record(["text": .string("🤡"), "emoji": .string("monoforum.topic.12")]), .record(["text": .string("  Other")])]),
+                     "pinnedIndex": pinned ? .int(1) : .null, "icon": .string("")]),
         ]
         libraries.implementSource("chatHeader.panel") { _, _, push in
-            push(.record(["toggle": .string("toggle"), "toggleW": .double(20), "toggleH": .double(20), "textY": .double(9), "tabs": .list(tabs), "selected": .int(selected), "movable": .list(movable)]))
+            push(.record(["toggle": .string("toggle"), "toggleW": .double(20), "toggleH": .double(20),
+                          "lineHeight": .double(18), "items": .list(items), "selectedId": .int(selectedId)]))
             return {}
         }
         observeChatHeaderActions(in: libraries) { action, arguments in
@@ -138,7 +128,7 @@ final class ChatHeaderMonoforumFlowTests: XCTestCase {
 
     func testReorderSendsNumericBoundsOffsetByTheMovableSlice() throws {
         let calls = Calls()
-        let runtime = try make(calls, movable: [.int(1), .int(3)])
+        let runtime = try make(calls, pinned: true)
         var loop: Element?
         runtime.root.forEachDescendant { element in
             if element.style.onMove != nil { loop = element }
@@ -153,7 +143,7 @@ final class ChatHeaderMonoforumFlowTests: XCTestCase {
     }
 
     func testSelectedTabCarriesTheSelector() throws {
-        let runtime = try make(Calls(), selected: 1)
+        let runtime = try make(Calls())
         let topic = try XCTUnwrap(element("mf.1", in: runtime.root))
         var selector: Element?
         topic.forEachDescendant { e in
@@ -170,5 +160,18 @@ final class ChatHeaderMonoforumFlowTests: XCTestCase {
             if other == nil, e.kind == .rect { other = e }
         }
         XCTAssertNil(other, legacyBehaviors[5])
+    }
+
+    func testAdjacentLargeTopicIdsOnlySelectTheExactTopic() throws {
+        let runtime = try make(Calls(), topicIds: (9007199254740992, 9007199254740993), selectedId: 9007199254740993)
+        let first = try XCTUnwrap(element("mf.1", in: runtime.root))
+        let second = try XCTUnwrap(element("mf.2", in: runtime.root))
+        for (tab, expected) in [(first, false), (second, true)] {
+            var hasSelector = false
+            tab.forEachDescendant { element in
+                if element.kind == .rect { hasSelector = true }
+            }
+            XCTAssertEqual(hasSelector, expected)
+        }
     }
 }

@@ -13,6 +13,16 @@ state deleting = nil
 
 func menuItem(action, title, icon, id) = ["id": [action, id], "title": l10n(title), "icon": icon]
 func canRun(item) = library.hasContents && (library.hasChat || !item.needsChat)
+func isPinned(id) = library.pinned[id] == true
+func shortcutSummary(steps) = steps == nil ? "" : l10n("AIShortcut.Steps_other", count(steps))
+    + (contains(steps, "ask") ? "" : " · " + (contains(steps, "write") ? l10n("AIShortcut.Fast") : l10n("AIShortcut.NoAI")))
+func shortcutRowData(item) {
+    let icon = trim(item.icon)
+    let summary = shortcutSummary(item.steps)
+    let pinned = isPinned(item.id)
+    let label = join(filter([item.title, summary, pinned ? l10n("AIShortcut.LibraryController.InAllChats") : ""], text => text != ""), l10n("AIShortcut.LibraryController.ListSeparator"))
+    return ["id": item.id, "title": item.title, "icon": icon == "" ? "⚡️" : icon, "summary": summary, "pinned": pinned, "label": label]
+}
 func savedShortcut(id) = find(library.saved, item => item.id == id)
 func shortcut(id) = savedShortcut(id) ?? find(library.starters, item => item.id == id)
 
@@ -23,7 +33,7 @@ on openShortcut(id) {
         if canRun(item) {
             items = items + [menuItem("run", "AIShortcut.LibraryController.Run", "menu_play", id)]
         }
-        if item.pinned {
+        if isPinned(id) {
             items = items + [menuItem("unpin", "AIShortcut.LibraryController.RemoveFromAllChats", "menu_clear_history", id)]
         } else {
             items = items + [menuItem("pin", "AIShortcut.LibraryController.AddToAllChats", "menu_add", id)]
@@ -54,7 +64,7 @@ on shortcutPicked(pick) {
             shortcutLibrary.duplicate(id, item.title + l10n("AIShortcut.LibraryController.CopySuffix"))
         } else if action == "delete" && savedShortcut(id) != nil {
             deleting = id
-            let message = item.pinned ? "AIShortcut.ChipMenu.RemovedFromAllChats" : "AIShortcut.ChipMenu.RemovedFromLibrary"
+            let message = isPinned(id) ? "AIShortcut.ChipMenu.RemovedFromAllChats" : "AIShortcut.ChipMenu.RemovedFromLibrary"
             ui.confirm("deleteConfirmed", l10n("AIAssistant.Shortcuts.DeleteShortcut", item.title), l10n(message), l10n("AIAssistant.Shortcuts.Delete"))
         }
     }
@@ -66,8 +76,8 @@ on deleteConfirmed() {
     if savedShortcut(id) != nil { shortcutLibrary.delete(id) }
 }
 
-component ShortcutRow(item) {
-    let label = join(filter([item.title, item.summary, item.pinned ? l10n("AIShortcut.LibraryController.InAllChats") : ""], text => text != ""), l10n("AIShortcut.LibraryController.ListSeparator"))
+component ShortcutRow(shortcut) {
+    let item = shortcut.pinned == nil ? shortcutRowData(shortcut) : shortcut
     Row(id: "shortcut." + item.id, height: 0) {
         ZStack {
             HStack(spacing: 12) {
@@ -86,7 +96,7 @@ component ShortcutRow(item) {
                 Image("icon.shortcutLibraryMore")
             }.pixelCenter().fillWidth().fillHeight()
         }.fillWidth().padding(v: 10)
-    }.onTap { emit("openShortcut", item.id) }.onMenu { emit("openShortcut", item.id) }.accessibility(label)
+    }.onTap { emit("openShortcut", item.id) }.onMenu { emit("openShortcut", item.id) }.accessibility(item.label)
 }
 
 Screen {
@@ -101,8 +111,9 @@ Screen {
             Header(text: l10n("AIShortcut.LibraryController.YourShortcuts"))
             Card(trailing: 0) {
                 List(spacing: 0) {
-                    for item, i in library.saved key item.id {
-                        ShortcutRow(item: item)
+                    let rows = map(library.saved, item => shortcutRowData(item))
+                    for item, i in rows ?? library.saved key item.id {
+                        ShortcutRow(shortcut: item)
                         if i < count(library.saved) - 1 { RowSeparator(inset: 44).margin(top: -1) }
                     }.onMove {
                         if from != to { shortcutLibrary.move(library.saved[from].id, to) }
@@ -114,8 +125,9 @@ Screen {
             SectionGap()
             Header(text: l10n("AIShortcut.LibraryController.Starters"))
             Card(trailing: 0) {
-                for item, i in library.starters key item.id {
-                    ShortcutRow(item: item)
+                let rows = map(library.starters, item => shortcutRowData(item))
+                for item, i in rows ?? library.starters key item.id {
+                    ShortcutRow(shortcut: item)
                     if i < count(library.starters) - 1 { RowSeparator(inset: 44).margin(top: -1) }
                 }
             }

@@ -29,11 +29,11 @@ func installChatHistoryModelHooks() {
             return
         }
         showAboutCocoonModal(context: context)
-    }, getChatInterfaceTempState: { context, peerId in
+    }, getChatInterfaceTempState: { context, peerId, threadId in
         guard let context = context as? AccountContext else {
             return nil
         }
-        return context.getChatInterfaceTempState(peerId)
+        return context.getChatInterfaceTempState(peerId, threadId: threadId)
     }, isLite: { key in
         return isLite(key)
     }, textInputStateContextQueryRange: { inputState, includeContext in
@@ -61,8 +61,8 @@ func installChatHistoryModelHooks() {
         verifyAlert_button(for: window, information: information, ok: ok, successHandler: { _ in
             success()
         })
-    }, replaceEmojis: { attributed in
-        attributed.stringEmojiReplacements
+    }, replaceEmojis: { attributed, literalRanges in
+        attributed.stringEmojiReplacements(skipping: literalRanges)
     }, interactiveDiceEmojis: { appConfiguration in
         InteractiveEmojiConfiguration.with(appConfiguration: appConfiguration).emojis
     }, filterVisibleMessages: { account, messages in

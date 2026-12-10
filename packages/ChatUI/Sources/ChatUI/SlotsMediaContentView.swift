@@ -1,4 +1,5 @@
 import Cocoa
+import ChatPermissions
 import SceneEffects
 import Postbox
 import TelegramCore

@@ -13,7 +13,6 @@ import TelegramUtils
 import MessageUtils
 import ChatModeTypes
 import ChatHistoryModel
-import ChatUI
 import HiddenChats
 
 
@@ -149,16 +148,7 @@ public struct ForumUI {
         
         let controller = context.bindings.rootNavigation().controller as? ChatListChatController
         
-        if let controller = controller, controller.chatLocation.peerId == peerId, controller.chatLocation.threadId == threadId, controller.chatInteraction.mode == .history || controller.chatInteraction.mode.threadMode != nil {
-            origin.bind(controller)
-            if let messageId = messageId {
-                controller.chatInteraction.focusMessageId(nil, .init(messageId: messageId, string: nil), .CenterEmpty)
-            } else {
-                controller.scrollup()
-            }
-            if let initialAction = initialAction {
-                controller.chatInteraction.invokeInitialAction(animated: true,action: initialAction)
-            }
+        if let controller = controller, AppActions.perform(.chatFocusOrInvokeTopic, context, (controller, peerId, threadId, true, messageId, initialAction, { origin.bind(controller) })) == true {
             return origin.preserving(controller.ready.get())
         }
         
@@ -216,15 +206,7 @@ public struct ForumUI {
         
         let controller = context.bindings.rootNavigation().controller as? ChatListChatController
         
-        if let controller = controller, controller.chatLocation.peerId == context.peerId, controller.chatLocation.threadId == threadId {
-            if let messageId = messageId {
-                controller.chatInteraction.focusMessageId(nil, .init(messageId: messageId, string: nil), .CenterEmpty)
-            } else {
-                controller.scrollup()
-            }
-            if let initialAction = initialAction {
-                controller.chatInteraction.invokeInitialAction(animated: true,action: initialAction)
-            }
+        if let controller = controller, AppActions.perform(.chatFocusOrInvokeTopic, context, (controller, context.peerId, threadId, false, messageId, initialAction, nil)) == true {
             return controller.ready.get()
         }
         

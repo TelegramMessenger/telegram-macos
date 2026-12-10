@@ -62,4 +62,21 @@ final class ChatHeaderInlineLayoutTests: XCTestCase {
             XCTAssertEqual(frame.height, available.height)
         }
     }
+
+    func testPluginButtonKeepsItsPlaceBesideAnInlinePinnedMessageInWideHeaders() throws {
+        let left: CGFloat = 12
+        let clusterEdge: CGFloat = 1200 - 12 - 88 - 10
+        let reserve = ChatHeaderInlineLayout.pluginButtonReserve(buttonWidth: 120, available: clusterEdge - left, spacing: 10)
+        XCTAssertEqual(reserve, 130)
+        let pinned = try XCTUnwrap(ChatHeaderInlineLayout.pinnedFrame(in: CGRect(x: left, y: 12, width: clusterEdge - reserve - left, height: 40), preferredTitleWidth: 200, spacing: 10))
+        let plugin = CGRect(x: clusterEdge - 120, y: 12, width: 120, height: 40)
+        XCTAssertEqual(pinned.maxX + 10, plugin.minX)
+        let accessory = try XCTUnwrap(ChatHeaderInlineLayout.accessoryFrame(in: CGRect(x: left, y: 12, width: clusterEdge - reserve - left, height: 40), preferredTitleWidth: 220, spacing: 10))
+        XCTAssertFalse(accessory.intersects(plugin))
+    }
+
+    func testPluginButtonHidesOnlyWhenTheTitleWouldBeCramped() {
+        XCTAssertEqual(ChatHeaderInlineLayout.pluginButtonReserve(buttonWidth: 120, available: 256, spacing: 10), 130)
+        XCTAssertEqual(ChatHeaderInlineLayout.pluginButtonReserve(buttonWidth: 120, available: 255, spacing: 10), 0)
+    }
 }

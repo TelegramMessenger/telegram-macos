@@ -7,7 +7,7 @@ import Postbox
 import SwiftSignalKit
 import InputView
 import TelegramTheme
-import TelegramMedia
+import LottiePlayer
 
 public final class InlineStickerItem : NSObject {
 

@@ -2,10 +2,10 @@ import Foundation
 import TelegramCore
 import Postbox
 import RichTextEditorCore
-import RichTextEditorUI
+import RichTextEditorViews
 import InputView
 import TelegramUtils
-import InstantPageUI
+import InstantPageRendering
 
 // MARK: - Button action codec
 

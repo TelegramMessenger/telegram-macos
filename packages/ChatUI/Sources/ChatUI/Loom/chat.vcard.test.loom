@@ -1,0 +1,70 @@
+test "a contact without message names leaves the native title alone" {
+    handle("appear")
+    expectCall("vcard.setTitle", count: 0)
+}
+
+test "empty names send an empty native title" {
+    set(contactName: ["firstName": "", "lastName": ""])
+    handle("appear")
+    expectCall("vcard.setTitle", args: [""])
+}
+
+test "a last name alone has no leading space" {
+    set(contactName: ["firstName": "", "lastName": "Doe"])
+    handle("appear")
+    expectCall("vcard.setTitle", args: ["Doe"])
+}
+
+test "a first name alone keeps its trailing space" {
+    set(contactName: ["firstName": "Jane", "lastName": ""])
+    handle("appear")
+    expectCall("vcard.setTitle", args: ["Jane "])
+}
+
+test "both names are separated by one space" {
+    set(contactName: ["firstName": "Jane", "lastName": "Doe"])
+    handle("appear")
+    expectCall("vcard.setTitle", args: ["Jane Doe"])
+}
+
+test "the long right-to-left title retains its text" {
+    set(contactName: ["firstName": "ليلى", "lastName": "LongNameLongNameLongNameLongNameLongNameLongNameLongNameLongNameLongNameLongNameLongNameLongName"])
+    handle("appear")
+    expectCall("vcard.setTitle", args: ["ليلى LongNameLongNameLongNameLongNameLongNameLongNameLongNameLongNameLongNameLongNameLongNameLongName"])
+}
+
+test "a name matching a localization key stays literal" {
+    set(contactName: ["firstName": "", "lastName": "Modal.OK"])
+    handle("appear")
+    expectCall("vcard.setTitle", args: ["Modal.OK"])
+}
+
+test "empty details show no contact rows" {
+    scenario("empty")
+    expect(count(state("card").fields) == 0)
+    expect(!element("field.phone").exists && !element("field.job_company").exists)
+}
+
+test "a single phone row renders the formatted value and copies the original" {
+    scenario("phone")
+    expect(element("field.phone").text == "home +15550100")
+    expect(!element("field.address").exists)
+    tap("copy.phone")
+    expectCall("vcard.copy", args: ["  +15550100  "])
+    expectCall("ui.toast", args: ["Copied to Clipboard"])
+}
+
+test "multiple details keep their order and nullable account labels" {
+    scenario("multiple")
+    expect(element("field.phone").text == "home")
+    expect(element("field.address").text == "other")
+    expect(element("field.job_company").text == "job")
+    expect(element("field.job_title").text == "title")
+    expect(element("field.social").text == "Social")
+    expect(element("field.im").text == "")
+    expect(element("field.phone").frame.y < element("field.address").frame.y)
+    expect(element("field.address").frame.y < element("field.job_company").frame.y)
+    expect(element("field.job_company").frame.y < element("field.job_title").frame.y)
+    expect(element("field.job_title").frame.y < element("field.social").frame.y)
+    expect(element("field.social").frame.y < element("field.im").frame.y)
+}

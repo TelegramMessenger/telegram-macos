@@ -1,22 +1,22 @@
 import Foundation
+import IdentifiedEquatable
 import Postbox
 import TelegramCore
 import SwiftSignalKit
-import Postbox
 
-public struct FetchManagerLocationEntryId: Hashable {
+public struct FetchManagerLocationEntryId: ValueEquatable, Hashable {
     public let location: FetchManagerLocation
     public let resourceId: MediaResourceId
     public let locationKey: FetchManagerLocationKey
     
-    public static func ==(lhs: FetchManagerLocationEntryId, rhs: FetchManagerLocationEntryId) -> Bool {
-        if lhs.location != rhs.location {
+    public func isValueEqual(to rhs: FetchManagerLocationEntryId) -> Bool {
+        if self.location != rhs.location {
             return false
         }
-        if lhs.resourceId != rhs.resourceId {
+        if self.resourceId != rhs.resourceId {
             return false
         }
-        if lhs.locationKey != rhs.locationKey {
+        if self.locationKey != rhs.locationKey {
             return false
         }
         return true

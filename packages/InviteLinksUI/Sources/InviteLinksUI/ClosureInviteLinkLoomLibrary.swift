@@ -1,6 +1,7 @@
 import Cocoa
 import FoundationUtils
 import InAppSettings
+import FeatureNavigation
 import InputDataUI
 import InputView
 import Localization

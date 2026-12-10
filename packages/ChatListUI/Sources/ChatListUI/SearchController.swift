@@ -11,19 +11,16 @@ import TelegramTheme
 import TelegramUtils
 import Strings
 import LocalAnimations
-import AlertsUI
+import BasicAlerts
 import ShortPeerRow
-import WebAppUI
-import StoriesUI
 import ChatHistoryModel
-import ChatUI
 import ChatModeTypes
 import AppAnalytics
 import HiddenChats
 import LoomCore
 import LoomUI
+import FeatureNavigation
 import InputDataUI
-import StarsUI
 
 extension SearchMessagesLocation {
     public func withUpdatedSouce(_ source: SearchController.MessaagesSourceValue) -> SearchMessagesLocation {
@@ -428,8 +425,7 @@ func makeSearchMessageRow(_ entry: ChatListSearchEntry, arguments: SearchControl
     if let sourcePeerId = savedSource {
         id = .chatList(sourcePeerId)
         mode = .savedMessages(sourcePeerId.toInt64())
-    } else if let data = threadInfo, let threadId = message.replyAttribute?.threadMessageId {
-        let threadId = Int64(threadId.id)
+    } else if let data = threadInfo, let threadId = message.threadId {
         mode = .topic(threadId, data)
         id = .forum(threadId)
     } else {
@@ -486,7 +482,7 @@ func openSearchMiniApp(_ entry: ChatListSearchEntry, arguments: SearchController
     switch entry {
     case .localPeer, .recentlySearch:
         guard let peer = entry.searchPeer, peer.botInfo?.flags.contains(.hasWebApp) == true else { return }
-        BrowserStateContext.get(arguments.context).open(tab: .mainapp(bot: .init(peer), source: .generic))
+        AppActions.perform(.featureOpenMainMiniApp, arguments.context, .init(peer))
         _ = arguments.context.engine.peers.addRecentlySearchedPeer(peerId: peer.id).start()
     case .message:
         guard let item = makeSearchMessageRow(entry, arguments: arguments, initialSize: .zero), item.miniAppCaption != nil else { return }
@@ -651,6 +647,35 @@ public enum SearchControllerMessaagesSourceValue {
         }
     }
     
+}
+
+private func forumSearchThreadInfo(context: any AccountContextProtocol, target: SearchControllerTarget, result: SearchMessagesResult) -> Signal<[MessageId: MessageHistoryThreadData], NoError> {
+    guard case let .forum(peerId) = target else {
+        return .single(result.threadInfo)
+    }
+    let missing = result.messages.filter { $0.id.peerId == peerId && result.threadInfo[$0.id] == nil && $0.threadId != nil }
+    let threadIds = Set(missing.compactMap { $0.threadId })
+    guard !threadIds.isEmpty else {
+        return .single(result.threadInfo)
+    }
+    let lookups = threadIds.map { threadId in
+        context.engine.data.get(TelegramEngine.EngineData.Item.Messages.ThreadInfo(peerId: peerId, threadId: threadId)) |> map { (threadId, $0) }
+    }
+    return combineLatest(lookups) |> map { pairs in
+        var threadInfo = result.threadInfo
+        var byThread: [Int64: MessageHistoryThreadData] = [:]
+        for (threadId, data) in pairs {
+            if let data {
+                byThread[threadId] = data
+            }
+        }
+        for message in missing {
+            if let threadId = message.threadId, let data = byThread[threadId] {
+                threadInfo[message.id] = data
+            }
+        }
+        return threadInfo
+    }
 }
 
 public enum SearchControllerTarget {
@@ -867,7 +892,7 @@ public class SearchController<Context: AccountContextProtocol>: GenericViewContr
             DispatchQueue.main.async { pageDidComplete(request) }
         }
         let viewOnStageSignal: Signal<Bool, NoError> = viewOnStage |> filter { $0 } |> distinctUntilChanged
-        let searchItemsForInput = { (globalTags: SearchTags, query: String?, approveGlobalPostState: ApprovedGlobalPostQueryState?, forumTopicIconId: Int64?, messagesSourceValue: Signal<MessaagesSourceValue, NoError>) -> Signal<([ChatListSearchEntry], Bool, Bool, SearchMessagesState?, SearchMessagesResult?, SearchScope?), NoError> in
+        func searchItemsForInput(_ globalTags: SearchTags, _ query: String?, _ approveGlobalPostState: ApprovedGlobalPostQueryState?, _ forumTopicIconId: Int64?, _ messagesSourceValue: Signal<MessaagesSourceValue, NoError>) -> Signal<([ChatListSearchEntry], Bool, Bool, SearchMessagesState?, SearchMessagesResult?, SearchScope?), NoError> {
             let query = query ?? ""
             if case let .forum(peerId) = target, let forumTopicIconId {
                 guard options.contains(.chats) else {
@@ -900,7 +925,7 @@ public class SearchController<Context: AccountContextProtocol>: GenericViewContr
                 
                 switch link {
                 case let .followResolvedName(_, username, _, _, context, _, _):
-                    foundQueryPeers.set(HiddenChatsEntry.shared.cleared(for: query) |> mapToSignal { _ in AppActions.perform(.chatInterfaceResolveUsername, context, username) ?? .single(nil) })
+                    foundQueryPeers.set(HiddenChatsEntry.shared.cleared(for: query) |> mapToSignal { _ in AppActions.perform(.chatResolveUsername, context, username) ?? .single(nil) })
                 default:
                     foundQueryPeers.set(.single(nil))
                 }
@@ -908,9 +933,10 @@ public class SearchController<Context: AccountContextProtocol>: GenericViewContr
                 var all = query.transformKeyboard
                 all.insert(query.lowercased(), at: 0)
                 all = all.uniqueElements
-                let localPeers:Signal<([RenderedPeer], [PeerId: UnreadSearchBadge], EngineDataMap<TelegramEngine.EngineData.Item.Peer.StoryStats>.Result), NoError> = combineLatest(all.map {
-                    return context.account.postbox.searchPeers(query: $0) |> map {
-                        $0.filter { peer in
+                let perQuerySignals: [Signal<[RenderedPeer], NoError>] = all.map { (term: String) -> Signal<[RenderedPeer], NoError> in
+                    let raw: Signal<[RenderedPeer], NoError> = context.account.postbox.searchPeers(query: term)
+                    return raw |> map { (peers: [RenderedPeer]) -> [RenderedPeer] in
+                        peers.filter { peer in
                             if let listType = globalTags.listType {
                                 switch listType {
                                 case .channels:
@@ -925,21 +951,26 @@ public class SearchController<Context: AccountContextProtocol>: GenericViewContr
                             }
                         }
                     }
-                }) |> map { result in
+                }
+                let uniqueLocalPeers: Signal<[RenderedPeer], NoError> = combineLatest(perQuerySignals) |> map { (result: [[RenderedPeer]]) -> [RenderedPeer] in
                     var seen = Set<PeerId>()
                     return Array(result.joined()).filter { seen.insert($0.peerId).inserted }
-                } |> mapToSignal { peers in
-                    searchUnreadBadges(postbox: context.account.postbox, peers: peers.map { ($0.peerId, $0.peer) }, requiresMembership: false)
-                    |> map { (peers, $0) }
-                } |> mapToSignal { peers, unread in
-                        
-                        return context.engine.data.subscribe(
-                            EngineDataMap(
-                                peers.map { $0.peerId }.map(TelegramEngine.EngineData.Item.Peer.StoryStats.init(id:))
-                            )
-                        ) |> map { stats in
-                            return (peers, unread, stats)
-                        }
+                }
+                let localPeersWithUnread: Signal<([RenderedPeer], [PeerId: UnreadSearchBadge]), NoError> = uniqueLocalPeers |> mapToSignal { (peers: [RenderedPeer]) -> Signal<([RenderedPeer], [PeerId: UnreadSearchBadge]), NoError> in
+                    let badges: Signal<[PeerId: UnreadSearchBadge], NoError> = searchUnreadBadges(postbox: context.account.postbox, peers: peers.map { ($0.peerId, $0.peer) }, requiresMembership: false)
+                    return badges |> map { (unread: [PeerId: UnreadSearchBadge]) -> ([RenderedPeer], [PeerId: UnreadSearchBadge]) in
+                        (peers, unread)
+                    }
+                }
+                let localPeers: Signal<([RenderedPeer], [PeerId: UnreadSearchBadge], EngineDataMap<TelegramEngine.EngineData.Item.Peer.StoryStats>.Result), NoError> = localPeersWithUnread |> mapToSignal { (peers: [RenderedPeer], unread: [PeerId: UnreadSearchBadge]) -> Signal<([RenderedPeer], [PeerId: UnreadSearchBadge], EngineDataMap<TelegramEngine.EngineData.Item.Peer.StoryStats>.Result), NoError> in
+                    let storyStats: Signal<EngineDataMap<TelegramEngine.EngineData.Item.Peer.StoryStats>.Result, NoError> = context.engine.data.subscribe(
+                        EngineDataMap(
+                            peers.map { $0.peerId }.map(TelegramEngine.EngineData.Item.Peer.StoryStats.init(id:))
+                        )
+                    )
+                    return storyStats |> map { (stats: EngineDataMap<TelegramEngine.EngineData.Item.Peer.StoryStats>.Result) -> ([RenderedPeer], [PeerId: UnreadSearchBadge], EngineDataMap<TelegramEngine.EngineData.Item.Peer.StoryStats>.Result) in
+                        (peers, unread, stats)
+                    }
                 }
                 
                 
@@ -951,18 +982,20 @@ public class SearchController<Context: AccountContextProtocol>: GenericViewContr
                 let location: SearchMessagesLocation
                 switch target {
                 case let .common(groupId):
-                    foundLocalPeers = query.hasPrefix("#") || query.hasPrefix("$") || !options.contains(.chats) || !globalTags.isEmpty ? .single([]) : combineLatest(localPeers, context.account.postbox.loadedPeerWithId(context.peerId), foundQueryPeers.get())
-                        |> map { peers, accountPeer, inLinkPeer -> [ChatListSearchEntry] in
+                    if query.hasPrefix("#") || query.hasPrefix("$") || !options.contains(.chats) || !globalTags.isEmpty {
+                        foundLocalPeers = .single([])
+                    } else {
+                        let localInput = combineLatest(localPeers, context.account.postbox.loadedPeerWithId(context.peerId), foundQueryPeers.get())
+                        foundLocalPeers = localInput |> map { peers, accountPeer, inLinkPeer -> [ChatListSearchEntry] in
                             var entries: [ChatListSearchEntry] = []
-                            
-                            
+
                             if query.isSavedMessagesText {
                                 entries.append(.savedMessages(accountPeer))
                                 ids[accountPeer.id] = accountPeer.id
                             }
-                            
+
                             var index = 1
-                            
+
                             if let peer = inLinkPeer {
                                 if ids[peer.id] == nil {
                                     ids[peer.id] = peer.id
@@ -970,72 +1003,73 @@ public class SearchController<Context: AccountContextProtocol>: GenericViewContr
                                     index += 1
                                 }
                             }
-                            
+
                             for rendered in peers.0 {
                                 if ids[rendered.peerId] == nil {
                                     ids[rendered.peerId] = rendered.peerId
                                     if let peer = rendered.chatMainPeer {
-                                        var wrapper:SearchSecretChatWrapper? = nil
+                                        var wrapper: SearchSecretChatWrapper? = nil
                                         if rendered.peers[rendered.peerId] is TelegramSecretChat {
                                             wrapper = SearchSecretChatWrapper(peerId: rendered.peerId)
                                         }
                                         entries.append(.localPeer(rendered, index, wrapper, peers.1[rendered.peerId] ?? .none, true, true, peers.2[peer.id] ?? nil))
                                         index += 1
                                     }
-                                    
                                 }
-                                
                             }
                             return entries
+                        }
                     }
-                    
+
                     if groupId != .root {
                         location = .general(scope: .everywhere, groupId: groupId, tags: nil, minDate: nil, maxDate: nil, folderId: nil, communityId: nil)
                         foundRemotePeers = .single(([], [], false))
                     } else {
                         location = globalTags.location(.allChats, communityId: communityId)
                         if globalTags.isEmpty {
-                        
                             let adPeers: Signal<[AdPeer], NoError>
-                            
+
                             if query.length >= 4 {
                                 adPeers = combineLatest(context.engine.peers.searchAdPeers(query: query), searchAdState) |> map { peers, state in
-                                    let peers = peers.filter({
-                                        !state.exclude.contains($0.opaqueId) && !state.excludeAll
-                                    })
-                                    return peers
+                                    peers.filter { !state.exclude.contains($0.opaqueId) && !state.excludeAll }
                                 }
                             } else {
                                 adPeers = .single([])
                             }
-                            
-                            foundRemotePeers = query.hasPrefix("#") || query.hasPrefix("$") || !options.contains(.chats) || !globalTags.isEmpty || globalTags.listType == .bots ? .single(([], [], false)) : .single(([], [], true)) |> then(HiddenChatsEntry.shared.cleared(for: query) |> mapToSignal { _ in combineLatest(context.engine.contacts.searchRemotePeers(query: query, scope: globalTags.scope(.allChats)), adPeers) }
-                                |> delay(0.2, queue: prepareQueue)
-                                |> map { (founds, adPeers) -> ([FoundPeer], [FoundPeer], [AdPeer]) in
-                                    return (founds.0.filter { found -> Bool in
-                                        let first = ids[found.peer.id] == nil
-                                        ids[found.peer.id] = found.peer.id
-                                        return first
-                                    }, founds.1.filter { found -> Bool in
-                                        let first = ids[found.peer.id] == nil
-                                        ids[found.peer.id] = found.peer.id
-                                        return first
-                                    }, adPeers)
-                                
-                                 }
-                                |> mapToSignal { peers -> Signal<([FoundPeer], [FoundPeer], [PeerId : UnreadSearchBadge], [AdPeer]), NoError> in
-                                    let all = peers.0 + peers.1
-                                    return searchUnreadBadges(postbox: context.account.postbox, peers: all.map { ($0.peer.id, $0.peer._asPeer()) }, requiresMembership: true)
-                                    |> map { (peers.0, peers.1, $0, peers.2) }
+
+                            if query.hasPrefix("#") || query.hasPrefix("$") || !options.contains(.chats) || !globalTags.isEmpty || globalTags.listType == .bots {
+                                foundRemotePeers = .single(([], [], false))
+                            } else {
+                                let rawRemote: Signal<(([FoundPeer], [FoundPeer]), [AdPeer]), NoError> = HiddenChatsEntry.shared.cleared(for: query) |> mapToSignal { _ in
+                                    combineLatest(context.engine.contacts.searchRemotePeers(query: query, scope: globalTags.scope(.allChats)), adPeers)
                                 }
-                                |> map { _local, _remote, unread, adPeers -> ([ChatListSearchEntry], [ChatListSearchEntry], Bool) in
+                                let delayedRemote: Signal<(([FoundPeer], [FoundPeer]), [AdPeer]), NoError> = rawRemote |> delay(0.2, queue: prepareQueue)
+                                let dedupedRemote: Signal<([FoundPeer], [FoundPeer], [AdPeer]), NoError> = delayedRemote |> map { (founds, adPeers) -> ([FoundPeer], [FoundPeer], [AdPeer]) in
+                                    let localFiltered = founds.0.filter { found -> Bool in
+                                        let first = ids[found.peer.id] == nil
+                                        ids[found.peer.id] = found.peer.id
+                                        return first
+                                    }
+                                    let globalFiltered = founds.1.filter { found -> Bool in
+                                        let first = ids[found.peer.id] == nil
+                                        ids[found.peer.id] = found.peer.id
+                                        return first
+                                    }
+                                    return (localFiltered, globalFiltered, adPeers)
+                                }
+                                let remoteWithUnread: Signal<([FoundPeer], [FoundPeer], [PeerId: UnreadSearchBadge], [AdPeer]), NoError> = dedupedRemote |> mapToSignal { peers -> Signal<([FoundPeer], [FoundPeer], [PeerId: UnreadSearchBadge], [AdPeer]), NoError> in
+                                    let all = peers.0 + peers.1
+                                    let badges: Signal<[PeerId: UnreadSearchBadge], NoError> = searchUnreadBadges(postbox: context.account.postbox, peers: all.map { ($0.peer.id, $0.peer._asPeer()) }, requiresMembership: true)
+                                    return badges |> map { (peers.0, peers.1, $0, peers.2) }
+                                }
+                                let remoteMapped: Signal<([ChatListSearchEntry], [ChatListSearchEntry], Bool), NoError> = remoteWithUnread |> map { _local, _remote, unread, adPeers -> ([ChatListSearchEntry], [ChatListSearchEntry], Bool) in
                                     var local: [ChatListSearchEntry] = []
                                     var index = 1000
                                     for peer in _local {
                                         local.append(.localPeer(.init(peer), index, nil, unread[peer.peer.id] ?? .none, true, true, nil))
                                         index += 1
                                     }
-                                    
+
                                     var remote: [ChatListSearchEntry] = []
                                     index = 10001
                                     if !adPeers.isEmpty {
@@ -1044,13 +1078,16 @@ public class SearchController<Context: AccountContextProtocol>: GenericViewContr
                                             index += 1
                                         }
                                     }
-                                
+
                                     for peer in _remote {
                                         remote.append(.globalPeer(peer, unread[peer.peer.id] ?? .none, index, nil))
                                         index += 1
                                     }
                                     return (local, remote, false)
-                                })
+                                }
+                                let initialRemote: Signal<([ChatListSearchEntry], [ChatListSearchEntry], Bool), NoError> = .single(([], [], true))
+                                foundRemotePeers = initialRemote |> then(remoteMapped)
+                            }
                         } else {
                             foundRemotePeers = .single(([], [], false))
                         }
@@ -1164,14 +1201,17 @@ public class SearchController<Context: AccountContextProtocol>: GenericViewContr
                     }
                     
                     return signal
-                        |> map { result -> ([ChatListSearchEntry], Bool, SearchMessagesState?, SearchMessagesResult?, SearchScope?) in
+                        |> mapToSignal { result -> Signal<((SearchMessagesResult, SearchMessagesState), [MessageId: MessageHistoryThreadData]), NoError> in
+                            return forumSearchThreadInfo(context: context, target: target, result: result.0) |> map { (result, $0) }
+                        }
+                        |> map { result, forumThreadInfo -> ([ChatListSearchEntry], Bool, SearchMessagesState?, SearchMessagesResult?, SearchScope?) in
                             
                             var entries: [ChatListSearchEntry] = []
                             var index = 20001
                             for message in result.0.messages {
                                 switch target {
                                 case .forum:
-                                    if let threadInfo = result.0.threadInfo[message.id] {
+                                    if let threadInfo = forumThreadInfo[message.id] {
                                         entries.append(.message(message, query, result.0.readStates[message.id.peerId], threadInfo, index))
                                         index += 1
                                     }
@@ -1190,14 +1230,18 @@ public class SearchController<Context: AccountContextProtocol>: GenericViewContr
                 }
                 
                 let foundRemoteMessages: Signal<([ChatListSearchEntry], Bool, SearchMessagesState?, SearchMessagesResult?, SearchScope?), NoError>
-                
-                foundRemoteMessages = !options.contains(.messages) ? .single(([], false, nil, nil, nil)) : .single(([], true, nil, nil, nil)) |> then(HiddenChatsEntry.shared.cleared(for: query) |> mapToSignal { _ in remoteSearch })
+                if !options.contains(.messages) {
+                    foundRemoteMessages = .single(([], false, nil, nil, nil))
+                } else {
+                    let initialMessages: Signal<([ChatListSearchEntry], Bool, SearchMessagesState?, SearchMessagesResult?, SearchScope?), NoError> = .single(([], true, nil, nil, nil))
+                    let clearedRemote: Signal<([ChatListSearchEntry], Bool, SearchMessagesState?, SearchMessagesResult?, SearchScope?), NoError> = HiddenChatsEntry.shared.cleared(for: query) |> mapToSignal { _ in remoteSearch }
+                    foundRemoteMessages = initialMessages |> then(clearedRemote)
+                }
 
-                
-                
                 let hashtagSearch: Signal<([ChatListSearchEntry], Bool, CachedSearchMessages?), NoError>
                 if globalTags.isEmpty, query.hasPrefix("#") || query.hasPrefix("$") {
-                    hashtagSearch = .single(([], false, nil)) |> then(context.engine.messages.searchHashtagPosts(hashtag: query.replacingOccurrences(of: "[#$]", with: "", options: .regularExpression), state: nil, limit: 100) |> map { result in
+                    let rawHashtag = context.engine.messages.searchHashtagPosts(hashtag: query.replacingOccurrences(of: "[#$]", with: "", options: .regularExpression), state: nil, limit: 100)
+                    let mappedHashtag: Signal<([ChatListSearchEntry], Bool, CachedSearchMessages?), NoError> = rawHashtag |> map { result -> ([ChatListSearchEntry], Bool, CachedSearchMessages?) in
                         var entries: [ChatListSearchEntry] = []
                         var index = 20001
                         for message in result.0.messages {
@@ -1214,16 +1258,19 @@ public class SearchController<Context: AccountContextProtocol>: GenericViewContr
                                 entries.append(.message(message, query, result.0.readStates[message.id.peerId], result.0.threadInfo[message.id], index))
                                 index += 1
                             }
-                            
                         }
                         return (entries, result.0.totalCount > 3, CachedSearchMessages(result: result.0, state: result.1))
-                    } |> delay(0.2, queue: .mainQueue()))
+                    }
+                    let delayedHashtag: Signal<([ChatListSearchEntry], Bool, CachedSearchMessages?), NoError> = mappedHashtag |> delay(0.2, queue: .mainQueue())
+                    let initialHashtag: Signal<([ChatListSearchEntry], Bool, CachedSearchMessages?), NoError> = .single(([], false, nil))
+                    hashtagSearch = initialHashtag |> then(delayedHashtag)
                 } else {
                     hashtagSearch = .single(([], false, nil))
                 }
-                
-                return combineLatest(queue: prepareQueue, foundLocalPeers, foundRemotePeers, foundRemoteMessages, isRevealed, globalStorySearchState, hashtagSearch, messagesSourceValue)
-                    |> map { localPeers, remotePeers, remoteMessages, isRevealed, storySearchState, hashtagSearch, messagesSourceValue -> ([ChatListSearchEntry], Bool, SearchMessagesState?, SearchMessagesResult?, SearchScope?) in
+
+                let combinedSearch = combineLatest(queue: prepareQueue, foundLocalPeers, foundRemotePeers, foundRemoteMessages, isRevealed, globalStorySearchState, hashtagSearch, messagesSourceValue)
+                return combinedSearch
+                    |> map { localPeers, remotePeers, remoteMessages, isRevealed, storySearchState, hashtagSearch, messagesSourceValue -> ([ChatListSearchEntry], Bool, Bool, SearchMessagesState?, SearchMessagesResult?, SearchScope?) in
                         
                         assertUniqueSearchEntries(remotePeers.0)
                         assertUniqueSearchEntries(remotePeers.1)
@@ -1311,9 +1358,7 @@ public class SearchController<Context: AccountContextProtocol>: GenericViewContr
                             entries.append(.loadingPlaceholder)
                         }
 
-                        return (entries, remotePeers.2 || remoteMessages.1, remoteMessages.2, remoteMessages.3, remoteMessages.4)
-                    } |> map { value in
-                        return (value.0, value.1, false, value.2, value.3, value.4)
+                        return (entries, remotePeers.2 || remoteMessages.1, false, remoteMessages.2, remoteMessages.3, remoteMessages.4)
                     }
                 
             } else if query.isEmpty, let listType = globalTags.listType, listType != .globalPosts {
@@ -1383,7 +1428,8 @@ public class SearchController<Context: AccountContextProtocol>: GenericViewContr
 
                 
                 
-                return combineLatest(queue: prepareQueue, channels, isChannelsRevealed, localChannels, recommendedApps, recentApps) |> map { channels, isChannelsRevealed, localChannels, recommendedApps, recentApps -> ([ChatListSearchEntry], Bool) in
+                let combinedDirectory = combineLatest(queue: prepareQueue, channels, isChannelsRevealed, localChannels, recommendedApps, recentApps)
+                return combinedDirectory |> map { channels, isChannelsRevealed, localChannels, recommendedApps, recentApps -> ([ChatListSearchEntry], Bool, Bool, SearchMessagesState?, SearchMessagesResult?, SearchScope?) in
                     var entries:[ChatListSearchEntry] = []
                     var i:Int = 0
                     var ids:[PeerId:PeerId] = [:]
@@ -1511,9 +1557,7 @@ public class SearchController<Context: AccountContextProtocol>: GenericViewContr
                     
                     
                     
-                    return (entries.sorted(by: <), false)
-                } |> map {value in
-                    return (value.0, value.1, true, nil, nil, nil)
+                    return (entries.sorted(by: <), false, true, nil, nil, nil)
                 }
                 
             } else if let listType = globalTags.listType, listType == .globalPosts {
@@ -1581,74 +1625,81 @@ public class SearchController<Context: AccountContextProtocol>: GenericViewContr
 
             } else if options.contains(.chats), target.isCommon {
 
-                let recently = context.engine.peers.recentlySearchedPeers() |> mapToSignal { recently -> Signal<[PeerView], NoError> in
-                    return combineLatest(recently.map {context.account.postbox.peerView(id: $0.peer.peerId)})
-                } |> map { peerViews -> [PeerView] in
-                    return peerViews.filter { peerView in
+                let recentViews: Signal<[PeerView], NoError> = context.engine.peers.recentlySearchedPeers() |> mapToSignal { recently -> Signal<[PeerView], NoError> in
+                    combineLatest(recently.map { context.account.postbox.peerView(id: $0.peer.peerId) })
+                }
+                let filteredRecentViews: Signal<[PeerView], NoError> = recentViews |> map { peerViews -> [PeerView] in
+                    peerViews.filter { peerView in
                         if let group = peerViewMainPeer(peerView) as? TelegramGroup, group.migrationReference != nil {
                             return false
                         }
                         return true
                     }
-                } |> mapToSignal { peerViews -> Signal<([PeerView], [PeerId: UnreadSearchBadge], EngineDataMap<TelegramEngine.EngineData.Item.Peer.StoryStats>.Result), NoError> in
-                    return context.account.postbox.unreadMessageCountsView(items: peerViews.map {.peer(id: $0.peerId, handleThreads: peerViewMainPeer($0).map { TelegramUtilsHooks.shared.peerIsForum($0) } == true)}) |> map { values -> ([PeerView], [PeerId: UnreadSearchBadge]) in
-                            
-                            var unread:[PeerId: UnreadSearchBadge] = [:]
-                            for peerView in peerViews {
-                                let isMuted = peerView.isMuted
-                                let unreadCount = values.count(for: .peer(id: peerView.peerId, handleThreads: peerViewMainPeer(peerView).map { TelegramUtilsHooks.shared.peerIsForum($0) } == true))
-                                if let unreadCount = unreadCount, unreadCount > 0 {
-                                    unread[peerView.peerId] = isMuted ? .muted(unreadCount) : .unmuted(unreadCount)
-                                }
+                }
+                let recentWithStats: Signal<([PeerView], [PeerId: UnreadSearchBadge], EngineDataMap<TelegramEngine.EngineData.Item.Peer.StoryStats>.Result), NoError> = filteredRecentViews |> mapToSignal { peerViews -> Signal<([PeerView], [PeerId: UnreadSearchBadge], EngineDataMap<TelegramEngine.EngineData.Item.Peer.StoryStats>.Result), NoError> in
+                    let unreadItems: [UnreadMessageCountsItem] = peerViews.map { .peer(id: $0.peerId, handleThreads: peerViewMainPeer($0).map { TelegramUtilsHooks.shared.peerIsForum($0) } == true) }
+                    let unreadMapped: Signal<([PeerView], [PeerId: UnreadSearchBadge]), NoError> = context.account.postbox.unreadMessageCountsView(items: unreadItems) |> map { values -> ([PeerView], [PeerId: UnreadSearchBadge]) in
+                        var unread: [PeerId: UnreadSearchBadge] = [:]
+                        for peerView in peerViews {
+                            let isMuted = peerView.isMuted
+                            let unreadCount = values.count(for: .peer(id: peerView.peerId, handleThreads: peerViewMainPeer(peerView).map { TelegramUtilsHooks.shared.peerIsForum($0) } == true))
+                            if let unreadCount = unreadCount, unreadCount > 0 {
+                                unread[peerView.peerId] = isMuted ? .muted(unreadCount) : .unmuted(unreadCount)
                             }
-                            return (peerViews, unread)
-                    } |> mapToSignal { peerViews, unread in
-                        return context.engine.data.subscribe(
+                        }
+                        return (peerViews, unread)
+                    }
+                    return unreadMapped |> mapToSignal { peerViews, unread -> Signal<([PeerView], [PeerId: UnreadSearchBadge], EngineDataMap<TelegramEngine.EngineData.Item.Peer.StoryStats>.Result), NoError> in
+                        let statsSignal = context.engine.data.subscribe(
                             EngineDataMap(
                                 peerViews.map { $0.peerId }.map(TelegramEngine.EngineData.Item.Peer.StoryStats.init(id:))
                             )
-                        ) |> map { stats in
-                            return (peerViews, unread, stats)
+                        )
+                        return statsSignal |> map { stats in
+                            (peerViews, unread, stats)
                         }
                     }
-                    
-                } |> deliverOnPrepareQueue
-                
-                let top: Signal<([Peer], [PeerId : UnreadSearchBadge], [PeerId : Bool]), NoError> = context.engine.peers.recentPeers() |> mapToSignal { recent in
+                }
+                let recently: Signal<([PeerView], [PeerId: UnreadSearchBadge], EngineDataMap<TelegramEngine.EngineData.Item.Peer.StoryStats>.Result), NoError> = recentWithStats |> deliverOnPrepareQueue
+
+                let topRaw: Signal<([Peer], [PeerId: UnreadSearchBadge], [PeerId: Bool]), NoError> = context.engine.peers.recentPeers() |> mapToSignal { recent -> Signal<([Peer], [PeerId: UnreadSearchBadge], [PeerId: Bool]), NoError> in
                     switch recent {
                     case .disabled:
                         return .single(([], [:], [:]))
                     case let .peers(peers):
-                        return combineLatest(peers.map {context.account.postbox.peerView(id: $0.id)}) |> mapToSignal { peerViews -> Signal<([Peer], [PeerId: UnreadSearchBadge], [PeerId : Bool]), NoError> in
-                            return context.account.postbox.unreadMessageCountsView(items: peerViews.map {.peer(id: $0.peerId, handleThreads: peerViewMainPeer($0).map { TelegramUtilsHooks.shared.peerIsForum($0) } == true)}) |> map { values in
-                                    
-                                    var peers:[Peer] = []
-                                    var unread:[PeerId: UnreadSearchBadge] = [:]
-                                    var online: [PeerId : Bool] = [:]
-                                    for peerView in peerViews {
-                                        if let peer = peerViewMainPeer(peerView) {
-                                            var isActive:Bool = false
-                                            if let presence = peerView.peerPresences[peer.id] as? TelegramUserPresence {
-                                                let timestamp = CFAbsoluteTimeGetCurrent() + NSTimeIntervalSince1970
-                                                (_, isActive, _) = userPresenceText(presence, timeDifference: context.timeDifference, relativeTo: Int32(timestamp))
-                                            }
-                                            let isMuted = peerView.isMuted
-                                            let unreadCount = values.count(for: .peer(id: peerView.peerId, handleThreads: peerViewMainPeer(peerView).map { TelegramUtilsHooks.shared.peerIsForum($0) } == true))
-                                            if let unreadCount = unreadCount, unreadCount > 0 {
-                                                unread[peerView.peerId] = isMuted ? .muted(unreadCount) : .unmuted(unreadCount)
-                                            }
-                                           
-                                            online[peer.id] = isActive
-                                            peers.append(peer)
+                        let viewsSignal: Signal<[PeerView], NoError> = combineLatest(peers.map { context.account.postbox.peerView(id: $0.id) })
+                        return viewsSignal |> mapToSignal { peerViews -> Signal<([Peer], [PeerId: UnreadSearchBadge], [PeerId: Bool]), NoError> in
+                            let unreadItems: [UnreadMessageCountsItem] = peerViews.map { .peer(id: $0.peerId, handleThreads: peerViewMainPeer($0).map { TelegramUtilsHooks.shared.peerIsForum($0) } == true) }
+                            return context.account.postbox.unreadMessageCountsView(items: unreadItems) |> map { values -> ([Peer], [PeerId: UnreadSearchBadge], [PeerId: Bool]) in
+                                var peers: [Peer] = []
+                                var unread: [PeerId: UnreadSearchBadge] = [:]
+                                var online: [PeerId: Bool] = [:]
+                                for peerView in peerViews {
+                                    if let peer = peerViewMainPeer(peerView) {
+                                        var isActive: Bool = false
+                                        if let presence = peerView.peerPresences[peer.id] as? TelegramUserPresence {
+                                            let timestamp = CFAbsoluteTimeGetCurrent() + NSTimeIntervalSince1970
+                                            (_, isActive, _) = userPresenceText(presence, timeDifference: context.timeDifference, relativeTo: Int32(timestamp))
                                         }
+                                        let isMuted = peerView.isMuted
+                                        let unreadCount = values.count(for: .peer(id: peerView.peerId, handleThreads: peerViewMainPeer(peerView).map { TelegramUtilsHooks.shared.peerIsForum($0) } == true))
+                                        if let unreadCount = unreadCount, unreadCount > 0 {
+                                            unread[peerView.peerId] = isMuted ? .muted(unreadCount) : .unmuted(unreadCount)
+                                        }
+
+                                        online[peer.id] = isActive
+                                        peers.append(peer)
                                     }
-                                    return (peers, unread, online)
                                 }
+                                return (peers, unread, online)
+                            }
                         }
                     }
-                } |> deliverOnPrepareQueue
-                
-                return combineLatest(queue: prepareQueue, context.account.postbox.loadedPeerWithId(context.peerId), top, recently, statePromise) |> map { user, top, recent, state -> ([ChatListSearchEntry], Bool) in
+                }
+                let top: Signal<([Peer], [PeerId: UnreadSearchBadge], [PeerId: Bool]), NoError> = topRaw |> deliverOnPrepareQueue
+
+                let combinedRecent = combineLatest(queue: prepareQueue, context.account.postbox.loadedPeerWithId(context.peerId), top, recently, statePromise)
+                return combinedRecent |> map { user, top, recent, state -> ([ChatListSearchEntry], Bool, Bool, SearchMessagesState?, SearchMessagesResult?, SearchScope?) in
                     var entries:[ChatListSearchEntry] = []
                     var i:Int = 0
                     var ids:[PeerId:PeerId] = [:]
@@ -1687,9 +1738,7 @@ public class SearchController<Context: AccountContextProtocol>: GenericViewContr
                         entries.append(.emptySearch)
                     }
                     
-                    return (entries.sorted(by: <), false)
-                } |> map { value in
-                    return (value.0, value.1, true, nil, nil, nil)
+                    return (entries.sorted(by: <), false, true, nil, nil, nil)
                 }
             } else {
                 switch target {
@@ -2065,10 +2114,10 @@ public class SearchController<Context: AccountContextProtocol>: GenericViewContr
         }, setPeerAsTag: { peer in
             setPeerAsTag?(peer)
         }, openStory: { index in
-            ChatUIHooks.shared.showStories(context, false, index, true)
+            AppActions.perform(.chatShowStories, context, (false, index, true))
         }, openStorySearch: { [weak self] state in
             if let query = self?.query {
-                if let controller = StoryFoundListController(context: context, source: .hashtag(self?.searchTags?.peerTag, query), presentation: theme, existingsContext: self?.globalStorySearchContext) {
+                if let controller = AppActions.perform(.featureMakeStoryFoundListController, context, (.hashtag(self?.searchTags?.peerTag, query), theme, self?.globalStorySearchContext, nil)) ?? nil {
                     showModal(with: controller, for: context.window)
                 }
             }
@@ -2281,13 +2330,7 @@ public class SearchController<Context: AccountContextProtocol>: GenericViewContr
             } else if index == 20000 {
                 if case let .custom(_, .showAsMessages(onlyMy)) = state {
                     let query = (self.query ?? "").replacingOccurrences(of: "[#$]", with: "", options: .regularExpression)
-                    let customChatContents = HashtagSearchGlobalChatContents(context: context, kind: .searchHashtag(hashtag: query, onlyMy: onlyMy), query: query, onlyMy: onlyMy, initialState: self.hasResultsForScope ? self.currentMessagesSearchState : nil)
-                    let current = context.bindings.rootNavigation().controller as? ChatController<Context>
-                    if case .searchHashtag(query, onlyMy) = current?.mode.customChatContents?.kind {
-                        current?.navigationController?.view.shake()
-                    } else {
-                        context.bindings.rootNavigation().push(ChatAdditionController(context: context, chatLocation: .peer(context.peerId), mode: .customChatContents(contents: customChatContents)))
-                    }
+                    AppActions.perform(.chatShowHashtagSearchMessages, context, (context.bindings.rootNavigation(), query, onlyMy, self.hasResultsForScope ? self.currentMessagesSearchState : nil))
                 }
             } else {
                 switch state {
@@ -2357,12 +2400,9 @@ public class SearchController<Context: AccountContextProtocol>: GenericViewContr
         let hasScope = searchTags?.listType != nil
         let close = forceClose || (messageId == nil && !isGlobal && !hasScope)
 
-        if let message, let tags = self.searchTags {
-            let current = context.bindings.rootNavigation().controller as? ChatController<Context>
+        if let message, let tags = self.searchTags, tags.publicPosts || tags.myMessages {
             let query = (self.query ?? "").replacingOccurrences(of: "[#$]", with: "", options: .regularExpression)
-            
-            if case .searchHashtag(query, tags.myMessages) = current?.mode.customChatContents?.kind, tags.publicPosts || tags.myMessages {
-                current?.focusExistingMessage(message)
+            if AppActions.perform(.chatFocusHashtagSearchMessage, context, (context.bindings.rootNavigation().controller, query, tags.myMessages, message)) == true {
                 return
             }
         }

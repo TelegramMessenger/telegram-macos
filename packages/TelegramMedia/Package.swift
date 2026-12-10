@@ -17,9 +17,13 @@ let package = Package(
         // Dependencies declare other packages that this package depends on.
         // .package(url: /* package url */, from: "1.0.0"),
         .package(name: "SharedCore", path: "../SharedCore"),
-        .package(name: "TelegramMediaPlayer", path: "../../submodules/telegram-ios/submodules/MediaPlayer"),
-        .package(name: "HLSPlayback", path: "../HLSPlayback"),
-        .package(name: "MediaDecodeXPC", path: "../MediaDecodeXPC"),
+        .package(name: "AudioRecording", path: "../AudioRecording"),
+        .package(name: "GIFPlayer", path: "../GIFPlayer"),
+        .package(name: "MediaBoxAsset", path: "../MediaBoxAsset"),
+        .package(name: "LottiePlayer", path: "../LottiePlayer"),
+        .package(name: "MediaPlayerCore", path: "../MediaPlayerCore"),
+        .package(name: "ChunkMediaPlayer", path: "../ChunkMediaPlayer"),
+        .package(name: "VideoPreload", path: "../VideoPreload"),
     ],
     targets: [
         // Targets are the basic building blocks of a package. A target can define a module or a test suite.
@@ -30,9 +34,13 @@ let package = Package(
             name: "TelegramMedia",
             dependencies: ["AudioFeatureExtraction",
                            .product(name: "SharedCore", package: "SharedCore"),
-                           .product(name: "TelegramMediaPlayer", package: "TelegramMediaPlayer", condition: nil),
-                           .product(name: "HLSPlayback", package: "HLSPlayback", condition: nil),
-                           .product(name: "MediaDecodeXPC", package: "MediaDecodeXPC"),
+                           .product(name: "AudioRecording", package: "AudioRecording"),
+                           .product(name: "GIFPlayer", package: "GIFPlayer"),
+                           .product(name: "MediaBoxAsset", package: "MediaBoxAsset"),
+                           .product(name: "LottiePlayer", package: "LottiePlayer"),
+                           .product(name: "MediaPlayerCore", package: "MediaPlayerCore"),
+                           .product(name: "ChunkMediaPlayer", package: "ChunkMediaPlayer"),
+                           .product(name: "VideoPreload", package: "VideoPreload"),
                           ],
             path: "Sources"),
     ]

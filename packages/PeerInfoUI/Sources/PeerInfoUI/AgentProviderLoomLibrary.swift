@@ -68,7 +68,7 @@ public enum AgentProviderLoomLibrary {
                 "id": .string(provider.id),
                 "name": .string(provider.name),
                 "vendor": .string(provider.vendor),
-                "keyUrl": .string(provider.keyUrl ?? ""),
+                "keyUrl": provider.keyUrl.map(Value.string) ?? .null,
                 "icon": .string("agentProvider:\(emoji):\(provider.name)"),
             ])
         })])

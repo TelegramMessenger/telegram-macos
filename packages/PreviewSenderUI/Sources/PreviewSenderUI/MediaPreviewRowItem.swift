@@ -5,36 +5,32 @@ import HostedRows
 import TGUIKit
 import SwiftSignalKit
 import Postbox
-import ImageCanvasUI
+import ChatHistoryModel
 import TelegramTheme
 import Localization
 import TelegramContext
 import TelegramUtils
 import TelegramMediaResources
-import TelegramMediaUtils
-import MessageUtils
-import AvatarEditorUI
-import ChatUI
+import TelegramMediaImages
+import StickerPreview
+import MediaSenderTypes
+import LottiePlayer
 
 class MediaPreviewRowItem: HostedRowItem {
-    
-    
-
 
     let media: Media
     fileprivate let context: any AccountContextProtocol
     private let _stableId = arc4random()
-    fileprivate let parameters: ChatMediaLayoutParameters?
-    fileprivate let chatInteraction: ChatInteraction
+    fileprivate let parameters: (any PreviewSenderMediaParametersHost)?
     fileprivate let edit:()->Void
     fileprivate let paint:()->Void
     fileprivate let delete: (()->Void)?
-    fileprivate let editedData: EditedImageData?
+    fileprivate let editedData: OpaqueEditedImageData?
     fileprivate let theme: TelegramPresentationTheme
     fileprivate let payAmount: Int64?
     fileprivate let renderingPreview: CGImage?
     private let maxSingleHeight: CGFloat?
-    init(_ initialSize: NSSize, media: Media, context: any AccountContextProtocol, theme: TelegramPresentationTheme, editedData: EditedImageData? = nil, isSpoiler: Bool, payAmount: Int64?, renderingPreview: CGImage? = nil, maxSingleHeight: CGFloat? = nil, edit:@escaping()->Void = {}, paint:@escaping()->Void = {}, delete: (()->Void)? = nil) {
+    init(_ initialSize: NSSize, media: Media, context: any AccountContextProtocol, theme: TelegramPresentationTheme, editedData: OpaqueEditedImageData? = nil, isSpoiler: Bool, payAmount: Int64?, renderingPreview: CGImage? = nil, maxSingleHeight: CGFloat? = nil, edit:@escaping()->Void = {}, paint:@escaping()->Void = {}, delete: (()->Void)? = nil) {
         self.renderingPreview = renderingPreview
         self.maxSingleHeight = maxSingleHeight
         self.edit = edit
@@ -45,15 +41,7 @@ class MediaPreviewRowItem: HostedRowItem {
         self.theme = theme
         self.payAmount = payAmount
         self.editedData = editedData
-        self.chatInteraction = ChatInteraction(chatLocation: .peer(PeerId(0)), context: context)
-        if let media = media as? TelegramMediaFile {
-            parameters = ChatMediaLayoutParameters.layout(for: media, isWebpage: false, chatInteraction: chatInteraction, presentation: .make(theme: theme), automaticDownload: true, isIncoming: false, autoplayMedia: AutoplayMediaPreferences.defaultSettings)
-        } else {
-            parameters = ChatMediaLayoutParameters(presentation: .make(theme: theme), media: media)
-        }
-        
-        parameters?.forceSpoiler = isSpoiler || payAmount != nil
-        parameters?.payAmount = payAmount
+        self.parameters = PreviewSenderChatHooks.shared.makeMediaParameters(media, context, theme, isSpoiler, payAmount)
         
         super.init(initialSize)
         _ = makeSize(initialSize.width, oldWidth: 0)
@@ -85,7 +73,7 @@ class MediaPreviewRowItem: HostedRowItem {
     }
     
     override var identifier: String {
-        return "\(ChatLayoutUtils.contentNode(for: media))"
+        return PreviewSenderChatHooks.shared.mediaContentIdentifier(media)
     }
     
     override var height: CGFloat {
@@ -107,11 +95,7 @@ class MediaPreviewRowItem: HostedRowItem {
     }
     
     override var layoutSize: NSSize {
-        return ChatLayoutUtils.contentSize(for: media, with: initialSize.width - (media.isInteractiveMedia ? 20 : 80))
-    }
-    
-    public func contentNode() -> ChatMediaContentView.Type {
-        return ChatLayoutUtils.contentNode(for: media)
+        return PreviewSenderChatHooks.shared.mediaContentSize(media, initialSize.width - (media.isInteractiveMedia ? 20 : 80))
     }
     
     override func viewClass() -> AnyClass {
@@ -152,38 +136,10 @@ class MediaPreviewRowItem: HostedRowItem {
 fileprivate class MediaPreviewRowView : HostedRowView, ModalPreviewRowViewProtocol {
     
     func fileAtPoint(_ point: NSPoint) -> (QuickPreviewMedia, NSView?)? {
-        if let contentNode = contentNode {
-            if contentNode is VideoStickerContentView {
-                if let file = contentNode.media as? TelegramMediaFile {
-                    let reference = contentNode.parent != nil ? FileMediaReference.message(message: MessageReference(contentNode.parent!), media: file) : FileMediaReference.standalone(media: file)
-                    return (.file(reference, GifPreviewModalView.self), contentNode)
-                }
-            } else if contentNode is ChatInteractiveContentView {
-                if let image = contentNode.media as? TelegramMediaImage {
-                    let reference = contentNode.parent != nil ? ImageMediaReference.message(message: MessageReference(contentNode.parent!), media: image) : ImageMediaReference.standalone(media: image)
-                    return (.image(reference, ImagePreviewModalView.self), contentNode)
-                }
-            } else if contentNode is MediaAnimatedStickerView {
-                if let file = contentNode.media as? TelegramMediaFile {
-                    let reference = contentNode.parent != nil ? FileMediaReference.message(message: MessageReference(contentNode.parent!), media: file) : FileMediaReference.standalone(media: file)
-                    return (.file(reference, AnimatedStickerPreviewModalView.self), contentNode)
-                }
-            } else if contentNode is ChatFileContentView {
-                if let file = contentNode.media as? TelegramMediaFile, file.isGraphicFile, let mediaId = file.id, let dimension = file.dimensions {
-                    var representations: [TelegramMediaImageRepresentation] = []
-                    representations.append(contentsOf: file.previewRepresentations)
-                    representations.append(TelegramMediaImageRepresentation(dimensions: dimension, resource: file.resource, progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false))
-                    let image = TelegramMediaImage(imageId: mediaId, representations: representations, immediateThumbnailData: file.immediateThumbnailData, reference: nil, partialReference: file.partialReference, flags: [])
-                    let reference = contentNode.parent != nil ? ImageMediaReference.message(message: MessageReference(contentNode.parent!), media: image) : ImageMediaReference.standalone(media: image)
-                    return (.image(reference, ImagePreviewModalView.self), contentNode)
-                }
-            }
-        }
-        
-        return nil
+        return contentHost?.quickPreviewMedia(includeExtendedTypes: true)
     }
     
-    var contentNode:ChatMediaContentView?
+    var contentHost: (any PreviewSenderMediaContentViewHost)?
     let editControl: MediaPreviewEditControl = MediaPreviewEditControl()
     override var needsDisplay: Bool {
         get {
@@ -191,12 +147,16 @@ fileprivate class MediaPreviewRowView : HostedRowView, ModalPreviewRowViewProtoc
         }
         set {
             super.needsDisplay = true
-            contentNode?.needsDisplay = true
+            contentHost?.setNeedsDisplay(true)
         }
     }
     
     override func forceClick(in location: NSPoint) {
-        _ = contentNode?.previewMediaIfPossible()
+        _ = contentHost?.previewMediaIfPossible()
+    }
+
+    override func showContextMenu(_ event: NSEvent) {
+        nextResponder?.rightMouseDown(with: event)
     }
     
     override func updateMouse(animated: Bool) {
@@ -223,7 +183,7 @@ fileprivate class MediaPreviewRowView : HostedRowView, ModalPreviewRowViewProtoc
     }
     
     override func shakeView() {
-        contentNode?.shake()
+        contentHost?.shake()
     }
     override var backdorColor: NSColor {
         return .clear
@@ -233,11 +193,13 @@ fileprivate class MediaPreviewRowView : HostedRowView, ModalPreviewRowViewProtoc
         super.set(item: item, animated: animated)
         guard let item = item as? MediaPreviewRowItem else { return }
         
-        if contentNode == nil || !contentNode!.isKind(of: item.contentNode())  {
-            self.contentNode?.removeFromSuperview()
-            let node = item.contentNode()
-            self.contentNode = node.init(frame:NSZeroRect)
-            self.addSubview(self.contentNode!)
+        if contentHost == nil || contentHost?.contentIdentifier != item.identifier {
+            self.contentHost?.view.removeFromSuperview()
+            let host = PreviewSenderChatHooks.shared.makeMediaContentView(item.media)
+            self.contentHost = host
+            if let view = host?.view {
+                self.addSubview(view)
+            }
             addSubview(editControl)
             updateMouse(animated: animated)
         }
@@ -255,16 +217,16 @@ fileprivate class MediaPreviewRowView : HostedRowView, ModalPreviewRowViewProtoc
             item?.delete?()
         }, editedData: item.editedData)
         
-        self.contentNode?.update(with: item.media, size: item.contentSize, context: item.context, parent: nil, parameters: item.parameters, animated: animated)
-        if let contentNode {
-            updateMediaPreviewRendering(item.renderingPreview, in: contentNode, animated: animated)
+        self.contentHost?.update(with: item.media, size: item.contentSize, context: item.context, parameters: item.parameters, animated: animated, positionFlags: nil)
+        if let contentView = contentHost?.view {
+            updateMediaPreviewRendering(item.renderingPreview, in: contentView, animated: animated)
         }
     }
     
     override func layout() {
         super.layout()
-        guard let contentNode = contentNode else {return}
-        contentNode.setFrameOrigin(12, 6)
+        guard let contentView = contentHost?.view else {return}
+        contentView.setFrameOrigin(12, 6)
         if editControl.isInteractiveMedia {
             editControl.setFrameOrigin(NSMakePoint(frame.width - editControl.frame.width - 20, frame.height - editControl.frame.height - 20))
         } else {
@@ -273,7 +235,7 @@ fileprivate class MediaPreviewRowView : HostedRowView, ModalPreviewRowViewProtoc
     }
     
     open override func interactionContentView(for innerId: AnyHashable, animateIn: Bool ) -> NSView {
-        if let content = self.contentNode?.interactionContentView(for: innerId, animateIn: animateIn) {
+        if let content = self.contentHost?.interactionContentView(for: innerId, animateIn: animateIn) {
             return content
         }
         return self
@@ -286,13 +248,13 @@ fileprivate class MediaPreviewRowView : HostedRowView, ModalPreviewRowViewProtoc
     
     override var backgroundColor: NSColor {
         didSet {
-            contentNode?.backgroundColor = backdorColor
+            contentHost?.setBackgroundColor(backdorColor)
         }
     }
     
     override func viewWillMove(toSuperview newSuperview: NSView?) {
         if newSuperview == nil {
-            self.contentNode?.willRemove()
+            self.contentHost?.willRemove()
         }
     }
     

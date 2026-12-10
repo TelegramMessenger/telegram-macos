@@ -11,12 +11,12 @@ import TelegramTheme
 import TelegramContext
 import InlineStickers
 import TelegramUtils
+import FeatureNavigation
 import InputDataUI
 import AvatarUI
-import AlertsUI
+import ModalAlerts
 import TelegramMediaUtils
 import TelegramMedia
-import LocalAnimations
 import CurrencyFormat
 import SceneEffects
 import DateUtils
@@ -99,8 +99,8 @@ public enum StarTransactionLoomLibrary {
         libraries.implementAction("starTransaction.openStars") { _, call in
             session.openStars(call: call)
         }
-        libraries.implementAction("starTransaction.convertToStars") { _, call in
-            session.convertToStars(call: call)
+        libraries.implementAction("starTransaction.convertToStars") { args, call in
+            session.convertToStars(event: args.first?.asString ?? "", call: call)
         }
         libraries.implementAction("starTransaction.toggleProfileVisibility") { _, _ in
             session.toggleProfileVisibility()
@@ -213,10 +213,10 @@ public enum StarTransactionLoomLibrary {
         static let badgeInlineExtra: CGFloat = 16
         static let badgeVerticalPadding: CGFloat = 4
 
-        func badgeLayout() -> LoomHostTextLayout? {
+        func badgeLayout(maxWidth: CGFloat) -> LoomHostTextLayout? {
             guard !badgeText.isEmpty else { return nil }
             let text = NSAttributedString.initialize(string: badgeText, color: badgeColor ?? theme.colors.accent, font: .normal(.small))
-            return TextSystem.shapeAttributedText(text, maxWidth: .greatestFiniteMagnitude, alignment: .natural, lineLimit: 1)
+            return TextSystem.shapeAttributedText(text, maxWidth: max(1, maxWidth), alignment: .natural)
         }
 
         func rightColumnWidth(rightWidth: CGFloat, basicWidth: CGFloat, hasLeft: Bool) -> CGFloat {
@@ -365,6 +365,14 @@ public enum StarTransactionLoomLibrary {
             var lastState = state
             update(snapshotValue())
 
+            if let deadline = conversionDeadline, deadline > Int(context.timestamp) {
+                let remaining = Double(deadline - Int(context.timestamp)) + 1
+                disposable.add((Signal<Void, NoError>.single(Void()) |> delay(remaining, queue: .mainQueue())).start(next: { [weak self] in
+                    guard let self else { return }
+                    update(self.snapshotValue())
+                }))
+            }
+
             var lastAppearance = appAppearance
             disposable.add((appearanceSignal |> deliverOnMainQueue).startStrict(next: { [weak self] appearance in
                 guard appearance != lastAppearance, let self else { return }
@@ -484,33 +492,44 @@ public enum StarTransactionLoomLibrary {
                 case let .generic(gift):
                     return gift.file
                 case let .unique(gift):
-                    return gift.file ?? LocalAnimatedSticker.bestForStarsGift(abs(state.transaction.count.amount.value)).file
+                    return gift.file ?? starsBestGiftStickerFile(starsAmount: abs(state.transaction.count.amount.value))
                 }
             case .unavailableGift:
-                return state.transaction.starGift?.generic?.file ?? LocalAnimatedSticker.bestForStarsGift(abs(state.transaction.count.amount.value)).file
+                return state.transaction.starGift?.generic?.file ?? starsBestGiftStickerFile(starsAmount: abs(state.transaction.count.amount.value))
             case .tonGift:
-                return LocalAnimatedSticker.bestForTonGift(abs(state.transaction.count.amount.value)).file
+                return starsBestGiftStickerFile(tonAmount: abs(state.transaction.count.amount.value))
             default:
                 if state.currency == .ton {
-                    return LocalAnimatedSticker.bestForTonGift(abs(state.transaction.count.amount.value)).file
+                    return starsBestGiftStickerFile(tonAmount: abs(state.transaction.count.amount.value))
                 }
-                return state.transaction.starGift?.generic?.file ?? state.transaction.starGift?.unique?.file ?? LocalAnimatedSticker.bestForStarsGift(abs(state.transaction.count.amount.value)).file
+                return state.transaction.starGift?.generic?.file ?? state.transaction.starGift?.unique?.file ?? starsBestGiftStickerFile(starsAmount: abs(state.transaction.count.amount.value))
             }
         }
 
+        static let defaultConversionPeriod: Int32 = 90 * 24 * 60 * 60
+
+        var conversionDeadline: Int? {
+            guard reference != nil, state.transaction.date > 0,
+                  case let .starGift(_, convertStars, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _) = purpose,
+                  convertStars != nil else {
+                return nil
+            }
+            let period = context.appConfiguration.getGeneralValue("stargifts_convert_period_max", orElse: Self.defaultConversionPeriod)
+            return Int(state.transaction.date) + Int(max(0, period))
+        }
+
         func convertQuote() -> Value {
-            guard reference != nil, let peer = initialPeer,
+            guard let peer = initialPeer, let deadline = conversionDeadline,
                   case let .starGift(_, convertStars, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _) = purpose,
                   let convertStars else {
                 return .null
             }
-            let periodMax = context.appConfiguration.getGeneralValue("stargifts_convert_period_max", orElse: 300) + (state.transaction.date - Int32(context.timeDifference))
             let dateFormatter = makeNewDateFormatter()
             dateFormatter.dateStyle = .medium
             dateFormatter.timeStyle = .none
-            let until = dateFormatter.string(from: Date(timeIntervalSince1970: TimeInterval(periodMax)))
+            let until = dateFormatter.string(from: Date(timeIntervalSince1970: TimeInterval(deadline) - context.timeDifference))
             return .record([
-                "deadline": .int(Int(periodMax)),
+                "deadline": .int(deadline),
                 "now": .int(Int(context.timestamp)),
                 "peerTitle": .string(peer._asPeer().displayTitle),
                 "stars": .int(Int(convertStars)),
@@ -570,14 +589,18 @@ public enum StarTransactionLoomLibrary {
             }
         }
 
-        func convertToStars(call: LoomCall) {
-            guard let reference else { return }
+        func convertToStars(event: String, call: LoomCall) {
+            guard let reference, let deadline = conversionDeadline, Int(context.timestamp) < deadline else {
+                call.send(event, [.bool(false)])
+                return
+            }
             if let profileContext {
                 profileContext.convertStarGift(reference: reference)
             } else {
                 _ = context.engine.payments.convertStarGift(reference: reference).start()
             }
             PlayConfetti(for: window(for: call), stars: true)
+            call.send(event, [.bool(true)])
         }
 
         func toggleProfileVisibility() {
@@ -723,16 +746,16 @@ public enum StarTransactionLoomLibrary {
                 let peerIdText = String(peer.id.toInt64())
                 items.append(ContextMenuItem(peer._asPeer().displayTitle, handler: {
                     call.send(event, [.string(peerIdText)])
-                }, itemImage: MenuAnimation.menu_open_profile.value))
+                }, itemImage: LoomAppMenuHooks.menuAnimationIcon("menu_open_profile")))
                 if let username = peer.addressName {
                     items.append(ContextMenuItem("\(username)", handler: {
                         call.send(event, [.string(peerIdText)])
-                    }, itemImage: MenuAnimation.menu_atsign.value))
+                    }, itemImage: LoomAppMenuHooks.menuAnimationIcon("menu_atsign")))
                 }
                 if case let .known(about) = data.1, let about, !about.isEmpty {
                     items.append(ContextMenuItem(about, handler: {
                         call.send(event, [.string(peerIdText)])
-                    }, itemImage: MenuAnimation.menu_bio.value, removeTail: false, overrideWidth: 200))
+                    }, itemImage: LoomAppMenuHooks.menuAnimationIcon("menu_bio"), removeTail: false, overrideWidth: 200))
                 }
                 view.showMenu(items)
             })
@@ -805,6 +828,7 @@ public enum StarTransactionLoomLibrary {
                 "starrefPeer": Self.peerValue(state.starrefPeer), "paidPeer": Self.peerValue(state.paidPeer),
                 "ownerPeer": Self.peerValue(state.ownerPeer), "author": Self.peerValue(state.author),
                 "hasReference": .bool(reference != nil), "referenceChannel": referenceChannel,
+                "convertDeadline": conversionDeadline.map { .int($0) } ?? .null, "now": .int(Int(context.timestamp)),
                 "flagGift": .bool(tx.flags.contains(.isGift)), "refund": .bool(tx.flags.contains(.isRefund)),
                 "reaction": .bool(tx.flags.contains(.isReaction)), "resale": .bool(tx.flags.contains(.isStarGiftResale)),
                 "auction": .bool(tx.flags.contains(.isStarGiftAuctionBid)),
@@ -941,20 +965,14 @@ public enum StarTransactionLoomLibrary {
             let maxLeft = leftSizes.compactMap { $0?.width }.max().map { $0 + 20 } ?? 0
             let rightWidth = tableWidth - 40 - maxLeft
             let basicWidth = tableWidth - 40
-            var badgesByText: [Data: (color: NSColor?, layout: LoomHostTextLayout)] = [:]
-            let badgeLayouts = rowModels.map { row -> LoomHostTextLayout? in
-                guard !row.badgeText.isEmpty else { return nil }
-                let key = Data(row.badgeText.utf8)
-                if let badge = badgesByText[key], badge.color == row.badgeColor {
-                    return badge.layout
-                }
-                guard let layout = row.badgeLayout() else { return nil }
-                badgesByText[key] = (row.badgeColor, layout)
-                return layout
+            let badgeLayouts = rowModels.indices.map { index -> LoomHostTextLayout? in
+                let row = rowModels[index]
+                return row.badgeLayout(maxWidth: row.rightColumnWidth(rightWidth: rightWidth, basicWidth: basicWidth, hasLeft: leftSizes[index] != nil) - 10)
             }
             let badgeWrapped = rowModels.indices.map { index in
-                rowModels[index].isBadgeWrapped(rightWidth: rightWidth, basicWidth: basicWidth, hasLeft: leftSizes[index] != nil,
-                                                badgeWidth: badgeLayouts[index]?.size.width ?? 0)
+                (badgeLayouts[index]?.lines.count ?? 0) > 1
+                    || rowModels[index].isBadgeWrapped(rightWidth: rightWidth, basicWidth: basicWidth, hasLeft: leftSizes[index] != nil,
+                                                       badgeWidth: badgeLayouts[index]?.size.width ?? 0)
             }
             let rightLayouts = rowModels.indices.map { index in
                 let row = rowModels[index]
@@ -1238,12 +1256,12 @@ public enum StarTransactionLoomLibrary {
             let key = String(name.dropFirst("emoji:starTx.".count))
             var holder: InlineStickerItemLayer?
             if key == "star" {
-                let file = LocalAnimatedSticker.star_currency_new.file
+                let file = starsBundleStickerFile("star_currency_new")
                 holder = InlineStickerItemLayer(account: account, inlinePacksContext: nil, emoji: .init(fileId: file.fileId.id, file: file, emoji: clown), size: size, playPolicy: .loop, textColor: theme.colors.text, contentDidUpdate: { image in
                     update(image, false)
                 })
             } else if key == "ton" || key == "ton.green" || key == "ton.red" {
-                let file = LocalAnimatedSticker.ton_logo.file
+                let file = starsBundleStickerFile("ton_logo")
                 let tint: NSColor? = key == "ton.green" ? theme.colors.greenUI : (key == "ton.red" ? theme.colors.redUI : nil)
                 holder = InlineStickerItemLayer(account: account, inlinePacksContext: nil, emoji: .init(fileId: file.fileId.id, file: file, emoji: clown, color: tint), size: size, playPolicy: .loop, textColor: tint ?? theme.colors.text, contentDidUpdate: { image in
                     update(image, false)

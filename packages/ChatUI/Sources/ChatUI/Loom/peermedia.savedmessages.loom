@@ -21,12 +21,19 @@ import "./chat.history.drawn.reactions.loom"
 import "./chat.history.drawn.poll.loom"
 import "./chat.history.drawn.dots.loom"
 
-state data = ["ready": false, "loading": true, "wallpaper": false, "rows": []] from peerMediaSavedMessages.state()
+state data = ["ready": false, "query": "", "hasHistory": false, "hasSearchResult": false, "isEmbeddedInProfile": false, "bubbled": false, "rows": []] from peerMediaSavedMessages.state()
 state search = ["active": false, "query": "", "responder": false]
 state rows = []
 state chromeHover = -1
 state ix = [:]
 state live = [:]
+
+func historyLoading() = data.query == "" ? !data.hasHistory : !data.hasSearchResult
+
+func countryList(names) {
+    let n = count(names)
+    return n == 1 ? names[0] : join(slice(names, 0, n - 1), ", ") + l10n("ChatMessageMenuItems.AndJoiner") + names[n - 1]
+}
 
 on savedToggleSearch() {
     emit("savedEditSearch", !search.active, "", false)
@@ -39,26 +46,30 @@ on savedEditSearch(active, query, responder) {
 }
 
 on scrollEnd() {
-    if search.query == "" && !data.loading { peerMediaSavedMessages.page("older") }
+    if search.query == "" && !historyLoading() { peerMediaSavedMessages.page("older") }
 }
 
 on savedScrollTop() {
-    if search.query == "" && !data.loading { peerMediaSavedMessages.page("newer") }
+    if search.query == "" && !historyLoading() { peerMediaSavedMessages.page("newer") }
 }
 
 on savedVote(row, options, submit) { peerMediaSavedMessages.vote(row, options, submit) }
 on savedClosePoll(row) { peerMediaSavedMessages.closePoll(row) }
 on savedRevealMedia(row, message) { peerMediaSavedMessages.revealMedia(row, message) }
-on savedVoteFailed(text) {
-    if text == nil {
-        ui.info(l10n("UnknownError"))
+on savedVoteFailed(restriction) {
+    let countries = restriction.countries
+    if count(countries) > 0 {
+        ui.toast(l10n("ChatMessageMenuItems.OnlyUsersFromCountriesCanVote", countryList(countries)))
+    } else if restriction.restrictToSubscribers {
+        let name = restriction.channelName
+        ui.toast(name == "" ? l10n("ChatMessageMenuItems.OnlyOldSubscribersCanVote") : l10n("ChatMessageMenuItems.OnlySubscribersOfCanVote", name))
     } else {
-        ui.toast(text)
+        ui.info(l10n("UnknownError"))
     }
 }
 
 ZStack {
-    if data.wallpaper { Wallpaper().fillWidth().fillHeight() }
+    if !data.isEmbeddedInProfile && data.bubbled { Wallpaper().fillWidth().fillHeight() }
     ScrollView {
         VStack(spacing: 0) {
             if count(rows) > 0 { SectionGap() }
@@ -130,7 +141,7 @@ ZStack {
             if count(rows) > 0 { SectionGap() }
         }.fillWidth()
     }.fillWidth().fillHeight()
-    if data.loading {
+    if historyLoading() {
         LoadingState().id("saved_loading").accessibility(l10n("VoiceOver.Common.Loading"))
     } else if count(data.rows) == 0 {
         VStack {

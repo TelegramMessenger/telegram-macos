@@ -6,6 +6,7 @@ import TelegramCore
 import TelegramContext
 import TelegramUtils
 import TelegramTheme
+import FeatureNavigation
 import InputDataUI
 import AppAnalytics
 import Localization

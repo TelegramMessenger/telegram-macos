@@ -112,9 +112,7 @@ public enum SettingsLoomScreens {
             return MessagesPrivacyLoomLibrary.make(context: context, noPaidMessages: noPaidMessages, globalSettings: globalSettings, updated: updated)
         }
         LoomScreenRegistry.registerScreen("settings.privacy.messages.price", bundle: .module, requiresAccount: true) { _, _ in
-            LoomScreenConfiguration(
-                libraries: MessagesPrivacyLoomLibrary.makePriceEditor()
-            )
+            LoomScreenConfiguration()
         }
         LoomScreenRegistry.registerScreen("settings.newtheme", bundle: .module, requiresAccount: true) { _, arguments in
             guard let context = arguments.context else { return nil }

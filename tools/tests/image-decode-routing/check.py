@@ -22,7 +22,7 @@ remote_files = [
     'packages/TelegramMediaUtils/Sources/TelegramMediaUtils/FetchVideoMediaResource.swift',
     'packages/TelegramMediaUtils/Sources/TelegramMediaUtils/CGImageExtensions.swift',
     'packages/TelegramUtils/Sources/TelegramUtils/StickerImage.swift',
-    'packages/TelegramMedia/Sources/LottiePlayer.swift',
+    'packages/LottiePlayer/Sources/LottiePlayer/LottiePlayer.swift',
     'packages/ChatHistoryModel/Sources/ChatHistoryModel/SenderController.swift',
     'packages/TelegramTheme/Sources/TelegramTheme/ThumbUtils.swift',
     'packages/PreviewSenderUI/Sources/PreviewSenderUI/PreviewSenderLoomLibrary.swift',

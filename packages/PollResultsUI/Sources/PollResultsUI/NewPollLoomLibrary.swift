@@ -5,16 +5,16 @@ import Postbox
 import SwiftSignalKit
 import TGUIKit
 import InputView
-import ChatHistoryModel
+import FilePanelHooks
 import InputDataUI
 import Localization
 import TelegramContext
 import TelegramTheme
 import TelegramUtils
-import TelegramMediaUtils
+import TelegramMediaImages
+import MediaSenderTypes
 import FoundationUtils
 import Strings
-import FilePanels
 import LoomCore
 import LoomUI
 import LoomTelegram
@@ -215,7 +215,7 @@ private final class NewPollSession {
 
     private func generateAndUpload(path: String, isFile: Bool, slotKey: String) {
         let preparedPath: Signal<String, NoError>
-        if !isFile, photoExts.contains(path.nsstring.pathExtension.lowercased()) {
+        if !isFile, FeatureFilePanelsHooks.photoExts.contains(path.nsstring.pathExtension.lowercased()) {
             preparedPath = isolatedImageSignal(URL(fileURLWithPath: path)) |> mapToSignal { image -> Signal<String, NoError> in
                 guard let image else { return .single(path) }
                 return putToTemp(image: image, compress: true)
@@ -244,12 +244,12 @@ private final class NewPollSession {
     func pickMedia(slot: String, kind: String, anchorId: String, call: LoomCall) {
         switch kind {
         case "photoVideo":
-            filePanel(with: mediaExts, allowMultiple: false, for: context.window) { [weak self] paths in
+            FeatureFilePanelsHooks.filePanel(with: FeatureFilePanelsHooks.mediaExts, allowMultiple: false, for: context.window) { [weak self] paths in
                 guard let path = paths?.first else { return }
                 self?.generateAndUpload(path: path, isFile: false, slotKey: slot)
             }
         case "file":
-            filePanel(with: nil, allowMultiple: false, for: context.window) { [weak self] paths in
+            FeatureFilePanelsHooks.filePanel(with: nil, allowMultiple: false, for: context.window) { [weak self] paths in
                 guard let path = paths?.first else { return }
                 self?.generateAndUpload(path: path, isFile: true, slotKey: slot)
             }
@@ -299,12 +299,11 @@ private final class NewPollSession {
 
     func pickEmoji(event: String, field: String, anchorId: String, call: LoomCall) {
         guard let view = call.origin as? LoomView, let control = view.popoverAnchor(id: anchorId) else { return }
-        guard let emojis = ChatHistoryModelHooks.shared.makeEmojiPicker(context, { [weak self] sticker, _, _, _, _ in
-            let file = sticker.file._parse()
+        guard let emojis = PollResultsHooks.shared.makeEmojiPicker?(context, { [weak self] file in
             self?.customEmojiFiles[file.fileId.id] = file
             let text = file.customEmojiText ?? file.stickerText ?? clown
             call.send(event, [.string(field), .string(text), .string(String(file.fileId.id))])
-        }, { string, _ in
+        }, { string in
             call.send(event, [.string(field), .string(string), .null])
         }) else { return }
         showPopover(for: control, with: emojis)

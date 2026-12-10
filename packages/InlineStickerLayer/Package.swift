@@ -7,8 +7,9 @@ let benchSettings: [SwiftSetting] = ProcessInfo.processInfo.environment["LOOM_BE
 
 let deps: [(String, String)] = [
     ("TelegramUtils", "../TelegramUtils"),
-    ("TelegramMedia", "../TelegramMedia"),
+    ("LottiePlayer", "../LottiePlayer"),
     ("SharedCore", "../SharedCore"),
+    ("LoomNativeShimmer", "../LoomNativeShimmer"),
     ("InlineStickers", "../InlineStickers"),
     ("TelegramTheme", "../TelegramTheme"),
     ("TelegramContext", "../TelegramContext"),

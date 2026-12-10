@@ -9,7 +9,6 @@ import TelegramContext
 import InlineStickers
 import TelegramUtils
 import TelegramMedia
-import LocalAnimations
 import InputView
 import InlineStickerLayer
 import AvatarUI
@@ -105,7 +104,7 @@ public final class GiftCardsLoom {
         }
     }
 
-    public func record(_ option: GiftOptionsRowItem.Option, key: String, catalog: Bool = false, surface: NSColor? = nil, backdropCenter centerOverride: CGFloat? = nil) -> Value {
+    public func record(_ option: GiftOptionsRowItem.Option, key: String, catalog: Bool = false, surface: NSColor? = nil, backdropCenter centerOverride: CGFloat? = nil, glassPrice: Bool = false) -> Value {
         let backdrop = option.gift.flatMap(UniqueGiftBackgroundContent.init(gift:))
         let solidCollectible = backdrop != nil && !option.profileGrid && !catalog
         let solidFill = solidCollectible ? option.badge.flatMap { badge in badge.colors.last?.mixedWith(badge.colors[0], alpha: 0.8) } : nil
@@ -113,7 +112,7 @@ public final class GiftCardsLoom {
         let usesGlass = System.liquidGlass && !solidCollectible
         cards[key] = Card(option: option, usesGlass: usesGlass, crafting: false)
 
-        let priceValue = price(option, key: key, catalog: catalog, usesGlass: usesGlass, solidFill: solidFill)
+        let priceValue = price(option, key: key, catalog: catalog, usesGlass: usesGlass || (glassPrice && System.liquidGlass), solidFill: solidFill, glassPrice: glassPrice && System.liquidGlass)
         let starsLine = option.starsPrice.map { source in
             guard let layout = option.starsPriceLayout else { return Self.spans(source) }
             return priceLabel(source, marker: layout.emojis.first?.id, key: key, alternate: true, measured: layout)?.spans ?? Self.spans(source)
@@ -273,7 +272,7 @@ public final class GiftCardsLoom {
         starPrefix + hexDigitsString(rgba(ink))
     }
 
-    private func price(_ option: GiftOptionsRowItem.Option, key: String, catalog: Bool, usesGlass: Bool, solidFill: NSColor?) -> (record: Value, height: CGFloat?) {
+    private func price(_ option: GiftOptionsRowItem.Option, key: String, catalog: Bool, usesGlass: Bool, solidFill: NSColor?, glassPrice: Bool = false) -> (record: Value, height: CGFloat?) {
         guard option.priceBadge == nil else { return (.null, nil) }
         let font: NSFont = catalog ? .semibold(11) : .medium(.text)
         let text: NSAttributedString
@@ -289,7 +288,7 @@ public final class GiftCardsLoom {
         case let .price(label):
             color = option.gift?.unique != nil ? .white : theme.colors.accent
             fill = solidFill ?? color.withAlphaComponent(0.2)
-            glass = usesGlass && (catalog || option.nativeStarUniqueGift?.isListedOnchain == true)
+            glass = usesGlass && (catalog || glassPrice || option.nativeStarUniqueGift?.isListedOnchain == true)
             text = .initialize(string: label, color: color, font: font)
             tint = .null
             effect = ""
@@ -303,7 +302,7 @@ public final class GiftCardsLoom {
             fill = solidFill ?? (catalogStars
                 ? theme.contentFilter.apply(NSColor(0xFFC83D)).withAlphaComponent(theme.colors.isDark ? 0.10 : 0.20)
                 : color.withAlphaComponent(0.20))
-            glass = usesGlass && (catalog || (plain && option.nativeStarUniqueGift != nil))
+            glass = usesGlass && (catalog || glassPrice || (plain && option.nativeStarUniqueGift != nil))
             if catalogStars, let color = fill.usingColorSpace(.sRGB) {
                 tint = .list([color.redComponent, color.greenComponent, color.blueComponent, color.alphaComponent].map { .double(Double($0)) })
             } else {
@@ -318,7 +317,7 @@ public final class GiftCardsLoom {
             } else {
                 let label = Self.separatedNumber(amount) + (addPlus ? "+" : "")
                 let attributed = NSMutableAttributedString(attributedString: .initialize(string: clown_space + label, color: color, font: font))
-                attributed.insertEmbedded(.embeddedAnimated(LocalAnimatedSticker.star_currency_mono.file, color: iconColor), for: clown)
+                attributed.insertEmbedded(.embeddedAnimated(starsBundleStickerFile("star_currency_mono"), color: iconColor), for: clown)
                 text = attributed
                 marker = Self.starID(iconColor)
             }
@@ -378,7 +377,7 @@ public final class GiftCardsLoom {
               let rgba = UInt32(id.dropFirst(Self.starPrefix.count), radix: 16) else { return nil }
         let color = NSColor(srgbRed: CGFloat(rgba >> 24) / 255, green: CGFloat((rgba >> 16) & 0xff) / 255,
                             blue: CGFloat((rgba >> 8) & 0xff) / 255, alpha: CGFloat(rgba & 0xff) / 255)
-        let file = LocalAnimatedSticker.star_currency_mono.file
+        let file = starsBundleStickerFile("star_currency_mono")
         let sticker = InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext,
                                              emoji: .init(fileId: file.fileId.id, file: file, emoji: clown, color: color),
                                              size: size, playPolicy: .loop, textColor: color)
@@ -404,7 +403,7 @@ public final class GiftCardsLoom {
         case "emoji":
             guard key.hasPrefix(GiftCardsLoom.starPrefix), let context, let rgba = UInt32(key.dropFirst(GiftCardsLoom.starPrefix.count), radix: 16) else { return nil }
             let color = NSColor(srgbRed: CGFloat(rgba >> 24) / 255, green: CGFloat((rgba >> 16) & 0xff) / 255, blue: CGFloat((rgba >> 8) & 0xff) / 255, alpha: CGFloat(rgba & 0xff) / 255)
-            let file = LocalAnimatedSticker.star_currency_mono.file
+            let file = starsBundleStickerFile("star_currency_mono")
             var holder: InlineStickerItemLayer?
             holder = InlineStickerItemLayer(account: context.account, inlinePacksContext: nil, emoji: .init(fileId: file.fileId.id, file: file, emoji: clown, color: color), size: size, playPolicy: .loop, textColor: color, contentDidUpdate: { image in
             update(image, false)

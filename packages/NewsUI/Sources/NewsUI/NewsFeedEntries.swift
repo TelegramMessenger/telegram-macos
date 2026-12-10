@@ -86,8 +86,11 @@ enum NewsEntry: Comparable, Identifiable {
         case let .post(_, post, isActive, hidesSeparator, feedback):
             return NewsPostRowItem(initialSize, stableId: stableId, context: arguments.context, post: post, isActive: isActive, hidesSeparator: hidesSeparator, feedback: feedback, arguments: arguments)
         case let .feedback(_, post, phase, fading, appearTime):
-            return NewsPostFeedbackRowItem(initialSize, stableId: stableId, context: arguments.context, post: post, phase: phase, fading: fading, appearTime: appearTime, undo: {
+            let restoring = post.isReaderPresentation ? NewsPostRowItem(initialSize, stableId: post.identity, context: arguments.context, post: post, isActive: false, hidesSeparator: false, feedback: NewsPostRowFeedback(swipes: true, fading: false, appearTime: nil), arguments: arguments) : nil
+            return NewsPostFeedbackRowItem(initialSize, stableId: stableId, context: arguments.context, post: post, phase: phase, fading: fading, appearTime: appearTime, restoring: restoring, undo: {
                 arguments.undoFeedback(post)
+            }, undoMorph: {
+                arguments.undoFeedbackMorph(post)
             }, choose: { choice in
                 arguments.chooseFeedback(post, choice)
             })
@@ -105,20 +108,13 @@ enum NewsEntry: Comparable, Identifiable {
     }
 }
 
-func newsNewPostsPillTitle() -> String {
-    let key = "News.NewPostsPill"
-    let translation = _NSLocalizedString(key)
-    let title = translation == key ? L.news.controllerNewPosts : translation
-    return "↑ \(title)"
-}
-
 enum NewsListStatus {
     case none
     case loading
     case empty(String, NewsEmptyAction?)
 }
 
-func newsEntries(_ state: NewsState, tab: NewsTab) -> [NewsEntry] {
+func newsEntries(_ state: NewsState, tab: NewsTab, reader: Bool = false) -> [NewsEntry] {
     let errorText = L.news.controllerLoadFailed
     let items: [NewsFeedItem]
     let status: NewsListStatus
@@ -177,14 +173,20 @@ func newsEntries(_ state: NewsState, tab: NewsTab) -> [NewsEntry] {
             index += 1
         case var .post(post):
             post.presentationScope = tab == .recommended ? 0 : 1
+            post.translateTo = tab == .recommended ? state.forYouTranslateTo : nil
             let selectedMode = state.rowModes[post.presentationScope]?[post.identity] ?? state.displayMode
-            if let stage = state.modeStage, stage.readyPostIds[post.presentationScope]?.contains(post.identity) != true {
+            post.locksDisplayMode = reader || state.hasReader
+            if reader {
+                post.displayMode = state.readerMode
+            } else if state.hasReader {
+                post.displayMode = .compact
+            } else if let stage = state.modeStage, stage.readyPostIds[post.presentationScope]?.contains(post.identity) != true {
                 post.displayMode = stage.displayedModes[post.presentationScope]?[post.identity] ?? stage.previousOverrides[post.presentationScope]?[post.identity] ?? stage.previousMode
             } else {
                 post.displayMode = selectedMode
             }
             post.isTextExpanded = state.expandedText.contains(post.identity)
-            post.animatesPresentation = !state.searchVisible && state.tab == tab && state.modeStage?.phase != .remaining
+            post.animatesPresentation = !post.locksDisplayMode && !state.searchVisible && state.tab == tab && state.modeStage?.phase != .remaining
             let isActive = post.messageId == state.selectedPostId
             var nextIsActive = false
             if i + 1 < items.count, case let .post(next) = items[i + 1] {
@@ -200,7 +202,8 @@ func newsEntries(_ state: NewsState, tab: NewsTab) -> [NewsEntry] {
                     index += 1
                     continue
                 case let .post(fading):
-                    rowFeedback = NewsPostRowFeedback(swipes: !state.feedback.isLeaving(post.identity), fading: fading, appearTime: state.postAppearTimes[post.identity])
+                    let appearTime = reader && state.morphRestored.contains(post.identity) ? nil : state.postAppearTimes[post.identity]
+                    rowFeedback = NewsPostRowFeedback(swipes: !state.feedback.isLeaving(post.identity), fading: fading, appearTime: appearTime, liked: state.feedback.likedPosts.contains(post.identity))
                 }
             }
             entries.append(.post(index: index, post: post, isActive: isActive, hidesSeparator: isActive || nextIsActive, feedback: rowFeedback))
@@ -227,6 +230,10 @@ let newsLensStagger: Double = 0.06
 
 func newsLensIn(_ tableView: NewsFeedList, stableIds: [AnyHashable]) {
     tableView.playLens(stableIds: stableIds, delay: newsLensDelay, stagger: newsLensStagger)
+}
+
+func newsLandingMark(_ tableView: NewsFeedList, stableId: AnyHashable) {
+    tableView.playLens(stableIds: [stableId], delay: 0, stagger: 0, landing: true)
 }
 
 func newsCascadeIn(_ tableView: NewsFeedList) {
@@ -270,12 +277,36 @@ func newsFeedScroll(_ scroll: NewsScroll, leftIds: [AnyHashable], rightIds: [Any
     }
 }
 
-func prepareTransition(left: [AppearanceWrapperEntry<NewsEntry>], right: [AppearanceWrapperEntry<NewsEntry>], initialSize: NSSize, arguments: NewsArguments, scroll: NewsScroll, preservesPrepends: Bool) -> NewsFeedUpdate {
-    let (removed, inserted, updated) = proccessEntriesWithoutReverse(left, right: right) { entry -> NewsRow in
+private let newsFarRowScreens: CGFloat = 6
+
+private func newsScrollStartsAtTop(_ scroll: NewsScroll) -> Bool {
+    switch scroll {
+    case .initial, .top:
+        return true
+    case .keep, .bottom:
+        return false
+    }
+}
+
+func prepareTransition(left: [AppearanceWrapperEntry<NewsEntry>], right: [AppearanceWrapperEntry<NewsEntry>], initialSize: NSSize, arguments: NewsArguments, scroll: NewsScroll, preservesPrepends: Bool, releasesFar: Bool = true) -> NewsFeedUpdate {
+    let diff = newsStableDiff(left: left, right: right, id: { $0.stableId })
+    let makeRow: (AppearanceWrapperEntry<NewsEntry>) -> NewsRow = { entry in
         let row = entry.entry.row(arguments, initialSize: initialSize)
         _ = row.makeSize(initialSize.width)
         return row
     }
+    let removed = diff.deleted
+    let releasesFarRows = releasesFar && left.isEmpty && initialSize.height > 0 && newsScrollStartsAtTop(scroll)
+    var rowTop: CGFloat = 0
+    let inserted = diff.inserted.map { entry -> (Int, NewsRow) in
+        let row = makeRow(entry.1)
+        if releasesFarRows, rowTop > initialSize.height * newsFarRowScreens, let post = row as? NewsPostRowItem {
+            post.releasePayload()
+        }
+        rowTop += row.height
+        return (entry.0, row)
+    }
+    let updated = diff.updated.map { ($0.0, makeRow($0.1)) }
     var leftIds: [AnyHashable] = []
     var rightIds: [AnyHashable] = []
     if case .keep = scroll {

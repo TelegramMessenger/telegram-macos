@@ -1,7 +1,6 @@
 import Cocoa
 import Foundation
 import TGUIKit
-import TelegramMedia
 import TelegramCore
 import Postbox
 import SwiftSignalKit
@@ -12,9 +11,7 @@ import TelegramTheme
 import TelegramContext
 import TelegramUtils
 import InputDataUI
-import AvatarUI
-import AlertsUI
-import LocalAnimations
+import BasicAlerts
 import CurrencyFormat
 import SceneEffects
 import InAppPurchaseManager

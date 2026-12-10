@@ -1,4 +1,5 @@
 import Cocoa
+import LoomNativeShimmer
 import TGUIKit
 import SwiftSignalKit
 import TelegramCore

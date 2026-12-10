@@ -1,6 +1,5 @@
 import AppKit
 import AlertsUI
-import FilePanels
 import FoundationUtils
 import ImageDecodeXPC
 import InputDataUI
@@ -126,10 +125,11 @@ enum EditAccountInfoLoomLibrary {
         }
         libraries.implementAction("editAccountInfo.birthdayPicker") { _, call in
             guard let (window, canPresent) = model.presentation(call), canPresent() else { return }
-            guard let calendar = AppActions.perform(.settingsMakeBirthdayCalendarController, context, { date in
+            let current = model.birthday?.dateForPicker ?? Date()
+            guard let calendar = AppActions.perform(.settingsMakeBirthdayCalendarController, context, (current, { date in
                 guard canPresent() else { return }
                 call.send("birthdayPicked", [.int(Int(date.timeIntervalSince1970))])
-            }) ?? nil else { return }
+            })) ?? nil else { return }
             let view = call.origin as? LoomView
             let event = Control.currentInteractionEvent
             let pointerEditor = event?.type == .leftMouseUp && event?.window === window ? model.birthdayPointerEditor : nil
@@ -188,34 +188,79 @@ enum EditAccountInfoLoomLibrary {
         return libraries
     }
 
-    static func record(firstName: String, lastName: String, about: String, aboutKnown: Bool, aboutLimit: Int, premium: Bool, birthday: TelegramBirthday?, privacy: SelectivePrivacySettings?, username: String?, phone: String, channel: String, hasBusinessHours: Bool, hasBusinessLocation: Bool, avatar: String, nameColor: String, nameColorWidth: Int, uploadProgress: CGFloat?, uploadImage: String?) -> Value {
-        let birthdayPrivacy: String
+    static func record(
+        peer: TelegramUser,
+        cache: CachedUserData?,
+        defaultAboutLimit: Int,
+        premiumAboutLimit: Int,
+        premium: Bool,
+        privacy: SelectivePrivacySettings?,
+        formattedPhone: String?,
+        channel: EnginePeer?,
+        avatar: String,
+        nameColor: String,
+        nameColorWidth: Int?,
+        uploadProgress: CGFloat?,
+        uploadImage: String?
+    ) -> Value {
+        let birthdayPrivacy: Value
         switch privacy {
-        case .enableEveryone: birthdayPrivacy = "EditAccount.Birthday.Info.Everyone"
-        case .enableContacts: birthdayPrivacy = "EditAccount.Birthday.Info.OnlyContacts"
-        case .disableEveryone: birthdayPrivacy = "EditAccount.Birthday.Info.Nobody"
-        case nil: birthdayPrivacy = ""
+        case .enableEveryone: birthdayPrivacy = .string("enableEveryone")
+        case .enableContacts: birthdayPrivacy = .string("enableContacts")
+        case .disableEveryone: birthdayPrivacy = .string("disableEveryone")
+        case nil: birthdayPrivacy = .null
         }
+
+        let cachedProfile: Value = cache.map { cached in
+            .record([
+                "about": cached.about.map(Value.string) ?? .null,
+                "formattedBirthday": cached.birthday.map { .string($0.formatted) } ?? .null,
+                "businessHoursTimeZoneId": cached.businessHours.map { .string($0.timezoneId) } ?? .null,
+                "businessLocationAddress": cached.businessLocation.map { .string($0.address) } ?? .null,
+            ])
+        } ?? .null
+
         return .record([
-            "firstName": .string(firstName),
-            "lastName": .string(lastName),
-            "about": .string(about),
-            "aboutKnown": .bool(aboutKnown),
-            "aboutLimit": .int(aboutLimit),
+            "firstName": peer.firstName.map(Value.string) ?? .null,
+            "lastName": peer.lastName.map(Value.string) ?? .null,
+            "cachedProfile": cachedProfile,
+            "defaultAboutLimit": .int(defaultAboutLimit),
+            "premiumAboutLimit": .int(premiumAboutLimit),
             "premium": .bool(premium),
-            "birthday": .string(birthday?.formatted ?? ""),
-            "birthdayPrivacy": .string(birthdayPrivacy),
-            "username": .string(username.map { "@" + $0 } ?? ""),
-            "phone": .string(phone),
-            "channel": .string(channel),
-            "hasBusinessHours": .bool(hasBusinessHours),
-            "hasBusinessLocation": .bool(hasBusinessLocation),
+            "birthdayPrivacy": birthdayPrivacy,
+            "username": peer.username.map(Value.string) ?? .null,
+            "usernames": .list(peer.usernames.map { username in
+                .record(["username": .string(username.username), "isActive": .bool(username.isActive)])
+            }),
+            "phone": peer.phone.map(Value.string) ?? .null,
+            "formattedPhone": formattedPhone.map(Value.string) ?? .null,
+            "channel": channel.map(channelRecord) ?? .null,
             "avatar": .string(avatar),
             "nameColor": .string(nameColor),
-            "nameColorWidth": .int(nameColorWidth),
+            "nameColorWidth": nameColorWidth.map(Value.int) ?? .null,
             "uploadProgress": uploadProgress.map { .double(Double($0)) } ?? .null,
             "uploadImage": uploadImage.map(Value.string) ?? .null,
         ])
+    }
+
+    private static func channelRecord(_ channel: EnginePeer) -> Value {
+        switch channel {
+        case let .user(peer):
+            return .record(["user": .record([
+                "firstName": peer.firstName.map(Value.string) ?? .null,
+                "lastName": peer.lastName.map(Value.string) ?? .null,
+                "phone": peer.phone.map(Value.string) ?? .null,
+                "anonymous": .bool(peer.id.isAnonymousSavedMessages),
+            ])])
+        case let .legacyGroup(peer):
+            return .record(["title": .string(peer.title)])
+        case let .channel(peer):
+            return .record(["title": .string(peer.title)])
+        case let .community(peer):
+            return .record(["title": .string(peer.title)])
+        case .secretChat:
+            return .record([:])
+        }
     }
 }
 
@@ -258,6 +303,7 @@ private final class EditAccountInfoLoomModel {
     private var nameColor: CGImage?
     private(set) var peer: TelegramUser?
     private(set) var birthdayPrivacy: SelectivePrivacySettings?
+    private(set) var birthday: TelegramBirthday?
     weak var birthdayPointerEditor: NSTextView?
 
     init(context: any AccountContextProtocol) {
@@ -288,15 +334,16 @@ private final class EditAccountInfoLoomModel {
             guard case let .known(channel?) = value else { return .single(nil) }
             return context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: channel.peerId))
         }
-        return combineLatest(context.account.postbox.peerView(id: context.peerId), channel, context.privacy, appearanceSignal, upload.get())
+        return combineLatest(context.engine.editAccountInfoPeerData(id: context.peerId), channel, context.privacy, appearanceSignal, upload.get())
         |> deliverOnMainQueue
-        |> map { [weak self] view, channel, privacy, appearance, upload in
-            guard let self, let peer = view.peers[view.peerId] as? TelegramUser else { return .null }
+        |> map { [weak self] profile, channel, privacy, appearance, upload in
+            guard let self, let peer = profile.peer else { return .null }
             let updateColors = self.peer?.nameColor != peer.nameColor || self.peer?.profileColor != peer.profileColor
             self.peer = peer
             self.birthdayPrivacy = privacy?.birthday
             self.avatars.update([peer])
-            let cache = view.cachedData as? CachedUserData
+            let cache = profile.cache
+            self.birthday = cache?.birthday
             if updateColors || self.nameColor == nil || self.nameColorIsDark != appearance.presentation.colors.isDark {
                 self.images.set("editAccountInfo:nameColor:\(self.nameColorVersion)", image: nil)
                 self.nameColorVersion += 1
@@ -311,13 +358,11 @@ private final class EditAccountInfoLoomModel {
             }
             let premium = self.context.isPremium
             let limits = self.context.premiumLimits
-            return EditAccountInfoLoomLibrary.record(firstName: peer.firstName ?? "", lastName: peer.lastName ?? "",
-                about: cache?.about ?? "", aboutKnown: cache != nil, aboutLimit: Int(premium ? limits.about_length_limit_premium : limits.about_length_limit_default), premium: premium,
-                birthday: cache?.birthday, privacy: privacy?.birthday, username: peer.usernames.first(where: { $0.isActive })?.username ?? peer.username,
-                phone: peer.phone.map { AppActions.perform(.settingsFormatPhoneNumber, self.context, $0) ?? $0 } ?? "",
-                channel: channel?._asPeer().displayTitle ?? "", hasBusinessHours: cache?.businessHours != nil, hasBusinessLocation: cache?.businessLocation != nil,
+            return EditAccountInfoLoomLibrary.record(peer: peer, cache: cache,
+                defaultAboutLimit: Int(limits.about_length_limit_default), premiumAboutLimit: Int(limits.about_length_limit_premium), premium: premium,
+                privacy: privacy?.birthday, formattedPhone: peer.phone.flatMap { AppActions.perform(.settingsFormatPhoneNumber, self.context, $0) }, channel: channel,
                 avatar: LoomPeerAvatars.name(peer.id), nameColor: "editAccountInfo:nameColor:\(self.nameColorVersion)",
-                nameColorWidth: self.nameColor.map { Int($0.backingSize.width) } ?? 24, uploadProgress: upload?.progress,
+                nameColorWidth: self.nameColor.map { Int($0.backingSize.width) }, uploadProgress: upload?.progress,
                 uploadImage: self.uploadName)
         }
         |> distinctUntilChanged
@@ -343,7 +388,7 @@ private final class EditAccountInfoLoomModel {
                 }) else { return }
                 isolatedImage(contentsOf: URL(fileURLWithPath: path), completion: decoded)
             }) else { return }
-            filePanel(with: photoExts + videoExts, allowMultiple: false, canChooseDirectories: false, for: window, completion: selected)
+            SettingsHooks.shared.openMediaFilePanel(window, selected)
         } else if kind == "customize" {
             guard let selected = acquisition.start(canPresent: canPresent, selected: { [weak self] (selection: SettingsAvatarConstructorSelection) in
                 selection.apply({ [weak self] image in
@@ -457,6 +502,15 @@ private final class EditAccountInfoLoomModel {
             }, completed: { [weak self] in
                 if isCurrent() { self?.setUpload(nil) }
             })
+        }
+    }
+}
+
+private extension TelegramEngine {
+    func editAccountInfoPeerData(id: PeerId) -> Signal<(peer: TelegramUser?, cache: CachedUserData?), NoError> {
+        account.postbox.peerView(id: id)
+        |> map { view in
+            (view.peers[view.peerId] as? TelegramUser, view.cachedData as? CachedUserData)
         }
     }
 }

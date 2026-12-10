@@ -10,7 +10,7 @@ meta analytics = "chat_list.shared_folder_invite"
 import ui
 import folderSharing
 
-state folder = ["mode": "join", "name": "", "nameSpans": [], "existing": false, "hasSharedLinks": false, "defaultSelection": nil, "peers": []]
+state folder = ["mode": "join", "name": "", "nameSpans": [], "localFilterId": nil, "hasSharedLinks": false, "defaultSelection": nil, "peers": []]
 state selected = []
 state counts = [:] from folderSharing.memberCounts()
 state links = [] from folderSharing.links()
@@ -21,18 +21,24 @@ state creating = false
 state linkToDelete = nil
 
 func pendingSelection() = count(filter(folder.peers, p => !p.joined && contains(selected, p.id)))
+func folderExists() = folder.localFilterId != nil
+func folderName() = folder.name ?? l10n("ChatList.Filter.AllChats")
+func folderNameSpans() {
+    let name = folderName()
+    return folder.nameSpans ?? (name == "" ? [] : [["text": name]])
+}
 func buttonTitle() =
-    folder.mode == "join" ? (!folder.existing ? "SharedFolder.Done.AddFolder" : pendingSelection() > 0 ? "SharedFolder.Done.JoinChats" : "Modal.OK") :
+    folder.mode == "join" ? (!folderExists() ? "SharedFolder.Done.AddFolder" : pendingSelection() > 0 ? "SharedFolder.Done.JoinChats" : "Modal.OK") :
     folder.mode == "updates" ? (pendingSelection() > 0 ? "SharedFolder.Done.JoinChats" : "SharedFolder.Done.DonNotJoinChats") :
     count(selected) > 0 ? "SharedFolder.Done.RemoveFolderAndChats" : "SharedFolder.Done.RemoveFolder"
 func peerStatus(p) = counts[p.id] != nil ? l10n("Peer.Status.Member_other", counts[p.id]) :
-    l10n(p.kind == "channel" ? "Peer.Status.channel" : p.kind == "forum" ? "Peer.Status.forum" : "Peer.Status.group")
+    l10n(p.isChannel ? "Peer.Status.channel" : p.isForum ? "Peer.Status.forum" : "Peer.Status.group")
 func addChatsText() = pendingSelection() == 0 ? l10n("SharedFolder.Status.AddChats_ZeroValueHolder") :
-    l10n("SharedFolder.Status.AddChats_other", pendingSelection(), folder.name)
+    l10n("SharedFolder.Status.AddChats_other", pendingSelection(), folderName())
 func description() =
-    folder.mode == "join" ? (folder.existing ? (pendingSelection() == 0 ? l10n("SharedFolder.Status.FullyAdded") : addChatsText()) : l10n("SharedFolder.Status.AddNew")) :
+    folder.mode == "join" ? (folderExists() ? (pendingSelection() == 0 ? l10n("SharedFolder.Status.FullyAdded") : addChatsText()) : l10n("SharedFolder.Status.AddNew")) :
     folder.mode == "updates" ? addChatsText() :
-    folder.mode == "remove" ? l10n("SharedFolder.Status.Remove", folder.name) : l10n("SharedFolder.Status.Links")
+    folder.mode == "remove" ? l10n("SharedFolder.Status.Remove", folderName()) : l10n("SharedFolder.Status.Links")
 
 on appear() {
     selected = map(filter(folder.peers, p => folder.defaultSelection == nil || contains(folder.defaultSelection, p.id)), "id")
@@ -68,14 +74,14 @@ on toggleAll() {
 on disabled(id) {
     let peer = find(folder.peers, p => p.id == id)
     if peer != nil {
-        ui.toast(l10n(peer.kind == "channel" ? "SharedFolder.Alert.AlreadyMember.Channel" : "SharedFolder.Alert.AlreadyMember.Group"))
+        ui.toast(l10n(peer.isChannel ? "SharedFolder.Alert.AlreadyMember.Channel" : "SharedFolder.Alert.AlreadyMember.Group"))
     }
 }
 
 on primary() {
     if button.enabled {
         if folder.mode == "join" || folder.mode == "updates" {
-            if (folder.mode == "updates" || folder.existing) && pendingSelection() == 0 {
+            if (folder.mode == "updates" || folderExists()) && pendingSelection() == 0 {
                 if folder.mode == "updates" { folderSharing.dismissUpdates() }
                 ui.done()
             } else {
@@ -112,7 +118,7 @@ on joined(error, folderId, name, joinedCount) {
             }
             folderSharing.showFolder(folderId)
         } else if joinedCount > 0 {
-            folderSharing.notify(l10n("SharedFolder.Tooltip.Updated.Title", name), l10n("SharedFolder.Tooltip.Updated.Text_other", joinedCount))
+            folderSharing.notify(l10n("SharedFolder.Tooltip.Updated.Title", name ?? l10n("ChatList.Filter.AllChats")), l10n("SharedFolder.Tooltip.Updated.Text_other", joinedCount))
         }
     } else if error != "cancelled" {
         emit("failed", error)
@@ -182,7 +188,7 @@ component FolderHeading(badge) {
             FolderSideLabel(title: l10n("SharedFolder.Title.AllChats"), leading: true).margin(leading: -132)
             ZStack(alignment: .bottom) {
                 HStack(spacing: 5) {
-                    Text(spans: folder.nameSpans).font(size: 14, weight: .medium).color(.accent).frame(maxWidth: 136)
+                    Text(spans: folderNameSpans()).font(size: 14, weight: .medium).color(.accent).frame(maxWidth: 136)
                     if badge != "" {
                         HStack(spacing: 0) {
                             Text(badge).font(size: 12, weight: .medium).color(.accentText).textAlign(.center)
@@ -201,7 +207,7 @@ component FolderPeerCard(peers) {
         List(spacing: 0) {
             for p, i in peers key p.id {
                 ZStack(alignment: .bottom) {
-                    PeerRow(id: p.id, avatar: p.avatar, title: p.title, status: peerStatus(p), enabled: !p.joined, select: "left", picked: contains(selected, p.id), passLeft: true)
+                    PeerRow(id: p.id, avatar: "peer:" + p.id, title: p.title, status: peerStatus(p), enabled: !p.joined, select: "left", picked: contains(selected, p.id), passLeft: true)
                         .padding(top: 0).frame(height: 50).pixelCenter()
                     if i < count(peers) - 1 { RowSeparator(inset: 80) }
                 }
@@ -264,7 +270,7 @@ Screen {
                             FolderLinkIcon(name: link.revoked ? "icon.folderShareRevokedLink" : "icon.folderShareLink", height: 49)
                             VStack(spacing: 3, alignment: .leading) {
                                 RowTitle(text: link.title == "" ? link.url : link.title).lineLimit(1)
-                                Text(l10n("ChatList.Filter.InviteLink.Desc_other", link.chatCount)).font(.body).color(.secondary).lineLimit(4)
+                                Text(l10n("ChatList.Filter.InviteLink.Desc_other", count(link.peerIds))).font(.body).color(.secondary).lineLimit(4)
                             }.justify(.spaceBetween).padding(top: 5, bottom: 5).fillHeight()
                             Spacer()
                         }.onTap { folderSharing.openLink(link.id) }

@@ -13,6 +13,7 @@ SHARE_CATALOG = os.path.join(ROOT, 'TelegramShare/Assets.xcassets')
 SHARE_THEME_FILE = os.path.join(ROOT, 'TelegramShare/ShareThemeImages.swift')
 SHARE_TEST_FILE = os.path.join(ROOT, 'packages/TelegramTheme/Tests/TelegramThemeShareTests/ShareThemeAssets.swift')
 HOOKS = os.path.join(ROOT, 'Telegram-Mac/packages-integration/hooks/TelegramThemeHooksInstall.swift')
+THEME_IMAGES = os.path.join(ROOT, 'packages/TelegramTheme/Sources/TelegramTheme/TelegramThemeHooks.swift')
 APPEARANCE = os.path.join(ROOT, 'packages/TelegramTheme/Sources/TelegramTheme/Appearance.swift')
 PROJECT = os.path.join(ROOT, 'Telegram.xcodeproj/project.pbxproj')
 SHARE_SOURCES_PHASE = 'C232EA8D1E1D07E700C4D38C'
@@ -21,7 +22,7 @@ SHARE_PACKAGES = [
     'InAppSettings', 'InputView', 'KeyboardKey', 'LoomAppKit', 'LoomNative', 'Svg', 'TGUIKit',
     'TelegramContext', 'TelegramIconsTheme', 'TelegramTheme', 'TelegramUtils', 'ThemeSettings',
 ]
-SKIP_FILES = {os.path.basename(APPEARANCE)}
+SKIP_FILES = {os.path.basename(APPEARANCE), os.path.basename(THEME_IMAGES)}
 
 
 def asset_sets():
@@ -75,9 +76,9 @@ def read(path):
         return handle.read()
 
 
-def hook_mapping():
-    text = read(HOOKS)
-    return dict(re.findall(r'case \.(\w+): return NSImage\(resource: \.(\w+)\)', text))
+def theme_image_mapping():
+    enum = re.search(r'^public enum TelegramThemeImage: [^\n]+ \{\n(.*?)^\}', read(THEME_IMAGES), re.M | re.S)
+    return dict(re.findall(r'^    case (\w+) = "([^"]+)"$', enum.group(1), re.M))
 
 
 def appearance_mapping():
@@ -95,7 +96,10 @@ def appearance_mapping():
 def collect():
     sets = asset_sets()
     symbols = {symbol(name): name for name in sets}
-    hooks = hook_mapping()
+    hooks = theme_image_mapping()
+    for name in hooks.values():
+        if name not in sets:
+            sys.exit('TelegramThemeImage: no app catalog asset named %s' % name)
     appearance, eager = appearance_mapping()
     share_files = share_target_sources()
     files = share_files + package_sources()
@@ -124,10 +128,7 @@ def collect():
     unknown = sorted(case for case in theme_cases if case not in hooks)
     theme_cases = sorted(case for case in theme_cases if case in hooks)
     for case in theme_cases:
-        sym = hooks[case]
-        if sym not in symbols:
-            sys.exit('TelegramThemeHooksInstall: no asset for .%s' % sym)
-        names.add(symbols[sym])
+        names.add(hooks[case])
     return sets, hooks, sorted(names), theme_cases, unknown, sorted(accessors), sorted(eager)
 
 
@@ -140,14 +141,14 @@ def write_catalog(target, sets, names):
         shutil.copytree(os.path.join(MAIN_CATALOG, sets[name]), os.path.join(target, sets[name]))
 
 
-def theme_source(hooks, theme_cases, symbols):
+def theme_source(hooks, theme_cases):
     included = set(theme_cases)
     lines = ['import Cocoa', 'import TelegramIconsTheme', '', 'func shareThemeHookImage(_ image: TelegramThemeImage) -> NSImage {', '    switch image {']
     for case in sorted(hooks):
         if case in included:
-            lines.append('    case .%s: return NSImage(resource: .%s)' % (case, hooks[case]))
+            lines.append('    case .%s: return NSImage(resource: .%s)' % (case, symbol(hooks[case])))
         else:
-            lines.append('    case .%s: return shareThemeFallbackImage("%s")' % (case, symbols[hooks[case]]))
+            lines.append('    case .%s: return shareThemeFallbackImage("%s")' % (case, hooks[case]))
     lines += ['    }', '}', '',
               'private let containingAppBundle: Bundle? = {',
               '    let appex = Bundle.main.bundleURL',
@@ -171,11 +172,11 @@ def theme_source(hooks, theme_cases, symbols):
     return '\n'.join(lines)
 
 
-def test_source(hooks, theme_cases, symbols, accessors, eager):
+def test_source(hooks, theme_cases, accessors, eager):
     lines = ['import Foundation', 'import TelegramThemeShare', 'import TelegramIconsTheme', '',
              'let shareThemeAssets: [TelegramThemeImage: String] = [']
     for case in theme_cases:
-        lines.append('    .%s: "%s",' % (case, symbols[hooks[case]]))
+        lines.append('    .%s: "%s",' % (case, hooks[case]))
     lines += [']', '', 'let shareEagerThemeImages: [TelegramThemeImage] = [']
     for case in eager:
         lines.append('    .%s,' % case)
@@ -210,15 +211,14 @@ def catalog_matches(sets, names):
     return all(same_tree(os.path.join(MAIN_CATALOG, sets[name]), os.path.join(SHARE_CATALOG, sets[name])) for name in names)
 
 
-def generated(sets, hooks, theme_cases, accessors, eager):
-    symbols = {symbol(name): name for name in sets}
-    return theme_source(hooks, theme_cases, symbols), test_source(hooks, theme_cases, symbols, accessors, eager)
+def generated(hooks, theme_cases, accessors, eager):
+    return theme_source(hooks, theme_cases), test_source(hooks, theme_cases, accessors, eager)
 
 
 def sync(args):
     sets, hooks, names, theme_cases, unknown, accessors, eager = collect()
     write_catalog(SHARE_CATALOG, sets, names)
-    theme, test = generated(sets, hooks, theme_cases, accessors, eager)
+    theme, test = generated(hooks, theme_cases, accessors, eager)
     with open(SHARE_THEME_FILE, 'w') as handle:
         handle.write(theme)
     os.makedirs(os.path.dirname(SHARE_TEST_FILE), exist_ok=True)
@@ -234,7 +234,7 @@ def check(args):
         print('error: theme construction needs images outside the share subset: ' + ' '.join(absent))
         sys.exit(1)
     ok = catalog_matches(sets, names)
-    theme, test = generated(sets, hooks, theme_cases, accessors, eager)
+    theme, test = generated(hooks, theme_cases, accessors, eager)
     if ok and os.path.exists(SHARE_THEME_FILE) and os.path.exists(SHARE_TEST_FILE):
         ok = read(SHARE_THEME_FILE) == theme and read(SHARE_TEST_FILE) == test
     else:

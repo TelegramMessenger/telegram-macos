@@ -18,7 +18,6 @@ import LoomCore
 import AlertsUI
 import LocalAnimations
 import CurrencyFormat
-import HiddenChats
 import LoomUI
 
 

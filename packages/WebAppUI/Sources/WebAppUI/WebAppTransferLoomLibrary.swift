@@ -4,7 +4,6 @@ import LoomCore
 import LoomTelegram
 import LoomUI
 import Postbox
-import ShortPeerRow
 import TelegramContext
 import TelegramCore
 import TelegramUtils
@@ -21,8 +20,8 @@ enum WebAppTransferLoomLibrary {
                 screen.images = avatars
             }
             update(.record([
-                "bot": .string(peer.displayTitle),
-                "avatar": .string(LoomPeerAvatars.name(peer.id)),
+                "bot": WebAppLoomPeer.model(peer),
+                "botId": .int(Int(peer.id.toInt64())),
                 "accounts": .list(storedKeys.map { key in
                     .record(["name": .string(key.accountName), "timestamp": .int(Int(key.timestamp))])
                 }),
@@ -51,8 +50,8 @@ enum WebAppTransferLoomLibrary {
         return libraries
     }
 
-    static func images(context: any AccountContextProtocol, bot: EnginePeer) -> LoomPeerAvatars {
-        let avatars = LoomPeerAvatars(account: context.account, fallback: (context as? LoomUIContextProviding)?.loomImages, placeholderFont: { _ in .avatar(20) })
+    static func images(context: any AccountContextProtocol, bot: EnginePeer) -> any BrowserPeerAvatars {
+        let avatars = BrowserHooks.shared.makePeerAvatars(context.account, (context as? LoomUIContextProviding)?.loomImages, { _ in .avatar(20) })
         avatars.update([bot._asPeer()])
         return avatars
     }

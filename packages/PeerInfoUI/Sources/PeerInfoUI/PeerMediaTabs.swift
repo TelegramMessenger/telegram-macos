@@ -3,7 +3,8 @@ import SwiftSignalKit
 import TelegramCore
 import Postbox
 import TelegramContext
-import HiddenChats
+import HiddenChatHooks
+import InputDataUI
 import ChatHistoryModel
 import TelegramLinks
 
@@ -171,7 +172,7 @@ func peerMediaAvailableTabs(context: any AccountContextProtocol, peerId: PeerId,
         
         let mainTab = context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.ProfileMainTab(id: peerId))
         
-        let opensWithoutHistory = HiddenChatsContext.context(for: context.account).current.opensWithoutHistory(peerId)
+        let opensWithoutHistory = FeatureHiddenChatsHooks.context(for: context.account).current.opensWithoutHistory(peerId)
         return combineLatest(membersTab, combineLatest(tabItems), commonGroupsTab, storiesTab, archiveStoriesTab, similarChannels, similarBots, savedMessagesTab, savedTab, giftsTab, pollsTab, mainTab) |> map { members, general, commonGroups, stories, archiveStories, similarChannels, similarBots, savedMessagesTab, savedTab, giftsTab, pollsTab, mainTab -> [(tag: PeerMediaCollectionMode, exists: Bool, hasLoaded: Bool)] in
             var general = general
             var bestIndex: Int = 0

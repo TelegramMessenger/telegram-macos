@@ -168,7 +168,7 @@ component CatalogHeading(title, text) {
     VStack(spacing: 2) {
         Text(title).font(size: 15, weight: "medium").lineLimit(1).textAlign(.center)
         Text(spans: text).font(size: 13).textAlign(.center).onLink { emit("link", url) }
-    }.padding(h: 20).fillWidth().pixelCenter("round")
+    }.padding(h: pageInset).fillWidth().pixelCenter("round")
 }
 
 FillScreen(bottom: 10) {

@@ -7,7 +7,6 @@ import SwiftSignalKit
 import Postbox
 import TelegramCore
 import TelegramUtils
-import LocalAnimations
 import ChatModeTypes
 import InputDataUI
 import LoomCore
@@ -30,7 +29,6 @@ final class AIFloatingBubbleView: AIFloatingPlainView, FloatingAboveModals {
     private var screen: LoomEmbeddedScreen?
     private let source = AIFloatingBubbleSource()
     private var deforming = false
-    private var face = 0
     private var avatarImage: CGImage?
     private var mark: CGImage?
     private let avatarHost = AIFloatingAvatarHost()
@@ -384,22 +382,19 @@ final class AIFloatingBubbleView: AIFloatingPlainView, FloatingAboveModals {
     }
 
     private func updateFace(animated: Bool) {
-        if AIFloatingBubbleView.usesDuck {
-            source.update {
-                $0.snap = true
-                $0.face = -1
-            }
+        let duck = AIFloatingBubbleView.usesDuck
+        let inputs = AIFloatingBubbleSnapshot.FaceInputs(
+            duck: duck,
+            eagerness: eagerness,
+            hasAvatar: avatarImage != nil,
+            busy: isBusy,
+            finishing: finishing,
+            hasBusyIndicator: busy != nil,
+            animated: animated
+        )
+        source.update { $0.faceInputs = inputs }
+        if duck {
             updateDuck()
-            return
-        }
-        let target = eagerness == 2 ? 2 : ((isBusy || finishing) && busy != nil ? 3 : (avatarImage != nil ? 1 : 0))
-        guard target != face || !animated else {
-            return
-        }
-        face = target
-        source.update {
-            $0.snap = !animated
-            $0.face = target
         }
     }
 
@@ -431,8 +426,13 @@ final class AIFloatingBubbleView: AIFloatingPlainView, FloatingAboveModals {
     }
 
     private func updateRing() {
-        let visible = AIFloatingBubbleView.usesDuck ? isBusy && isLive : isBusy && (busy == nil || isLive)
-        source.update { $0.ring = visible }
+        let inputs = AIFloatingBubbleSnapshot.RingInputs(
+            duck: AIFloatingBubbleView.usesDuck,
+            busy: isBusy,
+            hasBusyIndicator: busy != nil,
+            live: isLive
+        )
+        source.update { $0.ringInputs = inputs }
     }
 
     private func updateBadges() {
@@ -472,7 +472,7 @@ final class AIFloatingBubbleView: AIFloatingPlainView, FloatingAboveModals {
             return
         }
         eagerness = level
-        source.update { $0.eager = level == 2 }
+        source.update { $0.eagerness = level }
         updateFace(animated: true)
     }
 

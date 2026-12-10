@@ -3,7 +3,9 @@ import MessageUtils
 import Postbox
 import TGUIKit
 import TelegramCore
-import TelegramMediaUtils
+import TelegramMediaImages
+import MediaFetchPolicy
+import MediaFileSaving
 
 func chatListPreviewMedia(_ messages: [Message], size: CGSize, limit: Int = .max) -> [(message: Message, media: Media, size: CGSize)] {
     var specs: [(message: Message, media: Media, size: CGSize)] = []

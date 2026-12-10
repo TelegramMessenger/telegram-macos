@@ -1,4 +1,5 @@
 import Cocoa
+import MessageDateFormatting
 import TGUIKit
 import TelegramCore
 import Postbox

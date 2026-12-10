@@ -11,12 +11,11 @@ import TelegramUtils
 import ChatModeTypes
 import ChatHistoryModel
 import LocalAnimations
-import TelegramMediaUtils
-import TelegramMedia
-import AvatarUI
+import TelegramMediaImages
+import MediaFetchPolicy
+import MediaFileSaving
+import MediaPlayerCore
 import MessageUtils
-import InstantPageUI
-import SecureIdUtils
 import ColorPalette
 import InAppSettings
 import FoundationUtils
@@ -81,7 +80,13 @@ public class MGalleryPhotoItem: MGalleryItem {
             self.media = document.image
             self.secureIdAccessContext = document.context
         case .media(let media, _, _):
-            self.media = media as! TelegramMediaImage
+            if let file = media as? TelegramMediaFile {
+                var representations = file.previewRepresentations
+                representations.append(TelegramMediaImageRepresentation(dimensions: file.dimensions ?? PixelDimensions(0, 0), resource: file.resource, progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false))
+                self.media = TelegramMediaImage(imageId: MediaId(namespace: 0, id: 0), representations: representations, immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+            } else {
+                self.media = media as! TelegramMediaImage
+            }
             secureIdAccessContext = nil
         default:
             fatalError("photo item not supported entry type")

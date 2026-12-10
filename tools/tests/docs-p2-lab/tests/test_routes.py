@@ -5,12 +5,19 @@ ROOT = Path(__file__).resolve().parents[4]
 
 class RoutingTests(unittest.TestCase):
     def test_external_rich_text_is_imported_asynchronously(self):
-        for path in ['packages/ChatUI/Sources/ChatUI/ChatInputView.swift', 'packages/PreviewSenderUI/Sources/PreviewSenderUI/PreviewSenderLoomLibrary.swift', 'packages/StoriesUI/Sources/StoriesUI/StoryInputComposer.swift']:
+        expected = {
+            'packages/ChatUI/Sources/ChatUI/ChatInputView.swift': 'InputPasteboardParser.attributedText(pasteboard)',
+            'packages/PreviewSenderUI/Sources/PreviewSenderUI/PreviewSenderLoomLibrary.swift': 'PreviewSenderChatHooks.shared.pasteboardAttributedText(pasteboard)',
+            'packages/StoriesUI/Sources/StoriesUI/StoryInputComposer.swift': 'StoriesHooks.shared.pasteboardAttributedText(pasteboard)',
+        }
+        for path, call in expected.items():
             with self.subTest(path=path):
                 source = (ROOT / path).read_text()
                 self.assertNotIn('NSAttributedString(data:', source)
-                self.assertIn('InputPasteboardParser.attributedText(pasteboard)', source)
+                self.assertIn(call, source)
                 self.assertIn('richTextImportDisposable.dispose()', source)
+        self.assertIn('InputPasteboardParser.attributedText(pasteboard)', (ROOT / 'Telegram-Mac/packages-integration/hooks/StoriesHooksInstall.swift').read_text())
+        self.assertIn('InputPasteboardParser.attributedText(pasteboard)', (ROOT / 'Telegram-Mac/packages-integration/hooks/PreviewSenderUIHooksInstall.swift').read_text())
 
     def test_paste_import_requires_strict_schema(self):
         source = (ROOT / 'packages/ChatUI/Sources/ChatUI/InputPasteboardParser.swift').read_text()
@@ -26,7 +33,7 @@ class RoutingTests(unittest.TestCase):
         self.assertIn('processExternalRichText(NSPasteboard.general)', paste)
 
     def test_native_markdown_is_imported_asynchronously(self):
-        source = (ROOT / 'packages/InstantPageUI/Sources/InstantPageUI/MarkdownInstantPage.swift').read_text()
+        source = (ROOT / 'packages/InstantPageRendering/Sources/InstantPageRendering/MarkdownInstantPage.swift').read_text()
         self.assertNotIn('NSAttributedString(markdown:', source)
         self.assertNotIn('markdown: Data(preparedSource.text.utf8)', source)
         self.assertIn('DocumentClient.fast.importPreparedMarkdown', source)

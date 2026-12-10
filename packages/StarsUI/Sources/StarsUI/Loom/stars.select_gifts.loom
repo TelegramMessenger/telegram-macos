@@ -15,7 +15,8 @@ state unselected = []
 state draft = [:]
 state more = ["image": "icon.chatActionsActive", "label": "VoiceOver.Common.More", "hidden": false]
 
-func isOn(g) = g.inCollection ? !any(unselected, k => k == g.key) : any(selected, k => k == g.key)
+func inCollection(g) = contains(g.collectionIds, data.collectionId)
+func isOn(g) = inCollection(g) ? !contains(unselected, g.key) : contains(selected, g.key)
 func tile() = floor((380 - 40 - 20) / 3)
 
 component PickRow(gifts) {
@@ -23,7 +24,7 @@ component PickRow(gifts) {
     HStack(spacing: 10, alignment: .top) {
         for g in gifts key g.id {
             ZStack(alignment: .topLeading) {
-                GiftCard(g: g, width: tile(), height: h)
+                GiftCard(g: g, width: tile(), height: h, showsToggle: false)
                 Checkbox(selected: isOn(g)).padding(leading: 5, top: 5)
             }.frame(width: tile(), height: h).transition("bounce")
         }
@@ -46,13 +47,13 @@ ScrollView {
 on gift(key) {
     let g = first(data.gifts, x => x.key == key)
     if g != nil {
-        if g.inCollection {
-            if any(unselected, k => k == key) {
+        if inCollection(g) {
+            if contains(unselected, key) {
                 unselected = filter(unselected, k => k != key)
             } else {
                 unselected.append(key)
             }
-        } else if any(selected, k => k == key) {
+        } else if contains(selected, key) {
             selected = filter(selected, k => k != key)
         } else if count(selected) < data.limit {
             selected.append(key)

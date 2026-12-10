@@ -4,6 +4,7 @@ import ChatModeTypes
 import Postbox
 import TelegramCore
 import TelegramTheme
+import TelegramUtils
 import TGUIKit
 import XCTest
 @testable import ChatUI
@@ -26,6 +27,10 @@ extension ChatHistoryMediaModeTests {
     }
 
     func normalTextRowHeights() throws -> [String: String] {
+        ChatHistoryModelHooks.install(.placeholder)
+        let zone = DateSelectorUtil.chatDateFormatter.timeZone
+        DateSelectorUtil.chatDateFormatter.timeZone = TimeZone(identifier: "UTC")
+        defer { DateSelectorUtil.chatDateFormatter.timeZone = zone }
         var result: [String: String] = [:]
         try cardContext { _, peer, interaction in
             installLinkDetectingHooks()
@@ -108,5 +113,5 @@ extension ChatHistoryMediaModeTests {
 }
 
 enum ChatCompactBodylessRowTests {
-    static let expectedHeights = "long@320=212.0 244 10; long@460=132.0 385 10; long@700=116.0 476 10; oneLine@320=52.0 204 10; oneLine@460=36.0 252 10; oneLine@700=36.0 252 10; outgoing@320=36.0 184 10; outgoing@460=36.0 184 10; outgoing@700=36.0 184 10; paragraphs@320=84.0 140 10; paragraphs@460=84.0 140 10; paragraphs@700=84.0 140 10; reply@320=82.0 222 56; reply@460=82.0 222 56; reply@700=82.0 222 56; replyLong@320=258.0 244 56; replyLong@460=178.0 385 56; replyLong@700=162.0 476 56; short@320=36.0 89 10; short@460=36.0 89 10; short@700=36.0 89 10"
+    static let expectedHeights = "long@320=212.0 244 10; long@460=132.0 385 10; long@700=116.0 476 10; oneLine@320=52.0 204 10; oneLine@460=36.0 253 10; oneLine@700=36.0 253 10; outgoing@320=36.0 185 10; outgoing@460=36.0 185 10; outgoing@700=36.0 185 10; paragraphs@320=84.0 140 10; paragraphs@460=84.0 140 10; paragraphs@700=84.0 140 10; reply@320=82.0 222 56; reply@460=82.0 222 56; reply@700=82.0 222 56; replyLong@320=258.0 244 56; replyLong@460=178.0 385 56; replyLong@700=162.0 476 56; short@320=36.0 90 10; short@460=36.0 90 10; short@700=36.0 90 10"
 }

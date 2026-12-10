@@ -37,7 +37,7 @@ Screen {
     }
     if description != nil {
         Card(trailing: 0) {
-            Text(description).font(.body).color(.text).markdown().padding(h: 14, top: 12, bottom: 12).fillWidth()
+            Text(description).font(.body).color(.text).markdown().padding(h: rowInset, top: 12, bottom: 12).fillWidth()
         }
         SectionGap()
     }

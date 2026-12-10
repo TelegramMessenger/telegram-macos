@@ -75,17 +75,17 @@ final class LanguageFlowTests: XCTestCase {
 
     private static func list(saved: [Value] = [pack("custom", "Custom", "My pack")], current: String = "en", loading: String = "", premium: Bool = true, translateChats: Bool = false) -> Value {
         .record([
-            "ready": .bool(true),
+            "baseLanguage": .string("en"),
             "current": .string(current),
             "loading": .string(loading),
             "saved": .list(saved),
             "official": .list([pack("en", "English", "English"), pack("de", "German", "Deutsch"), pack("es", "Spanish", "Español")]),
             "translateChats": .bool(translateChats),
             "premium": .bool(premium),
-            "ignoreTitle": .string("English"),
-            "codes": .list([
-                .record(["id": .string("en"), "title": .string("English"), "checked": .bool(true)]),
-                .record(["id": .string("de"), "title": .string("German"), "checked": .bool(false)]),
+            "ignoredCodes": .list([]),
+            "translationLanguages": .list([
+                .record(["language": .string("English"), "codes": .list([.string("en")]), "localizationKey": .string("English")]),
+                .record(["language": .string("German"), "codes": .list([.string("de")]), "localizationKey": .string("German")]),
             ]),
         ])
     }

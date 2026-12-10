@@ -15,19 +15,19 @@ final class SuggestionLocalizationFlowTests: XCTestCase {
     ]
     private var calls: [String] = []
 
-    private func row(_ id: String, _ code: String) -> Value {
-        .record(["id": .string(id), "code": .string(code), "title": .string(id + " title"), "subtitle": .string(id + " subtitle")])
+    private func language(_ id: String, _ code: String) -> Value {
+        .record(["code": .string(code), "localizedTitle": .string(id + " title"), "title": .string(id + " subtitle")])
     }
 
-    private func makeRuntime(initial: String, swap: Bool) throws -> LoomRuntime {
+    private func makeRuntime(code: String) throws -> LoomRuntime {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0..<4 { root.deleteLastPathComponent() }
         let source = try String(contentsOf: root.appendingPathComponent("SettingsUI/Sources/SettingsUI/Loom/settings.language.suggestion.loom"), encoding: .utf8)
         let libraries = LoomTelegramLibraries.registry()
-        let rows = [row("en", "en"), row("current", "de")]
         let state: Value = .record([
-            "ready": .bool(true), "title": .string("Sprache wählen"), "subtitle": .string("Choose your language"),
-            "rows": .list(swap ? rows.reversed() : rows), "initial": .string(initial), "other": row("other", ""),
+            "code": .string(code), "header": .string("Sprache wählen"), "englishHeader": .string("Choose your language"),
+            "languages": .list([language("en", "en"), language("current", code)]),
+            "other": .string("Other title"), "englishOther": .string("Other subtitle"),
         ])
         libraries.implementSource("suggestLanguage.state") { _, _, update in
             update(state)
@@ -73,7 +73,7 @@ final class SuggestionLocalizationFlowTests: XCTestCase {
 
     func testHeaderRowsAndTheInitialCheck() throws {
         XCTAssertEqual(Self.legacyBehaviour.count, 7)
-        let swapped = try makeRuntime(initial: "de", swap: true)
+        let swapped = try makeRuntime(code: "de")
         var texts: [String] = []
         func collect(_ e: Element) { if e.kind == .text { texts.append(e.style.text) }; e.children.forEach(collect) }
         collect(swapped.root)
@@ -84,13 +84,13 @@ final class SuggestionLocalizationFlowTests: XCTestCase {
         XCTAssertTrue(checked(swapped, "current"))
         XCTAssertFalse(checked(swapped, "en"))
         XCTAssertFalse(checked(swapped, "other"))
-        let english = try makeRuntime(initial: "en", swap: false)
+        let english = try makeRuntime(code: "ar")
         XCTAssertTrue(checked(english, "en"))
         XCTAssertFalse(checked(english, "current"))
     }
 
     func testPickingMovesTheCheck() throws {
-        let runtime = try makeRuntime(initial: "en", swap: false)
+        let runtime = try makeRuntime(code: "ar")
         try tap(runtime, "current")
         XCTAssertTrue(checked(runtime, "current"))
         XCTAssertFalse(checked(runtime, "en"))
@@ -98,7 +98,7 @@ final class SuggestionLocalizationFlowTests: XCTestCase {
     }
 
     func testOkAppliesTheInitialLanguage() throws {
-        let runtime = try makeRuntime(initial: "de", swap: true)
+        let runtime = try makeRuntime(code: "de")
         XCTAssertNotNil(find(runtime, "en"))
         XCTAssertNotNil(find(runtime, "current"))
         XCTAssertNotNil(find(runtime, "other"))
@@ -108,15 +108,15 @@ final class SuggestionLocalizationFlowTests: XCTestCase {
     }
 
     func testPickingARowChangesWhatOkApplies() throws {
-        let runtime = try makeRuntime(initial: "en", swap: false)
+        let runtime = try makeRuntime(code: "ar")
         try tap(runtime, "current")
         XCTAssertTrue(runtime.handle("primary", []))
         _ = runtime.flush()
-        XCTAssertEqual(calls, ["done", "apply:de"])
+        XCTAssertEqual(calls, ["done", "apply:ar"])
     }
 
     func testOtherOpensTheLanguageListAndCloses() throws {
-        let runtime = try makeRuntime(initial: "en", swap: false)
+        let runtime = try makeRuntime(code: "ar")
         try tap(runtime, "other")
         XCTAssertEqual(calls, ["done", "other"])
     }

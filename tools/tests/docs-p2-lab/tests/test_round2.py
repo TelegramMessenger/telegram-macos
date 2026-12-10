@@ -46,7 +46,7 @@ class RoundTwoTests(unittest.TestCase):
             self.assertNotIn('isolatedRenderPreparedImage(', path.read_text())
 
     def test_markdown_preparation_is_not_in_app(self):
-        source = (ROOT / 'packages/InstantPageUI/Sources/InstantPageUI/MarkdownInstantPage.swift').read_text()
+        source = (ROOT / 'packages/InstantPageRendering/Sources/InstantPageRendering/MarkdownInstantPage.swift').read_text()
         self.assertNotIn('markdownPreparedSource(', source)
         self.assertNotIn('markdownPassesPreflight(', source)
         self.assertIn('DocumentClient.fast.importPreparedMarkdown', source)

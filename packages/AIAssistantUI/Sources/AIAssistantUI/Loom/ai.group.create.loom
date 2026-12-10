@@ -5,6 +5,7 @@ meta closeButton = true
 meta returnKey = "primary"
 meta width = 380
 
+import "./ai.error.loom"
 import ai
 import ui
 
@@ -22,14 +23,18 @@ func nameLimit() = 60
 
 on change(slot) {
     if slot == "agentList" && agentList.revision == agentRevision {
-        loadError = agentList.error
-        if loadError == nil {
+        let error = agentList.error
+        if error == nil {
+            loadError = nil
             agents = agentList.items
             let available = map(agents, "id")
             let selected = filter(members, id => contains(available, id))
             members = reduce(addedAgents, selected, (picked, id) => count(picked) < maximum && contains(available, id) && !contains(picked, id) ? picked + [id] : picked)
-        } else if agents == nil {
-            agents = []
+        } else {
+            loadError = assistantErrorText(error)
+            if agents == nil {
+                agents = []
+            }
         }
         addedAgents = []
     }

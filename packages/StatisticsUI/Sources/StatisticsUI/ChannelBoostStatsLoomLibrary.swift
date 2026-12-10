@@ -13,6 +13,7 @@ import TelegramContext
 import TelegramCore
 import TelegramIconsTheme
 import TelegramTheme
+import FeatureBadgeArtwork
 import TelegramUtils
 
 struct ChannelBoostStatsBooster: Equatable {
@@ -214,8 +215,8 @@ private final class ChannelBoostStatsImages: LoomImageSource {
         case "more": image = theme.icons.profile_more.highlight(color: theme.colors.text)
         case "lightning": image = StatisticsBoostHooks.shared.lightningIcon()
         case "multiplier": image = TelegramThemeHooks.shared.image(.iconBoosterMultiplier).precomposed(.white)
-        case "gifts": image = TelegramThemeHooks.shared.image(.iconBoostGiveaway).precomposed(theme.colors.accent, flipVertical: true)
-        case "stars": image = TelegramThemeHooks.shared.image(.iconGiveawayStars).precomposed(flipVertical: true)
+        case "gifts": image = TelegramThemeHooks.shared.image(.iconBoostGiveaway).precomposed(theme.colors.accent)
+        case "stars": image = TelegramThemeHooks.shared.image(.iconGiveawayStars).precomposed()
         case "premium":
             guard parts.count == 3, let index = Int(parts[2]), (0..<7).contains(index) else { return nil }
             image = StatisticsBoostHooks.shared.giveawayTypeImage(index)

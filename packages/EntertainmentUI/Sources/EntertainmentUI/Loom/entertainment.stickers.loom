@@ -425,7 +425,7 @@ component TabItem(tab, active) {
 component Tabs() {
     let selectedId = activeTab()
     ZStack(alignment: .topLeading) {
-        ScrollView(.horizontal, reveal: "tab." + selectedId, justify: .center) {
+        ScrollView(.horizontal, reveal: "tab." + selectedId, justify: .center, wheel: "horizontal") {
             for tab in fixedTabs() key tab.id {
                 TabItem(tab: tab, active: selectedId == tab.id)
             }
@@ -441,7 +441,7 @@ component Tabs() {
 }
 
 component Categories() {
-    ScrollView(.horizontal, reveal: category != nil ? "category." + category.id : "") {
+    ScrollView(.horizontal, reveal: category != nil ? "category." + category.id : "", wheel: "horizontal") {
         for item in categoryOrder() key item.id {
             let active = category != nil && category.id == item.id
             ZStack {
@@ -519,7 +519,7 @@ component SearchStatus() {
 ZStack(alignment: .topLeading) {
     if chat.restriction != "" {
         ZStack {
-            Text(chat.restriction).font(size: 13).color(.secondary).textAlign(.center).padding(h: 20)
+            Text(chat.restriction).font(size: 13).color(.secondary).textAlign(.center).padding(h: pageInset)
         }.fillWidth().fillHeight().background(.card).pressOpacity(1).onTap { }.id("restriction")
     } else {
         VStack(spacing: 0) {

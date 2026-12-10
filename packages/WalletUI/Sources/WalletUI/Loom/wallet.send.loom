@@ -4,6 +4,7 @@ meta closeButton = true
 meta width = 360
 meta buttonState = "button"
 meta rightButton = "more"
+meta titleState = "headerTitle"
 meta modalBackground = "card"
 meta analytics = "wallet.transfer"
 meta ready = "data"
@@ -13,6 +14,10 @@ meta sensitive = true
 import ui
 import walletSend
 import motion
+import time
+import wallet
+import walletStaking
+import "./wallet.staking.format.loom"
 
 state data = [
     "ready": false,
@@ -45,6 +50,13 @@ state data = [
     "feeEstimate": nil
 ] from walletSend.state()
 
+state stakingMode = ""
+state staking = nil from walletStaking.state()
+state stakingNow = 0 from time.now(30000, stakingMode == "unstake")
+state stakingBusy = false
+state stakingAll = false
+state submittedStaking = nil
+state headerTitle = nil
 state amountText = ""
 state drawsFooter = true
 state reduce = false from motion.reduced()
@@ -90,7 +102,74 @@ func buttonTitle(d) = !d.ready ? "Wallet.SendController.Continue" :
     (!d.isPeerMode ? l10n("Wallet.SendController.Continue") : d.isSending ? l10n("Wallet.SendController.Sending") :
         l10n("Wallet.SendController.SendPrefix") + (d.amount > 0 ? grams(d.gramAmount) : l10n("Wallet.SendController.Grams")))
 
+func isStaking() = stakingMode != ""
+func isUnstaking() = stakingMode == "unstake"
+func currentStaking() = stakingBusy ? submittedStaking : staking
+func stakingMaximum(pool) = isUnstaking() ? pool.info.staked : (pool.balance == nil ? nil : max(0, pool.balance - pool.depositReserve - 60000000))
+func stakingExceedsMaximum(pool) = stakingMaximum(pool) != nil && data.amount > stakingMaximum(pool)
+func canSubmitStaking(pool) = !stakingBusy && !data.isLoading && data.amount > 0 && stakingMaximum(pool) != nil
+    && !stakingExceedsMaximum(pool) && (isUnstaking() ? stakingCanWithdraw(pool.info) : stakingCanDeposit(pool.info))
+func stakingActionTitle() = l10n(isUnstaking() ? "Wallet.Staking.Unstake" : "Wallet.Staking.Stake")
+func stakingButtonTitle() = stakingActionTitle() + (data.amount > 0 ? " " + grams(data.gramAmount) : "")
+
+func stakingWaitTime(seconds) {
+    let minutes = floor(max(60, seconds) / 60)
+    let hours = floor(minutes / 60)
+    return hours > 0 ? l10n("Timer.Hours_other", hours)
+        : l10n("Timer.Minutes_other", minutes)
+}
+
+func unstakingBanner(info) {
+    let amount = min(data.amount, max(0, info.staked ?? 0))
+    let immediate = min(amount, max(0, info.available ?? 0))
+    let deferred = amount - immediate
+    let wait = stakingWaitTime((info.closesAt ?? 0) - floor(stakingNow))
+    let now = l10n("Wallet.Staking.PartNow", stakingGrams(immediate))
+    let later = l10n("Wallet.Staking.PartLater", stakingGrams(deferred), wait)
+    let title = amount == 0 ? "Wallet.Staking.WithdrawAnyTime" : deferred == 0 ? "Wallet.Staking.ReturnedNow"
+        : immediate == 0 ? "Wallet.Staking.ReturnedLater" : "Wallet.Staking.ReturnedInParts"
+    return ["title": l10n(title), "lines": (immediate > 0 ? [now] : []) + (deferred > 0 ? [later] : []), "numbered": immediate > 0 && deferred > 0]
+}
+
+func depositingBanner(pool) {
+    let apr = pool.info.apr ?? 0
+    let rate = stakingRate(apr, pool.separator ?? ".")
+    let reward = stakingYearlyReward(data.amount > 0 ? data.amount : stakingMaximum(pool) ?? 0, apr)
+    let title = data.amount > 0 ? "~" + stakingGrams(reward)
+        : reward >= 10000000 ? l10n("Wallet.Staking.StakeAllReward", stakingGrams(reward)) : l10n("Wallet.Staking.EarnPerYear", rate)
+    let text = data.amount > 0 ? l10n("Wallet.Staking.StakeReward", rate)
+        : reward >= 10000000 ? l10n("Wallet.Staking.StakeAllRewardInfo", rate) : l10n("Wallet.Staking.WithdrawAnyTime")
+    return ["title": title, "lines": split(text, "\n"), "numbered": false]
+}
+
+func stakingBanner(pool) = isUnstaking() ? unstakingBanner(pool.info) : depositingBanner(pool)
+
+on stakingResult(code, required) {
+    stakingBusy = false
+    submittedStaking = nil
+    if stakingAll && stakingMaximum(staking) > 0 && stakingMaximum(staking) != data.amount {
+        walletStaking.setAll(stakingMaximum(staking))
+    }
+    if code != "cancelled" {
+        let errors = ["small": "Wallet.Staking.ErrorAmountTooSmall", "closed": "Wallet.Staking.ErrorDepositsClosed", "halted": "Wallet.Staking.ErrorHalted",
+            "empty": "Wallet.Staking.ErrorNothingStaked", "unreachable": "Wallet.Staking.ErrorUnreachable", "network": "Wallet.NetworkError",
+            "keyMismatch": "Wallet.Transfer.KeyChangedText", "transfer": "Wallet.Transfer.ErrorText"]
+        let text = code == "insufficient" ? l10n("Wallet.Staking.ErrorInsufficientFunds", stakingGrams(required)) : l10n(errors[code])
+        wallet.alert(l10n("Wallet.Staking.ErrorTitle"), text, l10n("Modal.OK"))
+    }
+}
+
+on appear() {
+    if isStaking() {
+        headerTitle = isUnstaking() ? "Wallet.Staking.UnstakeGrams" : "Wallet.Staking.StakeGrams"
+        more = ["image": "icon.chatActionsActive", "label": "VoiceOver.Common.More", "hidden": true]
+    }
+}
+
 on change(name) {
+    if name == "staking" && stakingAll && !stakingBusy && stakingMaximum(staking) > 0 && stakingMaximum(staking) != data.amount {
+        walletStaking.setAll(stakingMaximum(staking))
+    }
     if name == "data" {
         button = ["title": buttonTitle(data), "enabled": canSend(data)]
         if data.amountRevision != appliedRevision {
@@ -101,7 +180,8 @@ on change(name) {
 }
 
 on input(id, text) {
-    if id == "amount" {
+    if id == "amount" && !stakingBusy {
+        if isStaking() { stakingAll = false }
         amountText = text
         walletSend.updateAmount(text)
     }
@@ -114,12 +194,20 @@ on clamped(text) {
 
 on submit(id) {
     if id == "amount" {
-        walletSend.submit()
+        if isStaking() { emit("primary") } else { walletSend.submit() }
     }
 }
 
 on primary() {
-    walletSend.submit()
+    if isStaking() {
+        if canSubmitStaking(staking) {
+            submittedStaking = staking
+            stakingBusy = true
+            walletStaking.submit(isUnstaking(), data.amount, stakingAll, "stakingResult")
+        }
+    } else {
+        walletSend.submit()
+    }
 }
 
 on rightButton() {
@@ -147,7 +235,9 @@ on back() {
 }
 
 on close() {
-    if data.isSending {
+    if isStaking() {
+        if !stakingBusy { walletSend.close() }
+    } else if data.isSending {
         walletSend.cancelSend()
         walletSend.close()
     } else if data.amount > 0 || amountText != "" || data.comment != "" {
@@ -166,17 +256,28 @@ on discardCancelled() {
 }
 
 component SendButton(d) {
-    let title = buttonTitle(d)
-    let subtitle = buttonSubtitle(d)
+    let stakingForm = isStaking()
+    let title = stakingForm ? stakingButtonTitle() : buttonTitle(d)
+    let subtitle = stakingForm ? "" : buttonSubtitle(d)
+    let enabled = stakingForm ? canSubmitStaking(staking) : canSend(d)
     ZStack(alignment: .bottom) {
         ModalBarEdge(edge: "card", height: 70).accessibility(role: "none")
         VStack(spacing: 0, alignment: .center) {
             Button {
-                Media("walletSend:buttonTitle").value(d.buttonRevision).fillWidth().frame(height: 40).accessibility(role: "none")
-            }.spacing(0).frame(height: 40).fillWidth().pressScale(1.03).pressOpacity(1).disabled(!canSend(d)).onTap { emit("primary") }
+                if stakingForm {
+                    if stakingBusy {
+                        Spinner().color(.accentText).frame(width: 20, height: 20).accessibility(role: "none")
+                    } else {
+                        Text(title).font(size: 13, weight: "medium").color(.accentText).lineLimit(1).textAlign(.center)
+                            .opacity(enabled ? 1 : 0.5).accessibility(role: "none")
+                    }
+                } else {
+                    Media("walletSend:buttonTitle").value(d.buttonRevision).fillWidth().frame(height: 40).accessibility(role: "none")
+                }
+            }.spacing(0).frame(height: 40).fillWidth().pressScale(1.03).pressOpacity(1).disabled(!enabled).onTap { emit("primary") }
                 .glass(radius: 999, tint: .accent, interactive: true, clip: true)
                 .accessibility(subtitle != "" ? title + ", " + subtitle : title, role: "button")
-                .id("sendButton")
+                .id(stakingForm ? "stakingSubmit" : "sendButton")
         }.padding(leading: 20, trailing: 20, bottom: 20).frame(height: 60).fillWidth()
     }.frame(height: 70).fillWidth()
 }
@@ -297,7 +398,7 @@ component RatePill(pill, seconds, reduce, times, left, right, stretch, flat, one
                     }.frame(width: 18, height: 18).animation(duration: seconds, curve: cubicBezier(0.4, 1, 0.78, 1)).accessibility(role: "none")
                 }.padding(leading: 8, trailing: 8).pixelCenter().animation(duration: seconds, curve: cubicBezier(0.4, 1, 0.78, 1))
             }.frame(height: 26).cornerRadius(13).clip().animation(duration: seconds, curve: cubicBezier(0.4, 1, 0.78, 1))
-        }.spacing(0).pressScale(1.03).pressOpacity(1).disabled(!pill.shown).onTap { walletSend.toggleMode() }.accessibility(pill.a11y, role: pill.shown ? "button" : "none").animation(duration: seconds, curve: cubicBezier(0.4, 1, 0.78, 1)).id("rate_pill")
+        }.spacing(0).pressScale(1.03).pressOpacity(1).disabled(!pill.shown || stakingBusy).onTap { if !stakingBusy { walletSend.toggleMode() } }.accessibility(pill.a11y, role: pill.shown ? "button" : "none").animation(duration: seconds, curve: cubicBezier(0.4, 1, 0.78, 1)).id("rate_pill")
     }.justify(.center).pixelCenter().padding(leading: 32, trailing: 32).fillWidth()
 }
 
@@ -305,7 +406,36 @@ ZStack(alignment: .bottom) {
     ScrollView {
         VStack(spacing: 0, alignment: .leading) {
             SectionGap().frame(height: 14)
-            if data.isPeerMode && !data.hasSelectedPeer && data.isResolving {
+            if isStaking() {
+                let banner = stakingBanner(currentStaking())
+                HStack(spacing: 0) {
+                    HStack(spacing: 0, alignment: .center) {
+                        StakingBadge(image: isUnstaking() ? "walletSend:stakingClock" : "walletSend:stakingEarn", size: 36).margin(leading: 16, trailing: 8)
+                        VStack(spacing: 2, alignment: .leading) {
+                            Text(banner.title).font(size: 14, weight: .medium).color(.text).lineLimit(1)
+                            for line, index in slice(banner.lines, 0, 2) key index {
+                                HStack(spacing: 4) {
+                                    if banner.numbered {
+                                        ZStack {
+                                            Circle().border(.secondary, 1)
+                                            Text("\(index + 1)").font(size: 9, weight: .medium).color(.secondary)
+                                        }.frame(width: 15, height: 15).accessibility(role: "none")
+                                    }
+                                    Text(line).font(size: 11.5).color(.secondary).lineLimit(1)
+                                }
+                            }
+                        }.padding(v: 6).grow()
+                        if !isUnstaking() {
+                            Button {
+                                Image("walletSend:info").frame(width: 24, height: 24).accessibility(role: "none")
+                            }.frame(width: 44, height: 44).spacing(0).pressScale(1.03).pressOpacity(1).disabled(stakingBusy)
+                                .onTap { if !stakingBusy { walletStaking.help() } }.accessibility(l10n("Wallet.Staking.Title"), role: "button").margin(trailing: 6).id("stakingHelp")
+                        } else {
+                            Spacer().frame(width: 16)
+                        }
+                    }.pixelCenter().frame(minHeight: 60).fillWidth().background(.surface).cornerRadius(999).clip().id("stakingBanner")
+                }.padding(leading: 20, trailing: 20).fillWidth()
+            } else if data.isPeerMode && !data.hasSelectedPeer && data.isResolving {
                 Card {
                     Row(id: "recipient") {
                         RowTitle(text: l10n("Wallet.SendController.Resolving"))
@@ -316,35 +446,59 @@ ZStack(alignment: .bottom) {
             } else if data.recipientHeight != nil {
                 RecipientRow(r: data.recipient, live: recipientLive, since: recipientSince, finish: recipientFinish, times: recipientTimes, ys: recipientY, scales: recipientScale, flat: recipientFlat, one: recipientOne)
             }
-            if data.hasRecipient || data.isPeerMode {
+            if isStaking() || data.hasRecipient || data.isPeerMode {
                 let comment = peerComment(data)
                 let insufficient = insufficientFunds(data)
                 let balanceVisible = showsBalance(data)
                 let fee = feeKind(data)
                 SectionGap().frame(height: 36)
-                Media("walletSend:amount").value(data.presentationRevision).frame(height: 52).fillWidth().id("amount")
+                Media("walletSend:amount").value(data.presentationRevision).frame(height: 52).fillWidth().id("amount").disabled(stakingBusy)
                     .onChange { emit("input", "amount", newValue) }.onTap { emit("submit", "amount") }
                 ZStack {
                     RatePill(pill: data.ratePill, seconds: data.ratePill.animates ? (reduce ? 0.15 : 0.46) : 0, reduce: reduce, times: rateTimes, left: rateLeft, right: rateRight, stretch: rateStretch, flat: rateFlat, one: rateOne)
                         .opacity(data.ratePill.shown ? 1 : 0).scale(data.ratePill.shown ? 1 : 0.01).animation(duration: 0.2, curve: "easeInOut")
                 }.frame(height: 26).fillWidth().id("rate")
-                if comment == "" || insufficient {
-                    SectionGap().frame(height: 10)
-                    FundsStatusRow(isInsufficient: insufficient, showsDeposit: insufficient && balanceVisible, height: 22, id: "insufficient", buttonId: "insufficientDeposit")
-                }
-                if comment != "" {
-                    SectionGap().frame(height: insufficient ? 8 : 15)
-                    CommentBubbleRow(comment: comment, themeKey: data.themeKey)
-                    SectionGap().frame(height: 12)
-                }
-                if balanceVisible {
-                    HStack(spacing: 0) {
-                        Text(l10n("Wallet.SendController.Balance", data.balanceAmount == nil ? "–" : grams(data.balanceAmount))).font(.body).color(.secondary).lineLimit(1).frame(maxWidth: 292)
-                    }.justify(.center).pixelCenter("round").frame(height: 24).fillWidth().id("balance")
+                if isStaking() {
+                    let pool = currentStaking()
+                    let maximum = stakingMaximum(pool)
+                    let total = isUnstaking() ? pool.info.staked : pool.balance
+                    if stakingExceedsMaximum(pool) {
+                        let warning = !isUnstaking() && maximum > 0 && data.amount <= pool.balance
+                            ? l10n("Wallet.Staking.StakeMaximum", stakingGrams(maximum)) : l10n("Wallet.SendController.InsufficientFunds")
+                        Text(warning).font(.body).color(.red).textAlign(.center).fillWidth().padding(top: 8).id("stakingInsufficient")
+                    }
+                    if maximum > 0 {
+                        HStack {
+                            TextButton(title: l10n(isUnstaking() ? "Wallet.Staking.UnstakeAll" : "Wallet.Staking.StakeAll"), color: "accent", height: 32, enabled: !stakingBusy)
+                                .id("stakingAll").onTap {
+                                    if !stakingBusy && maximum > 0 {
+                                        stakingAll = true
+                                        walletStaking.setAll(maximum)
+                                    }
+                                }
+                        }.justify(.center).fillWidth()
+                    }
+                    Text(l10n(isUnstaking() ? "Wallet.Staking.StakedBalance" : "Wallet.SendController.Balance", total == nil ? "–" : stakingGrams(total)))
+                        .font(.body).color(.secondary).textAlign(.center).fillWidth().id("stakingBalance")
                 } else {
-                    FundsStatusRow(isInsufficient: false, showsDeposit: true, height: 24, id: "deposit", buttonId: "depositButton")
+                    if comment == "" || insufficient {
+                        SectionGap().frame(height: 10)
+                        FundsStatusRow(isInsufficient: insufficient, showsDeposit: insufficient && balanceVisible, height: 22, id: "insufficient", buttonId: "insufficientDeposit")
+                    }
+                    if comment != "" {
+                        SectionGap().frame(height: insufficient ? 8 : 15)
+                        CommentBubbleRow(comment: comment, themeKey: data.themeKey)
+                        SectionGap().frame(height: 12)
+                    }
+                    if balanceVisible {
+                        HStack(spacing: 0) {
+                            Text(l10n("Wallet.SendController.Balance", data.balanceAmount == nil ? "–" : grams(data.balanceAmount))).font(.body).color(.secondary).lineLimit(1).frame(maxWidth: 292)
+                        }.justify(.center).pixelCenter("round").frame(height: 24).fillWidth().id("balance")
+                    } else {
+                        FundsStatusRow(isInsufficient: false, showsDeposit: true, height: 24, id: "deposit", buttonId: "depositButton")
+                    }
+                    FeesRow(kind: fee, text: fee == "value" ? grams(data.feeEstimate.amount) : "")
                 }
-                FeesRow(kind: fee, text: fee == "value" ? grams(data.feeEstimate.amount) : "")
             }
             SectionGap().frame(height: 18)
             if drawsFooter {

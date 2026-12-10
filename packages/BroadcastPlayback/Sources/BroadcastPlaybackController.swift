@@ -1,7 +1,7 @@
 // Live position and quality ported from hls.js v1.7.3 (src/controller/latency-controller.ts, src/controller/stream-controller.ts, src/controller/abr-controller.ts), Copyright (c) Dailymotion and hls.js contributors, Apache License 2.0.
 
 import Foundation
-import HLSPlayback
+import AdaptiveStreaming
 
 // Decides what a broadcast listener or stream viewer fetches and when it plays, replacing tgcalls'
 // `StreamingMediaContext`. In listener format it owns the playback clock (the host's) and tells the environment when
@@ -334,7 +334,7 @@ public final class BroadcastPlaybackController {
             self.lastChosen[removed] = nil
         }
         for channel in channels {
-            guard let old = previous.first(where: { $0.endpointId == channel.endpointId }), channel.maxQuality > old.maxQuality else {
+            guard let old = previous.first(where: { $0.endpointId == channel.endpointId }), channel.maxQuality.isHigher(than: old.maxQuality) else {
                 continue
             }
             for segment in self.loading {
@@ -586,13 +586,13 @@ public final class BroadcastPlaybackController {
         }
         let ordered = channels.sorted(by: { lhs, rhs in
             if lhs.maxQuality != rhs.maxQuality {
-                return lhs.maxQuality < rhs.maxQuality
+                return lhs.maxQuality.isLower(than: rhs.maxQuality)
             }
             return lhs.endpointId < rhs.endpointId
         })
         let video = self.format == .listener
         let inputs = ordered.map { channel in
-            BroadcastChannelLevelInput(floor: min(channel.minQuality, channel.maxQuality), ceiling: channel.maxQuality, lastChosen: self.lastChosen[channel.endpointId], bitsPerSecond: self.levelBitrates.bitsPerSecond(video: video))
+            BroadcastChannelLevelInput(floor: BroadcastQuality.lower(channel.minQuality, channel.maxQuality), ceiling: channel.maxQuality, lastChosen: self.lastChosen[channel.endpointId], bitsPerSecond: self.levelBitrates.bitsPerSecond(video: video))
         }
         let fixed = self.format == .listener ? self.levelBitrates.bitsPerSecond(.audio) : 0.0
         let chosen = BroadcastQualityChooser.choose(inputs, fixedBitsPerSecond: fixed, estimate: estimator.estimate, bufferStarvationDelay: self.bufferedAheadSeconds, ttfbSeconds: self.ttfb.estimateMs / 1000.0)
@@ -605,7 +605,7 @@ public final class BroadcastPlaybackController {
 
     private func currentQuality(for channel: BroadcastVideoChannelRequest) -> BroadcastQuality {
         let quality = self.lastChosen[channel.endpointId] ?? channel.maxQuality
-        return min(max(quality, min(channel.minQuality, channel.maxQuality)), channel.maxQuality)
+        return BroadcastQuality.lower(BroadcastQuality.higher(quality, BroadcastQuality.lower(channel.minQuality, channel.maxQuality)), channel.maxQuality)
     }
 
     private var loadsInFlight: Int {
@@ -843,7 +843,7 @@ public final class BroadcastPlaybackController {
         self.log?("broadcast: \(endpointId) raised to \(channel.maxQuality), refetching at \(choice)")
         // Segments still loading: replace the part in place.
         for segment in self.loading {
-            guard let existing = segment.video[endpointId], case let .video(channelId, quality) = existing.request.kind, quality < choice else {
+            guard let existing = segment.video[endpointId], case let .video(channelId, quality) = existing.request.kind, quality.isLower(than: choice) else {
                 continue
             }
             self.cancel(existing)
@@ -855,10 +855,10 @@ public final class BroadcastPlaybackController {
         }
         // Delivered segments not yet playing: fetch again, and deliver again when it lands.
         for entry in self.timeline.queue {
-            guard let segment = self.delivered[entry.timestampMs], let existing = segment.video[endpointId], case let .video(channelId, quality) = existing.kind, quality < choice else {
+            guard let segment = self.delivered[entry.timestampMs], let existing = segment.video[endpointId], case let .video(channelId, quality) = existing.kind, quality.isLower(than: choice) else {
                 continue
             }
-            if self.refetches.contains(where: { $0.timestampMs == entry.timestampMs && $0.endpointId == endpointId && ($0.load.quality ?? .thumbnail) >= choice }) {
+            if self.refetches.contains(where: { $0.timestampMs == entry.timestampMs && $0.endpointId == endpointId && !($0.load.quality ?? .thumbnail).isLower(than: choice) }) {
                 continue
             }
             self.dropRefetches(where: { $0.timestampMs == entry.timestampMs && $0.endpointId == endpointId })
@@ -963,8 +963,8 @@ public final class BroadcastPlaybackController {
                 guard load.isInFlight, let quality = load.quality, let channel = segment.channels.first(where: { $0.endpointId == endpointId }), let current = self.bandwidthStore.estimator(for: self.networkClass) else {
                     continue
                 }
-                let floor = min(channel.minQuality, channel.maxQuality)
-                if quality <= floor {
+                let floor = BroadcastQuality.lower(channel.minQuality, channel.maxQuality)
+                if !quality.isHigher(than: floor) {
                     continue
                 }
                 let isVideo = self.format == .listener
@@ -972,7 +972,7 @@ public final class BroadcastPlaybackController {
                 let context = HLSAbrContext(levels: self.levelBitrates.levels(video: isVideo), averageSegmentDuration: [1.0, 1.0, 1.0], levelErrors: [0, 0, 0], minAutoLevel: floor.rawValue, maxAutoLevel: channel.maxQuality.rawValue, lastLoadedLevel: self.lastChosen[endpointId]?.rawValue, currentSegmentDuration: 1.0, bufferStarvationDelay: self.bufferedAheadSeconds, ttfbSeconds: self.ttfb.estimateMs / 1000.0, lastLevelLoadSeconds: 0.0)
                 let expectedBytes = Int64(self.levelBitrates.bitsPerSecond(BroadcastBitrateKey(load.request.kind)) / 8.0)
                 let input = HLSAbandonInput(fragmentLevel: quality.rawValue, fragmentDuration: 1.0, expectedBytes: expectedBytes, loadedBytes: load.progressBytes, elapsedMs: (now - start) * 1000.0, estimator: current, playbackRate: 1.0, isPaused: false, context: context)
-                guard let decision = HLSAbr.abandonDecision(input), let level = BroadcastQuality(rawValue: min(max(decision.level, floor.rawValue), channel.maxQuality.rawValue)), level < quality else {
+                guard let decision = HLSAbr.abandonDecision(input), let level = BroadcastQuality(rawValue: min(max(decision.level, floor.rawValue), channel.maxQuality.rawValue)), level.isLower(than: quality) else {
                     continue
                 }
                 self.log?("broadcast: abandoning \(segment.timestampMs) \(endpointId) at \(quality) for \(level)")

@@ -1,14 +1,12 @@
-import AlertsUI
+import ModalAlerts
 import AppKit
 import AVFoundation
-import ChatUI
 import ColorPalette
-import FilePanels
-import HiddenChats
+import HiddenChatHooks
+import FeatureNavigation
 import InputDataUI
 import InputTextView
 import InputView
-import LocalAnimations
 import Localization
 import LoomCore
 import LoomTelegram
@@ -17,8 +15,11 @@ import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
-import TelegramMedia
-import TelegramMediaUtils
+import TelegramMediaImages
+import MediaFetchPolicy
+import MediaFileSaving
+import MediaSenderTypes
+import VideoTrimming
 import TelegramTheme
 import TGUIKit
 
@@ -1196,8 +1197,7 @@ private final class StoryCreationSession {
     private let captionMentionSearch = MetaDisposable()
     private let renderQueue = Queue(name: "StoryCreationImport")
 
-    private var captionInteraction: ChatInteraction?
-    private var captionSuggestions: InputContextHelper?
+    private var captionSuggestions: (any StoryCaptionSuggestionsHost)?
     private var captionMention: StoryCaptionMention?
     private var captionMentionPeers = Set<PeerId>()
 
@@ -1405,19 +1405,14 @@ private final class StoryCreationSession {
         captionView.inputView.setAccessibilityLabel(L.story.creationViewStoryCaption)
         if let context {
             captionView.context = context
-            let interaction = ChatInteraction(chatLocation: .peer(context.peerId), context: context)
-            interaction.movePeerToInput = { [weak self] peer in
-                self?.insertCaptionMention(peer)
-            }
-            let helper = InputContextHelper(chatInteraction: interaction)
-            helper.getHeight = { [weak self] in
+            captionSuggestions = StoriesHooks.shared.makeStoryCaptionSuggestions(context, { [weak self] in
                 guard let self else { return 0 }
                 let stage = self.currentStageFrame
                 let captionTop = stage.maxY - 14 - self.captionHeight
                 return min(168, max(0, captionTop - 10))
-            }
-            captionInteraction = interaction
-            captionSuggestions = helper
+            }, { [weak self] peer in
+                self?.insertCaptionMention(peer)
+            })
         }
         captionView.interactions.responderDidUpdate = { [weak self] in
             guard let self else { return }
@@ -1603,9 +1598,7 @@ private final class StoryCreationSession {
         if hostView?.window?.firstResponder === captionView.inputView, textHeight > size.height {
             captionView.scrollToCursor()
         }
-        if captionSuggestions?.accessoryView != nil {
-            captionSuggestions?.updateLayout(animated: false)
-        }
+        captionSuggestions?.updateLayoutIfVisible(animated: false)
     }
 
     private func syncTimelineControls() {
@@ -2101,15 +2094,14 @@ private final class StoryCreationSession {
             }
         }
 
-        let visiblePeers = combineLatest(peers, HiddenChatsContext.context(for: context.account).visibility) |> map { peers, visibility in
+        let visiblePeers = combineLatest(peers, FeatureHiddenChatsHooks.context(for: context.account).visibility) |> map { peers, visibility in
             peers.filter { visibility.isVisible($0.id) }
         }
 
         captionMentionSearch.set((visiblePeers |> deliverOnMainQueue).start(next: { [weak self, weak hostView] peers in
             guard let self, let hostView, self.canSuggestCaptionMentions, self.captionMention == mention else { return }
             self.captionMentionPeers = Set(peers.map(\.id))
-            self.captionSuggestions?.context(with: peers.isEmpty ? nil : .mentions(peers), for: hostView,
-                                             relativeView: self.captionView, animated: false)
+            self.captionSuggestions?.showMentions(peers, in: hostView, relativeView: self.captionView, animated: false)
         }))
     }
 
@@ -2118,10 +2110,7 @@ private final class StoryCreationSession {
         captionMention = nil
         captionMentionPeers.removeAll()
         captionMentionSearch.set(nil)
-        captionSuggestions?.viewWillRemove()
-        if let hostView {
-            captionSuggestions?.context(with: nil, for: hostView, relativeView: captionView, animated: false)
-        }
+        captionSuggestions?.dismiss(in: hostView, relativeView: captionView)
     }
 
     private func insertCaptionMention(_ peer: Peer) {
@@ -2147,7 +2136,7 @@ private final class StoryCreationSession {
         guard canChooseMedia, let window else { return }
         setChoosingMedia(true)
         let allowMultiple = collage.map { $0.count - collageTiles.count > 1 } ?? true
-        filePanel(with: photoExts + videoExts + ["webp"], allowMultiple: allowMultiple, for: window) { [weak self] paths in
+        StoriesHooks.shared.openFilePanel(StoriesHooks.shared.fileExtensions(.photo) + StoriesHooks.shared.fileExtensions(.video) + ["webp"], allowMultiple, false, window, nil, nil, nil) { [weak self] paths in
             guard let self else { return }
             self.setChoosingMedia(false)
             if let paths {
@@ -3123,7 +3112,7 @@ private final class StoryCreationSession {
                     self.resumePreview(playback)
                     switch result {
                     case .success:
-                        FilePanelsHooks.shared?.showSavedPathSuccess(url.path)
+                        StoriesHooks.shared.showSavedPathSuccess(url.path)
                     case .failure:
                         showModalText(for: window, text: L.unscoped.unknownError)
                     }
@@ -3541,7 +3530,7 @@ private final class StoryCreationSession {
         let playback = suspendPreview()
         choosing = true
         publishState()
-        filePanel(with: audioExts + ["aac", "aiff", "flac", "caf"], allowMultiple: false, for: window) { [weak self] paths in
+        StoriesHooks.shared.openFilePanel(StoriesHooks.shared.fileExtensions(.audio) + ["aac", "aiff", "flac", "caf"], false, false, window, nil, nil, nil) { [weak self] paths in
             guard let self else { return }
             self.choosing = false
             guard !self.closing else { return }
@@ -4789,7 +4778,7 @@ extension StoryCreationSession: StoryScrollSwipeHost {
         }, with: windowHandlerOwner, for: .Space, priority: .modal)
         window.set(handler: { [weak self] event in
             guard let self, self.isEditingCaption else { return .rejected }
-            return event.modifierFlags.contains(.shift) || self.captionView.inputView.hasMarkedText() ? .invokeNext : .rejected
+            return event.modifierFlags.contains(.shift) ? .invokeNext : .rejected
         }, with: windowHandlerOwner, for: .Return, priority: .supreme)
         window.set(escape: { [weak self] _ in
             guard let self, self.isEditingCaption, self.hasCaptionMention else { return .rejected }

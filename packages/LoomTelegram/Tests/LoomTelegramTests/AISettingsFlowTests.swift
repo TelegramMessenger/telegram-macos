@@ -10,7 +10,14 @@ final class AISettingsFlowTests: XCTestCase {
             .record(["id": .string("ollama"), "title": .string("Ollama"), "keyPage": .string(""), "local": .bool(true), "signIn": .bool(false)]),
             .record(["id": .string("chatgpt"), "title": .string("ChatGPT"), "keyPage": .string("https://chatgpt.com"), "local": .bool(false), "signIn": .bool(true)]),
         ])
-        return ["connection": .string(connection), "paired": .bool(paired), "online": .bool(paired), "detail": .string(""), "statusText": .string("Online"), "providerTitle": .string("OpenRouter"), "model": .string("m"), "voice": .bool(false), "appUpdate": .string("1.4"), "hasUpdate": .bool(true), "enabled": .bool(true), "hasDeepMemory": .bool(true), "deepMemory": .bool(true), "learnUsage": .bool(false), "finishSound": .bool(true), "lockWithMac": .bool(false), "provider": .string(provider), "hasKey": .bool(hasKey), "providers": providers]
+        let status: Value = .record([
+            "phase": .string("ready"), "detail": .string(""), "ready": .bool(paired), "paired": .bool(paired),
+            "providerTitle": .string("OpenRouter"), "model": .string("m"), "voice": .bool(false),
+            "appUpdate": .record(["version": .string("1.4"), "build": .int(42), "state": .string("available")]),
+            "deepMemory": .bool(true), "learnUsage": .bool(false), "provider": .string(provider), "hasKey": .bool(hasKey),
+        ])
+        return ["connection": .string(connection), "status": status, "enabled": .bool(true),
+                "finishSound": .bool(true), "lockWithMac": .bool(false), "providers": providers]
     }
 
     func testSettingsScreenRunsItsWholeFlowThroughLibraries() throws {
@@ -22,7 +29,7 @@ final class AISettingsFlowTests: XCTestCase {
         var state = settings()
         var push: ((Value) -> Void)?
         var cancelled = 0
-        var saveReply: [Value] = [.string("")]
+        var saveReply: [Value] = [.null]
         var pendingSave: (() -> Void)?
         var typedKey = ""
         for name in ["navigate.aiChat", "navigate.aiAgentAccess", "navigate.back", "ai.clearHistory", "ai.disconnect"] {
@@ -38,9 +45,10 @@ final class AISettingsFlowTests: XCTestCase {
         libraries.implementAction("ai.set") { args, call in
             calls.append("set \(args[0].text) \(args[1].isTruthy)" + (args.count > 2 ? " " + args[2].text : ""))
             if args[0].text == "deepMemory" {
-                call.send(args[2].text, [.string("refused")])
+                call.send(args[2].text, [.record(["kind": .string("agent"), "message": .string("refused")])])
             } else {
-                state[args[0].text] = .bool(args[1].isTruthy)
+                let key = args[0].text == "learnUsage" ? "learnUsageOverride" : args[0].text
+                state[key] = .bool(args[1].isTruthy)
                 push?(.record(state))
             }
         }
@@ -96,7 +104,7 @@ final class AISettingsFlowTests: XCTestCase {
         typedKey = "  sk-1 \n"
         runtime!.perform(action: try XCTUnwrap(field.style.onChange), on: field, arguments: [.record(["kind": .string("type"), "length": .int(8)])])
         XCTAssertEqual(runtime!.value(of: "busy"), .bool(false))
-        saveReply = [.string("Invalid key")]
+        saveReply = [.record(["kind": .string("agent"), "message": .string("Invalid key")])]
         try tap("save")
         XCTAssertEqual(runtime!.value(of: "busy"), .bool(true))
         XCTAssertTrue(runtime!.handle("done"))
@@ -113,7 +121,7 @@ final class AISettingsFlowTests: XCTestCase {
         XCTAssertEqual(runtime!.value(of: "error"), .string(""))
         XCTAssertEqual(runtime!.value(of: "providerEdited"), .bool(true))
         XCTAssertNil(find("key"), "local providers have no key field")
-        saveReply = [.string("")]
+        saveReply = [.null]
         try tap("save")
         reply()
         XCTAssertEqual(calls, ["save ollama ''", "toast AIAssistant.SettingsController.RestartingWithKey"])

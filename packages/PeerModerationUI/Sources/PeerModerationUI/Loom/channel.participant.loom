@@ -70,6 +70,6 @@ Screen {
             InputRow(text: $tagInput, id: "tag_input", placeholder: l10n("ChannelParticipant.AddTag"), limit: 16)
         }
         let footer = isSelf ? l10n("ChannelParticipant.TagDescSelf") : l10n("ChannelParticipant.TagDescOther", memberName)
-        Text(footer).font(.caption).color(.listGray).padding(leading: 34, top: 9, bottom: 2, trailing: 20).id("tag_info")
+        Text(footer).font(.caption).color(.listGray).padding(leading: headerInset, top: 9, bottom: 2, trailing: pageInset).id("tag_info")
     }
 }

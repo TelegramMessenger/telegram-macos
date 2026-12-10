@@ -24,6 +24,10 @@ final class NewsSearchFeed {
     private var currentItems: [NewsRow] = []
     private lazy var sticky = NewsStickyAvatarCoordinator(rows: rows)
 
+    var posts: [NewsPost] {
+        currentItems.compactMap { ($0 as? NewsPostRowItem)?.post }
+    }
+
     init(context: any AccountContextProtocol, arguments: NewsArguments, surface: NewsLoomSurface, avatars: LoomPeerAvatars?, images: NewsRowImages, session: Int) {
         self.rows = NewsFeedRows(scope: 2, scrollId: "posts", keyOffset: (session % 128) << 17)
         self.surface = surface
@@ -124,14 +128,14 @@ final class NewsSearchFeed {
     func receive(_ result: NewsSearchResults, attempt: Int) -> Value {
         version += 1
         pendingResult = result
-        let status: String
+        let postCount: Value
         switch result {
         case let .posts(_, posts):
-            status = posts.isEmpty ? "empty" : "posts"
+            postCount = .int(posts.count)
         case .failed:
-            status = "failed"
+            postCount = .null
         }
-        return ["attempt": .int(attempt), "version": .int(version), "status": .string(status)]
+        return ["attempt": .int(attempt), "version": .int(version), "postCount": postCount]
     }
 
     func present(version: Int?) {
@@ -160,7 +164,11 @@ final class NewsSearchFeed {
 }
 
 enum NewsSearchLoomLibrary {
+    static func presentationArguments(state: NewsState) -> [Value] {
+        presentationArguments(mode: state.sidebarMode, rowModes: state.hasReader ? [:] : state.rowModes[2] ?? [:], expandedText: state.expandedText)
+    }
+
     static func presentationArguments(mode: NewsDisplayMode, rowModes: [String: NewsDisplayMode], expandedText: Set<String>) -> [Value] {
-        return [.int(mode.rawValue), .record(rowModes.mapValues { .int($0.rawValue) }), .list(expandedText.sorted().map(Value.string))]
+        return [.int(mode.rawValue), .record(rowModes.mapValues { .int($0.rawValue) }), .list(expandedText.map(Value.string))]
     }
 }

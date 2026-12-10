@@ -1,5 +1,5 @@
 import Cocoa
-import AlertsUI
+import BasicAlerts
 import AppAnalytics
 import InputDataUI
 import Localization
@@ -7,7 +7,6 @@ import LoomCore
 import LoomTelegram
 import LoomUI
 import Postbox
-import SelectPeersUI
 import ShortPeerRow
 import SwiftSignalKit
 import TGUIKit
@@ -132,9 +131,8 @@ enum ChannelBlocklistLoomLibrary {
             AppActions.perform(.peerModerationPushPeerInfo, context, (navigation, PeerId(id)))
         }
         libraries.implementAction("blocklist.add") { _, _ in
-            let behavior = SelectChannelMembersBehavior(peerId: peerId, peerChannelMemberContextsManager: manager, limit: 1)
-            _ = (selectModalPeers(window: context.window, context: context, title: L.channel.blacklistSelectNewUserTitle, limit: 1, behavior: behavior, confirmation: { peerIds in
-                if let selected = peerIds.first, let participant = behavior.participants[selected] {
+            _ = PeerModerationHooks.shared.selectBlocklistMember(context, peerId, manager, L.channel.blacklistSelectNewUserTitle, { _, participant in
+                if let participant {
                     var adminError = false
                     if case let .member(_, _, adminInfo, _, _, _) = participant.participant {
                         if let adminInfo, !adminInfo.canBeEditedByAccountPeer && adminInfo.promotedBy != context.account.peerId {
@@ -149,7 +147,8 @@ enum ChannelBlocklistLoomLibrary {
                     }
                 }
                 return .single(true)
-            }) |> map { $0.first } |> filter { $0 != nil } |> map { $0! }).start(next: { memberId in
+            }).start(next: { memberId in
+                guard let memberId else { return }
                 restrict(memberId, false)
             })
         }

@@ -1,6 +1,6 @@
 # LoomParityLab
 
-DEBUG code in `Telegram-Mac/app/LoomParityLab.swift`. It runs inside the Debug app binary and exits before an account opens. With `InputDataController` and `GeneralRows` gone, the packaged parity scenes left are `chat.bubbles` and `chat.history`; the built-in scenes below still check controls, shaders, motion, media thumbnails, leaks and the compile service. New screens are proved with flow tests and shots ([START_HERE §7](../../START_HERE.md#7-testing)).
+DEBUG code in `packages/AppLabs/Sources/AppLabs/LoomParityLab.swift`. It runs inside the Debug app binary and exits before an account opens. With `InputDataController` and `GeneralRows` gone, the packaged parity scenes left are `chat.bubbles` and `chat.history`; the built-in scenes below still check controls, shaders, motion, media thumbnails, leaks and the compile service. New screens are proved with flow tests and shots ([START_HERE §7](../../START_HERE.md#7-testing)).
 
 ```
 TG_ISOLATED_PROFILE=1 TG_LOOM_LAB=<dir> [TG_LOOM_LAB_SCENE=<scene>] [TG_LOOM_LAB_DARK=1] [TG_LOOM_LAB_PROFILE_X=bgX,x0,x1] \

@@ -1,11 +1,13 @@
 import Cocoa
+import InstantPageRendering
 import AppAnalytics
+import HostedRows
+import InAppSettings
 import TGUIKit
+import TelegramContext
 import Postbox
 import TelegramCore
 import SwiftSignalKit
-import RichTextEditorUI
-import RichTextEditorCore
 import ChatUI
 import ChannelAdminUI
 import WalletContext
@@ -14,6 +16,7 @@ import ChatListUI
 import EntertainmentUI
 import MonetizationUI
 import PeerModerationUI
+import SelectPeersUI
 import ShareUI
 import TelegramUtils
 import TranslateUI
@@ -251,26 +254,6 @@ extension WalletContext: @retroactive ChatWalletContext {
     }
 }
 
-private func makeChatHistoryRichTextHooks() -> Any? {
-    if #available(macOS 12, *) {
-        return ChatHistoryRichTextHooks(blocksFromInAppPasteboard: {
-            return richTextBlocksFromInAppPasteboard()
-        }, installSyntaxHighlighter: { editor, theme in
-            RichTextEditorCoordinator.installSyntaxHighlighter(on: editor, theme: theme)
-        }, makeMediaContentView: { media, width, spoiler, context, interaction in
-            return RichTextEditorCoordinator.makeMediaContentView(media: media, width: width, spoiler: spoiler, context: context, interaction: interaction)
-        }, makeCollageTileView: { media, size, spoiler, context, interaction in
-            return RichTextEditorCoordinator.makeCollageTileView(media: media, size: size, spoiler: spoiler, context: context, interaction: interaction)
-        }, makeSliderView: { mediaIDs, width, media, context in
-            return RichTextEditorCoordinator.makeSliderView(mediaIDs: mediaIDs, width: width, media: media, context: context)
-        }, makeSpoilerEffect: {
-            return RichEditorSpoilerEffect()
-        })
-    } else {
-        return nil
-    }
-}
-
 func installChatHistoryUIHooks() {
     var hooks = ChatHistoryUIHooks(peerInfoLink: { link, peerId, action, openChat, postId, callback in
         return inAppLink.peerInfo(link: link, peerId: peerId, action: action, openChat: openChat, postId: postId, callback: callback)
@@ -323,9 +306,9 @@ func installChatHistoryUIHooks() {
                 }
             }
         }
-    }, generateSyntaxThemeParams: { presentationTheme, bubbled, isIncoming in
-        return generateSyntaxThemeParams(presentationTheme, bubbled: bubbled, isIncoming: isIncoming)
-    }, makeShareMessageModal: { context, message in
+    },
+    generateSyntaxThemeParams: generateSyntaxThemeParams(_:bubbled:isIncoming:),
+    makeShareMessageModal: { context, message in
         return ShareModalController(ShareMessageObject(context as! AccountContext, message))
     }, makeShareGroupedMessagesModal: { context, message, messages in
         return ShareModalController(ShareMessageObject(context as! AccountContext, message, messages))
@@ -337,9 +320,9 @@ func installChatHistoryUIHooks() {
         return ForumUI.openTopic(threadId, peerId: peerId, context: context as! AccountContext, messageId: messageId, animated: true, addition: true)
     }, makeChannelParticipantController: { context, peerId, participant in
         return ChannelParticipantController(context: context, peerId: peerId, participant: participant)
-    }, participantModerationMenuItems: { context, channel, member, participant in
-        return channelParticipantModerationMenuItems(context: context, channel: channel, member: member, participant: participant)
-    }, makeFragmentAdsInfoController: { context, message, interactions in
+    },
+    participantModerationMenuItems: channelParticipantModerationMenuItems(context:channel:member:participant:),
+    makeFragmentAdsInfoController: { context, message, interactions in
         return FragmentAdsInfoController(context: context, message: message, interactions: interactions)
     }, makeRichMessageTranslateModal: { context, from, toLang, text, entities, messageId, richMessagePage, onToneChanged, translateEntireChat in
         return TranslateModalController(context: context as! AccountContext, from: from, toLang: toLang, text: text, entities: entities, canBreak: true, messageId: messageId, isRichMessage: true, richMessagePage: richMessagePage, dismissOnly: true, onToneChanged: onToneChanged, translateEntireChat: translateEntireChat)
@@ -351,11 +334,10 @@ func installChatHistoryUIHooks() {
         return TranslateModalController(context: context as! AccountContext, from: from, toLang: toLang, text: text, entities: entities, dismissOnly: true, onToneChanged: onToneChanged, translateEntireChat: translateEntireChat)
     }, makeTranscriptionTranslateModal: { context, from, toLang, text, messageId, onToneChanged, translateEntireChat in
         return TranslateModalController(context: context as! AccountContext, from: from, toLang: toLang, text: text, messageId: messageId, dismissOnly: true, onToneChanged: onToneChanged, translateEntireChat: translateEntireChat)
-    }, communityFilterCategories: { account in
-        return communityFilterCategories(account: account)
-    }, chatListFilterPredicate: { filter, communityCategories in
-        return chatListFilterPredicate(for: filter, communityCategories: communityCategories)
-    }, chatListFilterIsAllChats: { filter in
+    },
+    communityFilterCategories: communityFilterCategories(account:),
+    chatListFilterPredicate: chatListFilterPredicate(for:communityCategories:),
+    chatListFilterIsAllChats: { filter in
         return filter.isAllChats
     }, forumChatListItems: { peerId, account in
         return chatListViewForLocation(chatListLocation: .forum(peerId: peerId), location: .Initial(100, nil), filter: nil, account: account) |> filter {
@@ -369,9 +351,9 @@ func installChatHistoryUIHooks() {
         return emoticon.drawable
     }, makeForwardMessagesObject: { context, messages, album, getMessages in
         return ForwardMessagesObject(context as! AccountContext, messages: messages, album: album, getMessages: getMessages)
-    }, antiSpamBotConfiguration: { appConfiguration in
-        return AntiSpamBotConfiguration.with(appConfiguration: appConfiguration)
-    }, checkForUpdates: {
+    },
+    antiSpamBotConfiguration: AntiSpamBotConfiguration.with(appConfiguration:),
+    checkForUpdates: {
         (NSApp.delegate as? AppDelegate)?.checkForUpdates("")
     }, navigateToScheduledChat: { navigation, context, chatLocation in
         navigateToChat(navigation: navigation, context: context as! AccountContext, chatLocation: chatLocation, mode: .scheduled)
@@ -389,7 +371,7 @@ func installChatHistoryUIHooks() {
         return filter.title
     }, emptyChatControllerType: {
         return EmptyChatViewController.self
-    }, wallet: makeChatHistoryWalletHooks(), richText: makeChatHistoryRichTextHooks())
+    }, wallet: makeChatHistoryWalletHooks(), richText: ChatHistoryUIHooks.makeRichTextHooks())
     hooks.makeShareMessagesModalWithContext = { context, message, groupedMessages, analyticsContext in
         let journey = AnalyticsShareJourney(context: analyticsContext, entry: groupedMessages == nil ? .messageAction : .albumAction)
         guard let controller = ShareModalController(ShareMessageObject(context.concrete, message, groupedMessages ?? []), analyticsContext: analyticsContext, shareJourney: journey) else {
@@ -431,6 +413,74 @@ func installChatHistoryUIHooks() {
         executeTrackedFeedMessageLink(value, report: report)
     }
     ChatHistoryUIHooks.install(hooks)
+    var moderationHooks = PeerModerationHooks()
+    moderationHooks.makeChatController = { context, peerId in
+        return ChatController(context: context as! AccountContext, chatLocation: .peer(peerId))
+    }
+    moderationHooks.makeTagPreviewItem = { width, context, peer, tag, rankType, previewMessage, presentation, getGradientOffsetRect in
+        let groupPeerId = PeerId(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(0))
+        let groupPeer = TelegramGroup(id: groupPeerId, title: "", photo: [], participantCount: 0, role: .member, membership: .Member, flags: [], defaultBannedRights: nil, migrationReference: nil, creationDate: 0, version: 0)
+
+        let chatInteraction = ChatInteraction(chatLocation: .peer(groupPeerId), context: context, isLogInteraction: true, disableSelectAbility: true)
+        chatInteraction.inheritedAnalyticsContext = Analytics.shared.unresolvedContext()
+        chatInteraction.isMemberTagPreview = true
+        chatInteraction.getGradientOffsetRect = getGradientOffsetRect
+
+        let fromUser = TelegramUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(peer.id.id._internalGetInt64Value() % 7 * 100)), accessHash: nil, firstName: peer.compactDisplayTitle, lastName: "", username: nil, phone: nil, photo: peer.profileImageRepresentations, botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: peer.emojiStatus, usernames: [], storiesHidden: nil, nameColor: peer.nameColor, backgroundEmojiId: peer.backgroundEmojiId, profileColor: peer.profileColor, profileBackgroundEmojiId: peer.profileBackgroundEmojiId, subscriberCount: nil, verificationIconFileId: nil)
+
+        let rank = tag.isEmpty ? nil : tag
+        let badgeType: AdminBadgeType
+        switch rankType {
+        case .none:
+            badgeType = .none
+        case .admin:
+            badgeType = .admin
+        case .owner:
+            badgeType = .owner
+        }
+
+        let message = Message(stableId: 0, stableVersion: 0, id: MessageId(peerId: groupPeerId, namespace: 0, id: 0), globallyUniqueId: 0, groupingKey: 0, groupInfo: nil, threadId: nil, timestamp: 60 * 22 + 60 * 60 * 18, flags: [.Incoming], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: fromUser, text: previewMessage, attributes: [], media: [], peers: SimpleDictionary([fromUser.id: fromUser, groupPeerId: groupPeer]), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+
+        let entry: ChatHistoryEntry = .MessageEntry(message, MessageIndex(message), true, presentation.bubbled ? .bubble : .list, .Full(rank: rank, rankType: rank != nil ? badgeType : .none, header: .normal), nil, ChatHistoryEntryData(nil, MessageEntryAdditionalData(), AutoplayMediaPreferences.defaultSettings))
+
+        return ChatMessagePreview.makeRow(CGSize(width: width + 40, height: 0), entry: entry, interaction: chatInteraction, presentation: presentation)
+    }
+    moderationHooks.updateTagPreviewBackground = { view, rotated in
+        ChatMessagePreview.updateBackground(view, animated: false, rotated: rotated)
+    }
+    moderationHooks.selectAddMembers = { context, title in
+        selectModalPeers(window: context.window, context: context, title: title, settings: [.contacts, .remote, .excludeBots])
+    }
+    moderationHooks.selectSearchChannelMember = { context, peerId, manager, title, makeContextMenuItems in
+        let behavior = SelectChannelMembersBehavior(peerId: peerId, peerChannelMemberContextsManager: manager, limit: 1, settings: [])
+        behavior.contextMenuItems = { [weak behavior] peer, closeSearch in
+            return makeContextMenuItems(peer, closeSearch, behavior?.participants[peer.id])
+        }
+        return selectModalPeers(window: context.window, context: context, title: title, behavior: behavior) |> deliverOnMainQueue |> map { $0.first }
+    }
+    moderationHooks.selectBlocklistMember = { context, peerId, manager, title, confirmation in
+        let behavior = SelectChannelMembersBehavior(peerId: peerId, peerChannelMemberContextsManager: manager, limit: 1)
+        return selectModalPeers(window: context.window, context: context, title: title, limit: 1, behavior: behavior, confirmation: { peerIds in
+            guard let selected = peerIds.first else { return .single(true) }
+            return confirmation(selected, behavior.participants[selected])
+        }) |> map { $0.first }
+    }
+    moderationHooks.selectPermissionExceptionMember = { context, peerId, title, confirmation in
+        let behavior = peerId.namespace == Namespaces.Peer.CloudGroup ? SelectGroupMembersBehavior(peerId: peerId, limit: 1) : SelectChannelMembersBehavior(peerId: peerId, peerChannelMemberContextsManager: context.peerChannelMemberCategoriesContextsManager, limit: 1)
+        return selectModalPeers(window: context.window, context: context, title: title, limit: 1, behavior: behavior, confirmation: { peerIds in
+            guard let selected = peerIds.first else { return .single(true) }
+            return confirmation(selected, behavior.participants[selected])
+        }) |> map { peerIds in
+            guard let memberId = peerIds.first else { return nil }
+            if let participant = behavior.participants[memberId] {
+                return participant
+            } else if let temporary = behavior.result[memberId] {
+                return RenderedChannelParticipant(participant: .member(id: memberId, invitedAt: 0, adminInfo: nil, banInfo: nil, rank: nil, subscriptionUntilDate: nil), peer: .init(temporary.peer), peers: [memberId: .init(temporary.peer)], presences: temporary.presence != nil ? [memberId: temporary.presence!] : [:])
+            }
+            return nil
+        }
+    }
+    PeerModerationHooks.install(moderationHooks)
 }
 
 @available(macOS 10.15, *)

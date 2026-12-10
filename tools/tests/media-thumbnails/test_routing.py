@@ -15,7 +15,7 @@ class ReceivedThumbnailRoutingTests(unittest.TestCase):
             self.assertIn('isolatedThumbnailRepresentation(', body)
 
     def test_received_thumbnail_never_selects_the_avfoundation_service_api(self):
-        source = (ROOT / 'packages/TelegramMedia/Sources/IsolatedMediaInput.swift').read_text().split('public func isolatedMediaThumbnail', 1)[1]
+        source = (ROOT / 'packages/LottiePlayer/Sources/LottiePlayer/IsolatedMediaInput.swift').read_text().split('public func isolatedMediaThumbnail', 1)[1]
         self.assertNotIn('MediaDecodeClient.shared.thumbnail', source)
         self.assertIn('MediaDecodeClient.shared.firstFrame', source)
 

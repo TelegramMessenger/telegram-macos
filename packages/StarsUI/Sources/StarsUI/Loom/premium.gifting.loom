@@ -15,8 +15,9 @@ import format
 import navigate
 import premiumGifting
 import ui
+import perks from "./premium-gifting-perks.loom"
 
-state catalog = ["ready": false, "recipients": [], "products": [], "perks": [], "monthlyAmount": 1, "boostsPerGift": 4] from premiumGifting.catalog()
+state catalog = ["ready": false, "recipients": [], "products": [], "perks": [], "boostsPerGift": 4] from premiumGifting.catalog()
 state selectedMonths = 12
 state buying = false
 state gifted = false
@@ -25,16 +26,69 @@ state headerTitle = "Premium.Gift.Title"
 state openedPerk = ""
 state box = ["width": 380, "height": 350]
 
-func names() = join(map(slice(catalog.recipients, 0, 3), "name"), ", ")
+func missingUserName(user) = user.firstName == nil && user.lastName == nil
+
+func recipientName(peer) {
+    let user = peer.user
+    let name = find([user.firstName, user.lastName, user.phone], part => part != nil && part != "")
+    return user == nil ? recipientTitle(peer) : user.anonymous ? l10n("ChatList.AuthorHidden") :
+        name ?? (missingUserName(user) ? l10n("Peer.DeletedUser") : " ")
+}
+
+func recipientTitle(peer) {
+    let user = peer.user
+    let separator = user.firstName != nil && user.lastName != nil ? " " : ""
+    let name = (user.firstName ?? "") + separator + (user.lastName ?? "")
+    let title = name == "" ? user.phone ?? "" : name
+    return user == nil ? nonUserTitle(peer) : user.anonymous ? l10n("ChatList.AuthorHidden") :
+        missingUserName(user) ? l10n("Peer.DeletedUser") : title == "" ? " " : title
+}
+
+func nonUserTitle(peer) {
+    let title = peer.filterCategory != nil ? folderTitle(peer.filterCategory) : peer.title ?? ""
+    return peer.storyRepost ? l10n("Peer.ReportStory") : title == "" ? " " : title
+}
+
+func folderTitle(category) {
+    let key = [
+        "1": "ChatList.Filter.Contacts",
+        "2": "ChatList.Filter.NonContacts",
+        "4": "ChatList.Filter.Groups",
+        "8": "ChatList.Filter.Channels",
+        "16": "ChatList.Filter.Bots",
+        "64": "ChatList.Filter.ReadChats",
+        "128": "ChatList.Filter.MutedChats",
+        "256": "ChatList.Filter.Archive",
+        "512": "ChatList.Filter.ExistingChats",
+        "1024": "ChatList.Filter.NewChats",
+        "2048": "ChatList.Filter.PremiumUsers",
+        "4096": "ChatList.Filter.MiniApps"
+    ][str(category)]
+    return key == nil ? "" : l10n(key)
+}
+
+func names() = join(map(slice(catalog.recipients, 0, 3), peer => recipientName(peer)), ", ")
 func extra() = max(0, count(catalog.recipients) - 3)
 func recipientText() = gifted
     ? (count(catalog.recipients) == 1 ? l10n("Premium.Gift.Sent.One.Text", names()) : (extra() > 0 ? l10n("Premium.Gift.Sent.Multiple.MoreThanThree", names(), extra()) : l10n("Premium.Gift.Sent.Multiple.OneToThree", names())))
     : (extra() > 0 ? l10n("Premium.Gift.GetAccess.MoreThanThree", names(), extra()) : l10n("Premium.Gift.GetAccess.OneToThree", names()))
-func distinctProducts() = filter(catalog.products, (product, i) => product.months > 0 && findIndex(catalog.products, p => p.months == product.months) == i)
+func distinctProducts() {
+    let products = filter(catalog.products, product => product.months > 0)
+    let byDuration = groupBy(products, product => product.months)
+    return map(unique(map(products, "months")), months => byDuration[str(months)][0])
+}
 func durationTitle(months) = months == 12 ? l10n("Giveaway.PaymentOptions.Year") : l10n("Giveaway.PaymentOptions.Months", months)
-func discountFor(product) = catalog.monthlyAmount > 0
-    ? floor(100 * (catalog.monthlyAmount * product.months - product.amount) / (catalog.monthlyAmount * product.months))
-    : 0
+func monthlyAmount() {
+    let option = find(catalog.products, p => p.storeProductId == "org.telegram.telegramPremium.threeMonths.code_x1" && p.months > 0)
+    return catalog.storeMonthlyAmount ?? (option == nil ? 1 : (option.optionAmount - option.optionAmount % option.months) / option.months)
+}
+
+func discountFor(product, monthly) {
+    let undiscounted = monthly * product.months
+    return monthly > 0 ? floor(100 * (undiscounted - product.amount) / undiscounted) : 0
+}
+
+func displayedPerks() = [["id": "business", "business": false]] + unique(filter(catalog.perks, perk => !perk.business))
 
 func purchaseMessage(status) = [
     "invoiceMissing": "Payments.Invoice.NotExists",
@@ -102,16 +156,16 @@ component GiftHeader() {
         Media("premiumGifting:scene").value(gifted ? 1 : 0).frame(height: 80).fillWidth().accessibility(role: "none")
         ZStack(alignment: .topLeading) {
             HStack(spacing: 0 - size / 2) {
-                if count(recipients) > 0 { GiftPortrait(name: recipients[0].avatar, size: size).zIndex(3).id("portrait-0") }
-                if count(recipients) > 1 { GiftPortrait(name: recipients[1].avatar, size: size).zIndex(2).id("portrait-1") }
-                if count(recipients) > 2 { GiftPortrait(name: recipients[2].avatar, size: size).zIndex(1).id("portrait-2") }
+                if count(recipients) > 0 { GiftPortrait(name: "peer:\(recipients[0].id)", size: size).zIndex(3).id("portrait-0") }
+                if count(recipients) > 1 { GiftPortrait(name: "peer:\(recipients[1].id)", size: size).zIndex(2).id("portrait-1") }
+                if count(recipients) > 2 { GiftPortrait(name: "peer:\(recipients[2].id)", size: size).zIndex(1).id("portrait-2") }
             }
             if extra() > 0 {
                 GiftExtraBadge(text: "+\(extra())").offset(x: portraitsWidth - 22, y: size - 18).zIndex(1000)
             }
         }.frame(width: portraitsWidth, height: size).opacity(gifted ? 0 : 1).animation(duration: 0.2, curve: "easeOut").aboveNatives().id("hero-portraits")
     }.fillWidth()
-        .accessibility(gifted || count(recipients) == 0 ? l10n("VoiceOver.Common.Premium") : join(map(recipients, "title"), ", "), role: "staticText", value: !gifted && extra() > 0 ? "+\(extra())" : nil)
+        .accessibility(gifted || count(recipients) == 0 ? l10n("VoiceOver.Common.Premium") : join(map(recipients, peer => recipientTitle(peer)), ", "), role: "staticText", value: !gifted && extra() > 0 ? "+\(extra())" : nil)
 }
 
 component GiftBoosts() {
@@ -130,13 +184,13 @@ component GiftBoosts() {
     }.justify(.end).frame(height: 30).fillWidth()
 }
 
-component GiftDuration(product, separator) {
+component GiftDuration(product, monthly, separator) {
     let title = durationTitle(product.months)
     let quantity = count(catalog.recipients)
     let unitPrice = format.currency(product.amount, product.currency)
     let subtitle = "\(unitPrice) x \(quantity)"
     let total = product.storeTotal ?? format.currency(product.amount * quantity, product.currency)
-    let discount = discountFor(product)
+    let discount = discountFor(product, monthly)
     let selected = selectedMonths == product.months
     let discountText = "-\(discount)%"
     ZStack {
@@ -154,24 +208,26 @@ component GiftDuration(product, separator) {
                 }.alignSelf(.bottom).padding(bottom: 3)
             }.frame(height: 42).fillWidth()
             Text(total).font(size: 13).color(.secondary).lineLimit(1).priority(1)
-        }.padding(h: 14).frame(height: 42).fillWidth().pixelCenter("round")
+        }.padding(h: rowInset).frame(height: 42).fillWidth().pixelCenter("round")
         if separator { RowSeparator().alignSelf(.bottom) }
     }.accessibility(title, role: "radioButton", help: discount > 0 ? "\(discountText), \(subtitle), \(total)" : "\(subtitle), \(total)", value: selected)
         .id("duration-\(product.months)").onTap { if !buying { selectedMonths = product.months } }
 }
 
-component GiftPerk(perk, separator) {
+component GiftPerk(perk, index, separator) {
+    let title = perks.perkTitle(perk.id)
+    let detail = perks.perkInfo(perk.id, catalog.limits)
     ZStack {
         HStack(spacing: 0) {
-            ZStack { Image(perk.icon).frame(width: 24, height: 24) }.padding(leading: 16, top: 12, trailing: 10).alignSelf(.top)
+            ZStack { Image("premium-perk:\(index):\(perk.id)").frame(width: 24, height: 24) }.padding(leading: 16, top: 12, trailing: 10).alignSelf(.top)
             VStack(spacing: 4, alignment: .leading) {
-                Text(perk.title).font(size: 14, weight: .medium).color(.text)
-                Text(perk.detail).font(size: 13).color(.secondary)
+                Text(title).font(size: 14, weight: .medium).color(.text)
+                Text(detail).font(size: 13).color(.secondary)
             }.padding(top: 10, bottom: 10, trailing: 1).fillWidth()
             ZStack { Image("icon.premiumGiftingPerkNext").frame(width: 7, height: 12) }.padding(trailing: 20)
         }.fillWidth().pixelCenter("round")
         if separator { RowSeparator(inset: 36).alignSelf(.bottom) }
-    }.pressColor(.secondary, opacity: 0.1).accessibility(perk.title, role: "button", help: perk.detail)
+    }.pressColor(.secondary, opacity: 0.1).accessibility(title, role: "button", help: detail)
         .id(perk.id).onTap {
             if !buying {
                 openedPerk = perk.id
@@ -196,24 +252,26 @@ ZStack(alignment: .topLeading) {
             GiftHeader()
             SectionGap()
             Text(recipientText()).markdown().font(size: 13).color(.text).textAlign(.center)
-                .padding(h: 20, top: 3, bottom: 3).fillWidth().aboveNatives().id("recipient-message")
+                .padding(h: pageInset, top: 3, bottom: 3).fillWidth().aboveNatives().id("recipient-message")
             if !gifted { GiftBoosts().aboveNatives().id("gift-boosts") }
             SectionGap()
             if !gifted {
                 let products = distinctProducts()
                 if count(products) > 0 {
+                    let monthly = monthlyAmount()
                     Card(trailing: 0) {
                         for product, i in products key product.months {
-                            GiftDuration(product: product, separator: i < count(products) - 1)
+                            GiftDuration(product: product, monthly: monthly, separator: i < count(products) - 1)
                         }
                     }
                 }
                 SectionGap()
             }
             Footer(text: l10n("Premium.WhatsIncluded"))
+            let perkRows = displayedPerks()
             Card(trailing: 0) {
-                for perk, i in catalog.perks key perk.id {
-                    GiftPerk(perk: perk, separator: i < count(catalog.perks) - 1)
+                for perk, i in perkRows key perk.id {
+                    GiftPerk(perk: perk, index: i, separator: i < count(perkRows) - 1)
                 }
             }
             Footer(text: l10n("Premium.Gift.Terms"))

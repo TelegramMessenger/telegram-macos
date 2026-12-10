@@ -95,6 +95,7 @@ log "Initialising git submodules (recursive)"
 if ! git -C "$REPO_DIR" -c url.https://github.com/.insteadOf=git@github.com: \
     -c submodule.submodules/telegram-ios.url=https://github.com/TelegramMessenger/Telegram-iOS.git \
     submodule update --init --recursive; then
+  warn 'If this checkout still uses old GitHub SSH URLs, run: git submodule sync'
   die "Submodule initialization failed. Resolve the Git error above and rerun this script."
 fi
 

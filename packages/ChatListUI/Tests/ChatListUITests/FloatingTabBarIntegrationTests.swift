@@ -1,7 +1,7 @@
 import AppKit
 import XCTest
 @testable import TGUIKit
-import TelegramMedia
+import LottiePlayer
 import TLottie
 import LocalAnimations
 import GZIP
@@ -35,6 +35,38 @@ final class FloatingTabBarIntegrationTests: XCTestCase {
         view.contentBottomInset = 0
         XCTAssertEqual(insets.last?.top, view.navigationHeight)
         XCTAssertEqual(insets.last?.bottom, 0)
+    }
+
+    func testFloatingOverlayClearsTheLastLoomRowAndResetsAfterRemoval() {
+        let view = PeerListContainerView(frame: NSMakeRect(0, 0, 380, 700))
+        var insets: [(top: CGFloat, bottom: CGFloat)] = []
+        view.onListInsets = { top, bottom, _ in insets.append((top, bottom)) }
+        view.listOverlay = NSView(frame: .zero)
+        view.contentBottomInset = 64
+        view.layoutBottomOverlay = { _, _ in NSMakeRect(20, 600, 340, 36) }
+        view.updateBottomControls(size: view.frame.size, transition: .immediate)
+        XCTAssertEqual(insets.last?.top, view.navigationHeight)
+        XCTAssertEqual(insets.last?.bottom, 112)
+        view.updateScrollerInset(animated: false)
+        XCTAssertEqual(insets.last?.bottom, 112)
+        view.layoutBottomOverlay = { _, _ in nil }
+        view.updateBottomControls(size: view.frame.size, transition: .immediate)
+        XCTAssertEqual(insets.last?.bottom, 64)
+    }
+
+    func testNonintersectingOverlayDoesNotAddLoomListPadding() {
+        let view = PeerListContainerView(frame: NSMakeRect(0, 0, 380, 700))
+        var bottom: CGFloat?
+        view.onListInsets = { _, value, _ in bottom = value }
+        view.listOverlay = NSView(frame: .zero)
+        view.contentBottomInset = 64
+        for rect in [NSMakeRect(20, 700, 340, 36), NSMakeRect(380, 600, 36, 36)] {
+            view.layoutBottomOverlay = { _, _ in rect }
+            view.updateBottomControls(size: view.frame.size, transition: .immediate)
+            XCTAssertEqual(bottom, 64)
+        }
+        view.contentBottomInset = 0
+        XCTAssertEqual(bottom, 0)
     }
 
     func testBottomControlsUseTheAreaAboveTheFloatingBar() {

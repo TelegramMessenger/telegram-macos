@@ -18,7 +18,9 @@ enum CommunityCreateLoomLibrary {
             guard let peerId = args.first.flatMap(CommunityAddLoomLibrary.decodePeerId) else { return {} }
             let request = MetaDisposable()
             store.request = request
-            let disposable = CommunityAddLoomLibrary.memberCount(context: context, peerId: peerId, update: update)
+            let disposable = CommunityAddLoomLibrary.memberCount(context: context, peerId: peerId) { count in
+                update(count.map(Value.int) ?? .null)
+            }
             return {
                 disposable.dispose()
                 request.dispose()

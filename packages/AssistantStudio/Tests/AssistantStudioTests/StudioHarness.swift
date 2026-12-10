@@ -146,7 +146,7 @@ struct Catalog {
     let groups: [[String: Any]]
 
     static let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-        .appendingPathComponent("../../../LocalAgent/Sources/LocalAgent/Resources/telegram-tools.json").standardizedFileURL
+        .appendingPathComponent("../../../../tools/agent-harness/Packages/LocalAgent/Sources/LocalAgent/Resources/telegram-tools.json").standardizedFileURL
 
     static func load() throws -> Catalog {
         let object = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])

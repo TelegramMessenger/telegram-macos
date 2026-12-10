@@ -3,18 +3,16 @@ import TGUIKit
 import ColorPalette
 import ThemeSettings
 import TelegramContext
+import LockdownChatAuth
 import LockdownMode
+import MediaFetchPolicy
+import MediaFileSaving
 import Postbox
+import StickerPreview
 import SwiftSignalKit
 import TelegramCore
 import TelegramMediaResources
-
-public enum MediaFetchCategory: Int32 {
-    case image
-    case file
-    case voice
-    case animation
-}
+import WallpaperMedia
 
 public struct MediaRenderHooks {
     public let themePreview: (ColorPalette, Wallpaper, TableBackgroundMode) -> CGImage
@@ -92,13 +90,28 @@ public struct MediaRenderHooks {
 
     public static func install(_ hooks: MediaRenderHooks) {
         installed = hooks
+        WallpaperMediaHooks.install(WallpaperMediaHooks(
+            themePreview: hooks.themePreview,
+            drawBackground: hooks.drawBackground,
+            wallpaperSVGMetadata: hooks.wallpaperSVGMetadata
+        ))
+        LockdownChatAuthHooks.install(LockdownChatAuthHooks(
+            confirmCategory: hooks.confirmLockdownCategory
+        ))
+        MediaFetchPolicyHooks.install(MediaFetchPolicyHooks(
+            confirmLockdownCategory: hooks.confirmLockdownCategory,
+            alert: hooks.alert,
+            interactivelyFetched: hooks.interactivelyFetched,
+            cancelInteractiveFetches: hooks.cancelInteractiveFetches,
+            toggleInteractiveFetchPaused: hooks.toggleInteractiveFetchPaused,
+            fetchStatus: hooks.fetchStatus
+        ))
+        MediaFileSavingHooks.install(MediaFileSavingHooks(
+            savePanel: hooks.savePanel,
+            showSavedPathSuccess: hooks.showSavedPathSuccess
+        ))
+        StickerPreviewHooks.install(StickerPreviewHooks(
+            presentStickerPreview: hooks.presentStickerPreview
+        ))
     }
-}
-
-func confirmLockdownCategory(for window: Window, category: LockdownMode.Category, scope: LockdownMode.Scope = .baseline, title: String, information: String, action: String, blockedInformation: String, useLoomCaption: Bool = true, completion: @escaping (Bool) -> Void) {
-    MediaRenderHooks.shared.confirmLockdownCategory(window, category, scope, title, information, action, blockedInformation, useLoomCaption, completion)
-}
-
-func alert(for window: Window, info: String) {
-    MediaRenderHooks.shared.alert(window, info)
 }

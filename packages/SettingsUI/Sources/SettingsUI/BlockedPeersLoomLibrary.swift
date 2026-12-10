@@ -1,6 +1,6 @@
 import Cocoa
 import AlertsUI
-import HiddenChats
+import HiddenChatHooks
 import InputDataUI
 import Localization
 import LoomCore
@@ -12,13 +12,15 @@ import TelegramCore
 import TGUIKit
 
 enum BlockedPeersLoomLibrary {
-    static func record(_ state: BlockedPeersContextState, visibility: HiddenChatsVisibility?, removing: Set<PeerId>) -> Value {
-        let list = state.peers.filter { $0.peer != nil && (visibility?.allowsActivity(from: $0.peerId) ?? true) }
+    static func record(_ state: BlockedPeersContextState, visibility: FeatureHiddenChatsVisibility?, removing: Set<PeerId>) -> Value {
+        let ids = state.peers.compactMap { peer -> Value? in
+            guard peer.peer != nil, visibility?.allowsActivity(from: peer.peerId) ?? true else { return nil }
+            return .string(String(peer.peerId.toInt64()))
+        }
         return .record([
-            "ready": .bool(true),
             "loading": .bool(state.isLoadingMore),
             "canLoadMore": .bool(state.canLoadMore),
-            "ids": .list(list.map { .string(String($0.peerId.toInt64())) }),
+            "ids": .list(ids),
             "removing": .list(removing.map { .string(String($0.toInt64())) }),
         ])
     }
@@ -27,7 +29,6 @@ enum BlockedPeersLoomLibrary {
         let libraries = LoomLibraries([LoomTelegramLibraries.blockedPeers])
         let blocked = context.blockedPeersContext
         let removing = ValuePromise<Set<PeerId>>(Set(), ignoreRepeated: true)
-        var removingValue = Set<PeerId>()
         var removals: [PeerId: MetaDisposable] = [:]
 
         func peerId(_ value: Value) -> PeerId? {
@@ -35,7 +36,7 @@ enum BlockedPeersLoomLibrary {
         }
 
         libraries.implementSource("blockedPeers.state") { _, _, update in
-            let visibility = HiddenChatsContext.context(for: context.account).visibility |> map(Optional.init)
+            let visibility = FeatureHiddenChatsHooks.context(for: context.account).visibility |> map(Optional.init)
             let disposable = (combineLatest(blocked.state, visibility, removing.get()) |> deliverOnMainQueue).start(next: { state, visibility, removing in
                 update(record(state, visibility: visibility, removing: removing))
             })
@@ -53,13 +54,11 @@ enum BlockedPeersLoomLibrary {
             guard let id = args.first.flatMap(peerId), removals[id] == nil else { return }
             let disposable = MetaDisposable()
             removals[id] = disposable
-            removingValue.insert(id)
-            removing.set(removingValue)
+            removing.set(Set(removals.keys))
             let finish: () -> Void = {
                 guard removals[id] === disposable else { return }
                 removals.removeValue(forKey: id)
-                removingValue.remove(id)
-                removing.set(removingValue)
+                removing.set(Set(removals.keys))
             }
             disposable.set((blocked.remove(peerId: id) |> deliverOnMainQueue).start(error: { _ in
                 finish()

@@ -1,9 +1,7 @@
 import Foundation
-import AppKit
 import Postbox
 import TelegramCore
 import MtProtoKit
-import Colors
 import Strings
 
 private func hTmeParseDuration(_ durationStr: String) -> Int32? {
@@ -43,7 +41,7 @@ public let telegram_me:[String] = ["telegram.me/","telegram.dog/","t.me/"]
 private let actions_me:[String] = ["joinchat/","addstickers/","addemoji/","confirmphone","socks", "proxy", "setlanguage/", "bg/", "addtheme/","invoice/", "addlist/", "boost", "giftcode/", "m/", "nft/", "call/", "auction/", "newbot/", "addstyle/", "webproxy"]
 
 let telegram_scheme:String = "tg://"
-private let known_scheme:[String] = ["resolve","msg_url","join","addstickers", "addemoji","confirmphone", "socks", "proxy", "passport", "setlanguage", "bg", "privatepost", "addtheme", "settings", "invoice", "premium_offer", "restore_purchases", "login", "addlist", "boost", "giftcode", "premium_multigift", "stars_topup", "message", "nft", "call", "stars", "ton", "stargift_auction", "oauth", "newbot", "addstyle", "grams", "webproxy", sendGramsPath, "user", "openmessage", "companion", "agent"]
+private let known_scheme:[String] = ["resolve","msg_url","join","addstickers", "addemoji","confirmphone", "socks", "proxy", "passport", "setlanguage", "bg", "privatepost", "addtheme", "settings", "invoice", "premium_offer", "restore_purchases", "login", "addlist", "boost", "giftcode", "premium_multigift", "stars_topup", "message", "nft", "call", "stars", "ton", "stargift_auction", "oauth", "newbot", "addstyle", "grams", "webproxy", sendGramsPath, "user", "openmessage", "companion", "agent", "dictator"]
 
 private let largestLinkedPeerId: Int64 = 1 << 52
 
@@ -269,6 +267,9 @@ public func parseInAppLink(_ url: NSString, options: InAppLinkParsingOptions = I
         let range = url.range(of: domain)
         if range.location != NSNotFound && (range.location == 0 || (range.location <= 8 && url.substring(from: range.location - 1).hasPrefix("/"))) {
             let string = external.substring(from: range.location + range.length)
+            if options.hasContext, isSendGramsStakingPath(string) {
+                return .sendGrams(link: urlString, data: .staking)
+            }
             if options.hasContext, isSendGramsWebPath(string) {
                 return .sendGrams(link: urlString, data: parseSendGramsLink(urlVars(with: string).0))
             }
@@ -333,31 +334,7 @@ public func parseInAppLink(_ url: NSString, options: InAppLinkParsingOptions = I
 
                                 var blur: Bool = false
                                 var intensity: Int32? = 80
-                                var colors: [UInt32] = []
-
-                                if let bgcolor = vars[keyURLBgColor], !bgcolor.isEmpty {
-                                    var components = bgcolor.components(separatedBy: "~")
-                                    if components.count == 1 {
-                                        components = bgcolor.components(separatedBy: "-")
-                                        if components.count > 2 {
-                                            components = []
-                                        }
-                                    }
-                                    colors = components.compactMap {
-                                        return NSColor(hexString: "#\($0)")?.argb
-                                    }
-                                } else {
-                                    var components = component.components(separatedBy: "~")
-                                    if components.count == 1 {
-                                        components = component.components(separatedBy: "-")
-                                        if components.count > 2 {
-                                            components = []
-                                        }
-                                    }
-                                    colors = components.compactMap {
-                                        return NSColor(hexString: "#\($0)")?.argb
-                                    }
-                                }
+                                let colors = wallpaperLinkColors(vars[keyURLBgColor].flatMap { $0.isEmpty ? nil : $0 } ?? component)
                                 if let intensityString = vars["intensity"] {
                                     intensity = Int32(intensityString)
                                 }
@@ -375,9 +352,9 @@ public func parseInAppLink(_ url: NSString, options: InAppLinkParsingOptions = I
                                     slug = ""
                                 }
 
-                                var preview: WallpaperPreview = .slug(slug, settings)
+                                var preview: ParsedWallpaperLink = .slug(slug, settings)
                                 if !colors.isEmpty, slug == "" {
-                                    preview = .gradient(nil, colors.map { NSColor(argb: $0) }, settings)
+                                    preview = .gradient(nil, colors, settings)
                                 }
 
                                 return .wallpaper(link: urlString, preview: preview)
@@ -912,8 +889,6 @@ public func parseInAppLink(_ url: NSString, options: InAppLinkParsingOptions = I
 
                         var blur: Bool = false
                         var intensity: Int32? = 80
-                        var colors: [UInt32] = []
-
                         var rotation:Int32? = vars["rotation"] != nil ? Int32(vars["rotation"]!) : nil
 
                         if let r = rotation {
@@ -923,18 +898,7 @@ public func parseInAppLink(_ url: NSString, options: InAppLinkParsingOptions = I
                             }
                         }
 
-                        if let bgcolor = vars["bg_color"], !bgcolor.isEmpty {
-                            var components = bgcolor.components(separatedBy: "~")
-                            if components.count == 1 {
-                                components = bgcolor.components(separatedBy: "-")
-                                if components.count > 2 {
-                                    components = []
-                                }
-                            }
-                            colors = components.compactMap {
-                                return NSColor(hexString: "#\($0)")?.argb
-                            }
-                        }
+                        let colors = wallpaperLinkColors(vars[keyURLBgColor] ?? "")
                         if let mode = vars["mode"] {
                             blur = mode.contains("blur")
                         }
@@ -959,16 +923,7 @@ public func parseInAppLink(_ url: NSString, options: InAppLinkParsingOptions = I
                             }
                         }
 
-                        var components = vars["bg_color"]?.components(separatedBy: "~") ?? []
-                        if components.count == 1 {
-                            components = vars["bg_color"]?.components(separatedBy: "-") ?? []
-                            if components.count > 2 {
-                                components = []
-                            }
-                        }
-                        let colors = components.compactMap {
-                            return NSColor(hexString: "#\($0)")
-                        }
+                        let colors = wallpaperLinkColors(vars[keyURLBgColor] ?? "")
                         if !colors.isEmpty  {
                             return .wallpaper(link: urlString, preview: .gradient(0, colors, WallpaperSettings(rotation: rotation)))
                         }
@@ -1085,7 +1040,7 @@ public func parseInAppLink(_ url: NSString, options: InAppLinkParsingOptions = I
                     }
                 case known_scheme[34]:
                     if options.hasContext, isSendGramsSchemeAction(action) {
-                        return .sendGrams(link: urlString, data: parseSendGramsLink(vars))
+                        return .sendGrams(link: urlString, data: isSendGramsStakingPath(action) ? .staking : parseSendGramsLink(vars))
                     }
                 case known_scheme[35], known_scheme[36]:
                     guard telegramSchemeCommand(action) == known else {
@@ -1094,7 +1049,7 @@ public func parseInAppLink(_ url: NSString, options: InAppLinkParsingOptions = I
                     if options.hasOpenInfo, let link = parsePeerByIdLink(urlString, opensChat: known == known_scheme[36], vars: vars) {
                         return link
                     }
-                case "companion", "agent":
+                case "companion", "agent", "dictator":
                     guard telegramSchemeCommand(action) == known else {
                         continue
                     }

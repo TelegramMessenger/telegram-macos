@@ -67,9 +67,6 @@ public enum AgentPickerLoomLibrary {
             let disposable = picker.updates.start(next: { state in update(value(state)) })
             return { disposable.dispose() }
         }
-        libraries.implement("agentPicker.singleLine") { args in
-            .string((args.first?.asString ?? "").components(separatedBy: .newlines).joined(separator: " "))
-        }
         libraries.implementAction("agentPicker.search") { args, _ in
             guard let text = args.first?.asString else { return }
             picker.search(text)
@@ -99,7 +96,16 @@ public enum AgentPickerLoomLibrary {
     }
 
     private static func value(_ state: AgentPickerSession.State) -> Value {
-        .record([
+        let draft: Value
+        switch state.draft {
+        case let .model(id):
+            draft = .record(["kind": .string("model"), "id": .string(id)])
+        case let .effort(effort):
+            draft = .record(["kind": .string("effort"), "id": .string(effort.rawValue)])
+        case nil:
+            draft = .null
+        }
+        return .record([
             "active": .bool(state.active),
             "ready": .bool(state.ready),
             "query": .string(state.query),
@@ -107,25 +113,23 @@ public enum AgentPickerLoomLibrary {
                 .record([
                     "id": .string(model.id),
                     "name": .string(model.name),
-                    "description": .string(model.description ?? ""),
+                    "description": model.description.map(Value.string) ?? .null,
                     "reasoning": .bool(model.effortSupported),
-                    "icon": .string(AgentPickerImages.name(model)),
+                    "iconEmojiId": model.iconEmojiId.map { .int(Int($0)) } ?? .null,
                 ])
             }),
-            "hasMore": .bool(state.nextOffset != nil),
+            "nextOffset": state.nextOffset.map(Value.string) ?? .null,
             "loading": .bool(state.loading),
-            "catalogError": errorValue(state.catalogError),
-            "selectedModel": state.selectedModelId.map(Value.string) ?? .null,
-            "selectedEffort": state.selectedEffort.map { .string($0.rawValue) } ?? .null,
+            "catalogError": state.catalogError.map { .string($0.rawValue) } ?? .null,
+            "configuration": .record([
+                "modelId": state.configuration.modelId.map(Value.string) ?? .null,
+                "effort": state.configuration.effort.map { .string($0.rawValue) } ?? .null,
+                "effortSupported": .bool(state.configuration.effortSupported),
+            ]),
+            "draft": draft,
             "saving": .bool(state.saving),
-            "canSave": .bool(state.canSave),
-            "saveError": errorValue(state.saveError),
+            "saveError": state.saveError.map { .string($0.rawValue) } ?? .null,
         ])
-    }
-
-    private static func errorValue(_ error: AgentServiceError?) -> Value {
-        guard let error else { return .null }
-        return .string(error.agentMessageKey ?? "")
     }
 }
 
@@ -137,12 +141,6 @@ private final class AgentPickerImages: LoomImageSource {
     init(context: any AccountContextProtocol, fallback: LoomImageSource?) {
         self.context = context
         self.fallback = fallback
-    }
-
-    static func name(_ model: EngineAgentModel) -> String {
-        let name = model.name.isEmpty ? model.id : model.name
-        let initial = name.first.map { String($0).uppercased() } ?? ""
-        return prefix + (model.iconEmojiId.map(String.init) ?? "") + ":" + initial
     }
 
     func handles(_ name: String) -> Bool {

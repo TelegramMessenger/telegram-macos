@@ -6,15 +6,15 @@ let package = Package(
     name: "RenderBench",
     platforms: [.macOS(.v10_15)],
     dependencies: [
-        .package(name: "TGUIKit", path: "../../../packages/TGUIKit"),
-        .package(name: "SSignalKit", path: "../../../submodules/telegram-ios/submodules/SSignalKit"),
+        .package(name: "SharedCore", path: "../../../packages/SharedCore"),
+        .package(name: "LoomNativeShimmer", path: "../../../packages/LoomNativeShimmer"),
     ],
     targets: [
         .executableTarget(
             name: "RenderBench",
             dependencies: [
-                .product(name: "TGUIKit", package: "TGUIKit", condition: nil),
-                .product(name: "SwiftSignalKit", package: "SSignalKit", condition: nil),
+                .product(name: "SharedCore", package: "SharedCore"),
+                .product(name: "LoomNativeShimmer", package: "LoomNativeShimmer"),
             ],
             path: "Sources/RenderBench"),
     ]

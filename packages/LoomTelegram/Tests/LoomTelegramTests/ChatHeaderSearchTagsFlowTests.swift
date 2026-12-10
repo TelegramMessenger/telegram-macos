@@ -35,30 +35,29 @@ final class ChatHeaderSearchTagsFlowTests: XCTestCase {
         return element.frame.offsetBy(dx: origin.x, dy: origin.y)
     }
 
-    private func chip(_ key: String, kind: String, width: Double, title: String, count: String, enabled: Bool) -> Value {
+    private func tag(_ key: String, width: Double, title: String, count: String, enabled: Bool = true) -> Value {
         .record([
-            "key": .string(key), "kind": .string(kind), "w": .double(width), "bg": .string("bg"),
-            "lock": .string(kind == "unlock" ? "lock" : ""), "lockW": .double(10), "lockH": .double(12), "lockY": .double(7),
-            "title": .string(title), "titleX": .double(kind == "unlock" ? 18 : 26), "textY": .double(5),
-            "count": .string(count), "countX": .double(26 + Double(title.count * 7) + 5),
-            "emoji": .string(kind == "unlock" ? "" : "searchtag:\(key)"), "emojiY": .double(5),
+            "key": .string(key), "kind": .string("tag"), "w": .double(width), "bg": .string("bg"), "lock": .string(""),
+            "title": .string(title), "titleX": .double(26), "textY": .double(5),
+            "count": .string(count), "countX": .double(31 + Double(title.count * 7)),
+            "emoji": .string("searchtag:\(key)"), "emojiY": .double(5),
             "selected": .bool(false), "enabled": .bool(enabled), "label": .string(title), "value": .string(count),
         ])
     }
 
-    private func make(_ calls: Calls, chips: [Value], premium: Value = .record(["shown": .bool(false)])) throws -> LoomRuntime {
+    private func make(_ calls: Calls, tags: [Value], unlock: Value = .null, addTags: Value = .null) throws -> LoomRuntime {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0..<4 { root.deleteLastPathComponent() }
         let source = try String(contentsOf: root.appendingPathComponent("ChatUI/Sources/ChatUI/Loom/chat.header.searchtags.loom"), encoding: .utf8)
         let libraries = LoomTelegramLibraries.registry()
         libraries.implementSource("chatHeader.panel") { _, _, push in
             calls.push = push
-            push(.record(["chips": .list(chips), "premium": premium]))
+            push(.record(["tags": .list(tags), "isPremium": .bool(unlock == .null), "unlock": unlock, "addTags": addTags]))
             return {}
         }
         observeChatHeaderActions(in: libraries) { action, arguments in calls.taps.append(chatHeaderActionDescription(action, arguments)) }
         let document = try LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app, modules: LoomModules.fileResolver(root: root.appendingPathComponent("ChatUI/Sources/ChatUI/Loom")))
-        let runtime = LoomRuntime(document: try Document(data: document.encoded()), libraries: libraries, trust: .app)
+        let runtime = LoomRuntime(document: try Document(data: document.encoded()), environment: try EnglishFlowEnvironment(), libraries: libraries, trust: .app)
         runtime.activateSources()
         runtime.set("width", .double(356))
         _ = runtime.flush()
@@ -67,7 +66,7 @@ final class ChatHeaderSearchTagsFlowTests: XCTestCase {
     }
 
     func testChipsSitInTheirColumns() throws {
-        let runtime = try make(Calls(), chips: [chip("1", kind: "tag", width: 60, title: "Work", count: "3", enabled: true), chip("2", kind: "tag", width: 40, title: "", count: "", enabled: true)])
+        let runtime = try make(Calls(), tags: [tag("1", width: 60, title: "Work", count: "3"), tag("2", width: 40, title: "", count: "")])
         let first = try XCTUnwrap(element("tag.1", in: runtime.root))
         let second = try XCTUnwrap(element("tag.2", in: runtime.root))
         XCTAssertEqual(frameInRoot(first), CGRect(x: 5, y: 7, width: 60, height: 26), legacyBehaviors[0])
@@ -80,7 +79,7 @@ final class ChatHeaderSearchTagsFlowTests: XCTestCase {
 
     func testTagTapAndMenu() throws {
         let calls = Calls()
-        let runtime = try make(calls, chips: [chip("1", kind: "tag", width: 60, title: "Work", count: "3", enabled: true)])
+        let runtime = try make(calls, tags: [tag("1", width: 60, title: "Work", count: "3")])
         let tag = try XCTUnwrap(element("tag.1", in: runtime.root))
         runtime.perform(action: try XCTUnwrap(tag.style.onTap), on: tag)
         runtime.perform(action: try XCTUnwrap(tag.style.onMenu), on: tag)
@@ -91,9 +90,12 @@ final class ChatHeaderSearchTagsFlowTests: XCTestCase {
 
     func testWithoutPremiumUnlockComesFirstAndTagsAreInert() throws {
         let calls = Calls()
-        let runtime = try make(calls, chips: [chip("unlock", kind: "unlock", width: 80, title: "Unlock", count: "", enabled: true), chip("1", kind: "tag", width: 60, title: "Work", count: "", enabled: false)])
+        let unlockRecord: Value = .record(["w": .double(80), "bg": .string("bg"), "lock": .string("lock"),
+                                           "lockW": .double(10), "lockH": .double(12), "textHeight": .double(16)])
+        let runtime = try make(calls, tags: [tag("1", width: 60, title: "Work", count: "", enabled: false)], unlock: unlockRecord)
         let unlock = try XCTUnwrap(element("unlock", in: runtime.root))
         XCTAssertEqual(frameInRoot(unlock).minX, 5, legacyBehaviors[4])
+        XCTAssertEqual(unlock.style.accessibilityLabel, "Unlock")
         let tag = try XCTUnwrap(element("tag.1", in: runtime.root))
         XCTAssertEqual(frameInRoot(tag).minX, 5 + 80 + 10, legacyBehaviors[4])
         runtime.perform(action: try XCTUnwrap(unlock.style.onTap), on: unlock)
@@ -105,14 +107,15 @@ final class ChatHeaderSearchTagsFlowTests: XCTestCase {
 
     func testPremiumWithoutTagsShowsTheAddTagsRow() throws {
         let calls = Calls()
-        let premium: Value = .record([
-            "shown": .bool(true), "title": .string("Add tags"), "titleY": .double(12), "bg": .string("bg"), "bgW": .double(62), "bgY": .double(9),
-            "second": .string("to messages"), "secondX": .double(102), "secondY": .double(12), "chevron": .string("chevron"),
-            "chevronX": .double(190), "chevronY": .double(15), "chevronW": .double(6), "chevronH": .double(10), "label": .string("Add tags to messages"),
+        let addTags: Value = .record([
+            "titleWidth": .double(56), "titleHeight": .double(16), "bg": .string("bg"),
+            "secondWidth": .double(83), "secondHeight": .double(16), "chevron": .string("chevron"),
+            "chevronW": .double(6), "chevronH": .double(12),
         ])
-        let runtime = try make(calls, chips: [], premium: premium)
+        let runtime = try make(calls, tags: [], addTags: addTags)
         let row = try XCTUnwrap(element("premium", in: runtime.root))
         XCTAssertEqual(row.frame.size, CGSize(width: 356, height: 40), legacyBehaviors[5])
+        XCTAssertEqual(row.style.accessibilityLabel, "Add Tags to your Saved Messages")
         var texts: [Element] = []
         row.forEachDescendant { if $0.kind == .text { texts.append($0) } }
         XCTAssertEqual(texts.first?.frame.minX, 30, legacyBehaviors[5])

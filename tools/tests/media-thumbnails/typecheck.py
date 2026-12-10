@@ -33,7 +33,7 @@ with tempfile.TemporaryDirectory(prefix='media-thumbnail-typecheck-') as directo
     (transport / 'module.modulemap').write_text('module MediaDecodeTransport { header "' + str(header) + '" export * }\n')
     check('MediaDecodeXPC', sorted((ROOT / 'packages/MediaDecodeXPC/Sources/MediaDecodeXPC').glob('*.swift')), emit=True)
     check('SwiftSignalKit', sorted((ROOT / 'submodules/telegram-ios/submodules/SSignalKit/SwiftSignalKit/Source').glob('*.swift')), emit=True)
-    source = (ROOT / 'packages/TelegramMedia/Sources/IsolatedMediaInput.swift').read_text().replace('import Postbox\n', '').replace('import TelegramCore\n', '')
+    source = (ROOT / 'packages/LottiePlayer/Sources/LottiePlayer/IsolatedMediaInput.swift').read_text().replace('import Postbox\n', '').replace('import TelegramCore\n', '')
     input_file = directory / 'Input.swift'
     input_file.write_text(source)
     fixtures = directory / 'Fixtures.swift'
@@ -42,7 +42,7 @@ with tempfile.TemporaryDirectory(prefix='media-thumbnail-typecheck-') as directo
     player = directory / 'Player.swift'
     player.write_text("import CoreMedia\npublic enum MediaTrackFrameType { case video, audio }\npublic struct MediaTrackFrame { public init(type: MediaTrackFrameType, sampleBuffer: CMSampleBuffer, resetDecoder: Bool, decoded: Bool) {} }\n")
     check('TelegramMediaPlayer', [player], emit=True)
-    check('TelegramMedia', [input_file, fixtures, ROOT / 'packages/TelegramMedia/Sources/IsolatedVideoSource.swift'])
+    check('TelegramMedia', [input_file, fixtures, ROOT / 'packages/LottiePlayer/Sources/LottiePlayer/IsolatedVideoSource.swift'])
     source = (ROOT / 'packages/TelegramMediaUtils/Sources/TelegramMediaUtils/FetchCachedRepresentations.swift').read_text()
     functions = '\n'.join(function(source, signature) for signature in [
         'private func requiresIsolatedVideoThumbnail(',

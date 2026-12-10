@@ -7,14 +7,11 @@ let deps: [(String, String)] = [
     ("TelegramTheme", "../TelegramTheme"),
     ("TelegramContext", "../TelegramContext"),
     ("TelegramUtils", "../TelegramUtils"),
-    ("TelegramMediaUtils", "../TelegramMediaUtils"),
-    ("TelegramMedia", "../TelegramMedia"),
-    ("ChatModeTypes", "../ChatModeTypes"),
-    ("MessageUtils", "../MessageUtils"),
+    ("TelegramMediaImages", "../TelegramMediaImages"),
+    ("LottiePlayer", "../LottiePlayer"),
     ("LocalAnimations", "../LocalAnimations"),
     ("InputDataUI", "../InputDataUI"),
     ("AudioPlayerCore", "../AudioPlayerCore"),
-    ("ChatHistoryModel", "../ChatHistoryModel"),
 ]
 
 let package = Package(

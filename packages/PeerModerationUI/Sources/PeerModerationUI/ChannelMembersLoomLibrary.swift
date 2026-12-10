@@ -1,14 +1,11 @@
 import Cocoa
-import AlertsUI
-import ChatHistoryModel
+import BasicAlerts
 import InputDataUI
 import Localization
-import LocalAnimations
 import LoomCore
 import LoomTelegram
 import LoomUI
 import Postbox
-import SelectPeersUI
 import ShortPeerRow
 import SwiftSignalKit
 import TGUIKit
@@ -150,7 +147,7 @@ enum ChannelMembersLoomLibrary {
 
             
             
-            let signal = selectModalPeers(window: context.window, context: context, title: L.channelMembers.selectTitle, settings: [.contacts, .remote, .excludeBots]) |> mapToSignal { memberIds -> Signal<AddMembersResult, NoError> in
+            let signal = PeerModerationHooks.shared.selectAddMembers(context, L.channelMembers.selectTitle) |> mapToSignal { memberIds -> Signal<AddMembersResult, NoError> in
                 return showModalProgress(signal: context.peerChannelMemberCategoriesContextsManager.addMembersAllowPartial(peerId: peerId, memberIds: memberIds), for: context.window) |> map { failed -> AddMembersResult in
                     let success = memberIds.filter { memberId in
                         return !failed.contains(where: { $0.0 == memberId })
@@ -219,9 +216,8 @@ enum ChannelMembersLoomLibrary {
         }
         libraries.implementAction("members.search") { _, call in
             weak var origin = call.origin as? LoomView
-            let behavior = SelectChannelMembersBehavior(peerId: peerId, peerChannelMemberContextsManager: manager, limit: 1, settings: [])
-            behavior.contextMenuItems = { [weak behavior] peer, closeSearch in
-                if let participant = behavior?.participants[peer.id] {
+            _ = PeerModerationHooks.shared.selectSearchChannelMember(context, peerId, manager, L.selectPeers.titleSearchMembers, { peer, closeSearch, participant in
+                if let participant {
                     return contextMenuItems(participant, context: context, peerId: peerId, beforeAction: closeSearch, store: store, openInfo: { peer in
                         openMemberInfo(peer, origin)
                     })
@@ -229,9 +225,8 @@ enum ChannelMembersLoomLibrary {
                 return .single([ContextMenuItem(L.chat.contextPeerOpenInfo, handler: {
                     closeSearch()
                     openMemberInfo(peer, origin)
-                }, itemImage: MenuAnimation.menu_open_profile.value)])
-            }
-            _ = (selectModalPeers(window: context.window, context: context, title: L.selectPeers.titleSearchMembers, behavior: behavior) |> deliverOnMainQueue |> map { $0.first }).start(next: { selectedPeerId in
+                }, itemImage: LoomAppMenuHooks.menuAnimationIcon("menu_open_profile"))])
+            }).start(next: { selectedPeerId in
                 guard let selectedPeerId else { return }
                 _ = (context.account.postbox.loadedPeerWithId(selectedPeerId) |> deliverOnMainQueue).start(next: { peer in
                     openMemberInfo(peer, origin)
@@ -286,12 +281,12 @@ enum ChannelMembersLoomLibrary {
                         if let controller = ChannelParticipantController(context: context, peerId: peerId, participant: participant) {
                             showModal(with: controller, for: context.window)
                         }
-                    }, itemImage: MenuAnimation.menu_tag_rename.value))
+                    }, itemImage: LoomAppMenuHooks.menuAnimationIcon("menu_tag_rename")))
                 }
                 items.append(ContextMenuItem(L.chat.contextPeerOpenInfo, handler: {
                     beforeAction()
                     openInfo(participant.peer._asPeer())
-                }, itemImage: MenuAnimation.menu_open_profile.value))
+                }, itemImage: LoomAppMenuHooks.menuAnimationIcon("menu_open_profile")))
                 if let channel, channel.canRemoveParticipant(participant.participant, accountId: context.peerId) {
                     items.append(ContextSeparatorItem())
                     items.append(ContextMenuItem(L.confirm.delete, handler: {
@@ -303,7 +298,7 @@ enum ChannelMembersLoomLibrary {
                             store.removing = nil
                             store.refresh?()
                         }))
-                    }, itemMode: .destruct, itemImage: MenuAnimation.menu_delete.value))
+                    }, itemMode: .destruct, itemImage: LoomAppMenuHooks.menuAnimationIcon("menu_delete")))
                 }
                 return items
             }

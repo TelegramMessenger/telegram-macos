@@ -8,8 +8,7 @@ let deps: [(String, String)] = [
     ("TelegramTheme", "../TelegramTheme"),
     ("TelegramContext", "../TelegramContext"),
     ("TelegramUtils", "../TelegramUtils"),
-    ("AlertsUI", "../AlertsUI"),
-    ("SystemPermissions", "../SystemPermissions"),
+    ("ModalAlerts", "../ModalAlerts"),
     ("InputDataUI", "../InputDataUI"),
 ]
 

@@ -8,7 +8,6 @@ import Cocoa
 import TelegramContext
 import TelegramUtils
 import TelegramTheme
-import MessageTextUtils
 import Localization
 import LoomUI
 final class PersonalChannelRowItem: PeerInfoRowItem {
@@ -38,7 +37,7 @@ final class PersonalChannelRowItem: PeerInfoRowItem {
         self.title = item.peer._asPeer().displayTitle
         self.titleFont = .medium(.text)
         self.titleColor = theme.colors.text
-        self.preview = chatListText(account: context.account, for: item.message?._asMessage())
+        self.preview = PeerInfoUIHooks.shared.chatListText(context.account, item.message?._asMessage())
         self.message = item.message
         self.isLoading = item.isLoading
         let dateFont: NSFont = .normal(.short)

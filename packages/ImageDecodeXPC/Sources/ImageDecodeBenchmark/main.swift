@@ -194,6 +194,48 @@ func percentile(_ values: [Double], _ p: Double) -> Double {
     return sorted.isEmpty ? 0 : sorted[min(sorted.count - 1, Int(Double(sorted.count - 1) * p))]
 }
 
+func webPStickerLifetime(client: ImageDecodeClient) {
+    let side = 512
+    let inputs = (0 ..< 12).map { seed in autoreleasepool { fixture(side: side, webP: true, seed: seed) } }
+    for cycle in 0 ..< 2 {
+        let baseline = footprintKB().0
+        var decoders: [RemoteWebPImageDecoder] = []
+        var images: [CGImage] = []
+        let openTime = elapsed {
+            for data in inputs {
+                autoreleasepool {
+                    guard let decoder = RemoteWebPImageDecoder(data: data, scale: 1, client: client), decoder.frameCount == 1,
+                          let frame = decoder.frame(at: 0, decodeForDisplay: true)?.image,
+                          let image = frame.cgImage(forProposedRect: nil, context: nil, hints: nil),
+                          image.width == side, image.height == side else { fatalError("static WebP open failed") }
+                    decoders.append(decoder)
+                    images.append(image)
+                }
+            }
+        }
+        let opened = footprintKB().0
+        let repeatTime = elapsed {
+            for decoder in decoders {
+                autoreleasepool {
+                    precondition(decoder.frame(at: 0, decodeForDisplay: true)?.image != nil)
+                }
+            }
+        }
+        let checksum = images.reduce(UInt64(0)) { sum, image in
+            autoreleasepool {
+                guard let bytes = image.dataProvider?.data as Data? else { fatalError("missing sticker pixels") }
+                return bytes.reduce(sum) { ($0 ^ UInt64($1)) &* 1099511628211 }
+            }
+        }
+        images.removeAll()
+        decoders.removeAll()
+        let closed = footprintKB().0
+        Thread.sleep(forTimeInterval: 0.5)
+        let idle = footprintKB().0
+        print(String(format: "stickers cycle=%d baselineKiB=%d openKiB=%d closeKiB=%d idleKiB=%d openMs=%.3f repeatMs=%.3f pixels=%llu", cycle, baseline, opened, closed, idle, openTime, repeatTime, checksum))
+    }
+}
+
 func workingSetBenchmark(client: ImageDecodeClient) {
     var items: [(Data, ImageDecodeOptions)] = []
     for seed in 0 ..< 80 { items.append((autoreleasepool { fixture(side: 512, webP: true, seed: seed) }, ImageDecodeOptions(maxPixelSize: 200, format: .webP))) }
@@ -266,6 +308,10 @@ client.log = { print($0) }
 
 DispatchQueue.global(qos: .userInitiated).async {
     print("mode=\(localOnly ? "local-only" : (anonymous ? "anonymous-same-process-XPC" : "sandboxed-service-XPC")) samples=\(count) hostCache=\(cacheResults ? "enabled" : "disabled") baseline=\(reference ? "original-ImageIO-WebP" : "service-engine-in-process")")
+    if anonymous && CommandLine.arguments.contains("--webp-sticker-lifetime") {
+        webPStickerLifetime(client: client)
+        withExtendedLifetime((listener, service)) { exit(0) }
+    }
     if workingSet {
         workingSetBenchmark(client: client)
         withExtendedLifetime((listener, service)) { exit(0) }

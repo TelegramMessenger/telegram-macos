@@ -1,4 +1,5 @@
 import AppKit
+import ChatHistoryModel
 import CoreText
 import XCTest
 import ColorPalette
@@ -6,9 +7,222 @@ import InlineStickerLayer
 import InputView
 import LoomCore
 import LoomUI
+import Postbox
+import TelegramCore
 import TelegramTheme
 import TGUIKit
 @testable import ChatUI
+
+extension ChatHistoryMediaModeTests {
+    private func expandableQuoteMessage(peer: Peer, media: [Media], id: Int32 = 1, group: MessageGroupInfo? = nil, quoteOnly: Bool = false) -> Message {
+        let quote = "First line\nSecond line\nThird line\nFourth line\nFifth line"
+        let text = quoteOnly ? quote : "Before the quote\n\(quote)\nAfter the quote"
+        let range = (text as NSString).range(of: quote)
+        var peers = SimpleDictionary<PeerId, Peer>()
+        peers[peer.id] = peer
+        return Message(stableId: UInt32(id), stableVersion: 0, id: MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: id),
+                       globallyUniqueId: nil, groupingKey: group.map { Int64($0.stableId) }, groupInfo: group, threadId: nil, timestamp: 1_800_000_000,
+                       flags: [.Incoming], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: peer,
+                       text: text, attributes: [TextEntitiesMessageAttribute(entities: [
+                        MessageTextEntity(range: range.location ..< NSMaxRange(range), type: .BlockQuote(isCollapsed: true))
+                       ])], media: media, peers: peers, associatedMessages: SimpleDictionary(), associatedMessageIds: [],
+                       associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+    }
+
+    private func expandableQuoteEntry(_ message: Message, revealed: Set<Int>) -> ChatHistoryEntry {
+        .MessageEntry(message, message.index, false, .bubble, .Full(rank: nil, rankType: .none, header: .normal), nil,
+                      .init(nil, .init(quoteRevealed: revealed)))
+    }
+
+    private func expandableQuoteFile(id: Int64, music: Bool = false) -> TelegramMediaFile {
+        var attributes: [TelegramMediaFileAttribute] = [.FileName(fileName: music ? "example.mp3" : "example.zip")]
+        if music {
+            attributes.append(.Audio(isVoice: false, duration: 12, title: "Track", performer: "Artist", waveform: nil))
+        }
+        return TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: id), partialReference: nil,
+                                 resource: LocalFileMediaResource(fileId: id), previewRepresentations: [], videoThumbnails: [],
+                                 immediateThumbnailData: nil, mimeType: music ? "audio/mpeg" : "application/zip", size: 4096,
+                                 attributes: attributes, alternativeRepresentations: [])
+    }
+
+    func testExpandableQuoteInDrawnMessageBody() throws {
+        try assertExpandableQuoteInDrawnMessageBody(quoteOnly: false)
+    }
+
+    func testExpandableQuoteOnlyInDrawnMessageBody() throws {
+        try assertExpandableQuoteInDrawnMessageBody(quoteOnly: true)
+    }
+
+    private func assertExpandableQuoteInDrawnMessageBody(quoteOnly: Bool) throws {
+        try cardContext { _, peer, interaction in
+            let message = expandableQuoteMessage(peer: peer, media: [], quoteOnly: quoteOnly)
+            let block = quoteOnly ? 0 : 1
+            let size = CGSize(width: 460, height: 0)
+            var revealed: Set<Int> = []
+            interaction.toggleQuote = { index in
+                XCTAssertEqual(index, QuoteMessageIndex(messageId: message.id, index: block))
+                revealed.insert(index.index)
+            }
+            func row() throws -> (ChatCompactTextItem, ChatLoomDrawnTextRun, Double) {
+                let item = try XCTUnwrap(ChatCompactTextItem(size, entry: expandableQuoteEntry(message, revealed: revealed),
+                                                            interaction: interaction, presentation: theme, channelCommentButton: nil))
+                _ = item.makeSize(size.width, oldWidth: 0)
+                let bubble = try XCTUnwrap(ChatLoomTextBubble.make(item, width: size.width, textOffset: 0))
+                let owner = ChatLoomDrawnRows(textOffset: 0)
+                owner.begin(item, key: 1, revision: 1, palette: LoomTheme.light.identity, candidate: .bubble(bubble))
+                defer { owner.end(item) }
+                let layout = try XCTUnwrap(owner.registration(for: 1))
+                let run = try XCTUnwrap(layout.textRuns.first { $0.kind == .quoteExpand(block: block) })
+                XCTAssertEqual(run.part, quoteOnly ? "t" : "t1")
+                XCTAssertTrue(layout.regions.contains { $0.region == .quoteExpand && $0.frame == run.frame })
+                let height = try XCTUnwrap(registeredQuoteHeight(layout.value, block: block, quoteIsBody: quoteOnly))
+                return (item, run, height)
+            }
+            let (collapsed, run, collapsedHeight) = try row()
+            XCTAssertEqual(run.layout.lines.count, 5)
+            XCTAssertEqual(collapsedHeight, Double(run.frame.height))
+            XCTAssertLessThan(collapsedHeight, Double(run.layout.layoutSize.height))
+            XCTAssertTrue(run.perform(item: collapsed, window: nil))
+            let (expanded, expandedRun, expandedHeight) = try row()
+            XCTAssertEqual(expandedHeight, Double(expandedRun.layout.layoutSize.height))
+            XCTAssertGreaterThan(expandedHeight, collapsedHeight)
+            XCTAssertGreaterThan(expanded.height, collapsed.height)
+        }
+    }
+
+    func registeredQuoteHeight(_ value: Value, block: Int, quoteIsBody: Bool = false) -> Double? {
+        guard case let .record(row) = value, let blocks = row["blocks"]?.asList else { return nil }
+        let key = "q\(block)"
+        for value in blocks {
+            guard case let .record(part) = value,
+                  case let .record(fold)? = part["f"],
+                  fold["k"]?.asString == key else { continue }
+            if quoteIsBody {
+                XCTAssertEqual(row["tf"], part["f"])
+            }
+            return fold["h"]?.asDouble
+        }
+        return nil
+    }
+
+    func testExpandableQuoteInDrawnPhotoCaption() throws {
+        try cardContext { _, peer, interaction in
+            let photo = TelegramMediaImage(imageId: MediaId(namespace: Namespaces.Media.LocalImage, id: 1), representations: [
+                TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 640, height: 480), resource: LocalFileMediaResource(fileId: 1),
+                                                 progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false)
+            ], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+            let message = expandableQuoteMessage(peer: peer, media: [photo])
+            let size = CGSize(width: 460, height: 0)
+            let store = ChatLoomVisualStore(owner: nil)
+            var revealed: Set<Int> = []
+            interaction.toggleQuote = { index in
+                XCTAssertEqual(index, QuoteMessageIndex(messageId: message.id, index: 1))
+                revealed.insert(index.index)
+            }
+            func row() throws -> (ChatCompactMediaItem, ChatLoomTextBubble.Registered) {
+                let item = try XCTUnwrap(ChatCompactMediaItem.make(size, entry: expandableQuoteEntry(message, revealed: revealed),
+                                                                  interaction: interaction, presentation: theme))
+                let visual = try XCTUnwrap(ChatLoomVisualBubble.makeCompact(item, key: 1, store: store, textOffset: 0))
+                let admission = visual.admit(key: 1, prefix: "caption", palette: LoomTheme.light.identity, registry: LoomHostText(),
+                                             images: ChatLoomBubbleImages(limit: 64), shape: .masked, store: store,
+                                             remainingEntries: 64, remainingCost: Int.max, observeAdmission: nil)
+                let layout: ChatLoomTextBubble.Registered?
+                if case let .registered(registered) = admission {
+                    layout = registered
+                } else {
+                    layout = nil
+                }
+                return (item, try XCTUnwrap(layout, "Caption failed admission: \(admission)"))
+            }
+            let (collapsed, layout) = try row()
+            let run = try XCTUnwrap(layout.textRuns.first { $0.kind == .quoteExpand(block: 1) })
+            XCTAssertEqual(run.layout.lines.count, 5)
+            XCTAssertLessThan(run.frame.height, run.layout.layoutSize.height)
+            XCTAssertTrue(layout.regions.contains { $0.region == .quoteExpand && $0.frame == run.frame })
+            guard case let .record(record) = layout.value,
+                  let parts = record["parts"]?.asList,
+                  let part = parts.compactMap({ value -> LoomRecord? in
+                      if case let .record(record) = value, record["k"]?.asString == run.part { return record }
+                      return nil
+                  }).first,
+                  case let .record(fold)? = part["f"] else {
+                return XCTFail("The caption's expand region must have a matching Loom fold")
+            }
+            XCTAssertEqual(fold["h"]?.asDouble, Double(run.frame.height))
+            XCTAssertTrue(run.perform(item: collapsed, window: nil))
+            let (expanded, expandedLayout) = try row()
+            let expandedRun = try XCTUnwrap(expandedLayout.textRuns.first { $0.kind == .quoteExpand(block: 1) })
+            XCTAssertEqual(expandedRun.frame.height, expandedRun.layout.layoutSize.height)
+            XCTAssertGreaterThan(expanded.height, collapsed.height)
+        }
+    }
+
+    func testExpandableQuoteInDrawnAudioAndFileCaptions() throws {
+        try cardContext { _, peer, interaction in
+            let size = CGSize(width: 460, height: 0)
+            for music in [false, true] {
+                let file = expandableQuoteFile(id: music ? 2 : 1, music: music)
+                let message = expandableQuoteMessage(peer: peer, media: [file])
+                var revealed: Set<Int> = []
+                interaction.toggleQuote = { index in
+                    XCTAssertEqual(index, QuoteMessageIndex(messageId: message.id, index: 1))
+                    revealed.insert(index.index)
+                }
+                func row() throws -> (ChatHistoryMessageRow, ChatLoomDrawnAudio) {
+                    let entry = expandableQuoteEntry(message, revealed: revealed)
+                    let item: ChatHistoryMessageRow
+                    if music {
+                        item = try XCTUnwrap(ChatCompactMediaAudioItem.make(size, entry: entry, interaction: interaction, presentation: theme))
+                    } else {
+                        item = try XCTUnwrap(ChatCompactAttachmentItem.make(size, entry: entry, interaction: interaction, presentation: theme))
+                    }
+                    return (item, try XCTUnwrap(item.audioRow(width: size.width, live: nil)))
+                }
+                let (collapsed, layout) = try row()
+                let run = try XCTUnwrap(layout.textRuns.first { $0.kind == .quoteExpand(block: 1) })
+                XCTAssertLessThan(run.frame.height, run.layout.layoutSize.height)
+                XCTAssertTrue(run.perform(item: collapsed, window: nil))
+                let (expanded, expandedLayout) = try row()
+                let expandedRun = try XCTUnwrap(expandedLayout.textRuns.first { $0.kind == .quoteExpand(block: 1) })
+                XCTAssertEqual(expandedRun.frame.height, expandedRun.layout.layoutSize.height)
+                XCTAssertGreaterThan(expanded.height, collapsed.height)
+            }
+        }
+    }
+
+    func testExpandableQuoteInTheSecondFileOfAnAlbum() throws {
+        try cardContext { _, peer, interaction in
+            let size = CGSize(width: 460, height: 0)
+            let group = MessageGroupInfo(stableId: 31)
+            let first = expandableQuoteMessage(peer: peer, media: [expandableQuoteFile(id: 1)], id: 1, group: group)
+            let second = expandableQuoteMessage(peer: peer, media: [expandableQuoteFile(id: 2)], id: 2, group: group)
+            var revealed: Set<Int> = []
+            interaction.toggleQuote = { index in
+                XCTAssertEqual(index, QuoteMessageIndex(messageId: second.id, index: 1))
+                revealed.insert(index.index)
+            }
+            func row() throws -> (ChatCompactGroupedAudioItem, ChatLoomDrawnAudio) {
+                let entry = ChatHistoryEntry.groupedPhotos([expandableQuoteEntry(first, revealed: []),
+                                                            expandableQuoteEntry(second, revealed: revealed)], groupInfo: group)
+                let item = try XCTUnwrap(ChatCompactGroupedAudioItem.make(size, entry: entry, interaction: interaction, presentation: theme))
+                return (item, try XCTUnwrap(item.audioRow(width: size.width, live: nil)))
+            }
+            let (collapsed, layout) = try row()
+            let quotes = layout.textRuns.filter { $0.kind == .quoteExpand(block: 1) }
+            XCTAssertEqual(quotes.count, 2)
+            let run = try XCTUnwrap(quotes.last)
+            XCTAssertLessThan(run.frame.height, run.layout.layoutSize.height)
+            XCTAssertTrue(run.perform(item: collapsed, window: nil))
+            let (expanded, expandedLayout) = try row()
+            let expandedQuotes = expandedLayout.textRuns.filter { $0.kind == .quoteExpand(block: 1) }
+            let firstQuote = try XCTUnwrap(expandedQuotes.first)
+            XCTAssertLessThan(firstQuote.frame.height, firstQuote.layout.layoutSize.height)
+            let expandedRun = try XCTUnwrap(expandedQuotes.last)
+            XCTAssertEqual(expandedRun.frame.height, expandedRun.layout.layoutSize.height)
+            XCTAssertGreaterThan(expanded.height, collapsed.height)
+        }
+    }
+}
 
 final class ChatLoomDrawnHostTextTests: XCTestCase {
     override func setUp() {
@@ -92,7 +306,7 @@ final class ChatLoomDrawnHostTextTests: XCTestCase {
         XCTAssertFalse(ChatLoomDrawnHostText.admissible(layout, features: [.quotes, .code]))
         XCTAssertTrue(ChatLoomDrawnHostText.admissible(layout, features: [.spoilers]))
 
-        let runs = ChatLoomDrawnHostText.runs(part: "t", layout: layout, origin: CGPoint(x: 7, y: 9), fold: nil)
+        let runs = ChatLoomDrawnHostText.runs(part: "t", layout: layout, origin: CGPoint(x: 7, y: 9), fold: nil, messageId: nil)
         XCTAssertEqual(runs.map { $0.kind }, Array(repeating: .spoiler, count: layout.hiddenSpoilerFrames.count))
         XCTAssertEqual(runs.map { $0.frame }, layout.hiddenSpoilerFrames.map { $0.frame.offsetBy(dx: 7, dy: 9) })
         XCTAssertTrue(runs.allSatisfy { $0.region == .spoiler && $0.part == "t" })
@@ -154,7 +368,7 @@ final class ChatLoomDrawnHostTextTests: XCTestCase {
         XCTAssertEqual(glyphCalls, 2)
         XCTAssertEqual(alpha(only, Int(inside.midX), Int(inside.maxY - 2)), 0)
 
-        let runs = ChatLoomDrawnHostText.runs(part: "t1", layout: layout, origin: CGPoint(x: 3, y: 5), fold: nil)
+        let runs = ChatLoomDrawnHostText.runs(part: "t1", layout: layout, origin: CGPoint(x: 3, y: 5), fold: nil, messageId: nil)
         let code = layout.blockQuotes[1]
         XCTAssertEqual(runs.map { $0.kind }, [.codeCopy(quote: 1)])
         XCTAssertEqual(runs.first?.frame, CGRect(x: code.frame.minX + 3, y: code.frame.minY + 5, width: code.frame.width, height: code.headerInset + 2))
@@ -233,7 +447,7 @@ final class ChatLoomDrawnHostTextTests: XCTestCase {
         XCTAssertEqual(alpha(ctx, Int(size.width / 2), Int(size.height + 4)), 0, "nothing draws below the fold")
         XCTAssertEqual(alpha(ctx, 20, 6), 255, "the visible top keeps full glyph ink")
 
-        let runs = ChatLoomDrawnHostText.runs(part: "t2", layout: layout, origin: CGPoint(x: 1, y: 2), fold: fold)
+        let runs = ChatLoomDrawnHostText.runs(part: "t2", layout: layout, origin: CGPoint(x: 1, y: 2), fold: fold, messageId: nil)
         XCTAssertEqual(runs.map { $0.kind }, [.quoteExpand(block: 2)])
         XCTAssertEqual(runs.first?.frame, CGRect(origin: CGPoint(x: 1, y: 2), size: size))
     }
@@ -359,6 +573,6 @@ final class ChatLoomDrawnHostTextTests: XCTestCase {
         XCTAssertTrue(drawn.emojis.isEmpty)
         XCTAssertNil(drawn.decoration)
         XCTAssertNil(drawn.spoilerColor)
-        XCTAssertTrue(ChatLoomDrawnHostText.runs(part: "t", layout: layout, origin: .zero, fold: nil).isEmpty)
+        XCTAssertTrue(ChatLoomDrawnHostText.runs(part: "t", layout: layout, origin: .zero, fold: nil, messageId: nil).isEmpty)
     }
 }

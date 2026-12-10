@@ -6,23 +6,21 @@ import TelegramTheme
 import LoomCore
 import LoomUI
 
-struct PeerInfoHeadRingColors: Equatable {
-    var basic: [NSColor]
-    var close: [NSColor]
-    var stream: [NSColor]
-
-    static let `default` = PeerInfoHeadRingColors(basic: [NSColor(rgb: 0x34C76F), NSColor(rgb: 0x3DA1FD)], close: [NSColor(rgb: 0x7CD636), NSColor(rgb: 0x26B470)], stream: [NSColor(rgb: 0xFF3777), NSColor(rgb: 0xFF2D55)])
-}
-
 struct PeerInfoHeadRingStory: Equatable {
-    var count: Int
-    var unseen: Int
+    var count: Int?
+    var unseen: Int?
     var active: Bool
     var close: Bool
     var live: Bool
     var rounded: Bool
-    var colors: PeerInfoHeadRingColors
-    var seen: [NSColor]
+    var monochrome: Bool
+    var accent: NSColor
+    var muted: NSColor
+    var profileMain: NSColor?
+    var profileSecondary: NSColor?
+    var profileFallback: NSColor?
+    var dark: Bool
+    var dimmedGray: NSColor
     var lineWidth: CGFloat
     var seenWidth: CGFloat
 }
@@ -87,29 +85,25 @@ final class PeerInfoHeadRingLoading {
 }
 
 enum PeerInfoHeadRingLoomLibrary {
-    static func colors(profile: (main: NSColor, secondary: NSColor?)?, monochrome: Bool, accent: NSColor, muted: NSColor) -> PeerInfoHeadRingColors {
-        if monochrome {
-            return PeerInfoHeadRingColors(basic: [accent, muted], close: [muted, accent], stream: [accent, accent])
-        }
-        if let profile {
-            let values: [NSColor] = [profile.main.lighter(), profile.secondary ?? profile.main.lighter().withAlphaComponent(0.8)]
-            return PeerInfoHeadRingColors(basic: values, close: values, stream: PeerInfoHeadRingColors.default.stream)
-        }
-        return .default
-    }
-
-    static func story(_ component: AvatarStoryIndicatorComponent, colors: PeerInfoHeadRingColors) -> PeerInfoHeadRingStory {
+    static func story(_ component: AvatarStoryIndicatorComponent, profile: (main: NSColor, secondary: NSColor?)?,
+                      monochrome: Bool, accent: NSColor, muted: NSColor) -> PeerInfoHeadRingStory {
         let palette = component.theme.colors
-        let seen: [NSColor] = palette.isDark ? [palette.grayText.withAlphaComponent(0.5), palette.grayText.withAlphaComponent(0.5)] : [NSColor(rgb: 0xD8D8E1), NSColor(rgb: 0xD8D8E1)]
+        let profileMain = profile?.main.lighter()
         return PeerInfoHeadRingStory(
-            count: component.counters?.totalCount ?? 0,
-            unseen: component.counters?.unseenCount ?? 0,
+            count: component.counters?.totalCount,
+            unseen: component.counters?.unseenCount,
             active: component.hasUnseen,
             close: component.hasUnseenCloseFriendsItems,
             live: component.hasLiveItems,
             rounded: component.isRoundedRect,
-            colors: colors,
-            seen: seen,
+            monochrome: monochrome,
+            accent: accent,
+            muted: muted,
+            profileMain: profileMain,
+            profileSecondary: profile?.secondary,
+            profileFallback: profileMain?.withAlphaComponent(0.8),
+            dark: palette.isDark,
+            dimmedGray: palette.grayText.withAlphaComponent(0.5),
             lineWidth: component.activeLineWidth,
             seenWidth: component.inactiveLineWidth
         )
@@ -119,32 +113,40 @@ enum PeerInfoHeadRingLoomLibrary {
         color.loomSRGBHex(uppercase: false, fallback: "#00000000")
     }
 
-    private static func list(_ colors: [NSColor]) -> Value {
-        .list(colors.map { .string(hex($0)) })
-    }
-
-    private static let shape = LoomShapeBuilder(["active", "animated", "close", "closeColors", "colors", "count", "lineWidth", "live", "liveColors", "loading", "ring", "ringVisible", "rounded", "seen", "seenWidth", "story", "unseen"])
+    private static let ringShape = LoomShapeBuilder(["animated", "loading", "ring", "ringVisible", "story"])
+    private static let storyShape = LoomShapeBuilder([
+        "accent", "active", "close", "count", "dark", "dimmedGray", "lineWidth", "live", "monochrome", "muted",
+        "profileFallback", "profileMain", "profileSecondary", "rounded", "seenWidth", "unseen",
+    ])
 
     static func record(_ input: PeerInfoHeadRingInput) -> Value {
-        let story = input.story
-        return shape.make([
-            .bool(story?.active ?? false),
+        ringShape.make([
             .bool(input.animated),
-            .bool(story?.close ?? false),
-            list(story?.colors.close ?? []),
-            list(story?.colors.basic ?? []),
-            .double(Double(story?.count ?? 0)),
-            .double(Double(story?.lineWidth ?? 2)),
-            .bool(story?.live ?? false),
-            list(story?.colors.stream ?? []),
             .bool(input.loading),
             .double(Double(input.ring)),
             .bool(input.ringVisible),
-            .bool(story?.rounded ?? false),
-            list(story?.seen ?? []),
-            .double(Double(story?.seenWidth ?? 1)),
-            .bool(story != nil),
-            .double(Double(story?.unseen ?? 0)),
+            input.story.map(storyRecord) ?? .null,
+        ])
+    }
+
+    private static func storyRecord(_ story: PeerInfoHeadRingStory) -> Value {
+        storyShape.make([
+            .string(hex(story.accent)),
+            .bool(story.active),
+            .bool(story.close),
+            story.count.map { .double(Double($0)) } ?? .null,
+            .bool(story.dark),
+            .string(hex(story.dimmedGray)),
+            .double(Double(story.lineWidth)),
+            .bool(story.live),
+            .bool(story.monochrome),
+            .string(hex(story.muted)),
+            story.profileFallback.map { .string(hex($0)) } ?? .null,
+            story.profileMain.map { .string(hex($0)) } ?? .null,
+            story.profileSecondary.map { .string(hex($0)) } ?? .null,
+            .bool(story.rounded),
+            .double(Double(story.seenWidth)),
+            story.unseen.map { .double(Double($0)) } ?? .null,
         ])
     }
 

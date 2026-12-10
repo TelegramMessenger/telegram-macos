@@ -1,20 +1,55 @@
 import Cocoa
 import InputDataUI
-import LocalAnimations
 import LoomCore
 import LoomTelegram
-import PhoneNumberUtils
 import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
+import TelegramMediaResources
+import libphonenumber
 
 enum PhoneNumberIntroLoomLibrary {
+    private static let phoneNumberUtil = NBPhoneNumberUtil()
+
+    private static func formatPhoneNumber(_ string: String) -> String {
+        guard string.utf16.prefix(4097).count <= 4096 else { return string }
+        do {
+            let number = try phoneNumberUtil.parse("+" + string, defaultRegion: nil)
+            let formatted = try phoneNumberUtil.format(number, numberFormat: .INTERNATIONAL)
+            if phoneNumberDigits(formatted) == phoneNumberDigits(string) {
+                return formatted
+            }
+            return phoneNumberAsTyped(string, countryCode: number.countryCode?.stringValue ?? "") ?? string
+        } catch _ {
+            return string
+        }
+    }
+
+    private static func phoneNumberDigits(_ string: String) -> String {
+        return String(string.filter { ("0"..."9").contains($0) })
+    }
+
+    private static func phoneNumberAsTyped(_ string: String, countryCode: String) -> String? {
+        guard !countryCode.isEmpty, phoneNumberDigits(string).hasPrefix(countryCode) else {
+            return nil
+        }
+        var rest = Substring(string.drop(while: { !("0"..."9").contains($0) }))
+        var remaining = countryCode.count
+        while remaining > 0, let first = rest.first {
+            if ("0"..."9").contains(first) {
+                remaining -= 1
+            }
+            rest = rest.dropFirst()
+        }
+        let national = rest.trimmingCharacters(in: .whitespaces)
+        return national.isEmpty ? "+" + countryCode : "+" + countryCode + " " + national
+    }
     static func make(context: any AccountContextProtocol, showsPhone: Bool = true, showsSticker: Bool = true) -> LoomLibraries {
         let libraries = LoomTelegramLibraries.registry()
         libraries.implementSource("changePhoneIntro.state") { _, call, update in
             let screen = (call.origin as? NSView).flatMap { LoomScreenController.owner(of: $0) }
-            let stickerAvailable: Value = showsSticker ? .bool(LocalAnimatedSticker.change_sim.data != nil) : .null
+            let stickerAvailable: Value = showsSticker ? .bool(LocalBundleResources.bytes(name: "change_sim", ext: "tgs") != nil) : .null
             let initial: [String: Value] = [
                 "peer": .null,
                 "showsSticker": .bool(showsSticker),

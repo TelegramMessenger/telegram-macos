@@ -1,0 +1,118 @@
+test "unloaded game has no rows, balance or amount" {
+    expect(!element("roll.0").exists)
+    expect(!element("balance").exists)
+    expect(element("presets").text == "")
+    expect(element("usd").text == "~0")
+    handle("primary")
+    expectCall("diceStake.send", args: [nil], count: 1)
+    expectCall("ui.done", count: 1)
+}
+
+test "missing returns fall back to the seven original dice outcomes" {
+    set(data: mergeRecord(state("data"), ["parameters": [], "presetLabels": ["0.1", "1", "2", "5", "10", "20"]]))
+    expect(element("results").text == "x0 x0.3 x0.6 x1.3 x1.6 x2 x20")
+    expect(element("roll.6").text == "x20")
+    expect(!element("roll.7").exists)
+    expect(element("preset.0.1").frame.y == element("preset.2").frame.y)
+    expect(element("preset.5").frame.y == element("preset.20").frame.y)
+    expect(element("preset.2").frame.y < element("preset.5").frame.y)
+}
+
+test "one preset keeps its formatted label, zero balance and tap argument" {
+    scenario("preset")
+    expect(element("balance").exists)
+    expect(element("balance").text == "Balance\n🤡 0")
+    expect(element("results").text == "x0 x0.3 x0.6 x1.3 x1.6 x2 x20")
+    expect(element("preset.1.23").frame.width == 300)
+    tap("preset.1.23")
+    expect(state("stake") == "1.23")
+    expect(element("usd").text == "~3.69")
+    handle("primary")
+    expectCall("diceStake.topUp", args: [1230000000], count: 1)
+    expectCall("diceStake.send", count: 0)
+}
+
+test "server returns and preset groups retain order and the short last row" {
+    scenario("rtl")
+    set(data: ["balance": 3000000000, "balanceLabel": "3", "parameters": [0, 250, 1250, 1999, -49, 2000, 20001, 999999],
+        "presetLabels": ["2", "0.1", "5", "3.3", "1", "20", "7.6"], "minStake": 1000000000, "maxStake": 5000000000,
+        "minLabel": "1", "maxLabel": "5"])
+    expect(element("streak").text == "قبل 🤡 אחרי")
+    expect(element("balance").text == "Balance\n🤡 3")
+    expect(element("results").text == "x0 x0.2 x1.2 x2.0 x-0.0 x2 x20.0")
+    expect(element("roll.0").frame.y < element("roll.4").frame.y)
+    expect(element("roll.5").frame.x < element("roll.6").frame.x)
+    expect(element("preset.2").frame.x < element("preset.0.1").frame.x)
+    expect(element("preset.0.1").frame.x < element("preset.5").frame.x)
+    expect(element("preset.3.3").frame.x < element("preset.1").frame.x)
+    expect(element("preset.1").frame.x < element("preset.20").frame.x)
+    expect(element("preset.5").frame.y < element("preset.20").frame.y)
+    expect(element("preset.20").frame.y < element("preset.7.6").frame.y)
+    expect(element("preset.7.6").frame.width == 300)
+}
+
+test "negative, halfway and whole multipliers format exactly" {
+    set(data: mergeRecord(state("data"), ["parameters": [50, 150, -50, 999, 1000, -1000, -2147483648]]))
+    expect(element("results").text == "x0.1 x0.1 x-0.1 x1.0 x1 x-1 x-2147483.6")
+}
+
+test "streak preserves the suffix after the first marker" {
+    scenario("first-marker")
+    expect(element("streak").text == "🤡 ثم 🤡")
+}
+
+test "streak with no marker preserves a long bidirectional translation" {
+    scenario("no-marker")
+    expect(element("streak").text == "ليلى بنت عبد الله — אביגיל Very Long Chat Name With More Words")
+}
+
+test "streak preserves a joined emoji" {
+    scenario("joined-marker")
+    expect(element("streak").text == "🤡‍🤡")
+}
+
+test "streak preserves an emoji with a combining mark" {
+    scenario("combining-marker")
+    expect(element("streak").text == "🤡́")
+}
+
+test "stake validation, top up and send preserve the action arguments" {
+    scenario("stake-actions")
+    tap("preset.0.1")
+    expect(state("stake") == "0.1")
+    handle("input", args: ["stake", "0.1"])
+    expect(state("stake") == "1")
+    expectCall("ui.toast", args: ["Minimum stake is 1 TON"], count: 1)
+    handle("input", args: ["stake", "8"])
+    expect(state("stake") == "5")
+    expectCall("ui.toast", args: ["Maximum stake is 5 TON"], count: 1)
+    expectCall("ui.shake", count: 2)
+    set(stake: "3.333333333")
+    handle("primary")
+    expectCall("diceStake.topUp", args: [333333333], count: 1)
+    expectCall("diceStake.send", count: 0)
+    tap("preset.1")
+    handle("primary")
+    handle("primary")
+    expectCall("diceStake.send", args: [1000000000], count: 1)
+    expectCall("ui.done", count: 1)
+}
+
+test "previous stake and sticker ticks preserve the original transitions" {
+    scenario("sticker-and-previous-stake")
+    expect(state("stake") == "")
+    expect(state("sticker") == nil)
+    advance(25)
+    expect(state("stake") == "1.23")
+    expect(state("sticker") == nil)
+    advance(25)
+    expect(state("sticker") == 1)
+    advance(6000)
+    expect(state("sticker") == 1)
+    advance(6000)
+    expect(state("sticker") == 2)
+    advance(6000)
+    expect(state("sticker") == 1)
+    advance(6000)
+    expect(state("sticker") == 1)
+}

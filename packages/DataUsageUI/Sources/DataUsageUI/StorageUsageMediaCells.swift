@@ -7,7 +7,7 @@ import TGUIKit
 import TelegramContext
 import TelegramTheme
 import TelegramIconsTheme
-import TelegramMediaUtils
+import TelegramMediaImages
 import Localization
 import InlineMediaGrid
 import InputDataUI

@@ -2,7 +2,11 @@ import Cocoa
 import TGUIKit
 import TelegramContext
 import TelegramTheme
-import LocalAnimations
+#if !arch(arm64)
+import Postbox
+import TelegramCore
+import TelegramMediaResources
+#endif
 import SceneEffects
 import InlineStickerLayer
 
@@ -57,7 +61,9 @@ public final class PremiumDiamondSceneView: NSView, PremiumSceneView {
     public func initFallbackView(context: (any AccountContextProtocol)) {
         #if !arch(arm64)
         guard diamondFallbackLayer == nil else { return }
-        let fallback = InlineStickerItemLayer(account: context.account, file: LocalAnimatedSticker.diamond.file, size: NSMakeSize(120, 120), playPolicy: .loop)
+        let resource = LocalBundleResource(name: "diamond", ext: "tgs")
+        let file = TelegramMediaFile(fileId: MediaId(namespace: 0, id: MediaId.Id(resource.name.hashValue)), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "application/x-tgsticker", size: nil, attributes: [.Sticker(displayText: "", packReference: nil, maskData: nil), .Animated, .FileName(fileName: "telegram-animoji.tgs")], alternativeRepresentations: [])
+        let fallback = InlineStickerItemLayer(account: context.account, file: file, size: NSMakeSize(120, 120), playPolicy: .loop)
         fallback.superview = self
         fallback.isPlayable = window != nil
         self.layer?.addSublayer(fallback)

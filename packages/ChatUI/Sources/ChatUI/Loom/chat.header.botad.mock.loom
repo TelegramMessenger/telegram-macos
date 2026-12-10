@@ -1,0 +1,67 @@
+scenario "default" {
+    width(380)
+    height(140)
+    state(panel: [
+        "ad": "Ad", "adWidth": 17, "adHeight": 16,
+        "what": "what's this?", "whatWidth": 63, "whatHeight": 13,
+        "header": "Example Bot", "headerWidth": 78, "headerHeight": 16,
+        "text": [["color": "#000000ff", "size": 13, "text": "Try the new bot", "weight": "regular"]], "textWidth": 95, "textConstrainedWidth": 340, "textHeight": 16, "drawn": true,
+        "dismiss": "chatHeaderCluster:dismiss:1", "dismissWidth": 24, "dismissHeight": 24,
+        "mediaCount": 0, "photo": "", "photoStatus": ["kind": "none"], "photoStatusIsUpdate": false,
+    ])
+}
+
+scenario "absent" {
+    library("chatHeader.panel", ["height": 0, "drawn": false])
+}
+
+scenario "empty" {
+    state(panel: [
+        "header": "", "headerWidth": 0, "headerHeight": 0,
+        "text": [], "textWidth": 0, "textHeight": 0,
+    ])
+}
+
+scenario "hostedMedia" {
+    state(panel: [
+        "mediaCount": 1,
+    ])
+}
+
+scenario "remote" {
+    state(panel: [
+        "mediaCount": 1, "photo": "media:botad.1", "photoStatus": ["kind": "remote"],
+    ])
+}
+
+scenario "fetching" {
+    state(panel: [
+        "mediaCount": 1, "photo": "media:botad.1", "photoStatus": ["kind": "fetching", "fraction": 0.25], "photoStatusIsUpdate": true,
+    ])
+}
+
+scenario "paused" {
+    state(panel: [
+        "mediaCount": 1, "photo": "media:botad.1", "photoStatus": ["kind": "fetching", "fraction": 0.5], "photoStatusIsUpdate": true,
+    ])
+}
+
+scenario "local" {
+    state(panel: [
+        "mediaCount": 1, "photo": "media:botad.1", "photoStatus": ["kind": "local"], "photoStatusIsUpdate": true,
+    ])
+}
+
+scenario "photoNone" {
+    state(panel: [
+        "mediaCount": 1, "photo": "media:botad.1",
+    ])
+}
+
+scenario "rtl" {
+    direction("rtl")
+    state(panel: [
+        "header": "اسم طويل جدًا للجهة الراعية التي تقدّم هذه الخدمة باللغة العربية", "headerWidth": 266, "headerHeight": 32,
+        "text": [["color": "#000000ff", "size": 13, "text": "جرّب البوت الجديد\nهذه رسالة متعددة الأسطر مع نص طويل لقياس التفاف الأسطر.", "weight": "regular"]], "textWidth": 315, "textHeight": 32,
+    ])
+}

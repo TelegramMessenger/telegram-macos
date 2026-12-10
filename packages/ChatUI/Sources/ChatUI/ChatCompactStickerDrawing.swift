@@ -137,6 +137,9 @@ extension ChatCompactStickerItem {
                                       layout: forward, role: .forward, selectable: false))
             result.regions.append((.forwardName, frame))
             result.families.insert(.headers)
+            if bubbleForwardHasLink {
+                result.families.insert(.links)
+            }
         }
         if let dateFrame {
             result.texts.append(.init(frame: isBubbled ? dateFrame : stamp, layout: date, role: .time, selectable: false))

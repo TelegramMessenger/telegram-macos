@@ -1,0 +1,93 @@
+test "empty folders keep the leading edge and default selection" {
+    handle("folders", args: [[], false, false, true])
+    expect(state("tabs") == [])
+    expect(state("selected") == 0)
+    expect(state("movable") == [1, 1])
+    expect(state("revealTab") == "folder.start")
+    expect(!element("folder.11").exists)
+}
+
+test "one folder shows its exact title and badge and dispatches index zero" {
+    handle("folders", args: [[["id": "11", "title": "Work", "spans": [["text": "Work"]], "titleWidth": 32, "titleHeight": 16,
+        "badgeSpans": [["text": "1"]], "badgeWidth": 20, "badgeHeight": 20, "unreadCount": 1, "matchesSelection": true, "isAgents": false]], false, true, true])
+    expect(state("selected") == 0)
+    expect(state("movable") == [1, 1])
+    expect(state("revealTab") == "folder.center.11")
+    expect(element("folder.11").text == "Work 1")
+    tap("folder.11")
+    expectCall("chatListChrome.selectFolder", args: [0])
+    menu("folder.11")
+    expectCall("chatListChrome.folderMenu", args: [0])
+}
+
+test "the Agents tab is outside the premium reorder range" {
+    handle("folders", args: [[["id": "1000000001", "title": "Agents", "spans": [["text": "Agents"]], "titleWidth": 43, "titleHeight": 16,
+        "matchesSelection": true, "isAgents": true]], true, true, true])
+    expect(state("selected") == 0)
+    expect(state("movable") == [0, 0])
+    expect(element("folder.1000000001").text == "Agents")
+    expect(state("revealTab") == "folder.center.1000000001")
+}
+
+test "unknown selection retains tab order and absolute reorder indexes" {
+    handle("folders", args: [[
+        ["id": "0", "title": "All Chats", "spans": [["text": "All Chats"]], "titleWidth": 54, "titleHeight": 16, "unreadCount": nil, "matchesSelection": false, "isAgents": false],
+        ["id": "11", "title": "Work", "spans": [["text": "Work"]], "titleWidth": 32, "titleHeight": 16, "badgeSpans": [["text": "1"]], "badgeWidth": 20, "badgeHeight": 20, "unreadCount": 1, "matchesSelection": false, "isAgents": false],
+        ["id": "12", "title": "", "spans": [], "titleWidth": 0, "titleHeight": 0, "badgeSpans": [["text": "2"]], "badgeWidth": 20, "badgeHeight": 20, "unreadCount": 2, "matchesSelection": false, "isAgents": false],
+        ["id": "13", "title": "People I need to get in touch with before the end of the month", "spans": [["text": "People I need to get in touch with before the end of the month"]], "titleWidth": 376, "titleHeight": 16, "unreadCount": 0, "matchesSelection": false, "isAgents": false],
+        ["id": "14", "title": "الأصدقاء والعائلة", "spans": [["text": "الأصدقاء والعائلة"]], "titleWidth": 85, "titleHeight": 16, "badgeSpans": [["text": "8"]], "badgeWidth": 20, "badgeHeight": 20, "unreadCount": 8, "matchesSelection": false, "isAgents": false],
+        ["id": "1000000001", "title": "Agents", "spans": [["text": "Agents"]], "titleWidth": 43, "titleHeight": 16, "unreadCount": nil, "matchesSelection": false, "isAgents": true]
+    ], false, true, false])
+    expect(state("selected") == 0)
+    expect(state("movable") == [1, 5])
+    expect(state("tabs")[0].id == "0" && state("tabs")[1].id == "11" && state("tabs")[2].id == "12")
+    expect(state("tabs")[3].id == "13" && state("tabs")[4].id == "14" && state("tabs")[5].id == "1000000001")
+    expect(element("folder.12").text == "2")
+    expect(element("folder.13").text == "People I need to get in touch with before the end of the month")
+    expect(element("folder.14").text == "الأصدقاء والعائلة 8")
+    move("folder.11", to: 1)
+    expectCall("chatListChrome.moveFolder", args: [1, 2])
+}
+
+test "the last matching tab remains selected" {
+    handle("folders", args: [[
+        ["id": "11", "title": "Work", "matchesSelection": true, "isAgents": false],
+        ["id": "12", "title": "", "matchesSelection": false, "isAgents": false],
+        ["id": "11", "title": "Work", "matchesSelection": true, "isAgents": false]
+    ], true, true, true])
+    expect(state("selected") == 2)
+    expect(state("movable") == [0, 3])
+    expect(state("revealTab") == "folder.center.11")
+}
+
+test "premium selection reveals the original RTL tab" {
+    handle("folders", args: [[
+        ["id": "0", "title": "All Chats", "spans": [["text": "All Chats"]], "titleWidth": 54, "titleHeight": 16],
+        ["id": "11", "title": "Work", "spans": [["text": "Work"]], "titleWidth": 32, "titleHeight": 16, "badgeSpans": [["text": "1"]], "badgeWidth": 20, "badgeHeight": 20, "unreadCount": 1],
+        ["id": "12", "title": "", "titleWidth": 0, "badgeSpans": [["text": "2"]], "badgeWidth": 20, "badgeHeight": 20, "unreadCount": 2],
+        ["id": "13", "title": "People I need to get in touch with before the end of the month", "spans": [["text": "People I need to get in touch with before the end of the month"]], "titleWidth": 376, "titleHeight": 16, "unreadCount": 0],
+        ["id": "14", "title": "الأصدقاء والعائلة", "spans": [["text": "الأصدقاء والعائلة"]], "titleWidth": 85, "titleHeight": 16, "badgeSpans": [["text": "8"]], "badgeWidth": 20, "badgeHeight": 20, "unreadCount": 8, "matchesSelection": true],
+        ["id": "1000000001", "title": "Agents", "spans": [["text": "Agents"]], "titleWidth": 43, "titleHeight": 16, "isAgents": true]
+    ], true, true, true])
+    expect(state("selected") == 4)
+    expect(state("movable") == [0, 5])
+    expect(state("revealTab") == "folder.center.14")
+    expect(element("folder.14").text == "الأصدقاء والعائلة 8")
+    tap("folder.14")
+    expectCall("chatListChrome.selectFolder", args: [4])
+}
+
+test "folder gestures use the original absolute indexes" {
+    handle("folders", args: [[
+        ["id": "0", "title": "All Chats", "spans": [["text": "All Chats"]], "titleWidth": 54, "titleHeight": 16],
+        ["id": "11", "title": "Work", "spans": [["text": "Work"]], "titleWidth": 32, "titleHeight": 16, "badgeSpans": [["text": "1"]], "badgeWidth": 20, "badgeHeight": 20, "unreadCount": 1, "matchesSelection": true],
+        ["id": "12", "title": "", "titleWidth": 0, "badgeSpans": [["text": "2"]], "badgeWidth": 20, "badgeHeight": 20, "unreadCount": 2],
+        ["id": "1000000001", "title": "Agents", "spans": [["text": "Agents"]], "titleWidth": 43, "titleHeight": 16, "isAgents": true]
+    ], false, true, true])
+    tap("folder.11")
+    expectCall("chatListChrome.selectFolder", args: [1])
+    menu("folder.1000000001")
+    expectCall("chatListChrome.folderMenu", args: [3])
+    move("folder.11", to: 1)
+    expectCall("chatListChrome.moveFolder", args: [1, 2])
+}

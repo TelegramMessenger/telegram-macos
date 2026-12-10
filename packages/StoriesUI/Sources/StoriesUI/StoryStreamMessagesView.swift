@@ -2,20 +2,17 @@ import Cocoa
 import CoreText
 import TelegramCallsCore
 import TGUIKit
-import TelegramMedia
 import SwiftSignalKit
 import TelegramCore
 import Postbox
 import AvatarUI
-import ChatUI
-import LocalAnimations
 import Localization
-import StarsUI
 import TelegramContext
 import TelegramTheme
 import TelegramUtils
 import Strings
 import InlineStickerLayer
+import FeatureNavigation
 import InputDataUI
 import LoomCore
 import LoomUI
@@ -30,37 +27,22 @@ struct StoryLiveStreamStarConfig {
     let period: Int
     let length: Int
     let emojis: Int
+
+    static let tiers: [(minimum: Int64, config: Self)] = [
+        (10_000, .init(period: 3600, length: 400, emojis: 20)),
+        (2_000, .init(period: 1800, length: 280, emojis: 10)),
+        (500, .init(period: 900, length: 200, emojis: 7)),
+        (250, .init(period: 600, length: 150, emojis: 4)),
+        (100, .init(period: 300, length: 110, emojis: 3)),
+        (50, .init(period: 120, length: 80, emojis: 2)),
+        (10, .init(period: 60, length: 60, emojis: 1)),
+    ]
+    static let fallback = Self(period: 30, length: 30, emojis: 0)
 }
-
-
 
 func getEffectiveStarConfig(for value: Int64) -> StoryLiveStreamStarConfig {
-    if value >= 10_000 {
-        return .init(period: 3600, length: 400, emojis: 20)
-    }
-    if value >= 2_000 {
-        return .init(period: 1800, length: 280, emojis: 10)
-    }
-    if value >= 500 {
-        return .init(period: 900, length: 200, emojis: 7)
-    }
-    if value >= 250 {
-        return .init(period: 600, length: 150, emojis: 4)
-    }
-    if value >= 100 {
-        return .init(period: 300, length: 110, emojis: 3)
-    }
-    if value >= 50 {
-        return .init(period: 120, length: 80, emojis: 2)
-    }
-    if value >= 10 {
-        return .init(period: 60, length: 60, emojis: 1)
-    }
-    return .init(period: 30, length: 30, emojis: 0)
+    StoryLiveStreamStarConfig.tiers.first { value >= $0.minimum }?.config ?? .fallback
 }
-
-
-
 
 struct StoryStreamCaption {
     let text: NSAttributedString
@@ -391,7 +373,7 @@ final class StoryStreamMessagesView : View {
     private func install(context: any AccountContextProtocol) {
         guard screen == nil, let environment = (context as? LoomUIContextProviding)?.loomUI else { return }
         let session = StoryStreamSession(context: context)
-        guard let screen = LoomEmbeddedScreen(.bundled(id: "stories.stream.messages", bundle: .module), environment: environment, account: context as AnyObject, frame: bounds, libraries: LoomLibraries([]), images: session.images.source, layers: StarReactionsLoomLibrary.liveLayers, hostTextRegistry: session.registry) else { return }
+        guard let screen = LoomEmbeddedScreen(.bundled(id: "stories.stream.messages", bundle: .module), environment: environment, account: context as AnyObject, frame: bounds, libraries: LoomLibraries([]), images: session.images.source, layers: StoriesHooks.shared.starReactionLiveLayers, hostTextRegistry: session.registry) else { return }
         self.screen = screen
         self.session = session
         screen.view.layer?.masksToBounds = false
@@ -462,7 +444,7 @@ final class StoryStreamMessagesView : View {
             if let item = AppActions.perform(.featureMakeGroupCallAvatarMenuItem, context, peer._asPeer()) ?? nil { items.append(item) }
             items.append(ContextMenuItem(peer._asPeer().displayTitle, handler: { [weak arguments] in
                 arguments?.openPeerInfo(peer.id, nil)
-            }, itemImage: MenuAnimation.menu_open_profile.value))
+            }, itemImage: LoomAppMenuHooks.menuAnimationIcon("menu_open_profile")))
         }
 
         items.append(ContextSeparatorItem())
@@ -473,7 +455,7 @@ final class StoryStreamMessagesView : View {
                     _ = LinkHooks.shared.globalLinkExecutor().copyAttributedString(text)
                     showModalText(for: window, text: L.share.linkCopied)
                 }
-            }, itemImage: MenuAnimation.menu_copy.value))
+            }, itemImage: LoomAppMenuHooks.menuAnimationIcon("menu_copy")))
         }
 
         let isSelfMesssage = arguments.interaction.presentation.mediaCall?.state?.sendAs.contains(where: {
@@ -483,14 +465,14 @@ final class StoryStreamMessagesView : View {
         if adminId == message.author?.id && !isSelfMesssage, full {
             items.append(ContextMenuItem(L.reportReason.report, handler: { [weak arguments] in
                 arguments?.reportMessage(message)
-            }, itemImage: MenuAnimation.menu_report.value))
+            }, itemImage: LoomAppMenuHooks.menuAnimationIcon("menu_report")))
         }
 
         if adminId == message.author?.id || isSelfMesssage, full {
             items.append(ContextSeparatorItem())
             items.append(ContextMenuItem(L.message.contextDelete, handler: { [weak arguments] in
                 arguments?.deleteMessage(message, isSelfMesssage)
-            }, itemMode: .destruct, itemImage: MenuAnimation.menu_delete.value))
+            }, itemMode: .destruct, itemImage: LoomAppMenuHooks.menuAnimationIcon("menu_delete")))
         }
 
         return items

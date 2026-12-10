@@ -75,6 +75,8 @@ final class StoryVolumeLoomMenuTests: XCTestCase {
             style: .init(backdrop: .veil, dark: false, fill: CGColor(gray: 1, alpha: 1))) { _ in
             StoryVolumeLoomMenu.makeContent(document, context: .init(theme: .light, localize: { $0 }), value: 0.5) { _ in }
         }
+        var volumeView: LoomView?
+        presenter.onLevel = { view, _ in volumeView = view }
         presenter.name = StoryVolumeLoomMenu.make(volume: 0.5) { _ in }.name
         presenter.blocksParentInput = true
         let original = AppMenu.external
@@ -87,7 +89,11 @@ final class StoryVolumeLoomMenuTests: XCTestCase {
             modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
         presenter.show(event: event, from: host)
 
-        XCTAssertEqual(presenter.windows.first?.frame.size, NSSize(width: 240, height: 78))
+        let menuFrame = try XCTUnwrap(presenter.menuFrame)
+        XCTAssertEqual(menuFrame.size, NSSize(width: 240, height: 78))
+        let content = try XCTUnwrap(volumeView)
+        let hostWindow = try XCTUnwrap(content.window)
+        XCTAssertEqual(hostWindow.convertToScreen(content.convert(content.bounds, to: nil)), menuFrame.insetBy(dx: 20, dy: 20))
         XCTAssertTrue(contextMenuOnScreen())
         var state = StoryInteraction.State()
         state.windowIsKey = true

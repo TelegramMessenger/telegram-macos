@@ -1,11 +1,12 @@
 import Darwin
 import Foundation
+import LoomPlugins
 
 final class DraftStore {
-    static let maxFileBytes = 64 * 1024
-    static let maxAssetBytes = 512 * 1024
-    static let maxFiles = 96
-    static let maxTotalBytes = 1024 * 1024
+    static let maxFileBytes = 128 * 1024
+    static let maxAssetBytes = max(LoomPluginLimits.assetImageBytes, LoomPluginPackage.maxModelAssetBytes, LoomPluginPackage.maxAudioAssetBytes)
+    static let maxFiles = 192
+    static let maxTotalBytes = LoomPluginPackage.maxArchive
     static let maxDrafts = 32
 
     let root: URL
@@ -65,6 +66,8 @@ final class DraftStore {
         return String(out.prefix(40))
     }
 
+    static let assetExtensions = Set(["png", "jpg", "jpeg"]).union(LoomPluginPackage.modelAssetExtensions).union(LoomPluginPackage.audioAssetExtensions)
+
     static func allowedPath(_ path: String) -> Bool {
         let parts = path.split(separator: "/", omittingEmptySubsequences: false)
         guard (1...200).contains(path.utf8.count), parts.count <= 4, parts.allSatisfy({ part in
@@ -76,7 +79,7 @@ final class DraftStore {
         if path.hasPrefix("documents/") { return path.hasSuffix(".loom") && !path.hasSuffix(".test.loom") && !path.hasSuffix(".mock.loom") }
         if path.hasPrefix("l10n/") { return path.hasSuffix(".json") && parts.count == 2 }
         if path.hasPrefix("tests/") { return parts.count == 2 && (path.hasSuffix(".test.loom") || path.hasSuffix(".mock.json")) }
-        if path.hasPrefix("assets/") { return parts.count == 2 && [".png", ".jpg", ".jpeg"].contains(where: { path.lowercased().hasSuffix($0) }) }
+        if path.hasPrefix("assets/") { return parts.count == 2 && assetExtensions.contains((path as NSString).pathExtension.lowercased()) }
         return false
     }
 

@@ -3,10 +3,11 @@
 import PackageDescription
 
 let deps: [(String, String)] = [
-    ("AlertsUI", "../AlertsUI"),
+    ("LockdownDialogs", "../LockdownDialogs"),
     ("SharedCore", "../SharedCore"),
-    ("HiddenChats", "../HiddenChats"),
     ("InputDataUI", "../InputDataUI"),
+    ("FeatureNavigation", "../FeatureNavigation"),
+    ("HiddenChatHooks", "../HiddenChatHooks"),
     ("TelegramContext", "../TelegramContext"),
     ("TelegramUtils", "../TelegramUtils"),
     ("ShortPeerRow", "../ShortPeerRow"),

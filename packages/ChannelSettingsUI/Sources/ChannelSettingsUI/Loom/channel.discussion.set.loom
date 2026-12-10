@@ -12,10 +12,11 @@ meta modalBackground = "card"
 
 import ui
 
-state channel = ["title": "", "avatar": "", "public": false]
-state group = ["title": "", "avatar": "", "public": false]
+state channel = ["title": nil, "fallbackTitle": "", "avatar": "", "addressName": nil]
+state group = ["title": nil, "fallbackTitle": "", "avatar": "", "addressName": nil]
 
-func messageKey() = !group.public ? "Discussion.Set.Modal.Text.ChannelPrivateGroup" : (channel.public ? "Discussion.Set.Modal.Text.PublicChannelPublicGroup" : "Discussion.Set.Modal.Text.PrivateChannelPublicGroup")
+func displayTitle(peer) = peer.title == nil ? peer.fallbackTitle : (peer.title == "" ? " " : peer.title)
+func messageKey() = group.addressName == nil ? "Discussion.Set.Modal.Text.ChannelPrivateGroup" : (channel.addressName != nil ? "Discussion.Set.Modal.Text.PublicChannelPublicGroup" : "Discussion.Set.Modal.Text.PrivateChannelPublicGroup")
 
 on primary() { ui.done(true) }
 on cancel() { ui.done(false) }
@@ -23,10 +24,10 @@ on cancel() { ui.done(false) }
 ScrollView {
     VStack(spacing: 20, alignment: .center) {
         ZStack(alignment: .topLeading) {
-            Image(channel.avatar).frame(width: 60, height: 60).margin(leading: 50, top: 2).accessibility(channel.title, role: "image")
-            Image(group.avatar).frame(width: 60, height: 60).margin(leading: 2, top: 2).accessibility(group.title, role: "image")
+            Image(channel.avatar).frame(width: 60, height: 60).margin(leading: 50, top: 2).accessibility(displayTitle(channel), role: "image")
+            Image(group.avatar).frame(width: 60, height: 60).margin(leading: 2, top: 2).accessibility(displayTitle(group), role: "image")
             Rect().frame(width: 64, height: 64).cornerRadius(32).borderWidth(2).borderColor(.card)
         }.frame(width: 110, height: 64)
-        Text(l10n(messageKey(), group.title, channel.title)).font(size: 13).color(.text).markdown("medium").textAlign(.center).frame(maxWidth: 260).id("message")
+        Text(l10n(messageKey(), displayTitle(group), displayTitle(channel))).font(size: 13).color(.text).markdown("medium").textAlign(.center).frame(maxWidth: 260).id("message")
     }.padding(top: 20, bottom: 20).fillWidth()
 }.background(.card).fillHeight()

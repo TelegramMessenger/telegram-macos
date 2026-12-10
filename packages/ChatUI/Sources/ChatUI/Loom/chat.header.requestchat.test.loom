@@ -1,0 +1,77 @@
+test "an empty request stays blank" {
+    set(width: 240, panel: ["markedTitle": "", "dismissIcon": ["width": 24, "height": 24, "scale": 2], "wrappedHeight": 36])
+    expect(element("request").text == "")
+    tap("request")
+    expectCall("chatHeader.requestChat", args: [""])
+    tap("dismiss")
+    expectCall("chatHeader.dismiss", args: [])
+}
+
+test "plain request text is preserved" {
+    set(width: 240, panel: ["markedTitle": "Plain", "dismissIcon": ["width": 24, "height": 24, "scale": 2], "wrappedHeight": 36])
+    expect(element("request").text == "Plain")
+    tap("request")
+    expectCall("chatHeader.requestChat", args: [""])
+    tap("dismiss")
+    expectCall("chatHeader.dismiss", args: [])
+}
+
+test "paired markers are removed" {
+    set(width: 240, panel: ["markedTitle": "**Bold** and **also bold**", "dismissIcon": ["width": 24, "height": 24, "scale": 2], "wrappedHeight": 36])
+    expect(element("request").text == "Bold and also bold")
+    tap("request")
+    expectCall("chatHeader.requestChat", args: [""])
+    tap("dismiss")
+    expectCall("chatHeader.dismiss", args: [])
+}
+
+test "RTL and unmatched markers preserve visible text" {
+    set(width: 240, panel: ["markedTitle": "**مرحبا** 👨‍👩‍👧‍👦 **끝", "dismissIcon": ["width": 24, "height": 24, "scale": 2], "wrappedHeight": 36])
+    expect(element("request").text == "مرحبا 👨‍👩‍👧‍👦 끝")
+    tap("request")
+    expectCall("chatHeader.requestChat", args: [""])
+    tap("dismiss")
+    expectCall("chatHeader.dismiss", args: [])
+}
+
+test "markers alone do not add text" {
+    set(width: 240, panel: ["markedTitle": "****", "dismissIcon": ["width": 24, "height": 24, "scale": 2], "wrappedHeight": 36])
+    expect(element("request").text == "")
+    tap("request")
+    expectCall("chatHeader.requestChat", args: [""])
+    tap("dismiss")
+    expectCall("chatHeader.dismiss", args: [])
+}
+
+test "an odd number of asterisks leaves one" {
+    set(width: 240, panel: ["markedTitle": "*****", "dismissIcon": ["width": 24, "height": 24, "scale": 2], "wrappedHeight": 36])
+    expect(element("request").text == "*")
+    tap("request")
+    expectCall("chatHeader.requestChat", args: [""])
+    tap("dismiss")
+    expectCall("chatHeader.dismiss", args: [])
+}
+
+test "the long marked request keeps its unshortened text" {
+    set(width: 240, panel: ["markedTitle": "**ليلى عبدالرحمن 👨‍👩‍👧‍👦 Alexandra Catherine Elizabeth Montgomery 🤡**", "dismissIcon": ["width": 24, "height": 24, "scale": 2], "wrappedHeight": 48])
+    expect(element("request").text == "ليلى عبدالرحمن 👨‍👩‍👧‍👦 Alexandra Catherine Elizabeth Montgomery 🤡")
+    tap("request")
+    expectCall("chatHeader.requestChat", args: [""])
+    tap("dismiss")
+    expectCall("chatHeader.dismiss", args: [])
+}
+
+test "a trailing unmatched marker is removed" {
+    set(width: 240, panel: ["markedTitle": "Start **", "dismissIcon": ["width": 24, "height": 24, "scale": 2], "wrappedHeight": 36])
+    expect(element("request").text == "Start ")
+    tap("request")
+    expectCall("chatHeader.requestChat", args: [""])
+    tap("dismiss")
+    expectCall("chatHeader.dismiss", args: [])
+}
+
+test "missing request data leaves the same empty panel" {
+    set(width: 240, panel: nil)
+    expect(element("request").text == "")
+    expect(element("dismiss").frame.x == 0)
+}

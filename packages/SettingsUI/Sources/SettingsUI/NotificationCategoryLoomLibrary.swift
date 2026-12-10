@@ -4,12 +4,12 @@ import SwiftSignalKit
 import Postbox
 import TelegramCore
 import InAppSettings
+import HiddenChatHooks
 import InputDataUI
 import Localization
 import TelegramContext
 import TelegramUtils
 import ShortPeerRow
-import HiddenChats
 import LoomCore
 import LoomTelegram
 
@@ -68,7 +68,7 @@ enum NotificationCategoryLoomLibrary {
             }
             let automaticPeers: Signal<[EnginePeer], NoError>
             if category == .stories {
-                automaticPeers = combineLatest(context.engine.peers.recentPeers(), HiddenChatsContext.context(for: context.account).visibility) |> map { recentPeers, visibility in
+                automaticPeers = combineLatest(context.engine.peers.recentPeers(), FeatureHiddenChatsHooks.context(for: context.account).visibility) |> map { recentPeers, visibility in
                     guard case let .peers(peers) = recentPeers else {
                         return []
                     }

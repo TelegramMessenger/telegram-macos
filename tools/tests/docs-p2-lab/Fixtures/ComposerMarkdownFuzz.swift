@@ -1,6 +1,6 @@
 import Foundation
 
-let referencePattern = "(^|\\s|\\n)(````?)([\\s\\S]+?)(````?)([\\s\\n\\.,:?!;]|$)|(^|\\s)(`|\\*\\*|__|~~|\\|\\|)([^\\n]+?)\\7([\\s\\.,:?!;]|$)"
+let referencePattern = "(^|\\s|\\n|(?<!`))((?>`{5,})|````?)([\\s\\S]+?)(\\2)([\\s\\n\\.,:?!;]|$|(?!`))|(^|\\s)(`|\\*\\*|__|~~|\\|\\|)([^\\n]+?)\\7([\\s\\.,:?!;]|$)"
 let reference = try! NSRegularExpression(pattern: referencePattern, options: [.caseInsensitive, .anchorsMatchLines])
 
 func describe(_ ranges: [NSRange]) -> String {
@@ -86,7 +86,7 @@ for iteration in 0 ..< cases {
     }
 }
 
-let fixed = ["**bold** text", "```swift\nlet a = 1\n```", "a `code` b, ~~strike~~. ||spoiler||!", "````\nfour````", "__it__\n**x**"]
+let fixed = ["**bold** text", "```swift\nlet a = 1\n```", "a `code` b, ~~strike~~. ||spoiler||!", "````\nfour````", "__it__\n**x**", "hey```abc```", "```abc```text", "(```abc```)", "```a```b ```c```", "`````\na ```` b\n`````", "```x````", "````y```"]
 for text in fixed where referenceCut(text) != scannerCut(text) || referenceAll(text) != scannerAll(text) {
     print("fixed mismatch for \(text.debugDescription)")
     failures += 1
@@ -99,6 +99,10 @@ let hostile = [
     String(repeating: " `a", count: limit / 3),
     String(repeating: " ``` **a __b ~~c ||d `e", count: limit / 24),
     "**" + String(repeating: " ", count: limit),
+    String(repeating: "`", count: limit),
+    String(repeating: "`````a", count: limit / 6),
+    String(repeating: "a```", count: limit / 4),
+    String(repeating: "``````a`````b````c", count: limit / 18),
 ]
 for text in hostile {
     let start = CFAbsoluteTimeGetCurrent()

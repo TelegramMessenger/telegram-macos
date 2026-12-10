@@ -5,31 +5,34 @@ import LoomCore
 import LoomCompiler
 import LoomTelegram
 
-/*
- Legacy behaviour of the AIFloatingBubbleView (AIFloatingBubbleView.swift), each covered below or by the host:
- 1. A red 18 pt unread capsule with the count in medium 11 white ("99+" above 99), centred on the bubble's top-right diagonal; hidden at 0.
- 2. An accent glass 22 pt selection capsule with the picked count ("99+" above 99) 4 pt outside the bubble's top-left corner; hidden at 0.
- 3. Both follow AIFloatingAssistant.setUnread / the selection observer (host: AIFloatingBubbleView.setUnread / setSelected update the unread and selected fields of the aiFloating.bubble record).
- 4. The busy ring is mounted while the record's ring field is on and leaves with a 0.25 s linear exit fade, and takes the red colour while its live field is on (host: setBusy / setLive).
- 5. The face field picks the sparkles, avatar or reply face; the busy and frost natives stay mounted, and snap makes a face change instant.
- 6. The badges never take clicks: the bubble keeps press, drag and right click (host: AIFloatingBubbleView.hitTest).
-*/
 final class AIFloatingBadgesFlowTests: XCTestCase {
     private final class Bubble {
         let runtime: LoomRuntime
-        private var record: [String: Value] = [
+        private var record = Bubble.defaultRecord
+        private var push: ((Value) -> Void)?
+
+        static let defaultRecord: [String: Value] = [
             "duck": .bool(false),
             "deform": .bool(false),
-            "face": .int(0),
-            "eager": .bool(false),
-            "ring": .bool(false),
+            "faceInputs": faceInputs(),
+            "eagerness": .int(0),
+            "ringInputs": ringInputs(),
             "live": .bool(false),
             "unread": .int(0),
             "selected": .int(0),
-            "snap": .bool(false),
             "busyHold": .bool(false),
         ]
-        private var push: ((Value) -> Void)?
+
+        static func faceInputs(duck: Bool = false, eagerness: Int = 0, hasAvatar: Bool = false, busy: Bool = false, finishing: Bool = false, hasBusyIndicator: Bool = false, animated: Bool = true) -> Value {
+            return .record([
+                "duck": .bool(duck), "eagerness": .int(eagerness), "hasAvatar": .bool(hasAvatar),
+                "busy": .bool(busy), "finishing": .bool(finishing), "hasBusyIndicator": .bool(hasBusyIndicator), "animated": .bool(animated),
+            ])
+        }
+
+        static func ringInputs(duck: Bool = false, busy: Bool = false, hasBusyIndicator: Bool = false, live: Bool = false) -> Value {
+            return .record(["duck": .bool(duck), "busy": .bool(busy), "hasBusyIndicator": .bool(hasBusyIndicator), "live": .bool(live)])
+        }
 
         init(runtime: LoomRuntime) {
             self.runtime = runtime
@@ -44,6 +47,19 @@ final class AIFloatingBadgesFlowTests: XCTestCase {
             record[name] = value
             push?(.record(record))
         }
+    }
+
+    private final class Events: LoomRuntimeDelegate {
+        var names: [String] = []
+        var arguments: [[Value]] = []
+
+        func loomRuntime(_ runtime: LoomRuntime, emitted name: String, args: [Value]) {
+            names.append(name)
+            arguments.append(args)
+        }
+
+        func loomRuntimeNeedsFlush(_ runtime: LoomRuntime) {}
+        func loomRuntimeWillScheduleActions(_ runtime: LoomRuntime) {}
     }
 
     private func screen() throws -> (Bubble, Document) {
@@ -108,18 +124,18 @@ final class AIFloatingBadgesFlowTests: XCTestCase {
         XCTAssertNil(element("selected", in: bubble))
     }
 
-    func testRingMountsWithTheRingFieldAndLeavesThroughAnExitOnlyFade() throws {
+    func testRingMountsForBusyActivityAndLeavesThroughAnExitOnlyFade() throws {
         let (bubble, _) = try screen()
         XCTAssertEqual(element("busy", in: bubble)?.style.image, "bubble.busy")
         XCTAssertEqual(element("frost", in: bubble)?.style.image, "bubble.frost")
         XCTAssertNil(element("ring", in: bubble))
 
-        bubble.set("ring", .bool(true))
+        bubble.set("ringInputs", Bubble.ringInputs(busy: true))
         let ring = try XCTUnwrap(element("ring", in: bubble))
         XCTAssertEqual(ring.style.opacity, 1)
         XCTAssertEqual(ring.style.transition, "|fade/0.25/linear")
         bubble.set("live", .bool(true))
-        bubble.set("ring", .bool(false))
+        bubble.set("ringInputs", Bubble.ringInputs(live: true))
         XCTAssertNil(element("ring", in: bubble))
     }
 
@@ -139,17 +155,14 @@ final class AIFloatingBadgesFlowTests: XCTestCase {
         let view = LoomView(document: document, context: context, frame: CGRect(x: -33, y: -33, width: 122, height: 122), trust: .app)
         view.updateNow()
         let push = try XCTUnwrap(pending)
-        var record: [String: Value] = [
-            "duck": .bool(false), "deform": .bool(false), "face": .int(0), "eager": .bool(false),
-            "ring": .bool(true), "live": .bool(false), "unread": .int(0), "selected": .int(0),
-            "snap": .bool(false), "busyHold": .bool(false),
-        ]
+        var record = Bubble.defaultRecord
+        record["ringInputs"] = Bubble.ringInputs(busy: true)
         push(.record(record))
         view.updateNow()
         let layer = try XCTUnwrap(view.element(id: "ring")?.renderObject as? LoomLayer)
         XCTAssertNotNil(layer.animation(forKey: "loom.kf.rotation"))
 
-        record["ring"] = .bool(false)
+        record["ringInputs"] = Bubble.ringInputs()
         push(.record(record))
         view.updateNow()
         XCTAssertNil(view.element(id: "ring"))
@@ -163,9 +176,9 @@ final class AIFloatingBadgesFlowTests: XCTestCase {
 
     func testRingShownAgainKeepsASingleRing() throws {
         let (bubble, _) = try screen()
-        bubble.set("ring", .bool(true))
-        bubble.set("ring", .bool(false))
-        bubble.set("ring", .bool(true))
+        bubble.set("ringInputs", Bubble.ringInputs(busy: true))
+        bubble.set("ringInputs", Bubble.ringInputs())
+        bubble.set("ringInputs", Bubble.ringInputs(busy: true))
         _ = bubble.runtime.flush()
         var rings = 0
         bubble.runtime.root.forEachDescendant { if $0.style.id == "ring" { rings += 1 } }
@@ -176,27 +189,50 @@ final class AIFloatingBadgesFlowTests: XCTestCase {
     func testBusyFaceFadesInPlaceAndScalesOnlyAgainstTheReplyFace() throws {
         let (bubble, _) = try screen()
         XCTAssertEqual(try XCTUnwrap(element("busyFace", in: bubble)).style.opacity, 0)
-        bubble.set("face", .int(3))
+        bubble.set("faceInputs", Bubble.faceInputs(busy: true, hasBusyIndicator: true))
         let shown = try XCTUnwrap(element("busyFace", in: bubble))
         XCTAssertEqual(shown.style.opacity, 1)
         XCTAssertEqual(shown.children.first?.style.scale, 1)
-        bubble.set("face", .int(1))
+        bubble.set("faceInputs", Bubble.faceInputs(hasAvatar: true))
         let faded = try XCTUnwrap(element("busyFace", in: bubble))
         XCTAssertEqual(faded.style.opacity, 0)
         XCTAssertEqual(faded.children.first?.style.scale, 1)
-        bubble.set("face", .int(2))
+        bubble.set("faceInputs", Bubble.faceInputs(eagerness: 2))
         XCTAssertEqual(element("busyFace", in: bubble)?.children.first?.style.scale, 0.6)
         XCTAssertEqual(element("busy", in: bubble)?.style.image, "bubble.busy")
     }
 
     func testBusyHoldKeepsTheIndicatorShownAfterTheFaceLeaves() throws {
         let (bubble, _) = try screen()
-        bubble.set("face", .int(3))
+        bubble.set("faceInputs", Bubble.faceInputs(finishing: true, hasBusyIndicator: true))
         bubble.set("busyHold", .bool(true))
-        bubble.set("face", .int(1))
+        bubble.set("faceInputs", Bubble.faceInputs(hasAvatar: true))
         XCTAssertEqual(element("busyFace", in: bubble)?.style.opacity, 1)
         bubble.set("busyHold", .bool(false))
         XCTAssertEqual(element("busyFace", in: bubble)?.style.opacity, 0)
+    }
+
+    func testFaceAnimationKeepsItsTimingUntilTheFaceChanges() throws {
+        let (bubble, _) = try screen()
+        XCTAssertEqual(element("icon", in: bubble)?.style.animation, 0.22)
+        bubble.set("faceInputs", Bubble.faceInputs(hasAvatar: true, animated: false))
+        XCTAssertEqual(element("avatar", in: bubble)?.style.opacity, 1)
+        XCTAssertEqual(element("avatar", in: bubble)?.style.animation, 0)
+        bubble.set("faceInputs", Bubble.faceInputs(eagerness: 1, hasAvatar: true))
+        XCTAssertEqual(element("avatar", in: bubble)?.style.animation, 0)
+        bubble.set("faceInputs", Bubble.faceInputs(eagerness: 2, hasAvatar: true))
+        XCTAssertEqual(element("reply", in: bubble)?.style.opacity, 1)
+        XCTAssertEqual(element("reply", in: bubble)?.style.animation, 0.22)
+        bubble.set("eagerness", .int(2))
+        XCTAssertEqual(element("reply", in: bubble)?.children.first?.children.first?.style.keyframes?.values["scale"], [1, 1.12, 1])
+        bubble.set("eagerness", .int(7))
+        XCTAssertTrue(element("reply", in: bubble)?.children.first?.children.first?.style.keyframes?.values["scale"]?.isEmpty ?? true)
+        bubble.set("faceInputs", Bubble.faceInputs(duck: true, eagerness: 2, hasAvatar: true))
+        XCTAssertEqual(element("reply", in: bubble)?.style.opacity, 0)
+        XCTAssertEqual(element("reply", in: bubble)?.style.animation, 0)
+        bubble.set("faceInputs", Bubble.faceInputs(hasAvatar: true, animated: false))
+        XCTAssertEqual(element("avatar", in: bubble)?.style.opacity, 1)
+        XCTAssertEqual(element("avatar", in: bubble)?.style.animation, 0)
     }
 
     func testOnlyTheCentredBubbleElementIsExposedToAccessibility() throws {
@@ -210,13 +246,24 @@ final class AIFloatingBadgesFlowTests: XCTestCase {
         XCTAssertEqual(button.style.height, 56)
         XCTAssertEqual(element("frost", in: bubble)?.style.accessibilityRole, "none")
         XCTAssertNil(element("ring", in: bubble))
-        bubble.set("ring", .bool(true))
+        bubble.set("ringInputs", Bubble.ringInputs(busy: true))
         XCTAssertEqual(element("ring", in: bubble)?.style.accessibilityRole, "none")
-        bubble.set("ring", .bool(false))
+        bubble.set("ringInputs", Bubble.ringInputs())
         bubble.set("unread", .int(3))
         XCTAssertFalse(element("bubbleAX", in: bubble)?.style.accessibilityValue.asString?.isEmpty ?? true)
         var overlay: Element?
         bubble.runtime.root.forEachDescendant { if $0.style.id == "duck" { overlay = $0.parent } }
         XCTAssertEqual(overlay?.style.accessibilityRole, "none")
+    }
+
+    func testAccessibilityPressAndMenuEmitTheirOriginalEventsWithoutArguments() throws {
+        let (bubble, _) = try screen()
+        let button = try XCTUnwrap(element("bubbleAX", in: bubble))
+        let events = Events()
+        bubble.runtime.delegate = events
+        bubble.runtime.perform(action: try XCTUnwrap(button.style.onAccessibilityPress), on: button)
+        bubble.runtime.perform(action: try XCTUnwrap(button.style.onMenu), on: button, arguments: [.int(12), .int(16), .int(30), .int(34)])
+        XCTAssertEqual(events.names, ["accessibilityPress", "accessibilityMenu"])
+        XCTAssertEqual(events.arguments, [[], []])
     }
 }

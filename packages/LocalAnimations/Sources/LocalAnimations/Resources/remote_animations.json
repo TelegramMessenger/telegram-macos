@@ -44,6 +44,13 @@
    "size": 1001
   },
   {
+   "messageId": 0,
+   "name": "WalletStakingOk",
+   "remote": false,
+   "sha256": "1a28c6ec1183ec6b95b6215d6e010c7aa8b30d8ed8bd1b134373b45d678c1063",
+   "size": 4081
+  },
+  {
    "messageId": 11,
    "name": "affiliate_link",
    "remote": true,

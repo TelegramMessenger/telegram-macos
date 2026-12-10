@@ -8,6 +8,15 @@ import InputDataUI
 import LoomCore
 import LoomUI
 
+private func pageCardAccessibility(_ row: PeerInfoRowItem?) -> Value {
+    guard let row else { return .null }
+    return .record([
+        "label": row.accessibilityLabel.map(Value.string) ?? .null,
+        "nativeRole": row.accessibilityRole.map { .string($0.rawValue) } ?? .null,
+        "value": row.accessibilityValue.map(Value.string) ?? .null,
+    ])
+}
+
 final class PeerInfoPageCard {
     private struct TextValue: Equatable {
         let row: AnyHashable
@@ -25,7 +34,7 @@ final class PeerInfoPageCard {
     private(set) var item: PeerInfoLoomRowsItem
     private(set) var record: Value = .null
     private(set) var width: CGFloat = 0
-    private var resizeDuration: Double = 0
+    private var resizeAnimation: Value = .null
     private var themeKey: ObjectIdentifier?
     private var textValues: [String: TextValue] = [:]
     var stale = true
@@ -45,9 +54,9 @@ final class PeerInfoPageCard {
     func set(_ item: PeerInfoLoomRowsItem, animated: Bool, appearance: PeerInfoCardAppearance?, view: LoomView?) {
         let previous = self.item
         if previous.stableId == item.stableId, item.resizeAnchor(previous: previous) != nil {
-            resizeDuration = animated ? HostedRowResizeAnchor.duration : 0
+            resizeAnimation = .record(["requested": .bool(animated), "duration": .double(HostedRowResizeAnchor.duration)])
         } else {
-            resizeDuration = 0
+            resizeAnimation = .null
         }
         var exitingZone: (id: Int, rowID: String)?
         if animated, previous.stableId == item.stableId, let oldHours = previous.hoursRow, let hours = item.hoursRow,
@@ -93,9 +102,12 @@ final class PeerInfoPageCard {
             images.reset()
         }
         images.update(item)
-        let card = item.record(resizeDuration: resizeDuration, profileText: text, scale: scale)
+        let card = item.record(profileText: text, scale: scale)
         if case var .record(fields) = card {
             fields["key"] = .string(ns)
+            if resizeAnimation != .null {
+                fields["resizeAnimation"] = resizeAnimation
+            }
             record = .record(fields)
         } else {
             record = card
@@ -123,17 +135,10 @@ final class PeerInfoPageCard {
     }
 
     var accessibility: Value {
-        guard let row = item.warningRow as PeerInfoRowItem? ?? item.personalChannelRow else { return .null }
-        let role: String
-        switch row.accessibilityRole {
-        case .some(.button): role = "button"
-        default: role = "staticText"
-        }
-        return .record([
-            "label": .string(row.accessibilityLabel ?? ""),
-            "role": .string(role),
-            "value": row.accessibilityValue.map(Value.string) ?? .null,
-        ])
+        let warning = item.warningRow
+        let channel = item.personalChannelRow
+        guard warning != nil || channel != nil else { return .null }
+        return .record(["warning": pageCardAccessibility(warning), "personalChannel": pageCardAccessibility(channel)])
     }
 
     func addressOnlyView(in view: LoomView) -> PeerInfoAddressOnlyView? {
@@ -195,7 +200,7 @@ final class PeerInfoPageEditCard {
     private(set) var record: Value = .null
     private(set) var width: CGFloat = 0
     private(set) var fieldIDs: [String] = []
-    private(set) var fields: [Value] = []
+    private(set) var fieldGroups: [Value] = []
     private(set) var backgroundIDs: [String] = []
     private(set) var coloured = false
     private var themeKey: ObjectIdentifier?
@@ -250,16 +255,18 @@ final class PeerInfoPageEditCard {
         width = blockWidth
         self.coloured = coloured
         var fieldIDs: [String] = []
-        var fields: [Value] = []
+        var fieldGroups: [Value] = []
         var backgroundIDs: [String] = []
         if case var .record(values) = value {
             for card in values["cards"]?.asList ?? [] {
                 guard case let .record(cardValues) = card else { continue }
-                for field in cardValues["fields"]?.asList ?? [] {
-                    guard case let .record(fieldValues) = field, let id = fieldValues["id"]?.asString else { continue }
-                    fieldIDs.append(id)
-                    fields.append(field)
-                    backgroundIDs.append("row:" + id)
+                if let group = cardValues["fields"], let fields = group.asList {
+                    fieldGroups.append(group)
+                    for field in fields {
+                        guard case let .record(fieldValues) = field, let id = fieldValues["id"]?.asString else { continue }
+                        fieldIDs.append(id)
+                        backgroundIDs.append("row:" + id)
+                    }
                 }
                 for row in cardValues["rows"]?.asList ?? [] {
                     guard case let .record(rowValues) = row, let id = rowValues["id"]?.asString, rowValues["bgTop"] != nil else { continue }
@@ -275,17 +282,17 @@ final class PeerInfoPageEditCard {
             record = value
         }
         self.fieldIDs = fieldIDs
-        self.fields = fields
+        self.fieldGroups = fieldGroups
         self.backgroundIDs = backgroundIDs
         stale = false
     }
 
     var accessibility: Value {
-        guard item.isStandaloneFooter, !item.accessibilityIncludesChildren else { return .null }
+        guard let footer = item.footers[0] else { return .null }
         return .record([
-            "label": .string(item.accessibilityLabel ?? ""),
-            "role": .string(item.accessibilityRole == .link ? "link" : "staticText"),
-            "value": .null,
+            "rowCount": .int(item.rowCount),
+            "includesChildren": .bool(footer.accessibilityIncludesChildren),
+            "footer": pageCardAccessibility(footer),
         ])
     }
 

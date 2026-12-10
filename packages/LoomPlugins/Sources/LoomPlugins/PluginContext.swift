@@ -41,6 +41,8 @@ public enum LoomPluginContext: Equatable {
     case page(LoomPluginPeer?, payload: Value? = nil)
     case modal(LoomPluginPeer?, payload: Value? = nil)
     case tab
+    case chatListMenu
+    case emptyChat
     case overlay(LoomPluginOverlayTarget, peer: LoomPluginPeer? = nil, payload: Value? = nil)
     case newMessage(LoomPluginMessage)
     case event(LoomPluginPoint, TelegramEvent, batch: [TelegramEvent] = [])
@@ -63,6 +65,8 @@ public enum LoomPluginContext: Equatable {
         case .page: return .page
         case .modal: return .modal
         case .tab: return .tab
+        case .chatListMenu: return .chatListMenu
+        case .emptyChat: return .emptyChat
         case .overlay: return .overlay
         case .newMessage: return .newMessage
         case let .event(point, _, _): return point
@@ -155,6 +159,7 @@ public struct LoomPluginContribution: Hashable {
     public let point: LoomPluginPoint
     public let title: String
     public let widgetSize: LoomPluginWidgetSize?
+    public let symbolName: String?
 
     init(pluginID: String, entry: LoomPluginManifest.Entry) {
         self.pluginID = pluginID
@@ -162,5 +167,6 @@ public struct LoomPluginContribution: Hashable {
         point = entry.point
         title = entry.title
         widgetSize = entry.size
+        symbolName = entry.tabSymbolName
     }
 }

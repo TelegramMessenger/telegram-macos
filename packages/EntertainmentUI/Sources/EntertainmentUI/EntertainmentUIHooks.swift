@@ -1,6 +1,8 @@
 import Cocoa
 import AppAnalytics
 import InputView
+import LoomCore
+import LoomUI
 import TGUIKit
 import TelegramCore
 import Postbox
@@ -59,6 +61,25 @@ public extension AppAction where Input == AnalyticsContext?, Output == Void {
     static var entertainmentOpenStickersBot: Self { .init("entertainment.openStickersBot") }
 }
 
+public enum EntertainmentDiceEmojiSource {
+    case statusSmall
+    case status
+    case reactionsSmall(Int)
+    case reactions(Int)
+}
+
+public extension AppAction where Input == EntertainmentDiceEmojiSource, Output == Signal<ItemCollectionsView, NoError> {
+    static var entertainmentDiceEmojies: Self { .init("entertainment.diceEmojies") }
+}
+
+public extension AppAction where Input == Void, Output == Signal<AvailableReactions?, NoError> {
+    static var entertainmentReactionsState: Self { .init("entertainment.reactionsState") }
+}
+
+public extension AppAction where Input == MessageReaction.Reaction, Output == Void {
+    static var entertainmentUpdateQuickReaction: Self { .init("entertainment.updateQuickReaction") }
+}
+
 public enum EntertainmentAppActions {
     public static func shareLinkObserved(_ context: any AccountContextProtocol, _ link: String, analyticsContext: AnalyticsContext) {
         let origin = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: analyticsContext)
@@ -77,6 +98,12 @@ public enum EntertainmentAppActions {
         defer { presentation.end() }
         AppActions.perform(.entertainmentOpenStickersBot, context, origin)
     }
+}
+
+public protocol EntertainmentStickerPremiumPreview: AnyObject {
+    func rawRecord(file: TelegramMediaFile, width: CGFloat, dark: Bool) -> Value
+    func reset()
+    func hostedLayer(for element: Element) -> LoomHostedLayer?
 }
 
 public struct EntertainmentUIHooks {
@@ -112,6 +139,8 @@ public struct EntertainmentUIHooks {
 
     public var sendCreatedStickerWithAnalytics: ((any ChatInteractionProtocol, TelegramMediaFile, AnalyticsContext, AnalyticsStickerSendRequest?) -> Void)?
     public var emojiPanelCategories: () -> [[String]] = { [] }
+    public var makeStickerPremiumPreview: (Account) -> (any EntertainmentStickerPremiumPreview)? = { _ in nil }
+    public var makeStarsEffectLayer: (NSColor, CGSize, CGRect) -> CALayer? = { _, _, _ in nil }
 
     public func sendCreatedStickerObserved(_ interaction: any ChatInteractionProtocol, file: TelegramMediaFile, analyticsContext: AnalyticsContext, request: AnalyticsStickerSendRequest?) {
         if let sendCreatedStickerWithAnalytics {

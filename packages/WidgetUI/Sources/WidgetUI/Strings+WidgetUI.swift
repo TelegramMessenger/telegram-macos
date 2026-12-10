@@ -6,6 +6,22 @@ enum L {
         static var dockIcon: String { Localization.translate(key: "AppearanceSettings.DockIcon", hash: 0xd213ed5159b7b7e5) }
     }
 
+    enum chatList {
+        static var authorHidden: String { Localization.translate(key: "ChatList.AuthorHidden", hash: 0x5ec9c8052bb4b61d) }
+        static var filterArchive: String { Localization.translate(key: "ChatList.Filter.Archive", hash: 0x3dcf490d5a09d52b) }
+        static var filterBots: String { Localization.translate(key: "ChatList.Filter.Bots", hash: 0x985d2b060c18757b) }
+        static var filterChannels: String { Localization.translate(key: "ChatList.Filter.Channels", hash: 0xedf1ec31eeccbe72) }
+        static var filterContacts: String { Localization.translate(key: "ChatList.Filter.Contacts", hash: 0xf19539a2071e3415) }
+        static var filterExistingChats: String { Localization.translate(key: "ChatList.Filter.ExistingChats", hash: 0x482a14cf8f9ddc3a) }
+        static var filterGroups: String { Localization.translate(key: "ChatList.Filter.Groups", hash: 0x2e6880b42a5391f3) }
+        static var filterMiniApps: String { Localization.translate(key: "ChatList.Filter.MiniApps", hash: 0xb39d43ff63889671) }
+        static var filterMutedChats: String { Localization.translate(key: "ChatList.Filter.MutedChats", hash: 0xa091afd4ca35590a) }
+        static var filterNewChats: String { Localization.translate(key: "ChatList.Filter.NewChats", hash: 0xd9b5e724beae1c2d) }
+        static var filterNonContacts: String { Localization.translate(key: "ChatList.Filter.NonContacts", hash: 0x6362fc2b6427f364) }
+        static var filterPremiumUsers: String { Localization.translate(key: "ChatList.Filter.PremiumUsers", hash: 0xdc83e385e43f9721) }
+        static var filterReadChats: String { Localization.translate(key: "ChatList.Filter.ReadChats", hash: 0xe2f7debcbc51fda1) }
+    }
+
     enum emptyChat {
         static var appIcon: String { Localization.translate(key: "EmptyChat.AppIcon", hash: 0x86c4a2d0c0beee07) }
         static var appIconDesc: String { Localization.translate(key: "EmptyChat.AppIcon.Desc", hash: 0x1a235f3d1dee2b2a) }
@@ -44,6 +60,11 @@ enum L {
         static var widgetLeave: String { Localization.translate(key: "HiddenChats.Widget.Leave", hash: 0x7f35c86a6d5c8f0a) }
         static var widgetPhraseText: String { Localization.translate(key: "HiddenChats.Widget.PhraseText", hash: 0xe4f051911374596b) }
         static var widgetPhraseTitle: String { Localization.translate(key: "HiddenChats.Widget.PhraseTitle", hash: 0x608da894398e5a3b) }
+    }
+
+    enum peer {
+        static var deletedUser: String { Localization.translate(key: "Peer.DeletedUser", hash: 0x156478dca6a4dab2) }
+        static var reportStory: String { Localization.translate(key: "Peer.ReportStory", hash: 0xee11e438f93230e7) }
     }
 
     enum voiceOver {

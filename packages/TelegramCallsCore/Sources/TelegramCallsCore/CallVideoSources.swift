@@ -1,19 +1,19 @@
 import Foundation
 import AVFoundation
+import IdentifiedEquatable
 import TgVoipWebrtc
 import Localization
 import ColorPalette
 import TelegramContext
 import TelegramUtils
-import TelegramMediaUtils
 import SystemPermissions
 
-public struct DesktopCapturerObjectWrapper : Equatable {
-    public static func == (lhs: DesktopCapturerObjectWrapper, rhs: DesktopCapturerObjectWrapper) -> Bool {
-        if !lhs.source.isEqual(rhs.source) {
+public struct DesktopCapturerObjectWrapper : ValueEquatable {
+    public func isValueEqual(to rhs: DesktopCapturerObjectWrapper) -> Bool {
+        if !self.source.isEqual(rhs.source) {
             return false
         }
-        if lhs.isAvailableToStream != rhs.isAvailableToStream {
+        if self.isAvailableToStream != rhs.isAvailableToStream {
             return false
         }
         return true
@@ -27,7 +27,7 @@ public struct DesktopCapturerObjectWrapper : Equatable {
     }
 }
 
-public final class CameraCaptureDevice : VideoSourceMac, Equatable {
+public final class CameraCaptureDevice : VideoSourceMac, ValueEquatable {
     public func isEqual(_ another: Any) -> Bool {
         if let another = another as? VideoSourceMac {
             return another.uniqueKey() == self.uniqueKey()
@@ -49,7 +49,7 @@ public final class CameraCaptureDevice : VideoSourceMac, Equatable {
     public func uniqueKey() -> String {
         return self.device.uniqueID
     }
-    public static func ==(lhs: CameraCaptureDevice, rhs: CameraCaptureDevice) -> Bool {
-        return lhs.device == rhs.device
+    public func isValueEqual(to rhs: CameraCaptureDevice) -> Bool {
+        return self.device == rhs.device
     }
 }

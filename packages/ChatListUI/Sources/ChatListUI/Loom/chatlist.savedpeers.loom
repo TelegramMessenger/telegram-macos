@@ -7,6 +7,7 @@ import chatList
 import peers
 import savedPeers
 import ui
+import "./chatlist.saved-peer.view.loom"
 
 state data = ["ready": false, "items": []] from chatList.saved()
 state query = "" from savedPeers.query()
@@ -19,11 +20,22 @@ func moved(items, from, to) = from < to
     ? slice(items, 0, from) + slice(items, from + 1, to + 1) + [items[from]] + slice(items, to + 1, count(items))
     : slice(items, 0, to) + [items[from]] + slice(items, to, from) + slice(items, from + 1, count(items))
 
+func isMyNotes(chat) = chat.id == data.accountPeerId
+
+func titleOrSpace(title) = (title ?? "") == "" ? " " : title
+
+func userTitle(names) {
+    let name = names[0] ?? names[1]
+    return name == nil ? l10n("Peer.DeletedUser") : name == "" ? titleOrSpace(names[2]) : name
+}
+
+func searchTitle(peer) = peer.anonymous ? l10n("ChatList.AuthorHidden") : peer.names != nil ? userTitle(peer.names) : titleOrSpace(peer.title)
+
 func menuItems(chat) = filter([
-    chat.canUnhide ? ["title": l10n("HiddenChats.ShowInMainList"), "id": "unhide", "icon": "menu_show"] : nil,
-    chat.canUnhide ? ["separator": true] : nil,
-    chat.isMyNotes ? ["title": l10n("Account.OpenInWindow"), "id": "window", "icon": "menu_open_with"] : nil,
-    chat.isMyNotes ? ["separator": true] : nil,
+    data.privateSpace ? ["title": l10n("HiddenChats.ShowInMainList"), "id": "unhide", "icon": "menu_show"] : nil,
+    data.privateSpace ? ["separator": true] : nil,
+    isMyNotes(chat) ? ["title": l10n("Account.OpenInWindow"), "id": "window", "icon": "menu_open_with"] : nil,
+    isMyNotes(chat) ? ["separator": true] : nil,
     ["title": l10n(chat.pinned ? "ChatList.Context.Unpin" : "ChatList.Context.Pin"), "id": "pin", "icon": chat.pinned ? "menu_unpin" : "menu_pin"],
     ["title": l10n("ChatList.Context.Preview"), "id": "preview", "icon": "menu_eye"],
     ["separator": true],
@@ -32,7 +44,7 @@ func menuItems(chat) = filter([
 
 on menu(id) {
     let chat = find(data.items, chat => chat.id == id)
-    if chat != nil && savedPeers.menuAllowed() {
+    if chat != nil && savedPeers.isFrozen() == false {
         menuId = id
         savedPeers.trackMenu("open")
         ui.menu("picked", menuItems(chat))
@@ -42,9 +54,9 @@ on menu(id) {
 on picked(action) {
     let chat = find(data.items, chat => chat.id == menuId)
     menuId = ""
-    if chat != nil && savedPeers.menuAllowed() {
-        if action == "preview" { savedPeers.preview() }
-        if action == "window" && chat.isMyNotes { savedPeers.openInWindow() }
+    if chat != nil && savedPeers.isFrozen() == false {
+        if action == "preview" { savedPeers.preview(chat.id) }
+        if action == "window" && isMyNotes(chat) { savedPeers.openInWindow() }
         if action == "pin" { savedPeers.pin(chat.id, chat.pinned) }
         if action == "unhide" { savedPeers.unhide(chat.id) }
         if action == "delete" {
@@ -60,26 +72,30 @@ on deleteConfirmed() {
     deleteId = ""
     if id != "" { savedPeers.delete(id) }
 }
-on pinError(text) { ui.info(text) }
+on pinError(limit) {
+    ui.info(limit == nil ? l10n("UnknownError") : l10n("ChatList.Context.PinError.Topics_other", limit))
+}
 
 on reorder(from, to) {
-    let pinned = filter(data.items, chat => chat.pinned)
+    let items = reverse(data.items)
+    let pinned = filterEq(items, "pinned", true)
     if from != to && from >= 0 && to >= 0 && from < count(pinned) && to < count(pinned) {
         let reordered = moved(pinned, from, to)
-        data.items = reordered + filter(data.items, chat => !chat.pinned)
+        data.items = reverse(reordered + filterEq(items, "pinned", false))
         savedPeers.reorder(map(reordered, "id"))
     }
 }
 
 component SavedChat(chat) {
     //TODOLOOM(E-046) ChatListRow needs rich previews, sender lines, thumbnails and chat-list interaction parity.
-    ChatListRow(id: chat.id, avatar: chat.avatar, title: chat.title, text: chat.text, date: chat.date, pinned: chat.pinned, muted: chat.muted)
+    let title = savedPeerTitle(chat)
+    ChatListRow(id: chat.id, avatar: chat.avatar, title: title, text: chat.text, spans: chat.spans, date: chat.date, pinned: chat.pinned, muted: chat.muted)
         .onTap { if chat.threadId != nil { chatList.openSaved(chat.threadId) } }
 }
 
 component SearchPeer(peer, mark) {
     VStack(spacing: 0) {
-        PeerRow(id: "search-\(peer.id)", avatar: peer.avatar, title: peer.title, badge: mark.badge ?? "", mark: mark.mark ?? "", markWidth: mark.markWidth ?? 16, leftMark: mark.leftMark ?? "", trust: mark.trust ?? "", height: 40, photo: 30, inset: 10)
+        PeerRow(id: "search-" + peer.id, avatar: "peer:" + peer.id, title: peer.fullName ?? searchTitle(peer), badge: mark.badge ?? "", mark: mark.mark ?? "", markWidth: mark.markWidth ?? 16, leftMark: mark.leftMark ?? "", trust: mark.trust ?? "", height: 40, photo: 30, inset: 10)
             .onTap { chatList.openSaved(peer.id) }
         Spacer()
         Divider().padding(leading: (mark.leftMark ?? "") == "" ? 50 : 68)
@@ -90,17 +106,21 @@ if query != "" && matches.query != "" {
     if count(matches.items) == 0 {
         FillScreen(bottom: 0) { EmptyState().id("empty-search").accessibility(l10n("RequestJoin.List.SearchEmpty.Header")) }.background(.card)
     } else {
+        let hasMarks = count(marks) != 0
+        let marksById = hasMarks ? groupBy(marks, item => item.id) : nil
         ScrollView {
             List(spacing: 0) {
                 for peer in matches.items key peer.id {
-                    SearchPeer(peer: peer, mark: find(marks, item => item.id == peer.id))
+                    let mark = hasMarks ? find(marksById == nil ? marks : marksById[peer.id], item => item.id == peer.id) : nil
+                    SearchPeer(peer: peer, mark: mark)
                 }
             }
         }.background(.card).fillHeight()
     }
 } else {
-    let pinned = filter(data.items, chat => chat.pinned)
-    let recent = filter(data.items, chat => !chat.pinned)
+    let items = reverse(data.items)
+    let pinned = filterEq(items, "pinned", true)
+    let recent = filterEq(items, "pinned", false)
     ScrollView {
         List(spacing: 0) {
             if count(pinned) > 0 {

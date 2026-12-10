@@ -10,7 +10,6 @@ final class GroupCallDisplayAsFlowTests: XCTestCase {
         var nowRunningHistory: [Bool] = []
         var rtmpCalls: [(event: String, scheduleDate: Value)] = []
         var doneResults: [Value] = []
-        var countdownInputs: [Value] = []
         var dataCancellations = 0
         var clock: Double = 1_700_000_000
         var shakes: [String] = []
@@ -38,25 +37,23 @@ final class GroupCallDisplayAsFlowTests: XCTestCase {
         return try String(contentsOf: root.appendingPathComponent("CallsUI/Sources/CallsUI/Loom/calls.displayas.loom"), encoding: .utf8)
     }
 
-    private func peer(_ id: String, title: String, compactTitle: String? = nil, kind: String = "channel", subscribers: Int? = nil, trust: String = "") -> Value {
+    private func peer(_ id: String, title: String, isGroup: Bool = false, subscribers: Int? = nil, verified: Bool = false) -> Value {
         .record([
             "id": .string(id),
             "title": .string(title),
-            "compactTitle": .string(compactTitle ?? title),
             "avatar": .string("peer:" + id),
-            "kind": .string(kind),
+            "isChannel": .bool(!isGroup),
+            "isGroup": .bool(isGroup),
             "subscribers": subscribers.map { .int($0) } ?? .null,
-            "trust": .string(trust),
+            "isVerified": .bool(verified),
         ])
     }
 
-    private func accountPeer(_ id: String = "10", title: String = "Alice Smith", compactTitle: String = "Alice", trust: String = "") -> Value {
+    private func accountPeer(_ id: String = "10") -> Value {
         .record([
             "id": .string(id),
-            "title": .string(title),
-            "compactTitle": .string(compactTitle),
+            "user": .record(["firstName": .string("Alice"), "lastName": .string("Smith")]),
             "avatar": .string("peer:" + id),
-            "trust": .string(trust),
         ])
     }
 
@@ -76,6 +73,8 @@ final class GroupCallDisplayAsFlowTests: XCTestCase {
         "VoiceOver.Common.Verified": "Verified",
         "VoiceOver.Common.Scam": "Scam",
         "VoiceOver.Common.Fake": "Fake",
+        "Timer.Days_one": "%d day",
+        "Timer.Days_other": "%d days",
     ]
 
     private func make(_ calls: Calls, canBeScheduled: Bool = false, selected: String = "10", scheduleDate: Int = 1_700_007_200, initialNow: Double = 1_700_000_000) throws -> LoomRuntime {
@@ -86,11 +85,6 @@ final class GroupCallDisplayAsFlowTests: XCTestCase {
         }
         libraries.implementAction("calls.startRTMP") { args, _ in
             calls.rtmpCalls.append((args[0].text, args[1]))
-        }
-        libraries.implement("calls.countdown") { args in
-            calls.countdownInputs.append(args[0])
-            let s = Int(args[0].asDouble ?? 0)
-            return .string("T\(s)")
         }
         libraries.implementSource("time.now") { args, _, update in
             calls.nowRunningHistory.append(args.count > 1 ? args[1].isTruthy : true)
@@ -179,11 +173,11 @@ final class GroupCallDisplayAsFlowTests: XCTestCase {
         try XCTUnwrap(calls.pushData)(.record([
             "ready": .bool(true),
             "isGroup": .bool(false),
-            "account": accountPeer("10", title: "Alice Smith", compactTitle: "Alice"),
+            "account": accountPeer("10"),
             "peers": .list([
-                peer("20", title: "News Channel", compactTitle: "News", kind: "channel", subscribers: 420, trust: "verified"),
-                peer("30", title: "Dev Group", compactTitle: "Devs", kind: "group", subscribers: 12),
-                peer("40", title: "Private Channel", compactTitle: "Priv", kind: "channel", subscribers: nil),
+                peer("20", title: "News Channel", subscribers: 420, verified: true),
+                peer("30", title: "Dev Group", isGroup: true, subscribers: 12),
+                peer("40", title: "Private Channel"),
             ]),
         ]))
         _ = runtime.flush()
@@ -205,7 +199,7 @@ final class GroupCallDisplayAsFlowTests: XCTestCase {
 
         try tap(runtime, "peer.30")
         XCTAssertEqual(runtime.value(of: "selected"), .string("30"))
-        XCTAssertEqual(buttonTitle(runtime), "Continue as Devs")
+        XCTAssertEqual(buttonTitle(runtime), "Continue as Dev Group")
         XCTAssertEqual(find(runtime.root) { $0.kind == .image && $0.style.image == "icon.peerCheck" }.count, 1)
 
         XCTAssertTrue(runtime.handle("primary"))
@@ -264,20 +258,20 @@ final class GroupCallDisplayAsFlowTests: XCTestCase {
         XCTAssertTrue(find(runtime.root) { $0.kind == .media }.isEmpty)
         let day = try XCTUnwrap(element(runtime.root, id: "schedule-day"))
         XCTAssertTrue(texts(day).contains("D1700006400"))
-        XCTAssertEqual(element(runtime.root, id: "schedule-desc")?.style.text, "Starts in T7200.")
+        XCTAssertEqual(element(runtime.root, id: "schedule-desc")?.style.text, "Starts in 02:00:00.")
 
         let dayTap = try XCTUnwrap(find(day) { $0.style.onTap != nil }.first?.style.onTap ?? day.style.onTap)
         runtime.perform(action: dayTap, on: day)
         XCTAssertEqual(calls.pickedDays, [[.string("scheduleDayPicked"), .string("schedule-day"), .int(1_700_006_400)]])
         XCTAssertTrue(runtime.handle("scheduleDayPicked", [.int(1_699_920_000)]))
         _ = runtime.flush()
-        XCTAssertEqual(element(runtime.root, id: "schedule-desc")?.style.text, "Starts in T40.")
+        XCTAssertEqual(element(runtime.root, id: "schedule-desc")?.style.text, "Starts in 00:40.")
 
         let time = try XCTUnwrap(element(runtime.root, id: "schedule-time"))
         let onChange = try XCTUnwrap(time.style.onChange)
         runtime.perform(action: onChange, on: time, arguments: [.record(["hours": .int(22), "minutes": .int(13), "seconds": .int(30)])])
         _ = runtime.flush()
-        XCTAssertEqual(element(runtime.root, id: "schedule-desc")?.style.text, "Starts in T10.")
+        XCTAssertEqual(element(runtime.root, id: "schedule-desc")?.style.text, "Starts in 00:10.")
 
         XCTAssertTrue(runtime.handle("primary"))
         _ = runtime.flush()
@@ -350,7 +344,7 @@ final class GroupCallDisplayAsFlowTests: XCTestCase {
 
         XCTAssertTrue(runtime.handle("scheduleDayPicked", [.int(1_700_092_800)]))
         _ = runtime.flush()
-        XCTAssertEqual(element(runtime.root, id: "schedule-desc")?.style.text, "Starts in T93600.")
+        XCTAssertEqual(element(runtime.root, id: "schedule-desc")?.style.text, "Starts in 1 day.")
         XCTAssertTrue(texts(try XCTUnwrap(element(runtime.root, id: "schedule-day"))).contains("D1700092800"))
 
         calls.clock = 1_700_006_400 + 23 * 3600

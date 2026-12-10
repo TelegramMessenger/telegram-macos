@@ -34,7 +34,7 @@ extension ChatCompactChrome {
     }
 
     static func hasComments(_ message: Message, interaction: ChatInteraction, button: Bool?) -> Bool {
-        guard !interaction.isLogInteraction else { return false }
+        guard !interaction.isLogInteraction, !isThreadRoot(message, interaction: interaction) else { return false }
         if let button { return button }
         guard interaction.mode != .scheduled else { return false }
         return ChatMessageEligibility.hasChannelCommentButton(for: message, discussionGroupId: interaction.presentation.discussionGroupId)

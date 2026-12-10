@@ -1,13 +1,9 @@
+import ChatHistoryModel
 import InAppSettings
 
-public enum ChatSidebarKind: Equatable {
-    case forum
-    case savedMessages
-    case channelMessages
+public typealias ChatSidebarKind = ChatHistoryModel.ChatSidebarKind
 
-    public var showsNewTopic: Bool { self == .forum }
-    public var usesSourceChats: Bool { self != .forum }
-
+extension ChatSidebarKind {
     static func resolve(isStandardMode: Bool, isSavedMessages: Bool, isMonoforum: Bool, canManageDirect: Bool, isGroupSidebar: Bool, hasChats: Bool, isThread: Bool) -> ChatSidebarKind? {
         guard isStandardMode else { return nil }
         if isSavedMessages {
@@ -25,5 +21,4 @@ public enum ChatSidebarKind: Equatable {
         if let currentState, currentState != .sidebar { return currentState }
         return savedState == .sidebar ? .vertical : savedState
     }
-
 }

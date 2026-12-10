@@ -34,3 +34,49 @@ test "name fields match the legacy card at wide width" {
     expect(element("lastName").frame.width == 797)
     expect(element("lastName").frame.height == 33)
 }
+
+test "a missing candidate has no editable fields or submission" {
+    scenario("missing")
+    expect(!element("phone").exists && !element("firstName").exists)
+    handle("primary")
+    expectCall("contacts.add", count: 0)
+}
+
+test "empty phone is hidden and missing names begin as empty strings" {
+    scenario("blank")
+    expect(state("firstName") == "" && state("lastName") == "")
+    expect(element("phone").text == "phone number Hidden")
+    expect(element("phoneHelp").exists && !element("sharePhone").exists)
+    handle("primary")
+    expectCall("ui.shake", args: ["firstName"])
+    expectCall("contacts.add", count: 0)
+}
+
+test "hidden phone keeps the same sharing row and empty save argument" {
+    scenario("private")
+    expect(state("firstName") == "Ada" && state("lastName") == "")
+    expect(element("phone").text == "phone number Hidden")
+    expect(element("phoneHelp").exists && element("sharePhone").exists)
+    tap("sharePhone")
+    handle("primary")
+    expectCall("contacts.add", args: ["contactAdded", "33", "Ada", "", "", "", true, []])
+}
+
+test "visible phone uses its formatted display and raw save argument" {
+    scenario("visible")
+    expect(state("firstName") == "Ada" && state("lastName") == "Lovelace")
+    expect(element("phone").text == "phone number +1 415-555-2671")
+    expect(!element("phoneHelp").exists && element("sharePhone").exists)
+    tap("sharePhone")
+    handle("primary")
+    expectCall("contacts.add", args: ["contactAdded", "34", "Ada", "Lovelace", "14155552671", "", true, []])
+}
+
+test "unknown phone and long right-to-left contact details pass through" {
+    scenario("rtl")
+    expect(state("firstName") == "ليلى" && state("lastName") == "LongNameLongNameLongNameLongNameLongNameLongNameLongNameLongNameLongNameLongNameLongNameLongName")
+    expect(element("phone").text == "phone number unknown")
+    expect(!element("phoneHelp").exists && !element("sharePhone").exists)
+    handle("primary")
+    expectCall("contacts.add", args: ["contactAdded", "35", "ليلى", "LongNameLongNameLongNameLongNameLongNameLongNameLongNameLongNameLongNameLongNameLongNameLongName", "unknown", "", false, []])
+}

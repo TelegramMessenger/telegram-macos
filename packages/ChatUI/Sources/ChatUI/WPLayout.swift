@@ -1,11 +1,12 @@
 import Cocoa
+import FeatureNavigation
 import InputDataUI
 import TGUIKit
 import Postbox
 import TelegramCore
 import ColorPalette
 import SwiftSignalKit
-import InstantPageUI
+import InstantPageRendering
 import Localization
 import Strings
 import TelegramContext

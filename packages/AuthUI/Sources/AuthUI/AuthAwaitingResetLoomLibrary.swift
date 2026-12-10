@@ -1,4 +1,3 @@
-import Cocoa
 import SwiftSignalKit
 import PhoneNumberUtils
 import LoomCore
@@ -23,9 +22,6 @@ public final class Auth_AwaitingResetSession {
         libraries.implementAction("awaitingReset.reset") { _, _ in
             inputs.takeReset?()
         }
-        libraries.implement("awaitingReset.info") { args in
-            Auth_AwaitingResetSession.spans(args.first?.text ?? "")
-        }
         self.libraries = libraries
     }
 
@@ -33,23 +29,8 @@ public final class Auth_AwaitingResetSession {
         inputs.takeReset = takeReset
         inputs.state.set(.record([
             "ready": .bool(true),
-            "protectedUntil": .int(Int(protectedUntil ?? 0)),
+            "protectedUntil": protectedUntil.map { Value.int(Int($0)) } ?? .null,
             "number": .string(formatPhoneNumber(number ?? "")),
         ]))
-    }
-
-    static func spans(_ text: String) -> Value {
-        let parts = text.components(separatedBy: "**")
-        var spans: [Value] = []
-        for (index, part) in parts.enumerated() where !part.isEmpty {
-            let bold = index % 2 == 1 && index < parts.count - 1
-            spans.append(.record([
-                "text": .string(part),
-                "size": .double(bold ? 15 : 13.5),
-                "weight": .string(bold ? "medium" : "regular"),
-                "color": .string("secondary"),
-            ]))
-        }
-        return .list(spans)
     }
 }

@@ -4,6 +4,9 @@ import InputDataUI
 import LoomCore
 import LoomUI
 import LoomUpdates
+#if DEBUG
+import LoomTools
+#endif
 import Postbox
 import SettingsUI
 import SwiftSignalKit
@@ -156,6 +159,7 @@ func installLoomUpdates() {
         DispatchQueue.main.async {
             LoomDownloadedScreens.didChange(ids)
             LoomScreenVersions.reconcile(ids)
+            LoomUserPreludeScreens.revisionChanged()
         }
     }
     LoomDownloadedScreens.provider = { store.binary(id: $0) }
@@ -168,6 +172,7 @@ func installLoomUpdates() {
 func loomUpdatesAccountReady() {
     LoomUpdater.shared?.accountReady()
     LoomScreenVersions.reconcile()
+    LoomUserPreludeScreens.accountReady()
 }
 
 enum LoomScreenVersions {
@@ -264,5 +269,135 @@ enum LoomScreenVersions {
         let due = reconciler.pending().filter { $0.redoRequested == nil && $0.reason != LoomOverrideReconciler.sourceUnavailable }
         guard !due.isEmpty else { return }
         DispatchQueue.main.async { onPending?(due) }
+    }
+}
+
+enum LoomUserPreludeScreens {
+    private static var installed = false
+
+    static func accountReady() {
+        guard let userPrelude = telegramLoomUI.resolver.userPrelude else { return }
+        guard !installed else {
+            userPrelude.refresh()
+            return
+        }
+        installed = true
+        userPrelude.onWarm = { summary in
+            NSLog("Loom user prelude: %d screens in %.2f s (%d compiled, %d cached, %d failed, %d skipped)", summary.screens, summary.seconds, summary.compiled, summary.cached, summary.failed, summary.skipped)
+        }
+        userPrelude.install(resolver: telegramLoomUI.resolver, abi: abi, cacheDirectory: cacheDirectory, servedKey: { id in
+            LoomScreenResolver.versioning?.screen(id) ?? ""
+        }, screens: { completion in
+            DispatchQueue.main.async { screens(completion) }
+        })
+    }
+
+    static func revisionChanged() {
+        guard installed else { return }
+        telegramLoomUI.resolver.userPrelude?.refresh()
+    }
+
+    private static var abi: String {
+        if let stamped = Bundle.main.infoDictionary?["TGLoomABI"] as? String, !stamped.isEmpty {
+            return stamped
+        }
+        let contents = Bundle.main.bundlePath + "/Contents"
+        let binaries = ((try? FileManager.default.contentsOfDirectory(atPath: contents + "/MacOS")) ?? []).map { contents + "/MacOS/" + $0 }
+            + [contents + "/Frameworks/SharedCore.framework/Versions/Current/SharedCore"]
+        let stamps = binaries.sorted().compactMap { path -> String? in
+            guard let attributes = try? FileManager.default.attributesOfItem(atPath: path) else { return nil }
+            let modified = (attributes[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
+            let size = (attributes[.size] as? NSNumber)?.int64Value ?? 0
+            return "\((path as NSString).lastPathComponent):\(Int64(modified)):\(size)"
+        }
+        return "unstamped-\(Document.formatVersion)-" + LoomOverrideRecord.sha256(stamps.joined(separator: ","))
+    }
+
+    private static var cacheDirectory: URL? {
+        guard let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first, let overrides = telegramLoomUI.resolver.directory else {
+            return nil
+        }
+        return caches.appendingPathComponent(Bundle.main.bundleIdentifier ?? "Telegram", isDirectory: true)
+            .appendingPathComponent("Loom Prelude", isDirectory: true)
+            .appendingPathComponent(overrides.lastPathComponent, isDirectory: true)
+    }
+
+    private struct Listed {
+        let id: String
+        let folder: String
+    }
+
+    private static func listed() -> [Listed] {
+        guard let resources = Bundle.main.resourcePath else { return [] }
+        var out: [Listed] = []
+        for bundle in (try? FileManager.default.contentsOfDirectory(atPath: resources)) ?? [] where bundle.hasSuffix(".bundle") {
+            let folder = resources + "/" + bundle + "/Contents/Resources/Loom"
+            for file in (try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? [] where file.hasSuffix(".loomb") {
+                out.append(Listed(id: String(file.dropLast(".loomb".count)), folder: folder))
+            }
+        }
+        return out
+    }
+
+    private static func screens(_ completion: @escaping ([LoomUserPrelude.Screen]?) -> Void) {
+        let listed = listed()
+        let served = LoomUpdater.shared?.store.servedHashes ?? [:]
+        let bundledSources = listed.first.map { FileManager.default.fileExists(atPath: $0.folder + "/" + $0.id + ".loom") } ?? false
+        guard !bundledSources, let baseline = loomBaselineSources() else {
+            let sources: (String, String) -> String?
+            if bundledSources {
+                sources = { id, folder in
+                    served[id] == nil ? folder + "/" + id + ".loom" : nil
+                }
+            } else {
+                sources = { _, _ in nil }
+            }
+            completion(make(listed, served: served, sources: sources, catalog: nil))
+            return
+        }
+        _ = baseline.sources(served: served) { result in
+            guard case let .success(catalog) = result else {
+                completion(nil)
+                return
+            }
+            let sources = catalog.sources(served: served).mapValues { $0.path }
+            completion(make(listed, served: served, sources: { id, _ in sources[id] }, catalog: catalog))
+        }
+    }
+
+    private static func make(_ listed: [Listed], served: [String: String], sources: (String, String) -> String?, catalog: LoomBaselineSources.Catalog?) -> [LoomUserPrelude.Screen] {
+        var folders: [String: (path: String, modules: LoomModuleResolver)] = [:]
+        return listed.map { screen in
+            var path = sources(screen.id, screen.folder)
+            #if DEBUG
+            if LoomScreenSource.liveDocuments?.revisions.snapshot(for: screen.id) != nil, let checkout = LoomLiveRegistry.shared?.sourceURL(for: screen.id) {
+                path = checkout.path
+            }
+            #endif
+            let folder = path.map { ($0 as NSString).deletingLastPathComponent }
+            if let folder, folders[folder] == nil {
+                folders[folder] = (URL(fileURLWithPath: folder).resolvingSymlinksInPath().path, modules(root: folder, catalog: catalog))
+            }
+            let resolved = folder.flatMap { folders[$0] }
+            let id = screen.id
+            return LoomUserPrelude.Screen(id: id, servedKey: served[id] ?? "", sourceID: resolved.map { $0.path + "/" + id + ".loom" }, modules: resolved?.modules) {
+                path.flatMap { read($0, catalog: catalog) }
+            }
+        }
+    }
+
+    private static func read(_ path: String, catalog: LoomBaselineSources.Catalog?) -> Data? {
+        if let catalog {
+            return catalog.verifiedData(URL(fileURLWithPath: path))
+        }
+        return FileManager.default.contents(atPath: path)
+    }
+
+    private static func modules(root: String, catalog: LoomBaselineSources.Catalog?) -> LoomModuleResolver {
+        LoomModules.fileResolver(root: URL(fileURLWithPath: root)) { url, data in
+            if let catalog, catalog.digest(of: url) != LoomUpdateFormat.sha256(data) {
+                throw LoomOverrideError("\(url.lastPathComponent) is not the signed source of this build")
+            }
+        }
     }
 }

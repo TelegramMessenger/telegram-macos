@@ -114,6 +114,7 @@ final class LoomCompilerXPCTests: XCTestCase {
         let local = try LoomCompiler.compileWithSourceMap(source, libraries: LoomTelegramLibraries.registry(), trust: .untrusted)
         XCTAssertEqual(doc.encoded(), local.document.encoded())
         XCTAssertEqual(map, local.sourceMap)
+        XCTAssertEqual(try client.compileEncoded(source, prelude: nil, trust: .untrusted), local.document.encoded(), "the encoded reply is the compiled document, not decoded in the app")
     }
 
     #if !APP_STORE
@@ -301,22 +302,27 @@ final class LoomCompilerXPCTests: XCTestCase {
     func testTheAppSwitchesCompilationToTheService() throws {
         let saved = LoomCompilation.compile
         let savedWithModules = LoomCompilation.compileWithModules
+        let savedEncoded = LoomCompilation.compileEncoded
         defer {
             LoomCompilation.compile = saved
             LoomCompilation.compileWithModules = savedWithModules
+            LoomCompilation.compileEncoded = savedEncoded
         }
         client.installCompiler()
         let doc = try LoomCompilation.document("Text(\"hi\")", prelude: nil, libraries: nil, trust: .untrusted)
         XCTAssertEqual(doc.nodes.count, 1)
+        XCTAssertEqual(try LoomCompilation.encoded("Text(\"hi\")", prelude: nil, libraries: nil, trust: .untrusted), doc.encoded(), "the user prelude warm-up gets the service's bytes without a decode in the app")
         XCTAssertThrowsError(try LoomCompilation.document("Nope()", prelude: nil, libraries: nil, trust: .untrusted))
     }
 
     func testTelegramDataGalleryLoadsVisibleChatsAndMessagesWithHiddenChatsConfigured() throws {
         let saved = LoomCompilation.compile
         let savedWithModules = LoomCompilation.compileWithModules
+        let savedEncoded = LoomCompilation.compileEncoded
         defer {
             LoomCompilation.compile = saved
             LoomCompilation.compileWithModules = savedWithModules
+            LoomCompilation.compileEncoded = savedEncoded
         }
         client.installCompiler()
         let backend = TelegramBackend()
@@ -328,7 +334,7 @@ final class LoomCompilerXPCTests: XCTestCase {
         XCTAssertNil(editor.errorText)
         XCTAssertTrue(LoomCompilation.lastWarnings.isEmpty)
         let preview = try XCTUnwrap(editor.preview)
-        XCTAssertEqual(preview.runtime.value(of: "chats"), ["items": [backend.visibleChat]])
+        XCTAssertEqual(preview.runtime.value(of: "chats"), ["items": [backend.visibleChat], "nextCursor": .null, "hasEarlier": false, "hasLater": false])
         XCTAssertEqual(preview.runtime.value(of: "unreadSummary"), .null)
         XCTAssertEqual(backend.requests, [.chatsList])
         XCTAssertNil(preview.element(id: "peer:0:8"))
@@ -362,12 +368,14 @@ final class LoomCompilerXPCTests: XCTestCase {
     func testTelegramShowcasePagesCompileOverXPCWithoutDiagnostics() throws {
         let saved = LoomCompilation.compile
         let savedWithModules = LoomCompilation.compileWithModules
+        let savedEncoded = LoomCompilation.compileEncoded
         defer {
             LoomCompilation.compile = saved
             LoomCompilation.compileWithModules = savedWithModules
+            LoomCompilation.compileEncoded = savedEncoded
         }
         client.installCompiler()
-        XCTAssertEqual(TelegramReadLibrary.galleryPages.count, 25)
+        XCTAssertEqual(TelegramReadLibrary.galleryPages.count, 26)
         for demo in TelegramReadLibrary.galleryPages {
             let backend = TelegramReadMockBackend()
             var context = LoomUIContext(theme: .light, localize: { $0 })

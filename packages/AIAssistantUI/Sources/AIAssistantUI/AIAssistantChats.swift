@@ -5,11 +5,10 @@ import TelegramCore
 import SwiftSignalKit
 import ChatModeTypes
 import TelegramContext
-import LocalAnimations
 import TelegramTheme
 import LocalAgent
 import InputDataUI
-import AlertsUI
+import BasicAlerts
 import TelegramUtils
 import Localization
 
@@ -373,7 +372,7 @@ public final class AIAssistantChats {
         store.delete(conversation.id)
     }
 
-    public func confirm(_ confirmation: LocalAgentConfirmation, completion: @escaping (LocalAgentPendingConfirmation.Outcome) -> Void) -> Bool {
+    public func confirm(_ confirmation: LocalAgentConfirmation, mainChat: () -> AIAssistantChatContents? = { nil }, completion: @escaping (LocalAgentPendingConfirmation.Outcome) -> Void) -> Bool {
         if LocalAgentLateApprovals.shared.take(confirmation) {
             completion(.approved)
             return true
@@ -382,6 +381,25 @@ public final class AIAssistantChats {
         if confirmation.call == nil, confirmation.draft == nil, !confirmation.handsOff, !confirmation.dispatched, let ambient = LocalAgentAmbientCall.shared.current {
             confirmation.call = ambient
             confirmation.chatKey = confirmation.chatKey ?? ambient.chatKey
+        }
+        if confirmation.draft?.tool == "send_message" {
+            func canPresent(_ contents: AIAssistantChatContents) -> Bool {
+                return contents.isViewed && contents.historyAvailable && (confirmation.chatKey == nil || confirmation.chatKey == contents.chatKey)
+            }
+            let panel = loadedContents.all.first { contents in
+                guard floating?.isShowing(contents) == true, let window = contents.floatingWindow, window.isVisible,
+                      window.isKeyWindow || window.occlusionState.contains(.visible), !hasModals(window), window.attachedSheet == nil else { return false }
+                return canPresent(contents)
+            }
+            if let visible = panel ?? mainChat().flatMap({ canPresent($0) ? $0 : nil }) {
+                visible.confirm(confirmation, completion: completion)
+                return true
+            }
+            if confirmation.handsOff {
+                completion(.declined)
+                return true
+            }
+            return false
         }
         if let requester = requester(of: confirmation) {
             requester.confirm(confirmation, completion: completion)
@@ -397,6 +415,19 @@ public final class AIAssistantChats {
         }
         target.confirm(confirmation, completion: completion)
         return true
+    }
+
+    public func designChanged(_ change: LocalAgentLoomChange, title: String, summary: String) {
+        assert(Thread.isMainThread)
+        let candidates = loadedContents.all
+        let requested = change.chatKey.flatMap { chatKey -> AIAssistantChatContents? in
+            guard store.isStorageAvailable, let conversation = store.conversation(chatKey: chatKey, account: context.peerId.toInt64()) else {
+                return nil
+            }
+            return contents(conversation.id)
+        }
+        let target = requested ?? candidates.first(where: { $0.isAnswering && $0.isViewed }) ?? candidates.first(where: { $0.isAnswering }) ?? candidates.first(where: { $0.isViewed })
+        target?.designChanged(change, title: title, summary: summary)
     }
 
     private func requester(of confirmation: LocalAgentConfirmation) -> AIAssistantChatContents? {
@@ -680,7 +711,7 @@ public final class AIAssistantChats {
 
     func headerMenuItems(for contents: AIAssistantChatContents) -> [ContextMenuItem] {
         if let newChat = contents.embeddedNewChat {
-            var items: [ContextMenuItem] = [ContextMenuItem(L.aiAssistant.chatsNewChat, handler: newChat, itemImage: MenuAnimation.menu_edit.value)]
+            var items: [ContextMenuItem] = [ContextMenuItem(L.aiAssistant.chatsNewChat, handler: newChat, itemImage: LoomAppMenuHooks.menuAnimationIcon("menu_edit"))]
             if !contents.isEmpty || contents.holdsCopyKeptAside {
                 items.append(ContextSeparatorItem())
                 items.append(clearChatItem(contents))
@@ -702,7 +733,7 @@ public final class AIAssistantChats {
                 } else {
                     self.newChat(project: conversation?.project)
                 }
-            }, itemImage: MenuAnimation.menu_edit.value))
+            }, itemImage: LoomAppMenuHooks.menuAnimationIcon("menu_edit")))
         }
         if conversation.map({ $0.isMain || $0.isDisposable }) ?? true {
             items.append(ContextMenuItem(AIAssistantChats.newTemporaryChatTitle, handler: { [weak self] in
@@ -719,7 +750,7 @@ public final class AIAssistantChats {
                 } else {
                     self.newTemporaryChat()
                 }
-            }, itemImage: MenuAnimation.menu_secret_chat.value))
+            }, itemImage: LoomAppMenuHooks.menuAnimationIcon("menu_secret_chat")))
         }
         if !items.isEmpty {
             items.append(ContextSeparatorItem())
@@ -728,7 +759,7 @@ public final class AIAssistantChats {
         if contents.hasRecoverableRequest {
             items.append(ContextMenuItem(L.aiAssistant.chatsRecoverSavedRequest, handler: { [weak contents] in
                 contents?.recoverSavedRequest()
-            }, itemImage: MenuAnimation.menu_edit.value))
+            }, itemImage: LoomAppMenuHooks.menuAnimationIcon("menu_edit")))
         }
         if !contents.isEmpty || contents.holdsCopyKeptAside {
             items.append(ContextSeparatorItem())
@@ -746,7 +777,7 @@ public final class AIAssistantChats {
             verifyAlert(for: window, header: L.aiAssistant.chatsClearChat, information: L.aiAssistant.chatsClearChatConfirmation, ok: L.aiAssistant.chatsClear, successHandler: { [weak contents] _ in
                 contents?.clearHistory()
             })
-        }, itemMode: .destruct, itemImage: MenuAnimation.menu_clear_history.value)
+        }, itemMode: .destruct, itemImage: LoomAppMenuHooks.menuAnimationIcon("menu_clear_history"))
     }
 
     private var agentPeers: [Int: Peer] = [:]

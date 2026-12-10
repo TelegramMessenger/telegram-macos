@@ -5,7 +5,7 @@ import TGUIKit
 import Postbox
 import TelegramCore
 import SwiftSignalKit
-import MediaRecorderUI
+import MediaRecorder
 import TelegramMediaUtils
 import TGVideoCameraMovie
 import ChatUI
@@ -134,6 +134,9 @@ func installMediaRecorderUIHooks() {
     hooks.videoMessageVideoSettings = { bitrate in
         let size = TGMediaVideoConversionPresetSettings.maximumSize(for: TGMediaVideoConversionPresetVideoMessage)
         return TGMediaVideoConversionPresetSettings.videoSettings(for: TGMediaVideoConversionPresetVideoMessage, dimensions: size, bitrate: bitrate)
+    }
+    hooks.saveBlurredThumbnail = { thumbnail, path in
+        return thumbnail.blurred.saveToFile(path)
     }
     installMediaRecorderHooks(hooks)
 }

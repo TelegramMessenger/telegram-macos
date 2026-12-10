@@ -3,7 +3,6 @@ import InputDataUI
 import LoomCore
 import LoomTelegram
 import Postbox
-import ShortPeerRow
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -18,7 +17,7 @@ enum WebAppEmojiStatusPermissionLoomLibrary {
 
     static func make(context: any AccountContextProtocol, bot: EnginePeer, account: EnginePeer) -> LoomScreenConfiguration {
         let libraries = LoomLibraries([LoomTelegramLibraries.webApp])
-        let avatars = LoomPeerAvatars(account: context.account, fallback: (context as? LoomUIContextProviding)?.loomImages, placeholderFont: { _ in .avatar(10) })
+        let avatars = BrowserHooks.shared.makePeerAvatars(context.account, (context as? LoomUIContextProviding)?.loomImages, { _ in .avatar(10) })
         avatars.update([account._asPeer()])
         libraries.implementSource("webApp.emojiStatusPermission") { _, _, update in
             let feed = Feed()
@@ -81,7 +80,7 @@ enum WebAppEmojiStatusPermissionLoomLibrary {
             "secondColor": .string(grayText),
             "bot": .string(bot._asPeer().displayTitle),
             "name": .string(account._asPeer().displayTitle),
-            "avatar": .string(LoomPeerAvatars.name(account.id)),
+            "avatar": .string(BrowserHooks.shared.peerAvatarName(account.id)),
             "emojis": .list(emojis.map { .string($0) }),
         ])
     }

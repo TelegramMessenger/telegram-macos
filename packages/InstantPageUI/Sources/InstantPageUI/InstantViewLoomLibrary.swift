@@ -75,6 +75,20 @@ enum InstantViewLoomLibrary {
             default: break
             }
         }
+        libraries.implementSource("instantView.findResult") { [weak stack] _, _, update in
+            let disposable = stack?.find.result.get().start(next: update)
+            return { disposable?.dispose() }
+        }
+        libraries.implementAction("instantView.find") { [weak stack] args, _ in
+            guard let stack else { return }
+            stack.find.find(args.first?.asString ?? "", in: stack.currentArticle?.session.loomView)
+        }
+        libraries.implementAction("instantView.findNext") { [weak stack] args, _ in
+            stack?.find.navigate(backwards: args.first?.isTruthy ?? false)
+        }
+        libraries.implementAction("instantView.closeFind") { [weak stack] _, _ in
+            stack?.find.close()
+        }
         libraries.implementAction("instantView.exitFullScreen") { [weak stack] _, _ in
             if let window = stack?.window, window.isFullScreen {
                 window.toggleFullScreen(nil)

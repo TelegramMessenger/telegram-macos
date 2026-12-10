@@ -4,7 +4,6 @@ import TelegramTheme
 import TelegramUtils
 import Postbox
 import LocalAgent
-import AvatarUI
 
 public struct AIFloatingMessageTarget {
     public let message: Message

@@ -29,10 +29,11 @@ public enum PaymentsLoomScreens {
         }
         LoomScreenRegistry.register("payments.shippinginfo", bundle: .module) { context, arguments in
             guard let source = arguments.native("source", as: BotPaymentInvoiceSource.self),
+                  let initial = arguments.native("initial", as: Value.self),
                   let result = arguments.native("result", as: PaymentsShippingInfoLoomLibrary.ValidationResult.self) else {
                 return nil
             }
-            return PaymentsShippingInfoLoomLibrary.make(context: context, source: source, result: result)
+            return PaymentsShippingInfoLoomLibrary.make(context: context, source: source, initial: initial, result: result)
         }
         LoomScreenRegistry.register("payments.shippingmethod", bundle: .module)
     }

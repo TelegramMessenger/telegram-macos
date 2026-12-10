@@ -8,15 +8,11 @@ let package = Package(
     products: [
         .library(name: "UniqueGiftRenderer", targets: ["UniqueGiftRenderer"]),
     ],
-    dependencies: [
-        .package(name: "LokiRng", path: "../../submodules/telegram-ios/submodules/Utils/LokiRng"),
-    ],
+    dependencies: [],
     targets: [
         .target(
             name: "UniqueGiftRenderer",
-            dependencies: [
-                .product(name: "LokiRng", package: "LokiRng", condition: nil),
-            ],
+            dependencies: [],
             path: "Sources/UniqueGiftRenderer"),
         .testTarget(
             name: "UniqueGiftRendererTests",

@@ -3,7 +3,7 @@ import Cocoa
 import TGUIKit
 import SwiftSignalKit
 import TelegramContext
-import TelegramMedia
+import SoftwareVideoPlayer
 import TelegramMediaUtils
 import InputDataUI
 import LoomCore

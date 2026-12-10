@@ -136,8 +136,6 @@ public extension NSAttributedString {
 
     static let previewMarksPerLine: Int = 400
 
-    private static let previewMarksPerCluster: Int = 4
-
     func previewPrefix(visibleCharacters limit: Int, markBudget: Int? = nil) -> NSAttributedString {
         let length = self.length
         guard limit > 0, length > 0 else {
@@ -145,6 +143,78 @@ public extension NSAttributedString {
         }
         let string = self.string as NSString
         let markBudget = markBudget ?? limit * 2
+        let previewMarksPerCluster = 4
+
+        func scanPreviewCluster(_ cluster: NSRange, in string: NSString, removals: inout [NSRange]) -> (keptMarks: Int, isVisible: Bool) {
+            var index = cluster.location
+            let end = NSMaxRange(cluster)
+            var isFirstScalar = true
+            var baseIsVisible = false
+            var isVisible = false
+            var keptMarks = 0
+            var removalStart = -1
+            var embeddedRange: NSRange?
+            while index < end {
+                let unit = string.character(at: index)
+                var value = UInt32(unit)
+                var width = 1
+                if UTF16.isLeadSurrogate(unit), index + 1 < end {
+                    let next = string.character(at: index + 1)
+                    if UTF16.isTrailSurrogate(next) {
+                        value = 0x10000 + ((UInt32(unit) - 0xD800) << 10) + (UInt32(next) - 0xDC00)
+                        width = 2
+                    }
+                }
+                var isRemoved = false
+                if let scalar = Unicode.Scalar(value) {
+                    let properties = scalar.properties
+                    let category = properties.generalCategory
+                    let scalarIsVisible = !properties.isWhitespace && category != .control && !properties.isDefaultIgnorableCodePoint
+                    let isVariationSelector = (value >= 0xFE00 && value <= 0xFE0F) || (value >= 0xE0100 && value <= 0xE01EF)
+                    let isCountedMark = (category == .nonspacingMark || category == .enclosingMark) && !isVariationSelector
+                    if isFirstScalar {
+                        baseIsVisible = scalarIsVisible && !isCountedMark
+                    }
+                    if isCountedMark {
+                        if !baseIsVisible || keptMarks >= previewMarksPerCluster {
+                            let embedded = embeddedRange ?? {
+                                var range = NSRange(location: NSNotFound, length: 0)
+                                if self.attribute(TextInputAttributes.embedded, at: cluster.location, longestEffectiveRange: &range, in: cluster) == nil {
+                                    range = NSRange(location: NSNotFound, length: 0)
+                                }
+                                embeddedRange = range
+                                return range
+                            }()
+                            if NSLocationInRange(index, embedded) {
+                                keptMarks += 1
+                            } else {
+                                isRemoved = true
+                            }
+                        } else {
+                            keptMarks += 1
+                        }
+                    }
+                    if !isRemoved, !isVisible, scalarIsVisible {
+                        isVisible = true
+                    }
+                }
+                isFirstScalar = false
+                if isRemoved {
+                    if removalStart < 0 {
+                        removalStart = index
+                    }
+                } else if removalStart >= 0 {
+                    removals.append(NSRange(location: removalStart, length: index - removalStart))
+                    removalStart = -1
+                }
+                index += width
+            }
+            if removalStart >= 0 {
+                removals.append(NSRange(location: removalStart, length: end - removalStart))
+            }
+            return (keptMarks, isVisible)
+        }
+
         var end = 0
         var visible = 0
         var keptMarks = 0
@@ -152,7 +222,7 @@ public extension NSAttributedString {
         while end < length, visible < limit {
             let cluster = string.rangeOfComposedCharacterSequence(at: end)
             let removalsBefore = removals.count
-            let scan = self.scanPreviewCluster(cluster, in: string, removals: &removals)
+            let scan = scanPreviewCluster(cluster, in: string, removals: &removals)
             if keptMarks + scan.keptMarks > markBudget {
                 removals.removeLast(removals.count - removalsBefore)
                 break
@@ -184,76 +254,6 @@ public extension NSAttributedString {
             result.append(self.attributedSubstring(from: NSRange(location: position, length: end - position)))
         }
         return result
-    }
-
-    private func scanPreviewCluster(_ cluster: NSRange, in string: NSString, removals: inout [NSRange]) -> (keptMarks: Int, isVisible: Bool) {
-        var index = cluster.location
-        let end = NSMaxRange(cluster)
-        var isFirstScalar = true
-        var baseIsVisible = false
-        var isVisible = false
-        var keptMarks = 0
-        var removalStart = -1
-        var embeddedRange: NSRange?
-        while index < end {
-            let unit = string.character(at: index)
-            var value = UInt32(unit)
-            var width = 1
-            if UTF16.isLeadSurrogate(unit), index + 1 < end {
-                let next = string.character(at: index + 1)
-                if UTF16.isTrailSurrogate(next) {
-                    value = 0x10000 + ((UInt32(unit) - 0xD800) << 10) + (UInt32(next) - 0xDC00)
-                    width = 2
-                }
-            }
-            var isRemoved = false
-            if let scalar = Unicode.Scalar(value) {
-                let properties = scalar.properties
-                let category = properties.generalCategory
-                let scalarIsVisible = !properties.isWhitespace && category != .control && !properties.isDefaultIgnorableCodePoint
-                let isVariationSelector = (value >= 0xFE00 && value <= 0xFE0F) || (value >= 0xE0100 && value <= 0xE01EF)
-                let isCountedMark = (category == .nonspacingMark || category == .enclosingMark) && !isVariationSelector
-                if isFirstScalar {
-                    baseIsVisible = scalarIsVisible && !isCountedMark
-                }
-                if isCountedMark {
-                    if !baseIsVisible || keptMarks >= NSAttributedString.previewMarksPerCluster {
-                        let embedded = embeddedRange ?? {
-                            var range = NSRange(location: NSNotFound, length: 0)
-                            if self.attribute(TextInputAttributes.embedded, at: cluster.location, longestEffectiveRange: &range, in: cluster) == nil {
-                                range = NSRange(location: NSNotFound, length: 0)
-                            }
-                            embeddedRange = range
-                            return range
-                        }()
-                        if NSLocationInRange(index, embedded) {
-                            keptMarks += 1
-                        } else {
-                            isRemoved = true
-                        }
-                    } else {
-                        keptMarks += 1
-                    }
-                }
-                if !isRemoved, !isVisible, scalarIsVisible {
-                    isVisible = true
-                }
-            }
-            isFirstScalar = false
-            if isRemoved {
-                if removalStart < 0 {
-                    removalStart = index
-                }
-            } else if removalStart >= 0 {
-                removals.append(NSRange(location: removalStart, length: index - removalStart))
-                removalStart = -1
-            }
-            index += width
-        }
-        if removalStart >= 0 {
-            removals.append(NSRange(location: removalStart, length: end - removalStart))
-        }
-        return (keptMarks, isVisible)
     }
 
     var range:NSRange {

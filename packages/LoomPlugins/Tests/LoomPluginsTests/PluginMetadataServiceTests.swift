@@ -104,7 +104,7 @@ final class PluginMetadataServiceTests: XCTestCase {
         XCTAssertNil(prepare([manifest, duplicate]))
         XCTAssertEqual(try LoomPluginMetadata.developerObject(manifest)["name"] as? String, "Example")
         XCTAssertThrowsError(try LoomPluginMetadata.developerObject(duplicate))
-        XCTAssertThrowsError(try LoomPluginMetadata.developerObject(Data(repeating: 0, count: (64 << 10) + 1)))
+        XCTAssertThrowsError(try LoomPluginMetadata.developerObject(Data(repeating: 0, count: LoomPluginPackage.maxSource + 1)))
         XCTAssertEqual(requests.count, 2)
         LoomPluginMetadata.installService(nil)
         XCTAssertThrowsError(try LoomPluginMetadata.developerObject(manifest))

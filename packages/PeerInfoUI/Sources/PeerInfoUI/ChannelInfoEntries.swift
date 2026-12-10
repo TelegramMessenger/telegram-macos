@@ -1,5 +1,5 @@
+import IdentifiedEquatable
 import ImageDecodeXPC
-import HiddenChats
 import Cocoa
 import Postbox
 import TelegramCore
@@ -8,24 +8,19 @@ import TGUIKit
 import SwiftSignalKit
 import InAppSettings
 import AlertsUI
-import AvatarEditorUI
-import BoostUI
-import ChatUI
-import FilePanels
+import HiddenChatHooks
 import InputDataUI
 import LocalAnimations
 import Localization
-import ReportUI
-import ShareUI
-import StarsUI
 import TelegramContext
-import TelegramMediaUtils
+import TelegramMediaImages
 import TelegramTheme
+import FeatureBadgeArtwork
 import TelegramUtils
 import InlineStickerLayer
 import AppAnalytics
 
-struct ChannelInfoEditingState: Equatable {
+struct ChannelInfoEditingState: ValueEquatable {
     let editingName: String?
     let editingDescriptionText: String
     
@@ -38,7 +33,8 @@ struct ChannelInfoEditingState: Equatable {
         return ChannelInfoEditingState(editingName: self.editingName, editingDescriptionText: editingDescriptionText)
     }
     
-    static func ==(lhs: ChannelInfoEditingState, rhs: ChannelInfoEditingState) -> Bool {
+    func isValueEqual(to rhs: ChannelInfoEditingState) -> Bool {
+        let lhs = self
         if lhs.editingName != rhs.editingName {
             return false
         }
@@ -70,12 +66,13 @@ class ChannelInfoState: PeerInfoState {
     
     func isEqual(to: PeerInfoState) -> Bool {
         if let to = to as? ChannelInfoState {
-            return self == to
+            return self.isEqualState(to)
         }
         return false
     }
     
-    static func ==(lhs: ChannelInfoState, rhs: ChannelInfoState) -> Bool {
+    func isEqualState(_ rhs: ChannelInfoState) -> Bool {
+        let lhs = self
         if lhs.editingState != rhs.editingState {
             return false
         }
@@ -245,7 +242,7 @@ class ChannelInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<
     }
     
     func giftPremium() {
-        if let gifting = GiftingController(context: context, peerId: self.peerId, isBirthday: false, starGiftsContext: getStarGiftsContext?()) {
+        if let gifting = PeerInfoUIHooks.shared.makeGiftingController(context, self.peerId, false, getStarGiftsContext?()) {
             showModal(with: gifting, for: context.window)
         }
     }
@@ -291,7 +288,7 @@ class ChannelInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<
         }
         _ = showModalProgress(signal: signal, for: context.window).start(next: { value in
             if let value = value, let boosts = value.1 {
-                if let controller = BoostChannelModalController(context: context, peer: value.0, boosts: boosts, myStatus: value.2, infoOnly: true, source: .autotranslation(targetLevel)) {
+                if let controller = PeerInfoUIHooks.shared.makeBoostChannelModalController(context, value.0, boosts, value.2, true, targetLevel) {
                     showModal(with: controller, for: context.window)
                 }
             } else {
@@ -339,9 +336,9 @@ class ChannelInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<
                 return putToTemp(image: image, compress: true)
             } |> deliverOnMainQueue
             _ = signal.start(next: { [weak self] path in
-                loadEditImageModalController(URL(fileURLWithPath: path), context: context, settings: .disableSizes(dimensions: .square, circle: true), onResult: { [weak self] url, _ in
+                PeerInfoUIHooks.shared.loadSquareAvatarImageEditor(URL(fileURLWithPath: path), context, nil, { [weak self] url in
                     self?.updatePhoto(url.path)
-                }, onClose: {
+                }, {
                     removeFile(at: path)
                 }) { [weak self] controller in
                     guard self != nil, let controller else { return }
@@ -355,23 +352,18 @@ class ChannelInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<
             let context = self.context
             let updateVideo = self.updateVideo
             
-            
-            let makeVideo:(MediaObjectToAvatar)->Void = { object in
-                makeAvatarVideo(object, updatePhoto: updatePhoto, updateVideo: updateVideo)
-            }
-            
             var items:[ContextMenuItem] = []
             
             items.append(.init(L.editAvatar.photoOrVideo, handler: {
-                filePanel(with: photoExts + videoExts, allowMultiple: false, canChooseDirectories: false, for: context.window, completion: { paths in
+                PeerInfoUIHooks.shared.selectMediaFilePanel(context.window, { paths in
                     if let path = paths?.first {
                         isolatedImage(contentsOf: URL(fileURLWithPath: path)) { image in
                             if let image {
                                 updatePhoto(.single(image))
                             } else {
-                                selectVideoAvatar(context: context, path: path, localize: L.videoAvatar.chooseDescChannel, signal: { signal in
+                                PeerInfoUIHooks.shared.selectVideoAvatar(context, path, L.videoAvatar.chooseDescChannel, { signal in
                                     updateVideo(signal)
-                                })
+                                }, nil)
                             }
                         }
                     }
@@ -379,7 +371,7 @@ class ChannelInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<
             }, itemImage: MenuAnimation.menu_shared_media.value))
             
             items.append(.init(L.editAvatar.customize, handler: {
-                if let controller = AvatarConstructorController(context, target: .avatar, videoSignal: makeVideo) {
+                if let controller = PeerInfoUIHooks.shared.makeAvatarConstructorController(context, updatePhoto, updateVideo) {
                     showModal(with: controller, for: context.window)
                 }
             }, itemImage: MenuAnimation.menu_view_sticker_set.value))
@@ -393,15 +385,15 @@ class ChannelInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<
                 let value = AppMenu(menu: menu)
                 value.show(event: event, view: control)
             } else {
-                filePanel(with: photoExts + videoExts, allowMultiple: false, canChooseDirectories: false, for: context.window, completion: { paths in
+                PeerInfoUIHooks.shared.selectMediaFilePanel(context.window, { paths in
                     if let path = paths?.first {
                         isolatedImage(contentsOf: URL(fileURLWithPath: path)) { image in
                             if let image {
                                 updatePhoto(.single(image))
                             } else {
-                                selectVideoAvatar(context: context, path: path, localize: L.videoAvatar.chooseDescChannel, signal: { signal in
+                                PeerInfoUIHooks.shared.selectVideoAvatar(context, path, L.videoAvatar.chooseDescChannel, { signal in
                                     updateVideo(signal)
-                                })
+                                }, nil)
                             }
                         }
                     }
@@ -410,7 +402,7 @@ class ChannelInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<
         }
     }
     
-    func updateVideo(_ signal:Signal<VideoAvatarGeneratorState, NoError>) -> Void {
+    func updateVideo(_ signal:Signal<PeerInfoVideoAvatarState, NoError>) -> Void {
         manageStep?(.changePhoto)
         
         let updateState:((ChannelInfoState)->ChannelInfoState)->Void = { [weak self] f in
@@ -428,7 +420,7 @@ class ChannelInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<
         let peerId = self.peerId
         
         
-        let updateSignal: Signal<UpdatePeerPhotoStatus, UploadPeerPhotoError> = prepareAvatarVideoImages(signal, includeCompleted: false)
+        let updateSignal: Signal<UpdatePeerPhotoStatus, UploadPeerPhotoError> = peerInfoPrepareAvatarVideoImages(signal, includeCompleted: false)
         |> castError(UploadPeerPhotoError.self)
             |> mapToSignal { state, image in
                 switch state {
@@ -583,7 +575,7 @@ class ChannelInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<
                 } else if let cachedData = peerView.cachedData as? CachedChannelData, case let .link(exportedLink, _, _, _, _, _, _, _, _, _, _, _, _)? = cachedData.exportedInvitation {
                     link = exportedLink
                 }
-                if let modal = ShareModalController(ShareLinkObject(context, link: link)) {
+                if let modal = PeerInfoUIHooks.shared.makeShareLinkModal(context, link) {
                     showModal(with: modal, for: context.window)
                 }
             }
@@ -600,7 +592,7 @@ class ChannelInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<
             return
         }
         
-        reportComplicated(context: context, subject: .peer(peerId), title: L.report.complicatedPeerTitle(peer.displayTitle))
+        PeerInfoUIHooks.shared.reportComplicated(context, .peer(peerId), L.report.complicatedPeerTitle(peer.displayTitle))
 
 //        let report = reportReasonSelector(context: context) |> map { value -> (ChatController?, ReportReasonValue) in
 //            switch value.reason {
@@ -627,26 +619,34 @@ class ChannelInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<
     func join_channel() {
         let context = self.context
         let peerId = self.peerId
-        if HiddenChatsContext.context(for: context.account).current.opensWithoutHistory(peerId) {
-            _ = HiddenChatsContext.context(for: context.account).releaseFromMain(peerId).start()
+        if FeatureHiddenChatsHooks.context(for: context.account).current.opensWithoutHistory(peerId) {
+            _ = FeatureHiddenChatsHooks.context(for: context.account).releaseFromMain(peerId).start()
             _ = (context.account.postbox.transaction { $0.getPeer(peerId) } |> deliverOnMainQueue).start(next: { [weak self] peer in
                 if let channel = peer as? TelegramChannel, channel.participationStatus != .member {
-                    joinChannel(context: context, peerId: peerId)
+                    PeerInfoUIHooks.shared.joinChannel(context, peerId)
                 }
-                self?.pushViewController(ChatController(context: context, chatLocation: .peer(peerId)))
+                if let chat = PeerInfoUIHooks.shared.makeChatController(context, peerId, nil) {
+                    self?.pushViewController(chat)
+                }
             })
             return
         }
-        joinChannel(context: context, peerId: peerId)
-        pushViewController(ChatController(context: context, chatLocation: .peer(peerId)))
+        PeerInfoUIHooks.shared.joinChannel(context, peerId)
+        if let chat = PeerInfoUIHooks.shared.makeChatController(context, peerId, nil) {
+            pushViewController(chat)
+        }
     }
     
     func open_channel() {
-        pushViewController(ChatController(context: context, chatLocation: .peer(peerId)))
+        if let chat = PeerInfoUIHooks.shared.makeChatController(context, peerId, nil) {
+            pushViewController(chat)
+        }
     }
     
     func open_chat(_ peerId: PeerId) {
-        pushViewController(ChatController(context: context, chatLocation: .peer(peerId)))
+        if let chat = PeerInfoUIHooks.shared.makeChatController(context, peerId, nil) {
+            pushViewController(chat)
+        }
     }
     
     func updateEditingDescriptionText(_ text: String, refreshRows: Bool = true) -> Void {
@@ -1197,7 +1197,7 @@ enum ChannelInfoEntry<Context: AccountContextProtocol>: PeerInfoEntry {
             } else {
                 attr.insertEmbedded(.embedded(name: "Icon_Verified_Telegram", color: theme.colors.grayIcon, resize: false), for: clown)
             }
-            ChatHistoryLink.detectLinks(attr, type: [.Links], color: theme.colors.listGrayText)
+            PeerInfoUIHooks.shared.detectLinksOnly(attr, theme.colors.listGrayText)
 
             return PeerInfoSectionTextItem.make(initialSize, stableId: stableId.hashValue, text: .attributed(attr), viewType: viewType)
         case let .userName(_, value, viewType):
@@ -1211,12 +1211,12 @@ enum ChannelInfoEntry<Context: AccountContextProtocol>: PeerInfoEntry {
             }
             let interactions = TextViewInteractions()
             interactions.processURL = { link in
-                if let link = link as? ChatHistoryInAppLinkValue {
-                    let found = value.first(where: {  $0.username == link.link.replacingOccurrences(of: "@", with: "") })
+                if let linkText = PeerInfoUIHooks.shared.inAppLinkString(link) {
+                    let found = value.first(where: { $0.username == linkText.replacingOccurrences(of: "@", with: "") })
                     if let found {
                         arguments.openFragment(.username(found.username))
                     } else {
-                        arguments.copy(link.link)
+                        arguments.copy(linkText)
                     }
                 }
             }

@@ -84,7 +84,7 @@ on toggle(id) {
 on done() {
     if data.kind != "none" && doneEnabled() {
         channelVisibility.step("save")
-        channelVisibility.save("saveFailed", selected, edited ? username : nil, forwarding, joinToSend, approve)
+        channelVisibility.save("saveFailed", selected, edited && effective() == "public" ? username : nil, forwarding, joinToSend, approve)
     }
 }
 
@@ -167,7 +167,7 @@ on reordered(from, to) {
 }
 
 component Note(text, color, top = 4, bottom = 7) {
-    Text(text).font(.body).color(color).padding(leading: 34, top: top, bottom: bottom, trailing: 20)
+    Text(text).font(.body).color(color).padding(leading: headerInset, top: top, bottom: bottom, trailing: pageInset)
 }
 
 component TypeRows(groupTexts) {
@@ -201,7 +201,7 @@ component LimitBadge(free, ratio, gradient) {
             HStack(spacing: 10) {
                 Image("icon.premiumLimitLink").frame(width: 24, height: 24)
                 Text(free).font(size: 20, weight: .bold).color(.white).lineLimit(1)
-            }.padding(h: 20).frame(height: 40).pixelCenter("round")
+            }.padding(h: pageInset).frame(height: 40).pixelCenter("round")
             Spacer().frame(height: 10)
         }.gradient(colors: gradient, angle: 0).mask {
             VStack(spacing: 0) {
@@ -247,7 +247,7 @@ component PublicLinkLimit(limit) {
             }.frame(height: 40).gradient(colors: gradient, angle: 45).cornerRadius(20, curve: "continuous").clip()
                 .pressScale(0.98).pressOpacity(1).onTap { channelVisibility.premium() }.id("increaseLimit")
             Spacer().frame(height: 30)
-        }.padding(h: 20).fillWidth().pixelCenter("round")
+        }.padding(h: pageInset).fillWidth().pixelCenter("round")
     }
 }
 
@@ -276,7 +276,7 @@ component PublicLinkSection(groupBranch) {
         UsernameInput()
         if showStatus() {
             Text(validationText(validation)).font(.caption).color(validation.color).markdown().onLink { emit("link", url) }
-                .padding(leading: 34, top: 9, bottom: 2, trailing: 20).id("status")
+                .padding(leading: headerInset, top: 9, bottom: 2, trailing: pageInset).id("status")
         }
         Footer(text: l10n(groupBranch || data.isGroup ? "Channel.UsernameAboutGroup" : "Channel.UsernameAboutChannel"))
     }
@@ -299,7 +299,7 @@ component PermanentLink(link, short) {
             Spacer()
             ImageButton(image: "icon.inviteLinkMore", width: 20, height: 20).accessibility(l10n("VoiceOver.Common.More"))
                 .id("linkMore").tapOnPress().onTap { emit("linkMenu") }
-        }.padding(h: 14).frame(height: 40).fillWidth().pixelCenter()
+        }.padding(h: rowInset).frame(height: listRowHeight).fillWidth().pixelCenter()
             .background(.surface).cornerRadius(10, curve: "continuous").pressScale(1.03).pressOpacity(1)
             .id("link").accessibility(l10n("VoiceOver.Common.Link"), value: display)
             .onTap { if link != nil { emit("copyLink", url) } }.onMenu { emit("linkMenu") }
@@ -346,7 +346,7 @@ component UsernameRow(u) {
         }.padding(leading: 14, top: 7, bottom: 7).fillHeight()
         Spacer()
         Image("icon.resort").opacity(u.active ? 1 : 0).accessibility(role: "none")
-    }.padding(h: 14).frame(height: 50).fillWidth().pressColor("cardLighter").mask("row")
+    }.padding(h: rowInset).frame(height: 50).fillWidth().pressColor("cardLighter").mask("row")
         .onTap { emit("toggleUsername", u.username, u.active, u.editable) }.id("username_" + u.id)
         .accessibility("@" + u.username, role: "button", value: usernameStatus(u))
 }

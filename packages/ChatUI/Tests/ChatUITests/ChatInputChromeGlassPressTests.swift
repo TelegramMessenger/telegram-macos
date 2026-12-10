@@ -79,6 +79,8 @@ final class ChatInputChromeGlassPressTests: XCTestCase {
     }
 
     func testAttachPressThroughTheWindowLiftsAndStretchesTheNativeChromeGlass() throws {
+        let session = CGSessionCopyCurrentDictionary() as? [String: Any]
+        try XCTSkipIf(session?["CGSSessionScreenIsLocked"] as? Bool == true, "a press lifts the glass only in a visible window, and no window is visible while the login session is locked")
         UITestBootstrap.install()
         System.liquidGlass = System.liquidGlassAvailable
         defer { System.liquidGlass = false }

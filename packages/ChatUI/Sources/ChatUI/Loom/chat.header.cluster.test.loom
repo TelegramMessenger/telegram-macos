@@ -1,0 +1,19 @@
+test "search and menu stay in order" {
+    set(width: 120, panel: ["buttons": [["h": 0, "icon": "", "id": "search", "label": "search", "value": "", "w": 0], ["h": 0, "icon": "", "id": "menu", "label": "menu", "value": "", "w": 0], ["h": 0, "icon": "", "id": "unknown", "label": "unknown", "value": "", "w": 0]], "done": false, "duration": 0.2])
+    expect(element("search").frame.x < element("menu").frame.x)
+    expect(element("menu").frame.x < element("unknown").frame.x)
+    tap("search")
+    expectCall("chatHeader.search", args: [""])
+    tap("menu")
+    expectCall("chatHeader.clusterMenu", args: [""])
+}
+
+test "the done state keeps the same tap routing" {
+    set(width: 120, panel: ["buttons": [["h": 0, "icon": "", "id": "search", "label": "search", "value": "", "w": 0], ["h": 0, "icon": "", "id": "menu", "label": "menu", "value": "", "w": 0], ["h": 0, "icon": "", "id": "unknown", "label": "unknown", "value": "", "w": 0]], "done": true, "duration": 0.2])
+    expect(element("search").frame.x < element("menu").frame.x)
+    expect(element("menu").frame.x < element("unknown").frame.x)
+    tap("search")
+    expectCall("chatHeader.search", args: [""])
+    tap("menu")
+    expectCall("chatHeader.clusterMenu", args: [""])
+}

@@ -4,7 +4,7 @@ import Postbox
 import TelegramCore
 import InAppSettings
 import TelegramTheme
-@testable import InstantPageUI
+@testable import InstantPageRendering
 @testable import ChatUI
 
 final class ChatRichNestedActionsTests: XCTestCase {

@@ -46,8 +46,25 @@ final class PluginArchiveTests: XCTestCase {
     func testExportOmitsCompiledMembersAndRejectsOversizedOrBinarySource() throws {
         let export = try LoomPluginArchive.export(files: files.merging(["documents/compiled.loomb": Data([0, 255])]) { $1 }, compile: compile)
         XCTAssertNil(export.files["documents/compiled.loomb"])
-        XCTAssertThrowsError(try LoomPluginArchive.make(files.merging(["documents/oversized.loom": Data(repeating: 65, count: 65_537)]) { $1 }))
+        XCTAssertThrowsError(try LoomPluginArchive.make(files.merging(["documents/oversized.loom": Data(repeating: 65, count: LoomPluginPackage.maxSource + 1)]) { $1 }))
         XCTAssertThrowsError(try LoomPluginArchive.make(files.merging(["documents/compiled.loom": Data([76, 79, 79, 77, 0])]) { $1 }))
+    }
+
+    func testSourcesOverSixtyFourKiBTravelOnlyWithEngineOneEight() throws {
+        let module = Data(("func pad() = \"" + String(repeating: "x", count: 100 << 10) + "\"").utf8)
+        let old = files.merging(["documents/pad.loom": module]) { $1 }
+        XCTAssertThrowsError(try LoomPluginArchive.export(files: old, compile: compile)) { error in
+            XCTAssertTrue(error.localizedDescription.contains("documents/pad.loom is"), error.localizedDescription)
+            XCTAssertTrue(error.localizedDescription.contains("\"minimumEngineVersion\": \"1.8.0\""), error.localizedDescription)
+        }
+        var current = old
+        current["plugin.json"] = Data(String(decoding: old["plugin.json"]!, as: UTF8.self).replacingOccurrences(of: "\"minimumEngineVersion\": \"1.0.0\"", with: "\"minimumEngineVersion\": \"1.8.0\"").utf8)
+        let export = try LoomPluginArchive.export(files: current, compile: compile)
+        XCTAssertEqual(try LoomAssetArchiveParser.files(export.archive)["documents/pad.loom"], module)
+        let package = try LoomPluginPackage(archive: export.archive, compile: compile)
+        XCTAssertEqual(package.budget, .doubled)
+        XCTAssertEqual(package.files["documents/pad.loom"]?.count, module.count)
+        XCTAssertThrowsError(try LoomPluginPackage(archive: LoomPluginArchive.make(old), compile: compile))
     }
 
     func testTheSigningHookSignsTheDigestAndTheVerifierChecksIt() throws {

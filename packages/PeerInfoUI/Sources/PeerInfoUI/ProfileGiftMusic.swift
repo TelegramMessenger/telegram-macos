@@ -10,13 +10,16 @@ final class ProfileGiftMusic {
     private var status: MediaPlayerStatus?
     private var outputLatency: Double = 0
     private var level: Double = 0
+    private var lastAnalysisTime: Double?
     private(set) var club: Double = 0
+    private(set) var lightingPulse = ProfileOrbitPulse(on: 1)
     private var clubVelocity: Double = 0
 
     func setPlayer(_ player: MediaPlayer?) {
         playback.set(nil)
         analysis.reset()
         status = nil
+        lastAnalysisTime = nil
         guard let player else { return }
         updateOutputLatency()
         let subscriptions = DisposableSet()
@@ -37,6 +40,7 @@ final class ProfileGiftMusic {
     func updateStatus(_ status: MediaPlayerStatus) {
         if let previous = self.status, previous.seekId != status.seekId {
             analysis.reset()
+            lastAnalysisTime = nil
         }
         self.status = status
     }
@@ -45,6 +49,7 @@ final class ProfileGiftMusic {
         setPlayer(nil)
         level = 0
         club = 0
+        lightingPulse = ProfileOrbitPulse(on: 1)
         clubVelocity = 0
     }
 
@@ -58,13 +63,23 @@ final class ProfileGiftMusic {
         let target: Double = playing && music != nil ? 1 : 0
         let dt = min(max(dt, 0), 0.05)
         level += (target - level) * (1 - exp(-dt / 0.35))
-        let omega = 2 * Double.pi / (target > 0 ? 0.9 : 0.6)
-        clubVelocity += (omega * omega * (target - club) - 2 * omega * clubVelocity) * dt
+        if !playing {
+            lastAnalysisTime = nil
+        } else if music != nil {
+            lastAnalysisTime = now
+        }
+        let clubTarget: Double = lastAnalysisTime.map { now - $0 <= 0.25 } == true ? 1 : 0
+        let omega = 2 * Double.pi / (clubTarget > 0 ? 0.9 : 0.6)
+        clubVelocity += (omega * omega * (clubTarget - club) - 2 * omega * clubVelocity) * dt
         club += clubVelocity * dt
-        if abs(club - target) < 0.001 && abs(clubVelocity) < 0.001 {
-            club = target
+        if abs(club - clubTarget) < 0.001 && abs(clubVelocity) < 0.001 {
+            club = clubTarget
             clubVelocity = 0
         }
+        let lightingLevel = playing ? level : 0
+        let lightingBlend = 1 - exp(-dt / 0.12)
+        lightingPulse.beat += ((music?.beat ?? 0) * lightingLevel - lightingPulse.beat) * lightingBlend
+        lightingPulse.bass += ((music?.bass ?? 0) * lightingLevel - lightingPulse.bass) * lightingBlend
         guard level > 0.001, let music else { return .silence }
         return ProfileOrbitPulse(on: level, beat: music.beat, bass: music.bass, energy: music.energy,
                                  recent: music.recent.map { .init(since: $0.since, accent: $0.accent) })

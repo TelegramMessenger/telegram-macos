@@ -9,13 +9,14 @@ import time
 from lint_deps_manifest import Call, ManifestError, SList, evaluate
 
 HUBS = ("TGUIKit", "TelegramTheme", "TelegramContext", "Localization", "TelegramUtils", "InAppSettings", "InputDataUI", "SharedCore")
-FOUNDATION = ("FoundationUtils", "Strings", "DateUtils", "ObjcUtils")
+FOUNDATION = ("ApiCredentials", "CalendarUtils", "FoundationUtils", "Strings", "DateUtils", "ObjcUtils", "SelectorValues")
 UMBRELLAS = ("SharedCore",)
 SHARED_COMPONENTS = ("AlertsUI", "AvatarUI", "ShortPeerRow", "SelectPeersUI", "InputView", "InlineStickerLayer")
 ENGINE = ("Loom", "LoomTelegram")
 SHARE_EXTENSION_TARGETS = ("TelegramShare",)
 UI_MODULES = ("TGUIKit", "LoomUI", "InputDataUI", "TelegramTheme", "SharedCore")
 NOT_LINTED = ("Loom",)
+DICTATOR_PACKAGES = "tools/agent-harness/Packages"
 FANOUT_LIMIT = 30
 BASELINE = "tools/lint-deps.baseline.json"
 ALLOW = "tools/lint-deps.allow.json"
@@ -24,6 +25,7 @@ RULES = {
     "unused": "unused declared dependencies",
     "undeclared": "undeclared imports",
     "screen_to_screen": "screen package depends on a screen package",
+    "ui_to_ui": "UI package depends on another UI package",
     "hub_feature": "hub depends on a feature package",
     "foundation_ui": "foundation package depends on UI",
     "xpc_ui": "XPC client package depends on UI",
@@ -33,7 +35,7 @@ RULES = {
     "cycle": "package dependency cycle",
     "new_edge": "new dependency without a reason",
 }
-BASELINED = ("unused", "undeclared", "screen_to_screen", "hub_feature", "foundation_ui", "xpc_ui", "share_product", "core_member",
+BASELINED = ("unused", "undeclared", "screen_to_screen", "ui_to_ui", "hub_feature", "foundation_ui", "xpc_ui", "share_product", "core_member",
              "duplicate", "cycle")
 
 IMPORT_PREFIX = re.compile(r"[ \t]*((?:@[A-Za-z_]+(?:\([^)\n]*\))?[ \t]+)*)(?:(?:public|internal|private|fileprivate|package|open)[ \t]+)?")
@@ -164,16 +166,22 @@ class Graph:
         self.by_dir = {}
         self.errors = []
         packages_dir = os.path.join(self.root, "packages")
-        for name in sorted(os.listdir(packages_dir)):
-            directory = os.path.join(packages_dir, name)
+        directories = [(os.path.join(packages_dir, name), f"packages/{name}") for name in sorted(os.listdir(packages_dir))]
+        dictator_dir = os.path.join(self.root, DICTATOR_PACKAGES)
+        if os.path.isdir(dictator_dir):
+            directories += [(os.path.join(dictator_dir, name), f"{DICTATOR_PACKAGES}/{name}") for name in sorted(os.listdir(dictator_dir))]
+        elif os.path.isdir(os.path.dirname(dictator_dir)):
+            self.errors.append(f"{DICTATOR_PACKAGES} is missing: git submodule update --init -- {os.path.dirname(DICTATOR_PACKAGES)}")
+        for directory, rel in directories:
+            name = os.path.basename(directory)
             if not os.path.isfile(os.path.join(directory, "Package.swift")):
                 if name in NOT_LINTED and os.path.isdir(directory):
-                    self.errors.append(f"packages/{name} is not checked out: git submodule update --init -- packages/{name}")
+                    self.errors.append(f"{rel} is not checked out: git submodule update --init -- {rel}")
                 continue
             try:
                 package = Package(self.root, directory)
             except (ManifestError, OSError, UnicodeDecodeError) as error:
-                self.errors.append(f"packages/{name}/Package.swift: {error}")
+                self.errors.append(f"{rel}/Package.swift: {error}")
                 continue
             self.packages[package.dir_name] = package
             self.by_dir[os.path.normpath(directory)] = package
@@ -555,6 +563,11 @@ def category(graph, package):
     return "feature"
 
 
+def is_ui_package(package):
+    name = package.dir_name
+    return name.endswith("UI") and name not in SHARED_COMPONENTS and name not in HUBS
+
+
 def shared_core_members(graph):
     cached = getattr(graph, "_core_members", None)
     if cached is None:
@@ -673,6 +686,8 @@ def analyze(root, fanout_limit=FANOUT_LIMIT):
                 other_kind = category(graph, other) if other is not None else "external"
                 if kind == "screen" and other_kind == "screen":
                     add("screen_to_screen", target.name, dep.name, {"package": package.rel})
+                if other is not None and is_ui_package(package) and is_ui_package(other):
+                    add("ui_to_ui", target.name, dep.name, {"package": package.rel})
                 if kind == "hub" and other_kind in ("feature", "screen"):
                     add("hub_feature", target.name, dep.name, {"package": package.rel})
                 if kind == "foundation" and is_ui(graph, dep):
@@ -913,6 +928,10 @@ def describe(rule, source, item, result):
         return f"{where}: {source} imports {item} ({detail.get('file')}), {how}; {verb} or remove the import"
     if rule == "screen_to_screen":
         return f"{where}: screen package target {source} depends on screen package {item}; open it through LoomScreens.open, FeatureNavigationHooks or a hooks struct"
+    if rule == "ui_to_ui":
+        return (f"{where}: UI target {source} depends on UI package {item}; a *UI package depends only on hubs and the shared components "
+                f"({', '.join(SHARED_COMPONENTS)}); open other features through LoomScreens.open, FeatureNavigationHooks or a hooks struct, "
+                f"or move the shared code into a package that isn't a *UI package")
     if rule == "hub_feature":
         return f"{where}: hub target {source} depends on {item}; move the code out of the hub or invert it with a hooks struct"
     if rule == "foundation_ui":

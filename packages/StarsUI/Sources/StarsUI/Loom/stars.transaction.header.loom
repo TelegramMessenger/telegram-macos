@@ -4,7 +4,9 @@ func isOutgoingTon(m) = m.isTon && (m.value < 0 || (m.value == 0 && m.nanos < 0)
 func isGiftTransaction(m) = m.purpose != "payment" || m.flagGift || m.giveawayId != nil || m.hasStarGift
 func managesGift(m) = m.transactionPeer != nil && (m.transactionPeer.id == m.accountId || m.transactionPeer.manageGifts)
 func canChangeGift(m) = m.gift != nil && !m.gift.upgraded && m.transactionPeer != nil && (m.value > 0 || m.transactionPeer.id == m.accountId)
-func conversionAmount(m) = canChangeGift(m) && managesGift(m) && !m.gift.converted ? m.gift.convertStars : nil
+func convertibleAmount(m) = canChangeGift(m) && managesGift(m) && !m.gift.converted ? m.gift.convertStars : nil
+func conversionOpen(m) = m.convertDeadline != nil && m.now < m.convertDeadline
+func conversionAmount(m) = conversionOpen(m) ? convertibleAmount(m) : nil
 
 func subscriptionTitle(period) = period == 2592000 ? l10n("Stars.Subscription.Period.Monthly")
     : period == 604800 ? l10n("Stars.Subscription.Period.Weekly")
@@ -117,7 +119,7 @@ func transactionButton(m) {
         : g.hasSender ? "Star.Transaction.StarGift.Channel.DisplayOnMyPage" : "Star.Transaction.StarGift.DisplayOnMyPage"
     return !canChangeGift(m) ? done
         : managesGift(m) && g.canUpgrade ? ["key": (g.upgradeStars ?? 0) > 0 ? "Star.Transaction.Button.UpgradeFree" : "Star.Transaction.Button.Upgrade", "action": "upgrade"]
-        : managesGift(m) ? ["key": profileKey, "action": conversionAmount(m) != nil ? "displayOnMyPage" : "done"]
+        : managesGift(m) ? ["key": profileKey, "action": convertibleAmount(m) != nil ? "displayOnMyPage" : "done"]
         : g.hash != nil && g.canUpgrade ? ["key": "Star.Transaction.Button.GiftUpgrade", "action": g.generic.upgradeStars != nil ? "giftUpgrade" : "done"]
         : done
 }

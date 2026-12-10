@@ -2,7 +2,7 @@ import Cocoa
 import TelegramCore
 import TGUIKit
 import TelegramContext
-import AlertsUI
+import BasicAlerts
 import Localization
 import TelegramUtils
 

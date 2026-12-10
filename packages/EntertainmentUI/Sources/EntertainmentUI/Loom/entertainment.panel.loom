@@ -107,13 +107,13 @@ component PremiumPreview(card) {
             }.frame(height: max(effect.height, sticker.height)).pixelCenter()
             Spacer()
             Text(l10n("Stickers.Preview.Premium")).font(size: 13).color(.secondary).textAlign(.center)
-                .padding(h: 20, bottom: 10)
+                .padding(h: pageInset, bottom: 10)
             ZStack {
                 Rect().fillWidth().fillHeight().gradient(type: "shimmer", colors: ["clear", "#ffffff4d"], static: true).accessibility(role: "none")
                 HStack(spacing: 10) {
                     Text(l10n("Stickers.Premium.Unlock")).font(size: 13, weight: .medium).color(.white)
                     Media("lottie:premium_unlock:tint").frame(width: 24, height: 24).color(.white).accessibility(role: "none")
-                }.padding(h: 20).frame(height: 40)
+                }.padding(h: pageInset).frame(height: 40)
             }.frame(height: 40).cornerRadius(20).clip()
                 .gradient(colors: ["#6b93ff", "#976fff", "#e46ace"], angle: 0)
                 .pressScale(1.03).accessibility(l10n("Stickers.Premium.Unlock"), role: "button")

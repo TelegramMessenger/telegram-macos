@@ -1,13 +1,25 @@
 import Foundation
 
 // A video channel's or a stream's quality, as `upload.getFile`'s `videoQuality` numbers them.
-public enum BroadcastQuality: Int, Comparable, CaseIterable {
+public enum BroadcastQuality: Int, CaseIterable {
     case thumbnail = 0
     case medium = 1
     case full = 2
 
-    public static func < (lhs: BroadcastQuality, rhs: BroadcastQuality) -> Bool {
-        return lhs.rawValue < rhs.rawValue
+    func isLower(than other: BroadcastQuality) -> Bool {
+        return self.rawValue < other.rawValue
+    }
+
+    func isHigher(than other: BroadcastQuality) -> Bool {
+        return self.rawValue > other.rawValue
+    }
+
+    static func lower(_ lhs: BroadcastQuality, _ rhs: BroadcastQuality) -> BroadcastQuality {
+        return lhs.rawValue <= rhs.rawValue ? lhs : rhs
+    }
+
+    static func higher(_ lhs: BroadcastQuality, _ rhs: BroadcastQuality) -> BroadcastQuality {
+        return lhs.rawValue >= rhs.rawValue ? lhs : rhs
     }
 }
 

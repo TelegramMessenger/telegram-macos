@@ -12,7 +12,7 @@ let package = Package(
     ],
     dependencies: [
         .package(name: "SharedCore", path: "../SharedCore"),
-        .package(name: "TelegramMedia", path: "../TelegramMedia"),
+        .package(name: "LottiePlayer", path: "../LottiePlayer"),
         .package(name: "TelegramContext", path: "../TelegramContext"),
         .package(name: "TelegramTheme", path: "../TelegramTheme"),
         .package(name: "MetalEngine", path: "../../submodules/telegram-ios/submodules/MetalEngine"),
@@ -24,7 +24,7 @@ let package = Package(
             dependencies: [
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "MetalEngine", package: "MetalEngine", condition: nil),
-                .product(name: "TelegramMedia", package: "TelegramMedia", condition: nil),
+                .product(name: "LottiePlayer", package: "LottiePlayer", condition: nil),
                 .product(name: "TelegramContext", package: "TelegramContext", condition: nil),
                 .product(name: "TelegramTheme", package: "TelegramTheme", condition: nil),
                 .product(name: "LoomUI", package: "Loom"),

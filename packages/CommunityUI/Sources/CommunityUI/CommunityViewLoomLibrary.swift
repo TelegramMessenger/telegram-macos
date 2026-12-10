@@ -1,14 +1,14 @@
 import Cocoa
 import FoundationUtils
 import DateUtils
+import PeerAvatarHooks
+import FeatureNavigation
 import InputDataUI
 import InputView
 import LoomCore
 import LoomTelegram
 import LoomUI
-import MessageTextUtils
 import Postbox
-import ShortPeerRow
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -18,23 +18,8 @@ import TelegramUtils
 import TGUIKit
 
 public enum CommunityViewLoomLibrary {
-    public struct Preview {
-        public let messages: [Message]
-        public let readCounters: EnginePeerReadCounters
-
-        public init(messages: [Message], readCounters: EnginePeerReadCounters) {
-            self.messages = messages
-            self.readCounters = readCounters
-        }
-    }
-
-    public struct Snapshot {
-        public let community: TelegramCommunity?
-        public let cachedData: CachedCommunityData?
-        public let peers: [PeerId: EnginePeer]
-        public let memberCounts: [PeerId: Int32]
-        public let previews: [PeerId: Preview]
-    }
+    public typealias Preview = CommunityViewPreview
+    public typealias Snapshot = CommunityViewSnapshot
 
     private final class Store {
         var snapshot: Snapshot?
@@ -121,8 +106,8 @@ public enum CommunityViewLoomLibrary {
         return (libraries, avatars)
     }
 
-    static func avatarSource(context: any AccountContextProtocol) -> LoomPeerAvatars {
-        LoomPeerAvatars(account: context.account, fallback: (context as? LoomUIContextProviding)?.loomImages) { size in
+    static func avatarSource(context: any AccountContextProtocol) -> any FeaturePeerAvatarSource {
+        FeaturePeerAvatars.make(account: context.account, fallback: (context as? LoomUIContextProviding)?.loomImages) { size in
             .avatar(size.width == 44 ? 20 : .text)
         }
     }
@@ -237,8 +222,7 @@ public enum CommunityViewLoomLibrary {
 
     private static func previewSpans(_ messages: [Message], peer: EnginePeer, context: any AccountContextProtocol) -> Value {
         guard let message = messages.first(where: { !$0.text.isEmpty }) ?? messages.first else { return .list([]) }
-        let preview = chatListText(account: context.account, for: message, messagesCount: messages.count,
-                                   renderedPeer: EngineRenderedPeer(peer: peer), isPremium: context.isPremium).trimmed
+        let preview = (AppActions.perform(.communityChatListPreview, context, (message, messages.count, peer)) ?? NSAttributedString()).trimmed
         let string = preview.string as NSString
         var spans: [Value] = []
         preview.enumerateAttributes(in: NSRange(location: 0, length: string.length)) { attributes, range, _ in

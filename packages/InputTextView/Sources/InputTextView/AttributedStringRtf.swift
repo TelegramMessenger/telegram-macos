@@ -2,7 +2,32 @@ import Cocoa
 import TGUIKit
 import InputView
 import TelegramTheme
-import RichTextEditorCore
+
+func rtfLinkIsSelfReferential(text: String, url: String) -> Bool {
+    let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !text.isEmpty, !url.isEmpty else {
+        return false
+    }
+
+    var candidates: Set<String> = []
+    var target = url
+    if target.lowercased().hasPrefix("mailto:") {
+        target = String(target.dropFirst("mailto:".count))
+    }
+    candidates.insert(target)
+    if let decoded = target.removingPercentEncoding {
+        candidates.insert(decoded)
+    }
+
+    var forms: Set<String> = [text, text + "/"]
+    if !text.contains("://") {
+        for scheme in ["http://", "https://"] {
+            forms.insert(scheme + text)
+            forms.insert(scheme + text + "/")
+        }
+    }
+    return !candidates.isDisjoint(with: forms)
+}
 
 public extension NSAttributedString {
 
@@ -10,19 +35,7 @@ public extension NSAttributedString {
         let string = self.mutableCopy() as! NSMutableAttributedString
         
         let modified: NSMutableAttributedString = string.trimNewLines.mutableCopy() as! NSMutableAttributedString
-        
-        
-        var index: Int = 1
-        while true {
-            let range = modified.string.nsstring.range(of: "\t0")
-            if range.location != NSNotFound {
-                modified.replaceCharacters(in: range, with: "\t\(index)")
-                index += 1
-            } else {
-                break
-            }
-        }
-        
+
         var attachments:[NSTextAttachment] = []
         
         modified.enumerateAttributes(in: modified.range, options: [], using: { attr, range, _ in
@@ -38,18 +51,29 @@ public extension NSAttributedString {
                 }
             } else if let font = attr[.font] as? NSFont {
                 let newFont: NSFont
-                if font.fontDescriptor.symbolicTraits.contains(.bold) && font.fontDescriptor.symbolicTraits.contains(.italic) {
+                if font.fontDescriptor.symbolicTraits.contains(NSFontDescriptor.SymbolicTraits.monoSpace) {
+                    newFont = .menlo(theme.fontSize)
+                    modified.addAttribute(TextInputAttributes.monospace, value: true as NSNumber, range: range)
+                } else if font.fontDescriptor.symbolicTraits.contains(.bold) && font.fontDescriptor.symbolicTraits.contains(.italic) {
                     newFont = .boldItalic(theme.fontSize)
+                    modified.addAttribute(TextInputAttributes.bold, value: true as NSNumber, range: range)
+                    modified.addAttribute(TextInputAttributes.italic, value: true as NSNumber, range: range)
                 } else if font.fontDescriptor.symbolicTraits.contains(.bold) {
                     newFont = .bold(theme.fontSize)
+                    modified.addAttribute(TextInputAttributes.bold, value: true as NSNumber, range: range)
                 } else if font.fontDescriptor.symbolicTraits.contains(.italic) {
                     newFont = .italic(theme.fontSize)
-                } else if font.fontDescriptor.symbolicTraits.contains(NSFontDescriptor.SymbolicTraits.monoSpace) {
-                    newFont = .menlo(theme.fontSize)
+                    modified.addAttribute(TextInputAttributes.italic, value: true as NSNumber, range: range)
                 } else {
                     newFont = .normal(theme.fontSize)
                 }
                 modified.addAttribute(.font, value: newFont, range: range)
+            }
+            if attr[.link] == nil, let style = attr[.strikethroughStyle] as? Int, style != 0 {
+                modified.addAttribute(TextInputAttributes.strikethrough, value: true as NSNumber, range: range)
+            }
+            if attr[.link] == nil, let style = attr[.underlineStyle] as? Int, style != 0 {
+                modified.addAttribute(TextInputAttributes.underline, value: true as NSNumber, range: range)
             }
             for key in attr.keys {
                 switch key {
@@ -70,7 +94,7 @@ public extension NSAttributedString {
         // walks whole-dictionary runs and would hand the predicate a partial label.
         modified.enumerateAttribute(TextInputAttributes.textUrl, in: modified.range, using: { value, range, _ in
             guard let attribute = value as? TextInputTextUrlAttribute else { return }
-            if linkIsSelfReferential(text: modified.string.nsstring.substring(with: range), url: attribute.url) {
+            if rtfLinkIsSelfReferential(text: modified.string.nsstring.substring(with: range), url: attribute.url) {
                 modified.removeAttribute(TextInputAttributes.textUrl, range: range)
                 modified.removeAttribute(.link, range: range)
             }

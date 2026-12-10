@@ -1,0 +1,107 @@
+test "empty sidebar restores all sections and empty search keeps its placeholder" {
+    scenario("empty")
+    expect(state("order") == ["pinned", "projects", "groups", "recents", "agents", "automations", "tasks", "hooks"])
+    expect(element("new-chat").text == "New chat")
+    expect(element("section:projects").visible)
+    expect(element("section:agents").visible)
+    expect(!element("section:groups").exists)
+    expect(!element("section:hooks").exists)
+    handle("search", args: ["missing"])
+    expectCall("assistantSidebar.search", args: ["missing"])
+    expect(!element("new-chat").exists)
+    expect(element("tab-empty-search").text == "No chats found.")
+}
+
+test "fresh and RTL chat keeps its long title in search and unknown hooks keep their event" {
+    scenario("one")
+    expect(state("order") == ["pinned", "projects", "groups", "recents", "agents", "automations", "tasks", "hooks"])
+    expect(state("data").fresh == 1)
+    expect(!element("section:recents").exists)
+    expect(state("data").sections.hooks[0].title == "unknown-event")
+    expect(state("data").sections.hooks[0].detail == "unknown-event")
+    handle("search", args: ["محادثة"])
+    expect(element("results:1").text == "محادثة طويلة جداً – Long title Long title Long title Long title Long title Long title Long title Long title Long title Long title Long title Long title Long title Long title ")
+    tap("results:1")
+    expectCall("assistantSidebar.request", args: ["openChat", 1])
+}
+
+test "saved order keeps known keys once and restores missing sections by predecessor" {
+    scenario("mixed")
+    expect(state("order") == ["hooks", "recents", "agents", "automations", "tasks", "pinned", "projects", "groups"])
+    expect(element("section:hooks").frame.y < element("section:recents").frame.y)
+    expect(element("section:agents").frame.y < element("section:automations").frame.y)
+    expect(element("section:tasks").frame.y < element("section:projects").frame.y)
+    expect(!element("section:pinned").exists)
+    expect(element("section:groups").exists)
+    expect(state("data").sections.automations[0].detail == "Paused")
+    expect(state("data").sections.automations[1].detail == "Daily")
+    expect(state("data").sections.automations[2].detail == "30/11/2026, 12:53 AM")
+    expect(state("data").sections.automations[3].detail == "")
+    expect(element("clear-tasks").visible)
+    tap("clear-tasks")
+    expectCall("assistantSidebar.request", args: ["clearTasks"])
+    handle("toggle", args: ["section:hooks"])
+    expect(!element("hooks:2").exists)
+    expectCall("assistantSidebar.saveLayout", args: [["section:hooks"], ["hooks", "recents", "agents", "automations", "tasks", "pinned", "projects", "groups"]])
+}
+
+test "hook labels preserve names, missing peers, ordering and exact large peer IDs" {
+    scenario("mixed")
+    expect(state("data").sections.hooks[0].title == "Before you send a message in 1 chats")
+    expect(state("data").sections.hooks[0].detail == "Before you send a message in محادثة طويلة جداً – Long title Long title Long title Long title Long title Long title Long title Long title Long title Long title Long title Long title Long title Long title ")
+    expect(state("data").sections.hooks[1].title == "Explicit")
+    expect(state("data").sections.hooks[1].detail == "Before you send a message in 4 chats")
+    expect(state("data").sections.hooks[2].detail == "When a message arrives in 1 chats")
+    expect(state("data").sections.hooks[3].detail == "Before you send a message in Last")
+    expect(state("data").sections.hooks[4].detail == "Before you send a message in Last and محادثة")
+    tap("hooks:2")
+    expectCall("assistantSidebar.request", args: ["showHook", 2])
+}
+
+test "listed and unset memberships send the same menu labels and action arguments" {
+    scenario("mixed")
+    menu("agents:55")
+    expectCall("ui.menu", args: ["menuPicked", [
+        ["destructive": false, "icon": "menu_show_info", "id": ["item": 55, "operation": "agentProfile", "value": nil], "title": "Profile"],
+        ["destructive": false, "icon": "menu_edit", "id": ["item": 55, "operation": "editAgent", "value": nil], "title": "Edit"],
+        ["destructive": false, "icon": "menu_hide", "id": ["item": 55, "operation": "agentChatList", "value": false], "title": "Hide from Chat List"],
+        ["separator": true],
+        ["destructive": true, "icon": "menu_delete", "id": ["item": 55, "operation": "agentRemovalInfo", "value": nil], "title": "Delete"],
+    ]])
+    menu("agents:56")
+    expectCall("ui.menu", args: ["menuPicked", [
+        ["destructive": false, "icon": "menu_show_info", "id": ["item": 56, "operation": "agentProfile", "value": nil], "title": "Profile"],
+        ["destructive": false, "icon": "menu_edit", "id": ["item": 56, "operation": "editAgent", "value": nil], "title": "Edit"],
+        ["destructive": false, "icon": "menu_show", "id": ["item": 56, "operation": "agentChatList", "value": true], "title": "Show in Chat List"],
+        ["separator": true],
+        ["destructive": true, "icon": "menu_delete", "id": ["item": 56, "operation": "agentRemovalInfo", "value": nil], "title": "Delete"],
+    ]])
+    menu("section:recents")
+    expectCall("ui.menu", args: ["menuPicked", [
+        ["destructive": true, "icon": "menu_delete", "id": ["item": [4, 1], "operation": "deleteRecents", "value": nil], "title": "Delete All"],
+    ]])
+    handle("menuPicked", args: [["operation": "agentChatList", "item": 55, "value": false]])
+    expectCall("assistantSidebar.request", args: ["agentChatList", 55, false])
+}
+
+test "128 rows keep the ten row limit, unread precedence and ties" {
+    scenario("many")
+    expect(count(state("data").sections.recents) == 128)
+    expect(state("data").sections.recents[0].id == 125)
+    expect(state("data").sections.recents[25].id == 128)
+    expect(state("data").sections.recents[26].id == 126)
+    expect(state("data").sections.recents[27].id == 127)
+    expect(element("recents:80").exists)
+    expect(!element("recents:75").exists)
+    tap("more:recents")
+    expect(element("recents:75").exists)
+    expect(!element("more:recents").exists)
+    handle("search", args: ["match"])
+    expect(count(state("data").results) == 128)
+    expect(state("data").results[0].id == 128)
+    expect(state("data").results[1].id == 126)
+    expect(state("data").results[2].id == 127)
+    expect(element("more:results").exists)
+    tap("more:results")
+    expect(!element("more:results").exists)
+}

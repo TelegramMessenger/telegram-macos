@@ -1,5 +1,6 @@
 import Cocoa
 import Foundation
+import IdentifiedEquatable
 import LoomNative
 import TelegramCore
 import Postbox
@@ -10,26 +11,23 @@ import InAppSettings
 import TelegramTheme
 import TelegramContext
 import TelegramUtils
+import HiddenChatHooks
 import InputDataUI
 import AvatarUI
-import AlertsUI
+import ModalAlerts
 import TelegramMediaUtils
 import TelegramMedia
-import LocalAnimations
+import TelegramMediaResources
 import CurrencyFormat
-import PremiumStatusUI
 import SceneEffects
 import InAppPurchaseManager
 import ObjcUtils
-import PremiumUI
-import CalendarUtils
 import DateUtils
 import UniqueGiftBackground
 import FoundationUtils
 import InputView
 import InputTextView
 import InlineStickerLayer
-import HiddenChats
 import LoomUI
 
 extension StarGift {
@@ -44,6 +42,31 @@ extension StarGift.Gift {
     }
 }
 
+func starsBundleStickerFile(_ name: String) -> TelegramMediaFile {
+    let resource = LocalBundleResource(name: name, ext: "tgs")
+    return TelegramMediaFile(fileId: MediaId(namespace: 0, id: MediaId.Id(resource.name.hashValue)), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "application/x-tgsticker", size: nil, attributes: [.Sticker(displayText: "", packReference: nil, maskData: nil), .Animated, .FileName(fileName: "telegram-animoji.tgs")], alternativeRepresentations: [])
+}
+
+func starsBestGiftStickerFile(starsAmount: Int64) -> TelegramMediaFile {
+    if starsAmount < 1000 {
+        return starsBundleStickerFile("premium_gift_3")
+    } else if starsAmount < 2500 {
+        return starsBundleStickerFile("premium_gift_6")
+    } else {
+        return starsBundleStickerFile("premium_gift_12")
+    }
+}
+
+func starsBestGiftStickerFile(tonAmount: Int64) -> TelegramMediaFile {
+    if tonAmount <= 10 * 1_000_000_000 {
+        return starsBundleStickerFile("ton_gift_green")
+    } else if tonAmount <= 50 * 1_000_000_000 {
+        return starsBundleStickerFile("ton_gift_blue")
+    } else {
+        return starsBundleStickerFile("ton_gift_red")
+    }
+}
+
 public struct PremiumPaymentOption : Equatable {
     public var title: String
     public var desc: String
@@ -54,16 +77,16 @@ public struct PremiumPaymentOption : Equatable {
     public var product: PremiumGiftProduct
     public var starProduct: PremiumGiftProduct?
     
-    public var media: LocalAnimatedSticker {
+    var mediaFile: TelegramMediaFile {
         switch months {
         case 12:
-            return LocalAnimatedSticker.premium_gift_12
+            return starsBundleStickerFile("premium_gift_12")
         case 6:
-            return LocalAnimatedSticker.premium_gift_6
+            return starsBundleStickerFile("premium_gift_6")
         case 3:
-            return LocalAnimatedSticker.premium_gift_3
+            return starsBundleStickerFile("premium_gift_3")
         default:
-            return LocalAnimatedSticker.premium_gift_3
+            return starsBundleStickerFile("premium_gift_3")
         }
     }
     
@@ -205,9 +228,11 @@ public enum GiftOptionsRowItem {
     public static let tileSpacing: CGFloat = 10
     public static let tileSurfaceInset: CGFloat = 1
     
-    public struct Option : Equatable {
+    public struct Option : ValueEquatable {
         
-        public static func ==(lhs: Option, rhs: Option) -> Bool {
+        public func isValueEqual(to other: Option) -> Bool {
+            let lhs = self
+            let rhs = other
             if lhs.nativePayment != rhs.nativePayment {
                 return false
             }
@@ -281,14 +306,14 @@ public enum GiftOptionsRowItem {
                 let price = NSMutableAttributedString()
                 
                 price.append(string: L.gift.premiumPayOrStars(clown + " " + "\(starOption.giftOption.amount)"), color: GOLD, font: .normal(.small))
-                price.insertEmbedded(.embeddedAnimated(LocalAnimatedSticker.star_currency_mono.file, color: GOLD), for: clown)
+                price.insertEmbedded(.embeddedAnimated(starsBundleStickerFile("star_currency_mono"), color: GOLD), for: clown)
                 
                 starsPrice = price
             } else {
                 starsPrice = nil
             }
             
-            return .init(file: option.media.file, image: nil, colors: [], text: option.text, type: .price(option.total), badge: option.discount.flatMap { .init(text: $0, colors: GiftRibbonPalette.purple, textColor: .white, outline: false )}, peer: nil, invisible: false, pinned: false, toggleSelect: nil, limitDatePurchase: nil, priceBadge: nil, starsPrice: starsPrice, nativePayment: option)
+            return .init(file: option.mediaFile, image: nil, colors: [], text: option.text, type: .price(option.total), badge: option.discount.flatMap { .init(text: $0, colors: GiftRibbonPalette.purple, textColor: .white, outline: false )}, peer: nil, invisible: false, pinned: false, toggleSelect: nil, limitDatePurchase: nil, priceBadge: nil, starsPrice: starsPrice, nativePayment: option)
         }
         
         
@@ -391,7 +416,7 @@ public enum GiftOptionsRowItem {
                 
                 let attr = NSMutableAttributedString()
                 attr.append(.initialize(string: "\(clown_space)\(resellStars.amount.value.separatedNumber)", color: .white, font: transfrarable ? .semibold(11) : .normal(.text)))
-                attr.insertEmbedded(.embeddedAnimated(LocalAnimatedSticker.star_currency_mono.file, color: .white), for: clown)
+                attr.insertEmbedded(.embeddedAnimated(starsBundleStickerFile("star_currency_mono"), color: .white), for: clown)
                 
                 priceBadge = NSAttributedString(attributedString: attr)
             } else if let availability = option.gift.generic?.availability {
@@ -410,7 +435,7 @@ public enum GiftOptionsRowItem {
             case .unique(let uniqueGift):
                 file = uniqueGift.file!
             }            
-            let hiddenChats = HiddenChatsContext.context(for: context.account).current
+            let hiddenChats = FeatureHiddenChatsHooks.context(for: context.account).current
             let fromPeer = option.fromPeer.flatMap { hiddenChats.allowsActivity(from: $0.id) ? $0 : nil }
             return .init(file: file, image: nil, colors: [], text: nil, type: transfrarable ? .price(L.star.nftTransfer) : .none, badge: badge, peer: transfrarable || selected != nil || option.pinnedToTop ? nil : fromPeer, invisible: !transfrarable && selected == nil && !option.savedToProfile, pinned: !transfrarable && selected == nil && option.pinnedToTop, toggleSelect: selected, limitDatePurchase: nil, priceBadge: selected != nil ? nil : priceBadge, nativeProfileGift: option, profileGrid: profileGrid)
         }

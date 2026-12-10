@@ -1,6 +1,6 @@
 import Cocoa
 import TGUIKit
-import InstantPageUI
+import InstantPageRendering
 import TelegramTheme
 
 public enum ChatInstantPageTheme {

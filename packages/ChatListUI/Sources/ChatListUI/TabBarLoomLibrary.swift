@@ -9,7 +9,7 @@ import LoomTelegram
 import LoomUI
 import TelegramContext
 import TelegramTheme
-import TelegramMedia
+import LottiePlayer
 import LocalAnimations
 import HiddenChats
 import TGUIKit
@@ -56,7 +56,7 @@ public final class MainTabBarMenus {
         var options = LoomMenuOptions(menu, event: event, anchor: anchor)
         options.images = avatars
         view.withMenu(options) {
-            _ = screen.handle("menu", [records])
+            _ = screen.handle("menu", [records, .string(Locale.current.decimalSeparator ?? ".")])
         }
         return true
     }
@@ -64,11 +64,10 @@ public final class MainTabBarMenus {
     private func accountRecord(_ item: ContextMenuItem) -> [String: Value]? {
         guard let item = item as? ContextAccountMenuItem, let avatars else { return nil }
         avatars.update(item.account)
-        let count = item.showBadge ? unread[item.account.account.id] ?? 0 : 0
         return [
             "title": .string(item.title),
             "image": .string(MainMenuAccountAvatars.name(item.account.account.id)),
-            "badge": .string(count > 0 ? Int(count).prettyNumber : ""),
+            "badge": .int(Int(unread[item.account.account.id] ?? 0)),
             "badgeSpace": .bool(item.showBadge),
         ]
     }
@@ -121,6 +120,10 @@ enum TabBarLoomLibrary {
             guard let index = arguments.first?.asInt else { return }
             model?.select(index)
         }
+        libraries.implementAction("mainTabBar.selectKey") { [weak model] arguments, _ in
+            guard let model, let index = model.index(of: arguments.first) else { return }
+            model.select(index)
+        }
         libraries.implementAction("mainTabBar.menuPick") { [weak menus] arguments, _ in
             guard let id = arguments.first else { return }
             menus?.bridge.pick(id)
@@ -137,6 +140,7 @@ public protocol MainTabBarContainer: AnyObject {
     var tabCount: Int { get }
     func tab(at index: Int) -> TabItem
     var selectedTabIndex: Int { get }
+    func tabIdentifier(at index: Int) -> String
     var tabBarHidden: Bool { get }
     var allowsTabReordering: Bool { get }
     func selectTab(at index: Int)
@@ -148,6 +152,10 @@ public protocol MainTabBarContainer: AnyObject {
 }
 
 public extension MainTabBarContainer {
+    func tabIdentifier(at index: Int) -> String {
+        ""
+    }
+
     func hoverTab(at index: Int, hovering: Bool) {
         guard (0 ..< tabCount).contains(index) else { return }
         anchorControl(for: index).controlState = hovering ? .Hover : .Normal
@@ -213,7 +221,12 @@ public final class MainTabBarChrome {
 
     public func update(size: NSSize) {
         self.size = size
-        screen.handle("layout", [.double(Double(size.width)), .double(Double(size.height)), .bool(model.container?.tabBarHidden ?? true), .bool((model.container?.tabCount ?? 0) == 0)])
+        screen.handle("layout", [
+            .double(Double(size.width)),
+            .double(Double(size.height)),
+            .bool(model.container?.tabBarHidden ?? true),
+            .int(model.container?.tabCount ?? 0),
+        ])
         model.push()
     }
 
@@ -222,18 +235,22 @@ public final class MainTabBarChrome {
     }
 
     func select(index: Int, count: Int, selectedIndex: Int, currentMatches: Bool) -> Bool {
-        screen.handle("select", [.int(index), .int(count), .int(selectedIndex), .bool(currentMatches)])
+        screen.handle("select", [.int(index), .int(count), .int(selectedIndex), .bool(currentMatches), .string(model.key(at: index))])
     }
 }
 
 public func makeMainTabBarChrome(container: MainTabBarContainer, context: (any AccountContextProtocol)?, environment: LoomUIEnvironment, menus: MainTabBarMenus?) -> MainTabBarChrome? {
+    makeMainTabBarChrome(container: container, context: context, environment: environment, menus: menus, source: .bundled(id: "main.tabbar", bundle: .module))
+}
+
+func makeMainTabBarChrome(container: MainTabBarContainer, context: (any AccountContextProtocol)?, environment: LoomUIEnvironment, menus: MainTabBarMenus?, source: LoomScreenSource) -> MainTabBarChrome? {
     LoomTabGroup.install()
     LoomTabGroup.lensEnabled = {
         guard #available(macOS 26.0, *) else { return false }
         return System.liquidGlass && !NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
     }
     let model = MainTabBarModel(container: container, context: context, menus: menus)
-    guard let screen = makeMainTabBarCapsule(context: context, environment: environment, model: model, menus: menus) as? LoomScreenController else { return nil }
+    guard let screen = makeMainTabBarCapsule(context: context, environment: environment, model: model, menus: menus, source: source) as? LoomScreenController else { return nil }
     screen.isEmbeddedPage = true
     menus?.screen = screen
     model.screen = screen
@@ -289,21 +306,47 @@ final class MainTabBarModel {
 
     func event(_ name: String, _ args: [Value]) {
         guard let container else { return }
-        let index = args.first?.asInt ?? -1
         switch name {
         case "play":
             lottie[args.first?.asString ?? ""]?.layer?.play()
         case "repeatTab":
             container.repeatTab()
         case "moveTab":
-            container.moveTab(from: index, to: args.count > 1 ? args[1].asInt ?? index : index)
+            guard let from = index(of: args.first), let to = index(of: args.count > 1 ? args[1] : nil) else { return }
+            container.moveTab(from: from, to: to)
             schedulePush()
         case "hoverTab":
+            let index = self.index(of: args.first) ?? -1
+            placeAnchor(index, key: args.first?.asString)
             container.hoverTab(at: index, hovering: args.count > 1 ? args[1].isTruthy : false)
         case "longHoverTab":
+            let index = self.index(of: args.first) ?? -1
+            placeAnchor(index, key: args.first?.asString)
             container.longHoverTab(at: index)
         default:
             break
+        }
+    }
+
+    func key(at index: Int) -> String {
+        guard let container, (0 ..< container.tabCount).contains(index) else { return "" }
+        return MainTabBarModel.key(container.tab(at: index))
+    }
+
+    func index(of tab: Value?) -> Int? {
+        guard let container, let tab else { return nil }
+        guard let key = tab.asString else { return tab.asInt }
+        return (0 ..< container.tabCount).first { MainTabBarModel.key(container.tab(at: $0)) == key }
+    }
+
+    private func placeAnchor(_ index: Int, key: String?) {
+        guard let container, let key, (0 ..< container.tabCount).contains(index), let view = screen?.loomView,
+              let item = view.element(id: "tabs.item." + key) else { return }
+        let anchor = container.anchorControl(for: index)
+        guard let parent = anchor.superview else { return }
+        let frame = parent.convert(view.rect(of: item), from: view)
+        if anchor.frame != frame {
+            anchor.frame = frame
         }
     }
 
@@ -330,15 +373,14 @@ final class MainTabBarModel {
         color.loomSRGBHex(uppercase: false, fallback: "#000000ff")
     }
 
-    private func badge(_ tab: TabItem) -> (text: String, fill: String, ink: String) {
+    private func badge(_ tab: TabItem) -> (count: Int, global: Bool) {
         if let node = tab.subNode as? GlobalBadgeNode {
             if node.onUpdate == nil {
                 node.onUpdate = { [weak self] in self?.schedulePush() }
             }
-            return (node.unreadCount > 0 ? Int(node.unreadCount).prettyNumber : "", MainTabBarModel.hex(theme.tabBar.badgeColor), MainTabBarModel.hex(theme.tabBar.badgeTextColor))
+            return (Int(node.unreadCount), true)
         }
-        let count = menus?.badgeCounts[ObjectIdentifier(tab.controller)] ?? 0
-        return (count > 0 ? (count > 99 ? "99+" : "\(count)") : "", MainTabBarModel.hex(theme.colors.redUI), MainTabBarModel.hex(.white))
+        return (menus?.badgeCounts[ObjectIdentifier(tab.controller)] ?? 0, false)
     }
 
     private func isAvatar(_ tab: TabItem, at index: Int) -> Bool {
@@ -355,7 +397,7 @@ final class MainTabBarModel {
             avatarDisposable.set(nil)
         } else if let context {
             let account = context.account
-            let peer = account.postbox.peerView(id: account.peerId) |> map { $0.peers[$0.peerId] }
+            let peer = context.engine.tabBarAccountPeer()
             let isPrivate = HiddenChatsContext.context(for: account).visibility |> map { $0.isPrivate } |> distinctUntilChanged
             avatarDisposable.set((combineLatest(peer, isPrivate) |> deliverOnMainQueue).start(next: { [weak self] peer, isPrivate in
                 guard let self else { return }
@@ -381,32 +423,32 @@ final class MainTabBarModel {
 
     private func record(_ tab: TabItem, at index: Int) -> Value {
         let key = MainTabBarModel.key(tab)
-        var r: [String: Value] = ["key": .string(key), "title": .string(tab.accessibilityTitle ?? "")]
+        var fields: [String: Value] = [
+            "key": .string(key),
+            "id": .string(container?.tabIdentifier(at: index) ?? ""),
+            "title": tab.accessibilityTitle.map(Value.string) ?? .null,
+        ]
         if isAvatar(tab, at: index) {
-            r["icon"] = .string("avatar")
-            r["avatar"] = .string(images.avatarName)
+            fields["avatar"] = .string(images.avatarName)
         } else if let animated = tab as? TabAnimatedItem {
             let name = MainTabLottieLayer.prefix + key + ":" + animated.sticker.rawValue
             lotties[name] = animated.sticker
-            r["icon"] = .string("lottie")
-            r["lottie"] = .string(name)
+            fields["lottie"] = .string(name)
         } else {
             let pair = icons(tab)
             let base = MainTabBarModel.imageBase(tab)
             images.set(base + ":0", pair.normal)
             images.set(base + ":1", pair.selected)
             let size = pair.normal?.backingSize ?? .zero
-            r["icon"] = .string("image")
-            r["image"] = .string(base + ":0")
-            r["selectedImage"] = .string(base + ":1")
-            r["iconWidth"] = .double(Double(size.width))
-            r["iconHeight"] = .double(Double(size.height))
+            fields["image"] = .string(base + ":0")
+            fields["selectedImage"] = .string(base + ":1")
+            fields["iconWidth"] = .double(Double(size.width))
+            fields["iconHeight"] = .double(Double(size.height))
         }
-        let b = badge(tab)
-        r["badge"] = .string(b.text)
-        r["badgeFill"] = .string(b.fill)
-        r["badgeInk"] = .string(b.ink)
-        return .record(r)
+        let unread = badge(tab)
+        fields["unreadCount"] = .int(unread.count)
+        fields["globalBadge"] = .bool(unread.global)
+        return .record(fields)
     }
 
     func records() -> [Value] {
@@ -426,8 +468,28 @@ final class MainTabBarModel {
         guard let container, let screen else { return }
         let items = records()
         let scale = screen.view.window?.backingScaleFactor ?? System.backingScale
-        screen.handle("tabs", [.list(items), .int(container.selectedTabIndex), .bool(container.allowsTabReordering), .bool(container.tabBarHidden), .double(Double(scale))])
+        let badgeColors: Value = .record([
+            "globalFill": .string(MainTabBarModel.hex(theme.tabBar.badgeColor)),
+            "globalInk": .string(MainTabBarModel.hex(theme.tabBar.badgeTextColor)),
+            "localFill": .string(MainTabBarModel.hex(theme.colors.redUI)),
+            "localInk": .string(MainTabBarModel.hex(.white)),
+        ])
+        screen.handle("tabs", [
+            .list(items),
+            .int(container.selectedTabIndex),
+            .bool(container.allowsTabReordering),
+            .bool(container.tabBarHidden),
+            .double(Double(scale)),
+            .string(Locale.current.decimalSeparator ?? "."),
+            badgeColors,
+        ])
         pushed?()
+    }
+}
+
+private extension TelegramEngine {
+    func tabBarAccountPeer() -> Signal<Peer?, NoError> {
+        account.postbox.peerView(id: account.peerId) |> map { $0.peers[$0.peerId] }
     }
 }
 

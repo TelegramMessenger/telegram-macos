@@ -59,6 +59,8 @@ final class WalletTransactionFlowTests: XCTestCase {
                 self.heroCalls.append(args)
                 return .record(["hero": .string("diamond"), "pending": .bool(false), "amount": .list([.record(["text": .string("10")])]), "amountFontSize": .double(48), "amountMax": .double(300), "amountY": .double(74), "fiat": .string(""), "fiatY": .double(0), "status": .string(""), "statusColor": .string("accent"), "height": .double(140), "label": .string("10 GRAM"), "value": .string("")])
             }
+            libraries.implement("walletStaking.formatAmount") { _ in .string("0.025") }
+            libraries.implement("walletStaking.formatFeeFiat") { _ in .string("$0.0145") }
             libraries.implement("walletDetails.table") { args in
                 let rows = args.first?.asList?.map { value -> Value in
                     guard case var .record(row) = value else { return value }
@@ -74,17 +76,14 @@ final class WalletTransactionFlowTests: XCTestCase {
                 self.calls.append("beginIntro")
             }
             libraries.implementSource("walletHero.artwork") { _, _, update in
-                update(.record(["rev": .int(1), "styled": .bool(true), "tint": .string("#267cde"), "pill": .string("#1e61ac")]))
+                update(.record(["rev": 1, "gift": true, "styled": true, "tint": "#267cde", "pill": "#1e61ac"]))
                 return {}
             }
-            libraries.implement("walletDetails.hero") { args in
-                guard let fields = args.first, case let .record(fields) = fields else { return .null }
-                return .record(fields.merging([
-                    "title": .list([.record(["text": fields["name"] ?? .string("")])]), "height": .int(222),
-                    "side": .int(122), "centerY": .int(83), "mediaY": .int(22), "titleY": .int(155),
-                    "textWidth": .int(272), "subtitleY": .int(180), "subtitleHeight": .int(20),
-                    "subtitleSize": .int(12), "subtitleWeight": .string("medium"), "subtitleColor": .string("white"),
-                ], uniquingKeysWith: { _, measured in measured }))
+            libraries.implement("walletHero.titleParts") { args in
+                .record(["prefix": args.first ?? "", "suffix": ""])
+            }
+            libraries.implement("walletHero.textMetrics") { _ in
+                .record(["scale": 2, "titleHeight": 24, "subtitleTextHeight": 14])
             }
             libraries.implement("walletTransaction.filterComment") { args in
                 let text = args.first?.text ?? ""
@@ -252,6 +251,11 @@ final class WalletTransactionFlowTests: XCTestCase {
     private func makeRuntime(_ harness: Harness) throws -> LoomRuntime {
         let doc = try Document(data: LoomCompiler.compile(try source(), prelude: LoomPrelude.telegram, libraries: harness.libraries, trust: .app).encoded())
         let environment = DefaultEnvironment(strings: [
+            "Wallet.Staking.Reason": "Reason",
+            "Wallet.Staking.DepositReason": "Staking Deposit",
+            "Wallet.Staking.WithdrawalReason": "Staking Withdrawal",
+            "Wallet.TransactionController.NetworkFee": "Network Fee",
+
             "Wallet.TransactionController.Transaction": "Transaction", "Wallet.TransactionController.Confirmation": "Confirmation",
             "Wallet.TransactionController.Ok": "OK", "Wallet.TransactionController.OpenMyMoney": "Open My Money",
             "Wallet.TransactionController.SendCollectible": "Send Collectible", "Wallet.TransactionController.SendAmount": "Send %@",
@@ -314,6 +318,27 @@ final class WalletTransactionFlowTests: XCTestCase {
         runtime.set("addressClock", .int(300))
         _ = runtime.flush()
         XCTAssertEqual(address(), "UQAD DR")
+    }
+
+    func testStakingDetailsShowReasonAndNetworkFeeWithoutCounterpartyActions() throws {
+        let harness = Harness(baseRecord(["stakingAction": .int(0), "stakingAmount": .int(-20_000_000_000),
+                                         "stakingFee": .int(25_000_000), "stakingFiatRate": .double(0.58), "stakingFiatCurrency": "$"]))
+        let runtime = try makeRuntime(harness)
+        let contents = elements(runtime, { $0.kind == .text }).map { $0.style.text }
+        XCTAssertTrue(contents.contains("Staking Deposit"))
+        XCTAssertTrue(contents.contains("Network Fee"))
+        XCTAssertTrue(contents.contains("0.025"))
+        XCTAssertTrue(contents.contains("~ $0.0145"))
+        XCTAssertFalse(contents.contains("Alice"))
+        XCTAssertTrue(elements(runtime, { $0.style.id == "detail_action_counterparty" }).isEmpty)
+        guard case let .record(amount) = harness.heroCalls.last?.first else { return XCTFail("Missing amount fields") }
+        XCTAssertEqual(amount["direction"]?.text, "outgoing")
+        harness.push?(baseRecord(["stakingAction": .int(1), "stakingAmount": .int(5_000_000_000), "stakingFee": .int(0)]))
+        let withdrawal = elements(runtime, { $0.kind == .text }).map { $0.style.text }
+        XCTAssertTrue(withdrawal.contains("Staking Withdrawal"))
+        XCTAssertFalse(withdrawal.contains("Network Fee"))
+        guard case let .record(withdrawn) = harness.heroCalls.last?.first else { return XCTFail("Missing amount fields") }
+        XCTAssertEqual(withdrawn["direction"]?.text, "incoming")
     }
 
     func testTransactionDetailsHeaderMenuAndPrimaryFinish() throws {

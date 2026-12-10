@@ -18,6 +18,22 @@ final class PaymentsLoomScreensTests: XCTestCase {
         super.tearDown()
     }
 
+    func testCheckoutCompletionPreservesResultsAndMissingCallback() {
+        XCTAssertNil(PaymentsCheckoutAppActions.checkoutCompletion(nil))
+        var results: [String] = []
+        let completion = PaymentsCheckoutAppActions.checkoutCompletion { result in
+            switch result {
+            case .paid: results.append("paid")
+            case .cancelled: results.append("cancelled")
+            case .failed: results.append("failed")
+            }
+        }
+        completion?(.paid)
+        completion?(.cancelled)
+        completion?(.failed)
+        XCTAssertEqual(results, ["paid", "cancelled", "failed"])
+    }
+
     func testRegisterPopulatesPaymentsScreensWithBundledDocuments() throws {
         PaymentsLoomScreens.register()
         for id in screenIds {

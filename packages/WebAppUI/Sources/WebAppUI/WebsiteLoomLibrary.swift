@@ -1,9 +1,9 @@
 import Cocoa
 import WebKit
-import AlertsUI
+import ModalAlerts
+import LockdownDialogs
 import InAppSettings
 import InputDataUI
-import LocalAnimations
 import Localization
 import LockdownMode
 import LoomCore
@@ -12,7 +12,6 @@ import LoomUI
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
-import TelegramLinks
 import TelegramTheme
 import TGUIKit
 
@@ -62,7 +61,7 @@ enum WebsiteLoomLibrary {
         }
 
         var mainPage = ""
-        if let url = URL(string: state.url), let (address, host) = urlWithoutScheme(from: url),
+        if let url = URL(string: state.url), let (address, host) = BrowserHooks.shared.urlWithoutScheme(url),
            address != host, let scheme = url.scheme {
             mainPage = scheme + "://" + host
         }
@@ -128,6 +127,7 @@ private final class WebsiteSession: NSObject, BrowserPage, WKNavigationDelegate,
 
     private lazy var webView = makeWebView()
     fileprivate lazy var control = WebsiteControl(webView: webView)
+    var findWebView: WKWebView? { webView }
 
     init(context: any AccountContextProtocol, url: String, browser: BrowserLinkManager) {
         self.context = context
@@ -178,7 +178,7 @@ private final class WebsiteSession: NSObject, BrowserPage, WKNavigationDelegate,
         send("menuRequested")
         let menu = ContextMenu()
         for item in LoomMenuItem.parse(screen?.currentState["menu"] ?? .null) {
-            let image = item.icon.flatMap { MenuAnimation(rawValue: $0) }?.value
+            let image = item.icon.flatMap { BrowserHooks.shared.menuIconByName($0) }
             menu.addItem(ContextMenuItem(item.title, handler: { [weak self] in
                 self?.send("menuPicked", [item.reply])
             }, itemImage: image))
@@ -279,7 +279,7 @@ private final class WebsiteSession: NSObject, BrowserPage, WKNavigationDelegate,
                 webView.go(to: item)
             }
         case "address":
-            guard let address = target.asString, let url = URL(string: explicitUrl(address)) else { return }
+            guard let address = target.asString, let url = URL(string: BrowserHooks.shared.explicitUrl(address)) else { return }
             confirmLockdownCategory(for: window ?? context.window, category: .links, scope: .extended, title: L.inApp.linksOpenLinkTitle, information: url.absoluteString, action: L.inApp.linksOpenLink, blockedInformation: L.lockdown.blockedLinks, useLoomCaption: true) { [weak self] confirmed in
                 if confirmed { self?.webView.load(URLRequest(url: url)) }
             }

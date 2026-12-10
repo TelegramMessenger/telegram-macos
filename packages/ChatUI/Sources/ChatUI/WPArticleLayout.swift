@@ -6,7 +6,7 @@ import TGUIKit
 import SwiftSignalKit
 import InAppSettings
 import ChatModeTypes
-import InstantPageUI
+import InstantPageRendering
 import Strings
 import TelegramContext
 import TelegramMediaUtils

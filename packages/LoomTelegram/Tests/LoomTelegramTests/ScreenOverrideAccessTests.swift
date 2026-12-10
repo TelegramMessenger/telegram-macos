@@ -11,15 +11,13 @@ final class ScreenOverrideAccessTests: XCTestCase {
         return root
     }
 
-    private func source(_ path: String) throws -> String {
-        try String(contentsOf: packages.appendingPathComponent(path), encoding: .utf8)
-    }
-
     func testTheMusicPlayerCanBeChangedWithItsAppFunctions() throws {
-        let player = try source("AudioPlayerUI/Sources/AudioPlayerUI/Loom/audio.profileplayer.loom")
+        let file = packages.appendingPathComponent("AudioPlayerUI/Sources/AudioPlayerUI/Loom/audio.profileplayer.loom")
+        let player = try String(contentsOf: file, encoding: .utf8)
+        let modules = LoomScreenBuild.moduleFiles(root: file.deletingLastPathComponent())
         let overrides = LoomTelegramLibraries.registry().refusingSensitive()
-        XCTAssertNoThrow(try LoomCompiler.compile(player, prelude: LoomPrelude.telegram, libraries: overrides, trust: .app))
-        XCTAssertThrowsError(try LoomCompiler.compile(player, prelude: LoomPrelude.telegram, libraries: overrides, trust: .user)) { error in
+        XCTAssertNoThrow(try LoomCompiler.compile(player, prelude: LoomPrelude.telegram, libraries: overrides, trust: .app, modules: modules, sourceID: file.path))
+        XCTAssertThrowsError(try LoomCompiler.compile(player, prelude: LoomPrelude.telegram, libraries: overrides, trust: .user, modules: modules, sourceID: file.path)) { error in
             XCTAssertTrue("\(error)".contains("needs app access"), "\(error)")
         }
     }

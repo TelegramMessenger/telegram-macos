@@ -50,24 +50,49 @@ func fitHeight() = floor(orientedHeight() * fitScale())
 func stillImage() = "videoCrop:still:\(degrees):\(mirrored ? 1 : 0)"
 
 func rect(x, y, w, h) = ["x": x, "y": y, "w": w, "h": h]
+func selectedCrop() {
+    let c = selection
+    return c == nil ? nil : rect(c.w < 0 ? c.x + c.w : c.x, c.h < 0 ? c.y + c.h : c.y, abs(c.w), abs(c.h))
+}
 func ratio(a, W, H) = a == "original" ? H / W : (["square": 1, "2x3": 3 / 2, "3x5": 5 / 3, "3x4": 4 / 3, "4x5": 5 / 4, "5x7": 7 / 5, "9x16": 16 / 9, "16x9": 9 / 16][a] ?? 0)
 func points(c, W, H) = c == nil ? rect(0, 0, W, H) : rect(c.x * W, c.y * H, c.w * W, c.h * H)
 func normalized(r, W, H) = W <= 0 || H <= 0 || (r.x == 0 && r.y == 0 && r.w == W && r.h == H) ? nil : rect(r.x / W, r.y / H, r.w / W, r.h / H)
 func minimumWidth(k) = k > 0 ? max(40, 40 / k) : 40
 func clamped(r, k, W, H) = rect(min(max(0, min(r.x, r.x + r.w)), W - abs(r.w)), min(max(0, min(r.y, r.y + r.h)), H - abs(r.h)), max(min(abs(r.w), W), minimumWidth(k)), max(min(abs(r.h), H), 40))
-func lockedTo(r, c, w, h) = c == "tl" || c == "tr" ? rect(r.x, r.y + (r.h - h), w, h) : (c == "" ? rect((r.x + r.w / 2) - w / 2, (r.y + r.h / 2) - h / 2, w, h) : rect(r.x, r.y, w, h))
-func locked(r, c, k, H) = k > 0 ? lockedTo(r, c, r.w * k > H ? H / k : r.w, r.w * k > H ? H : r.w * k) : r
-func step(r, c, k, W, H) = locked(clamped(r, k, W, H), c, k, H)
+func lockedTo(r, c, w, h) = c == "tl" || c == "tr"
+    ? rect(r.x, r.y + (r.h - h), w, h)
+    : (c == "l" ? rect(r.x + (r.w - w), r.y + (r.h - h) / 2, w, h)
+    : (c == "r" ? rect(r.x, r.y + (r.h - h) / 2, w, h)
+    : (c == "t" ? rect(r.x + (r.w - w) / 2, r.y + (r.h - h), w, h)
+    : (c == "b" ? rect(r.x + (r.w - w) / 2, r.y, w, h)
+    : (c == "" ? rect((r.x + r.w / 2) - w / 2, (r.y + r.h / 2) - h / 2, w, h)
+    : rect(r.x, r.y, w, h))))))
+func lockedVertical(r, c, k, W) = lockedTo(r, c, r.h / k > W ? W : r.h / k, r.h / k > W ? W * k : r.h)
+func lockedHorizontal(r, c, k, H) = lockedTo(r, c, r.w * k > H ? H / k : r.w, r.w * k > H ? H : r.w * k)
+func locked(r, c, k, W, H) = k > 0 ? (c == "t" || c == "b" ? lockedVertical(r, c, k, W) : lockedHorizontal(r, c, k, H)) : r
+func step(r, c, k, W, H) = locked(clamped(r, k, W, H), c, k, W, H)
 func settleFrom(r, next, c, k, W, H, n) = next == r || n <= 0 ? next : settleFrom(next, step(next, c, k, W, H), c, k, W, H, n - 1)
 func settle(r, c, k, W, H) = settleFrom(r, step(r, c, k, W, H), c, k, W, H, 12)
-func current(W, H) = box != nil && box.W == W && box.H == H ? box.r : settle(points(selection, W, H), "", ratio(aspect, W, H), W, H)
+func current(W, H) = box != nil && box.W == W && box.H == H ? box.r : settle(points(selectedCrop(), W, H), "", ratio(aspect, W, H), W, H)
 func boxed(r, W, H) = ["r": r, "W": W, "H": H]
 func highlighted(r, W, H) = rect(max(1, r.x), max(1, r.y), min(r.w, W - 2), min(r.h, H - 2))
 
 func inside(px, py, x, y, w, h) = px >= x && px < x + w && py >= y && py < y + h
 func corner(px, py, h) = inside(px, py, h.x - 2, h.y - 2, 20, 20) ? "tl" : (inside(px, py, h.x + h.w - 20 + 2, h.y - 2, 20, 20) ? "tr" : (inside(px, py, h.x - 2, h.y + h.h - 20 + 2, 20, 20) ? "bl" : (inside(px, py, h.x + h.w - 20 + 2, h.y + h.h - 20 + 2, 20, 20) ? "br" : "")))
-func grabbed(px, py, r, W, H) = corner(px, py, highlighted(r, W, H)) != "" ? corner(px, py, highlighted(r, W, H)) : (inside(px, py, r.x, r.y, r.w, r.h) ? "move" : "none")
-func resized(c, r, cx, cy, W, H) = c == "tl" ? rect(cx, cy, (W - cx) - (W - (r.x + r.w)), (H - cy) - (H - (r.y + r.h))) : (c == "tr" ? rect(r.x, cy, W - r.x - (W - cx), (H - cy) - (H - (r.y + r.h))) : (c == "bl" ? rect(cx, r.y, (W - cx) - (W - (r.x + r.w)), H - r.y - (H - cy)) : rect(r.x, r.y, W - r.x - (W - cx), H - r.y - (H - cy))))
+func edge(px, py, h) = inside(px, py, h.x - 2, h.y - 2, 14, h.h + 4) ? "l"
+    : (inside(px, py, h.x + h.w - 12, h.y - 2, 14, h.h + 4) ? "r"
+    : (inside(px, py, h.x - 2, h.y - 2, h.w + 4, 14) ? "t"
+    : (inside(px, py, h.x - 2, h.y + h.h - 12, h.w + 4, 14) ? "b" : "")))
+func handle(px, py, h) = corner(px, py, h) != "" ? corner(px, py, h) : edge(px, py, h)
+func grabbed(px, py, r, W, H) = handle(px, py, highlighted(r, W, H)) != "" ? handle(px, py, highlighted(r, W, H)) : (inside(px, py, r.x, r.y, r.w, r.h) ? "move" : "none")
+func resized(c, r, cx, cy, W, H) = c == "tl" ? rect(cx, cy, (W - cx) - (W - (r.x + r.w)), (H - cy) - (H - (r.y + r.h)))
+    : (c == "tr" ? rect(r.x, cy, W - r.x - (W - cx), (H - cy) - (H - (r.y + r.h)))
+    : (c == "bl" ? rect(cx, r.y, (W - cx) - (W - (r.x + r.w)), H - r.y - (H - cy))
+    : (c == "br" ? rect(r.x, r.y, W - r.x - (W - cx), H - r.y - (H - cy))
+    : (c == "l" ? rect(cx, r.y, (W - cx) - (W - (r.x + r.w)), r.h)
+    : (c == "r" ? rect(r.x, r.y, W - r.x - (W - cx), r.h)
+    : (c == "t" ? rect(r.x, cy, r.w, (H - cy) - (H - (r.y + r.h)))
+    : rect(r.x, r.y, r.w, H - r.y - (H - cy))))))))
 func dragged(d, r, px, py, W, H) = d.mode == "move" ? rect(d.ox - (d.px - ceil(px)), d.oy - (d.py - ceil(py)), r.w, r.h) : resized(d.mode, r, min(max(0, ceil(px)), W), min(max(0, ceil(py)), H), W, H)
 
 on place(c) {
@@ -112,18 +137,18 @@ on cropDoubleTap(x, y) {
 on rotate() {
     degrees = wrapped(degrees + (mirrored ? -90 : 90))
     aspect = "none"
-    emit("place", rotatedCrop(selection))
+    emit("place", rotatedCrop(selectedCrop()))
 }
 
 on mirror() {
     mirrored = !mirrored
-    emit("place", mirroredCrop(selection))
+    emit("place", mirroredCrop(selectedCrop()))
 }
 
 on aspectTap() {
     if aspect != "none" {
         aspect = "none"
-        emit("place", selection)
+        emit("place", selectedCrop())
     } else {
         ui.menu("aspectPicked", aspects())
     }
@@ -131,7 +156,7 @@ on aspectTap() {
 
 on aspectPicked(id) {
     aspect = id
-    emit("place", selection)
+    emit("place", selectedCrop())
 }
 
 on reset() {
@@ -144,7 +169,7 @@ on reset() {
 on done() {
     if !closing {
         closing = true
-        ui.done(["degrees": degrees, "mirrored": mirrored, "crop": selection])
+        ui.done(["degrees": degrees, "mirrored": mirrored, "crop": selectedCrop()])
     }
 }
 
@@ -163,9 +188,8 @@ component CropGlassIcon(id, image, label) {
 }
 
 component CropRoundIcon(id, image, label, fill, opacity = 1) {
-    ImageButton(image: image, width: 40, height: 40, scale: 1.03, hardImage: true)
+    ImageButton(image: image, width: 40, height: 40, radius: 20, scale: 1.03, hardImage: true)
         .background(fill, opacity: opacity)
-        .cornerRadius(20)
         .id(id)
         .accessibility(label, role: "button")
 }
@@ -213,6 +237,14 @@ component CropBox() {
             CropBar(x: hr.x, y: bottom + 18, w: 20, h: 2)
             CropBar(x: right + 18, y: bottom, w: 2, h: 20)
             CropBar(x: right, y: bottom + 18, w: 20, h: 2)
+            if hr.w >= 64 {
+                CropBar(x: hr.x + floor(hr.w / 2) - 8, y: hr.y, w: 20, h: 2)
+                CropBar(x: hr.x + floor(hr.w / 2) - 8, y: bottom + 18, w: 20, h: 2)
+            }
+            if hr.h >= 64 {
+                CropBar(x: hr.x, y: hr.y + floor(hr.h / 2) - 8, w: 2, h: 20)
+                CropBar(x: right + 18, y: hr.y + floor(hr.h / 2) - 8, w: 2, h: 20)
+            }
         }
             .frame(width: W + 4, height: H + 4)
             .offset(x: -2, y: -2)

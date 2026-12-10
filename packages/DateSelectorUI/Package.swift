@@ -9,7 +9,9 @@ let package = Package(
         .library(name: "DateSelectorUI", targets: ["DateSelectorUI"]),
     ],
     dependencies: [
+        .package(name: "FeatureNavigation", path: "../FeatureNavigation"),
         .package(name: "SharedCore", path: "../SharedCore"),
+        .package(path: "../CalendarUtils"),
         .package(name: "TelegramContext", path: "../TelegramContext"),
         .package(name: "TelegramUtils", path: "../TelegramUtils"),
         .package(name: "InputDataUI", path: "../InputDataUI"),
@@ -21,7 +23,9 @@ let package = Package(
         .target(
             name: "DateSelectorUI",
             dependencies: [
+                .product(name: "FeatureNavigation", package: "FeatureNavigation"),
                 .product(name: "SharedCore", package: "SharedCore"),
+                .product(name: "CalendarUtils", package: "CalendarUtils"),
                 .product(name: "TelegramContext", package: "TelegramContext", condition: nil),
                 .product(name: "TelegramUtils", package: "TelegramUtils", condition: nil),
                 .product(name: "InputDataUI", package: "InputDataUI", condition: nil),
@@ -32,5 +36,6 @@ let package = Package(
             ],
             path: "Sources/DateSelectorUI",
             exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
+        .testTarget(name: "DateSelectorUITests", dependencies: ["DateSelectorUI", .product(name: "InputDataUI", package: "InputDataUI"), .product(name: "SharedCore", package: "SharedCore")]),
     ]
 )

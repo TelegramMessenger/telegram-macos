@@ -315,6 +315,8 @@ private func makeHistoryEntries(from fromView: ChatHistoryView?, to toView: Chat
             let item: HostedRowItem
             if let unreadText, let unread = ChatLoomUnreadRowItem(initialSize, entry: entry.entry, presentation: presentation, text: unreadText) {
                 item = unread
+            } else if let card = ChatCompactEmbeddedCardItem.make(initialSize, entry: entry.entry, interaction: interaction) {
+                item = card
             } else if let widget = ChatCompactAssistantWidgetItem.make(initialSize, entry: entry.entry, interaction: interaction, presentation: presentation) {
                 item = widget
             } else if let widget = ChatCompactLoomWidgetItem.make(initialSize, entry: entry.entry, interaction: interaction, presentation: presentation) {

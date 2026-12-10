@@ -10,16 +10,22 @@ meta swipeBackUsesDistanceThreshold = true
 import ui
 import usernames
 
-state usernames = ["ready": false, "username": "", "items": []] from usernames.list()
+state usernames = ["username": "", "items": nil] from usernames.list()
 state name = ""
 state seeded = false
 state query = nil
-state check = ["state": "none"] from usernames.check(query)
+state check = nil from usernames.check(query)
 state pending = [:]
 state toggling = ""
 state canSave = false
 
-func current() = query == nil ? ["state": "none", "username": name] : check
+func validationState(status) = status.kind == "checking" ? "progress"
+    : status.kind == "invalidFormat" && status.username != "" ? "fail"
+    : status.kind == "availability" ? (status.availability == "available" ? "success" : "fail")
+    : "none"
+func current() = query == nil ? ["state": "none", "username": name]
+    : ["state": validationState(check), "username": check.username,
+       "format": check.format ?? "", "availability": check.availability ?? ""]
 func saveable(st) = st.state == "success" || (st.state == "none" && st.username != usernames.username)
 func isActive(u) = pending[u.username] ?? u.active
 func formatKey(f) = f == "underscoreStart" ? "Error.Username.UnderscopeStart" : f == "underscoreEnd" ? "Error.Username.UnderscopeEnd" : f == "digitStart" ? "Error.Username.NumberStart" : f == "tooShort" ? "Error.Username.MinimumLength" : "Error.Username.Invalid"
@@ -30,7 +36,7 @@ func moved(l, from, to) = from < to ? slice(l, 0, from) + slice(l, from + 1, to 
 on change(slot) {
     if slot == "usernames" {
         pending = [:]
-        if !seeded && usernames.ready {
+        if !seeded && usernames.items != nil {
             seeded = true
             let editable = find(usernames.items, u => u.editable)
             name = editable != nil ? editable.username : usernames.username
@@ -89,9 +95,9 @@ on link(url) {
 
 component Status(text, color, rich) {
     if rich {
-        Text(text).font(.caption).color(color).markdown().onLink { emit("link", url) }.padding(leading: 34, top: 9, bottom: 2, trailing: 20)
+        Text(text).font(.caption).color(color).markdown().onLink { emit("link", url) }.padding(leading: headerInset, top: 9, bottom: 2, trailing: pageInset)
     } else {
-        Text(text).font(.caption).color(color).padding(leading: 34, top: 9, bottom: 2, trailing: 20)
+        Text(text).font(.caption).color(color).padding(leading: headerInset, top: 9, bottom: 2, trailing: pageInset)
     }
 }
 
@@ -105,16 +111,18 @@ component UsernameRow(u, active) {
         }.padding(leading: 14, top: 7, bottom: 7).fillHeight()
         Spacer()
         Image("icon.resort").opacity(active ? 1 : 0).accessibility(role: "none")
-    }.padding(h: 14).frame(height: 50).fillWidth().pressColor("cardLighter").mask("row").onTap { emit("toggle", u.username) }.id(u.id)
+    }.padding(h: rowInset).frame(height: 50).fillWidth().pressColor("cardLighter").mask("row").onTap { emit("toggle", u.username) }.id(u.username)
         .accessibility("@" + u.username, role: "button", value: active ? l10n("Username.Active") : l10n("Username.NotActive"))
 }
 
 SettingsScreen {
     let st = current()
-    let items = usernames.items
+    let items = usernames.items ?? []
+    let total = count(items)
     let split = findIndex(items, u => !u.active)
     let head = split == -1 ? items : slice(items, 0, split)
-    let tail = split == -1 ? [] : slice(items, split, count(items))
+    let tail = split == -1 ? [] : slice(items, split, total)
+    let activePrefixCount = count(head)
     SectionGap()
     Card {
         ZStack(alignment: .trailing) {
@@ -132,16 +140,16 @@ SettingsScreen {
     }
     Footer(text: l10n("UsernameSettings.ChangeDescription"))
     SectionGap()
-    if count(items) > 0 {
+    if total > 0 {
         Header(text: l10n("Username.List.Title"))
         Card(trailing: 0) {
-            for u, i in head key u.id {
+            for u, i in head key u.username {
                 UsernameRow(u: u, active: isActive(u))
-                if i < count(items) - 1 { RowSeparator().margin(top: -1) }
+                if i < total - 1 { RowSeparator().margin(top: -1) }
             }.onMove { emit("reordered", from, to) }
-            for u, i in tail key u.id {
+            for u, i in tail key u.username {
                 UsernameRow(u: u, active: isActive(u))
-                if i + count(head) < count(items) - 1 { RowSeparator().margin(top: -1) }
+                if i + activePrefixCount < total - 1 { RowSeparator().margin(top: -1) }
             }
         }
         Footer(text: l10n("Username.List.Info"))

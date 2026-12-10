@@ -76,9 +76,9 @@ class RunnerTests(unittest.TestCase):
 
     def acceptance_report(self):
         return {
-            "framework_versions": {"baseline": "1.21.0", "candidate": "2.9.6"},
+            "framework_versions": {"baseline": "1.21.0", "candidate": "2.10.1"},
             "pending_coverage": [],
-            "acceptance": [{"name": name, "passed": True, "evidence": {"client_framework": "1.21.0" if name == "old121-to-sparkle2-dsa" else "2.9.6", "installed_framework": "2.9.6", "production_adapter": True, "deploy_generated": True}} for name in self.lab.REQUIRED_ACCEPTANCE],
+            "acceptance": [{"name": name, "passed": True, "evidence": {"client_framework": "1.21.0" if name == "old121-to-sparkle2-dsa" else "2.10.1", "installed_framework": "2.10.1", "production_adapter": True, "deploy_generated": True}} for name in self.lab.REQUIRED_ACCEPTANCE],
         }
 
     def test_legacy_framework_cannot_pass_migration_gate(self):
@@ -112,9 +112,9 @@ class RunnerTests(unittest.TestCase):
             (framework / "Resources/Info.plist").write_bytes(plistlib.dumps({"CFBundleShortVersionString": "1.21.0"}))
             modern = root / "modern/Sparkle.framework"
             (modern / "Resources").mkdir(parents=True)
-            (modern / "Resources/Info.plist").write_bytes(plistlib.dumps({"CFBundleShortVersionString": "2.9.6"}))
+            (modern / "Resources/Info.plist").write_bytes(plistlib.dumps({"CFBundleShortVersionString": "2.10.1"}))
             builder = SimpleNamespace(BASELINE="baseline", SPARKLE2_COMMIT="fork", framework_path=lambda _, **kwargs: framework, build=lambda output, framework, baseline: output / "harness", build_sparkle2=lambda _: modern)
-            transitions = [{"name": name, "passed": True, "seconds": 1.0, "rss_bytes": 1000000, "evidence": {"client_framework": "1.21.0" if index == 0 else "2.9.6", "installed_framework": "2.9.6", "production_adapter": True, "deploy_generated": True}} for index, name in enumerate(["old121-to-sparkle2-dsa", "sparkle2-to-sparkle2-eddsa"])]
+            transitions = [{"name": name, "passed": True, "seconds": 1.0, "rss_bytes": 1000000, "evidence": {"client_framework": "1.21.0" if index == 0 else "2.10.1", "installed_framework": "2.10.1", "production_adapter": True, "deploy_generated": True}} for index, name in enumerate(["old121-to-sparkle2-dsa", "sparkle2-to-sparkle2-eddsa"])]
             migration = SimpleNamespace(build=lambda output, framework, command: output / "harness", run=lambda *args: transitions)
             calls = []
 
@@ -136,8 +136,8 @@ class RunnerTests(unittest.TestCase):
             self.assertIn("channel", {row["name"] for row in report["acceptance"]})
             self.assertIn("forbidden", {row["name"] for row in report["acceptance"]})
             self.assertEqual(report["migration"], transitions)
-            self.assertEqual(report["framework_versions"]["migration"], "2.9.6")
-            self.assertEqual(report["framework_versions"]["candidate"], "2.9.6")
+            self.assertEqual(report["framework_versions"]["migration"], "2.10.1")
+            self.assertEqual(report["framework_versions"]["candidate"], "2.10.1")
             self.assertIn("old121-to-sparkle2-dsa", {row["name"] for row in report["acceptance"]})
 
     def test_signed_run_includes_feed_authentication_scenarios(self):

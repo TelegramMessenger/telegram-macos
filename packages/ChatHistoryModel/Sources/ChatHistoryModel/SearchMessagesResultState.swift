@@ -1,11 +1,14 @@
 import Cocoa
+import IdentifiedEquatable
 import Postbox
 import TelegramCore
 import MessageUtils
 import TelegramUtils
 
-public struct SearchMessagesResultState : Equatable {
-    public static func == (lhs: SearchMessagesResultState, rhs: SearchMessagesResultState) -> Bool {
+public struct SearchMessagesResultState : ValueEquatable {
+    public func isValueEqual(to other: SearchMessagesResultState) -> Bool {
+        let lhs = self
+        let rhs = other
         if lhs.query != rhs.query {
             return false
         }

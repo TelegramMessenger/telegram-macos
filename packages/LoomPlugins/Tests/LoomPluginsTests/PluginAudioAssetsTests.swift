@@ -133,9 +133,34 @@ final class PluginAudioAssetsTests: XCTestCase {
             guard case LoomPluginError.budget = error else { return XCTFail("\(error)") }
         }
         var many: [String: Data] = [:]
-        for i in 0...LoomPluginPackage.maxAudioAssets { many["assets/s\(i).wav"] = Self.wav(frames: 16 + i) }
+        for i in 0...LoomPluginBudget.initial.audioAssets { many["assets/s\(i).wav"] = Self.wav(frames: 16 + i) }
         XCTAssertThrowsError(try LoomPluginPackage(files: files(sounds: many, source: "on invoke(input) {}\nText(\"a\")"), compile: compile, decodeAudio: never)) { error in
             guard case LoomPluginError.budget = error else { return XCTFail("\(error)") }
+        }
+    }
+
+    func testEngineOneEightDoublesTheSoundBudget() throws {
+        let decode: LoomPluginPackage.DecodeAudio = { _, _, _ in self.payload(seconds: 0.01) }
+        var many: [String: Data] = [:]
+        for i in 0..<(LoomPluginBudget.initial.audioAssets + 8) { many["assets/s\(i).wav"] = Self.wav(frames: 16 + i) }
+        let old = try files(sounds: many, source: "on invoke(input) {}\nText(\"a\")")
+        XCTAssertThrowsError(try LoomPluginPackage(files: old, compile: compile, decodeAudio: decode)) { error in
+            XCTAssertTrue(error.localizedDescription.contains("\"minimumEngineVersion\": \"1.8.0\""), error.localizedDescription)
+        }
+        var current = old
+        current["plugin.json"] = Data(String(decoding: old["plugin.json"]!, as: UTF8.self).replacingOccurrences(of: "\"minimumEngineVersion\":\"1.0.0\"", with: "\"minimumEngineVersion\":\"1.8.0\"").utf8)
+        let package = try LoomPluginPackage(files: current, compile: compile, decodeAudio: decode)
+        XCTAssertEqual(package.importedSounds.count, LoomPluginBudget.initial.audioAssets + 8)
+        XCTAssertEqual(LoomPluginEngine.required(package), LoomPluginEngine.characters)
+        XCTAssertEqual(LoomPluginBudget.doubled.audioAssets, 64)
+        XCTAssertEqual(LoomPluginBudget.doubled.audioBytes, 12 << 20)
+        XCTAssertEqual(LoomPluginBudget.doubled.decodedAudioBytes, 96 << 20)
+        for i in 0...LoomPluginBudget.doubled.audioAssets { many["assets/s\(i).wav"] = Self.wav(frames: 16 + i) }
+        var tooMany = try files(sounds: many, source: "on invoke(input) {}\nText(\"a\")")
+        tooMany["plugin.json"] = Data(String(decoding: tooMany["plugin.json"]!, as: UTF8.self).replacingOccurrences(of: "\"minimumEngineVersion\":\"1.0.0\"", with: "\"minimumEngineVersion\":\"1.8.0\"").utf8)
+        XCTAssertThrowsError(try LoomPluginPackage(files: tooMany, compile: compile, decodeAudio: decode)) { error in
+            guard case LoomPluginError.budget = error else { return XCTFail("\(error)") }
+            XCTAssertFalse(error.localizedDescription.contains("minimumEngineVersion"), error.localizedDescription)
         }
     }
 

@@ -18,9 +18,9 @@ public enum CommunityPickerLoomLibrary {
                   let context = LoomScreenController.owner(of: view)?.account as? any AccountContextProtocol else { return {} }
 
             let targets = context.engine.peers.updatedCommunitiesState()
-                |> mapToSignal { state -> Signal<[(id: String, details: Value)], NoError> in
+                |> mapToSignal { state -> Signal<(ids: [Value], details: [String: Value]), NoError> in
                     let ids = state.communityIds ?? []
-                    guard !ids.isEmpty else { return .single([]) }
+                    guard !ids.isEmpty else { return .single(([], [:])) }
                     for id in ids {
                         context.account.viewTracker.forceUpdateCachedPeerData(peerId: id)
                     }
@@ -28,21 +28,14 @@ public enum CommunityPickerLoomLibrary {
                         context.engine.data.subscribe(EngineDataMap(ids.map { TelegramEngine.EngineData.Item.Peer.Peer(id: $0) })),
                         context.engine.data.subscribe(EngineDataMap(ids.map { TelegramEngine.EngineData.Item.Peer.CachedData(id: $0) }))
                     ) |> map { peers, cachedData in
-                        ids.compactMap { id in
-                            guard let peer = peers[id] ?? nil, case let .community(community) = peer else { return nil }
-                            let cache = (cachedData[id] ?? nil) as? CachedCommunityData
-                            return (String(id.toInt64()), .record([
-                                "canManage": .bool(community.hasPermission(.manageLinkedPeers)),
-                                "linkedCount": .int(cache?.linkedPeers.count ?? 0),
-                            ]))
-                        }
+                        linkTargets(ids: ids, peers: peers, cachedData: cachedData)
                     }
                 }
             let subscription = (targets |> deliverOnMainQueue).start(next: { targets in
                 let limit = Int(context.appConfiguration.getGeneralValue("community_peers_limit", orElse: 100))
                 update(.record([
-                    "ids": .list(targets.map { .string($0.id) }),
-                    "details": .record(Dictionary(targets.map { ($0.id, $0.details) }, uniquingKeysWith: { first, _ in first })),
+                    "ids": .list(targets.ids),
+                    "details": .record(targets.details),
                     "limit": .int(limit),
                 ]))
             })
@@ -71,19 +64,7 @@ public enum CommunityPickerLoomLibrary {
             }
             let disposable = (context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId))
                 |> deliverOnMainQueue).start(next: { peer in
-                    let kind: String
-                    if case let .channel(channel) = peer, case .broadcast = channel.info {
-                        kind = "channel"
-                    } else if case .user = peer {
-                        kind = "bot"
-                    } else {
-                        kind = "group"
-                    }
-                    update(.record([
-                        "kind": .string(kind),
-                        "avatar": .string(images.update(peer?._asPeer())),
-                        "stackScale": .double(CommunitySubjectAvatar.stackScale),
-                    ]))
+                    update(linkSubject(peer: peer, avatar: images.update(peer?._asPeer()), stackScale: CommunitySubjectAvatar.stackScale))
                 })
             return { disposable.dispose() }
         }
@@ -98,6 +79,45 @@ public enum CommunityPickerLoomLibrary {
             LoomScreens.open("community.add", context: context, state: ["communityId": .string(String(id)), "peerId": .string(String(peerId.toInt64()))], presentation: .modal, onResult: { _ in completed() })
         }
         return libraries
+    }
+
+    static func linkTargets(ids: [PeerId], peers: [PeerId: EnginePeer?], cachedData: [PeerId: CachedPeerData?]) -> (ids: [Value], details: [String: Value]) {
+        var orderedIds: [Value] = []
+        var details: [String: Value] = [:]
+        orderedIds.reserveCapacity(ids.count)
+        details.reserveCapacity(ids.count)
+        for id in ids {
+            let key = String(id.toInt64())
+            orderedIds.append(.string(key))
+            guard details[key] == nil, case let .community(community)? = peers[id] ?? nil else { continue }
+            let cache = (cachedData[id] ?? nil) as? CachedCommunityData
+            details[key] = .record([
+                "canManage": .bool(community.hasPermission(.manageLinkedPeers)),
+                "linkedCount": cache.map { .int($0.linkedPeers.count) } ?? .null,
+            ])
+        }
+        return (orderedIds, details)
+    }
+
+    static func linkSubject(peer: EnginePeer?, avatar: String, stackScale: Double) -> Value {
+        let isBroadcast: Bool
+        if case let .channel(channel) = peer, case .broadcast = channel.info {
+            isBroadcast = true
+        } else {
+            isBroadcast = false
+        }
+        let isUser: Bool
+        if case .user = peer {
+            isUser = true
+        } else {
+            isUser = false
+        }
+        return .record([
+            "isBroadcast": .bool(isBroadcast),
+            "isUser": .bool(isUser),
+            "avatar": .string(avatar),
+            "stackScale": .double(stackScale),
+        ])
     }
 
     private static func completion(for call: LoomCall) -> (() -> Void)? {

@@ -1,4 +1,5 @@
 import ImageDecodeXPC
+import ImageCanvasUI
 import Cocoa
 import Localization
 import TGUIKit
@@ -10,6 +11,7 @@ import InputView
 import ChatUI
 import ChatModeTypes
 import AlertsUI
+import LockdownDialogs
 import LocalAgent
 import LockdownMode
 import LoomCore
@@ -18,6 +20,7 @@ import LoomTools
 import LoomTelegram
 import LoomUpdates
 import AIAssistantUI
+import NeuralActivityViews
 import SelectPeersUI
 import WebAppUI
 import ChatListUI
@@ -38,13 +41,14 @@ import TelegramLinks
 import EntertainmentUI
 import ShareUI
 import AvatarEditorUI
+import AvatarUI
 import MessageUtils
 import ThemeSettings
 import TelegramTheme
 import InAppSettings
 import AVFoundation
 import HTMLBubbles
-import InstantPageUI
+import InstantPageRendering
 import PaymentsUI
 import FetchManager
 import GalleryUI
@@ -67,6 +71,27 @@ private func enqueueAgentFile(_ context: any AccountContextProtocol, _ peerId: P
     }
     let container = MediaSenderContainer(path: path, caption: caption, isFile: kind == .document || kind == .audio)
     return Sender.enqueue(media: [container], context: context, peerId: peerId, replyId: replyId, threadId: threadId)
+}
+
+private func localAgentResetInfo(_ info: String) -> NSAttributedString {
+    let target = "dictator-telegram-permissions"
+    let colors = theme.colors
+    let text = info + "\n\n[" + L.aiAssistant.setupStageOpenDictator + "](" + target + ")"
+    let attributed = parseMarkdownIntoAttributedString(text, attributes: MarkdownAttributes(
+        body: MarkdownAttributeSet(font: .normal(.text), textColor: colors.darkGrayText),
+        bold: MarkdownAttributeSet(font: .bold(.text), textColor: colors.darkGrayText),
+        link: MarkdownAttributeSet(font: .medium(.text), textColor: colors.accent),
+        linkAttribute: { contents in
+            guard contents == target else {
+                return (NSAttributedString.Key.link.rawValue, LinkHooks.shared.markdownLink(contents))
+            }
+            return (NSAttributedString.Key.link.rawValue, inAppLink.callback(target, { _ in
+                AIAssistantService.openHarness(section: "telegram")
+            }))
+        }
+    )).mutableCopy() as! NSMutableAttributedString
+    attributed.detectBoldColorInString(with: .medium(.text))
+    return attributed
 }
 
 func installLocalAgentHooks() {
@@ -119,22 +144,41 @@ func installLocalAgentHooks() {
         }
         let categories: [(LockdownMode.Category, LockdownMode.Scope)] = [(.assistant, .baseline)] + (confirmation.lockdownCategory.map { [($0, .extended)] } ?? [])
         if let (category, scope) = categories.first(where: { LockdownMode.effectiveRule(for: $0.0, scope: $0.1) == .never }) ?? categories.first(where: { LockdownMode.effectiveRule(for: $0.0, scope: $0.1) == .ask }) {
+            if confirmation.handsOff {
+                answer(.declined)
+                return
+            }
             NSApp.activate(ignoringOtherApps: true)
             confirmLockdownCategory(for: context.window, category: category, scope: scope, title: confirmation.title, information: confirmation.text, action: confirmation.actionTitle, blockedInformation: L.lockdown.blockedAssistantAction, useLoomCaption: true, completion: { answer($0 ? .approved : .declined) })
             return
         }
-        if AIAssistantChats.shared(context: context).confirm(confirmation, completion: answer) {
+        if !confirmation.botWebsite, AIAssistantChats.shared(context: context).confirm(confirmation, mainChat: {
+            guard !context.isExternal, context.window.isKeyWindow, context.window.isVisible, !hasModals(context.window), context.window.attachedSheet == nil else { return nil }
+            let chat = context.bindings.rootNavigation().controller as? ChatController
+            return chat?.mode.customChatContents as? AIAssistantChatContents
+        }, completion: answer) {
             return
         }
         LocalAgentRemoteConfirmation.prompt(LocalAgentPendingConfirmation(confirmation, timeout: 170), show: { decide in
             NSApp.activate(ignoringOtherApps: true)
-            let data = ModalAlertData(title: confirmation.title, info: confirmation.text, ok: confirmation.actionTitle, mode: .confirm(text: L.alert.cancel, isThird: false))
-            return showDismissableModalAlert(for: context.window, data: data, completion: { _ in
-                decide(true)
+            let info = [confirmation.text, confirmation.oneTime?.text, confirmation.reset?.text].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n\n")
+            var data = ModalAlertData(title: confirmation.title, info: info, ok: confirmation.actionTitle, mode: .confirm(text: L.alert.cancel, isThird: false))
+            if confirmation.reset != nil {
+                data.attributedInfo = localAgentResetInfo(info)
+            }
+            if let always = confirmation.always {
+                data.options = [ModalAlertData.Option(string: always.label, isSelected: false)]
+            }
+            let window = modalWindowRedirect?(context.window) ?? context.window
+            if confirmation.draft?.tool == "send_message" {
+                window.makeKeyAndOrderFront(nil)
+            }
+            return showDismissableModalAlert(for: window, data: data, completion: { result in
+                decide(true, confirmation.always != nil && result.selected[0] == true)
             }, cancel: {
-                decide(false)
+                decide(false, false)
             }, onDeinit: {
-                decide(false)
+                decide(false, false)
             })
         }, completion: answer)
     }
@@ -153,7 +197,9 @@ func installLocalAgentHooks() {
         })
     }
     AppActions.register(.localAgentForumTopics) { context, peerId in
-        return chatListViewForLocation(chatListLocation: .forum(peerId: peerId), location: .Initial(100, nil), filter: nil, account: context.account) |> filter { !$0.list.isLoading } |> map { $0.list.items.reversed() }
+        let viewSignal: Signal<ChatListViewUpdate, NoError> = chatListViewForLocation(chatListLocation: .forum(peerId: peerId), location: .Initial(100, nil), filter: nil, account: context.account)
+        let loadedSignal: Signal<ChatListViewUpdate, NoError> = viewSignal |> filter { !$0.list.isLoading }
+        return loadedSignal |> map { $0.list.items.reversed() }
     }
     AppActions.register(.localAgentOpenLink) { context, link in
         guard let context = context as? AccountContext else {
@@ -183,16 +229,15 @@ func installLocalAgentHooks() {
         } else {
             update = context.engine.accountData.updateAccountPhoto(resource: resource, videoResource: nil, videoStartTimestamp: nil, markup: nil, mapResourceToAvatarSizes: sizes)
         }
-        return update
-            |> filter { status in
-                if case .complete = status {
-                    return true
-                }
-                return false
+        let completed: Signal<UpdatePeerPhotoStatus, UploadPeerPhotoError> = update |> filter { status in
+            if case .complete = status {
+                return true
             }
-            |> take(1)
-            |> map { _ in true }
-            |> `catch` { _ in .single(false) }
+            return false
+        }
+        let first: Signal<UpdatePeerPhotoStatus, UploadPeerPhotoError> = completed |> take(1)
+        let mapped: Signal<Bool, UploadPeerPhotoError> = first |> map { _ in true }
+        return mapped |> `catch` { _ -> Signal<Bool, NoError> in .single(false) }
     }
     AppActions.register(.localAgentJoinVoiceChat) { context, input in
         let (peerId, activeCall) = input
@@ -226,12 +271,14 @@ func installLocalAgentHooks() {
         }
     }
     hooks.updateStatus = {
-        return appUpdateStateSignal |> take(1) |> map { state -> [String: Any] in
+        let stateSignal: Signal<AppUpdateState, NoError> = appUpdateStateSignal |> take(1)
+        return stateSignal |> map { state -> [String: Any] in
             switch state.loadingState {
             case .nonInited, .initializing:
                 return ["state": "checking"]
             case let .loading(item, current, total):
-                return ["state": "downloading", "version": item.displayVersionString, "percent": total > 0 ? Int(Double(current) / Double(total) * 100) : 0]
+                let percent: Int = total > 0 ? Int(Double(current) / Double(total) * 100) : 0
+                return ["state": "downloading", "version": item.displayVersionString, "percent": percent]
             case let .hasUpdate(item):
                 return ["state": "available", "version": item.displayVersionString]
             case let .unarchiving(item):
@@ -250,8 +297,22 @@ func installLocalAgentHooks() {
     #endif
     AppActions.register(.localAgentAppAppearance) { context, _ in
         let accountManager = context.sharedContext.accountManager
-        return combineLatest(autoNightSettings(accountManager: accountManager) |> take(1), themeUnmodifiedSettings(accountManager: accountManager) |> take(1), SettingsAgentAppearance.themes(context: context)) |> deliverOnMainQueue |> map { night, settings, themes -> [String: Any] in
-            let mode = night.systemBased ? "system" : night.schedule != nil ? "scheduled" : settings.defaultIsDark ? "night" : "day"
+        let nightSignal: Signal<AutoNightThemePreferences, NoError> = autoNightSettings(accountManager: accountManager) |> take(1)
+        let themeSignal: Signal<ThemePaletteSettings, NoError> = themeUnmodifiedSettings(accountManager: accountManager) |> take(1)
+        let themesSignal = SettingsAgentAppearance.themes(context: context)
+        let combined = combineLatest(nightSignal, themeSignal, themesSignal)
+        let delivered = combined |> deliverOnMainQueue
+        return delivered |> map { night, settings, themes -> [String: Any] in
+            let mode: String
+            if night.systemBased {
+                mode = "system"
+            } else if night.schedule != nil {
+                mode = "scheduled"
+            } else if settings.defaultIsDark {
+                mode = "night"
+            } else {
+                mode = "day"
+            }
             var result: [String: Any] = ["mode": mode, "dark_now": theme.colors.isDark, "font_size": Int(settings.fontSize), "font_sizes": Array(11 ... 18), "bubbles": settings.bubbled]
             result["theme"] = themes.first(where: \.selected).map { $0.id } ?? NSNull()
             result["themes"] = themes.map { item -> [String: Any] in
@@ -320,12 +381,14 @@ func installLocalAgentHooks() {
         context.window.makeKeyAndOrderFront(nil)
     }
     AppActions.register(.localAgentSetAppAccent) { context, index in
-        return Signal<Void, NoError>.single(Void()) |> deliverOnMainQueue |> mapToSignal { _ in
+        let onMain: Signal<Void, NoError> = Signal<Void, NoError>.single(Void()) |> deliverOnMainQueue
+        return onMain |> mapToSignal { _ in
             return SettingsAgentAppearance.applyAccent(context: context, index: index)
         }
     }
     AppActions.register(.localAgentAppearanceCommand) { context, command in
-        return Signal<Void, NoError>.single(Void()) |> deliverOnMainQueue |> mapToSignal { _ -> Signal<LocalAgentAppearanceOutcome, NoError> in
+        let onMain: Signal<Void, NoError> = Signal<Void, NoError>.single(Void()) |> deliverOnMainQueue
+        return onMain |> mapToSignal { _ -> Signal<LocalAgentAppearanceOutcome, NoError> in
             let outcome: (String?) -> LocalAgentAppearanceOutcome = { problem in
                 problem.map { .failed($0) } ?? .done([:])
             }
@@ -431,7 +494,9 @@ func installLocalAgentHooks() {
             }
         }
         let premium = context.isPremium
-        return combineLatest(state, hidden, baseAppSettings(accountManager: context.sharedContext.accountManager) |> take(1)) |> map { state, hidden, settings -> LocalAgentChatTranslation? in
+        let baseSettings: Signal<BaseApplicationSettings, NoError> = baseAppSettings(accountManager: context.sharedContext.accountManager) |> take(1)
+        let combined: Signal<(ChatTranslationState?, Bool, BaseApplicationSettings), NoError> = combineLatest(state, hidden, baseSettings)
+        return combined |> map { state, hidden, settings -> LocalAgentChatTranslation? in
             guard let state, !state.fromLang.isEmpty else {
                 return nil
             }
@@ -475,7 +540,8 @@ func installLocalAgentHooks() {
         }
     }
     AppActions.register(.localAgentAutoDownload) { context, _ in
-        return automaticDownloadSettings(postbox: context.account.postbox) |> take(1) |> map { settings -> [String: Any] in
+        let settingsSignal: Signal<AutomaticMediaDownloadSettings, NoError> = automaticDownloadSettings(postbox: context.account.postbox) |> take(1)
+        return settingsSignal |> map { settings -> [String: Any] in
             func rule(_ peers: AutomaticMediaDownloadCategoryPeers, sized: Bool) -> [String: Any] {
                 var object: [String: Any] = ["private": peers.privateChats, "groups": peers.groupChats, "channels": peers.channels]
                 if sized, let size = peers.fileSize {
@@ -492,18 +558,18 @@ func installLocalAgentHooks() {
             return .single(false)
         }
         let resource = path.map { EngineMediaResource(LocalFileReferenceMediaResource(localFilePath: $0, randomId: arc4random64())) }
-        return context.engine.contacts.updateContactPhoto(peerId: peerId, resource: resource, videoResource: nil, videoStartTimestamp: nil, markup: nil, mode: suggest ? .suggest : .custom, mapResourceToAvatarSizes: { resource, representations in
+        let update: Signal<UpdatePeerPhotoStatus, UploadPeerPhotoError> = context.engine.contacts.updateContactPhoto(peerId: peerId, resource: resource, videoResource: nil, videoStartTimestamp: nil, markup: nil, mode: suggest ? .suggest : .custom, mapResourceToAvatarSizes: { resource, representations in
             return mapResourceToAvatarSizes(engine: context.engine, resource: resource, representations: representations)
         })
-            |> filter { status in
-                if case .complete = status {
-                    return true
-                }
-                return false
+        let completed: Signal<UpdatePeerPhotoStatus, UploadPeerPhotoError> = update |> filter { status in
+            if case .complete = status {
+                return true
             }
-            |> take(1)
-            |> map { _ in true }
-            |> `catch` { _ in .single(false) }
+            return false
+        }
+        let first: Signal<UpdatePeerPhotoStatus, UploadPeerPhotoError> = completed |> take(1)
+        let mapped: Signal<Bool, UploadPeerPhotoError> = first |> map { _ in true }
+        return mapped |> `catch` { _ -> Signal<Bool, NoError> in .single(false) }
     }
     AppActions.register(.localAgentSetAutoDownload) { context, input in
         let (enabled, rules) = input
@@ -543,12 +609,13 @@ func installLocalAgentHooks() {
         }
     }
     hooks.macLocation = {
-        return requestUserLocation(accuracy: kCLLocationAccuracyHundredMeters) |> map { result -> LocalAgentMacLocationResult in
+        let mapped: Signal<LocalAgentMacLocationResult, UserLocationError> = requestUserLocation(accuracy: kCLLocationAccuracyHundredMeters) |> map { result -> LocalAgentMacLocationResult in
             switch result {
             case let .success(location):
                 return .found(LocalAgentMacLocation(latitude: location.coordinate.latitude, longitude: location.coordinate.longitude, accuracy: location.horizontalAccuracy))
             }
-        } |> `catch` { error -> Signal<LocalAgentMacLocationResult, NoError> in
+        }
+        return mapped |> `catch` { error -> Signal<LocalAgentMacLocationResult, NoError> in
             switch error {
             case .denied, .restricted:
                 return .single(.unavailable(L.localAgent.hooksInstallLocationDenied))
@@ -579,7 +646,7 @@ func installLocalAgentHooks() {
     }
     LocalAgentWidgetHooks.install()
     AppActions.register(.localAgentScreenshot) { context, includeAssistant in
-        return Signal { subscriber in
+        let capture: Signal<Data?, NoError> = Signal<Data?, NoError> { subscriber in
             guard let context = context as? AccountContext else {
                 subscriber.putNext(nil)
                 subscriber.putCompletion()
@@ -605,26 +672,21 @@ func installLocalAgentHooks() {
                 subscriber.putCompletion()
             }
             return EmptyDisposable
-        } |> runOn(.mainQueue())
+        }
+        return capture |> runOn(.mainQueue())
     }
     hooks.loomTool = { name, params in
-        guard LocalAgentCatalog.assistantLoomTools.contains(name) else {
-            return ["ok": false, "error": "Use addon_* tools to build a Telegram add-on."]
-        }
-        guard let tools = LoomAgentScreens.tools else {
-            return ["ok": false, "error": "This Telegram build can't change its own screens."]
-        }
-        if name == "loom_write_screen" || name == "loom_edit_screen", let id = params["id"] as? String, LoomScreenResolver.versioning?.screen(id).isEmpty == false {
-            return ["ok": false, "error": "Telegram received a newer version of \(id) without its source, so it can't be changed until the next Telegram update."]
-        }
-        let result = tools.call(name, params)
-        if result["installed"] as? Bool == true || name == "loom_revert_screen", let id = params["id"] as? String {
-            LoomDeveloperWindow.screenApplied(id)
-        }
-        return result
+        LoomAgentScreens.call(name, params)
     }
     hooks.loomPrepare = { completion in
         LoomAgentScreens.prepare(completion)
+    }
+    AppActions.register(.localAgentLoomApplied) { context, change in
+        let title = LoomScreenController.visible.first { $0.screenId == change.id }.map { $0.titleText ?? $0.defaultBarTitle } ?? ""
+        let history = try? LoomAgentScreens.tools?.host.history(id: change.id)
+        let shown = history.flatMap { history in history.versions.first { $0.version == history.current } }
+        let summary = shown.map { $0.request.isEmpty ? $0.summary : $0.request } ?? ""
+        AIAssistantChats.shared(context: context).designChanged(change, title: title, summary: summary)
     }
     AppActions.register(.localAgentAddonTool) { context, input in
         let (name, params, completion) = input
@@ -805,7 +867,8 @@ func installLocalAgentHooks() {
         guard let fetchManager = accountFetchManager(for: context) as? FetchManagerImpl else {
             return .single([])
         }
-        return fetchManager.entriesSummary |> take(1) |> map { entries in
+        let summarySignal: Signal<[FetchManagerEntrySummary], NoError> = fetchManager.entriesSummary |> take(1)
+        return summarySignal |> map { entries in
             entries.compactMap { entry -> LocalAgentActiveDownloadEntry? in
                 guard case let .messageId(messageId) = entry.id.locationKey else {
                     return nil
@@ -832,7 +895,8 @@ func installLocalAgentHooks() {
         guard let context = context as? AccountContext else {
             return .single(nil)
         }
-        let live = Signal<Void, NoError>.single(()) |> deliverOnMainQueue |> map { _ -> LocalAgentDraft? in
+        let onMain: Signal<Void, NoError> = Signal<Void, NoError>.single(()) |> deliverOnMainQueue
+        let live: Signal<LocalAgentDraft?, NoError> = onMain |> map { _ -> LocalAgentDraft? in
             guard !context.isExternal, let chat = context.bindings.rootNavigation().controller as? ChatController, chat.chatLocation.peerId == peerId, chat.mode == .history, chat.context.account.id == context.account.id else {
                 return nil
             }
@@ -844,8 +908,9 @@ func installLocalAgentHooks() {
             if let draft {
                 return .single(draft)
             }
-            return context.engine.peers.getOpaqueChatInterfaceState(peerId: peerId, threadId: nil) |> deliverOnMainQueue |> map { opaque -> LocalAgentDraft? in
-                let state = ChatInterfaceState.parse(opaque, peerId: peerId, context: context)
+            let opaqueSignal: Signal<OpaqueChatInterfaceState?, NoError> = context.engine.peers.getOpaqueChatInterfaceState(peerId: peerId, threadId: nil) |> deliverOnMainQueue
+            return opaqueSignal |> map { opaque -> LocalAgentDraft? in
+                let state = ChatInterfaceState.parse(opaque, peerId: peerId, threadId: nil, context: context)
                 return LocalAgentDraft(text: state?.inputState.inputText ?? "", isOpen: false, editingMessageId: state?.editState?.message.id.id, replyToMessageId: state?.replyMessageId?.messageId.id)
             }
         }
@@ -981,7 +1046,8 @@ func installLocalAgentHooks() {
         guard let context = context as? AccountContext else {
             return .single(.noFile)
         }
-        return agentLoadMessage(context, messageId) |> deliverOnMainQueue |> map { message -> LocalAgentDownloadStart in
+        let messageSignal: Signal<Message?, NoError> = agentLoadMessage(context, messageId) |> deliverOnMainQueue
+        return messageSignal |> map { message -> LocalAgentDownloadStart in
             guard let message, let file = message.effectiveMedia.compactMap({ $0 as? TelegramMediaFile }).first else {
                 return .noFile
             }
@@ -1002,7 +1068,8 @@ func installLocalAgentHooks() {
         guard let context = context as? AccountContext else {
             return .single(false)
         }
-        return agentLoadMessage(context, messageId) |> deliverOnMainQueue |> map { message -> Bool in
+        let messageSignal: Signal<Message?, NoError> = agentLoadMessage(context, messageId) |> deliverOnMainQueue
+        return messageSignal |> map { message -> Bool in
             guard let file = message?.effectiveMedia.compactMap({ $0 as? TelegramMediaFile }).first, context.account.postbox.mediaBox.completedResourceStoragePath(file.resource) != nil else {
                 return false
             }
@@ -1016,7 +1083,10 @@ func installLocalAgentHooks() {
         }
         let isPremium = context.isPremium
         let defaultName = TelegramApplicationIcons.Icon.defaultIconName
-        return combineLatest(context.dockControl.icons |> take(1), dockSettings(accountManager: context.sharedContext.accountManager) |> take(1)) |> map { icons, settings -> (icons: [LocalAgentAppIcon], premium: Bool) in
+        let iconsSignal: Signal<TelegramApplicationIcons, NoError> = context.dockControl.icons |> take(1)
+        let settingsSignal: Signal<DockSettings, NoError> = dockSettings(accountManager: context.sharedContext.accountManager) |> take(1)
+        let combined: Signal<(TelegramApplicationIcons, DockSettings), NoError> = combineLatest(iconsSignal, settingsSignal)
+        return combined |> map { icons, settings -> (icons: [LocalAgentAppIcon], premium: Bool) in
             let selected = settings.iconSelected ?? defaultName
             var list = icons.icons.compactMap { icon -> LocalAgentAppIcon? in
                 guard let file = icon.file.fileName else {
@@ -1034,7 +1104,8 @@ func installLocalAgentHooks() {
         return updateDockSettings(accountManager: context.sharedContext.accountManager, { $0.withUpdatedIcon(file) })
     }
     AppActions.register(.localAgentDoNotTranslateRead) { context, _ in
-        baseAppSettings(accountManager: context.sharedContext.accountManager) |> take(1) |> map { $0.doNotTranslate }
+        let settingsSignal: Signal<BaseApplicationSettings, NoError> = baseAppSettings(accountManager: context.sharedContext.accountManager) |> take(1)
+        return settingsSignal |> map { $0.doNotTranslate }
     }
     AppActions.register(.localAgentDoNotTranslateWrite) { context, languages in
         updateBaseAppSettingsInteractively(accountManager: context.sharedContext.accountManager) { $0.withUpdatedDoNotTranslate(languages) }
@@ -1043,7 +1114,8 @@ func installLocalAgentHooks() {
         guard let context = context as? AccountContext else {
             return .single(false)
         }
-        return agentLoadMessage(context, messageId) |> deliverOnMainQueue |> map { message -> Bool in
+        let messageSignal: Signal<Message?, NoError> = agentLoadMessage(context, messageId) |> deliverOnMainQueue
+        return messageSignal |> map { message -> Bool in
             guard let message, message.effectiveMedia.contains(where: { $0 is TelegramMediaImage || ($0 as? TelegramMediaFile)?.isVideo == true }) else {
                 return false
             }
@@ -1073,7 +1145,9 @@ func installLocalAgentHooks() {
             let reference = ImageMediaReference.message(message: MessageReference(message), media: image).resourceReference(representation.resource)
             let loaded = Signal<String, NoError> { subscriber in
                 let fetch = fetchedMediaResource(mediaBox: mediaBox, userLocation: .peer(message.id.peerId), userContentType: .image, reference: reference).start()
-                let data = (mediaBox.resourceData(representation.resource) |> filter { $0.complete } |> take(1)).start(next: { data in
+                let completed: Signal<MediaResourceData, NoError> = mediaBox.resourceData(representation.resource) |> filter { $0.complete }
+                let firstData: Signal<MediaResourceData, NoError> = completed |> take(1)
+                let data = firstData.start(next: { data in
                     subscriber.putNext(data.storagePath)
                     subscriber.putCompletion()
                 })
@@ -1082,24 +1156,24 @@ func installLocalAgentHooks() {
                     data.dispose()
                 }
             }
-            return loaded |> deliverOn(Queue(queue: ImageDecodeClient.synchronousQueue)) |> mapToSignal { path -> Signal<LocalAgentRecognition?, NoError> in
+            let deliveredLoaded: Signal<String, NoError> = loaded |> deliverOn(Queue(queue: ImageDecodeClient.synchronousQueue))
+            return deliveredLoaded |> mapToSignal { path -> Signal<LocalAgentRecognition?, NoError> in
                 guard let imageData = MediaBoxContent.read(path: path), let source = remoteImageSourceCreateWithData(imageData as CFData, nil), let cgImage = remoteImageSourceCreateImageAtIndex(source, 0, nil) else {
                     return .single(nil)
                 }
-                return TextRecognizing.recognize(cgImage, postbox: context.account.postbox, stableId: image.imageId, failsWhenUnavailable: true)
-                    |> map(Optional.init)
-                    |> `catch` { _ -> Signal<TextRecognizing.Result?, NoError> in
+                let recognized: Signal<TextRecognizing.Result?, TextRecognizing.Error> = TextRecognizing.recognize(cgImage, postbox: context.account.postbox, stableId: image.imageId, failsWhenUnavailable: true) |> map(Optional.init)
+                let safeResult: Signal<TextRecognizing.Result?, NoError> = recognized |> `catch` { _ -> Signal<TextRecognizing.Result?, NoError> in
+                    return .single(nil)
+                }
+                return safeResult |> mapToSignal { result -> Signal<LocalAgentRecognition?, NoError> in
+                    guard let result else {
                         return .single(nil)
                     }
-                    |> mapToSignal { result -> Signal<LocalAgentRecognition?, NoError> in
-                        guard let result else {
-                            return .single(nil)
-                        }
-                        if case let .finish(_, text, barcodes) = result {
-                            return .single(LocalAgentRecognition(lines: text.map(\.text), codes: barcodes.map(\.payload)))
-                        }
-                        return .complete()
+                    if case let .finish(_, text, barcodes) = result {
+                        return .single(LocalAgentRecognition(lines: text.map(\.text), codes: barcodes.map(\.payload)))
                     }
+                    return .complete()
+                }
             }
         }
     }
@@ -1199,7 +1273,48 @@ private func currentAgentScreen(_ context: AccountContext) -> LocalAgentScreenSt
     let modal = topModalController(for: context.window)
     let controller: ViewController = modal ?? (isEmptyChatPane(navigation.controller) ? context.bindings.mainViewController : navigation)
     let screen = controller.agentScreen
-    return LocalAgentScreenState(kind: screen.kind, title: screen.title, peerId: screen.peerId.map { PeerId($0) }, visibleMessageIds: screen.visibleMessages.map { MessageId(peerId: PeerId($0.peerId), namespace: $0.namespace, id: $0.id) }, visibleText: screen.visibleText, isModal: modal != nil)
+    let contextNames = agentContextNames(controller, navigation: navigation, modal: modal)
+    return LocalAgentScreenState(kind: screen.kind, title: screen.title, peerId: screen.peerId.map { PeerId($0) }, visibleMessageIds: screen.visibleMessages.map { MessageId(peerId: PeerId($0.peerId), namespace: $0.namespace, id: $0.id) }, visibleText: screen.visibleText, isModal: modal != nil, contextNames: contextNames)
+}
+
+private func agentContextNames(_ controller: ViewController, navigation: NavigationViewController, modal: ViewController?) -> [String] {
+    var shown = forwardedAgentControllers(controller)
+    if controller === navigation {
+        shown += forwardedAgentControllers(navigation.controller)
+    }
+    var names = shown.flatMap(agentScreenContextNames)
+    if (shown + [modal ?? navigation.controller]).contains(where: { AIAssistantProtectedScreens.contains($0) }) {
+        names.append(AIAssistantProtectedScreens.screenName)
+    }
+    return names
+}
+
+private func forwardedAgentControllers(_ controller: ViewController) -> [ViewController] {
+    var chain: [ViewController] = []
+    var next: ViewController? = controller
+    while let current = next, chain.count < 8, !chain.contains(where: { $0 === current }) {
+        chain.append(current)
+        switch current {
+        case let main as MainViewController:
+            next = main.tabController.current
+        case let modal as ModalController:
+            next = modal.controller
+        case let navigation as NavigationViewController:
+            next = navigation.controller
+        default:
+            next = nil
+        }
+    }
+    return chain
+}
+
+private func agentScreenContextNames(_ controller: ViewController) -> [String] {
+    var names = [String(reflecting: type(of: controller))]
+    let screenId = (controller as? LoomScreenController)?.screenId ?? (controller as? LoomModalController)?.screen.screenId
+    if let screenId {
+        names.append(screenId.replacingOccurrences(of: ".", with: "_"))
+    }
+    return names
 }
 
 private func agentUIRoots(_ context: AccountContext) -> LocalAgentUIRoots {
@@ -1230,9 +1345,11 @@ private func agentUIRoots(_ context: AccountContext) -> LocalAgentUIRoots {
 }
 
 private var floatingAssistant: AIFloatingAssistant?
+private var floatingAssistantRequest = 0
 
 func deactivateFloatingAssistant() {
     floatingVisibilityDisposable.set(nil)
+    floatingAssistantRequest += 1
     floatingAssistant = nil
     agentBackgroundAccountsDisposable.set(nil)
     agentPendingBackgroundAccounts.removeAll()
@@ -1310,6 +1427,10 @@ private func attachAgentBackgroundAccounts(current: AccountContext) {
     if let previous = agentBackgroundContexts.removeValue(forKey: currentId) {
         service.detach(background: String(previous.peerId.toInt64()))
         AIAssistantChats.detachBackground(account: previous.peerId.toInt64())
+    }
+    let attached = service.backgroundAccounts
+    for (id, context) in agentBackgroundContexts where !attached.contains(String(id)) {
+        service.attach(background: context)
     }
     agentBackgroundAccountsDisposable.set((current.sharedContext.activeAccounts |> deliverOnMainQueue).startStrict(next: { [weak current] accounts in
         guard let current else {
@@ -1396,15 +1517,27 @@ private func observeChatUsage(context: AccountContext) {
 
 private let floatingLockDisposable = MetaDisposable()
 private let floatingVisibilityDisposable = MetaDisposable()
+private var pairingActiveObserver: NSObjectProtocol?
 
 func activateAIAssistant(context: AccountContext) {
     let service = AIAssistantService.shared
     AIAssistantChats.activate(context: context)
     attachAgentBackgroundAccounts(current: context)
-    floatingVisibilityDisposable.set((combineLatest(service.enabled, service.connection |> map { $0 != .notRunning } |> distinctUntilChanged) |> map { $0 && $1 } |> distinctUntilChanged |> deliverOnMainQueue).start(next: { [weak context] shown in
+    let connected: Signal<Bool, NoError> = service.connection |> map { $0 != .notRunning }
+    let distinctConnected: Signal<Bool, NoError> = connected |> distinctUntilChanged
+    let visible: Signal<Bool, NoError> = combineLatest(service.enabled, distinctConnected) |> map { enabled, isConnected in
+        enabled && isConnected
+    }
+    let distinctVisible: Signal<Bool, NoError> = visible |> distinctUntilChanged
+    let mainVisible: Signal<Bool, NoError> = distinctVisible |> deliverOnMainQueue
+    floatingVisibilityDisposable.set(mainVisible.start(next: { [weak context] shown in
         guard let context else { return }
+        floatingAssistantRequest += 1
         if shown {
-            if floatingAssistant == nil {
+            guard floatingAssistant == nil else { return }
+            let request = floatingAssistantRequest
+            performAfterNextFrameCommit { [weak context] in
+                guard let context, request == floatingAssistantRequest, floatingAssistant == nil else { return }
                 floatingAssistant = AIFloatingAssistant(context: context, window: context.window)
             }
         } else {
@@ -1416,12 +1549,31 @@ func activateAIAssistant(context: AccountContext) {
             AIFloatingAssistant.isLocked = locked
         }))
     }
-    service.onPairingRequested = { [weak context] in
-        guard let context,
-              !activeModalControllers(for: context.window).contains(where: { ($0 as? LoomModalController)?.screen.screenId == "ai.connect" }),
-              let controller = LoomScreens.modal("ai.connect", context: context) else { return }
+    service.presentPairingRequest = { [weak context] in
+        guard let context else { return false }
+        if activeModalControllers(for: context.window).contains(where: { ($0 as? LoomModalController)?.screen.screenId == "ai.connect" }) {
+            NSApp.activate(ignoringOtherApps: true)
+            context.window.deminiaturize(nil)
+            context.window.makeKeyAndOrderFront(nil)
+            return true
+        }
+        if (NSApp.delegate as? AppDelegate)?.deferUntilPasscodeUnlock({
+            AIAssistantService.shared.refreshPairingPrompt(force: true)
+        }) == true {
+            return false
+        }
+        guard let controller = LoomScreens.modal("ai.connect", context: context) else { return false }
+        NSApp.activate(ignoringOtherApps: true)
+        context.window.deminiaturize(nil)
+        context.window.makeKeyAndOrderFront(nil)
         _ = NSApp.requestUserAttention(.informationalRequest)
         showModal(with: controller, for: context.window)
+        return true
+    }
+    if pairingActiveObserver == nil {
+        pairingActiveObserver = NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
+            AIAssistantService.shared.refreshPairingPrompt(force: true)
+        }
     }
     service.relaunchHarness = {
         guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "org.telegram.agent-harness") else {
@@ -1437,6 +1589,7 @@ func activateAIAssistant(context: AccountContext) {
         }
     }
     service.start()
+    service.refreshPairingPrompt(force: true)
     LocalAgentUsageCollector.shared.start()
     observeChatUsage(context: context)
     LocalAgentActionService.shared.onAssistantMessage = { [weak context] text, widget, file, chat, about in
@@ -2042,7 +2195,7 @@ func observeAIAssistantGroupCall(_ value: GroupCallContext?) {
         }
     })
     feed.start()
-    let speakerPeers = (combineLatest(call.members, call.joinAsPeerIdValue) |> map { members, me -> [String: Peer] in
+    let memberPeers: Signal<[String: Peer], NoError> = combineLatest(call.members, call.joinAsPeerIdValue) |> map { members, me -> [String: Peer] in
         var result: [String: Peer] = [:]
         for participant in members?.participants ?? [] {
             if let peer = participant.peer {
@@ -2050,7 +2203,12 @@ func observeAIAssistantGroupCall(_ value: GroupCallContext?) {
             }
         }
         return result
-    } |> distinctUntilChanged(isEqual: { $0.mapValues(\.id) == $1.mapValues(\.id) }) |> deliverOnMainQueue).start(next: { peers in
+    }
+    let distinctPeers: Signal<[String: Peer], NoError> = memberPeers |> distinctUntilChanged(isEqual: { lhs, rhs in
+        lhs.mapValues(\.id) == rhs.mapValues(\.id)
+    })
+    let deliveredPeers: Signal<[String: Peer], NoError> = distinctPeers |> deliverOnMainQueue
+    let speakerPeers = deliveredPeers.start(next: { peers in
         AIAssistantCallListener.setSpeakerPeers(peers, key: key)
     })
     let observers = DisposableSet()
@@ -2455,6 +2613,17 @@ func installAIAssistantHooks() {
         }
         return AIFloatingMessageTarget(message: target.message, rect: target.rect, view: target.view, overlay: target.overlay, cornerRadius: target.cornerRadius, behind: target.behind, makeShape: target.makeShape, shape: target.shape, quote: AIFloatingMessageTarget.quote(target.message, chat: peer))
     }
+    AIFloatingAssistant.peerDropTarget = { window, point in
+        guard let target = PeerDropTarget.resolve(in: window, atWindowPoint: point) else {
+            return nil
+        }
+        switch target.item {
+        case let .peer(peer):
+            return AIFloatingPeerDropMatch(item: .peer(peer), rect: target.rect, cornerRadius: target.cornerRadius)
+        case let .message(message, chat):
+            return AIFloatingPeerDropMatch(item: .message(message, chat: chat), rect: target.rect, cornerRadius: target.cornerRadius)
+        }
+    }
     AIAssistantChats.open = { context, contents, animated in
         openAIAssistantChat(context.concrete, contents: contents, animated: animated)
     }
@@ -2613,25 +2782,40 @@ func installAIAssistantHooks() {
         guard DictatorInstaller.runsOnThisMac else {
             return .single(nil)
         }
-        return combineLatest(queue: .mainQueue(), DictatorInstaller.shared.state, service.enabled |> distinctUntilChanged, service.connection) |> map { state, enabled, connection -> String? in
+        return combineLatest(queue: .mainQueue(), DictatorInstaller.shared.state, service.enabled |> distinctUntilChanged, service.connection) |> map { state, enabled, connection -> Value? in
+            var value: [String: Value] = ["installed": .bool(state.app != nil), "enabled": .bool(enabled)]
             switch state.task {
-            case .checking where state.app == nil:
-                return L.localAgent.hooksInstallPreparing
+            case .checking:
+                value["task"] = "checking"
             case let .downloading(percent):
-                return L.localAgent.hooksInstallDownloading("\(percent)%")
+                value["task"] = "downloading"
+                value["percent"] = .int(percent)
             case .installing:
-                return L.localAgent.hooksInstallInstalling
+                value["task"] = "installing"
             default:
                 break
             }
-            guard state.app != nil else {
-                return L.localAgent.hooksInstallInstall
+            switch connection {
+            case .notRunning:
+                value["connection"] = .record(["kind": "notRunning"])
+            case .unreachable:
+                value["connection"] = .record(["kind": "unreachable"])
+            case let .connected(status):
+                value["connection"] = .record([
+                    "kind": "connected", "paired": .bool(status.paired), "hasKey": .bool(status.hasKey),
+                    "signInEnded": .bool(status.signInEnded), "phase": .string(status.phase.rawValue), "ready": .bool(status.ready),
+                ])
             }
-            return enabled ? connection.settingsText : L.localAgent.hooksInstallOpen
+            return .record(value)
         } |> distinctUntilChanged
     }
     AppActions.register(.settingsDictatorOpen) { context, _ in
         let context = context.concrete
+        if AIAssistantService.shared.currentConnection.status.map({ $0.pairingRequested && !$0.paired }) == true {
+            AIAssistantService.shared.refreshPairingPrompt(force: true)
+            return
+        }
+        AIAssistantService.shared.refresh()
         if let controller = DictatorModalController(context: context) {
             showModal(with: controller, for: context.window)
         }
@@ -2958,9 +3142,47 @@ enum LoomAgentScreens {
         return Dictionary(screens.map { ($0.id, $0.url) }, uniquingKeysWith: { first, _ in first })
     }()
 
+    static let sources = LoomSourceCatalog()
+
     static func screens() -> [String: URL] {
         let all = bundledSources.isEmpty ? baseline : bundledSources
-        return all.filter { !LocalAgentActionDispatcher.isLockedScreen($0.key) }
+        var listed = all.filter { !LocalAgentActionDispatcher.isLockedScreen($0.key) }
+        for id in sources.moduleIDs where sources.lockReason(of: id) == nil {
+            listed[id] = sources.url(of: id)
+        }
+        return listed
+    }
+
+    static func installSources() {
+        LoomScreenResolver.sources = sources
+        guard let directory = telegramLoomUI.resolver.directory else {
+            return
+        }
+        DispatchQueue.global(qos: .utility).async {
+            let names = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
+            let changed = Set(names.filter { $0.hasSuffix(".loom") && !LoomOverrideWatcher.isTemplate($0) && $0 != "components.loom" }.map { String($0.dropLast(".loom".count)) })
+            guard bundledSources.isEmpty else {
+                sources.update(screens: bundledSources)
+                let parts = changed.filter { sources.isModule($0) }
+                if !parts.isEmpty {
+                    LoomOverrideWatcher.shared(directory).notify(parts)
+                }
+                return
+            }
+            let screens = Set(LoomScreenCatalog.bundledScreens().map { $0.id })
+            let parts = changed.filter { !screens.contains($0) }
+            guard !parts.isEmpty else {
+                return
+            }
+            DispatchQueue.main.async {
+                prepare { problem in
+                    guard problem == nil else {
+                        return
+                    }
+                    LoomOverrideWatcher.shared(directory).notify(parts)
+                }
+            }
+        }
     }
 
     static let tools: LoomAgentTools? = {
@@ -2980,12 +3202,151 @@ enum LoomAgentScreens {
             strings: { LoomEditorTools.englishStrings },
             signer: telegramLoomUI.resolver.signer,
             requireSignatures: telegramLoomUI.resolver.requireSignatures,
-            grantsAppAccess: telegramLoomUI.resolver.grantsAppAccess
+            grantsAppAccess: telegramLoomUI.resolver.grantsAppAccess,
+            userPrelude: telegramLoomUI.resolver.userPrelude
         )
         host.drafts = (read: { LoomDeveloperWindow.draft(of: $0) }, write: { LoomDeveloperWindow.writeDraft(id: $0, source: $1) })
         LocalAgentActionDispatcher.draftsScreen = { LoomDeveloperWindow.isEditing(screen: $0) }
         return LoomAgentTools(host: host)
     }()
+
+    static let changes: Set<String> = ["loom_write_screen", "loom_edit_screen", "loom_revert_screen", "loom_undo", "loom_redo", "loom_goto"]
+
+    static func call(_ name: String, _ params: [String: Any]) -> [String: Any] {
+        guard LocalAgentCatalog.assistantLoomTools.contains(name) else {
+            return ["ok": false, "error": "Use addon_* tools to build a Telegram add-on."]
+        }
+        guard let tools else {
+            return ["ok": false, "error": "This Telegram build can't change its own screens."]
+        }
+        if name == "loom_current_screen" {
+            return current(tools: tools)
+        }
+        if changes.contains(name), let id = params["id"] as? String, LocalAgentActionDispatcher.isLockedScreen(id) {
+            return ["ok": false, "error": "\(id) is a locked screen: sign-in, passcode, proxy, recovery, payments and privacy screens can't be changed"]
+        }
+        if ["loom_write_screen", "loom_edit_screen", "loom_undo", "loom_redo", "loom_goto"].contains(name), let id = params["id"] as? String, LoomScreenResolver.versioning?.screen(id).isEmpty == false {
+            return ["ok": false, "error": "Telegram received a newer version of \(id) without its source, so it can't be changed until the next Telegram update."]
+        }
+        let result = tools.call(name, params)
+        if result["version"] != nil, let id = params["id"] as? String {
+            LoomDeveloperWindow.screenApplied(id)
+        }
+        return result
+    }
+
+    static func perform(_ name: String, _ params: [String: Any], completion: @escaping ([String: Any]) -> Void) {
+        let run = { DispatchQueue.main.async { completion(call(name, params)) } }
+        guard !LocalAgentActionDispatcher.loomToolsWithoutSources.contains(name), params["id"] as? String != LoomOverrideHistory.componentsID else {
+            return run()
+        }
+        DispatchQueue.main.async {
+            prepare { problem in
+                guard let problem else { return run() }
+                DispatchQueue.main.async { completion(["ok": false, "error": problem]) }
+            }
+        }
+    }
+
+    static func current(tools: LoomAgentTools) -> [String: Any] {
+        let changeable: (String) -> Bool = { id in sources.isModule(id) && sources.lockReason(of: id) == nil }
+        guard let context = appDelegate?.activeContext(for: nil), let report = LocalAgentScreenPicker.report(visibleScreens(context, tools: tools), source: { moduleSource($0, tools: tools) }, changeable: changeable) else {
+            return ["ok": false, "error": "No Telegram screen that can be changed is open. Ask the user which screen they mean, or pick one with loom_list_screens."]
+        }
+        return report
+    }
+
+    private struct ShownDocument {
+        let id: String
+        let view: NSView
+        let controller: LoomScreenController?
+        let document: Document
+        let title: String
+        let overridden: Bool
+    }
+
+    private static func shownDocuments(in window: NSWindow) -> [ShownDocument] {
+        var shown: [ShownDocument] = []
+        for controller in LoomScreenController.visible {
+            guard let id = controller.screenId, let view = controller.loomView, view.window === window, !view.isHiddenOrHasHiddenAncestor else {
+                continue
+            }
+            var overridden = false
+            if case .override = controller.origin {
+                overridden = true
+            }
+            shown.append(ShownDocument(id: id, view: view, controller: controller, document: controller.document, title: controller.titleText ?? controller.defaultBarTitle, overridden: overridden))
+        }
+        for embedded in LoomEmbeddedScreen.visible where embedded.view.window === window {
+            guard let id = embedded.source.id, !shown.contains(where: { $0.view === embedded.view }) else {
+                continue
+            }
+            shown.append(ShownDocument(id: id, view: embedded.view, controller: nil, document: embedded.document, title: "", overridden: embedded.isOverridden))
+        }
+        return shown
+    }
+
+    private static func isChrome(_ document: Document) -> Bool {
+        document.meta["chrome"]?.isTruthy == true
+    }
+
+    private static func pointer(in window: NSWindow) -> NSPoint? {
+        let location = NSEvent.mouseLocation
+        guard NSWindow.windowNumber(at: location, belowWindowWithWindowNumber: 0) == window.windowNumber else {
+            return nil
+        }
+        return window.convertPoint(fromScreen: location)
+    }
+
+    static func visibleScreens(_ context: AccountContext, tools: LoomAgentTools) -> [LocalAgentVisibleScreen] {
+        var window: NSWindow = context.window
+        if let key = NSApp.keyWindow, key !== context.window, shownDocuments(in: key).contains(where: { !isChrome($0.document) }) {
+            window = key
+        }
+        let shown = shownDocuments(in: window)
+        let modal = (window as? Window).flatMap { topModalController(for: $0) } as? LoomModalController
+        var top: ViewController?
+        if window === context.window {
+            let navigation = context.bindings.rootNavigation()
+            top = isEmptyChatPane(navigation.controller) ? context.bindings.mainViewController : navigation.controller
+        }
+        let responder = window.firstResponder as? NSView
+        let point = pointer(in: window)
+        let frames = shown.map { $0.view.convert($0.view.bounds, to: nil) }
+        func area(_ index: Int) -> CGFloat {
+            frames[index].width * frames[index].height
+        }
+        var screens: [LocalAgentVisibleScreen] = []
+        for (index, item) in shown.enumerated() {
+            let container = shown.indices.filter { $0 != index && shown[$0].view !== item.view && item.view.isDescendant(of: shown[$0].view) }.min { area($0) < area($1) }
+            let kind: LocalAgentVisibleScreen.Kind
+            if let modal, item.controller === modal.screen {
+                kind = .modal
+            } else {
+                kind = item.controller == nil ? .embedded : .screen
+            }
+            let locked = LocalAgentActionDispatcher.isLockedScreen(item.id) || item.document.meta["sensitive"]?.isTruthy == true || tools.host.changeRefusal(id: item.id) != nil
+            let inTopPane = top.map { item.controller === $0 || item.view.isDescendant(of: $0.view) } ?? false
+            screens.append(LocalAgentVisibleScreen(
+                id: item.id,
+                title: item.title,
+                kind: kind,
+                frame: frames[index],
+                locked: locked,
+                overridden: item.overridden,
+                chrome: isChrome(item.document),
+                parent: container.map { shown[$0].id },
+                focused: responder?.isDescendant(of: item.view) == true,
+                underPointer: point.map { frames[index].contains($0) } ?? false,
+                inTopPane: inTopPane
+            ))
+        }
+        return screens
+    }
+
+    private static func moduleSource(_ id: String, tools: LoomAgentTools) -> String? {
+        tools.host.source(of: id) ?? sources.source(of: id)?.text
+    }
 
     static func prepare(_ completion: @escaping (String?) -> Void) {
         let served = LoomUpdater.shared?.store.servedHashes ?? [:]
@@ -3016,6 +3377,11 @@ enum LoomAgentScreens {
         if let catalog {
             baseline = catalog.sources(served: served)
             preparedFor = served
+            sources.update(screens: baseline) { url, data in
+                if catalog.digest(of: url) != LoomUpdateFormat.sha256(data) {
+                    throw LoomOverrideError("\(url.lastPathComponent) is not the signed source of this build")
+                }
+            }
         } else {
             let previous = preparedFor ?? [:]
             baseline = baseline.filter { served[$0.key] == previous[$0.key] }
@@ -3071,6 +3437,10 @@ enum LoomAgentRedo {
 func installLoomAgentScreens() {
     LoomScreenResolver.lockedScreen = { id in
         LocalAgentActionDispatcher.isLockedScreen(id)
+    }
+    LoomAgentScreens.installSources()
+    LoomDeveloperHooks.screenTool = { name, params, completion in
+        LoomAgentScreens.perform(name, params, completion: completion)
     }
     LoomScreenVersions.onPending = { records in
         LoomAgentRedo.request(records)

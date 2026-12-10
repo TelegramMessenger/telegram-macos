@@ -1,6 +1,7 @@
 import AppKit
 import XCTest
 import TGUIKit
+@testable import TelegramMediaImages
 @testable import TelegramMediaUtils
 
 final class FileExtensionThumbnailTests: XCTestCase {

@@ -14,7 +14,7 @@ meta returnKey = "action"
 import ui
 import walletPeerBalance
 
-state data = ["own": false, "showsInfo": false, "walletAvailable": true, "name": "", "hasBalance": false, "balance": "", "address": ""] from walletPeerBalance.state()
+state data = nil from walletPeerBalance.state()
 state viewportWidth = 400
 state backdropShown = false
 state buttonShown = false
@@ -23,6 +23,28 @@ state noticeJob = nil
 state backdropInset = 0
 state backdropTrack = ["opacity": [0, 0], "times": [0, 1], "duration": 0.001, "since": 0]
 state buttonTrack = ["y": [0, 0], "opacity": [0, 0], "times": [0, 1], "duration": 0.001, "since": 0]
+
+func isOwnWallet(d) = d != nil && d.peerId == d.accountPeerId
+func showsWalletInfo(d) = d != nil && !isOwnWallet(d) && d.walletAddress == nil
+
+func groupGrams(digits, separator) {
+    let split = count(digits) - 3
+    return split <= 0 ? digits : groupGrams(substring(digits, 0, split), separator) + separator + substring(digits, split)
+}
+
+func trimFractionZeros(digits) = endsWith(digits, "0") ? trimFractionZeros(substring(digits, 0, count(digits) - 1)) : digits
+
+func gramsText(balance, decimalSeparator, groupingSeparator) {
+    let negative = balance < 0
+    let digits = negative ? substring(str(balance), 1) : str(balance)
+    let split = max(0, count(digits) - 9)
+    let whole = split == 0 ? "0" : substring(digits, 0, split)
+    let fullFraction = padStart(substring(digits, split), 9, "0")
+    let hundredths = substring(fullFraction, 0, 2)
+    let fraction = trimFractionZeros(whole == "0" && hundredths == "00" ? fullFraction : hundredths)
+    let amount = (negative ? "-" : "") + groupGrams(whole, groupingSeparator) + (fraction == "" ? "" : decimalSeparator + fraction)
+    return amount == "1" ? l10n("TonAmountFormat.Gram", amount) : l10n("TonAmountFormat.Grams", amount)
+}
 
 on enter(t) {
     noticeJob.cancel()
@@ -52,13 +74,13 @@ on dim(track) {
 }
 
 on action() {
-    if data.own {
+    if isOwnWallet(data) {
         if data.walletAvailable {
             walletPeerBalance.openWallet()
         } else {
             ui.toast(l10n("Account.ViewController.WalletUnavailable"))
         }
-    } else if data.showsInfo {
+    } else if showsWalletInfo(data) {
         walletPeerBalance.info()
     } else {
         walletPeerBalance.send()
@@ -66,7 +88,7 @@ on action() {
 }
 
 on receive() {
-    if data.address != "" {
+    if (data.address ?? "") != "" {
         walletPeerBalance.receive()
     }
 }
@@ -79,14 +101,15 @@ ZStack {
 
     VStack(spacing: 0, alignment: .center) {
         let cardWidth = min(360, max(1, viewportWidth - 40))
-        let notice = data.own ? l10n("Wallet.PeerBalanceController.PublicBalanceNotice") : data.hasBalance ? l10n("Wallet.PeerBalanceController.PeerBalanceNotice", data.name, data.balance) : ""
-        let actionTitle = data.own ? l10n("Wallet.TransactionController.OpenMyMoney") : data.showsInfo ? l10n("Wallet.PeerBalanceController.HowDoesItWork") : l10n("PeerInfo.HeadItem.SendMoney")
+        let own = isOwnWallet(data)
+        let notice = own ? l10n("Wallet.PeerBalanceController.PublicBalanceNotice") : data.balance != nil ? l10n("Wallet.PeerBalanceController.PeerBalanceNotice", data.name, gramsText(data.balance, data.decimalSeparator, data.groupingSeparator)) : ""
+        let actionTitle = own ? l10n("Wallet.TransactionController.OpenMyMoney") : showsWalletInfo(data) ? l10n("Wallet.PeerBalanceController.HowDoesItWork") : l10n("PeerInfo.HeadItem.SendMoney")
         let bubble = color(light: "#252a33", dark: "#343840")
 
         if notice != "" {
             VStack(spacing: 0, alignment: .center) {
                 Text(notice).font(size: 13, weight: "medium").color("#ffffff").textAlign(.center).lineBreak(.balance).frame(maxWidth: max(1, cardWidth - 48))
-                    .padding(h: 14, v: 10)
+                    .padding(h: rowInset, v: 10)
                     .background(bubble).cornerRadius(10)
                     .border(color(light: "#ffffff14", dark: "#ffffff2e"), width: 0.5)
                 Path("M18 0 L10.4 6.2 Q9 7.4 7.6 6.2 L0 0 Z").fill(bubble).frame(width: 18, height: 7)

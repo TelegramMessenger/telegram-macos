@@ -99,7 +99,7 @@ ScrollView {
                             .accessibility("\(revenue) \(l10n("VoiceOver.Common.Stars"))", role: "staticText")
                     }.grow()
                 }.fillWidth().background(.card).cornerRadius(20, curve: "continuous").border(.separator, 1).clip()
-            }.padding(h: 20).fillWidth().id("stats")
+            }.padding(h: pageInset).fillWidth().id("stats")
         }
         SectionGap().frame(height: 10)
         VStack(spacing: 0) {
@@ -107,12 +107,12 @@ ScrollView {
                 .fillWidth().glass(radius: 20, tint: .accent, tintAlpha: 1)
                 .onTap { emit("join") }
                 .id("join")
-        }.padding(h: 20, v: 10).fillWidth()
+        }.padding(h: pageInset, v: 10).fillWidth()
         Text(l10n("AffiliateProgram.JoinTerms"))
             .font(.caption).color(.listGray).markdown()
             .textAlign(.center)
             .onLink { navigate.link(url) }
-            .padding(h: 20, top: 3, bottom: 4)
+            .padding(h: pageInset, top: 3, bottom: 4)
             .fillWidth()
             .id("terms")
         Spacer().frame(height: 20)

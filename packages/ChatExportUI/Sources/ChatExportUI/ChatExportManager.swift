@@ -1,5 +1,4 @@
 import Cocoa
-import TelegramMediaUtils
 import Postbox
 import TelegramCore
 import MtProtoKit
@@ -8,14 +7,11 @@ import TGUIKit
 import Localization
 import TelegramTheme
 import TelegramContext
+import HiddenChatHooks
 import InputDataUI
-import AlertsUI
-import FilePanels
-import MessageTextUtils
+import BasicAlerts
 import TelegramUtils
 import ColorPalette
-import HiddenChats
-
 public struct ChatExportMediaTypes: OptionSet {
     public let rawValue: Int32
     public static let photos = ChatExportMediaTypes(rawValue: 1 << 0)
@@ -117,11 +113,31 @@ private func chatExportVerifiedRestriction(context: any AccountContextProtocol, 
     }
 }
 
+private extension Message {
+    var chatExportTextEntities: TextEntitiesMessageAttribute? {
+        for attr in attributes {
+            if let attr = attr as? TextEntitiesMessageAttribute {
+                return attr
+            }
+        }
+        return nil
+    }
+
+    var chatExportReplyAttribute: ReplyMessageAttribute? {
+        for attr in attributes {
+            if let attr = attr as? ReplyMessageAttribute {
+                return attr
+            }
+        }
+        return nil
+    }
+}
+
 private func chatExportSkipsMessage(_ message: Message) -> Bool {
     if message.containsSecretMedia || message.isCopyProtected() {
         return true
     }
-    if message.media.first is TelegramMediaAction, let replyAttribute = message.replyAttribute, let target = message.associatedMessages[replyAttribute.messageId] {
+    if message.media.first is TelegramMediaAction, let replyAttribute = message.chatExportReplyAttribute, let target = message.associatedMessages[replyAttribute.messageId] {
         return target.containsSecretMedia || target.isCopyProtected()
     }
     return false
@@ -488,7 +504,7 @@ private final class ChatExportRun {
 
     private func appendMessage(_ message: Message) throws {
         if message.media.first is TelegramMediaAction {
-            let (text, entities, _) = serviceMessageText(message, account: context.account)
+            let (text, entities) = AppActions.perform(.chatExportServiceMessageText, context, message) ?? ("", [])
             let html = ChatExportHtmlWriter.renderEntities(text: text, entities: entities)
             if format.includesHtml, !html.isEmpty {
                 try writer.appendService(id: message.id.id, html: html, timestamp: message.timestamp)
@@ -507,7 +523,7 @@ private final class ChatExportRun {
         if let richText = message.richText {
             textHtml = ChatExportHtmlWriter.renderInstantPage(richText.instantPage)
         } else {
-            textHtml = ChatExportHtmlWriter.renderEntities(text: message.text, entities: message.textEntities?.entities ?? [])
+            textHtml = ChatExportHtmlWriter.renderEntities(text: message.text, entities: message.chatExportTextEntities?.entities ?? [])
         }
 
         var forwarded: String?
@@ -515,7 +531,7 @@ private final class ChatExportRun {
             forwarded = info.author?.displayTitle ?? info.authorSignature ?? info.source?.displayTitle
         }
 
-        let replyToId = message.replyAttribute?.messageId.id
+        let replyToId = message.chatExportReplyAttribute?.messageId.id
 
         var editedSuffix: String?
         if message.attributes.contains(where: { ($0 as? EditedMessageAttribute)?.isHidden == false }) {
@@ -615,7 +631,7 @@ private final class ChatExportRun {
             if sanitized.contains(".") {
                 finalName = "\(message.id.id)_\(sanitized)"
             } else {
-                let resolvedExt = ext ?? fileExtenstion(file)
+                let resolvedExt = ext ?? (fileExt(file.mimeType) ?? file.fileName?.nsstring.pathExtension ?? "")
                 finalName = resolvedExt.isEmpty ? "\(message.id.id)_\(sanitized)" : "\(message.id.id)_\(sanitized).\(resolvedExt)"
             }
             return download(media: file, resource: file.resource, contentType: contentType, subdir: subdir, fileName: finalName, message: message, showProgress: true)
@@ -688,7 +704,7 @@ private final class ChatExportRun {
         var statusDisposable: Disposable?
         let mediaName = (media as? TelegramMediaFile)?.fileName ?? fileName
         if showProgress, let file = media as? TelegramMediaFile {
-            statusDisposable = chatMessageFileStatus(context: context, message: message, file: file).start(next: { status in
+            statusDisposable = (AppActions.perform(.chatExportFileStatus, context, (message, file)) ?? .never()).start(next: { status in
                 if case let .Fetching(_, progress) = status {
                     _ = progressValue.swap(progress)
                 }
@@ -932,7 +948,7 @@ private final class ChatExportRun {
             object["text"] = richText.instantPage.plainText
         } else {
             object["text"] = message.text
-            let entities = message.textEntities?.entities ?? []
+            let entities = message.chatExportTextEntities?.entities ?? []
             if !entities.isEmpty {
                 object["text_entities"] = ChatExportHtmlWriter.textEntitiesJSON(text: message.text, entities: entities)
             }
@@ -1776,7 +1792,7 @@ private final class FullExportRun {
                 }
             }
             var result: [ChatEntry] = []
-            let visibility = HiddenChatsContext.context(for: self.context.account).current
+            let visibility = FeatureHiddenChatsHooks.context(for: self.context.account).current
             for id in ids where visibility.isVisible(id) {
                 guard let peer = transaction.getPeer(id) else {
                     continue

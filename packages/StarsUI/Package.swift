@@ -4,8 +4,6 @@ import PackageDescription
 
 let deps: [(String, String)] = [
     ("SharedCore", "../SharedCore"),
-    ("HostedRows", "../HostedRows"),
-    ("HiddenChats", "../HiddenChats"),
     ("ChatModeTypes", "../ChatModeTypes"),
     ("InlineStickerLayer", "../InlineStickerLayer"),
     ("UniqueGiftBackground", "../UniqueGiftBackground"),
@@ -14,15 +12,15 @@ let deps: [(String, String)] = [
     ("InlineStickers", "../InlineStickers"),
     ("TelegramUtils", "../TelegramUtils"),
     ("InputDataUI", "../InputDataUI"),
+    ("HiddenChatHooks", "../HiddenChatHooks"),
+    ("FeatureNavigation", "../FeatureNavigation"),
     ("AvatarUI", "../AvatarUI"),
-    ("AlertsUI", "../AlertsUI"),
+    ("ModalAlerts", "../ModalAlerts"),
     ("TelegramMediaUtils", "../TelegramMediaUtils"),
     ("TelegramMedia", "../TelegramMedia"),
-    ("LocalAnimations", "../LocalAnimations"),
-    ("PremiumStatusUI", "../PremiumStatusUI"),
+    ("PremiumStatusViews", "../PremiumStatusViews"),
     ("SceneEffects", "../SceneEffects"),
     ("InAppPurchaseManager", "../InAppPurchaseManager"),
-    ("PremiumUI", "../PremiumUI"),
     ("InputTextView", "../InputTextView"),
     ("ShortPeerRow", "../ShortPeerRow"),
     ("AppAnalytics", "../AppAnalytics"),
@@ -52,6 +50,7 @@ let package = Package(
         .testTarget(
             name: "StarsUITests",
             dependencies: [
+                .product(name: "FeatureNavigation", package: "FeatureNavigation"),
                 "StarsUI",
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "InputDataUI", package: "InputDataUI"),

@@ -18,7 +18,8 @@ state width = 300
 state query = ""
 state collapsed = []
 state expanded = []
-state order = ["pinned", "projects", "groups", "recents", "agents", "automations", "tasks", "hooks"]
+state order = defaultSidebarOrder
+state savedOrder = nil
 state limit = 10
 state model = nil from assistantSidebar.state()
 state data = nil
@@ -34,11 +35,14 @@ func shown(key) = key == "agents" || key == "projects" || (key == "groups" && da
 func visibleSections() = filter(order, key => shown(key))
 func closed(key) = contains(collapsed, key)
 func visibleRows(items, key) = contains(expanded, key) ? items : slice(items, 0, limit)
-func recentDeletes() = filter(data.sections.recents, item => !item.main && !item.listed)
+func recentDeletes() = filter(data.sections.recents, item => !item.main && !listedInChatList(item))
 func menuItem(title, operation, item, value, icon) = actionItem(title, operation, item, value, icon, false)
 func actionItem(title, operation, item, value, icon, destructive) = ["title": title, "id": ["operation": operation, "item": item, "value": value], "icon": icon, "destructive": destructive]
 func separator() = ["separator": true]
-func chatListItem(row) = menuItem(l10n(row.listed ? "AIAssistant.ChatList.HideFromChatList" : "AIAssistant.ChatList.ShowInChatList"), row.kind == "agent" ? "agentChatList" : "chatList", row.id, !row.listed, row.listed ? "menu_hide" : "menu_show")
+func chatListItem(row) {
+    let listed = listedInChatList(row)
+    return menuItem(l10n(listed ? "AIAssistant.ChatList.HideFromChatList" : "AIAssistant.ChatList.ShowInChatList"), row.kind == "agent" ? "agentChatList" : "chatList", row.id, !listed, listed ? "menu_hide" : "menu_show")
+}
 func deleteItem(title, operation, item, value) = actionItem(text(title), operation, item, value, "menu_delete", true)
 func moveItems(row) = map(filter(data.sections.projects, project => project.id != row.project), project => menuItem(project.title, "move", row.id, project.id, "")) + (row.project != nil ? [menuItem(text("NoProject"), "move", row.id, nil, "")] : []) + [menuItem(text("NewProjectMenu"), "moveToNewProject", row.id, nil, "")]
 func chatMenu(row) = [menuItem(text("Profile"), "profile", row.id, true, "menu_show_info"), menuItem(text("Rename"), "nameChat", row.id, row.title, "menu_edit"), menuItem(text(row.pinned ? "Unpin" : "Pin"), "pin", row.id, !row.pinned, row.pinned ? "menu_unpin" : "menu_pin"), chatListItem(row)] + (row.main ? [] : [["title": text("MoveToProject"), "icon": "menu_folder", "items": moveItems(row)], separator(), deleteItem("Delete", "deleteChat", row.id, row.title)])
@@ -86,12 +90,20 @@ on tabComposePicked(operation) {
 }
 
 on change(slot) {
-    if slot == "model" { data = model == nil ? nil : sidebarData(model) }
+    if slot == "model" {
+        if savedOrder != nil {
+            order = restoreSidebarOrder(savedOrder)
+            savedOrder = nil
+        }
+        data = model == nil ? nil : sidebarData(model)
+    }
     if slot == "tabOnStage" { assistantTab.setTabShown(tabOnStage) }
 }
 
+func showsFloatingAssistantFooter() = tabPresentation.floatingAvailable && !tabPresentation.floatingShown
+
 on floatingChanged(shown) {
-    if tabPresentation.floatingAvailable && !tabPresentation.floatingShown && shown {
+    if showsFloatingAssistantFooter() && shown {
         assistantTab.setFloatingShown(shown)
     }
 }
@@ -323,7 +335,7 @@ component SectionHeader(key, total, first, clear) {
     VStack(spacing: 0) {
         if !first {
             ZStack(alignment: .top) {
-                Divider().color("secondary@0.16").fillWidth().margin(h: 20).offset(y: 6)
+                Divider().color("secondary@0.16").fillWidth().margin(h: pageInset).offset(y: 6)
             }.frame(height: 10).fillWidth()
         }
         ZStack(alignment: .leading) {
@@ -380,7 +392,7 @@ component FloatingAssistantFooter() {
                 .accessibility(l10n("AIAssistant.Tab.FloatingAssistant"))
                 .onChange { emit("floatingChanged", newValue) }
                 .onTap { emit("floatingChanged", !tabPresentation.floatingShown) }
-        }.padding(h: 20).fillWidth().fillHeight().pixelCenter()
+        }.padding(h: pageInset).fillWidth().fillHeight().pixelCenter()
     }.frame(height: 48).fillWidth().transition("fade")
 }
 
@@ -460,7 +472,7 @@ VStack(spacing: 0) {
     if tabChrome { TabHeader() }
     SidebarContent().grow()
     if tabChrome {
-        if tabPresentation.floatingAvailable && !tabPresentation.floatingShown { FloatingAssistantFooter() }
+        if showsFloatingAssistantFooter() { FloatingAssistantFooter() }
         Spacer().frame(height: tabPresentation.bottomInset ?? 0).id("tab-bottom-inset")
     }
 }.fillWidth().fillHeight()

@@ -7,7 +7,6 @@
         "items": [
           {
             "id": "t0",
-            "index": 0,
             "saveId": "100",
             "title": "Midnight City",
             "artist": "M83",
@@ -17,7 +16,6 @@
           },
           {
             "id": "t1",
-            "index": 1,
             "saveId": "101",
             "title": "Teardrop",
             "artist": "Massive Attack",
@@ -27,7 +25,6 @@
           },
           {
             "id": "t2",
-            "index": 2,
             "saveId": "102",
             "title": "Holocene",
             "artist": "Bon Iver",
@@ -37,7 +34,6 @@
           },
           {
             "id": "t3",
-            "index": 3,
             "saveId": "103",
             "title": "Intro",
             "artist": "The xx",
@@ -47,7 +43,6 @@
           },
           {
             "id": "t4",
-            "index": 4,
             "saveId": "104",
             "title": "Bloodbuzz Ohio",
             "artist": "The National",
@@ -57,7 +52,6 @@
           },
           {
             "id": "t5",
-            "index": 5,
             "saveId": "105",
             "title": "Retrograde",
             "artist": "James Blake",
@@ -67,7 +61,6 @@
           },
           {
             "id": "t6",
-            "index": 6,
             "saveId": "106",
             "title": "Night Owl",
             "artist": "Galimatias",
@@ -77,7 +70,6 @@
           },
           {
             "id": "t7",
-            "index": 7,
             "saveId": "107",
             "title": "Breathe",
             "artist": "Télépopmusik",
@@ -87,7 +79,6 @@
           },
           {
             "id": "t8",
-            "index": 8,
             "saveId": "108",
             "title": "Sunset Lover",
             "artist": "Petit Biscuit",
@@ -97,7 +88,6 @@
           },
           {
             "id": "t9",
-            "index": 9,
             "saveId": "109",
             "title": "Ocean Eyes",
             "artist": "Billie Eilish",
@@ -107,7 +97,6 @@
           },
           {
             "id": "t10",
-            "index": 10,
             "saveId": "110",
             "title": "Youth",
             "artist": "Daughter",
@@ -117,7 +106,6 @@
           },
           {
             "id": "t11",
-            "index": 11,
             "saveId": "111",
             "title": "Motion Picture Soundtrack",
             "artist": "Radiohead",
@@ -127,7 +115,6 @@
           },
           {
             "id": "t12",
-            "index": 12,
             "saveId": "112",
             "title": "Re: Stacks",
             "artist": "Bon Iver",
@@ -137,7 +124,6 @@
           },
           {
             "id": "t13",
-            "index": 13,
             "saveId": "113",
             "title": "Two Weeks",
             "artist": "Grizzly Bear",
@@ -147,7 +133,6 @@
           },
           {
             "id": "t14",
-            "index": 14,
             "saveId": "114",
             "title": "Myth",
             "artist": "Beach House",
@@ -157,7 +142,6 @@
           },
           {
             "id": "t15",
-            "index": 15,
             "saveId": "115",
             "title": "Skinny Love",
             "artist": "Bon Iver",
@@ -169,7 +153,6 @@
         "mode": "profile",
         "title": "Taylor",
         "anchor": "",
-        "anchorIndex": null,
         "movable": false,
         "hasEarlier": false,
         "hasLater": false
@@ -179,16 +162,16 @@
       "value": {
         "trackId": "t0",
         "playing": true,
-        "hasBars": true,
+        "stopped": false,
         "title": "Midnight City",
         "artist": "M83",
         "clock": null,
-        "cover": "",
+        "cover": null,
         "saveId": "100",
         "progress": 0.38,
         "ranges": [],
-        "played": "01:32",
-        "remaining": "-02:31",
+        "played": 92,
+        "remaining": -151,
         "canPause": true,
         "previous": true,
         "next": true,
@@ -223,8 +206,7 @@
         "palette": {
           "top": "#8764e7",
           "bottom": "#374581",
-          "control": "#f2eeff",
-          "pattern": ""
+          "control": "#f2eeff"
         }
       }
     },
@@ -233,8 +215,7 @@
         "palette": {
           "top": "#8764e7",
           "bottom": "#374581",
-          "control": "#f2eeff",
-          "pattern": ""
+          "control": "#f2eeff"
         }
       },
       "actions": [
@@ -248,8 +229,7 @@
         "palette": {
           "top": "#8764e7",
           "bottom": "#374581",
-          "control": "#f2eeff",
-          "pattern": ""
+          "control": "#f2eeff"
         }
       },
       "actions": [
@@ -264,16 +244,16 @@
           "value": {
             "trackId": "t0",
             "playing": true,
-            "hasBars": true,
+            "stopped": false,
             "title": "Motion Picture Soundtrack (Live at the Royal Albert Hall, 2019 Remaster)",
             "artist": "Radiohead, Thom Yorke and the London Contemporary Orchestra",
             "clock": null,
-            "cover": "",
+            "cover": null,
             "saveId": "100",
             "progress": 0.38,
             "ranges": [],
-            "played": "01:32",
-            "remaining": "-02:31",
+            "played": 92,
+            "remaining": -151,
             "canPause": true,
             "previous": true,
             "next": true,
@@ -296,7 +276,6 @@
             "items": [
               {
                 "id": "t0",
-                "index": 0,
                 "saveId": "100",
                 "title": "Midnight City",
                 "artist": "M83",
@@ -306,7 +285,6 @@
               },
               {
                 "id": "t1",
-                "index": 1,
                 "saveId": "101",
                 "title": "Teardrop",
                 "artist": "Massive Attack",
@@ -316,7 +294,6 @@
               },
               {
                 "id": "t2",
-                "index": 2,
                 "saveId": "102",
                 "title": "Holocene",
                 "artist": "Bon Iver",
@@ -326,7 +303,6 @@
               },
               {
                 "id": "t3",
-                "index": 3,
                 "saveId": "103",
                 "title": "Intro",
                 "artist": "The xx",
@@ -336,7 +312,6 @@
               },
               {
                 "id": "t4",
-                "index": 4,
                 "saveId": "104",
                 "title": "Bloodbuzz Ohio",
                 "artist": "The National",
@@ -348,7 +323,6 @@
             "mode": "profile",
             "title": "Taylor",
             "anchor": "",
-            "anchorIndex": null,
             "movable": false,
             "hasEarlier": false,
             "hasLater": false

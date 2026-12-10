@@ -88,12 +88,12 @@ precondition(reader.isCancelled)
         service = (ROOT / 'packages/MediaDecodeXPC/Sources/MediaDecodeServer/MediaDecodeService.swift').read_text()
         self.assertIn('marker.advanced(by: 4)', service)
         self.assertIn('marker.advanced(by: 4)', client)
-        self.assertIn('request.cancel()', (ROOT / 'packages/TelegramMedia/Sources/IsolatedMediaInput.swift').read_text())
+        self.assertIn('request.cancel()', (ROOT / 'packages/LottiePlayer/Sources/LottiePlayer/IsolatedMediaInput.swift').read_text())
 
     def test_stream_pressure_is_retryable(self):
         service = (ROOT / 'packages/MediaDecodeXPC/Sources/MediaDecodeServer/MediaDecodeService.swift').read_text()
         client = (ROOT / 'packages/MediaDecodeXPC/Sources/MediaDecodeXPC/MediaDecodeClient.swift').read_text()
-        source = (ROOT / 'packages/TelegramMedia/Sources/IsolatedVideoSource.swift').read_text()
+        source = (ROOT / 'packages/LottiePlayer/Sources/LottiePlayer/IsolatedVideoSource.swift').read_text()
         self.assertIn('MediaDecodeLimits.busy', service)
         self.assertIn('id == MediaDecodeLimits.busy', client)
         self.assertIn('case .failure(.busy)', source)
@@ -140,8 +140,8 @@ budget.releaseWorking(owner: thumbnail)
         self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_sticker_busy_retries_then_opens_without_placeholder(self):
-        source = (ROOT / 'packages/TelegramMedia/Sources/IsolatedVideoSource.swift').read_text()
-        method = 'static func open' + source.split('static func open', 1)[1].split('    func takeFrame', 1)[0]
+        source = (ROOT / 'packages/LottiePlayer/Sources/LottiePlayer/IsolatedVideoSource.swift').read_text()
+        method = 'static func open' + source.split('static func open', 1)[1].split('    public func takeFrame', 1)[0]
         program = """import Foundation
 enum MediaDecodeError: Error { case busy, poisoned, rejected }
 struct Frame {}
@@ -173,7 +173,7 @@ lock.lock(); precondition(opens == 1); lock.unlock()
         self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_sticker_prefetch_bounds_the_outer_handoff_queue(self):
-        source = (ROOT / 'packages/TelegramMedia/Sources/IsolatedVideoSource.swift').read_text()
+        source = (ROOT / 'packages/LottiePlayer/Sources/LottiePlayer/IsolatedVideoSource.swift').read_text()
         self.assertIn('prefetchVideo: false', source)
         self.assertIn('MediaDecodePrefetch(capacity: 1', source)
 

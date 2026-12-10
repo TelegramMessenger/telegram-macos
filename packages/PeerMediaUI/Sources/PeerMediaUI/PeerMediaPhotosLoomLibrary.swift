@@ -5,15 +5,15 @@ import TelegramCore
 import TGUIKit
 import ChatHistoryModel
 import ChatModeTypes
-import ChatUI
-import GalleryUI
 import InlineMediaGrid
 import InputDataUI
 import Localization
 import MessageUtils
 import TelegramContext
-import TelegramMedia
-import TelegramMediaUtils
+import VideoPreload
+import TelegramMediaImages
+import MediaFetchPolicy
+import MediaFileSaving
 import TelegramTheme
 import TelegramUtils
 import LoomCore
@@ -53,7 +53,7 @@ enum PeerMediaPhotosLoomLibrary {
         let meta: [String: Value]
     }
 
-    static func make(context: any AccountContextProtocol, chatInteraction: ChatInteraction, threadInfo: ThreadInfo?, peerId: PeerId, tags: MessageTags, isEmbeddedInProfile: Bool, page: PeerMediaPhotosPage, profileTheme: Signal<PeerMediaProfileColors?, NoError>) -> Screen {
+    static func make(context: any AccountContextProtocol, chatInteraction: any PeerMediaChatInteraction, threadInfo: ThreadInfo?, peerId: PeerId, tags: MessageTags, isEmbeddedInProfile: Bool, page: PeerMediaPhotosPage, profileTheme: Signal<PeerMediaProfileColors?, NoError>) -> Screen {
         let images = LoomMediaImages(fallback: (context as? LoomUIContextProviding)?.loomImages)
         let history = PeerMediaPhotosHistory(context: context, chatInteraction: chatInteraction, threadInfo: threadInfo, peerId: peerId, tags: tags, isEmbeddedInProfile: isEmbeddedInProfile, page: page, profileTheme: profileTheme, images: images)
         let libraries = LoomLibraries([LoomTelegramLibraries.peerMediaPhotos])
@@ -94,7 +94,7 @@ enum PeerMediaPhotosLoomLibrary {
         }
         libraries.implementAction("peerMediaPhotos.showMessage") { args, _ in
             guard let message = history.message(args.first?.text) else { return }
-            chatInteraction.focusMessageId(nil, .init(messageId: message.id, string: nil), .center(id: 0, innerId: nil, animated: false, focus: .init(focus: true), inset: 0))
+            chatInteraction.focusMessageId(message.id, state: .center(id: 0, innerId: nil, animated: false, focus: .init(focus: true), inset: 0))
         }
         libraries.implementAction("peerMediaPhotos.save") { args, _ in
             guard let message = history.message(args.first?.text) else { return }
@@ -102,7 +102,7 @@ enum PeerMediaPhotosLoomLibrary {
         }
         libraries.implementAction("peerMediaPhotos.delete") { args, _ in
             guard let message = history.message(args.first?.text) else { return }
-            chatInteraction.deleteMessages([message.id], nil)
+            chatInteraction.deleteMessages([message.id])
         }
         let analytics = tags.contains(.gif) ? "peer_info.media.gifs" : "peer_info.media.photos"
         return Screen(libraries: libraries, images: images, media: media(history, context: context, hostsSensitiveCaption: isEmbeddedInProfile && tags.contains(.photoOrVideo)), meta: ["analytics": .string(analytics)])
@@ -130,7 +130,7 @@ enum PeerMediaPhotosLoomLibrary {
             guard let bytes = reference.media.size else { return .record(["height": .int(height)]) }
             return .record([
                 "height": .int(height),
-                "standardHeight": .int(ChatNavigationHooks.shared.roundToStandardQuality(height)),
+                "standardHeight": .int(PeerMediaUIHooks.shared.roundToStandardQuality(height)),
                 "bytes": .int(Int(bytes)),
             ])
         }
@@ -174,7 +174,7 @@ enum PeerMediaPhotosLoomLibrary {
                 if status == .Local {
                     showInFinder(target, account: context.account)
                 } else {
-                    ChatHistoryUIHooks.shared.makeDownloadSearch(context)
+                    PeerMediaUIHooks.shared.makeDownloadSearch(context)
                 }
             })
         })
@@ -204,7 +204,7 @@ final class PeerMediaPhotosHistory {
     }
 
     private let context: any AccountContextProtocol
-    private let chatInteraction: ChatInteraction
+    private let chatInteraction: any PeerMediaChatInteraction
     private let threadInfo: ThreadInfo?
     private let peerId: PeerId
     private let tags: MessageTags
@@ -235,7 +235,7 @@ final class PeerMediaPhotosHistory {
     private weak var view: LoomView?
     private var galleryContent: InteractionContentViewProtocol?
 
-    init(context: any AccountContextProtocol, chatInteraction: ChatInteraction, threadInfo: ThreadInfo?, peerId: PeerId, tags: MessageTags, isEmbeddedInProfile: Bool, page: PeerMediaPhotosPage, profileTheme: Signal<PeerMediaProfileColors?, NoError>, images: LoomMediaImages) {
+    init(context: any AccountContextProtocol, chatInteraction: any PeerMediaChatInteraction, threadInfo: ThreadInfo?, peerId: PeerId, tags: MessageTags, isEmbeddedInProfile: Bool, page: PeerMediaPhotosPage, profileTheme: Signal<PeerMediaProfileColors?, NoError>, images: LoomMediaImages) {
         self.context = context
         self.chatInteraction = chatInteraction
         self.threadInfo = threadInfo
@@ -295,10 +295,9 @@ final class PeerMediaPhotosHistory {
         let disposables = DisposableSet()
         var previous = chatInteraction.presentation
         cachedData = previous.cachedData
-        disposables.add((chatInteraction.presentationUpdates |> deliverOnMainQueue).start(next: { [weak self] update in
+        disposables.add((chatInteraction.presentationUpdates |> deliverOnMainQueue).start(next: { [weak self] value in
             guard let self else { return }
-            let value = update.value
-            let selectionChanged = value.state != previous.state || value.selectionState?.selectedIds != previous.selectionState?.selectedIds
+            let selectionChanged = value.isSelecting != previous.isSelecting || value.selectionState?.selectedIds != previous.selectionState?.selectedIds
             let dataChanged = value.cachedData !== previous.cachedData
             previous = value
             guard selectionChanged || dataChanged else { return }
@@ -435,6 +434,16 @@ final class PeerMediaPhotosHistory {
         }
     }
 
+    private func isLocationAtUpperBound(_ location: ChatHistoryLocation) -> Bool {
+        switch location {
+        case .Navigation(index: .upperBound, anchorIndex: .upperBound, count: _, side: _),
+             .Scroll(index: .upperBound, anchorIndex: .upperBound, sourceIndex: _, scrollPosition: _, count: _, animated: _):
+            return true
+        default:
+            return false
+        }
+    }
+
     func page(_ direction: Direction) {
         guard searchState.request.isEmpty, let view = historyView else { return }
         var index: MessageIndex?
@@ -442,7 +451,7 @@ final class PeerMediaPhotosHistory {
         case .newer:
             if view.laterId != nil {
                 index = lines.first?.items.first.map(MessageIndex.init)
-            } else if !view.holeLater, let current = locationValue, !current.isAtUpperBound, view.anchorIndex != .upperBound {
+            } else if !view.holeLater, let current = locationValue, !isLocationAtUpperBound(current), view.anchorIndex != .upperBound {
                 index = .upperBound(peerId: chatInteraction.peerId)
             }
         case .older:
@@ -467,7 +476,7 @@ final class PeerMediaPhotosHistory {
 
     func toggle(_ key: String) {
         guard let message = indexed[key], chatInteraction.presentation.isSelecting else { return }
-        chatInteraction.update { $0.withToggledSelectedMessage(message.id) }
+        chatInteraction.toggleSelectedMessage(message.id)
     }
 
     func drag(selected: Bool, in view: LoomView) {
@@ -483,7 +492,7 @@ final class PeerMediaPhotosHistory {
             let column = Int((point.x - frame.minX) / tile) - line.gap
             guard line.items.indices.contains(column) else { return }
             let id = line.items[column].id
-            chatInteraction.update { selected ? $0.withUpdatedSelectedMessage(id) : $0.withRemovedSelectedMessage(id) }
+            chatInteraction.setSelectedMessage(id, selected: selected)
             return
         }
     }
@@ -506,11 +515,12 @@ final class PeerMediaPhotosHistory {
             return "art.\(LoomMediaImages.key(message.id))"
         }
         galleryContent = supplyment
-        let parameters = ChatMediaGalleryParameters(showMedia: { _ in }, showMessage: { [weak chatInteraction] message in
-            chatInteraction?.focusMessageId(nil, .init(messageId: message.id, string: nil), .center(id: 0, innerId: nil, animated: false, focus: .init(focus: true), inset: 0))
-        }, isWebpage: false, media: message.anyMedia!, automaticDownload: true)
+        let parameters = PeerMediaUIHooks.shared.makeGalleryParameters(message.anyMedia!, { [weak chatInteraction] message in
+            chatInteraction?.focusMessageId(message.id, state: .center(id: 0, innerId: nil, animated: false, focus: .init(focus: true), inset: 0))
+        })
         let type = sharedMediaGalleryType(for: message, fallback: .history, preparedMessages: self.messages)
-        showChatGallery(context: context, message: message, supplyment, parameters, type: type, reversed: true, chatMode: mode, chatLocation: chatInteraction.chatLocation, contextHolder: contextHolder, cachedPeerData: chatInteraction.presentation.cachedData)
+        let galleryLocation: ChatLocation = threadInfo.map { .thread($0.message) } ?? chatInteraction.chatLocation
+        PeerMediaUIHooks.shared.showChatGallery(context, message, supplyment, parameters, type, true, mode, galleryLocation, contextHolder, chatInteraction.presentation.cachedData)
     }
 
     private func publish() {
@@ -606,7 +616,7 @@ final class PeerMediaPhotosHistory {
             "date": .string(date),
             "sensitive": .bool(sensitive),
             "forward": .bool(canForwardMessage(message, chatInteraction: chatInteraction)),
-            "delete": .bool(canDeleteMessage(message, account: context.account, chatLocation: chatInteraction.chatLocation, mode: .history)),
+            "delete": .bool(canDeleteMessage(message, account: context.account, chatLocation: chatInteraction.chatLocation, mode: .history) && !isRichSharedMediaItem(message)),
             "copyProtected": .bool(isCopyProtected),
             "processing": .bool(processing),
         ]

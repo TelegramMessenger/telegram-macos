@@ -1,0 +1,12 @@
+test "pages hidden channels and unhides one" {
+    set(page: ["attempt": 0, "items": [["peerId": 10, "title": "Alpha", "avatar": "peer:10", "status": "1K subscribers"]], "nextOffset": "n1", "count": 2, "failed": false])
+    handle("change", args: ["page"])
+    expect(element("hidden_10").exists)
+    expect(element("more").exists)
+    tap("more")
+    expectCall("newsSettings.hiddenChannels", count: 2)
+    tap("unhide_10")
+    expectCall("newsSettings.setChannelHidden", args: [10, false])
+    handle("hiddenResult", args: [10, false, nil])
+    expect(!element("hidden_10").exists)
+}

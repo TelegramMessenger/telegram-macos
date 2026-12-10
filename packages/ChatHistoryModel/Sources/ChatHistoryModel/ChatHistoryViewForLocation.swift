@@ -1,4 +1,5 @@
 import Cocoa
+import IdentifiedEquatable
 
 import Postbox
 import TelegramCore
@@ -15,7 +16,7 @@ public enum ChatHistoryInitialSearchLocation : Equatable {
 }
 
 
-public struct ChatHistoryLocationInput: Equatable {
+public struct ChatHistoryLocationInput: ValueEquatable {
     public var content: ChatHistoryLocation
     public var id: Int32
     public var tag: HistoryViewInputTag?
@@ -29,8 +30,8 @@ public struct ChatHistoryLocationInput: Equatable {
         self.keptMessageIds = keptMessageIds
     }
 
-    public static func ==(lhs: Self, rhs: Self) -> Bool {
-        lhs.id == rhs.id && lhs.content == rhs.content && lhs.tag == rhs.tag && lhs.chatLocation == rhs.chatLocation
+    public func isValueEqual(to other: Self) -> Bool {
+        self.id == other.id && self.content == other.content && self.tag == other.tag && self.chatLocation == other.chatLocation
     }
 }
 
@@ -64,45 +65,47 @@ public enum ChatHistoryLocation: Equatable {
 
 
 
-public enum ChatHistoryViewScrollPosition : Equatable {
+public enum ChatHistoryViewScrollPosition : ValueEquatable {
     case keepInPlace(messageId: MessageId)
     case unread(index: MessageIndex)
     case scroll(TableScrollState)
     case positionRestoration(index: MessageIndex, relativeOffset: CGFloat)
     case index(index: MessageHistoryAnchorIndex, position: TableScrollState, directionHint: ListViewScrollToItemDirectionHint, animated: Bool)
-}
 
-public func ==(lhs: ChatHistoryViewScrollPosition, rhs: ChatHistoryViewScrollPosition) -> Bool {
-    switch lhs {
-    case let .keepInPlace(messageId):
-        if case .keepInPlace(messageId: messageId) = rhs {
-            return true
-        } else {
-            return false
-        }
-    case let .unread(index):
-        if case .unread(index: index) = rhs {
-            return true
-        } else {
-            return false
-        }
-    case let .scroll(value):
-        if case .scroll(value) = rhs {
-            return true
-        } else {
-            return false
-        }
-    case let .positionRestoration(index, relativeOffset):
-        if case .positionRestoration(index: index, relativeOffset: relativeOffset) = rhs {
-            return true
-        } else {
-            return false
-        }
-    case let .index(index, position, directionHint, animated):
-        if case .index(index: index, position: position, directionHint: directionHint, animated: animated) = rhs {
-            return true
-        } else {
-            return false
+    public func isValueEqual(to other: ChatHistoryViewScrollPosition) -> Bool {
+        let lhs = self
+        let rhs = other
+        switch lhs {
+        case let .keepInPlace(messageId):
+            if case .keepInPlace(messageId: messageId) = rhs {
+                return true
+            } else {
+                return false
+            }
+        case let .unread(index):
+            if case .unread(index: index) = rhs {
+                return true
+            } else {
+                return false
+            }
+        case let .scroll(value):
+            if case .scroll(value) = rhs {
+                return true
+            } else {
+                return false
+            }
+        case let .positionRestoration(index, relativeOffset):
+            if case .positionRestoration(index: index, relativeOffset: relativeOffset) = rhs {
+                return true
+            } else {
+                return false
+            }
+        case let .index(index, position, directionHint, animated):
+            if case .index(index: index, position: position, directionHint: directionHint, animated: animated) = rhs {
+                return true
+            } else {
+                return false
+            }
         }
     }
 }
@@ -260,7 +263,7 @@ public func chatHistoryViewForLocation(_ location: ChatHistoryLocation, context:
                     }
                 } else if effectiveIsAddedToChatList, tag == nil, let opaqueState = (initialData?.storedInterfaceState).flatMap(_internal_decodeStoredChatInterfaceState) {
                     
-                    let interfaceState = ChatInterfaceState.parse(opaqueState, peerId: _chatLocation.peerId, context: context)
+                    let interfaceState = ChatInterfaceState.parse(opaqueState, peerId: _chatLocation.peerId, threadId: _chatLocation.threadId, context: context)
                     
                     if let historyScrollState = interfaceState?.historyScrollState {
                         scrollPosition = .positionRestoration(index: historyScrollState.messageIndex, relativeOffset: CGFloat(historyScrollState.relativeOffset))

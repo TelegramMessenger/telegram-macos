@@ -40,7 +40,7 @@ component PreviousWalletRow(address, spoken, subtitle, id) {
         }.padding(top: 12, bottom: 11, trailing: 11)
         Spacer()
         RowNext().padding(top: 2)
-    }.padding(h: 14).fillWidth().id(id).accessibility(spoken, role: "button", value: subtitle).onTap { wallet.openPrevious(id) }
+    }.padding(h: rowInset).fillWidth().id(id).accessibility(spoken, role: "button", value: subtitle).onTap { wallet.openPrevious(id) }
 }
 
 Screen {

@@ -27,8 +27,8 @@ final class AuthCodeEntryFlowTests: XCTestCase {
     private var calls: [String] = []
     private var update: ((Value) -> Void)?
 
-    private func state(kind: String = "sms", length: Int = 5, locked: Bool = false, error: String = "", errorRevision: Int? = nil, nextType: String = "", timeout: Int = -1, countdownStart: Double = 100.75) -> Value {
-        .record(["ready": .bool(true), "locked": .bool(locked), "error": .string(error), "errorRevision": .int(errorRevision ?? (error.isEmpty ? 0 : 1)), "kind": .string(kind), "length": .int(length), "number": .string("+1 555 123 4567"), "pattern": .string("a***@example.com"), "fragmentUrl": .string("https://fragment.com/number"), "nextType": .string(nextType), "countdownStart": .double(countdownStart), "timeout": .int(timeout)])
+    private func state(kind: String = "sms", length: Int = 5, locked: Bool = false, error: String? = nil, errorRevision: Int? = nil, nextType: String? = nil, timeout: Int? = nil, countdownStart: Double = 100.75) -> Value {
+        .record(["ready": .bool(true), "locked": .bool(locked), "error": error.map(Value.string) ?? .null, "errorRevision": .int(errorRevision ?? (error == nil ? 0 : 1)), "kind": .string(kind), "length": .int(length), "number": .string("+1 555 123 4567"), "emailPattern": .string("a***@example.com"), "fragmentUrl": .string("https://fragment.com/number"), "nextType": nextType.map(Value.string) ?? .null, "countdownStart": .double(countdownStart), "timeout": timeout.map(Value.int) ?? .null])
     }
 
     private func makeRuntime(_ initial: Value) throws -> LoomRuntime {
@@ -145,13 +145,13 @@ final class AuthCodeEntryFlowTests: XCTestCase {
     func testEachErrorUpdateShakesClearsAndRefocuses() throws {
         let runtime = try makeRuntime(state())
         try type(runtime, length: 5)
-        update?(state(error: "invalid"))
+        update?(state(error: "invalidCode"))
         _ = runtime.flush()
         XCTAssertEqual(Array(calls.suffix(3)), ["shake:code", "clear", "focus:code"])
-        update?(state(locked: true, error: "invalid", errorRevision: 2))
+        update?(state(locked: true, error: "invalidCode", errorRevision: 2))
         _ = runtime.flush()
         XCTAssertEqual(calls.filter { $0 == "shake:code" }.count, 2)
-        update?(state(error: "invalid", errorRevision: 3))
+        update?(state(error: "invalidCode", errorRevision: 3))
         _ = runtime.flush()
         XCTAssertEqual(calls.filter { $0 == "shake:code" }.count, 3)
         XCTAssertEqual(calls.filter { $0 == "clear" }.count, 3)
@@ -205,7 +205,7 @@ final class AuthCodeEntryFlowTests: XCTestCase {
     }
 
     func testEveryErrorKindHasItsText() throws {
-        let expected = ["flood": "Login.FloodWait", "invalid": "PHONE_CODE_INVALID", "expired": "PHONE_CODE_EXPIRED", "emailNotAllowed": "AuthEmailSetup.ErrorEmailNotAllowed"]
+        let expected = ["limitExceeded": "Login.FloodWait", "invalidCode": "PHONE_CODE_INVALID", "invalidEmailToken": "PHONE_CODE_INVALID", "generic": "PHONE_CODE_EXPIRED", "codeExpired": "PHONE_CODE_EXPIRED", "invalidEmailAddress": "AuthEmailSetup.ErrorEmailNotAllowed"]
         for (kind, text) in expected {
             let runtime = try makeRuntime(state(error: kind))
             XCTAssertTrue(texts(runtime).contains(text), kind)

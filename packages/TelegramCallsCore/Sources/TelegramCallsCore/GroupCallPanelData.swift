@@ -1,4 +1,5 @@
 import Foundation
+import IdentifiedEquatable
 import Postbox
 import TelegramCore
 import SwiftSignalKit
@@ -7,14 +8,13 @@ import ColorPalette
 import TelegramContext
 import TelegramUtils
 import AVFoundation
-import TelegramMediaUtils
 import SystemPermissions
 
 public protocol GroupCallContextProtocol: AnyObject {
     var call: PresentationGroupCall { get }
 }
 
-public struct GroupCallPanelData : Equatable {
+public struct GroupCallPanelData : ValueEquatable {
     public let peerId: PeerId?
     public let info: GroupCallInfo?
     public let isChannel: Bool
@@ -40,26 +40,26 @@ public struct GroupCallPanelData : Equatable {
         self.groupCall = groupCall
     }
     
-    public static func ==(lhs: GroupCallPanelData, rhs: GroupCallPanelData) -> Bool {
-        if lhs.peerId != rhs.peerId {
+    public func isValueEqual(to rhs: GroupCallPanelData) -> Bool {
+        if self.peerId != rhs.peerId {
             return false
         }
-        if lhs.info != rhs.info {
+        if self.info != rhs.info {
             return false
         }
-        if lhs.topParticipants != rhs.topParticipants {
+        if self.topParticipants != rhs.topParticipants {
             return false
         }
-        if lhs.activeSpeakers != rhs.activeSpeakers {
+        if self.activeSpeakers != rhs.activeSpeakers {
             return false
         }
-        if (lhs.groupCall != nil) != (rhs.groupCall != nil) {
+        if (self.groupCall != nil) != (rhs.groupCall != nil) {
             return false
         }
-        if lhs.participantCount != rhs.participantCount {
+        if self.participantCount != rhs.participantCount {
             return false
         }
-        if lhs.isChannel != rhs.isChannel {
+        if self.isChannel != rhs.isChannel {
             return false
         }
         return true

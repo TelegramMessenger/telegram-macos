@@ -40,10 +40,12 @@ struct AskTelegramAgentIntent: AppIntent {
     static var description = IntentDescription("Ask the local agent that runs in an isolated VM on this Mac.") //TODOLANG
 
     @Parameter(title: "Question") //TODOLANG
-    var question: String
+    var question: String?
 
     func perform() async throws -> some IntentResult & ReturnsValue<String> & ProvidesDialog {
-        let question = self.question
+        guard let question = self.question else {
+            throw $question.needsValueError()
+        }
         let reply: String = try await withCheckedThrowingContinuation { continuation in
             DispatchQueue.main.async {
                 LocalAgentScripting.ask(question) { result in

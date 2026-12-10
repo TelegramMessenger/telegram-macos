@@ -1398,9 +1398,11 @@ final class WalletSubmoduleCompatibilityTests: WalletUITestCase {
 
     func testSendFeeWithoutRecipientMatchesSubmodule() throws {
         WalletTestTheme.install()
-        let source = try String(contentsOf: repositoryRoot().appendingPathComponent("packages/WalletUI/Sources/WalletUI/Loom/wallet.send.loom"), encoding: .utf8)
+        let file = repositoryRoot().appendingPathComponent("packages/WalletUI/Sources/WalletUI/Loom/wallet.send.loom").resolvingSymlinksInPath()
+        let source = try String(contentsOf: file, encoding: .utf8)
         let libraries = LoomTelegramLibraries.registry()
-        let document = try LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app)
+        let document = try LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app,
+                                                modules: LoomScreenBuild.moduleFiles(root: file.deletingLastPathComponent()), sourceID: file.path)
         let runtime = LoomRuntime(document: document, libraries: libraries, trust: .app)
         let covered = WalletGaslessInfo(available: true, left: 5, resetAt: 0, minAmount: 1_000_000_000, relayerAddress: otherAddress)
         let notCovered = WalletGaslessInfo(available: false, left: 0, resetAt: 0, minAmount: 1_000_000_000, relayerAddress: otherAddress)

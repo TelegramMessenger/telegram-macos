@@ -1,6 +1,5 @@
 import AppAnalytics
 import ChatHistoryModel
-import ChatUI
 import Cocoa
 import InputDataUI
 import LoomCore
@@ -12,7 +11,6 @@ import TGUIKit
 import TelegramContext
 import TelegramCore
 import TelegramTheme
-import TelegramUtils
 
 enum PeerMediaPollsLoomLibrary {
     static func make<Context: AccountContextProtocol>(context: Context, peerId: PeerId, isEmbeddedInProfile: Bool, profileTheme: Signal<PeerMediaProfileColors?, NoError>, analyticsContext: AnalyticsContext?) -> (libraries: LoomLibraries, media: LoomNativeControlFactory, measure: LoomNativeControlMeasure) {
@@ -37,10 +35,6 @@ enum PeerMediaPollsLoomLibrary {
             if let row = args[0].asInt { polls.reveal(row: row) }
         }
         return (libraries, polls.rows.media, polls.rows.measure)
-    }
-
-    static func record(loading: Bool, wallpaper: Bool, rows: [Value]) -> Value {
-        PeerMediaHistorySupport.record(loading: loading, wallpaper: wallpaper, rows: rows)
     }
 }
 
@@ -72,8 +66,7 @@ private final class PeerMediaPolls {
     private var update: ((Value) -> Void)?
     private var lastScrollY: CGFloat = 0
     private var restoringScroll = false
-    private var selectText: ChatSelectText?
-    let rows: LoomChatRows
+    let rows: any PeerMediaChatRowsHost
 
     init<Context: AccountContextProtocol>(context: Context, peerId: PeerId, isEmbeddedInProfile: Bool, profileTheme: Signal<PeerMediaProfileColors?, NoError>, analyticsContext: AnalyticsContext?) {
         self.context = context
@@ -85,16 +78,13 @@ private final class PeerMediaPolls {
         self.analyticsContext = origin
         let initialLocation = PeerMediaHistorySupport.latestLocation
         self.currentLocation = initialLocation
-        let interaction = ChatInteraction(chatLocation: .peer(peerId), context: context)
-        interaction.inheritedAnalyticsContext = origin
-        self.rows = LoomChatRows(interaction: interaction)
+        self.rows = PeerMediaUIHooks.shared.makeChatRowsHost(context, .peer(peerId), .history, false, false, origin)
         location.set(.single(initialLocation))
-        PeerMediaHistorySupport.installNavigation(on: interaction, context: context, origin: origin)
     }
 
     deinit {
         requests.dispose()
-        rows.interaction.clean()
+        rows.clean()
     }
 
     func subscribe(call: LoomCall, update: @escaping (Value) -> Void) -> () -> Void {
@@ -112,21 +102,21 @@ private final class PeerMediaPolls {
             }
         }
 
-        let interaction = rows.interaction
         let window = (view?.window as? Window) ?? context.window
-        let selectText = ChatSelectText(source: rows)
-        selectText.initializeHandlers(for: window, chatInteraction: interaction)
-        self.selectText = selectText
-        interaction.vote = { [weak self] id, options, submit in
-            guard let row = self?.row(for: id) else { return }
-            call.send("pollsVote", [.int(row), .list(options.map { .string($0.base64EncodedString()) }), .bool(submit)])
-        }
-        interaction.closePoll = { [weak self] id in
-            if let row = self?.row(for: id) { call.send("pollsClose", [.int(row)]) }
-        }
-        interaction.revealMedia = { [weak self] message in
-            if let row = self?.row(for: message.id) { call.send("pollsReveal", [.int(row)]) }
-        }
+        rows.attach(
+            window: window,
+            vote: { [weak self] id, options, submit in
+                guard let row = self?.row(for: id) else { return }
+                call.send("pollsVote", [.int(row), .list(options.map { .string($0.base64EncodedString()) }), .bool(submit)])
+            },
+            closePoll: { [weak self] id in
+                if let row = self?.row(for: id) { call.send("pollsClose", [.int(row)]) }
+            },
+            revealMedia: { [weak self] message in
+                if let row = self?.row(for: message.id) { call.send("pollsReveal", [.int(row)]) }
+            },
+            takeReactionEntry: nil
+        )
 
         let chatLocation: ChatLocation = .peer(peerId)
         let history = location.get() |> mapToSignal { [context, locationContext] location in
@@ -138,8 +128,9 @@ private final class PeerMediaPolls {
             self.appearance = sharedMediaAppearance(appearance, isEmbeddedInProfile: self.isEmbeddedInProfile, profileTheme: profileTheme)
             self.publish()
         }))
-        disposables.add((getPeerView(peerId: peerId, postbox: context.account.postbox) |> deliverOnMainQueue).start(next: { [weak interaction] peer in
-            interaction?.update { $0.updatedMainPeer(peer) }
+        let peer = context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId))
+        disposables.add((peer |> deliverOnMainQueue).start(next: { [weak self] peer in
+            self?.rows.updateMainPeer(peer?._asPeer())
         }))
         disposables.add((history |> deliverOnMainQueue).start(next: { [weak self] result in
             guard let self, case let .HistoryView(view, _, _, initialData) = result,
@@ -155,13 +146,8 @@ private final class PeerMediaPolls {
         publish()
         return { [weak self, weak screen, weak window] in
             disposables.dispose()
-            if let window { self?.selectText?.removeHandlers(for: window) }
-            self?.selectText = nil
+            self?.rows.detach(window: window)
             self?.update = nil
-            self?.rows.view = nil
-            self?.rows.interaction.vote = { _, _, _ in }
-            self?.rows.interaction.closePoll = { _ in }
-            self?.rows.interaction.revealMedia = { _ in }
             screen?.onScroll = nil
         }
     }
@@ -177,8 +163,13 @@ private final class PeerMediaPolls {
         }
         let ids = rows.update(chatEntries)
         entries = zip(ids, chatEntries).compactMap { id, entry in id.asInt.map { ($0, entry) } }
-        update(PeerMediaPollsLoomLibrary.record(loading: currentPage == nil, wallpaper: !isEmbeddedInProfile && presentation.bubbled, rows: ids))
-        PeerMediaHistorySupport.deliverPendingVoteFeedback(entries: chatEntries, pending: &voteFeedback, interaction: rows.interaction)
+        update(.record([
+            "ready": .bool(true),
+            "rows": currentPage == nil ? .null : .list(ids),
+            "bubbled": .bool(presentation.bubbled),
+            "embeddedInProfile": .bool(isEmbeddedInProfile),
+        ]))
+        PeerMediaHistorySupport.deliverPendingVoteFeedback(entries: chatEntries, pending: &voteFeedback, rows: rows)
     }
 
     private func row(for messageId: MessageId) -> Int? {

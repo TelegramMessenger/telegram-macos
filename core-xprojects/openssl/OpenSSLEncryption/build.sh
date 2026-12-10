@@ -6,197 +6,82 @@ set -e
 SRC_DIR="$1"
 BUILD_DIR=$(echo "$(cd "$(dirname "$3")"; pwd -P)/$(basename "$3")")
 
+OPENSSL_VERSION="3.5.10"
+SOURCE_ARCHIVE="${BUILD_DIR}openssl-${OPENSSL_VERSION}.tar.gz"
+SOURCE_ARCHIVE_SHA256="809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03"
 
+if [ "$(shasum -a 256 "$SOURCE_ARCHIVE" | cut -d' ' -f1)" != "$SOURCE_ARCHIVE_SHA256" ]; then
+  echo "error: $SOURCE_ARCHIVE does not match the pinned sha256" >&2
+  exit 1
+fi
 
-cd $BUILD_DIR
+cd "$BUILD_DIR"
 
 rm -rf build || true
 mkdir build
 
 OUT_DIR="${BUILD_DIR}build"
-
-
-NAME="openssl-1.1.1s";
-
-CROSS_TOP_MAC="$(xcode-select -p)/Platforms/MacOSX.platform"
-CROSS_SDK_MAC="MacOSX.sdk"
-
-git clone -b OpenSSL_1_1_1-stable https://github.com/openssl/openssl build/${NAME}
-
-
+NAME="openssl-${OPENSSL_VERSION}"
+tar -xzf "$SOURCE_ARCHIVE" -C "$OUT_DIR"
 SOURCE_DIR="$OUT_DIR/${NAME}"
 
+SDKROOT="$(xcrun --sdk macosx --show-sdk-path)"
+DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-10.13}"
+CORE_COUNT="$(sysctl -n hw.logicalcpu)"
 
-
-export CROSS_COMPILE=`xcode-select --print-path`/Toolchains/XcodeDefault.xctoolchain/usr/bin/
-
-function build_for ()
+build_for ()
 {
-  DIR="$(pwd)"
-  cd "$SOURCE_DIR"
+  local PLATFORM="$1"
+  local ARCH="$2"
+  local ARCH_BUILD="${OUT_DIR}/work-${ARCH}"
+  local ARCH_STAGE="${OUT_DIR}/stage-${ARCH}"
 
-  PLATFORM="$1"
-  ARCH="$2"
-  CROSS_TOP_ENV="CROSS_TOP_$3"
-  CROSS_SDK_ENV="CROSS_SDK_$3"
+  rm -rf "$ARCH_BUILD" "$ARCH_STAGE"
+  mkdir -p "$ARCH_BUILD" "$ARCH_STAGE"
 
-  make clean || true
+  pushd "$ARCH_BUILD"
+  "$SOURCE_DIR/Configure" "$PLATFORM" \
+    -isysroot "$SDKROOT" \
+    -mmacosx-version-min="$DEPLOYMENT_TARGET" \
+    no-shared \
+    no-module \
+    no-tests \
+    no-apps \
+    no-docs \
+    no-autoload-config \
+    --prefix=/var/empty/openssl \
+    --openssldir=/var/empty/openssl || exit 1
 
-  export CROSS_TOP="${!CROSS_TOP_ENV}"
-  export CROSS_SDK="${!CROSS_SDK_ENV}"
-
-  MINIMAL_FLAGS=(\
-    "no-shared" \
-    "no-afalgeng" \
-    "no-aria" \
-    "no-asan" \
-    "no-async" \
-    "no-autoalginit" \
-    "no-autoerrinit" \
-    "no-autoload-config" \
-    "no-bf" \
-    "no-blake2" \
-    "no-buildtest-c++" \
-    "no-camellia" \
-    "no-capieng" \
-    "no-cast" \
-    "no-chacha" \
-    "no-cmac" \
-    "no-cms" \
-    "no-comp" \
-    "no-crypto-mdebug" \
-    "no-crypto-mdebug-backtrace" \
-    "no-ct" \
-    "no-deprecated" \
-    "no-des" \
-    "no-devcryptoeng" \
-    "no-dgram" \
-    "no-dh" \
-    "no-dsa" \
-    "no-dtls" \
-    "no-dynamic-engine" \
-    "no-ec" \
-    "no-ec2m" \
-    "no-ecdh" \
-    "no-ecdsa" \
-    "no-ec_nistp_64_gcc_128" \
-    "no-egd" \
-    "no-engine" \
-    "no-err" \
-    "no-external-tests" \
-    "no-filenames" \
-    "no-fuzz-libfuzzer" \
-    "no-fuzz-afl" \
-    "no-gost" \
-    "no-heartbeats" \
-    "no-idea" \
-    "no-makedepend" \
-    "no-md2" \
-    "no-md4" \
-    "no-mdc2" \
-    "no-msan" \
-    "no-multiblock" \
-    "no-nextprotoneg" \
-    "no-pinshared" \
-    "no-ocb" \
-    "no-ocsp" \
-    "no-pic" \
-    "no-poly1305" \
-    "no-posix-io" \
-    "no-psk" \
-    "no-rc2" \
-    "no-rc4" \
-    "no-rc5" \
-    "no-rfc3779" \
-    "no-rmd160" \
-    "no-scrypt" \
-    "no-sctp" \
-    "no-shared" \
-    "no-siphash" \
-    "no-sm2" \
-    "no-sm3" \
-    "no-sm4" \
-    "no-sock" \
-    "no-srp" \
-    "no-srtp" \
-    "no-sse2" \
-    "no-ssl" \
-    "no-ssl-trace" \
-    "no-static-engine" \
-    "no-stdio" \
-    "no-tests" \
-    "no-tls" \
-    "no-ts" \
-    "no-ubsan" \
-    "no-ui-console" \
-    "no-unit-test" \
-    "no-whirlpool" \
-    "no-weak-ssl-ciphers" \
-    "no-zlib" \
-    "no-zlib-dynamic" \
-  )
-
-  DEFAULT_FLAGS=(\
-    "no-shared" \
-    "no-asm" \
-    "no-ssl3" \
-    "no-comp" \
-    "no-hw" \
-    "no-engine" \
-    "no-async" \
-    "no-tests" \
-  )
-
-  ./Configure $PLATFORM -mmacosx-version-min=10.13 no-shared no-tests --prefix="${ABS_TMP_DIR}/${ARCH}" || exit 1
-  
-  make build_libs || exit 2
-  unset CROSS_TOP
-  unset CROSS_SDK
-
-  cd "$DIR"
+  make -j"$CORE_COUNT" build_libs || exit 2
+  make DESTDIR="$ARCH_STAGE" install_dev || exit 3
+  popd
 }
 
-# patch "$SOURCE_DIR/Configurations/10-main.conf" < "$PWD/OpenSSLEncryption/patch-conf.diff" || exit 1
-
-
+LIBSSLA=""
+LIBCRYPTO=""
+FIRST_ARCH=""
 for ARCH in $ARCHS
 do
-  build_for darwin64-$ARCH-cc $ARCH MAC
-  mkdir build/$ARCH
-  mv "build/${NAME}/libssl.a" "build/$ARCH/libssl.a"
-  mv "build/${NAME}/libcrypto.a" "build/$ARCH/libcrypto.a"
+  if [ -z "$FIRST_ARCH" ]; then
+    FIRST_ARCH="$ARCH"
+  fi
+  build_for "darwin64-${ARCH}-cc" "$ARCH"
+  mkdir -p "${OUT_DIR}/${ARCH}"
+  cp "${OUT_DIR}/stage-${ARCH}/var/empty/openssl/lib/libssl.a" "${OUT_DIR}/${ARCH}/libssl.a"
+  cp "${OUT_DIR}/stage-${ARCH}/var/empty/openssl/lib/libcrypto.a" "${OUT_DIR}/${ARCH}/libcrypto.a"
+  LIBSSLA="$LIBSSLA ${OUT_DIR}/${ARCH}/libssl.a"
+  LIBCRYPTO="$LIBCRYPTO ${OUT_DIR}/${ARCH}/libcrypto.a"
 done
 
+mkdir -p "${OUT_DIR}/openssl/lib"
+cp -R "${OUT_DIR}/stage-${FIRST_ARCH}/var/empty/openssl/include" "${OUT_DIR}/openssl/include"
 
 ARCH_COUNT=( $ARCHS )
 ARCH_COUNT=${#ARCH_COUNT[@]}
 if [[ $ARCH_COUNT -gt 1 ]] ; then
-LIBSSLA=""
-LIBCRYPTO=""
-mkdir -p ${BUILD_DIR}build/openssl/lib
-mv $SOURCE_DIR/include ${BUILD_DIR}build/openssl/include
-for ARCH in $ARCHS
-do
-LIBSSLA="$LIBSSLA ${BUILD_DIR}build/$ARCH/libssl.a"
-LIBCRYPTO="$LIBCRYPTO ${BUILD_DIR}build/$ARCH/libcrypto.a"
-done
-lipo -create -output ${BUILD_DIR}build/openssl/lib/libssl.a $LIBSSLA
-lipo -create -output ${BUILD_DIR}build/openssl/lib/libcrypto.a $LIBCRYPTO
+  lipo -create -output "${OUT_DIR}/openssl/lib/libssl.a" $LIBSSLA
+  lipo -create -output "${OUT_DIR}/openssl/lib/libcrypto.a" $LIBCRYPTO
 else
-mv "${BUILD_DIR}build/$ARCHS/libssl.a" "${BUILD_DIR}build/libssl.a"
-mv "${BUILD_DIR}build/$ARCHS/libcrypto.a" "${BUILD_DIR}build/libcrypto.a"
+  cp "${OUT_DIR}/${FIRST_ARCH}/libssl.a" "${OUT_DIR}/openssl/lib/libssl.a"
+  cp "${OUT_DIR}/${FIRST_ARCH}/libcrypto.a" "${OUT_DIR}/openssl/lib/libcrypto.a"
 fi
-
-
-#cp -r "${TMP_DIR}/$ARCH/include" "${TMP_DIR}/"
-#if [ "$ARCH" == "arm64" ]; then
-#  patch -p3 "${TMP_DIR}/include/openssl/opensslconf.h" < "$SRC_DIR/patch-include.patch" || exit 1
-#fi
-#
-#DFT_DIST_DIR="$OUT_DIR/out"
-#rm -rf "$DFT_DIST_DIR"
-#mkdir -p "$DFT_DIST_DIR"
-#
-#DIST_DIR="${DIST_DIR:-$DFT_DIST_DIR}"
-#mkdir -p "${DIST_DIR}"
-#cp -r "${TMP_DIR}/include" "${TMP_DIR}/$ARCH/lib" "${DIST_DIR}"

@@ -4,7 +4,7 @@ import SwiftSignalKit
 import TelegramContext
 import TelegramUtils
 import InputDataUI
-import AlertsUI
+import BasicAlerts
 import Localization
 import LocalAgent
 import LoomCore

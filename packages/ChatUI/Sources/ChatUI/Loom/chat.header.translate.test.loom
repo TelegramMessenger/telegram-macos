@@ -1,0 +1,62 @@
+test "a recognized target language uses its localized name" {
+    set(width: 380, panel: ["translation": ["targetKey": "Translate.Language.English", "original": nil, "translated": false], "actionsWidth": 30, "actionsHeight": 30, "backingScale": 2, "height": 40, "width": 0, "resize": 0, "resizeCurve": "easeOut", "morph": 0])
+    expect(element("translate").text == "Translate to English")
+    tap("translate")
+    expectCall("chatHeader.toggleTranslation", args: [""])
+    tap("options")
+    expectCall("chatHeader.translationMenu", args: [""])
+}
+
+test "translated text without a source language" {
+    set(width: 380, panel: ["translation": ["targetKey": "Translate.Language.English", "original": nil, "translated": true], "actionsWidth": 30, "actionsHeight": 30, "backingScale": 2, "height": 40, "width": 0, "resize": 0, "resizeCurve": "easeOut", "morph": 0])
+    expect(element("translate").text == "Show Original")
+    tap("translate")
+    expectCall("chatHeader.toggleTranslation", args: [""])
+    tap("options")
+    expectCall("chatHeader.translationMenu", args: [""])
+}
+
+test "the original source language is appended" {
+    set(width: 380, panel: ["translation": ["targetKey": "Translate.Language.English", "original": "Arabic", "translated": true], "actionsWidth": 30, "actionsHeight": 30, "backingScale": 2, "height": 40, "width": 0, "resize": 0, "resizeCurve": "easeOut", "morph": 0])
+    expect(element("translate").text == "Show Original (Arabic)")
+    tap("translate")
+    expectCall("chatHeader.toggleTranslation", args: [""])
+    tap("options")
+    expectCall("chatHeader.translationMenu", args: [""])
+}
+
+test "an unknown original language is omitted" {
+    set(width: 380, panel: ["translation": ["targetKey": "Translate.Language.English", "original": nil, "translated": true], "actionsWidth": 30, "actionsHeight": 30, "backingScale": 2, "height": 40, "width": 0, "resize": 0, "resizeCurve": "easeOut", "morph": 0])
+    expect(element("translate").text == "Show Original")
+    tap("translate")
+    expectCall("chatHeader.toggleTranslation", args: [""])
+    tap("options")
+    expectCall("chatHeader.translationMenu", args: [""])
+}
+
+test "an unknown target language leaves the label empty" {
+    set(width: 380, panel: ["translation": ["targetKey": nil, "original": "Arabic", "translated": false], "actionsWidth": 30, "actionsHeight": 30, "backingScale": 2, "height": 40, "width": 0, "resize": 0, "resizeCurve": "easeOut", "morph": 0])
+    expect(element("translate").text == "")
+    tap("translate")
+    expectCall("chatHeader.toggleTranslation", args: [""])
+    tap("options")
+    expectCall("chatHeader.translationMenu", args: [""])
+}
+
+test "an unknown translated target leaves the label empty" {
+    set(width: 380, panel: ["translation": ["targetKey": nil, "original": "Arabic", "translated": true], "actionsWidth": 30, "actionsHeight": 30, "backingScale": 2, "height": 40, "width": 0, "resize": 0, "resizeCurve": "easeOut", "morph": 0])
+    expect(element("translate").text == "")
+    tap("translate")
+    expectCall("chatHeader.toggleTranslation", args: [""])
+    tap("options")
+    expectCall("chatHeader.translationMenu", args: [""])
+}
+
+test "missing translation state leaves the label empty" {
+    set(width: 380, panel: ["translation": ["targetKey": nil, "original": nil, "translated": false], "actionsWidth": 30, "actionsHeight": 30, "backingScale": 2, "height": 36, "width": 0, "resize": 0, "resizeCurve": "easeOut", "morph": 0])
+    expect(element("translate").text == "")
+    tap("translate")
+    expectCall("chatHeader.toggleTranslation", args: [""])
+    tap("options")
+    expectCall("chatHeader.translationMenu", args: [""])
+}

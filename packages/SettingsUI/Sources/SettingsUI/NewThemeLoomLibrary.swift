@@ -15,7 +15,14 @@ enum NewThemeLoomLibrary {
     static func make(context: any AccountContextProtocol, palette: ColorPalette) -> LoomLibraries {
         let libraries = LoomLibraries(LoomTelegramLibraries.declarations)
         libraries.implementSource("newTheme.suggestedName") { _, _, update in
-            update(.string(findBestNameForPalette(palette)))
+            let input = themeNameInputs(palette)
+            update(.record([
+                "adjective": .string(input.adjective),
+                "accent": .record(["r": .int(Int(input.accent.r)), "g": .int(Int(input.accent.g)), "b": .int(Int(input.accent.b))]),
+                "colors": .list(input.colors.map { color in
+                    .record(["name": .string(color.name), "r": .int(Int(color.r)), "g": .int(Int(color.g)), "b": .int(Int(color.b))])
+                }),
+            ]))
             return {}
         }
         libraries.implementSource("newTheme.create") { args, _, update in

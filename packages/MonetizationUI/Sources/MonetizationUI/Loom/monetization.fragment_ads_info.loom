@@ -37,19 +37,19 @@ FillScreen(bottom: 10) {
         Text {
             Span(l10n("Fragment.AdsInfo.Title") + "\n")
             Span(l10n("Fragment.AdsInfo.Text")).font(size: 13, weight: .regular).color(.secondary)
-        }.font(.title2).color(.text).textAlign(.center).padding(bottom: 1).margin(h: 20).id("intro")
+        }.font(.title2).color(.text).textAlign(.center).padding(bottom: 1).margin(h: pageInset).id("intro")
         SectionGap()
         let privacyOption = ["image": "icon.fragmentAdsLock", "title": l10n("Fragment.AdsInfo.Option1.Title"), "text": l10n("Fragment.AdsInfo.Option1.Info")]
         let revenueOption = ["image": "icon.fragmentAdsRevenue", "title": l10n("Fragment.AdsInfo.Option2.Title"), "text": l10n("Fragment.AdsInfo.Option2.Info", "%")]
         let removalOption = ["image": "icon.fragmentAdsRemoval", "title": l10n("Fragment.AdsInfo.Option3.Title"), "text": l10n(searchAd ? "Search.Ad.About.Remove" : "Fragment.AdsInfo.Option3.Info")]
-        OptionsList(options: searchAd ? [privacyOption, removalOption] : [privacyOption, revenueOption, removalOption]).padding(h: 20).id("options")
+        OptionsList(options: searchAd ? [privacyOption, removalOption] : [privacyOption, revenueOption, removalOption]).padding(h: pageInset).id("options")
         SectionGap()
         VStack(spacing: 10, alignment: .center) {
             Text(l10n("Fragment.AdsInfo.Block.Title")).font(.title2).color(.text).textAlign(.center).padding(bottom: 1)
             Text(spans: adInfoSpans(monetization.adInfoRuns(l10n("Fragment.AdsInfo.Block.Text"))))
                 .font(.body).color(.text).textAlign(.center).padding(bottom: 1).id("learn-more")
                 .onLink { navigate.link(url) }
-        }.padding(h: 20, v: 10).fillWidth().background(.background).cornerRadius(10, curve: "continuous").margin(h: 20).pixelCenter("round").id("info-block")
+        }.padding(h: pageInset, v: 10).fillWidth().background(.background).cornerRadius(10, curve: "continuous").margin(h: pageInset).pixelCenter("round").id("info-block")
         SectionGap().frame(height: 5)
     }.fillWidth().pixelCenter("round")
 }.background(.card)

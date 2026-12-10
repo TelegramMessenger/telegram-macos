@@ -17,7 +17,11 @@ final class NewThemeFlowTests: XCTestCase {
         let libraries = LoomTelegramLibraries.registry()
         libraries.implementSource("newTheme.suggestedName") { _, _, update in
             calls.events.append("suggestedName")
-            update(.string("Azure Sky"))
+            update(.record([
+                "adjective": .string("Azure"),
+                "accent": .record(["r": .int(100), "g": .int(170), "b": .int(225)]),
+                "colors": .list([.record(["name": .string("Sky"), "r": .int(100), "g": .int(170), "b": .int(225)])]),
+            ]))
             return {}
         }
         libraries.implementSource("newTheme.create") { args, _, update in

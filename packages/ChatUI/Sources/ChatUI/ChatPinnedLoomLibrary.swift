@@ -10,7 +10,7 @@ import InputDataUI
 import InputView
 import LoomUI
 import MessageUtils
-import NeuralActivityUI
+import NeuralActivityViews
 import Postbox
 import Strings
 import SwiftSignalKit
@@ -149,9 +149,6 @@ final class ChatPinnedNativeView: LoomNativeControl {
 
 
 enum ChatPinnedLoomPreview {
-    static let leftInset: CGFloat = 8
-    static let rightInset: CGFloat = 6
-    static let thumbTop: CGFloat = 4
     static let thumbSize = NSMakeSize(30, 30)
 
     static func hasSpoiler(_ text: NSAttributedString) -> Bool {
@@ -173,10 +170,6 @@ enum ChatPinnedLoomPreview {
 
     static func eligible(_ node: ReplyModel) -> Bool {
         type(of: node) == ReplyModel.self && !node.isSummarize && node.shimm.1 == nil && node.quoteIcon == nil && drawsText(node.header) && drawsText(node.message)
-    }
-
-    static func label(_ node: ReplyModel) -> String {
-        [node.header, node.message].compactMap { $0.map(\.attributedString).map(TGUIKitAccessibility.spokenText) }.filter { !$0.isEmpty }.joined(separator: ". ")
     }
 }
 
@@ -261,47 +254,32 @@ final class ChatPinnedPreviewItem {
             node.measureSize(width)
             measuredWidth = width
         }
-        let leftInset = ChatPinnedLoomPreview.leftInset
-        let rightInset = ChatPinnedLoomPreview.rightInset
-        let mediaInset = node.mediaInset
-        let cutout: CGFloat = node.updatedMedia != nil ? mediaInset : 0
-        let headerHeight = node.header?.layoutSize.height ?? 0
-        let messageHeight = node.message?.layoutSize.height ?? 0
-        let height = node.size.height
-        let y: CGFloat
-        if let slideUp = leaving {
-            y = slideUp ? -height : 40
-        } else {
-            y = floorToScreenPixels(System.backingScale, (40 - height) / 2)
-        }
         let poll = node.pollIcon
         let pollSize = poll?.backingSize ?? .zero
         let pollName = poll.flatMap { images?.named.names([ChatHeaderClusterButton(id: "poll:\(key)", image: $0, label: "", value: "")]).first } ?? ""
-        let messageY = headerHeight + 2
-        return .record(LoomRecord([
+        let headerLabel = leaving == nil ? node.header.map(\.attributedString).map(TGUIKitAccessibility.spokenText) : nil
+        let messageLabel = leaving == nil ? node.message.map(\.attributedString).map(TGUIKitAccessibility.spokenText) : nil
+        let fields: [String: Value] = [
             "key": .string(String(key)),
-            "y": .double(Double(y)),
-            "height": .double(Double(height)),
-            "opacity": .double(leaving == nil ? 1 : 0),
-            "motion": .string(leaving != nil || entering ? "fade|fade" : ""),
-            "header": ChatPinnedPreviewItem.spans(node.header, cache: &headerSpans),
-            "headerX": .double(Double(leftInset + mediaInset)),
-            "headerY": .double(2),
-            "headerW": .double(Double(max(0, width - leftInset - rightInset - mediaInset))),
-            "message": ChatPinnedPreviewItem.spans(node.message, cache: &messageSpans),
-            "messageX": .double(Double(leftInset + cutout + (poll != nil ? pollSize.width + 4 : 0))),
-            "messageY": .double(Double(messageY)),
-            "messageW": .double(Double(max(0, width - leftInset - rightInset - mediaInset - cutout))),
+            "height": .double(Double(node.size.height)),
+            "leaving": leaving.map(Value.bool) ?? .null,
+            "entering": .bool(entering),
+            "header": Self.spans(node.header, cache: &headerSpans),
+            "headerLabel": .string(headerLabel ?? ""),
+            "headerHeight": .double(Double(node.header?.layoutSize.height ?? 0)),
+            "message": Self.spans(node.message, cache: &messageSpans),
+            "messageLabel": .string(messageLabel ?? ""),
+            "messageHeight": .double(Double(node.message?.layoutSize.height ?? 0)),
+            "mediaInset": .double(Double(node.mediaInset)),
+            "hasMedia": .bool(node.updatedMedia != nil),
             "thumbImage": .string(drawnThumb.map { LoomMediaImages.name($0.key) } ?? ""),
-            "thumbR": .double(drawnThumb?.round == true ? Double(ChatPinnedLoomPreview.thumbSize.width / 2) : 2),
-            "thumbX": .double(Double(leftInset)),
-            "thumbY": .double(Double(ChatPinnedLoomPreview.thumbTop)),
+            "thumbRound": .bool(drawnThumb?.round == true),
             "poll": .string(pollName),
-            "pollX": .double(Double(leftInset + mediaInset)),
-            "pollY": .double(Double(messageY + floorToScreenPixels(System.backingScale, (messageHeight - pollSize.height) / 2) + 1)),
+            "hasPoll": .bool(poll != nil),
             "pollW": .double(Double(pollSize.width)),
             "pollH": .double(Double(pollSize.height)),
-        ]))
+        ]
+        return .record(fields)
     }
 
     deinit {
@@ -529,7 +507,7 @@ final class ChatPinnedLoomView: ChatHeaderLoomPanelView, ChatPinnedHeader {
             return
         }
         let node = item.node
-        let message: Signal<Message?, NoError> = chatInteraction.interactionContext.account.postbox.messageView(pinnedMessage.messageId) |> map { $0.message }
+        let message = chatInteraction.interactionContext.engine.pinnedPreviewMessage(pinnedMessage.messageId)
         item.ready.set((combineLatest(node.nodeReady.get(), message) |> deliverOnMainQueue).start(next: { [weak self, weak item] _, message in
             guard let self, let item, item.node === node else { return }
             item.replace(node)
@@ -558,9 +536,7 @@ final class ChatPinnedLoomView: ChatHeaderLoomPanelView, ChatPinnedHeader {
     }
 
     override class func record(_ state: ChatHeaderState, chatInteraction: ChatInteraction) -> Value {
-        .record(["dismiss": .string(""), "dismissWidth": .double(0), "dismissHeight": .double(0), "dismissLabel": .string(""), "showDismiss": .bool(false),
-                 "button": .string(""), "buttonWidth": .double(0), "buttonHeight": .double(0), "buttonAppearanceAt": .null, "tasks": .bool(false), "label": .string(""), "preview": .bool(false), "items": .list([]),
-                 "drawn": .bool(false), "protect": .bool(false), "particles": .record([:])])
+        .record(["items": .list([])])
     }
 
     private func retainImages() {
@@ -583,8 +559,10 @@ final class ChatPinnedLoomView: ChatHeaderLoomPanelView, ChatPinnedHeader {
         guard let pinnedMessage else { return ChatPinnedLoomView.record(headerState, chatInteraction: chatInteraction) }
         let icon = pinnedMessage.totalCount <= 1 ? theme.icons.chat_header_dismiss : theme.icons.chat_header_pinned_list
         let iconName = pinnedImages?.named.names([ChatHeaderClusterButton(id: "dismiss", image: icon, label: "", value: "")]).first ?? ""
-        let title = Self.buttonTitle(pinnedMessage)
-        let inset: CGFloat = ChatPinnedLoomView.telegramCall(pinnedMessage) != nil ? 14 : 6
+        let telegramCall = Self.telegramCall(pinnedMessage) != nil
+        let markupTitle = Self.markupButton(pinnedMessage)?.title
+        let title = telegramCall ? L.chat.joinGroupCall : markupTitle
+        let inset: CGFloat = telegramCall ? 14 : 6
         var buttonSize = NSSize.zero
         if let title {
             let layout = TextViewLayout(.initialize(string: title, color: theme.colors.underSelectedColor, font: .medium(.text)), maximumNumberOfLines: 1)
@@ -592,34 +570,25 @@ final class ChatPinnedLoomView: ChatHeaderLoomPanelView, ChatPinnedHeader {
             buttonSize = NSSize(width: layout.layoutSize.width + inset, height: layout.layoutSize.height + 8)
         }
         let contentWidth = max(0, width - 40 - (title != nil ? buttonSize.width : 30))
-        let preview = usesLoom && !items.isEmpty
         let images = pinnedImages
-        let records: [Value] = preview ? items.map { $0.record(width: contentWidth, images: images) } : []
+        let records = usesLoom ? items.map { $0.record(width: contentWidth, images: images) } : []
         retainImages()
-        let label: String
-        if preview, let item = items.last(where: { $0.leaving == nil }) {
-            label = ChatPinnedLoomPreview.label(item.node)
-        } else {
-            label = content?.accessibilityText ?? ""
-        }
         return .record([
+            "totalCount": .int(pinnedMessage.totalCount),
+            "scale": .double(System.backingScale),
             "dismiss": .string(iconName),
             "dismissWidth": .double(Double(icon.backingSize.width)),
             "dismissHeight": .double(Double(icon.backingSize.height)),
-            "dismissY": .double(Double(ChatHeaderLoomPanels.centerY(icon.backingSize.height, in: 40))),
-            "dismissLabel": .string(pinnedMessage.totalCount <= 1 ? L.voiceOver.commonClose : L.chat.titlePinnedMessages(Int(pinnedMessage.totalCount))),
-            "showDismiss": .bool(title == nil && !showsTasks),
-            "button": .string(title ?? ""),
+            "telegramCall": .bool(telegramCall),
+            "markupTitle": markupTitle.map(Value.string) ?? .null,
             "buttonWidth": .double(Double(buttonSize.width)),
             "buttonHeight": .double(Double(buttonSize.height)),
-            "buttonY": .double(Double(ChatHeaderLoomPanels.centerY(buttonSize.height, in: 40))),
             "buttonAppearanceAt": buttonAppearanceAt.map(Value.double) ?? .null,
             "retiringButtons": .list(retiringButtons.map(\.record)),
             "tasks": .bool(showsTasks),
-            "label": .string(label),
-            "preview": .bool(preview),
+            "nativeLabel": .string(content?.accessibilityText ?? ""),
+            "previewWidth": .double(contentWidth),
             "items": .list(records),
-            "drawn": .bool(true),
             "protect": .bool(isCopyProtectionEnabled),
             "particles": drawnParticles.record(images?.named),
         ])
@@ -719,5 +688,11 @@ final class ChatPinnedLoomView: ChatHeaderLoomPanelView, ChatPinnedHeader {
         default:
             break
         }
+    }
+}
+
+private extension TelegramEngine {
+    func pinnedPreviewMessage(_ id: MessageId) -> Signal<Message?, NoError> {
+        account.postbox.messageView(id) |> map { $0.message }
     }
 }

@@ -1,5 +1,5 @@
 import Cocoa
-import TelegramMedia
+import MediaPlayerCore
 import TelegramCore
 import SwiftSignalKit
 import TelegramContext

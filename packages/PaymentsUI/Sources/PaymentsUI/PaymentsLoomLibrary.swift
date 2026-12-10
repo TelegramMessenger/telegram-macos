@@ -5,17 +5,17 @@ import LoomTelegram
 enum PaymentsLoomLibrary {
     static func make(form: BotPaymentForm, methods: [BotCheckoutPaymentMethod], select: @escaping (BotPaymentSavedCredentials) -> Void, addNew: @escaping () -> Void, addPaymentMethod: @escaping (String, BotPaymentForm) -> Void) -> LoomLibraries {
         let libraries = LoomLibraries([LoomTelegramLibraries.payments])
-        let rows: Value = .list(methods.enumerated().map { index, method in
+        let values: Value = .list(methods.map { method in
             let kind: String
             switch method {
-            case .savedCredentials: kind = "savedCard"
-            case .other: kind = "provider"
+            case .savedCredentials: kind = "savedCredentials"
+            case .other: kind = "other"
             case .webToken: kind = "webToken"
             }
-            return .record(["id": .int(index), "title": .string(method.title), "kind": .string(kind)])
+            return .record(["title": .string(method.title), "kind": .string(kind)])
         })
         libraries.implementSource("payments.methods") { _, _, update in
-            update(rows)
+            update(values)
             return {}
         }
         libraries.implementAction("payments.selectSavedCard") { args, _ in

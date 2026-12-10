@@ -8,7 +8,9 @@ import Localization
 import TelegramContext
 import TelegramTheme
 import TelegramUtils
-import TelegramMediaUtils
+import TelegramMediaImages
+import MediaFetchPolicy
+import MediaSenderTypes
 import MessageUtils
 import InlineStickerLayer
 

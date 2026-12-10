@@ -1,4 +1,5 @@
 import Foundation
+import ChatPermissions
 import TelegramCore
 import Postbox
 import TelegramTheme

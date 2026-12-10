@@ -1,6 +1,7 @@
 import Cocoa
 import LoomUI
-import TelegramMediaUtils
+import TelegramMediaImages
+import MediaFetchPolicy
 
 final class InstantPageMediaImages: LoomImageSource {
     private let base: LoomMediaImages

@@ -1,7 +1,7 @@
-import AlertsUI
+import ModalAlerts
 import Cocoa
-import HiddenChats
 import InAppSettings
+import HiddenChatHooks
 import InputDataUI
 import LocalAnimations
 import Localization
@@ -198,7 +198,7 @@ private final class ChatListFiltersStore {
         let counted = combineLatest(
             chatListFilterPreferences(engine: context.engine) |> distinctUntilChanged,
             environment.filterPredicates,
-            HiddenChatsContext.context(for: context.account).visibility
+            FeatureHiddenChatsHooks.context(for: context.account).visibility
         ) |> mapToSignal { filters, predicateForFilter, visibility -> Signal<([(ChatListFilter, Int)], Bool), NoError> in
             return context.account.postbox.transaction { transaction -> ([(ChatListFilter, Int)], Bool) in
                 return (filters.list.map { filter -> (ChatListFilter, Int) in

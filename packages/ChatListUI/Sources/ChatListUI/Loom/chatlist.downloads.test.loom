@@ -1,0 +1,100 @@
+test "loading has no rows or recent header" {
+    scenario("loading")
+    expect(!state("data").ready)
+    expect(!element("d42_0_70").exists)
+    expect(!element("r42_0_24").exists)
+    expect(!element("recentHeader").exists)
+}
+
+test "an empty ready list has no recent header" {
+    scenario("empty")
+    expect(state("data").ready)
+    expect(!element("recentHeader").exists)
+    expect(!element("d42_0_70").exists)
+    expect(!element("r42_0_19").exists)
+}
+
+test "one unknown file shows the localized fallback and its zero-byte caption" {
+    scenario("one")
+    expect(element("recentHeader").text == "RECENTLY DOWNLOADED clear")
+    expect(element("r42_0_24").visible)
+    expect(element("r42_0_24").text == "Unknown 0 B • Nov 14, 2023")
+    tap("r42_0_24")
+    expectCall("downloads.control", args: ["r42_0_24"])
+}
+
+test "rows preserve each source's order and captions" {
+    expect(element("d42_0_70").text == "Report.pdf 1 KB • Nov 14, 2023")
+    expect(element("d42_0_51").text == "تقرير طويل جدًا يتجاوز مساحة اسم الملف.pdf 1.10 KB • Nov 14, 2023")
+    expect(element("d42_0_39").text == "1023 B • Nov 14, 2023")
+    expect(element("d42_0_24").text == "Unknown 0 B • Nov 14, 2023")
+    expect(element("d42_0_70").frame.y < element("d42_0_51").frame.y)
+    expect(element("d42_0_51").frame.y < element("d42_0_39").frame.y)
+    expect(element("d42_0_39").frame.y < element("d42_0_24").frame.y)
+    expect(element("d42_0_24").frame.y < element("recentHeader").frame.y)
+    expect(element("recentHeader").frame.y < element("r42_0_19").frame.y)
+    expect(element("r42_0_19").frame.y < element("r42_0_8").frame.y)
+    expect(element("r42_0_8").frame.y < element("r42_0_70").frame.y)
+    expect(element("r42_0_19").text == "Very long document name that exceeds the width of the available single line report.pdf Show In Finder")
+    expect(element("r42_0_8").text == "Private.pdf Show In Finder")
+    expect(element("r42_0_70").text == "Report.pdf Show In Finder")
+}
+
+test "nonlocal rows and local thumbnails send their own id" {
+    tap("d42_0_70")
+    tap("d42_0_51")
+    tap("d42_0_39")
+    tap("d42_0_24")
+    tap("r42_0_19")
+    expectCall("downloads.control", args: ["r42_0_19"], count: 0)
+    tap("thumb_r42_0_19")
+    expectCall("downloads.control", args: ["d42_0_70"])
+    expectCall("downloads.control", args: ["d42_0_51"])
+    expectCall("downloads.control", args: ["d42_0_39"])
+    expectCall("downloads.control", args: ["d42_0_24"])
+    expectCall("downloads.control", args: ["r42_0_19"])
+}
+
+test "local and protected menus keep their options and routing" {
+    menu("r42_0_19")
+    expectCall("ui.menu", args: ["rowMenu", [
+        ["title": "Save As...", "id": "save", "icon": "menu_save_as"],
+        ["title": "Show In Finder", "id": "finder", "icon": "menu_show_in_finder"],
+        ["separator": true],
+        ["title": "Forward", "id": "forward", "icon": "menu_forward"],
+        ["title": "Show Message", "id": "goto", "icon": "menu_show_message"],
+        ["separator": true],
+        ["title": "Delete", "id": "delete", "icon": "menu_delete", "destructive": true]
+    ]])
+    handle("rowMenu", args: ["save"])
+    handle("rowMenu", args: ["finder"])
+    handle("rowMenu", args: ["forward"])
+    expectCall("downloads.save", args: ["r42_0_19"])
+    expectCall("downloads.finder", args: ["r42_0_19"])
+    expectCall("downloads.forward", args: ["r42_0_19"])
+    menu("r42_0_8")
+    expectCall("ui.menu", args: ["rowMenu", [
+        ["title": "Show Message", "id": "goto", "icon": "menu_show_message"],
+        ["separator": true],
+        ["title": "Delete", "id": "delete", "icon": "menu_delete", "destructive": true]
+    ]])
+    handle("rowMenu", args: ["goto"])
+    handle("rowMenu", args: ["delete"])
+    expectCall("downloads.goto", args: ["r42_0_8"])
+    expectCall("downloads.delete", args: ["r42_0_8"])
+}
+
+test "removing recent rows leaves active downloads visible" {
+    set(data: ["ready": true, "active": state("data").active, "recent": []])
+    expect(element("d42_0_70").visible)
+    expect(!element("recentHeader").exists)
+    expect(!element("r42_0_19").exists)
+}
+
+test "right-to-left text keeps its caption and row action" {
+    scenario("rtl")
+    expect(element("d42_0_51").text == "تقرير طويل جدًا يتجاوز مساحة اسم الملف.pdf 1.10 KB • Nov 14, 2023")
+    expect(element("d42_0_51").frame.y < element("recentHeader").frame.y)
+    tap("thumb_d42_0_51")
+    expectCall("downloads.control", args: ["d42_0_51"])
+}

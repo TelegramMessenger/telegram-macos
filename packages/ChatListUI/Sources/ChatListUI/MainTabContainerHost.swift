@@ -36,6 +36,7 @@ public final class MainTabContainerHost: ViewController, MainTabContainer, MainT
     public var didChangedIndex: (Int) -> Void = { _ in }
     public var didReorderTabs: () -> Void = {}
     public var didChangeTabs: () -> Void = {}
+    public var identifyTab: (ViewController) -> String? = { _ in nil }
     public var allowsTabReordering = false {
         didSet {
             if allowsTabReordering != oldValue {
@@ -111,6 +112,13 @@ public final class MainTabContainerHost: ViewController, MainTabContainer, MainT
 
     public func tab(at index: Int) -> TabItem {
         return tabs[index]
+    }
+
+    public func tabIdentifier(at index: Int) -> String {
+        guard tabs.indices.contains(index) else {
+            return ""
+        }
+        return identifyTab(tabs[index].controller) ?? ""
     }
 
     public func index(of controller: ViewController) -> Int? {

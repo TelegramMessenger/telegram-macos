@@ -37,12 +37,8 @@ final class PeerInfoVerifyFlowTests: XCTestCase {
 
         var record: Value {
             .record([
-                "w": .double(w), "h": .double(40), "ready": .bool(ready),
-                "avatar": .string("peer:42"), "emoji": .string(ready ? "peerVerify:emoji:7" : ""),
-                "spans": .list([.record(["text": .string(title), "color": .string("#000000"), "size": .double(14), "weight": .string("regular")])]),
-                "label": .string(title),
-                "nameW": .double(nameW), "nameH": .double(nameH),
-                "fill": .string("#F1F1F4"),
+                "w": .double(w), "h": .double(40),
+                "chip": ready ? .record(["title": .string(title), "nameGeneration": .int(1), "nameW": .double(nameW), "nameH": .double(nameH)]) : .null,
             ])
         }
     }
@@ -128,5 +124,6 @@ final class PeerInfoVerifyFlowTests: XCTestCase {
         XCTAssertEqual(element(r, "chip")?.style.accessibilityLabel, "Durov's Channel", Self.behaviors[6])
         XCTAssertEqual(element(r, "chip")?.style.accessibilityRole, "text", Self.behaviors[6])
         XCTAssertEqual(element(r, "name")?.style.accessibilityRole, "none", Self.behaviors[6])
+        XCTAssertEqual(element(r, "name")?.style.spans, .list([.record(["host": "name", "gen": .int(1), "text": "Durov's Channel"])]))
     }
 }

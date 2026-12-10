@@ -101,7 +101,7 @@ final class PluginComponentsTests: XCTestCase {
         let summary = try XCTUnwrap(package.budgetSummary["main"])
         let nodes = try XCTUnwrap(summary.split(separator: " ").first { $0.hasPrefix("nodes=") })
         let used = try XCTUnwrap(Int(nodes.dropFirst("nodes=".count).split(separator: "/")[0]))
-        XCTAssertLessThan(used, LoomPluginLimits.nodes / 4, summary)
+        XCTAssertLessThan(used, LoomPluginBudget.initial.nodes / 4, summary)
     }
 
     func testThemeImagesAreBoundedToAddonIcons() {

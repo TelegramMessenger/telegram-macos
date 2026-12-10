@@ -17,6 +17,7 @@
 		C21D16A00100000000000001 /* OnDeviceSpeech in Frameworks */ = {isa = PBXBuildFile; productRef = C21D16A00100000000000002 /* OnDeviceSpeech */; };
 		97EA0642AC77860F23DE73A8 /* LocalAgent in Frameworks */ = {isa = PBXBuildFile; productRef = 72E3134846D7B74BE912DE59 /* LocalAgent */; };
 		845F0CE362B49F971FD50B86 /* AIAssistantUI in Frameworks */ = {isa = PBXBuildFile; productRef = 337B8F898B89579A4DB315C4 /* AIAssistantUI */; };
+		EC7505F8D03842C3897CA5D8 /* NeuralActivityViews in Frameworks */ = {isa = PBXBuildFile; productRef = CDAAD7BCD6B849959E019F07 /* NeuralActivityViews */; };
 		2A390AFA8E0D523EDB2E6319 /* AgentScripting.swift in Sources */ = {isa = PBXBuildFile; fileRef = F343E34DDD8D6F666FD8EEA8 /* AgentScripting.swift */; };
 		6F8DA2D846E96CEBED63EB62 /* LocalAgentHooksInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B04BB44A47007D52799F477 /* LocalAgentHooksInstall.swift */; };
 		179E9277EEDF6EE57D278A28 /* MTProtoRustEngine in Frameworks */ = {isa = PBXBuildFile; productRef = 65444FEC9F6C1C634AC14116 /* MTProtoRustEngine */; };
@@ -25,7 +26,7 @@
 		05976A10C30DCDC2DE7A700B /* main.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D1C475964FAD1AA5BF7E679 /* main.swift */; };
 		08A14576E85AB229B88D6A8E /* DateSelectorUI in Frameworks */ = {isa = PBXBuildFile; productRef = C56E4B5AC7EDA479A7E22525 /* DateSelectorUI */; };
 		09E53A6C762819F7497DFCAB /* ReportUI in Frameworks */ = {isa = PBXBuildFile; productRef = 357D2BED3A9417343AE36AA7 /* ReportUI */; };
-		115A779A1DD7AE0D71E2AB8A /* ComponentsUI in Frameworks */ = {isa = PBXBuildFile; productRef = 7A3D123D9C19A618B28D77C9 /* ComponentsUI */; };
+		115A779A1DD7AE0D71E2AB8A /* TelegramComponents in Frameworks */ = {isa = PBXBuildFile; productRef = 7A3D123D9C19A618B28D77C9 /* TelegramComponents */; };
 		12D364FFF19D45B18AA545D6 /* InputDataUIHooksInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = 85D7BB2C3B124A0F863F1660 /* InputDataUIHooksInstall.swift */; };
 		12E4F1FFC0B560D36DF1AA05 /* ChatInteractionPermissions.swift in Sources */ = {isa = PBXBuildFile; fileRef = B6D631D58182DCD43C3A20FF /* ChatInteractionPermissions.swift */; };
 		160F961DC863A2C9367FD803 /* AudioPlayerUI in Frameworks */ = {isa = PBXBuildFile; productRef = 2DD10100B64CEAE56CF1B0EE /* AudioPlayerUI */; };
@@ -121,7 +122,6 @@
 		275E4B402EEC24C400BC1A68 /* Sparkle.framework in Copy Files */ = {isa = PBXBuildFile; fileRef = 9F0BCD9E2087BABC001D8D8A /* Sparkle.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		275E4B432EEC31DF00BC1A68 /* AppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = 275E4B422EEC31DF00BC1A68 /* AppIcon.icon */; };
 		275E4B492EF0287E00BC1A68 /* dice_roll.tgs in Resources */ = {isa = PBXBuildFile; fileRef = 275E4B482EF0287E00BC1A68 /* dice_roll.tgs */; };
-		275E851C2B20C4EC007A72CA /* ShelfPack in Frameworks */ = {isa = PBXBuildFile; productRef = 275E851B2B20C4EC007A72CA /* ShelfPack */; };
 		275E851F2B20C79E007A72CA /* MetalEngine in Frameworks */ = {isa = PBXBuildFile; productRef = 275E851E2B20C79E007A72CA /* MetalEngine */; };
 		2763A15C261DF05200C12762 /* voice_chat_start_chat_to_mute.tgs in Resources */ = {isa = PBXBuildFile; fileRef = 2763A15B261DF05200C12762 /* voice_chat_start_chat_to_mute.tgs */; };
 		2763A162261DF5CD00C12762 /* voice_chat_cancel_reminder.tgs in Resources */ = {isa = PBXBuildFile; fileRef = 2763A161261DF5CD00C12762 /* voice_chat_cancel_reminder.tgs */; };
@@ -172,7 +172,6 @@
 		2786368027C7CF1200690B10 /* group_call_maxmin.tgs in Resources */ = {isa = PBXBuildFile; fileRef = 2786367F27C7CF1200690B10 /* group_call_maxmin.tgs */; };
 		27867A272AE0364200E25BB8 /* bot_menu_web_app.tgs in Resources */ = {isa = PBXBuildFile; fileRef = 27867A262AE0364100E25BB8 /* bot_menu_web_app.tgs */; };
 		2795578E2AB86A65007EC996 /* libsharpyuv.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 2795578D2AB86A5C007EC996 /* libsharpyuv.a */; };
-		2796FEF227423A8600DA653C /* EmojiSuggestions in Frameworks */ = {isa = PBXBuildFile; productRef = 2796FEF127423A8600DA653C /* EmojiSuggestions */; };
 		2796FEF527423D2100DA653C /* EDSunriseSet in Frameworks */ = {isa = PBXBuildFile; productRef = 2796FEF427423D2100DA653C /* EDSunriseSet */; };
 		2796FEF827423F5300DA653C /* TGPassportMRZ in Frameworks */ = {isa = PBXBuildFile; productRef = 2796FEF727423F5300DA653C /* TGPassportMRZ */; };
 		2796FEFB2742408C00DA653C /* OCR in Frameworks */ = {isa = PBXBuildFile; productRef = 2796FEFA2742408C00DA653C /* OCR */; };
@@ -207,7 +206,7 @@
 		C102CCB7107CB4C46FD9C482 /* tab_settings.tgs in Resources */ = {isa = PBXBuildFile; fileRef = A85B93196FEBE99CB4506DA9 /* tab_settings.tgs */; };
 		10510A2AC0874F9481C2A2A9 /* tab_news.tgs in Resources */ = {isa = PBXBuildFile; fileRef = 21D1CFC49FDF46C486CB803F /* tab_news.tgs */; };
 		B58EBD6DA965A53FF7BBD8F0 /* news_drop.tgs in Resources */ = {isa = PBXBuildFile; fileRef = CAC142BA20FDC59AA84E3C3B /* news_drop.tgs */; };
-		27B8E7BD27424E90001B8DF7 /* TGGifConverter in Frameworks */ = {isa = PBXBuildFile; productRef = 27B8E7BC27424E90001B8DF7 /* TGGifConverter */; };
+		27B8E7BD27424E90001B8DF7 /* TGGifConverterXPC in Frameworks */ = {isa = PBXBuildFile; productRef = 27B8E7BC27424E90001B8DF7 /* TGGifConverterXPC */; };
 		27B8E7C027424F2E001B8DF7 /* TGCurrencyFormatter in Frameworks */ = {isa = PBXBuildFile; productRef = 27B8E7BF27424F2E001B8DF7 /* TGCurrencyFormatter */; };
 		27B8E7C627425279001B8DF7 /* TGModernGrowingTextView in Frameworks */ = {isa = PBXBuildFile; productRef = 27B8E7C527425279001B8DF7 /* TGModernGrowingTextView */; };
 		27BE52422D9AC72600F40837 /* TdBinding in Frameworks */ = {isa = PBXBuildFile; productRef = 27BE52412D9AC72600F40837 /* TdBinding */; };
@@ -266,7 +265,6 @@
 		27F37A262850F8F200AC8B90 /* voice_dots.tgs in Resources */ = {isa = PBXBuildFile; fileRef = 27F37A252850F8F200AC8B90 /* voice_dots.tgs */; };
 		27F3BB772B48375800BC37C2 /* TelegramMedia in Frameworks */ = {isa = PBXBuildFile; productRef = 27F3BB762B48375800BC37C2 /* TelegramMedia */; };
 		27F674182976EC430014DCB9 /* duck_empty.tgs in Resources */ = {isa = PBXBuildFile; fileRef = 27F67415297680DC0014DCB9 /* duck_empty.tgs */; };
-		2A1C61EAF957F3B36BAE4530 /* MessageCustomTagsCompat.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D2355DF47ECDDD0EEB526DD /* MessageCustomTagsCompat.swift */; };
 		30960C87A818B3C5EDE7F67F /* TelegramLinksHooksInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = 241C84EEC6DE72CAF8FED0F1 /* TelegramLinksHooksInstall.swift */; };
 		3449B5D70C01135DD4256764 /* BrowserHooksInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = 65A5BA380D1B6F76FA565FDF /* BrowserHooksInstall.swift */; };
 		36D81971401C8EA12F05F694 /* MediaRenderHooksInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7AD0D55E31358C5FFD43F7B3 /* MediaRenderHooksInstall.swift */; };
@@ -289,10 +287,11 @@
 		532033F7F48F391836787019 /* AccountContextConformance.swift in Sources */ = {isa = PBXBuildFile; fileRef = E64BED76F5F0416925F8157C /* AccountContextConformance.swift */; };
 		5AD81EA38DEDB6C06A9230F6 /* MessageTextUtils in Frameworks */ = {isa = PBXBuildFile; productRef = 58453EF1665AFFF7ACD2618D /* MessageTextUtils */; };
 		5F5EE843E8379FAB35D02AB7 /* AlertsUI in Frameworks */ = {isa = PBXBuildFile; productRef = C37485D53854DD81BB9C5736 /* AlertsUI */; };
+		805B4FB8A9E14C2596AE7BC2 /* LockdownDialogs in Frameworks */ = {isa = PBXBuildFile; productRef = B36BDE8DE67E45E99C77DB9E /* LockdownDialogs */; };
 		62D27F14BB61247BA3765961 /* TelegramMediaUtils in Frameworks */ = {isa = PBXBuildFile; productRef = A4E3C3A7FB92511ACDA24FFA /* TelegramMediaUtils */; };
 		63CDEBCB582D5F44D0C67788 /* PremiumHooksInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3207948EA9B8B9EFBC842BCD /* PremiumHooksInstall.swift */; };
 		678519A5951825488668D470 /* LocationUI in Frameworks */ = {isa = PBXBuildFile; productRef = FCCA59F669F765A3A6CA7F68 /* LocationUI */; };
-		6EDF7C2F385AB0F0AC10D9B1 /* PremiumStatusUI in Frameworks */ = {isa = PBXBuildFile; productRef = A593B160FD2E37CD2CCF385E /* PremiumStatusUI */; };
+		6EDF7C2F385AB0F0AC10D9B1 /* PremiumStatusViews in Frameworks */ = {isa = PBXBuildFile; productRef = A593B160FD2E37CD2CCF385E /* PremiumStatusViews */; };
 		7212AC04ED29591041120B0D /* LiteModeGlobal.swift in Sources */ = {isa = PBXBuildFile; fileRef = D69B3CC3FD251983FEBC2884 /* LiteModeGlobal.swift */; };
 		72C71783A0E1779049B81298 /* TelegramContextShare in Frameworks */ = {isa = PBXBuildFile; productRef = 44E83C8CAD7652510D91ABEA /* TelegramContextShare */; };
 		7415E10BDD9D893298084BAF /* GalleryUIHooksInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20848BED47AF8C1004C84493 /* GalleryUIHooksInstall.swift */; };
@@ -303,11 +302,11 @@
 		7BC3B425A94D1DE0F6DF48BB /* ChatListFilterPredicate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 50709F8105EA74A00964D55C /* ChatListFilterPredicate.swift */; };
 		7DDF34B321FE4083C8BC0512 /* AccountContextConformance.swift in Sources */ = {isa = PBXBuildFile; fileRef = E64BED76F5F0416925F8157C /* AccountContextConformance.swift */; };
 		7E8466C5B161282397E216B9 /* InstantPageUI in Frameworks */ = {isa = PBXBuildFile; productRef = D67F7BB3735A3A6996E236D4 /* InstantPageUI */; };
+		F940DF36B2CE49A7B4D68516 /* InstantPageRendering in Frameworks */ = {isa = PBXBuildFile; productRef = 17394D53CAEC43DB8D39EDE0 /* InstantPageRendering */; };
 		7EEAC0DF8C232D86C4AC318E /* PhoneNumberUtils in Frameworks */ = {isa = PBXBuildFile; productRef = 4904FC383A3849531B7E21CF /* PhoneNumberUtils */; };
 		806699C5354386A72184AE84 /* SceneEffects in Frameworks */ = {isa = PBXBuildFile; productRef = AA6DADE92CDBC5CCCA400CEC /* SceneEffects */; };
 		83CE4F1885B257909FE6002D /* TelegramContext in Frameworks */ = {isa = PBXBuildFile; productRef = A205E46922CF55D36805E629 /* TelegramContext */; };
-		862490BB1C10403C81783E13 /* RichTextEditorUI in Frameworks */ = {isa = PBXBuildFile; productRef = D1E52F3E99EF4E92A331E829 /* RichTextEditorUI */; };
-		8B4F9CAD44047EBA728F85DC /* CubeUI in Frameworks */ = {isa = PBXBuildFile; productRef = FAAF1CF59D8871C34B3C17C5 /* CubeUI */; };
+		862490BB1C10403C81783E13 /* RichTextEditorViews in Frameworks */ = {isa = PBXBuildFile; productRef = D1E52F3E99EF4E92A331E829 /* RichTextEditorViews */; };
 		937ADAB292FE6D34D00CB063 /* LottieRenderHooksInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = A290137C51BC0DCC4E64A4B0 /* LottieRenderHooksInstall.swift */; };
 		949FD57F660632562D92AA10 /* CodeSyntaxKeyBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 87E78883C7C3C781E2B12AA7 /* CodeSyntaxKeyBridge.swift */; };
 		96DD590B1CDC5E01B72A242D /* PasscodeUI in Frameworks */ = {isa = PBXBuildFile; productRef = E9C8543E0B95C544D50B8DCE /* PasscodeUI */; };
@@ -340,6 +339,7 @@
 		43EC10849B6A163CFF28F2CC /* AccountContext+UIActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F23E8BB864BDAF5DC25E351 /* AccountContext+UIActions.swift */; };
 		122D4B244AF310A4C3A37004 /* DockControl.swift in Sources */ = {isa = PBXBuildFile; fileRef = E41694621D15F7EA8DE34EC3 /* DockControl.swift */; };
 		ABF78F6B7CF550A7221DC727 /* Dock.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9581701332EEE28922DCF4AF /* Dock.swift */; };
+		B7C01561D53BD120AD191077 /* TelegramAccountAuxiliaryMethods.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7C01561D53BD120AD191078 /* TelegramAccountAuxiliaryMethods.swift */; };
 		9F7D422C222415C9007B68BB /* SharedAccountContext.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9F7D422B222415C9007B68BB /* SharedAccountContext.swift */; };
 		9FC8ADA8206A77E00094F7B4 /* countries in Resources */ = {isa = PBXBuildFile; fileRef = 9FC8ADA7206A77E00094F7B4 /* countries */; };
 		9FEBEAF7BE0542B495A9F3ED /* SidebarUI in Frameworks */ = {isa = PBXBuildFile; productRef = A96FEB6A8C65415489C32928 /* SidebarUI */; };
@@ -410,6 +410,7 @@
 		C2FD33FB1E6C169C008D13D4 /* Security.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = C2FD33FA1E6C169C008D13D4 /* Security.framework */; };
 		C96F356D1A29E509EB4765EC /* TelegramThemeHooksInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0FBEF6A73A2A8EABDCC2720 /* TelegramThemeHooksInstall.swift */; };
 		CCD1B8E49B25C1FDF7E58B20 /* TelegramTheme in Frameworks */ = {isa = PBXBuildFile; productRef = 73CE745EC0FEF1BD8F78477C /* TelegramTheme */; };
+		F37C7ED25A1F404FACF779BD /* FeatureBadgeArtwork in Frameworks */ = {isa = PBXBuildFile; productRef = 66628FC54A434A0AA99DEF44 /* FeatureBadgeArtwork */; };
 		CD43762E46BA48F697A64271 /* FolderSharingUIIntegration.swift in Sources */ = {isa = PBXBuildFile; fileRef = 047835680ACB43C8BAE552A3 /* FolderSharingUIIntegration.swift */; };
 		D00746EE2577A6BE0000DF74 /* Carbon.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = C2C9B92A1E8011CD00380D79 /* Carbon.framework */; };
 		D0076EEB25685BB5007EF588 /* libbz2.1.0.tbd in Frameworks */ = {isa = PBXBuildFile; fileRef = D0076EEA25685BB5007EF588 /* libbz2.1.0.tbd */; };
@@ -419,11 +420,6 @@
 		D07450EE233D61B800769D7F /* keychain.tgs in Resources */ = {isa = PBXBuildFile; fileRef = D07450E4233D61B700769D7F /* keychain.tgs */; };
 		D0830FC424127473006198E7 /* new_folder.tgs in Resources */ = {isa = PBXBuildFile; fileRef = D0830FC324127468006198E7 /* new_folder.tgs */; };
 		D098C7191D7E175A007784E4 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = D098C7181D7E175A007784E4 /* AppDelegate.swift */; };
-		E5A1B2C3D4E5F60718293A01 /* MediaEncryptionLab.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5A1B2C3D4E5F60718293A02 /* MediaEncryptionLab.swift */; };
-		5E55A0C1D4E5F60718293A01 /* SessionSoakLab.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E55A0C1D4E5F60718293A02 /* SessionSoakLab.swift */; };
-		A7C0E5ACE1AB000000000001 /* ActiveUseLab.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7C0E5ACE1AB000000000002 /* ActiveUseLab.swift */; };
-		B0C0A0C1E0AB0000000000F1 /* MonochromeLab.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0C0A0C1E0AB0000000000F2 /* MonochromeLab.swift */; };
-		11911074532703E22B5174AA /* LoomParityLab.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2FC2D8BD384931105E40BD4A /* LoomParityLab.swift */; };
 		E5A1B2C3D4E5F60718293A03 /* OfflineAccountSeed.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5A1B2C3D4E5F60718293A04 /* OfflineAccountSeed.swift */; };
 		E5A1B2C3D4E5F60718293A05 /* LaunchTimeline.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5A1B2C3D4E5F60718293A06 /* LaunchTimeline.swift */; };
 		D098C71B1D7E175A007784E4 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = D098C71A1D7E175A007784E4 /* Assets.xcassets */; };
@@ -442,10 +438,14 @@
 		E999B3BF645609D61A8A1C80 /* CaptureExclusion in Frameworks */ = {isa = PBXBuildFile; productRef = EF919C395081AD37DF4EB193 /* CaptureExclusion */; };
 		EDCED24F7E84452EACF1D7FB /* TelegramLinks in Frameworks */ = {isa = PBXBuildFile; productRef = 8FA6B684E86A434A964AF09D /* TelegramLinks */; };
 		F41C7BA10C5394E00696ADC0 /* MediaRecorderHooksInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3613FFCB2FFCD8C88AC786A /* MediaRecorderHooksInstall.swift */; };
+		37EB8B93C14C4F85BACC1DF3 /* VideoRecorderPresentationHooksInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = B52BC76578A447A581C48F5D /* VideoRecorderPresentationHooksInstall.swift */; };
 		F6679659E4D9A18FC9DBFF58 /* Exports.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0622EFB547D10790F4F02F6D /* Exports.swift */; };
 		F85FA547433EBF28A90F130B /* AffiliateUI in Frameworks */ = {isa = PBXBuildFile; productRef = D1169B1E9AE6B5F668ED57D6 /* AffiliateUI */; };
 		F9BDA3E6C3D34B80915B5263 /* InputDataUI in Frameworks */ = {isa = PBXBuildFile; productRef = 8F9D13B4F3C94F7BB3E2A0AC /* InputDataUI */; };
+		590D1DC90A3B4A2BAEC56948 /* FeatureNavigation in Frameworks */ = {isa = PBXBuildFile; productRef = B582ABF3AF2642E0BFC80011 /* FeatureNavigation */; };
+		0F3C6BB6F418439C81893980 /* FilePanelHooks in Frameworks */ = {isa = PBXBuildFile; productRef = A6E41414EF734B6EACEA4206 /* FilePanelHooks */; };
 		FC6DA3E019879CD7FF502816 /* MediaRecorderUI in Frameworks */ = {isa = PBXBuildFile; productRef = B5516C3124BC15611C3D1FE8 /* MediaRecorderUI */; };
+		26D5FF85FC09466CBB96E878 /* MediaRecorder in Frameworks */ = {isa = PBXBuildFile; productRef = 6A3F78D8BED243BCAD927466 /* MediaRecorder */; };
 		FDA4FC924BDA299C4503B404 /* GalleryUI in Frameworks */ = {isa = PBXBuildFile; productRef = 8F57D417EDD4204FC90F62B7 /* GalleryUI */; };
 		FDE34138BF59E0DD0C79DE00 /* CollageHooksInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7CDCF724D46ECA49786B658C /* CollageHooksInstall.swift */; };
 		FEC28EF2562E0139C8135CDE /* PremiumUI in Frameworks */ = {isa = PBXBuildFile; productRef = E3D50C47F0CC1126057A48C2 /* PremiumUI */; };
@@ -481,6 +481,7 @@
 		8B09F9C014E907AE80910FE9 /* ChatListUIHooksInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01456D5203088EC1D3D48E9E /* ChatListUIHooksInstall.swift */; };
 		F215CDCF89407F8501ECC60D /* GroupCallScreenUIHooksInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1CC80D01275FAA7FCDE0488 /* GroupCallScreenUIHooksInstall.swift */; };
 		9012105E020AD8E1F3EB05DC /* AuthUIHooksInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4EF6BC857C2FB3AABF9461D /* AuthUIHooksInstall.swift */; };
+		52EC19BFFF734777AF5D967E /* PassportPhoneInputHooksInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2AA767086C2D475D9D1D400F /* PassportPhoneInputHooksInstall.swift */; };
 		8E210B7E00B1598864C3C85A /* PeerMediaUIHooksInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C1F24D0F391AAC0AE763B9D /* PeerMediaUIHooksInstall.swift */; };
 		B6830FD1DEE2AAD1C62CB773 /* EntertainmentUIHooksInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A364BF3E2BFDAAD628EB2B1 /* EntertainmentUIHooksInstall.swift */; };
 		C29A006FEF11BA4D2541CDA2 /* PreviewSenderUIHooksInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = F5BDEA4EE74639A6D3776ABC /* PreviewSenderUIHooksInstall.swift */; };
@@ -495,18 +496,19 @@
 		E9AEC91F60F8EF72929BABB3 /* LoomDemoInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4940B3642967CD61E60BAD7D /* LoomDemoInstall.swift */; };
 		55E1B95B7CBF680D49420FBF /* LoomEditorConsentInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4348DB39A2576E3DA395AAA9 /* LoomEditorConsentInstall.swift */; };
 		A7463C06288F476D95F6280F /* LoomUIInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = D65065DACC903E5991FF2771 /* LoomUIInstall.swift */; };
+		9A589A104E40412EB2151125 /* AppLabsInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = CBBE8413D0644034ACB20D8E /* AppLabsInstall.swift */; };
+		2CF292BE0E1247CB931C470D /* AIAssistantActivityHooksInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = C6B0A3A76E334D0981861E19 /* AIAssistantActivityHooksInstall.swift */; };
 		1B9F929C2602A6BA69F337AD /* LoomUIContextExtensions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2828E211136AB37226B02AAE /* LoomUIContextExtensions.swift */; };
 		D8646D54FE1773A074A1C960 /* LoomStorePostbox.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3FF3E551C3EEE8AF64E54B1 /* LoomStorePostbox.swift */; };
 		D346E3DC4663D29AB99D2B36 /* LoomUpdatesInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = 089A86460C65863EEB3D64B3 /* LoomUpdatesInstall.swift */; };
 		771D019263465331244062ED /* LoomPluginsInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA80B8D46ADF4E1E3652F966 /* LoomPluginsInstall.swift */; };
-		F4777891DB3536C48AD9CD6F /* LoomTelegramReadBackend.swift in Sources */ = {isa = PBXBuildFile; fileRef = 09F86F873E7B96DBCA4BDBE0 /* LoomTelegramReadBackend.swift */; };
-		7122139F6B4AA2073B4C3B9E /* LoomTelegramReadBackend.generated.swift in Sources */ = {isa = PBXBuildFile; fileRef = 28B1F37008EF5C48DE3BCCFE /* LoomTelegramReadBackend.generated.swift */; };
-		D7E0D557401ADCB2BDB44E8F /* LoomTelegramReadModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5052A91FFB41876F2F1336F6 /* LoomTelegramReadModels.swift */; };
-		143A64E4C33E313A00B1D61E /* LoomTelegramReadModels.generated.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0B5F813BE26944CC986434F /* LoomTelegramReadModels.generated.swift */; };
+		F4777891DB3536C48AD9CD6F /* LoomTelegramWriteBackend.swift in Sources */ = {isa = PBXBuildFile; fileRef = 09F86F873E7B96DBCA4BDBE0 /* LoomTelegramWriteBackend.swift */; };
+		7122139F6B4AA2073B4C3B9E /* LoomTelegramWriteBackend.generated.swift in Sources */ = {isa = PBXBuildFile; fileRef = 28B1F37008EF5C48DE3BCCFE /* LoomTelegramWriteBackend.generated.swift */; };
 		B2AA55C3F6BB8E617D45D7B0 /* ChatInterfaceHooksInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = 554B601E15396C04F91A9E21 /* ChatInterfaceHooksInstall.swift */; };
 		5EFFE51089EB5E2E256A0424 /* SelectPeersHooksInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = 75518E9F34A5024836602165 /* SelectPeersHooksInstall.swift */; };
 		FAB5DF7AF2B30FB8710EBDA2 /* ChatPanelsHooksInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = C46867846617ED724AC19C18 /* ChatPanelsHooksInstall.swift */; };
 		60EC1573674723565258146E /* AppActionsInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5E0DCAF7D2084EEA97A3FF0 /* AppActionsInstall.swift */; };
+		C66EE0C30FDB4353A7C1C2C9 /* NotificationListenerHooksInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4268BA30618546549436BE9F /* NotificationListenerHooksInstall.swift */; };
 		AD9D0CFE05492E86569792B3 /* HiddenChatsHooksInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = 041F49DC8FD1E55CAC0565BB /* HiddenChatsHooksInstall.swift */; };
 		D48F2B4F431948C6A001328C /* InactiveChannelsUI in Frameworks */ = {isa = PBXBuildFile; productRef = 3DB8EBB382994860A7329BE8 /* InactiveChannelsUI */; };
 		53C2655B791449A18A453BBD /* GroupsInCommonUI in Frameworks */ = {isa = PBXBuildFile; productRef = 8C849FFE3CF443CEAAFD9A65 /* GroupsInCommonUI */; };
@@ -520,6 +522,7 @@
 		102F36E5FE233E16751AE935 /* LoomCore in Frameworks */ = {isa = PBXBuildFile; productRef = DBA2B3532D50B2913BECBF13 /* LoomCore */; };
 		19115889C246AB6B80025DCA /* LoomTelegram in Frameworks */ = {isa = PBXBuildFile; productRef = 99517399795A8EC2F53CA859 /* LoomTelegram */; };
 		544BD44DFEC4EAFF73F979B4 /* HiddenSpace in Frameworks */ = {isa = PBXBuildFile; productRef = D6C12C578E831DAFC5FD4858 /* HiddenSpace */; };
+		DCCE5B6B93B9452E8B5A9537 /* NotificationsCore in Frameworks */ = {isa = PBXBuildFile; productRef = 8A1BA80138284704994CFF08 /* NotificationsCore */; };
 		DA1B9D36B85E15C1FBF7D13D /* HiddenChats in Frameworks */ = {isa = PBXBuildFile; productRef = 99E6D79DBD50FF79E9B73D2B /* HiddenChats */; };
 		DC96720CFE0D4F1A10DA5AF3 /* HiddenSpaceUI in Frameworks */ = {isa = PBXBuildFile; productRef = AEDE2F20485CE6A051AF848C /* HiddenSpaceUI */; };
 		E3D1A0C02F1A4B6D000E0003 /* EmojiData in Frameworks */ = {isa = PBXBuildFile; productRef = E3D1A0C02F1A4B6D000E0002 /* EmojiData */; };
@@ -534,6 +537,7 @@
 		341A9B85F159A5C4199FEC2E /* UniqueGiftBackground in Frameworks */ = {isa = PBXBuildFile; productRef = B761798CA4CFE188189A6AB9 /* UniqueGiftBackground */; };
 		3B2F0A0B83362EF95967966A /* UniqueGiftRenderer in Frameworks */ = {isa = PBXBuildFile; productRef = 0DEAB1872DFD395632341A0A /* UniqueGiftRenderer */; };
 		66AE41BE414E764871381E57 /* NetworkLab in Frameworks */ = {isa = PBXBuildFile; productRef = 7469DEC40E415EE810C9011D /* NetworkLab */; };
+		00AE700221E142C3B67B2C2A /* AppLabs in Frameworks */ = {isa = PBXBuildFile; productRef = 8D31C7E31E1D49FCABC5E5F2 /* AppLabs */; };
 		7BE4259A2C3D4D73BBBC2302 /* SelectCountryUI in Frameworks */ = {isa = PBXBuildFile; productRef = 857E4375FE0F41E9A737B925 /* SelectCountryUI */; };
 		07EDD2B662264351B2D102DE /* EditTagLabelUI in Frameworks */ = {isa = PBXBuildFile; productRef = 7C9B791DE6E3430FADA989DF /* EditTagLabelUI */; };
 		8E38A44712FA4542A5CF8D80 /* VerifyAgeUI in Frameworks */ = {isa = PBXBuildFile; productRef = 63263708E31A48DE80557F02 /* VerifyAgeUI */; };
@@ -565,7 +569,6 @@
 		2044E554BD4864CC673C6741 /* Spotlight.swift in Sources */ = {isa = PBXBuildFile; fileRef = 845CFCF457831DA800FBA7CF /* Spotlight.swift */; };
 		0559C406EB7D21559190974E /* NetworkStatusManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = A16885A86FE5BC9FC9354D78 /* NetworkStatusManager.swift */; };
 		BD2936A2750E3FE6BCE9E2B3 /* DeclareEncodables.swift in Sources */ = {isa = PBXBuildFile; fileRef = DE86FB0F59E064B14FB93C24 /* DeclareEncodables.swift */; };
-		F2C41EF6164C145291D636CC /* UpgradedAccount.swift in Sources */ = {isa = PBXBuildFile; fileRef = 03869200580769C2116707A9 /* UpgradedAccount.swift */; };
 		0D5921F9B5563A1D0CEC7240 /* MemoryPressureMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC0C8FD904616523A51200FD /* MemoryPressureMonitor.swift */; };
 		C46301E31B6C3C75DDBE3B40 /* TransformOutgoingMessageMedia.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A42B732BAF4538657345EDA /* TransformOutgoingMessageMedia.swift */; };
 		A4DD29EBDF4B061DC097DF07 /* SelectColorUI in Frameworks */ = {isa = PBXBuildFile; productRef = 98C169B320DF068A3C81E7FC /* SelectColorUI */; };
@@ -639,6 +642,7 @@
 		CC2E46984824DA635E76B87A /* LoomUpdates in Frameworks */ = {isa = PBXBuildFile; productRef = E0BDAC9CDA195524044827DC /* LoomUpdates */; };
 		9BF82431228A271908E72D60 /* LoomPlugins in Frameworks */ = {isa = PBXBuildFile; productRef = 0D77F362C35F4AFCD36819F7 /* LoomPlugins */; };
 		5CCCBBADDF6B00BA9B41F324 /* LoomTelegramAPI in Frameworks */ = {isa = PBXBuildFile; productRef = DC16AF6FBB28E1D89E6CD41B /* LoomTelegramAPI */; };
+		8A2A206C310F419381A568EC /* LoomTelegramEngineReads in Frameworks */ = {isa = PBXBuildFile; productRef = C7A0F2F3FC26441290195F50 /* LoomTelegramEngineReads */; };
 		9DA00B439276377E6D3A394D /* AssistantStudio in Frameworks */ = {isa = PBXBuildFile; productRef = 27B06363CE57C8A181499718 /* AssistantStudio */; };
 		EF01E1DD49FDFD74AD5DFEAF /* CodeHighlightXPC in Frameworks */ = {isa = PBXBuildFile; productRef = FEEFBB454C7ABCB419C22637 /* CodeHighlightXPC */; };
 		57705980F57E5C049A51F5CE /* MediaDecodeXPC in Frameworks */ = {isa = PBXBuildFile; productRef = ADCBB96B64CE7D91A7F25C09 /* MediaDecodeXPC */; };
@@ -726,6 +730,11 @@
 			"ATTRIBUTES" = ("RemoveHeadersOnCopy", );
 		};
 		};
+		DECA1B6EC0DE000000000002 /* ApiCredentials in Frameworks */ = {isa = PBXBuildFile; productRef = DECA1B6EC0DE000000000004 /* ApiCredentials */; };
+		DECA1B6EC0DE000000000001 /* ApiCredentials in Frameworks */ = {isa = PBXBuildFile; productRef = DECA1B6EC0DE000000000003 /* ApiCredentials */; };
+		D1FB47618E1EE6484484D347 /* ChatPermissions in Frameworks */ = {isa = PBXBuildFile; productRef = ACA017BF15CD92CACABD2B19 /* ChatPermissions */; };
+		7BAC95BB797C634F43C1600E /* ChatPermissions in Frameworks */ = {isa = PBXBuildFile; productRef = ACA017BF15CD92CACABD2B19 /* ChatPermissions */; };
+		FA4AEE626AEDCF5BC3EA8C7C /* ThemeRendering.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F75397AE757E5984D712DAA /* ThemeRendering.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -978,8 +987,9 @@
 		D3981A001344283544000002 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = packages/PasscodeUI/Sources/PasscodeUI/DeviceKeyRecovery.swift; sourceTree = SOURCE_ROOT; };
 		034E633B44698C8E570D4232 /* SharedCore */ = {isa = PBXFileReference; lastKnownFileType = folder; name = SharedCore; path = packages/SharedCore; sourceTree = "<group>"; };
 		C21D16A00100000000000003 /* OnDeviceSpeech */ = {isa = PBXFileReference; lastKnownFileType = folder; name = OnDeviceSpeech; path = packages/OnDeviceSpeech; sourceTree = "<group>"; };
-		43165C1C9716E3F7453CD00B /* LocalAgent */ = {isa = PBXFileReference; lastKnownFileType = folder; name = LocalAgent; path = packages/LocalAgent; sourceTree = "<group>"; };
+		43165C1C9716E3F7453CD00B /* LocalAgent */ = {isa = PBXFileReference; lastKnownFileType = folder; name = LocalAgent; path = tools/agent-harness/Packages/LocalAgent; sourceTree = "<group>"; };
 		5228676EF97EF9D093A0894B /* AIAssistantUI */ = {isa = PBXFileReference; lastKnownFileType = folder; name = AIAssistantUI; path = packages/AIAssistantUI; sourceTree = "<group>"; };
+		395468E70D8D46A19DF937ED /* NeuralActivityViews */ = {isa = PBXFileReference; lastKnownFileType = folder; name = NeuralActivityViews; path = packages/NeuralActivityViews; sourceTree = "<group>"; };
 		F343E34DDD8D6F666FD8EEA8 /* AgentScripting.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentScripting.swift; sourceTree = "<group>"; };
 		4B04BB44A47007D52799F477 /* LocalAgentHooksInstall.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalAgentHooksInstall.swift; sourceTree = "<group>"; };
 		FD784E303A88B94212763B13 /* MTProtoRustEngine */ = {isa = PBXFileReference; lastKnownFileType = folder; name = MTProtoRustEngine; path = "submodules/telegram-ios/submodules/MTProtoRustEngine"; sourceTree = "<group>"; };
@@ -993,7 +1003,6 @@
 		8F8A6D0AEE41736F5602A06E /* FeatureNavigationHooksInstall.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = FeatureNavigationHooksInstall.swift; sourceTree = "<group>"; };
 		47318F78978A06BD3FA4B985 /* PasscodeUIHooksInstall.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = PasscodeUIHooksInstall.swift; sourceTree = "<group>"; };
 		0F8B44C354B3DF133BD84163 /* InputTextViewHooksInstall.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = InputTextViewHooksInstall.swift; sourceTree = "<group>"; };
-		116EC91C8D48B4AB71E9C94C /* CubeUI */ = {isa = PBXFileReference; lastKnownFileType = folder; name = CubeUI; path = packages/CubeUI; sourceTree = "<group>"; };
 		161B04EAF32DFAF90529A800 /* PremiumUI */ = {isa = PBXFileReference; lastKnownFileType = folder; name = PremiumUI; path = packages/PremiumUI; sourceTree = "<group>"; };
 		170C7DFA984F778273587EA7 /* ChatHistoryModel */ = {isa = PBXFileReference; lastKnownFileType = folder; name = ChatHistoryModel; path = packages/ChatHistoryModel; sourceTree = "<group>"; };
 		19D15FEF1FBC28E0112D03CD /* PasscodeUI */ = {isa = PBXFileReference; lastKnownFileType = folder; name = PasscodeUI; path = packages/PasscodeUI; sourceTree = "<group>"; };
@@ -1179,7 +1188,6 @@
 		275E4B422EEC31DF00BC1A68 /* AppIcon.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; path = AppIcon.icon; sourceTree = "<group>"; };
 		275E4B482EF0287E00BC1A68 /* dice_roll.tgs */ = {isa = PBXFileReference; lastKnownFileType = file; path = dice_roll.tgs; sourceTree = "<group>"; };
 		275E4B4A2EFA778C00BC1A68 /* menu_cocoon.tgs */ = {isa = PBXFileReference; lastKnownFileType = file; path = menu_cocoon.tgs; sourceTree = "<group>"; };
-		275E851A2B20C452007A72CA /* ShelfPack */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = ShelfPack; path = "submodules/telegram-ios/submodules/Utils/ShelfPack"; sourceTree = "<group>"; };
 		275E851D2B20C61D007A72CA /* MetalEngine */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = MetalEngine; path = "submodules/telegram-ios/submodules/MetalEngine"; sourceTree = "<group>"; };
 		276143292BD7E2900034338C /* menu_ban.tgs */ = {isa = PBXFileReference; lastKnownFileType = file; path = menu_ban.tgs; sourceTree = "<group>"; };
 		276154922C1A0D430090BFFC /* menu_paid.tgs */ = {isa = PBXFileReference; lastKnownFileType = file; path = menu_paid.tgs; sourceTree = "<group>"; };
@@ -1234,7 +1242,7 @@
 		2773A56725FA4E4B00AB45E9 /* voice_chat_raise_hand_7.tgs */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; path = voice_chat_raise_hand_7.tgs; sourceTree = "<group>"; };
 		2773A56A25FAA63D00AB45E9 /* voice_chat_hand_on_unmuted.tgs */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; path = voice_chat_hand_on_unmuted.tgs; sourceTree = "<group>"; };
 		2773A56B25FAA63E00AB45E9 /* voice_chat_hand_on_muted.tgs */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; path = voice_chat_hand_on_muted.tgs; sourceTree = "<group>"; };
-		277460EC2FDAB60400AEA204 /* RichTextEditorUI */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = RichTextEditorUI; path = packages/RichTextEditorUI; sourceTree = "<group>"; };
+		277460EC2FDAB60400AEA204 /* RichTextEditorViews */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = RichTextEditorViews; path = packages/RichTextEditorViews; sourceTree = "<group>"; };
 		277619E2280EAA4B0090663C /* menu_monogram.tgs */ = {isa = PBXFileReference; lastKnownFileType = file; path = menu_monogram.tgs; sourceTree = "<group>"; };
 		277840AA2BB1A1350026CC3A /* business_links.tgs */ = {isa = PBXFileReference; lastKnownFileType = file; path = business_links.tgs; sourceTree = "<group>"; };
 		277840AF2BB6F8660026CC3A /* business.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = business.png; sourceTree = "<group>"; };
@@ -1304,7 +1312,6 @@
 		278B89A42791938600ECF71C /* libwebp */ = {isa = PBXFileReference; lastKnownFileType = folder; name = libwebp; path = submodules/libwebp; sourceTree = "<group>"; };
 		279313532F6046D4009A2485 /* menu_tune_fork.tgs */ = {isa = PBXFileReference; lastKnownFileType = file; path = menu_tune_fork.tgs; sourceTree = "<group>"; };
 		2795578D2AB86A5C007EC996 /* libsharpyuv.a */ = {isa = PBXFileReference; lastKnownFileType = archive.ar; name = libsharpyuv.a; path = "core-xprojects/libwebp/build/libwebp/lib/libsharpyuv.a"; sourceTree = "<group>"; };
-		2796FEF02742390000DA653C /* EmojiSuggestions */ = {isa = PBXFileReference; lastKnownFileType = folder; name = EmojiSuggestions; path = packages/EmojiSuggestions; sourceTree = "<group>"; };
 		2796FEF327423C8500DA653C /* EDSunriseSet */ = {isa = PBXFileReference; lastKnownFileType = folder; name = EDSunriseSet; path = packages/EDSunriseSet; sourceTree = "<group>"; };
 		2796FEF627423EE800DA653C /* TGPassportMRZ */ = {isa = PBXFileReference; lastKnownFileType = folder; name = TGPassportMRZ; path = packages/TGPassportMRZ; sourceTree = "<group>"; };
 		2796FEF92742401E00DA653C /* OCR */ = {isa = PBXFileReference; lastKnownFileType = folder; name = OCR; path = packages/OCR; sourceTree = "<group>"; };
@@ -1502,6 +1509,7 @@
 		27F3B75227391D7700B81F10 /* TelegramIconsTheme */ = {isa = PBXFileReference; lastKnownFileType = folder; name = TelegramIconsTheme; path = packages/TelegramIconsTheme; sourceTree = "<group>"; };
 		57702D8BBF5B4FA88F799603 = {isa = PBXFileReference; lastKnownFileType = folder; name = LoomAppKit; path = packages/LoomAppKit; sourceTree = "<group>"; };
 		E07644B8CD031F6038A3D94B = {isa = PBXFileReference; lastKnownFileType = folder; name = LoomNative; path = packages/LoomNative; sourceTree = "<group>"; };
+		6230E233A1BA4B12899441F4 = {isa = PBXFileReference; lastKnownFileType = folder; name = LoomNativeShimmer; path = packages/LoomNativeShimmer; sourceTree = "<group>"; };
 		27F3B7572739212200B81F10 /* TGUIKit */ = {isa = PBXFileReference; lastKnownFileType = folder; name = TGUIKit; path = packages/TGUIKit; sourceTree = "<group>"; };
 		27F3B75A2739300C00B81F10 /* SSignalKit */ = {isa = PBXFileReference; lastKnownFileType = folder; name = SSignalKit; path = "submodules/telegram-ios/submodules/SSignalKit"; sourceTree = "<group>"; };
 		27F3B7632739360100B81F10 /* GraphCore */ = {isa = PBXFileReference; lastKnownFileType = folder; name = GraphCore; path = "submodules/telegram-ios/submodules/GraphCore"; sourceTree = "<group>"; };
@@ -1513,9 +1521,10 @@
 		27F4F1872848CFCC00A3B4D4 /* premium_unlock.tgs */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; path = premium_unlock.tgs; sourceTree = "<group>"; };
 		27F4F191284E401200A3B4D4 /* menu_gear.tgs */ = {isa = PBXFileReference; lastKnownFileType = file; path = menu_gear.tgs; sourceTree = "<group>"; };
 		27F67415297680DC0014DCB9 /* duck_empty.tgs */ = {isa = PBXFileReference; lastKnownFileType = file; path = duck_empty.tgs; sourceTree = "<group>"; };
-		2D6F8385102B4672919C2CAD /* RichTextEditorUI */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = RichTextEditorUI; path = packages/RichTextEditorUI; sourceTree = "<group>"; };
+		2D6F8385102B4672919C2CAD /* RichTextEditorViews */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = RichTextEditorViews; path = packages/RichTextEditorViews; sourceTree = "<group>"; };
 		2DF2D64BBF1DE7316B147722 /* PhoneNumberUtils */ = {isa = PBXFileReference; lastKnownFileType = folder; name = PhoneNumberUtils; path = packages/PhoneNumberUtils; sourceTree = "<group>"; };
 		305949EF53B52D4DE4F2C496 /* MediaRecorderUI */ = {isa = PBXFileReference; lastKnownFileType = folder; name = MediaRecorderUI; path = packages/MediaRecorderUI; sourceTree = "<group>"; };
+		5AA21B49B2364D1D99C3268C /* MediaRecorder */ = {isa = PBXFileReference; lastKnownFileType = folder; name = MediaRecorder; path = packages/MediaRecorder; sourceTree = "<group>"; };
 		3077CFFC9757FD88DA84D828 /* LocationUI */ = {isa = PBXFileReference; lastKnownFileType = folder; name = LocationUI; path = packages/LocationUI; sourceTree = "<group>"; };
 		3207948EA9B8B9EFBC842BCD /* PremiumHooksInstall.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = PremiumHooksInstall.swift; sourceTree = "<group>"; };
 		32EEE126601E2AE34454A92C /* DateSelectorUI */ = {isa = PBXFileReference; lastKnownFileType = folder; name = DateSelectorUI; path = packages/DateSelectorUI; sourceTree = "<group>"; };
@@ -1539,6 +1548,7 @@
 		70ED2A274D898587CF2B3A85 /* MessageUtils */ = {isa = PBXFileReference; lastKnownFileType = folder; name = MessageUtils; path = packages/MessageUtils; sourceTree = "<group>"; };
 		78B58B05C3797A424B134D41 /* AvatarUI */ = {isa = PBXFileReference; lastKnownFileType = folder; name = AvatarUI; path = packages/AvatarUI; sourceTree = "<group>"; };
 		7A69F42A49B41E88B075051D /* InstantPageUI */ = {isa = PBXFileReference; lastKnownFileType = folder; name = InstantPageUI; path = packages/InstantPageUI; sourceTree = "<group>"; };
+		88022DB623A44EDBA022ED83 /* InstantPageRendering */ = {isa = PBXFileReference; lastKnownFileType = folder; name = InstantPageRendering; path = packages/InstantPageRendering; sourceTree = "<group>"; };
 		7AD0D55E31358C5FFD43F7B3 /* MediaRenderHooksInstall.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = MediaRenderHooksInstall.swift; sourceTree = "<group>"; };
 		7C5491C4FE33FAE9B28F310C /* ChangePhoneNumberUI */ = {isa = PBXFileReference; lastKnownFileType = folder; name = ChangePhoneNumberUI; path = packages/ChangePhoneNumberUI; sourceTree = "<group>"; };
 		7CDCF724D46ECA49786B658C /* CollageHooksInstall.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = CollageHooksInstall.swift; sourceTree = "<group>"; };
@@ -1546,7 +1556,6 @@
 		84DFBA1EB404DA53CD22A9AD /* TelegramMediaResources */ = {isa = PBXFileReference; lastKnownFileType = folder; name = TelegramMediaResources; path = packages/TelegramMediaResources; sourceTree = "<group>"; };
 		85D7BB2C3B124A0F863F1660 /* InputDataUIHooksInstall.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = InputDataUIHooksInstall.swift; sourceTree = "<group>"; };
 		87E78883C7C3C781E2B12AA7 /* CodeSyntaxKeyBridge.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = CodeSyntaxKeyBridge.swift; sourceTree = "<group>"; };
-		8D2355DF47ECDDD0EEB526DD /* MessageCustomTagsCompat.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = MessageCustomTagsCompat.swift; sourceTree = "<group>"; };
 		8DE33C58072B4802BE646848 /* SidebarUIIntegration.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = SidebarUIIntegration.swift; sourceTree = "<group>"; };
 		90B28FDFC126F6F1AA281438 /* TelegramMediaUtils */ = {isa = PBXFileReference; lastKnownFileType = folder; name = TelegramMediaUtils; path = packages/TelegramMediaUtils; sourceTree = "<group>"; };
 		9F03680222771A9600456348 /* anim_unarchive.json */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.json; path = anim_unarchive.json; sourceTree = "<group>"; };
@@ -1583,6 +1592,7 @@
 		1F23E8BB864BDAF5DC25E351 /* AccountContext+UIActions.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = "AccountContext+UIActions.swift"; sourceTree = "<group>"; };
 		E41694621D15F7EA8DE34EC3 /* DockControl.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = DockControl.swift; sourceTree = "<group>"; };
 		9581701332EEE28922DCF4AF /* Dock.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = Dock.swift; sourceTree = "<group>"; };
+		B7C01561D53BD120AD191078 /* TelegramAccountAuxiliaryMethods.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TelegramAccountAuxiliaryMethods.swift; sourceTree = "<group>"; };
 		9F7D422B222415C9007B68BB /* SharedAccountContext.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedAccountContext.swift; sourceTree = "<group>"; };
 		9FC8ADA7206A77E00094F7B4 /* countries */ = {isa = PBXFileReference; lastKnownFileType = text; path = countries; sourceTree = "<group>"; };
 		9FFAE50E205AB4A3000C028E /* libiconv.tbd */ = {isa = PBXFileReference; lastKnownFileType = "sourcecode.text-based-dylib-definition"; name = libiconv.tbd; path = usr/lib/libiconv.tbd; sourceTree = SDKROOT; };
@@ -1606,13 +1616,15 @@
 		A778DC2D23C77AD800DD307B /* confetti.mp3 */ = {isa = PBXFileReference; lastKnownFileType = audio.mp3; path = confetti.mp3; sourceTree = "<group>"; };
 		A7B6DDD623ED8FDF00B8E01C /* think_spectacular.tgs */ = {isa = PBXFileReference; lastKnownFileType = file; path = think_spectacular.tgs; sourceTree = "<group>"; };
 		A7C7215823FD473D00CE3F75 /* success_saved.tgs */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; path = success_saved.tgs; sourceTree = "<group>"; };
-		A8A54700244F738A12C45A9D /* ComponentsUI */ = {isa = PBXFileReference; lastKnownFileType = folder; name = ComponentsUI; path = packages/ComponentsUI; sourceTree = "<group>"; };
+		A8A54700244F738A12C45A9D /* TelegramComponents */ = {isa = PBXFileReference; lastKnownFileType = folder; name = TelegramComponents; path = packages/TelegramComponents; sourceTree = "<group>"; };
 		B0D5D3584C170AB1B6762876 /* ExternalVideoUtils */ = {isa = PBXFileReference; lastKnownFileType = folder; name = ExternalVideoUtils; path = packages/ExternalVideoUtils; sourceTree = "<group>"; };
 		B2D5F3A17C8E5B7F92640D22 /* ImageCanvasUI */ = {isa = PBXFileReference; lastKnownFileType = folder; name = ImageCanvasUI; path = packages/ImageCanvasUI; sourceTree = "<group>"; };
 		B3EBE4DBE4891EF6D05DB56D /* PaymentsHooksInstall.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = PaymentsHooksInstall.swift; sourceTree = "<group>"; };
 		B6D631D58182DCD43C3A20FF /* ChatInteractionPermissions.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = ChatInteractionPermissions.swift; sourceTree = "<group>"; };
 		B8D6B38CCB0BE5D904FBEC2C /* CommunityUI */ = {isa = PBXFileReference; lastKnownFileType = folder; name = CommunityUI; path = packages/CommunityUI; sourceTree = "<group>"; };
 		BB5AC31385B44F4689A8C428 /* InputDataUI */ = {isa = PBXFileReference; lastKnownFileType = folder; name = InputDataUI; path = packages/InputDataUI; sourceTree = "<group>"; };
+		75836E07D2CD47E98D8EF407 /* FeatureNavigation */ = {isa = PBXFileReference; lastKnownFileType = folder; name = FeatureNavigation; path = packages/FeatureNavigation; sourceTree = "<group>"; };
+		5F4CFB42A3D64558BC09E2B5 /* FilePanelHooks */ = {isa = PBXFileReference; lastKnownFileType = folder; name = FilePanelHooks; path = packages/FilePanelHooks; sourceTree = "<group>"; };
 		BFC1FBA976950789AFDC11F8 /* TelegramCallsCore */ = {isa = PBXFileReference; lastKnownFileType = folder; name = TelegramCallsCore; path = packages/TelegramCallsCore; sourceTree = "<group>"; };
 		C0C3576FEC2B401CA8A25439 /* WalletUIIntegration.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = WalletUIIntegration.swift; sourceTree = "<group>"; };
 		C2016F431EAA4967003AF981 /* pt-BR */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "pt-BR"; path = "pt-BR.lproj/ShareViewController.strings"; sourceTree = "<group>"; };
@@ -1628,6 +1640,7 @@
 		01456D5203088EC1D3D48E9E /* ChatListUIHooksInstall.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = ChatListUIHooksInstall.swift; sourceTree = "<group>"; };
 		A1CC80D01275FAA7FCDE0488 /* GroupCallScreenUIHooksInstall.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = GroupCallScreenUIHooksInstall.swift; sourceTree = "<group>"; };
 		D4EF6BC857C2FB3AABF9461D /* AuthUIHooksInstall.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = AuthUIHooksInstall.swift; sourceTree = "<group>"; };
+		2AA767086C2D475D9D1D400F /* PassportPhoneInputHooksInstall.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = PassportPhoneInputHooksInstall.swift; sourceTree = "<group>"; };
 		9C1F24D0F391AAC0AE763B9D /* PeerMediaUIHooksInstall.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = PeerMediaUIHooksInstall.swift; sourceTree = "<group>"; };
 		9A364BF3E2BFDAAD628EB2B1 /* EntertainmentUIHooksInstall.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = EntertainmentUIHooksInstall.swift; sourceTree = "<group>"; };
 		F5BDEA4EE74639A6D3776ABC /* PreviewSenderUIHooksInstall.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = PreviewSenderUIHooksInstall.swift; sourceTree = "<group>"; };
@@ -1642,18 +1655,19 @@
 		4940B3642967CD61E60BAD7D /* LoomDemoInstall.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = LoomDemoInstall.swift; sourceTree = "<group>"; };
 		4348DB39A2576E3DA395AAA9 /* LoomEditorConsentInstall.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = LoomEditorConsentInstall.swift; sourceTree = "<group>"; };
 		D65065DACC903E5991FF2771 /* LoomUIInstall.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = LoomUIInstall.swift; sourceTree = "<group>"; };
+		CBBE8413D0644034ACB20D8E /* AppLabsInstall.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppLabsInstall.swift; sourceTree = "<group>"; };
+		C6B0A3A76E334D0981861E19 /* AIAssistantActivityHooksInstall.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AIAssistantActivityHooksInstall.swift; sourceTree = "<group>"; };
 		2828E211136AB37226B02AAE /* LoomUIContextExtensions.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = LoomUIContextExtensions.swift; sourceTree = "<group>"; };
 		C3FF3E551C3EEE8AF64E54B1 /* LoomStorePostbox.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = LoomStorePostbox.swift; sourceTree = "<group>"; };
 		089A86460C65863EEB3D64B3 /* LoomUpdatesInstall.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = LoomUpdatesInstall.swift; sourceTree = "<group>"; };
 		CA80B8D46ADF4E1E3652F966 /* LoomPluginsInstall.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = LoomPluginsInstall.swift; sourceTree = "<group>"; };
-		09F86F873E7B96DBCA4BDBE0 /* LoomTelegramReadBackend.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = LoomTelegramReadBackend.swift; sourceTree = "<group>"; };
-		28B1F37008EF5C48DE3BCCFE /* LoomTelegramReadBackend.generated.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = LoomTelegramReadBackend.generated.swift; sourceTree = "<group>"; };
-		5052A91FFB41876F2F1336F6 /* LoomTelegramReadModels.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = LoomTelegramReadModels.swift; sourceTree = "<group>"; };
-		D0B5F813BE26944CC986434F /* LoomTelegramReadModels.generated.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = LoomTelegramReadModels.generated.swift; sourceTree = "<group>"; };
+		09F86F873E7B96DBCA4BDBE0 /* LoomTelegramWriteBackend.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = LoomTelegramWriteBackend.swift; sourceTree = "<group>"; };
+		28B1F37008EF5C48DE3BCCFE /* LoomTelegramWriteBackend.generated.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = LoomTelegramWriteBackend.generated.swift; sourceTree = "<group>"; };
 		554B601E15396C04F91A9E21 /* ChatInterfaceHooksInstall.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = ChatInterfaceHooksInstall.swift; sourceTree = "<group>"; };
 		75518E9F34A5024836602165 /* SelectPeersHooksInstall.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = SelectPeersHooksInstall.swift; sourceTree = "<group>"; };
 		C46867846617ED724AC19C18 /* ChatPanelsHooksInstall.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = ChatPanelsHooksInstall.swift; sourceTree = "<group>"; };
 		E5E0DCAF7D2084EEA97A3FF0 /* AppActionsInstall.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = AppActionsInstall.swift; sourceTree = "<group>"; };
+		4268BA30618546549436BE9F /* NotificationListenerHooksInstall.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationListenerHooksInstall.swift; sourceTree = "<group>"; };
 		041F49DC8FD1E55CAC0565BB /* HiddenChatsHooksInstall.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = HiddenChatsHooksInstall.swift; sourceTree = "<group>"; };
 		C209C37C1F2628D7009231FE /* libc++.tbd */ = {isa = PBXFileReference; lastKnownFileType = "sourcecode.text-based-dylib-definition"; name = "libc++.tbd"; path = "usr/lib/libc++.tbd"; sourceTree = SDKROOT; };
 		C209C37D1F2628D7009231FE /* libc++abi.tbd */ = {isa = PBXFileReference; lastKnownFileType = "sourcecode.text-based-dylib-definition"; name = "libc++abi.tbd"; path = "usr/lib/libc++abi.tbd"; sourceTree = SDKROOT; };
@@ -1699,7 +1713,6 @@
 		845CFCF457831DA800FBA7CF /* Spotlight.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = Spotlight.swift; sourceTree = "<group>"; };
 		A16885A86FE5BC9FC9354D78 /* NetworkStatusManager.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = NetworkStatusManager.swift; sourceTree = "<group>"; };
 		DE86FB0F59E064B14FB93C24 /* DeclareEncodables.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = DeclareEncodables.swift; sourceTree = "<group>"; };
-		03869200580769C2116707A9 /* UpgradedAccount.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = UpgradedAccount.swift; sourceTree = "<group>"; };
 		C250B0191DB66B44004E9FBE /* InAppLinks.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = InAppLinks.swift; sourceTree = "<group>"; };
 		D20458A340EF6AABD12B1054 /* AttributedStringLinks.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = AttributedStringLinks.swift; sourceTree = "<group>"; };
 		C250B0321DB788B3004E9FBE /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = System/Library/Frameworks/Foundation.framework; sourceTree = SDKROOT; };
@@ -1767,11 +1780,6 @@
 		D0983E182568373E00467703 /* AppCenterCrashes.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; path = AppCenterCrashes.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 		D098C7151D7E175A007784E4 /* Telegram.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Telegram.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		D098C7181D7E175A007784E4 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
-		E5A1B2C3D4E5F60718293A02 /* MediaEncryptionLab.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaEncryptionLab.swift; sourceTree = "<group>"; };
-		5E55A0C1D4E5F60718293A02 /* SessionSoakLab.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionSoakLab.swift; sourceTree = "<group>"; };
-		A7C0E5ACE1AB000000000002 /* ActiveUseLab.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActiveUseLab.swift; sourceTree = "<group>"; };
-		B0C0A0C1E0AB0000000000F2 /* MonochromeLab.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MonochromeLab.swift; sourceTree = "<group>"; };
-		2FC2D8BD384931105E40BD4A /* LoomParityLab.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = LoomParityLab.swift; sourceTree = "<group>"; };
 		E5A1B2C3D4E5F60718293A04 /* OfflineAccountSeed.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OfflineAccountSeed.swift; sourceTree = "<group>"; };
 		E5A1B2C3D4E5F60718293A06 /* LaunchTimeline.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaunchTimeline.swift; sourceTree = "<group>"; };
 		D098C71A1D7E175A007784E4 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
@@ -1785,7 +1793,7 @@
 		D0A1B2C3D4E5F60000000302 /* wallet_diamond.tgs */ = {isa = PBXFileReference; lastKnownFileType = file; path = wallet_diamond.tgs; sourceTree = "<group>"; };
 		D0A75F2B2449B67D001F84A0 /* dart_idle.tgs */ = {isa = PBXFileReference; lastKnownFileType = file; path = dart_idle.tgs; sourceTree = "<group>"; };
 		D0D1391A2521F652005FCF35 /* discussion.tgs */ = {isa = PBXFileReference; lastKnownFileType = file; path = discussion.tgs; sourceTree = "<group>"; };
-		D0EF9701AD99956E9C74470A /* PremiumStatusUI */ = {isa = PBXFileReference; lastKnownFileType = folder; name = PremiumStatusUI; path = packages/PremiumStatusUI; sourceTree = "<group>"; };
+		D0EF9701AD99956E9C74470A /* PremiumStatusViews */ = {isa = PBXFileReference; lastKnownFileType = folder; name = PremiumStatusViews; path = packages/PremiumStatusViews; sourceTree = "<group>"; };
 		D1EFE4428B52C940362DA386 /* TelegramTheme */ = {isa = PBXFileReference; lastKnownFileType = folder; name = TelegramTheme; path = packages/TelegramTheme; sourceTree = "<group>"; };
 		D5B08F4979BCB167ED5B75E4 /* BusinessUI */ = {isa = PBXFileReference; lastKnownFileType = folder; name = BusinessUI; path = packages/BusinessUI; sourceTree = "<group>"; };
 		AC0C8FD904616523A51200FD /* MemoryPressureMonitor.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = MemoryPressureMonitor.swift; sourceTree = "<group>"; };
@@ -1795,9 +1803,11 @@
 		E64BED76F5F0416925F8157C /* AccountContextConformance.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = AccountContextConformance.swift; sourceTree = "<group>"; };
 		ECBE6ABCDDAB68627982C9C9 /* CalendarUI */ = {isa = PBXFileReference; lastKnownFileType = folder; name = CalendarUI; path = packages/CalendarUI; sourceTree = "<group>"; };
 		EDA4FB0CBB4B47E9B4C75FB9 /* AlertsUI */ = {isa = PBXFileReference; lastKnownFileType = folder; name = AlertsUI; path = packages/AlertsUI; sourceTree = "<group>"; };
+		9B38F1CCC66A4DB5BD0AF6E4 /* LockdownDialogs */ = {isa = PBXFileReference; lastKnownFileType = folder; name = LockdownDialogs; path = packages/LockdownDialogs; sourceTree = "<group>"; };
 		EF7B5B9BB6399CE3A601018A /* SecureIdUtils */ = {isa = PBXFileReference; lastKnownFileType = folder; name = SecureIdUtils; path = packages/SecureIdUtils; sourceTree = "<group>"; };
 		F0FBEF6A73A2A8EABDCC2720 /* TelegramThemeHooksInstall.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = TelegramThemeHooksInstall.swift; sourceTree = "<group>"; };
 		F3613FFCB2FFCD8C88AC786A /* MediaRecorderHooksInstall.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = MediaRecorderHooksInstall.swift; sourceTree = "<group>"; };
+		B52BC76578A447A581C48F5D /* VideoRecorderPresentationHooksInstall.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = VideoRecorderPresentationHooksInstall.swift; sourceTree = "<group>"; };
 		F5D5F1325205542E4E04061F /* PaymentsUI */ = {isa = PBXFileReference; lastKnownFileType = folder; name = PaymentsUI; path = packages/PaymentsUI; sourceTree = "<group>"; };
 		F9133FACC68CE82D63EE152D /* ProxyUtils */ = {isa = PBXFileReference; lastKnownFileType = folder; name = ProxyUtils; path = packages/ProxyUtils; sourceTree = "<group>"; };
 		FF4AC2C74FEF078584A9A354 /* AuthUI */ = {isa = PBXFileReference; lastKnownFileType = folder; name = AuthUI; path = packages/AuthUI; sourceTree = "<group>"; };
@@ -1827,6 +1837,7 @@
 		3E68F7E747CA2DE3EB258E2D /* HostedRows */ = {isa = PBXFileReference; lastKnownFileType = folder; name = HostedRows; path = packages/HostedRows; sourceTree = "<group>"; };
 		A462C7AA534090FE1208632D /* Loom */ = {isa = PBXFileReference; lastKnownFileType = folder; name = Loom; path = packages/Loom; sourceTree = "<group>"; };
 		C6576CD8D5216E08CA60DFCC /* HiddenSpace */ = {isa = PBXFileReference; lastKnownFileType = folder; name = HiddenSpace; path = packages/HiddenSpace; sourceTree = "<group>"; };
+		B165CF2167AF4BC28BC376A2 /* NotificationsCore */ = {isa = PBXFileReference; lastKnownFileType = folder; name = NotificationsCore; path = packages/NotificationsCore; sourceTree = "<group>"; };
 		63AAAE4633BFCFCAA1FCE1E7 /* HiddenChats */ = {isa = PBXFileReference; lastKnownFileType = folder; name = HiddenChats; path = packages/HiddenChats; sourceTree = "<group>"; };
 		1F0E9043EAFB76B64949E950 /* HiddenSpaceUI */ = {isa = PBXFileReference; lastKnownFileType = folder; name = HiddenSpaceUI; path = packages/HiddenSpaceUI; sourceTree = "<group>"; };
 		E3D1A0C02F1A4B6D000E0001 /* EmojiData */ = {isa = PBXFileReference; lastKnownFileType = folder; name = EmojiData; path = packages/EmojiData; sourceTree = "<group>"; };
@@ -1844,6 +1855,7 @@
 		04850EEC74576A5B5C55CF1F /* UniqueGiftBackground */ = {isa = PBXFileReference; lastKnownFileType = folder; name = UniqueGiftBackground; path = packages/UniqueGiftBackground; sourceTree = "<group>"; };
 		2FF937DA37A90C3D60A05B22 /* UniqueGiftRenderer */ = {isa = PBXFileReference; lastKnownFileType = folder; name = UniqueGiftRenderer; path = packages/UniqueGiftRenderer; sourceTree = "<group>"; };
 		135C0F65AB94955A910FF4E2 /* NetworkLab */ = {isa = PBXFileReference; lastKnownFileType = folder; name = NetworkLab; path = packages/NetworkLab; sourceTree = "<group>"; };
+		07277A479EF047AE9205A988 /* AppLabs */ = {isa = PBXFileReference; lastKnownFileType = folder; name = AppLabs; path = packages/AppLabs; sourceTree = "<group>"; };
 		447E693028674930A9722A3F /* SelectCountryUI */ = {isa = PBXFileReference; lastKnownFileType = folder; name = SelectCountryUI; path = packages/SelectCountryUI; sourceTree = "<group>"; };
 		F70986F290D0462F9CEF770F /* EditTagLabelUI */ = {isa = PBXFileReference; lastKnownFileType = folder; name = EditTagLabelUI; path = packages/EditTagLabelUI; sourceTree = "<group>"; };
 		CBE224712F9F44AAA680D412 /* VerifyAgeUI */ = {isa = PBXFileReference; lastKnownFileType = folder; name = VerifyAgeUI; path = packages/VerifyAgeUI; sourceTree = "<group>"; };
@@ -1946,6 +1958,7 @@
 		8572AC3FBA7560AC1E76849A /* LoomPlugins */ = {isa = PBXFileReference; lastKnownFileType = folder; name = LoomPlugins; path = packages/LoomPlugins; sourceTree = "<group>"; };
 		9C95EA9146D442EA186D0271 /* LoomTelegram */ = {isa = PBXFileReference; lastKnownFileType = folder; name = LoomTelegram; path = packages/LoomTelegram; sourceTree = "<group>"; };
 		4EB6853628F6B652F808A08E /* LoomTelegramAPI */ = {isa = PBXFileReference; lastKnownFileType = folder; name = LoomTelegramAPI; path = packages/LoomTelegramAPI; sourceTree = "<group>"; };
+		9199296E9D1043FC9AD5ECB8 /* LoomTelegramEngineReads */ = {isa = PBXFileReference; lastKnownFileType = folder; name = LoomTelegramEngineReads; path = packages/LoomTelegramEngineReads; sourceTree = "<group>"; };
 		C3A1F4F3E7F442E73A133B61 /* AssistantStudio */ = {isa = PBXFileReference; lastKnownFileType = folder; name = AssistantStudio; path = packages/AssistantStudio; sourceTree = "<group>"; };
 		417C9FF87F8648778498596C /* ImageDecodeXPC */ = {isa = PBXFileReference; lastKnownFileType = folder; name = ImageDecodeXPC; path = packages/ImageDecodeXPC; sourceTree = "<group>"; };
 		A33893E467F739C8E5DBE22F /* CodeHighlightXPC */ = {isa = PBXFileReference; lastKnownFileType = folder; name = CodeHighlightXPC; path = packages/CodeHighlightXPC; sourceTree = "<group>"; };
@@ -2007,6 +2020,7 @@
 			"path" = "packages/CallsMediaIsolation/src/CallsMediaTransport.mm";
 			"sourceTree" = "SOURCE_ROOT";
 		};
+		7F75397AE757E5984D712DAA /* ThemeRendering.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThemeRendering.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -2016,6 +2030,7 @@
 			files = (
 				2037C058F06EC3DBD00E2F08 /* AvatarUIShare in Frameworks */,
 				B1FA9B51E5E4F05E194C4934 /* TelegramUtilsShare in Frameworks */,
+				7BAC95BB797C634F43C1600E /* ChatPermissions in Frameworks */,
 				72C71783A0E1779049B81298 /* TelegramContextShare in Frameworks */,
 				C0DEBACC1000000000000002 /* AccountResetSupport in Frameworks */,
 				D7B6E2D49B7BB627BA468E5C /* TelegramThemeShare in Frameworks */,
@@ -2027,6 +2042,7 @@
 				6E9796E9A0F103C536E203F4 /* LoomUI in Frameworks */,
 				5E5D5EB4BEAA32DAE1A9B748 /* LoomTelegram in Frameworks */,
 				5EFEE8DF189097D9118E068B /* SharedCore in Frameworks */,
+				DECA1B6EC0DE000000000002 /* ApiCredentials in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -2043,6 +2059,7 @@
 				CC2E46984824DA635E76B87A /* LoomUpdates in Frameworks */,
 				9BF82431228A271908E72D60 /* LoomPlugins in Frameworks */,
 				5CCCBBADDF6B00BA9B41F324 /* LoomTelegramAPI in Frameworks */,
+				8A2A206C310F419381A568EC /* LoomTelegramEngineReads in Frameworks */,
 				9DA00B439276377E6D3A394D /* AssistantStudio in Frameworks */,
 				EF01E1DD49FDFD74AD5DFEAF /* CodeHighlightXPC in Frameworks */,
 				8DB367124BEBE088BD184605 /* DocumentXPC in Frameworks */,
@@ -2074,6 +2091,7 @@
 				102F36E5FE233E16751AE935 /* LoomCore in Frameworks */,
 				19115889C246AB6B80025DCA /* LoomTelegram in Frameworks */,
 				544BD44DFEC4EAFF73F979B4 /* HiddenSpace in Frameworks */,
+				DCCE5B6B93B9452E8B5A9537 /* NotificationsCore in Frameworks */,
 				DA1B9D36B85E15C1FBF7D13D /* HiddenChats in Frameworks */,
 				DC96720CFE0D4F1A10DA5AF3 /* HiddenSpaceUI in Frameworks */,
 				E3D1A0C02F1A4B6D000E0003 /* EmojiData in Frameworks */,
@@ -2081,6 +2099,7 @@
 				C21D16A00100000000000001 /* OnDeviceSpeech in Frameworks */,
 				97EA0642AC77860F23DE73A8 /* LocalAgent in Frameworks */,
 				845F0CE362B49F971FD50B86 /* AIAssistantUI in Frameworks */,
+				EC7505F8D03842C3897CA5D8 /* NeuralActivityViews in Frameworks */,
 				5105D43394A54BCB8773E53C /* QrStudioUI in Frameworks */,
 				CDD79D2994CF4729A411C9B0 /* NewsUI in Frameworks */,
 				A1A11A1A0000000000000001 /* AppAnalytics in Frameworks */,
@@ -2091,6 +2110,7 @@
 				341A9B85F159A5C4199FEC2E /* UniqueGiftBackground in Frameworks */,
 				3B2F0A0B83362EF95967966A /* UniqueGiftRenderer in Frameworks */,
 				66AE41BE414E764871381E57 /* NetworkLab in Frameworks */,
+				00AE700221E142C3B67B2C2A /* AppLabs in Frameworks */,
 				D48F2B4F431948C6A001328C /* InactiveChannelsUI in Frameworks */,
 				B8E866BC1A347FF65CA22F95 /* SessionsUI in Frameworks */,
 				9CD2512E6BDF8F7F2A4FDBB7 /* MonetizationUI in Frameworks */,
@@ -2123,6 +2143,7 @@
 				FDA4FC924BDA299C4503B404 /* GalleryUI in Frameworks */,
 				16B56FEBF587F29790202133 /* ChatHistoryModel in Frameworks */,
 				FC6DA3E019879CD7FF502816 /* MediaRecorderUI in Frameworks */,
+				26D5FF85FC09466CBB96E878 /* MediaRecorder in Frameworks */,
 				96DD590B1CDC5E01B72A242D /* PasscodeUI in Frameworks */,
 				160F961DC863A2C9367FD803 /* AudioPlayerUI in Frameworks */,
 				09E53A6C762819F7497DFCAB /* ReportUI in Frameworks */,
@@ -2147,7 +2168,8 @@
 				16BC1E83635F062299161A94 /* SecureIdUtils in Frameworks */,
 				E4F3C45AD61D2DDA72FD62AC /* DiceCache in Frameworks */,
 				5F5EE843E8379FAB35D02AB7 /* AlertsUI in Frameworks */,
-				6EDF7C2F385AB0F0AC10D9B1 /* PremiumStatusUI in Frameworks */,
+				805B4FB8A9E14C2596AE7BC2 /* LockdownDialogs in Frameworks */,
+				6EDF7C2F385AB0F0AC10D9B1 /* PremiumStatusViews in Frameworks */,
 				D2E446F2BA7F8C2BB16A3AED /* InputTextView in Frameworks */,
 				D1EBDE8EBD231727BE0D0C5C /* InlineStickers in Frameworks */,
 				4BCEDF3FFC53B19F3C09DCB3 /* FilePanels in Frameworks */,
@@ -2164,18 +2186,22 @@
 				3920C67B9ACFB9760F57B251 /* CalendarUI in Frameworks */,
 				62D27F14BB61247BA3765961 /* TelegramMediaUtils in Frameworks */,
 				7E8466C5B161282397E216B9 /* InstantPageUI in Frameworks */,
+				F940DF36B2CE49A7B4D68516 /* InstantPageRendering in Frameworks */,
 				47B0DD3615C85A822EF78058 /* WalletUI in Frameworks */,
 				EDCED24F7E84452EACF1D7FB /* TelegramLinks in Frameworks */,
 				F9BDA3E6C3D34B80915B5263 /* InputDataUI in Frameworks */,
+				590D1DC90A3B4A2BAEC56948 /* FeatureNavigation in Frameworks */,
+				0F3C6BB6F418439C81893980 /* FilePanelHooks in Frameworks */,
 				48FE28EECDE540AC8773E5E2 /* FolderSharingUI in Frameworks */,
 				9FEBEAF7BE0542B495A9F3ED /* SidebarUI in Frameworks */,
 				A9C15C11EF1D92CB50C3C49E /* AvatarUI in Frameworks */,
-				115A779A1DD7AE0D71E2AB8A /* ComponentsUI in Frameworks */,
-				8B4F9CAD44047EBA728F85DC /* CubeUI in Frameworks */,
+				115A779A1DD7AE0D71E2AB8A /* TelegramComponents in Frameworks */,
 				A1C4E2F09B7D4A6E81530C11 /* ImageCanvasUI in Frameworks */,
 				4CDB128F111A388E89A4C588 /* TelegramUtils in Frameworks */,
 				83CE4F1885B257909FE6002D /* TelegramContext in Frameworks */,
 				CCD1B8E49B25C1FDF7E58B20 /* TelegramTheme in Frameworks */,
+				F37C7ED25A1F404FACF779BD /* FeatureBadgeArtwork in Frameworks */,
+				D1FB47618E1EE6484484D347 /* ChatPermissions in Frameworks */,
 				806699C5354386A72184AE84 /* SceneEffects in Frameworks */,
 				27BE52462D9B0A8600F40837 /* libtdutils.a in Frameworks */,
 				27BE52442D9B05D600F40837 /* libtde2e.a in Frameworks */,
@@ -2187,7 +2213,7 @@
 				272C1830267D00350030B5FB /* CoreMediaIO.framework in Frameworks */,
 				D00746EE2577A6BE0000DF74 /* Carbon.framework in Frameworks */,
 				2700B222273ADC94003E4018 /* HotKey in Frameworks */,
-				862490BB1C10403C81783E13 /* RichTextEditorUI in Frameworks */,
+				862490BB1C10403C81783E13 /* RichTextEditorViews in Frameworks */,
 				273C04032C2B75E400AF2751 /* TelegramMediaPlayer in Frameworks */,
 				279FD2A7273C1251004F08A1 /* Zip in Frameworks */,
 				27D43DA82791771D006968A6 /* libwebpdecoder.a in Frameworks */,
@@ -2223,7 +2249,6 @@
 				9F18908F2237E95400665EF5 /* VideoToolbox.framework in Frameworks */,
 				279E8ECE27425CBD000E1BD5 /* InAppVideoServices in Frameworks */,
 				9F4EEF8421D4F59C002C3B33 /* Accelerate.framework in Frameworks */,
-				275E851C2B20C4EC007A72CA /* ShelfPack in Frameworks */,
 				277DFE6127842E6600F78396 /* Translate in Frameworks */,
 				27B6D05527393A3D00C785C7 /* GraphCore in Frameworks */,
 				27CEA34B27AD9CFA00472CB1 /* TelegramVoip in Frameworks */,
@@ -2257,7 +2282,7 @@
 				9F21F65D20B5A9C900332C85 /* MapKit.framework in Frameworks */,
 				C250B0351DB78A0A004E9FBE /* Quartz.framework in Frameworks */,
 				279E8ECB274259EE000E1BD5 /* TGVideoCameraMovie in Frameworks */,
-				27B8E7BD27424E90001B8DF7 /* TGGifConverter in Frameworks */,
+				27B8E7BD27424E90001B8DF7 /* TGGifConverterXPC in Frameworks */,
 				2796FF0D274249B000DA653C /* RingBuffer in Frameworks */,
 				C250B0331DB788B3004E9FBE /* Foundation.framework in Frameworks */,
 				27D43DB42791779C006968A6 /* libmac_framework_objc_static.a in Frameworks */,
@@ -2266,8 +2291,8 @@
 				C253A9671D92E3AF00CDC850 /* AVFoundation.framework in Frameworks */,
 				273C04052C2B75E900AF2751 /* MediaPlayer.framework in Frameworks */,
 				2739D4A02DBFC3C50086DAEF /* DetectSpeech in Frameworks */,
-				2796FEF227423A8600DA653C /* EmojiSuggestions in Frameworks */,
 				0B787DAAFD4917764E314DC4 /* SharedCore in Frameworks */,
+				DECA1B6EC0DE000000000001 /* ApiCredentials in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -2771,6 +2796,7 @@
 				8572AC3FBA7560AC1E76849A /* LoomPlugins */,
 				9C95EA9146D442EA186D0271 /* LoomTelegram */,
 				4EB6853628F6B652F808A08E /* LoomTelegramAPI */,
+				9199296E9D1043FC9AD5ECB8 /* LoomTelegramEngineReads */,
 				C3A1F4F3E7F442E73A133B61 /* AssistantStudio */,
 				A33893E467F739C8E5DBE22F /* CodeHighlightXPC */,
 				A2D70AB2F6633BC66D4F59FC /* DocumentXPC */,
@@ -2800,6 +2826,7 @@
 				3E68F7E747CA2DE3EB258E2D /* HostedRows */,
 				A462C7AA534090FE1208632D /* Loom */,
 				C6576CD8D5216E08CA60DFCC /* HiddenSpace */,
+				B165CF2167AF4BC28BC376A2 /* NotificationsCore */,
 				63AAAE4633BFCFCAA1FCE1E7 /* HiddenChats */,
 				1F0E9043EAFB76B64949E950 /* HiddenSpaceUI */,
 				E3D1A0C02F1A4B6D000E0001 /* EmojiData */,
@@ -2808,6 +2835,7 @@
 				C21D16A00100000000000003 /* OnDeviceSpeech */,
 				43165C1C9716E3F7453CD00B /* LocalAgent */,
 				5228676EF97EF9D093A0894B /* AIAssistantUI */,
+				395468E70D8D46A19DF937ED /* NeuralActivityViews */,
 				3735CDD1DC42418CBDF358F5 /* QrStudioUI */,
 				F8E0981226904E24BA172FF8 /* NewsUI */,
 				A1A11A1A0000000000000002 /* AppAnalytics */,
@@ -2820,6 +2848,7 @@
 				04850EEC74576A5B5C55CF1F /* UniqueGiftBackground */,
 				2FF937DA37A90C3D60A05B22 /* UniqueGiftRenderer */,
 				135C0F65AB94955A910FF4E2 /* NetworkLab */,
+				07277A479EF047AE9205A988 /* AppLabs */,
 				0F608853A24F468E98DBF2D8 /* InactiveChannelsUI */,
 				187DD1D2266E14DAF1A3A2C5 /* SessionsUI */,
 				80BD42F11252F053249EC70A /* MonetizationUI */,
@@ -2851,6 +2880,7 @@
 				4656FE28FC22380B7E577464 /* GalleryUI */,
 				170C7DFA984F778273587EA7 /* ChatHistoryModel */,
 				305949EF53B52D4DE4F2C496 /* MediaRecorderUI */,
+				5AA21B49B2364D1D99C3268C /* MediaRecorder */,
 				19D15FEF1FBC28E0112D03CD /* PasscodeUI */,
 				75503BD7FA426C92E34C71AB /* PushToTalk */,
 				2523E27FD4BA86DE3CE59634 /* AudioPlayerUI */,
@@ -2876,7 +2906,8 @@
 				EF7B5B9BB6399CE3A601018A /* SecureIdUtils */,
 				531C32BDD8F05FB32CAC6D9E /* DiceCache */,
 				EDA4FB0CBB4B47E9B4C75FB9 /* AlertsUI */,
-				D0EF9701AD99956E9C74470A /* PremiumStatusUI */,
+				9B38F1CCC66A4DB5BD0AF6E4 /* LockdownDialogs */,
+				D0EF9701AD99956E9C74470A /* PremiumStatusViews */,
 				A1227E8DFAAFBB6FEFE62AAF /* InputTextView */,
 				C5FB70AE2B510B41E9DBF81D /* InlineStickers */,
 				A0A9E604F14F9611BEA14147 /* FilePanels */,
@@ -2893,14 +2924,16 @@
 				ECBE6ABCDDAB68627982C9C9 /* CalendarUI */,
 				90B28FDFC126F6F1AA281438 /* TelegramMediaUtils */,
 				7A69F42A49B41E88B075051D /* InstantPageUI */,
+				88022DB623A44EDBA022ED83 /* InstantPageRendering */,
 				5F3C5423E0B32D3E889E5327 /* WalletUI */,
 				21072C839D8A40CB997FF92F /* TelegramLinks */,
 				BB5AC31385B44F4689A8C428 /* InputDataUI */,
+				75836E07D2CD47E98D8EF407 /* FeatureNavigation */,
+				5F4CFB42A3D64558BC09E2B5 /* FilePanelHooks */,
 				48E96302C1214EAC835B4BDA /* FolderSharingUI */,
 				6661CF3007FF4D908E6C7766 /* SidebarUI */,
 				78B58B05C3797A424B134D41 /* AvatarUI */,
-				A8A54700244F738A12C45A9D /* ComponentsUI */,
-				116EC91C8D48B4AB71E9C94C /* CubeUI */,
+				A8A54700244F738A12C45A9D /* TelegramComponents */,
 				B2D5F3A17C8E5B7F92640D22 /* ImageCanvasUI */,
 				8419BFAE02FB01038EBA5E3F /* TelegramUtils */,
 				C8E557CD29F61B19E1E36EA0 /* TelegramContext */,
@@ -2918,10 +2951,9 @@
 				27D500E92B48035400587233 /* MediaPlayer */,
 				27CFB01D2B3E978B00221DE7 /* DustLayer */,
 				275E851D2B20C61D007A72CA /* MetalEngine */,
-				275E851A2B20C452007A72CA /* ShelfPack */,
 				271891F62B08A7B70008B238 /* LokiRng */,
 				277D28182AD02EF900CC6420 /* InputView */,
-				2D6F8385102B4672919C2CAD /* RichTextEditorUI */,
+				2D6F8385102B4672919C2CAD /* RichTextEditorViews */,
 				27E60C0F29ED272800E10E39 /* Emoji */,
 				27D6044C2958647000588C21 /* DarwinDirStat */,
 				2738A2D2289C416D00EC1010 /* CurrencyFormat */,
@@ -2957,7 +2989,6 @@
 				2796FEF92742401E00DA653C /* OCR */,
 				2796FEF627423EE800DA653C /* TGPassportMRZ */,
 				2796FEF327423C8500DA653C /* EDSunriseSet */,
-				2796FEF02742390000DA653C /* EmojiSuggestions */,
 				276651DA273D569400671FB4 /* ApiCredentials */,
 				27A697AA273D3B3D00B33415 /* NumberPluralization */,
 				27A697A7273D36A200B33415 /* Localization */,
@@ -2983,11 +3014,12 @@
 				27F3B75A2739300C00B81F10 /* SSignalKit */,
 				57702D8BBF5B4FA88F799603,
 				E07644B8CD031F6038A3D94B,
+				6230E233A1BA4B12899441F4,
 				27F3B7572739212200B81F10 /* TGUIKit */,
 				27F3B75227391D7700B81F10 /* TelegramIconsTheme */,
 				27F3B7632739360100B81F10 /* GraphCore */,
 				279E8EC9274259B7000E1BD5 /* TGVideoCameraMovie */,
-				277460EC2FDAB60400AEA204 /* RichTextEditorUI */,
+				277460EC2FDAB60400AEA204 /* RichTextEditorViews */,
 			);
 			name = Packages;
 			sourceTree = "<group>";
@@ -3039,6 +3071,7 @@
 				1831E0E490D7F5382369C6ED /* DatabaseKeyRotation.swift */,
 				20C3CFEC0110546E4A4109F0 /* ColdStartStrings.swift */,
 				E64BED76F5F0416925F8157C /* AccountContextConformance.swift */,
+				B7C01561D53BD120AD191078 /* TelegramAccountAuxiliaryMethods.swift */,
 				9F7D422B222415C9007B68BB /* SharedAccountContext.swift */,
 				27CEA34C27B2A31B00472CB1 /* SupportAccountContext.swift */,
 				9F7B740E2229618E006610E4 /* SharedWakeupManager.swift */,
@@ -3165,7 +3198,6 @@
 			children = (
 				C250B0191DB66B44004E9FBE /* InAppLinks.swift */,
 				D20458A340EF6AABD12B1054 /* AttributedStringLinks.swift */,
-				03869200580769C2116707A9 /* UpgradedAccount.swift */,
 				DE86FB0F59E064B14FB93C24 /* DeclareEncodables.swift */,
 				A16885A86FE5BC9FC9354D78 /* NetworkStatusManager.swift */,
 				845CFCF457831DA800FBA7CF /* Spotlight.swift */,
@@ -3467,11 +3499,6 @@
 			children = (
 				5D1C475964FAD1AA5BF7E679 /* main.swift */,
 				D098C7181D7E175A007784E4 /* AppDelegate.swift */,
-				E5A1B2C3D4E5F60718293A02 /* MediaEncryptionLab.swift */,
-				5E55A0C1D4E5F60718293A02 /* SessionSoakLab.swift */,
-				A7C0E5ACE1AB000000000002 /* ActiveUseLab.swift */,
-				B0C0A0C1E0AB0000000000F2 /* MonochromeLab.swift */,
-				2FC2D8BD384931105E40BD4A /* LoomParityLab.swift */,
 				E5A1B2C3D4E5F60718293A04 /* OfflineAccountSeed.swift */,
 				E5A1B2C3D4E5F60718293A06 /* LaunchTimeline.swift */,
 				F343E34DDD8D6F666FD8EEA8 /* AgentScripting.swift */,
@@ -3490,7 +3517,6 @@
 				15BED5823DFD010B03AD4846 /* FeatureControllerAliases.swift */,
 				87E78883C7C3C781E2B12AA7 /* CodeSyntaxKeyBridge.swift */,
 				50709F8105EA74A00964D55C /* ChatListFilterPredicate.swift */,
-				8D2355DF47ECDDD0EEB526DD /* MessageCustomTagsCompat.swift */,
 				047835680ACB43C8BAE552A3 /* FolderSharingUIIntegration.swift */,
 				C0C3576FEC2B401CA8A25439 /* WalletUIIntegration.swift */,
 				8DE33C58072B4802BE646848 /* SidebarUIIntegration.swift */,
@@ -3503,6 +3529,7 @@
 			children = (
 				3EF94D52412AB4BCE1C82301 /* AudioPlayerUIHooksInstall.swift */,
 				D4EF6BC857C2FB3AABF9461D /* AuthUIHooksInstall.swift */,
+				2AA767086C2D475D9D1D400F /* PassportPhoneInputHooksInstall.swift */,
 				6836F7B1C7441482543DD44F /* BoostHooksInstall.swift */,
 				65A5BA380D1B6F76FA565FDF /* BrowserHooksInstall.swift */,
 				DFFF507F626CE7CF9FB10C9C /* CallSettingsHooksInstall.swift */,
@@ -3521,14 +3548,14 @@
 				4940B3642967CD61E60BAD7D /* LoomDemoInstall.swift */,
 				4348DB39A2576E3DA395AAA9 /* LoomEditorConsentInstall.swift */,
 				D65065DACC903E5991FF2771 /* LoomUIInstall.swift */,
+				CBBE8413D0644034ACB20D8E /* AppLabsInstall.swift */,
+				C6B0A3A76E334D0981861E19 /* AIAssistantActivityHooksInstall.swift */,
 				2828E211136AB37226B02AAE /* LoomUIContextExtensions.swift */,
 				C3FF3E551C3EEE8AF64E54B1 /* LoomStorePostbox.swift */,
 				089A86460C65863EEB3D64B3 /* LoomUpdatesInstall.swift */,
 				CA80B8D46ADF4E1E3652F966 /* LoomPluginsInstall.swift */,
-				09F86F873E7B96DBCA4BDBE0 /* LoomTelegramReadBackend.swift */,
-				28B1F37008EF5C48DE3BCCFE /* LoomTelegramReadBackend.generated.swift */,
-				5052A91FFB41876F2F1336F6 /* LoomTelegramReadModels.swift */,
-				D0B5F813BE26944CC986434F /* LoomTelegramReadModels.generated.swift */,
+				09F86F873E7B96DBCA4BDBE0 /* LoomTelegramWriteBackend.swift */,
+				28B1F37008EF5C48DE3BCCFE /* LoomTelegramWriteBackend.generated.swift */,
 				899E2E79C1BCA9EB1310CC2E /* WidgetEngineInstall.swift */,
 				C46867846617ED724AC19C18 /* ChatPanelsHooksInstall.swift */,
 				B9015F12CCB6A7B8ABB58C3B /* ChatUIHooksInstall.swift */,
@@ -3547,6 +3574,7 @@
 				56476F0CAFE1B8E84B91B0D2 /* InstantPageRenderHooksInstall.swift */,
 				A290137C51BC0DCC4E64A4B0 /* LottieRenderHooksInstall.swift */,
 				F3613FFCB2FFCD8C88AC786A /* MediaRecorderHooksInstall.swift */,
+				B52BC76578A447A581C48F5D /* VideoRecorderPresentationHooksInstall.swift */,
 				7AD0D55E31358C5FFD43F7B3 /* MediaRenderHooksInstall.swift */,
 				B3EBE4DBE4891EF6D05DB56D /* PaymentsHooksInstall.swift */,
 				18EEEEECCB8B6B4E8A8F6EC6 /* PeerInfoUIHooksInstall.swift */,
@@ -3559,6 +3587,7 @@
 				B32E2B08F91ACA67DD9E4623 /* ScreenCaptureHooksInstall.swift */,
 				75518E9F34A5024836602165 /* SelectPeersHooksInstall.swift */,
 				B82B79FE406ED26EC2F7FE23 /* SettingsHooksInstall.swift */,
+				7F75397AE757E5984D712DAA /* ThemeRendering.swift */,
 				36702F59ACDC7A0D22A78301 /* SelectColorHooksInstall.swift */,
 				EF3C2DC0276C336C945CFF0A /* ShareUIHooksInstall.swift */,
 				CAE966DA56984311BA2F5233 /* StarsHooksInstall.swift */,
@@ -3567,6 +3596,7 @@
 				F0FBEF6A73A2A8EABDCC2720 /* TelegramThemeHooksInstall.swift */,
 				B7331CC3BDF80D053699D742 /* WallpaperHooksInstall.swift */,
 				E5E0DCAF7D2084EEA97A3FF0 /* AppActionsInstall.swift */,
+				4268BA30618546549436BE9F /* NotificationListenerHooksInstall.swift */,
 				041F49DC8FD1E55CAC0565BB /* HiddenChatsHooksInstall.swift */,
 			);
 			path = hooks;
@@ -3864,6 +3894,7 @@
 			packageProductDependencies = (
 				2DBE492FD219DCD254A93957 /* AvatarUIShare */,
 				F3DD5977041CBCE33A98E464 /* TelegramUtilsShare */,
+				ACA017BF15CD92CACABD2B19 /* ChatPermissions */,
 				44E83C8CAD7652510D91ABEA /* TelegramContextShare */,
 				C0DEBACC1000000000000004 /* AccountResetSupport */,
 				7C13C59242BA714DFE654DEC /* TelegramThemeShare */,
@@ -3873,6 +3904,7 @@
 				491F9D6DA4915D69F215059A /* LoomUI */,
 				6A4758EE6C544936348875EB /* LoomTelegram */,
 				BCF7EB00F72E1C39D7CE69BA /* SharedCore */,
+				DECA1B6EC0DE000000000004 /* ApiCredentials */,
 			);
 			productName = TelegramShare;
 			productReference = C232EA911E1D07E700C4D38C /* TelegramShare.appex */;
@@ -3931,6 +3963,7 @@
 				E0BDAC9CDA195524044827DC /* LoomUpdates */,
 				0D77F362C35F4AFCD36819F7 /* LoomPlugins */,
 				DC16AF6FBB28E1D89E6CD41B /* LoomTelegramAPI */,
+				C7A0F2F3FC26441290195F50 /* LoomTelegramEngineReads */,
 				27B06363CE57C8A181499718 /* AssistantStudio */,
 				FEEFBB454C7ABCB419C22637 /* CodeHighlightXPC */,
 				91E631E43B3EF257A01A0378 /* DocumentXPC */,
@@ -3962,6 +3995,7 @@
 				DBA2B3532D50B2913BECBF13 /* LoomCore */,
 				99517399795A8EC2F53CA859 /* LoomTelegram */,
 				D6C12C578E831DAFC5FD4858 /* HiddenSpace */,
+				8A1BA80138284704994CFF08 /* NotificationsCore */,
 				99E6D79DBD50FF79E9B73D2B /* HiddenChats */,
 				AEDE2F20485CE6A051AF848C /* HiddenSpaceUI */,
 				E3D1A0C02F1A4B6D000E0002 /* EmojiData */,
@@ -3969,6 +4003,7 @@
 				C21D16A00100000000000002 /* OnDeviceSpeech */,
 				72E3134846D7B74BE912DE59 /* LocalAgent */,
 				337B8F898B89579A4DB315C4 /* AIAssistantUI */,
+				CDAAD7BCD6B849959E019F07 /* NeuralActivityViews */,
 				019B2BAFB79C48F1A4A5666E /* QrStudioUI */,
 				0CE0935947C44FDC8D1C5C6D /* NewsUI */,
 				A1A11A1A0000000000000003 /* AppAnalytics */,
@@ -3979,6 +4014,7 @@
 				B761798CA4CFE188189A6AB9 /* UniqueGiftBackground */,
 				0DEAB1872DFD395632341A0A /* UniqueGiftRenderer */,
 				7469DEC40E415EE810C9011D /* NetworkLab */,
+				8D31C7E31E1D49FCABC5E5F2 /* AppLabs */,
 				3DB8EBB382994860A7329BE8 /* InactiveChannelsUI */,
 				0F0EAA893216DB1A83C05075 /* SessionsUI */,
 				7ECE0362121351138A9A9953 /* MonetizationUI */,
@@ -4011,6 +4047,7 @@
 				8F57D417EDD4204FC90F62B7 /* GalleryUI */,
 				9650E759C3DDD8DCD577562F /* ChatHistoryModel */,
 				B5516C3124BC15611C3D1FE8 /* MediaRecorderUI */,
+				6A3F78D8BED243BCAD927466 /* MediaRecorder */,
 				E9C8543E0B95C544D50B8DCE /* PasscodeUI */,
 				2DD10100B64CEAE56CF1B0EE /* AudioPlayerUI */,
 				357D2BED3A9417343AE36AA7 /* ReportUI */,
@@ -4035,7 +4072,8 @@
 				C6EAED5AD4185B0C5EBE5149 /* SecureIdUtils */,
 				5A7B5A29CF4A290EA668ACCD /* DiceCache */,
 				C37485D53854DD81BB9C5736 /* AlertsUI */,
-				A593B160FD2E37CD2CCF385E /* PremiumStatusUI */,
+				B36BDE8DE67E45E99C77DB9E /* LockdownDialogs */,
+				A593B160FD2E37CD2CCF385E /* PremiumStatusViews */,
 				7345D34A5AE278F0DE6396B4 /* InputTextView */,
 				1E9743F5BBDD948D36BC61BA /* InlineStickers */,
 				8586371AE023E25C3F729895 /* FilePanels */,
@@ -4052,18 +4090,22 @@
 				7A90B05BB68F1E1169134503 /* CalendarUI */,
 				A4E3C3A7FB92511ACDA24FFA /* TelegramMediaUtils */,
 				D67F7BB3735A3A6996E236D4 /* InstantPageUI */,
+				17394D53CAEC43DB8D39EDE0 /* InstantPageRendering */,
 				5914C6317AE131771C31258C /* WalletUI */,
 				8FA6B684E86A434A964AF09D /* TelegramLinks */,
 				8F9D13B4F3C94F7BB3E2A0AC /* InputDataUI */,
+				B582ABF3AF2642E0BFC80011 /* FeatureNavigation */,
+				A6E41414EF734B6EACEA4206 /* FilePanelHooks */,
 				8308E4A0238F4910A2442132 /* FolderSharingUI */,
 				A96FEB6A8C65415489C32928 /* SidebarUI */,
 				F4B0D49190392E25D95F356C /* AvatarUI */,
-				7A3D123D9C19A618B28D77C9 /* ComponentsUI */,
-				FAAF1CF59D8871C34B3C17C5 /* CubeUI */,
+				7A3D123D9C19A618B28D77C9 /* TelegramComponents */,
 				C3E604B28D9F6C80A3751E33 /* ImageCanvasUI */,
 				FC2A95D165DA8A9214690823 /* TelegramUtils */,
+				ACA017BF15CD92CACABD2B19 /* ChatPermissions */,
 				A205E46922CF55D36805E629 /* TelegramContext */,
 				73CE745EC0FEF1BD8F78477C /* TelegramTheme */,
+				66628FC54A434A0AA99DEF44 /* FeatureBadgeArtwork */,
 				AA6DADE92CDBC5CCCA400CEC /* SceneEffects */,
 				D0A1B2C3D4E5F60000000004 /* WalletContext */,
 				27B6D05427393A3D00C785C7 /* GraphCore */,
@@ -4074,12 +4116,11 @@
 				27A69792273D210400B33415 /* OpusBinding */,
 				27A69795273D253B00B33415 /* rnoise */,
 				27A697A2273D313000B33415 /* Stripe */,
-				2796FEF127423A8600DA653C /* EmojiSuggestions */,
 				2796FEF427423D2100DA653C /* EDSunriseSet */,
 				2796FEF727423F5300DA653C /* TGPassportMRZ */,
 				2796FEFA2742408C00DA653C /* OCR */,
 				2796FF0C274249B000DA653C /* RingBuffer */,
-				27B8E7BC27424E90001B8DF7 /* TGGifConverter */,
+				27B8E7BC27424E90001B8DF7 /* TGGifConverterXPC */,
 				27B8E7BF27424F2E001B8DF7 /* TGCurrencyFormatter */,
 				27B8E7C527425279001B8DF7 /* TGModernGrowingTextView */,
 				279E8ECA274259EE000E1BD5 /* TGVideoCameraMovie */,
@@ -4091,9 +4132,8 @@
 				27CEA34A27AD9CFA00472CB1 /* TelegramVoip */,
 				27C2B1A527C3CF13004BC87B /* FetchManager */,
 				27D9130F28353E53007CF40F /* InAppPurchaseManager */,
-				D1E52F3E99EF4E92A331E829 /* RichTextEditorUI */,
+				D1E52F3E99EF4E92A331E829 /* RichTextEditorViews */,
 				271891F72B08A7DB0008B238 /* LokiRng */,
-				275E851B2B20C4EC007A72CA /* ShelfPack */,
 				275E851E2B20C79E007A72CA /* MetalEngine */,
 				27CFB01E2B3E986100221DE7 /* DustLayer */,
 				27F3BB762B48375800BC37C2 /* TelegramMedia */,
@@ -4104,6 +4144,7 @@
 				2739D49F2DBFC3C50086DAEF /* DetectSpeech */,
 				279737C42FA0E651006E25B4 /* SwiftMath */,
 				50A9F4F6C4D604961D7B4B92 /* SharedCore */,
+				DECA1B6EC0DE000000000003 /* ApiCredentials */,
 			);
 			productName = "Telegram-Mac";
 			productReference = D098C7151D7E175A007784E4 /* Telegram.app */;
@@ -4513,6 +4554,8 @@
 			mainGroup = D098C70C1D7E175A007784E4;
 			packageReferences = (
 				F0C05000000000000000001D /* XCLocalSwiftPackageReference "packages/FocusFilterCore" */,
+				DECA1B6EC0DE000000000005 /* XCLocalSwiftPackageReference "packages/ApiCredentials" */,
+				023713C4EE024FAD91CF7C0F /* XCLocalSwiftPackageReference "packages/NotificationsCore" */,
 				8412CCD8FD1ED53B957DC5A9 /* XCLocalSwiftPackageReference "packages/AvatarUI" */,
 				C21D16A00100000000000004 /* XCLocalSwiftPackageReference "packages/OnDeviceSpeech" */,
 				F0255D56305311A9001994C2 /* XCLocalSwiftPackageReference "packages/TelegramUtils" */,
@@ -5061,7 +5104,6 @@
 				A9BDB73AA29A9BFA116FCA8A /* FeatureNavigationHooksInstall.swift in Sources */,
 				C46301E31B6C3C75DDBE3B40 /* TransformOutgoingMessageMedia.swift in Sources */,
 				0D5921F9B5563A1D0CEC7240 /* MemoryPressureMonitor.swift in Sources */,
-				F2C41EF6164C145291D636CC /* UpgradedAccount.swift in Sources */,
 				BD2936A2750E3FE6BCE9E2B3 /* DeclareEncodables.swift in Sources */,
 				0559C406EB7D21559190974E /* NetworkStatusManager.swift in Sources */,
 				2044E554BD4864CC673C6741 /* Spotlight.swift in Sources */,
@@ -5077,6 +5119,7 @@
 				8B09F9C014E907AE80910FE9 /* ChatListUIHooksInstall.swift in Sources */,
 				F215CDCF89407F8501ECC60D /* GroupCallScreenUIHooksInstall.swift in Sources */,
 				9012105E020AD8E1F3EB05DC /* AuthUIHooksInstall.swift in Sources */,
+				52EC19BFFF734777AF5D967E /* PassportPhoneInputHooksInstall.swift in Sources */,
 				8E210B7E00B1598864C3C85A /* PeerMediaUIHooksInstall.swift in Sources */,
 				B6830FD1DEE2AAD1C62CB773 /* EntertainmentUIHooksInstall.swift in Sources */,
 				C29A006FEF11BA4D2541CDA2 /* PreviewSenderUIHooksInstall.swift in Sources */,
@@ -5091,21 +5134,23 @@
 				E9AEC91F60F8EF72929BABB3 /* LoomDemoInstall.swift in Sources */,
 				55E1B95B7CBF680D49420FBF /* LoomEditorConsentInstall.swift in Sources */,
 				A7463C06288F476D95F6280F /* LoomUIInstall.swift in Sources */,
+				9A589A104E40412EB2151125 /* AppLabsInstall.swift in Sources */,
+				2CF292BE0E1247CB931C470D /* AIAssistantActivityHooksInstall.swift in Sources */,
 				1B9F929C2602A6BA69F337AD /* LoomUIContextExtensions.swift in Sources */,
 				D8646D54FE1773A074A1C960 /* LoomStorePostbox.swift in Sources */,
 				D346E3DC4663D29AB99D2B36 /* LoomUpdatesInstall.swift in Sources */,
 				771D019263465331244062ED /* LoomPluginsInstall.swift in Sources */,
-				F4777891DB3536C48AD9CD6F /* LoomTelegramReadBackend.swift in Sources */,
-				7122139F6B4AA2073B4C3B9E /* LoomTelegramReadBackend.generated.swift in Sources */,
-				D7E0D557401ADCB2BDB44E8F /* LoomTelegramReadModels.swift in Sources */,
-				143A64E4C33E313A00B1D61E /* LoomTelegramReadModels.generated.swift in Sources */,
+				F4777891DB3536C48AD9CD6F /* LoomTelegramWriteBackend.swift in Sources */,
+				7122139F6B4AA2073B4C3B9E /* LoomTelegramWriteBackend.generated.swift in Sources */,
 				B2AA55C3F6BB8E617D45D7B0 /* ChatInterfaceHooksInstall.swift in Sources */,
 				5EFFE51089EB5E2E256A0424 /* SelectPeersHooksInstall.swift in Sources */,
 				FAB5DF7AF2B30FB8710EBDA2 /* ChatPanelsHooksInstall.swift in Sources */,
 				60EC1573674723565258146E /* AppActionsInstall.swift in Sources */,
+				C66EE0C30FDB4353A7C1C2C9 /* NotificationListenerHooksInstall.swift in Sources */,
 				AD9D0CFE05492E86569792B3 /* HiddenChatsHooksInstall.swift in Sources */,
 				00330DFDFED6AF27E2F960A0 /* CallSettingsHooksInstall.swift in Sources */,
 				4814A4962B44210D05A4FD0F /* SettingsHooksInstall.swift in Sources */,
+				FA4AEE626AEDCF5BC3EA8C7C /* ThemeRendering.swift in Sources */,
 				AA003FE78476E3AAB311DCEE /* SelectColorHooksInstall.swift in Sources */,
 				75E1BBB0E8DE1E22DA422942 /* PhoneCallUIHooksInstall.swift in Sources */,
 				7B27329A7087080525860916 /* StoriesHooksInstall.swift in Sources */,
@@ -5115,6 +5160,7 @@
 				7415E10BDD9D893298084BAF /* GalleryUIHooksInstall.swift in Sources */,
 				949FD57F660632562D92AA10 /* CodeSyntaxKeyBridge.swift in Sources */,
 				F41C7BA10C5394E00696ADC0 /* MediaRecorderHooksInstall.swift in Sources */,
+				37EB8B93C14C4F85BACC1DF3 /* VideoRecorderPresentationHooksInstall.swift in Sources */,
 				7B1578F6DEB008625ED7386C /* StarsHooksInstall.swift in Sources */,
 				E10BCFA94FC9D8B59747ED2F /* ProxyHooksInstall.swift in Sources */,
 				63CDEBCB582D5F44D0C67788 /* PremiumHooksInstall.swift in Sources */,
@@ -5124,7 +5170,6 @@
 				7212AC04ED29591041120B0D /* LiteModeGlobal.swift in Sources */,
 				12E4F1FFC0B560D36DF1AA05 /* ChatInteractionPermissions.swift in Sources */,
 				FDE34138BF59E0DD0C79DE00 /* CollageHooksInstall.swift in Sources */,
-				2A1C61EAF957F3B36BAE4530 /* MessageCustomTagsCompat.swift in Sources */,
 				937ADAB292FE6D34D00CB063 /* LottieRenderHooksInstall.swift in Sources */,
 				36D81971401C8EA12F05F694 /* MediaRenderHooksInstall.swift in Sources */,
 				370101C68805D67166055805 /* InputTextViewHooksInstall.swift in Sources */,
@@ -5151,13 +5196,9 @@
 				C24949141E5B763F00D7ED5D /* ApplicationContext.swift in Sources */,
 				2728991926CBC0D100F4D288 /* UNUserNotifications.swift in Sources */,
 				27E6DB0A2689C71E003D6164 /* MetalFunctions.metal in Sources */,
+				B7C01561D53BD120AD191077 /* TelegramAccountAuxiliaryMethods.swift in Sources */,
 				9F7D422C222415C9007B68BB /* SharedAccountContext.swift in Sources */,
 				D098C7191D7E175A007784E4 /* AppDelegate.swift in Sources */,
-				E5A1B2C3D4E5F60718293A01 /* MediaEncryptionLab.swift in Sources */,
-				5E55A0C1D4E5F60718293A01 /* SessionSoakLab.swift in Sources */,
-				A7C0E5ACE1AB000000000001 /* ActiveUseLab.swift in Sources */,
-				B0C0A0C1E0AB0000000000F1 /* MonochromeLab.swift in Sources */,
-				11911074532703E22B5174AA /* LoomParityLab.swift in Sources */,
 				E5A1B2C3D4E5F60718293A03 /* OfflineAccountSeed.swift in Sources */,
 				E5A1B2C3D4E5F60718293A05 /* LaunchTimeline.swift in Sources */,
 				C2BB120A1ED87C5A00BDE46A /* ControllerExtension.swift in Sources */,
@@ -7233,6 +7274,14 @@
 			isa = XCLocalSwiftPackageReference;
 			relativePath = packages/OnDeviceSpeech;
 		};
+		023713C4EE024FAD91CF7C0F /* XCLocalSwiftPackageReference "packages/NotificationsCore" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = packages/NotificationsCore;
+		};
+		DECA1B6EC0DE000000000005 /* XCLocalSwiftPackageReference "packages/ApiCredentials" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = packages/ApiCredentials;
+		};
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
@@ -7251,6 +7300,10 @@
 		337B8F898B89579A4DB315C4 /* AIAssistantUI */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = AIAssistantUI;
+		};
+		CDAAD7BCD6B849959E019F07 /* NeuralActivityViews */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = NeuralActivityViews;
 		};
 		65444FEC9F6C1C634AC14116 /* MTProtoRustEngine */ = {
 			isa = XCSwiftPackageProductDependency;
@@ -7301,10 +7354,6 @@
 			isa = XCSwiftPackageProductDependency;
 			productName = TextRecognizing;
 		};
-		275E851B2B20C4EC007A72CA /* ShelfPack */ = {
-			isa = XCSwiftPackageProductDependency;
-			productName = ShelfPack;
-		};
 		275E851E2B20C79E007A72CA /* MetalEngine */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = MetalEngine;
@@ -7316,10 +7365,6 @@
 		277DFE6027842E6600F78396 /* Translate */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = Translate;
-		};
-		2796FEF127423A8600DA653C /* EmojiSuggestions */ = {
-			isa = XCSwiftPackageProductDependency;
-			productName = EmojiSuggestions;
 		};
 		2796FEF427423D2100DA653C /* EDSunriseSet */ = {
 			isa = XCSwiftPackageProductDependency;
@@ -7381,9 +7426,9 @@
 			isa = XCSwiftPackageProductDependency;
 			productName = GraphCore;
 		};
-		27B8E7BC27424E90001B8DF7 /* TGGifConverter */ = {
+		27B8E7BC27424E90001B8DF7 /* TGGifConverterXPC */ = {
 			isa = XCSwiftPackageProductDependency;
-			productName = TGGifConverter;
+			productName = TGGifConverterXPC;
 		};
 		27B8E7BF27424F2E001B8DF7 /* TGCurrencyFormatter */ = {
 			isa = XCSwiftPackageProductDependency;
@@ -7491,6 +7536,10 @@
 			isa = XCSwiftPackageProductDependency;
 			productName = InputTextView;
 		};
+		66628FC54A434A0AA99DEF44 /* FeatureBadgeArtwork */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = FeatureBadgeArtwork;
+		};
 		73CE745EC0FEF1BD8F78477C /* TelegramTheme */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = TelegramTheme;
@@ -7499,9 +7548,9 @@
 			isa = XCSwiftPackageProductDependency;
 			productName = AuthUI;
 		};
-		7A3D123D9C19A618B28D77C9 /* ComponentsUI */ = {
+		7A3D123D9C19A618B28D77C9 /* TelegramComponents */ = {
 			isa = XCSwiftPackageProductDependency;
-			productName = ComponentsUI;
+			productName = TelegramComponents;
 		};
 		7A90B05BB68F1E1169134503 /* CalendarUI */ = {
 			isa = XCSwiftPackageProductDependency;
@@ -7539,6 +7588,14 @@
 			isa = XCSwiftPackageProductDependency;
 			productName = InputDataUI;
 		};
+		B582ABF3AF2642E0BFC80011 /* FeatureNavigation */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = FeatureNavigation;
+		};
+		A6E41414EF734B6EACEA4206 /* FilePanelHooks */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = FilePanelHooks;
+		};
 		8FA6B684E86A434A964AF09D /* TelegramLinks */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = TelegramLinks;
@@ -7563,9 +7620,9 @@
 			isa = XCSwiftPackageProductDependency;
 			productName = TelegramMediaUtils;
 		};
-		A593B160FD2E37CD2CCF385E /* PremiumStatusUI */ = {
+		A593B160FD2E37CD2CCF385E /* PremiumStatusViews */ = {
 			isa = XCSwiftPackageProductDependency;
-			productName = PremiumStatusUI;
+			productName = PremiumStatusViews;
 		};
 		A8854B9690865C40BA969030 /* ArchiveUtils */ = {
 			isa = XCSwiftPackageProductDependency;
@@ -7583,9 +7640,17 @@
 			isa = XCSwiftPackageProductDependency;
 			productName = MediaRecorderUI;
 		};
+		6A3F78D8BED243BCAD927466 /* MediaRecorder */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = MediaRecorder;
+		};
 		C37485D53854DD81BB9C5736 /* AlertsUI */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = AlertsUI;
+		};
+		B36BDE8DE67E45E99C77DB9E /* LockdownDialogs */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = LockdownDialogs;
 		};
 		C3E604B28D9F6C80A3751E33 /* ImageCanvasUI */ = {
 			isa = XCSwiftPackageProductDependency;
@@ -7607,13 +7672,17 @@
 			isa = XCSwiftPackageProductDependency;
 			productName = AffiliateUI;
 		};
-		D1E52F3E99EF4E92A331E829 /* RichTextEditorUI */ = {
+		D1E52F3E99EF4E92A331E829 /* RichTextEditorViews */ = {
 			isa = XCSwiftPackageProductDependency;
-			productName = RichTextEditorUI;
+			productName = RichTextEditorViews;
 		};
 		D67F7BB3735A3A6996E236D4 /* InstantPageUI */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = InstantPageUI;
+		};
+		17394D53CAEC43DB8D39EDE0 /* InstantPageRendering */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = InstantPageRendering;
 		};
 		E3D50C47F0CC1126057A48C2 /* PremiumUI */ = {
 			isa = XCSwiftPackageProductDependency;
@@ -7643,10 +7712,6 @@
 		FA8BADD70B40E6465ABA94DF /* QRCodeUtils */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = QRCodeUtils;
-		};
-		FAAF1CF59D8871C34B3C17C5 /* CubeUI */ = {
-			isa = XCSwiftPackageProductDependency;
-			productName = CubeUI;
 		};
 		FC2A95D165DA8A9214690823 /* TelegramUtils */ = {
 			isa = XCSwiftPackageProductDependency;
@@ -7791,6 +7856,11 @@
 		D6C12C578E831DAFC5FD4858 /* HiddenSpace */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = HiddenSpace;
+		};
+		8A1BA80138284704994CFF08 /* NotificationsCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 023713C4EE024FAD91CF7C0F /* XCLocalSwiftPackageReference "packages/NotificationsCore" */;
+			productName = NotificationsCore;
 		};
 		99E6D79DBD50FF79E9B73D2B /* HiddenChats */ = {
 			isa = XCSwiftPackageProductDependency;
@@ -8016,6 +8086,10 @@
 			isa = XCSwiftPackageProductDependency;
 			productName = LoomTelegramAPI;
 		};
+		C7A0F2F3FC26441290195F50 /* LoomTelegramEngineReads */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = LoomTelegramEngineReads;
+		};
 		27B06363CE57C8A181499718 /* AssistantStudio */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = AssistantStudio;
@@ -8060,6 +8134,24 @@
 			isa = XCSwiftPackageProductDependency;
 			package = C21D16A00100000000000004 /* XCLocalSwiftPackageReference "packages/OnDeviceSpeech" */;
 			productName = OnDeviceSpeech;
+		};
+		8D31C7E31E1D49FCABC5E5F2 /* AppLabs */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = AppLabs;
+		};
+		DECA1B6EC0DE000000000004 /* ApiCredentials */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = DECA1B6EC0DE000000000005 /* XCLocalSwiftPackageReference "packages/ApiCredentials" */;
+			productName = ApiCredentials;
+		};
+		DECA1B6EC0DE000000000003 /* ApiCredentials */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = DECA1B6EC0DE000000000005 /* XCLocalSwiftPackageReference "packages/ApiCredentials" */;
+			productName = ApiCredentials;
+		};
+		ACA017BF15CD92CACABD2B19 /* ChatPermissions */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = ChatPermissions;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

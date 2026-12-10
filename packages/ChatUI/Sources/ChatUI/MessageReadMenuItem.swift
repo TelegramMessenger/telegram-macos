@@ -1,4 +1,5 @@
 import ImageDecodeXPC
+import ChatPermissions
 import Foundation
 import AppAnalytics
 import TelegramCore
@@ -9,8 +10,9 @@ import AppKit
 import TelegramMedia
 import LocalAnimations
 import Localization
-import PremiumStatusUI
-import PremiumUI
+import PremiumStatusViews
+import FeatureNavigation
+import InputDataUI
 import Strings
 import TelegramContext
 import InlineStickers
@@ -504,7 +506,7 @@ public final class MessageReadMenuItem : ContextMenuItem {
             }
             return ReactionPeerMenu(title: title, handler: {
                 chatInteraction?.openInfo(peer.0.id, false, nil, nil)
-            }, peer: peer.0, context: context, reaction: reaction, readTimestamp: peer.2, message: message, reactionValue: peer.1)
+            }, peer: peer.0, context: context, reaction: reaction, readTimestamp: peer.2, message: message, selfSaved: false, reactionValue: peer.1)
         }
         var items = readState.peers.map {
             makeItem($0)
@@ -536,7 +538,7 @@ public final class MessageReadMenuItem : ContextMenuItem {
             submenu = nil
             if readState.isEmpty, !readState.isLoading(message, context: context), message.id.peerId.namespace == Namespaces.Peer.CloudUser, let peer = message.peers[message.id.peerId] {
                 handler = {
-                    if let controller = PremiumShowStatusController(context: context, peer: .init(peer), source: .read) {
+                    if let controller = AppActions.perform(.featureMakePremiumShowReadStatusModal, context, .init(peer)) ?? nil {
                         showModal(with: controller, for: context.window)
                     }
                 }
@@ -681,7 +683,7 @@ extension ContextMenuItem {
                     item?.stateOnImage = image
                     item?.handler = {
                         showModalText(for: context.window, text: L.peer.forwardPremiumRequired(peer.compactDisplayTitle), button: L.alert.learnMore, callback: { _ in
-                            prem(with: PremiumBoardingController(context: context), for: context.window)
+                            AppActions.perform(.featureShowPremiumBoarding, context, (context.window, nil, false, nil, nil))
                         })
                     }
                     item?.redraw?()

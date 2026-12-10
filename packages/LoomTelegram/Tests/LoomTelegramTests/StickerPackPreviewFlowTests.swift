@@ -9,7 +9,7 @@ final class StickerPackPreviewFlowTests: XCTestCase {
         var calls: [String: [[Value]]] = [:]
         var update: ((Value) -> Void)?
 
-        init(emoji: Bool = false, mode: String = "install", premium: Bool = false) throws {
+        init(emoji: Bool = false, mode: String = "install", premium: Bool = false, environment: LoomEnvironment? = nil) throws {
             var root = URL(fileURLWithPath: #filePath)
             for _ in 0..<4 { root.deleteLastPathComponent() }
             let source = try String(contentsOf: root.appendingPathComponent("EntertainmentUI/Sources/EntertainmentUI/Loom/stickers.set.loom"), encoding: .utf8)
@@ -41,7 +41,7 @@ final class StickerPackPreviewFlowTests: XCTestCase {
                 }
             }
 
-            runtime = LoomRuntime(document: document, initialState: ["emoji": .bool(emoji), "mode": .string(mode), "linkPrefix": .string("https://t.me/")], lazy: false, libraries: libraries, trust: .app)
+            runtime = LoomRuntime(document: document, environment: environment, initialState: ["emoji": .bool(emoji), "mode": .string(mode), "linkPrefix": .string("https://t.me/")], lazy: false, libraries: libraries, trust: .app)
             XCTAssertTrue(runtime.handle("appear"))
             runtime.activateSources()
             _ = runtime.flush()
@@ -65,6 +65,11 @@ final class StickerPackPreviewFlowTests: XCTestCase {
             _ = runtime.flush()
             guard case let .record(r)? = runtime.value(of: "button") else { return false }
             return r["hidden"]?.isTruthy ?? false
+        }
+
+        var buttonTitle: String? {
+            guard case let .record(button)? = runtime.value(of: "button") else { return nil }
+            return button["title"]?.asString
         }
 
         func handle(_ name: String) {
@@ -113,15 +118,25 @@ final class StickerPackPreviewFlowTests: XCTestCase {
         XCTAssertEqual(preview.calls["ui.alert"]?.first?.first, .string("StickerPack.Added.Info"))
     }
 
+    func testSingleEmojiPackButtonCountsEmoji() throws {
+        let preview = try Harness(emoji: true, environment: EnglishFlowEnvironment())
+        let files = (1...68).map { file(String($0)) }
+        preview.load([pack("1", files: files)])
+        XCTAssertFalse(preview.buttonHidden)
+        XCTAssertEqual(preview.buttonTitle, "ADD 68 EMOJI")
+    }
+
     func testMultipleEmojiPacksInstallOnlyTheRemainingSets() throws {
-        let preview = try Harness(emoji: true)
+        let preview = try Harness(emoji: true, environment: EnglishFlowEnvironment())
         preview.load([pack("1", installed: true), pack("2"), pack("3")])
         XCTAssertEqual(preview.runtime.value(of: "header"), .string("StickerPack.Emoji"))
+        XCTAssertEqual(preview.buttonTitle, "ADD 2 EMOJI PACKS")
         XCTAssertNil(preview.element("install.1"))
         try preview.tap("install.2")
         XCTAssertNil(preview.element("install.2"))
         XCTAssertEqual(preview.runtime.value(of: "installedLocally"), .list([.string("2")]))
         XCTAssertFalse(preview.buttonHidden)
+        XCTAssertEqual(preview.buttonTitle, "ADD 1 EMOJI PACK")
         preview.handle("primary")
         XCTAssertEqual(preview.calls["stickerPreview.install"], [[.list([.string("2")])], [.list([.string("3")])]])
         XCTAssertEqual(preview.calls["ui.done"], [[.bool(true)]])

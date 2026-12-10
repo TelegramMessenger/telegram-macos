@@ -1,7 +1,7 @@
 import Foundation
 import Cocoa
 
-final class PathDataReader {
+@_spi(Shimmer) public final class PathDataReader {
     private var current: UInt8?
     private var previous: UInt8?
     private let input: String.UTF8View
@@ -9,7 +9,7 @@ final class PathDataReader {
 
     private static let spaces: Set<UInt8> = Set("\n\r\t ,".utf8)
 
-    init(input: String) {
+    public init(input: String) {
         self.input = input.utf8
         self.position = input.utf8.startIndex
     }

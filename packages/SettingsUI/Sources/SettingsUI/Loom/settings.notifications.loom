@@ -8,6 +8,7 @@ meta priority = "medium"
 
 import notifications
 import ui
+import tones from "./notification.tones.loom"
 
 state prefs = ["loaded": false] from notifications.preferences()
 state focus = ""
@@ -17,6 +18,9 @@ on resetConfirmed() { notifications.resetAll() }
 
 func onOff(on) = on ? l10n("NotificationSettings.On") : l10n("NotificationSettings.Off")
 func storiesValue(mute) = mute == "default" ? l10n("NotificationSettings.TopChats") : onOff(mute == "unmuted")
+let messageCategory = ["user": "privateChats", "secretChat": "privateChats", "legacyGroup": "groupChats", "supergroup": "groupChats", "broadcast": "channels"]
+func messageExceptions(category) = count(prefs.exceptions, e => messageCategory[e.kind] == category && (e.mute != "default" || e.sound != "default"))
+func storyExceptions() = count(prefs.exceptions, e => e.kind != "community" && (e.storyMute != "default" || e.storyHideSender != "default"))
 
 component CategoryTitle(title, exceptions) {
     if exceptions > 0 {
@@ -41,9 +45,9 @@ component CategoryRow(id, title, value, exceptions = 0) {
 
 SettingsScreen {
     if prefs.loaded {
-        let c = prefs.categories
+        let inFocus = !prefs.showNotificationsOutOfFocus
         SectionGap()
-        if prefs.denied {
+        if prefs.authorization == "denied" {
             Card {
                 VStack(spacing: 6, alignment: .leading) {
                     HStack(spacing: 6, alignment: .top) {
@@ -58,7 +62,7 @@ SettingsScreen {
             }
             SectionGap()
         }
-        if prefs.accounts {
+        if prefs.accountCount > 1 {
             Header(text: l10n("NotificationSettings.ShowNotificationsFrom"))
             Card { SwitchRow(title: l10n("NotificationSettings.AllAccounts"), on: prefs.allAccounts, id: "allAccounts").onTap { notifications.toggle("allAccounts") } }
             Footer(text: prefs.allAccounts ? l10n("NotificationSettings.ShowNotificationsFrom.On") : l10n("NotificationSettings.ShowNotificationsFrom.Off"))
@@ -66,15 +70,15 @@ SettingsScreen {
         }
         Header(text: l10n("NotificationSettings.MessageNotifications"))
         Card {
-            CategoryRow(id: "privateChats", title: l10n("NotificationSettings.PrivateChats"), value: onOff(c.privateChats.on), exceptions: c.privateChats.exceptions).onTap { notifications.openCategory("privateChats") }
+            CategoryRow(id: "privateChats", title: l10n("NotificationSettings.PrivateChats"), value: onOff(prefs.privateChatsEnabled), exceptions: messageExceptions("privateChats")).onTap { notifications.openCategory("privateChats") }
             RowSeparator(inset: 34)
-            CategoryRow(id: "groupChats", title: l10n("NotificationSettings.GroupChats"), value: onOff(c.groupChats.on), exceptions: c.groupChats.exceptions).onTap { notifications.openCategory("groupChats") }
+            CategoryRow(id: "groupChats", title: l10n("NotificationSettings.GroupChats"), value: onOff(prefs.groupChatsEnabled), exceptions: messageExceptions("groupChats")).onTap { notifications.openCategory("groupChats") }
             RowSeparator(inset: 34)
-            CategoryRow(id: "channels", title: l10n("NotificationSettings.Channels"), value: onOff(c.channels.on), exceptions: c.channels.exceptions).onTap { notifications.openCategory("channels") }
+            CategoryRow(id: "channels", title: l10n("NotificationSettings.Channels"), value: onOff(prefs.channelsEnabled), exceptions: messageExceptions("channels")).onTap { notifications.openCategory("channels") }
             RowSeparator(inset: 34)
-            CategoryRow(id: "stories", title: l10n("NotificationSettings.Stories"), value: storiesValue(c.stories.mute), exceptions: c.stories.exceptions).onTap { notifications.openCategory("stories") }
+            CategoryRow(id: "stories", title: l10n("NotificationSettings.Stories"), value: storiesValue(prefs.storiesMute), exceptions: storyExceptions()).onTap { notifications.openCategory("stories") }
             RowSeparator(inset: 34)
-            CategoryRow(id: "reactions", title: l10n("NotificationSettings.Reactions"), value: onOff(c.reactions.on)).onTap { notifications.openReactions() }
+            CategoryRow(id: "reactions", title: l10n("NotificationSettings.Reactions"), value: onOff(prefs.reactionMessages != "nobody")).onTap { notifications.openReactions() }
         }
         SectionGap()
         Header(text: l10n("NotificationSettings.ThisDevice.Header"))
@@ -86,7 +90,7 @@ SettingsScreen {
             Row(id: "tone") {
                 RowTitle(text: l10n("NotificationSettings.ThisDevice.DefaultSound"))
                 Spacer()
-                RowValue(text: prefs.tone).lineLimit(1).padding(leading: 16)
+                RowValue(text: tones.title(prefs.tone, prefs.file)).lineLimit(1).padding(leading: 16)
                 RowNext()
             }.onTap { notifications.tone() }
             RowSeparator()
@@ -95,15 +99,15 @@ SettingsScreen {
         Footer(text: l10n("NotificationSettings.ThisDevice.Info"))
         SectionGap()
         Header(text: l10n("NotificationSettings.SnoofHeader"))
-        Card { SwitchRow(title: l10n("NotificationSettings.Snoof"), on: prefs.inFocus, id: "snoof").onTap { notifications.toggle("inFocus") } }
-        Footer(text: prefs.inFocus ? l10n("NotificationSettings.Snoof.On") : l10n("NotificationSettings.Snoof.Off"))
+        Card { SwitchRow(title: l10n("NotificationSettings.Snoof"), on: inFocus, id: "snoof").onTap { notifications.toggle("inFocus") } }
+        Footer(text: inFocus ? l10n("NotificationSettings.Snoof.On") : l10n("NotificationSettings.Snoof.Off"))
         SectionGap()
-        if prefs.session {
+        if prefs.session != nil {
             Header(text: l10n("SessionPreview.AcceptHeader"))
             Card {
-                SwitchRow(title: l10n("SessionPreview.Accept.Secret"), on: prefs.secretChats, id: "secretChats").onTap { notifications.toggle("secretChats") }
+                SwitchRow(title: l10n("SessionPreview.Accept.Secret"), on: prefs.session.acceptsSecretChats, id: "secretChats").onTap { notifications.toggle("secretChats") }
                 RowSeparator()
-                SwitchRow(title: l10n("SessionPreview.Accept.Calls"), on: prefs.calls, id: "calls").onTap { notifications.toggle("calls") }
+                SwitchRow(title: l10n("SessionPreview.Accept.Calls"), on: prefs.session.acceptsIncomingCalls, id: "calls").onTap { notifications.toggle("calls") }
             }
             SectionGap()
         }
@@ -114,11 +118,11 @@ SettingsScreen {
         Card {
             SwitchRow(title: l10n("NotificationSettings.BadgeEnabled"), on: prefs.badge, id: "badgeEnabled").onTap { notifications.toggle("badge") }
             RowSeparator()
-            SwitchRow(title: l10n("NotificationSettings.IncludeGroups"), on: prefs.groups, id: "includeGroups", enabled: prefs.badge).onTap { if prefs.badge { notifications.toggle("groups") } }
+            SwitchRow(title: l10n("NotificationSettings.IncludeGroups"), on: contains(prefs.unreadTags, "group"), id: "includeGroups", enabled: prefs.badge).onTap { if prefs.badge { notifications.toggle("groups") } }
             RowSeparator()
-            SwitchRow(title: l10n("NotificationSettings.IncludeChannels"), on: prefs.channels, id: "includeChannels", enabled: prefs.badge).onTap { if prefs.badge { notifications.toggle("channels") } }
+            SwitchRow(title: l10n("NotificationSettings.IncludeChannels"), on: contains(prefs.unreadTags, "channel"), id: "includeChannels", enabled: prefs.badge).onTap { if prefs.badge { notifications.toggle("channels") } }
             RowSeparator()
-            SwitchRow(title: l10n("NotificationSettings.CountUnreadMessages"), on: prefs.countMessages, id: "unreadCountCategory", enabled: prefs.badge).onTap { if prefs.badge { notifications.toggle("countMessages") } }
+            SwitchRow(title: l10n("NotificationSettings.CountUnreadMessages"), on: prefs.unreadCountCategory == "messages", id: "unreadCountCategory", enabled: prefs.badge).onTap { if prefs.badge { notifications.toggle("countMessages") } }
         }
         Footer(text: l10n("NotificationSettings.BadgeDesc"))
         SectionGap()

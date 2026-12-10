@@ -77,12 +77,22 @@ final class SelectStoryFlowTests: XCTestCase {
         }
     }
 
-    private func story(_ id: String, selected: Bool, duration: Int? = nil, streamable: Bool = false, views: String = "", spokenDuration: String? = nil, live: Bool = false) -> Value {
+    private func story(_ id: String, albumMember: Bool, membershipOverride: Bool? = nil, duration: Double? = nil, streamable: Bool = false, views: Int? = nil, spokenDuration: String? = nil, live: Bool = false) -> Value {
         .record([
-            "id": .string(id), "thumbnail": .string("storyTile:\(id)"), "duration": duration.map(Value.int) ?? .null,
-            "date": .string("Nov 21"), "streamable": .bool(streamable), "views": .string(views), "spokenDuration": spokenDuration.map(Value.string) ?? .null, "seenCount": Int(views).map(Value.int) ?? .null,
-            "live": .bool(live), "selected": .bool(selected),
+            "id": .string(id), "hasThumbnail": .bool(true), "duration": duration.map(Value.double) ?? .null,
+            "date": .string("Nov 21"), "streamable": .bool(streamable), "spokenDuration": spokenDuration.map(Value.string) ?? .null,
+            "views": .string(views.map(String.init) ?? ""), "seenCount": views.map(Value.int) ?? .null, "live": .bool(live),
+            "albumMember": .bool(albumMember), "membershipOverride": membershipOverride.map(Value.bool) ?? .null,
         ])
+    }
+
+    private func page(cached: Bool = false, loading: Bool = false) -> Value {
+        ["peerId": 1, "isCached": .bool(cached), "isLoading": .bool(loading), "hasMore": false]
+    }
+
+    private func data(list: Value, album: Value, items: [Value] = [], backingScale: Double = 2) -> Value {
+        ["folderId": 1, "peerId": 1, "list": list, "album": album, "items": .list(items),
+         "backingScale": .double(backingScale)]
     }
 
     func testTileViewsAccessibilityAndSelection() throws {
@@ -94,12 +104,12 @@ final class SelectStoryFlowTests: XCTestCase {
 
         for (selected, smoothText) in [(false, false), (true, false), (false, true)] {
             let items = [
-                story(videoId, selected: selected, duration: 62, streamable: true, views: "0", spokenDuration: "1 minute, 2 seconds"),
-                story(livePhotoId, selected: false, live: true),
-                story(photoId, selected: true),
-                story("1_0_4", selected: false, duration: 7, views: "12"),
+                story(videoId, albumMember: !selected, membershipOverride: selected, duration: 62.9, streamable: true, views: 0, spokenDuration: "1 minute, 2 seconds"),
+                story(livePhotoId, albumMember: false, live: true),
+                story(photoId, albumMember: true),
+                story("1_0_4", albumMember: false, duration: 7, views: 12),
             ]
-            fixture.push(.record(["ready": .bool(true), "loading": .bool(false), "items": .list(items), "smoothText": .bool(smoothText)]))
+            fixture.push(data(list: page(), album: page(), items: items, backingScale: smoothText ? 1 : 2))
 
             let tile = try XCTUnwrap(fixture.element(videoId))
             XCTAssertEqual(tile.style.accessibilityRole, "button")
@@ -138,17 +148,17 @@ final class SelectStoryFlowTests: XCTestCase {
     func testLoadingRetryGridToggleAndSubmit() throws {
         let fixture = try Fixture()
         let runtime = fixture.runtime
-        fixture.push(.record(["ready": .bool(false), "loading": .bool(true), "items": .list([])]))
+        fixture.push(data(list: page(cached: true, loading: true), album: page()))
         XCTAssertNotNil(fixture.element("loading"))
         XCTAssertNil(fixture.element("retry"))
 
-        fixture.push(.record(["ready": .bool(false), "loading": .bool(false), "items": .list([])]))
+        fixture.push(data(list: page(cached: true), album: page()))
         XCTAssertNil(fixture.element("loading"))
         try fixture.tap("retry")
         XCTAssertEqual(fixture.calls.last, [.string("retry")])
 
-        let items = [story("1_0_1", selected: true), story("1_0_2", selected: false, duration: 12), story("1_0_3", selected: false), story("1_0_4", selected: true)]
-        fixture.push(.record(["ready": .bool(true), "loading": .bool(false), "items": .list(items)]))
+        let items = [story("1_0_1", albumMember: true), story("1_0_2", albumMember: false, duration: 12), story("1_0_3", albumMember: false), story("1_0_4", albumMember: true)]
+        fixture.push(data(list: page(), album: page(), items: items))
         XCTAssertNotNil(fixture.element("row:0"))
         XCTAssertNotNil(fixture.element("row:1"))
         XCTAssertNotNil(fixture.element("1_0_4"))

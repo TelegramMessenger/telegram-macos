@@ -5,7 +5,7 @@ import LoomCore
 import Postbox
 import RichTextEditorCore
 import struct RichTextEditorCore.Document
-import RichTextEditorUI
+import RichTextEditorViews
 import TelegramContext
 import TelegramCore
 import TelegramTheme

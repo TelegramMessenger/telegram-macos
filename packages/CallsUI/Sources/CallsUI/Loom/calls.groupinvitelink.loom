@@ -59,9 +59,9 @@ FillScreen(bottom: 0) {
                     Rect().frame(width: 80, height: 80).background(.accent).cornerRadius(40, curve: "continuous")
                     Image("icon.groupCallInviteLarge").frame(width: 90, height: 90)
                 }.margin(top: 15, bottom: 15)
-                Text(l10n("GroupCall.InviteLink.Title")).font(.title).color(.text).textAlign(.center).padding(h: 20).fillWidth()
+                Text(l10n("GroupCall.InviteLink.Title")).font(.title).color(.text).textAlign(.center).padding(h: pageInset).fillWidth()
                 Text(l10n(shareMode ? "GroupCall.InviteLink.Share" : "GroupCall.InviteLink.Basic"))
-                    .font(.body).color(.text).markdown("medium").textAlign(.center).padding(h: 20, top: 10, bottom: 20).fillWidth()
+                    .font(.body).color(.text).markdown("medium").textAlign(.center).padding(h: pageInset, top: 10, bottom: 20).fillWidth()
             }.fillWidth().pixelCenter("round")
             ModalChromeButton(image: "icon.joinGroupCallClose")
                 .accessibility(l10n("VoiceOver.Common.Close"), role: "button")
@@ -75,14 +75,14 @@ FillScreen(bottom: 0) {
             ImageButton(image: "icon.groupCallInviteMore", width: 20, height: 20, scale: 1.03)
                 .accessibility(l10n("VoiceOver.Common.More"), role: "button")
                 .onTap { ui.menu("linkMenuPicked", linkMenu(canRevoke)) }.id("more").margin(trailing: 10)
-        }.pixelCenter("round").fillWidth().background(.background).cornerRadius(20).clip().margin(h: 20)
+        }.pixelCenter("round").fillWidth().background(.background).cornerRadius(20).clip().margin(h: pageInset)
         SectionGap()
         Grid(columns: 2) {
             TextButton(title: l10n("GroupCall.InviteLinks.CopyLink"), weight: "medium", color: "accentText", background: "accent", radius: 10, height: 40, scale: 1.03).fillWidth().pixelCenter("round")
                 .onTap { emit("copyLink") }.id("copy")
             TextButton(title: l10n("GroupCall.InviteLinks.ShareLink"), weight: "medium", color: "accentText", background: "accent", radius: 10, height: 40, scale: 1.03).fillWidth().pixelCenter("round")
                 .onTap { groupCallInviteLink.share(link) }.id("share")
-        }.spacing(10).padding(h: 20).fillWidth()
+        }.spacing(10).padding(h: pageInset).fillWidth()
         if !shareMode {
             VStack(spacing: 0) {
                 ZStack(alignment: .top) {
@@ -93,7 +93,7 @@ FillScreen(bottom: 0) {
                     }.pixelCenter().fillWidth()
                 }.frame(height: 20).margin(top: 10, bottom: 5, leading: 60, trailing: 60).fillWidth()
                 Text(l10n("GroupCall.InviteLinks.BeFirst")).font(.body).color(.text).markdown("links").textAlign(.center)
-                    .onLink { emit("link", url) }.id("openCall").padding(h: 20).fillWidth()
+                    .onLink { emit("link", url) }.id("openCall").padding(h: pageInset).fillWidth()
             }.fillWidth()
         }
         SectionGap()

@@ -9,6 +9,8 @@ import navigate
 import ui
 
 state data = nil from communityEdit.state()
+state previousData = nil
+state peerNameFallbacks = nil
 state title = ""
 state adminsOnly = false
 state savedTitle = ""
@@ -19,13 +21,52 @@ state removeTarget = ""
 state removing = []
 
 func edited(title, adminsOnly, savedTitle, savedAdminsOnly) = title != savedTitle || adminsOnly != savedAdminsOnly
+func creator(community) = community.isCreator ?? false
+func admin(community) = creator(community) || community.adminRights != nil
+func addChatsRestricted(community) = community.banManageLinkedPeers ?? false
+func hasChat(cached, id) = any(cached.links ?? [], chat => chat.id == id)
+func canRemoveChat(model, id, removing) = admin(model.community) && hasChat(model.cached, id) && !any(removing, peer => peer == id)
+
+func userTitle(user, fallbacks) {
+    let first = user.firstName
+    let last = user.lastName
+    let name = (first ?? "") + (first != nil && last != nil ? " " : "") + (last ?? "")
+    let phone = user.phone ?? ""
+    return user.anonymous ? fallbacks.anonymous : first == nil && last == nil ? fallbacks.deleted : name != "" ? name : phone != "" ? phone : " "
+}
+
+func chatTitle(chat, fallbacks) = chat.title ? chat.title : chat.user != nil ? userTitle(chat.user, fallbacks) : " "
+
+func editDetails(model) {
+    let community = model.community
+    let cached = model.cached
+    return [community != nil, community.title ?? "", community.avatar ?? "", community.photoCount > 0, creator(community), admin(community),
+            addChatsRestricted(community), cached != nil, cached.adminsCount ?? 0, cached.pendingRequests ?? 0, cached.kickedCount ?? 0,
+            model.limit, model.stackScale, model.upload != nil, model.upload.progress, model.upload.image ?? ""]
+}
+
+func chatDetails(links, fallbacks) = map(links ?? [], chat => [chat.id, chat.avatar, chatTitle(chat, fallbacks), chat.memberCount ?? 0, chat.visible == false])
+func presentationChanged(before, beforeFallbacks, after, afterFallbacks) {
+    return before == nil ? true : editDetails(before) != editDetails(after) ? true
+        : chatDetails(before.cached.links, beforeFallbacks) != chatDetails(after.cached.links, afterFallbacks)
+}
 
 on change(name) {
-    if name == "data" && data.hasCommunity && !saving && !edited(title, adminsOnly, savedTitle, savedAdminsOnly) {
-        title = data.title
-        savedTitle = data.title
-        adminsOnly = data.adminsOnly
-        savedAdminsOnly = data.adminsOnly
+    if name == "data" {
+        let fallbacks = ["anonymous": l10n("ChatList.AuthorHidden"), "deleted": l10n("Peer.DeletedUser")]
+        let community = data.community
+        let restricted = addChatsRestricted(community)
+        if community != nil && !saving && !edited(title, adminsOnly, savedTitle, savedAdminsOnly)
+            && edited(community.title, restricted, savedTitle, savedAdminsOnly) {
+            if presentationChanged(previousData, peerNameFallbacks, data, fallbacks) {
+                title = community.title
+                savedTitle = community.title
+                adminsOnly = restricted
+                savedAdminsOnly = restricted
+            }
+        }
+        previousData = data
+        peerNameFallbacks = fallbacks
     }
 }
 
@@ -34,7 +75,7 @@ on done() {
         let name = trim(title)
         if name == "" {
             ui.shake("title")
-        } else if !data.hasCommunity || !edited(name, adminsOnly, savedTitle, savedAdminsOnly) {
+        } else if data.community == nil || !edited(name, adminsOnly, savedTitle, savedAdminsOnly) {
             ui.done()
         } else {
             saving = true
@@ -50,9 +91,8 @@ on communityEditSaved(success) {
 }
 
 on open(id) {
-    let chats = data.chats ?? []
     if id == "photo" {
-        if data.uploading { communityEdit.cancelPhotoUpload() }
+        if data.upload != nil { communityEdit.cancelPhotoUpload() }
         else { communityEdit.pickPhoto() }
     } else if id == "photo_row" {
         communityEdit.pickPhoto()
@@ -60,35 +100,35 @@ on open(id) {
         adminsOnly = false
     } else if !saving && id == "mode_admins" {
         adminsOnly = true
-    } else if any(chats, chat => chat.id == id) {
+    } else if hasChat(data.cached, id) {
         navigate.chat(id)
     } else if !saving && !deleting {
         if id == "admins" { communityEdit.openAdmins() }
-        else if id == "pending" && data.pending > 0 { communityEdit.openPendingRequests() }
+        else if id == "pending" && (data.cached.pendingRequests ?? 0) > 0 { communityEdit.openPendingRequests() }
         else if id == "removed" { communityEdit.openRemovedUsers() }
-        else if id == "add_chat" && data.hasLinkedData && count(chats) < data.limit {
+        else if id == "add_chat" && data.cached != nil && count(data.cached.links) < data.limit {
             communityEdit.pickChat(l10n("CommunityEdit.AddAChatToCommunity"))
-        } else if id == "delete" && data.creator {
+        } else if id == "delete" && creator(data.community) {
             ui.confirm("deleteConfirmed", l10n("CommunityEdit.DeleteCommunity"), l10n("CommunityEdit.DeleteCommunityConfirm"), l10n("CommunityEdit.Delete"))
         }
     }
 }
 
 on communityEditChatPicked(id) {
-    let chats = data.chats ?? []
-    if !saving && !deleting && data.hasLinkedData && count(chats) < data.limit && !any(chats, chat => chat.id == id) {
+    let chats = data.cached.links ?? []
+    if !saving && !deleting && data.cached != nil && count(chats) < data.limit && !any(chats, chat => chat.id == id) {
         communityEdit.openAddChat(id)
     }
 }
 
 on menu(id) {
-    if data.admin && any(data.chats ?? [], chat => chat.id == id) && !any(removing, peer => peer == id) {
+    if canRemoveChat(data, id, removing) {
         ui.menu("chatMenu", [["id": id, "title": l10n("CommunityEdit.RemoveFromCommunity"), "icon": "menu_delete", "destructive": true]])
     }
 }
 
 on chatMenu(id) {
-    if data.admin && any(data.chats ?? [], chat => chat.id == id) && !any(removing, peer => peer == id) {
+    if canRemoveChat(data, id, removing) {
         removeTarget = id
         ui.confirm("removeConfirmed", nil, l10n("CommunityEdit.RemoveChatConfirm"), l10n("CommunityEdit.Remove"))
     }
@@ -97,7 +137,7 @@ on chatMenu(id) {
 on removeConfirmed() {
     let id = removeTarget
     removeTarget = ""
-    if data.admin && any(data.chats ?? [], chat => chat.id == id) && !any(removing, peer => peer == id) {
+    if canRemoveChat(data, id, removing) {
         removing = removing + [id]
         communityEdit.removeChat(id)
     }
@@ -109,7 +149,7 @@ on communityEditRemoved(id, success) {
 }
 
 on deleteConfirmed() {
-    if data.creator && !saving && !deleting {
+    if creator(data.community) && !saving && !deleting {
         deleting = true
         communityEdit.deleteCommunity()
     }
@@ -141,26 +181,36 @@ component PendingBadge(count) {
         .offsetY(-1).accessibility(value: text)
 }
 
-func chatStatus(chat) = join(filter([chat.members > 0 ? l10n("CommunityEdit.MembersCount_other", chat.members) : "", chat.hidden ? l10n("CommunityEdit.Hidden") : ""], part => part != ""), ", ")
+func chatStatus(chat) {
+    let count = chat.memberCount
+    let members = count > 0 ? l10n("CommunityEdit.MembersCount_other", count) : ""
+    let visibility = chat.visible == false ? l10n("CommunityEdit.Hidden") : ""
+    return members == "" ? visibility : visibility == "" ? members : "\(members), \(visibility)"
+}
 
 Screen {
     let available = !saving && !deleting
-    let chats = data.chats ?? []
-    let canAdd = count(chats) < data.limit
+    let chats = data.cached.links ?? []
+    let chatCount = count(chats)
+    let canAdd = chatCount < data.limit
     let stackSize = 90 * (data.stackScale ?? 1)
     let stackBox = ceil(stackSize)
-    let photoLabel = l10n(data.uploading ? "CommunityEdit.UpdatingPhoto" : data.hasPhoto ? "CommunityEdit.ChangePhoto" : "CommunityEdit.SetPhoto")
+    let avatar = data.community.avatar ?? ""
+    let uploading = data.upload != nil
+    let photoLabel = l10n(uploading ? "CommunityEdit.UpdatingPhoto" : data.community.photoCount > 0 ? "CommunityEdit.ChangePhoto" : "CommunityEdit.SetPhoto")
+    let pending = data.cached.pendingRequests ?? 0
+    let removed = data.cached.kickedCount ?? 0
 
     SectionGap()
     VStack(spacing: 8, alignment: .center) {
         ZStack {
-            if (data.avatar ?? "") != "" {
+            if avatar != "" {
                 Image("icon.communityAvatarStack").frame(width: stackBox, height: stackBox).offset(x: (90 - stackBox) / 2, y: (90 - stackBox) / 2).scale(stackSize / stackBox).id("photo_stack")
             }
-            EditablePhoto(image: data.avatar ?? "", size: 90, radius: 30, progress: data.progress, upload: data.upload ?? "", label: l10n("VoiceOver.Common.ProfilePhoto"))
+            EditablePhoto(image: avatar, size: 90, radius: 30, progress: data.upload.progress, upload: data.upload.image ?? "", label: l10n("VoiceOver.Common.ProfilePhoto"))
         }.frame(width: 90, height: 90)
-        Text(photoLabel).font(.body).color(data.uploading ? "secondary" : "accent").lineLimit(1)
-    }.pixelCenter().padding(h: 20, v: 16).fillWidth().id("photo_row").pressOpacity(1).onTap { emit("open", "photo_row") }
+        Text(photoLabel).font(.body).color(uploading ? "secondary" : "accent").lineLimit(1)
+    }.pixelCenter().padding(h: pageInset, v: 16).fillWidth().id("photo_row").pressOpacity(1).onTap { emit("open", "photo_row") }
         .accessibility(photoLabel, role: "button")
     SectionGap()
     Card {
@@ -179,16 +229,16 @@ Screen {
             RowIcon(name: "icon.chatAdmins")
             RowTitle(text: l10n("CommunityEdit.Administrators"), enabled: available)
             Spacer()
-            RowValue(text: str(data.admins ?? 0)).lineLimit(1).padding(leading: 16)
+            RowValue(text: str(data.cached.adminsCount ?? 0)).lineLimit(1).padding(leading: 16)
             RowNext()
         }.pixelCenter()
         RowSeparator(inset: 34)
-        if data.pending > 0 {
+        if pending > 0 {
             Row(id: "pending", enabled: available) {
                 RowIcon(name: "icon.communityPendingRequests")
                 RowTitle(text: l10n("CommunityEdit.PendingRequests"), enabled: available)
                 Spacer()
-                PendingBadge(count: data.pending)
+                PendingBadge(count: pending)
             }.pixelCenter()
             RowSeparator(inset: 34)
         }
@@ -196,14 +246,14 @@ Screen {
             RowIcon(name: "icon.profile_removed")
             RowTitle(text: l10n("CommunityEdit.RemovedUsers"), enabled: available)
             Spacer()
-            if data.removed > 0 { RowValue(text: str(data.removed)).lineLimit(1).padding(leading: 16) }
+            if removed > 0 { RowValue(text: str(removed)).lineLimit(1).padding(leading: 16) }
             RowNext()
         }.pixelCenter()
     }
-    if data.hasLinkedData {
+    if data.cached != nil {
         SectionGap()
-        Header(text: l10n("CommunityEdit.ChatsCount_other", count(chats)))
-        if canAdd || count(chats) > 0 {
+        Header(text: l10n("CommunityEdit.ChatsCount_other", chatCount))
+        if canAdd || chatCount > 0 {
             Card {
                 if canAdd {
                     Row(id: "add_chat", enabled: available) {
@@ -211,18 +261,18 @@ Screen {
                         RowTitle(text: l10n("CommunityEdit.AddChatToCommunity"), color: "accent", enabled: available)
                         Spacer()
                     }.pixelCenter()
-                    if count(chats) > 0 { RowSeparator(inset: 40) }
+                    if chatCount > 0 { RowSeparator(inset: 40) }
                 }
                 List(spacing: 0) {
                     for chat, index in chats key chat.id {
-                        PeerRow(id: chat.id, avatar: chat.avatar, title: chat.title, status: chatStatus(chat), inset: 14)
-                        if index < count(chats) - 1 { RowSeparator(inset: 46) }
+                        PeerRow(id: chat.id, avatar: chat.avatar, title: chatTitle(chat, peerNameFallbacks), status: chatStatus(chat), inset: 14)
+                        if index < chatCount - 1 { RowSeparator(inset: 46) }
                     }
                 }
             }
         }
     }
-    if data.creator {
+    if creator(data.community) {
         SectionGap()
         Card {
             Row(id: "delete", enabled: available) {

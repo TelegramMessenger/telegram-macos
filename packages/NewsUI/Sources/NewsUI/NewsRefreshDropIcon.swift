@@ -64,7 +64,7 @@ private final class NewsRefreshDropLayer: LoomHostedLayer {
         let colors = [LottieColor(keyPath: "", color: tint)]
         let key = LottieAnimationEntryKey(key: .bundle(LocalAnimatedSticker.news_drop.rawValue), size: size, backingScale: Int(scale), colors: colors)
         let policy: LottiePlayPolicy = popping ? .loopAt(firstStart: 0, range: Self.popFrames) : .toEnd(from: Self.restFrame)
-        let animation = LottieAnimation(compressed: data, key: key, playPolicy: policy, colors: colors)
+        let animation = LottieAnimation(compressed: data, key: key, cachePurpose: .none, playPolicy: policy, colors: colors)
         context = AnimationPlayerContext(animation, displayFrame: { [weak self] frame, _ in
             let image = frame.image
             DispatchQueue.main.async { [weak self] in

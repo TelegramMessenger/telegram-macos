@@ -2,7 +2,10 @@ import Foundation
 import Cocoa
 import TelegramCore
 import TelegramTheme
-import TelegramMediaUtils
+import TelegramMediaImages
+import StickerPreview
+import MediaSenderTypes
+import LottiePlayer
 
 public func canCollagesFromUrl(_ urls:[URL]) -> Bool {
     let canCollage: Bool = urls.count >= 1

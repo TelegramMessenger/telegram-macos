@@ -79,7 +79,7 @@ FillScreen(bottom: 20) {
         Card(trailing: 0) {
             HStack {
                 SearchField(l10n("SearchField.Search"), text: $query).id("search").fillWidth()
-            }.padding(h: 14, v: 10)
+            }.padding(h: rowInset, v: 10)
         }
         if query == "" {
             if destination != nil {

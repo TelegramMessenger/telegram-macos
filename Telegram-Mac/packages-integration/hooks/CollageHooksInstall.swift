@@ -1,7 +1,7 @@
 import Cocoa
 import TelegramCore
 import ChatHistoryModel
-import TelegramMediaUtils
+import PreviewSenderUI
 
 func installCollageHooks() {
     CollageHooks.install(CollageHooks(fileAttributes: { mime, path, isMedia, inCollage in

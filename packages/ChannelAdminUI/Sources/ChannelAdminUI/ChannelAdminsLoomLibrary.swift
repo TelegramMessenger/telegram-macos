@@ -8,9 +8,8 @@ import TelegramUtils
 import Localization
 import InputDataUI
 import ShortPeerRow
-import SelectPeersUI
-import ChatUI
-import AlertsUI
+import ChatHistoryModel
+import BasicAlerts
 import LoomCore
 import LoomTelegram
 
@@ -181,9 +180,8 @@ public enum ChannelAdminsLoomLibrary {
         return LoomScreens.modal("channel.admin", context: context, native: native)
     }
 
-    static func chat<C: AccountContextProtocol>(_ context: C, peerId: PeerId) -> (ViewController, Signal<Bool, NoError>) {
-        let controller = ChatController(context: context, chatLocation: .peer(peerId))
-        return (controller, controller.ready.get())
+    static func chat(_ context: any AccountContextProtocol, peerId: PeerId) -> (ViewController, Signal<Bool, NoError>)? {
+        AppActions.perform(.chatMakeControllerWithReady, context, peerId)
     }
 
     static func groupAdmins(_ peerView: PeerView, context: any AccountContextProtocol) -> [RenderedChannelParticipant]? {
@@ -262,8 +260,8 @@ public enum ChannelAdminsLoomLibrary {
 
         var upgradedToSupergroup: (PeerId, @escaping () -> Void) -> Void = { _, _ in }
         upgradedToSupergroup = { upgradedPeerId, f in
-            guard let navigation = screenRef?.navigationController else { return }
-            let (chatController, ready) = chat(context, peerId: upgradedPeerId)
+            guard let navigation = screenRef?.navigationController,
+                  let (chatController, ready) = chat(context, peerId: upgradedPeerId) else { return }
             navigation.removeAll()
             navigation.push(chatController, false, style: Optional.none)
             _ = (ready |> filter { $0 } |> take(1) |> deliverOnMainQueue |> ignoreValues).start(completed: { [weak navigation] in
@@ -323,10 +321,9 @@ public enum ChannelAdminsLoomLibrary {
             }
         }
         libraries.implementAction("channelAdmins.add") { _, _ in
-            let behavior = peerId.namespace == Namespaces.Peer.CloudGroup ? SelectGroupMembersBehavior(peerId: peerId, limit: 1) : SelectChannelMembersBehavior(peerId: peerId, peerChannelMemberContextsManager: context.peerChannelMemberCategoriesContextsManager, limit: 1)
-            _ = (selectModalPeers(window: context.window, context: context, title: L.admins.addAdmin, limit: 1, behavior: behavior) |> map { $0.first }).start(next: { adminId in
-                guard let adminId else { return }
-                if let controller = adminModal(context, peerId: peerId, adminId: adminId, participant: behavior.participants[adminId]?.participant, upgraded: upgraded) {
+            _ = ChannelAdminUIHooks.shared.selectAdminCandidate(context, peerId, L.admins.addAdmin).start(next: { selected in
+                guard let (adminId, participant) = selected else { return }
+                if let controller = adminModal(context, peerId: peerId, adminId: adminId, participant: participant, upgraded: upgraded) {
                     showModal(with: controller, for: context.window)
                 }
             })

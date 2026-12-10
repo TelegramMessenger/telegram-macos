@@ -7,8 +7,9 @@ meta analytics = "bot.mini_app.data_transfer"
 
 import ui
 import webTransfer
+import "./webapp.peer.loom"
 
-state model = ["bot": "", "avatar": "", "accounts": []] from webTransfer.model()
+state model = ["bot": nil, "botId": nil, "accounts": []] from webTransfer.model()
 state selected = -1
 state validation = 0
 state submitted = false
@@ -43,13 +44,13 @@ on close() {
 Screen {
     SectionGap().frame(height: 10)
     VStack(spacing: 15) {
-        Image(model.avatar).frame(width: 70, height: 70)
+        Image(model.botId == nil ? "" : "peer:" + model.botId).frame(width: 70, height: 70)
         let request = split(l10n("WebApp.TransferData.Request"), "%@")
         Text {
             Span(request[0])
-            Span(model.bot).font(size: 13, weight: .medium)
+            Span(model.bot == nil ? (model == nil ? nil : "") : webAppPeerTitle(model.bot)).font(size: 13, weight: .medium)
             Span(count(request) > 1 ? request[1] : "")
-        }.font(.body).color(.text).textAlign(.center).padding(h: 20).fillWidth()
+        }.font(.body).color(.text).textAlign(.center).padding(h: pageInset).fillWidth()
     }.fillWidth()
     SectionGap()
     Header(text: l10n("WebApp.TransferData.AccountHeader"))

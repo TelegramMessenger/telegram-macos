@@ -1,9 +1,16 @@
+title "Plugins.Add"
+meta presentation = "modal"
+meta closeButton = true
+meta button = "Plugins.SignedFile"
+meta width = 420
+meta fixedHeight = 400
+
 state query = ""
 state results = []
-state error = ""
 state loading = true
+state offline = false
 
-let height = 520
+on primary() { emit("file") }
 
 component ResultIcon(entry) {
     ZStack(alignment: .center) {
@@ -22,49 +29,39 @@ component ResultRow(entry) {
     }.onTap { emit("choose", entry.id) }
 }
 
-component InlineState(title, text = "", icon = "", loading = false) {
+component InlineState(title, text = "", loading = false) {
     VStack(spacing: 0, alignment: .center) {
-        Spacer()
         if loading {
             Spinner().frame(width: 28, height: 28)
         } else {
             Media("lottie:duck_empty").frame(width: 100, height: 100).accessibility(role: "none")
         }
         Text(title).font(size: 15, weight: .medium).color(.text).textAlign(.center).padding(h: 24, top: 14).fillWidth()
-        if text != "" { Text(text).font(size: 13).color(.secondary).textAlign(.center).padding(h: 32, top: 6).fillWidth() }
-        Spacer()
-    }.frame(minHeight: 280).fillWidth().fillHeight().id("state")
+        if text != "" { Text(text).font(.body).color(.secondary).textAlign(.center).padding(h: 32, top: 6).fillWidth() }
+    }.justify(.center).frame(minHeight: 300).fillWidth().id("state")
 }
 
-ZStack(alignment: .topLeading) {
-    VStack(spacing: 0, alignment: .leading) {
-        Spacer().frame(height: 56)
+Screen {
+    if !offline {
         HStack(spacing: 0) {
             SearchField(l10n("Plugins.SearchPlaceholder"), text: $query).id("query").fillWidth()
                 .onChange { emit("search", newValue) }.onTap { emit("search", query) }
-        }.padding(h: 20, top: 4, bottom: 12).fillWidth()
-        if loading {
-            InlineState(title: l10n("Plugins.LoadingRepository"), loading: true)
-        } else if error != "" {
-            InlineState(title: error, text: l10n("Plugins.SignedFileHelp"))
-        } else if results.count == 0 {
-            InlineState(title: l10n("Plugins.NoResults"))
-        } else {
-            ScrollView {
-                VStack(spacing: 0) {
-                    Card(trailing: 0) {
-                        for entry, i in results key entry.id {
-                            if i > 0 { RowSeparator(inset: 46) }
-                            ResultRow(entry: entry)
-                        }
-                    }
-                    Spacer().frame(height: 12)
-                }.fillWidth()
-            }.grow(1).id("results")
-        }
-        HStack(spacing: 0) {
-            ModalWideButton(title: l10n("Plugins.SignedFile"), color: "text", height: 40).onTap { emit("file") }.glass(radius: 999, appearance: "chrome", interactive: true).id("file")
-        }.padding(h: 20, top: 8, bottom: 20).fillWidth()
-    }.fillWidth().fillHeight()
-    ModalHeader(title: l10n("Plugins.Add"), closeImage: "icon.glassClose")
-}.frame(minHeight: height).fillWidth().fillHeight().background(.background)
+        }.padding(h: pageInset, top: 4, bottom: 4).fillWidth()
+    }
+    if offline {
+        InlineState(title: l10n("Plugins.CatalogSoon"), text: l10n("Plugins.SignedFileHelp"))
+    } else if loading {
+        InlineState(title: l10n("Plugins.LoadingRepository"), loading: true)
+    } else if results.count == 0 {
+        InlineState(title: l10n("Plugins.NoResults"), text: l10n("Plugins.SignedFileHelp"))
+    } else {
+        SectionGap()
+        Card(trailing: 0) {
+            for entry, i in results key entry.id {
+                if i > 0 { RowSeparator(inset: 46) }
+                ResultRow(entry: entry)
+            }
+        }.id("results")
+        SectionGap()
+    }
+}

@@ -15,11 +15,17 @@ import time
 import ui
 import customAccentColor
 
-state data = ["ready": false, "bubbled": false, "messages": false, "selected": 0, "revision": "0", "backdrop": "", "colors": [], "index": 0, "color": "#ffffff"] from customAccentColor.state()
+state data = ["ready": false, "bubbled": false, "supportsTransparentFontDrawing": false, "selected": 0, "revision": 0, "backdrop": nil, "colors": [], "index": 0] from customAccentColor.state()
 state hexText = "#"
-state hexFor = ""
+state hexFor = nil
 
 func modes(messages) = messages ? [l10n("Appearance.Theme.Accent"), l10n("Appearance.Theme.Accent.Messages")] : [l10n("Appearance.Theme.Accent")]
+
+func selectedIndex() = max(0, min(data.index, count(data.colors) - 1))
+func rgbComponent(value) = padStart(upper(hex(round(value * 255))), 2, "0")
+func swatchColor(rgb) = "#" + rgbComponent(rgb[0]) + rgbComponent(rgb[1]) + rgbComponent(rgb[2])
+func selectedColor() = count(data.colors) == 0 ? "#ffffff" : swatchColor(data.colors[selectedIndex()])
+func backdropColor(argb) = argb == nil ? "" : "#" + padStart(hex(argb % 16777216), 6, "0") + padStart(hex(floor(argb / 16777216)), 2, "0")
 
 on select(id, index) {
     if id == "mode" { customAccentColor.select(index) } else { customAccentColor.swatch(index) }
@@ -36,7 +42,7 @@ on change(name) {
     if name == "data" {
         if data.revision != hexFor {
             hexFor = data.revision
-            hexText = data.color
+            hexText = selectedColor()
         }
     }
 }
@@ -51,17 +57,17 @@ on willDisappear() { time.cancelAwaits() }
 VStack(spacing: 0) {
     ZStack(alignment: .topLeading) {
         HStack(spacing: 0) {
-            SegmentBar(titles: modes(data.messages), selected: data.selected, width: 290, height: 30, id: "mode")
+            SegmentBar(titles: modes(data.bubbled && data.supportsTransparentFontDrawing), selected: data.selected, width: 290, height: 30, id: "mode")
         }.justify(.center).frame(height: 50).fillWidth().accessibility(l10n("VoiceOver.Segment.ApplyColorTo"))
         VStack(spacing: 0) { Spacer(); Rect().background(.separator).frame(height: 1).fillWidth() }.fillWidth().fillHeight()
     }.frame(height: 50).fillWidth().background(.card).aboveNatives().id("segment")
     ZStack(alignment: .topLeading) {
         if data.bubbled { Wallpaper().frame(height: 220).fillWidth() }
-        else { Rect().background(data.backdrop).frame(height: 220).fillWidth() }
-        Media("appearance.preview:" + data.revision).frame(height: 170).fillWidth()
+        else { Rect().background(backdropColor(data.backdrop)).frame(height: 220).fillWidth() }
+        Media("appearance.preview:" + str(data.revision)).frame(height: 170).fillWidth()
     }.frame(height: 170).fillWidth().id("preview").accessibility(l10n("AppearanceSettings.ChatPreview.Header"))
     VStack(spacing: 0) {
-        ColorStrip(colors: data.colors, selected: data.index, hex: $hexText, add: data.selected == 1, id: "colors", band: "accentStrip", ring: "accentStrip")
-        ColorPicker(color: data.color).fillWidth().frame(height: 122).onChange { emit("pick", newValue) }.accessibility(l10n("VoiceOver.Common.Color")).id("colorPicker")
+        ColorStrip(colors: map(data.colors, rgb => swatchColor(rgb)), selected: selectedIndex(), hex: $hexText, add: data.selected == 1, id: "colors", band: "accentStrip", ring: "accentStrip")
+        ColorPicker(color: selectedColor()).fillWidth().frame(height: 122).onChange { emit("pick", newValue) }.accessibility(l10n("VoiceOver.Common.Color")).id("colorPicker")
     }.background(.card).cornerRadius(topLeading: 20, topTrailing: 20).clip().fillWidth().frame(height: 160).id("picker")
 }.fillWidth().fillHeight()

@@ -3,6 +3,7 @@ import TGUIKit
 import TelegramCore
 import Postbox
 import SwiftSignalKit
+import FeatureNavigation
 import InputDataUI
 import Localization
 import TelegramContext

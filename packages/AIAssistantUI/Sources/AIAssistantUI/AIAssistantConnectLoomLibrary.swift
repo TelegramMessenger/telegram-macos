@@ -27,7 +27,7 @@ public enum AIAssistantConnectLoomLibrary {
             guard let origin = call.origin as? NSView,
                   let context = LoomScreenController.owner(of: origin)?.account as? any AccountContextProtocol else { return }
             pairing.accept(in: context.window) { result, error in
-                call.send(args[0].text, [.string(result), .string(error)])
+                call.send(args[0].text, [.string(result), error?.loomValue ?? .string("")])
             }
         }
         libraries.implementAction("ai.declinePairing") { _, _ in
@@ -62,23 +62,26 @@ private final class AIAssistantConnectPairing {
         })
     }
 
-    func accept(in window: Window, reply: @escaping (String, String) -> Void) {
-        guard isPresented else { return }
+    func accept(in window: Window, reply: @escaping (String, LocalAgentError?) -> Void) {
+        guard isPresented else {
+            reply("cancelled", nil)
+            return
+        }
         var replied = false
         let signal = service.pair() |> deliverOnMainQueue |> afterDisposed { [weak self] in
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.isPresented, !self.accepted, !replied else { return }
-                reply("cancelled", "")
+                reply("cancelled", nil)
             }
         }
         request.set(showModalProgress(signal: signal, for: window).start(next: { [weak self] _ in
             replied = true
             self?.accepted = true
-            if self?.isPresented == true { reply("paired", "") }
+            if self?.isPresented == true { reply("paired", nil) }
         }, error: { [weak self] error in
             replied = true
             guard self?.isPresented == true else { return }
-            reply("failed", AIAssistantChatContents.describe(error))
+            reply("failed", error)
         }))
     }
 

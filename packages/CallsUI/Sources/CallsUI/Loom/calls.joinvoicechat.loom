@@ -10,9 +10,48 @@ meta analytics = "group_call.invitation"
 
 import ui
 
-state title = ""
+state callTitle = nil
+state peer = nil
 state participants = 0
 state submitted = false
+
+func userTitle(user) {
+    let first = user.firstName
+    let last = user.lastName
+    let separator = first != nil && last != nil ? " " : ""
+    let name = (first ?? "") + separator + (last ?? "")
+    let title = name == "" ? (user.phone ?? "") : name
+    return user.anonymous ? l10n("ChatList.AuthorHidden")
+        : first == nil && last == nil ? l10n("Peer.DeletedUser")
+        : title == "" ? " " : title
+}
+
+func filterTitle(category) {
+    let key = [
+        "1": "ChatList.Filter.Contacts",
+        "2": "ChatList.Filter.NonContacts",
+        "4": "ChatList.Filter.Groups",
+        "8": "ChatList.Filter.Channels",
+        "16": "ChatList.Filter.Bots",
+        "64": "ChatList.Filter.ReadChats",
+        "128": "ChatList.Filter.MutedChats",
+        "256": "ChatList.Filter.Archive",
+        "512": "ChatList.Filter.ExistingChats",
+        "1024": "ChatList.Filter.NewChats",
+        "2048": "ChatList.Filter.PremiumUsers",
+        "4096": "ChatList.Filter.MiniApps",
+    ][category]
+    return key == nil ? " " : l10n(key)
+}
+
+func peerTitle(value) {
+    let title = value.title ?? ""
+    return value == nil ? ""
+        : value.user != nil ? userTitle(value.user)
+        : value.filterCategory != nil ? filterTitle(value.filterCategory)
+        : value.storyReport ? l10n("Peer.ReportStory")
+        : title == "" ? " " : title
+}
 
 on primary() {
     if !submitted {
@@ -22,6 +61,7 @@ on primary() {
 }
 
 Screen {
+    let title = callTitle ?? peerTitle(peer)
     let count = l10n("Chat.VoiceChat.JoinLink.Participants_other", participants)
     SectionGap()
     VStack(spacing: 0) {

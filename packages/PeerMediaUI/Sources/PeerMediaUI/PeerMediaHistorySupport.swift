@@ -1,7 +1,6 @@
 import AppAnalytics
 import ChatHistoryModel
 import ChatModeTypes
-import ChatUI
 import Cocoa
 import LoomCore
 import LoomUI
@@ -52,29 +51,6 @@ enum PeerMediaHistorySupport {
     static func decodePollOptions(_ value: Value) -> [Data]? {
         guard let encoded = value.asList else { return nil }
         return decodeBase64Options(encoded.map(\.text))
-    }
-
-    static func installNavigation<Context: AccountContextProtocol>(on interaction: ChatInteraction, context: Context, origin: AnalyticsContext) {
-        let openInfo: (PeerId, Bool, MessageId?, ChatInitialAction?, AnalyticsContext) -> Void = { peerId, toChat, postId, action, analyticsContext in
-            let navigation = context.bindings.rootNavigation()
-            if toChat {
-                ChatUIHooks.shared.navigateToChatObserved(navigation, context, .peer(peerId), .init(messageId: postId), action, false, analyticsContext: analyticsContext)
-            } else {
-                ChatUIHooks.shared.pushPeerInfoObserved(navigation, context, peerId, nil, nil, nil, nil, analyticsContext: analyticsContext)
-            }
-        }
-        interaction.openInfoWithAnalytics = openInfo
-        interaction.openInfo = { id, toChat, postId, action in
-            openInfo(id, toChat, postId, action, Analytics.shared.unresolvedContext())
-        }
-        interaction.focusMessageId = { _, target, _ in
-            let targetOrigin = origin.restricting(peerId: target.messageId.peerId)
-            let presentation = targetOrigin.beginPresentation()
-            defer { presentation.end() }
-            let controller = ChatAdditionController(context: context, chatLocation: .peer(target.messageId.peerId), focusTarget: target)
-            controller.inheritAnalyticsContext(targetOrigin)
-            context.bindings.rootNavigation().push(controller)
-        }
     }
 
     static func visibleAnchor(
@@ -131,7 +107,7 @@ enum PeerMediaHistorySupport {
         Set(poll.results.voters?.filter(\.selected).map(\.opaqueIdentifier) ?? [])
     }
 
-    static func deliverPendingVoteFeedback(entries: [ChatHistoryEntry], pending: inout [MessageId: Set<Data>], interaction: ChatInteraction) {
+    static func deliverPendingVoteFeedback(entries: [ChatHistoryEntry], pending: inout [MessageId: Set<Data>], rows: any PeerMediaChatRowsHost) {
         for (id, expected) in pending {
             guard let entry = entries.first(where: { $0.message?.id == id }) else {
                 pending[id] = nil
@@ -141,9 +117,8 @@ enum PeerMediaHistorySupport {
                   let poll = message.media.first(where: { $0 is TelegramMediaPoll }) as? TelegramMediaPoll,
                   selectedPollOptions(in: poll) == expected else { continue }
             pending[id] = nil
-            DispatchQueue.main.async { [weak interaction] in
-                guard let interaction else { return }
-                ChatPollVoteFeedback.give(message, interaction: interaction)
+            DispatchQueue.main.async { [weak rows] in
+                rows?.givePollVoteFeedback(message)
             }
         }
     }

@@ -17,6 +17,13 @@ func cornerY(c, h) = isTop(c) ? h - 200 - 130 : 100
 func outsideX(c, w) = isRight(c) ? w : -200
 func edgeOpacity(x, w) = x + 200 > w ? 1 - (x + 200 - w) / 200 : (x < 0 ? 1 - abs(x) / 200 : 1)
 func nearestCorner(x, y, w, h) = x + 100 > w / 2 ? (y + 100 > h / 2 ? "topRight" : "bottomRight") : (y + 100 > h / 2 ? "topLeft" : "bottomLeft")
+func ringMedia(playback) {
+    let active = playback.phase == "playing" || playback.phase == "paused"
+    let state = playback.state ?? (active ? "impossible" : "none")
+    let progress = active || playback.state != nil ? playback.progress : 0
+    let force = playback.force ?? (playback.phase == "paused")
+    return "videoPip:video:\(state):\(progress):\(force)"
+}
 
 on show(w, h, placed, animated) {
     if !placed {
@@ -57,7 +64,7 @@ on pointerUp(x, y, w, h) {
 
 ZStack {
     //TODOLOOM(E-191) the bubble is placed and dragged through the host's window mouse handlers, and the round video with its ring is legacy native media drawn above Loom layers, until Loom has a floating window overlay
-    Media("videoPip:video:\(ring.state):\(ring.progress):\(ring.force)")
+    Media(ringMedia(ring))
         .frame(width: 200, height: 200)
         .id("video")
 }

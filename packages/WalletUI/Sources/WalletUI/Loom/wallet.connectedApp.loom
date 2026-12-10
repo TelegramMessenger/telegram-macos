@@ -39,6 +39,6 @@ ScrollView { VStack(spacing: 0, alignment: .center) {
         Text(l10n("Wallet.ConnectedAppsController.AppInfoDescription")).font(size: 13).color(.text).textAlign(.center).padding(top: 10).fillWidth()
     }.padding(leading: 20, top: 10, trailing: 20).fillWidth()
     Spacer().frame(height: 23)
-    Text(app.domain).font(size: 14).color(.accent).textAlign(.center).padding(h: 20).fillWidth().accessibility(app.domain, role: "link").onTap { wallet.openUrl(app.url) }
+    Text(app.domain).font(size: 14).color(.accent).textAlign(.center).padding(h: pageInset).fillWidth().accessibility(app.domain, role: "link").onTap { wallet.openUrl(app.url) }
     Spacer().frame(height: 22)
 } }.background(.card).fillHeight()

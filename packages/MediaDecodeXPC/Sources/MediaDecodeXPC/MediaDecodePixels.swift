@@ -13,6 +13,8 @@ public enum MediaDecodePixels {
 
     static func prewarm() { _ = warmed }
 
+    static let alphaPlanarFormat: OSType = 0x76306138
+
     private static let webmConversion: vImage_YpCbCrToARGB? = {
         var range = vImage_YpCbCrPixelRange(Yp_bias: 16, CbCr_bias: 128, YpRangeMax: 235, CbCrRangeMax: 240, YpMax: 255, YpMin: 0, CbCrMax: 255, CbCrMin: 0)
         var conversion = vImage_YpCbCrToARGB()
@@ -29,7 +31,7 @@ public enum MediaDecodePixels {
               CVPixelBufferLockBaseAddress(buffer, .readOnly) == kCVReturnSuccess else { return nil }
         defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
         let format = CVPixelBufferGetPixelFormatType(buffer)
-        let alpha = format == 0x76306138
+        let alpha = format == alphaPlanarFormat
         let packed = format == kCVPixelFormatType_32BGRA
         guard packed || format == kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange || format == kCVPixelFormatType_420YpCbCr8BiPlanarFullRange || alpha else { return nil }
         var result = Data(count: bytesPerRow * height)

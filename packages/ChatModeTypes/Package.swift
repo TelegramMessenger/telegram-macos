@@ -6,6 +6,7 @@ let package = Package(
     name: "ChatModeTypes",
     platforms: [.macOS(.v10_13)],
     products: [
+        .library(name: "ChatPermissions", targets: ["ChatPermissions"]),
         .library(name: "ChatModeTypes", targets: ["ChatModeTypes"]),
     ],
     dependencies: [
@@ -17,8 +18,16 @@ let package = Package(
     ],
     targets: [
         .target(
+            name: "ChatPermissions",
+            dependencies: [
+                .product(name: "SharedCore", package: "SharedCore"),
+                .product(name: "LocalizedDateFormatting", package: "TelegramUtils"),
+                .product(name: "RepliesPeerIds", package: "TelegramUtils"),
+            ]),
+        .target(
             name: "ChatModeTypes",
             dependencies: [
+                "ChatPermissions",
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "TelegramUtils", package: "TelegramUtils", condition: nil),
                 .product(name: "TelegramLinks", package: "TelegramLinks", condition: nil),

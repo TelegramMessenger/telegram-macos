@@ -66,8 +66,18 @@ final class MainUpdateFlowTests: XCTestCase {
         engine.layout(runtime.root, in: CGSize(width: 400, height: 80))
     }
 
-    private func update(_ phase: String, agesUpdate: Bool = true, width: Double = 160) -> Value {
-        .record(["phase": .string(phase), "width": .double(width), "agesUpdate": .bool(agesUpdate), "commonForeground": .string("#ffffff"), "importantForeground": .string("#ffffff"), "criticalForeground": .string("#000000")])
+    private func update(_ phase: String, agesUpdate: Bool = true, titleWidth: Double = 120) -> Value {
+        var fields: [String: Value] = [
+            "phase": .string(phase),
+            "agesUpdate": .bool(agesUpdate),
+            "accentRGB": ["red": 0.3, "green": 0.5, "blue": 0.9],
+            "greenRGB": ["red": 0.3, "green": 0.7, "blue": 0.5],
+            "redRGB": ["red": 0.9, "green": 0.9, "blue": 0.9],
+        ]
+        if phase == "ready" || phase == "critical" {
+            fields["titleWidth"] = .double(titleWidth)
+        }
+        return .record(fields)
     }
 
     func testVisibilityWidthsAndInstall() throws {
@@ -79,6 +89,7 @@ final class MainUpdateFlowTests: XCTestCase {
         layout(runtime)
         var capsule = try XCTUnwrap(element("install-update", in: runtime.root), legacyBehaviors[0])
         XCTAssertEqual(capsule.frame.width, 160, legacyBehaviors[1])
+        XCTAssertEqual(runtime.value(of: "preferredWidth")?.asDouble, 160)
         XCTAssertNotNil(element("title", in: runtime.root))
         runtime.perform(action: try XCTUnwrap(capsule.style.onTap), on: capsule)
         _ = runtime.flush()
@@ -87,6 +98,7 @@ final class MainUpdateFlowTests: XCTestCase {
         layout(runtime)
         capsule = try XCTUnwrap(element("install-update", in: runtime.root))
         XCTAssertEqual(capsule.frame.width, 60, legacyBehaviors[1])
+        XCTAssertEqual(runtime.value(of: "preferredWidth")?.asDouble, 60)
         XCTAssertNotNil(element("progress", in: runtime.root), legacyBehaviors[4])
         runtime.perform(action: try XCTUnwrap(capsule.style.onTap), on: capsule)
         _ = runtime.flush()
@@ -95,6 +107,7 @@ final class MainUpdateFlowTests: XCTestCase {
         box.flow?.push?(update("ready"))
         layout(runtime)
         XCTAssertEqual(try XCTUnwrap(element("install-update", in: runtime.root)).frame.width, 40, legacyBehaviors[1])
+        XCTAssertEqual(runtime.value(of: "preferredWidth")?.asDouble, 40)
         XCTAssertNotNil(element("icon", in: runtime.root), legacyBehaviors[1])
         box.flow?.push?(update("unavailable"))
         layout(runtime)
@@ -108,9 +121,14 @@ final class MainUpdateFlowTests: XCTestCase {
         layout(runtime)
         XCTAssertEqual(box.flow?.ageTimerRunning, true)
         XCTAssertEqual(runtime.value(of: "critical"), .bool(false), legacyBehaviors[3])
+        XCTAssertEqual(runtime.value(of: "refreshCaption"), .bool(false))
+        box.flow?.ages?(.int(1))
+        layout(runtime)
+        XCTAssertEqual(runtime.value(of: "refreshCaption"), .bool(true))
         box.flow?.push?(update("critical"))
         layout(runtime)
         XCTAssertEqual(runtime.value(of: "critical"), .bool(true), legacyBehaviors[3])
+        XCTAssertEqual(runtime.value(of: "refreshCaption"), .bool(false))
     }
 
     func testStoreUpdateDoesNotAgeAndDismissesOnInstall() throws {
@@ -167,7 +185,7 @@ final class MainUpdateFlowTests: XCTestCase {
         let runtime = box.flow!.runtime
         for (parent, installingLeft) in [(500.0, 170.0), (501.0, 171.0)] {
             XCTAssertTrue(runtime.handle("layout", [.bool(false), .double(parent)]))
-            box.flow?.push?(update("ready", width: 143))
+            box.flow?.push?(update("ready", titleWidth: 103))
             layout(runtime)
             let ready = try XCTUnwrap(element("install-update", in: runtime.root))
             XCTAssertEqual(ready.frame.minX, 129)

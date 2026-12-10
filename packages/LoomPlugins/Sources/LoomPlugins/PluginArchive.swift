@@ -58,7 +58,7 @@ public enum LoomPluginArchive {
         parserLock.unlock()
     }
 
-    public static func make(_ files: [String: Data]) throws -> Data {
+    public static func make(_ files: [String: Data], limit: Int = LoomPluginPackage.maxArchive) throws -> Data {
         guard (1...LoomPluginPackage.maxFiles).contains(files.count) else { throw LoomPluginError.invalid("A package holds 1 to \(LoomPluginPackage.maxFiles) files") }
         guard Set(files.keys.map { $0.lowercased() }).count == files.count else {
             throw LoomPluginError.invalid("Package members must have distinct names")
@@ -121,14 +121,15 @@ public enum LoomPluginArchive {
         out.append(word: UInt32(directory.count))
         out.append(word: UInt32(body.count))
         out.append(short: 0)
-        guard out.count <= LoomPluginPackage.maxArchive else { throw LoomPluginError.budget("The package is over \(LoomPluginPackage.maxArchive / 1024 / 1024) MiB") }
+        guard out.count <= min(limit, LoomPluginPackage.maxArchive) else { throw LoomPluginError.budget("The package is over \(min(limit, LoomPluginPackage.maxArchive) >> 20) MiB") }
         return out
     }
 
     public static func export(files input: [String: Data], sign: Sign? = nil, verifier: LoomPluginPackage.VerifySignature? = nil,
-                              compile: LoomPluginPackage.Compile? = nil) throws -> LoomPluginExport {
+                              compile: LoomPluginPackage.Compile? = nil, importModel: LoomPluginPackage.ImportModel? = nil,
+                              decodeAudio: LoomPluginPackage.DecodeAudio? = nil) throws -> LoomPluginExport {
         var files = input.filter { $0.key != "integrity.sha256" && $0.key != "signature.json" && LoomPluginPackage.allowedPath($0.key) }
-        let package = try LoomPluginPackage(files: files, development: true, compile: compile)
+        let package = try LoomPluginPackage(files: files, development: true, compile: compile, importModel: importModel, decodeAudio: decodeAudio)
         let digest = LoomPluginPackage.hash(files)
         files["integrity.sha256"] = Data((digest + "\n").utf8)
         if let sign {
@@ -140,12 +141,13 @@ public enum LoomPluginArchive {
                                                                  "signature": .string(signature.signature.base64EncodedString())]))
             files["signature.json"] = encoded
         }
-        let archive = try make(files)
+        let archive = try make(files, limit: package.budget.packageBytes)
         var signer: String?
         if files["signature.json"] != nil, let verifier {
-            signer = try LoomPluginPackage(files: files, verifier: verifier, compile: compile).signer
+            signer = try LoomPluginPackage(files: files, verifier: verifier, compile: compile, importModel: importModel, decodeAudio: decodeAudio).signer
         } else {
-            let checked = try LoomPluginPackage(files: files.filter { $0.key != "signature.json" }, development: true, compile: compile)
+            let checked = try LoomPluginPackage(files: files.filter { $0.key != "signature.json" }, development: true, compile: compile,
+                                                importModel: importModel, decodeAudio: decodeAudio)
             guard checked.digest == digest else { throw LoomPluginError.invalid("Package integrity check failed") }
         }
         return LoomPluginExport(archive: archive, digest: digest, signer: signer, files: files, manifest: package.manifest)
@@ -182,7 +184,7 @@ public enum LoomPluginArchive {
         }
     }
 
-    static func digestBytes(_ text: String) -> Data? {
+    package static func digestBytes(_ text: String) -> Data? {
         guard text.utf8.count == 64 else { return nil }
         var bytes: [UInt8] = []
         var index = text.startIndex

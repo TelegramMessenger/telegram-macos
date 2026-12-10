@@ -1,0 +1,46 @@
+test "empty menu matches Swift" {
+    handle("menu", args: [[]])
+    expectCall("ui.menu", args: ["picked", [], "hovered"], count: 1)
+    handle("picked", args: [3])
+    expectCall("chatInputMenu.pick", args: [3], count: 1)
+    handle("hovered", args: [1])
+    expectCall("chatInputMenu.hover", args: [1], count: 1)
+}
+
+test "one menu matches Swift" {
+    handle("menu", args: [[
+        ["title": "Me", "id": 0, "sendAsAvatar": "chatSendAs:42", "isUser": true, "isGroup": false, "isSupergroup": false, "subscribers": nil, "selected": true, "requiresPremium": false, "isPremium": false]
+    ]])
+    expectCall("ui.menu", args: ["picked", [
+        ["avatar": "chatSendAs:42", "id": 0, "lock": false, "ring": true, "status": "personal account", "title": "Me"]
+    ], "hovered"], count: 1)
+    handle("picked", args: [3])
+    expectCall("chatInputMenu.pick", args: [3], count: 1)
+    handle("hovered", args: [1])
+    expectCall("chatInputMenu.hover", args: [1], count: 1)
+}
+
+test "many menu matches Swift" {
+    handle("menu", args: [[
+        ["checked": false, "destructive": false, "enabled": false, "id": 0, "title": "Send As"],
+        ["title": "Me", "id": 1, "sendAsAvatar": "chatSendAs:42", "isUser": true, "isGroup": false, "isSupergroup": false, "subscribers": 3, "selected": true, "requiresPremium": false, "isPremium": false],
+        ["separator": true],
+        ["title": "مجموعة عناوين طوي...", "id": 2, "sendAsAvatar": "chatSendAs:4294967316", "isUser": false, "isGroup": true, "isSupergroup": false, "subscribers": nil, "selected": false, "requiresPremium": true, "isPremium": false],
+        ["title": "مجموعة عناوين طوي...", "id": 3, "sendAsAvatar": "chatSendAs:4294967316", "isUser": false, "isGroup": true, "isSupergroup": false, "subscribers": 1, "selected": false, "requiresPremium": true, "isPremium": false],
+        ["title": "مجموعة عناوين طوي...", "id": 4, "sendAsAvatar": "chatSendAs:4294967316", "isUser": false, "isGroup": true, "isSupergroup": false, "subscribers": 1234, "selected": false, "requiresPremium": false, "isPremium": false],
+        ["checked": false, "destructive": false, "items": [["title": "Channel", "id": 5, "sendAsAvatar": "chatSendAs:8589934602", "isUser": false, "isGroup": false, "isSupergroup": false, "subscribers": nil, "selected": false, "requiresPremium": false, "isPremium": false], ["title": "Channel", "id": 6, "sendAsAvatar": "chatSendAs:8589934602", "isUser": false, "isGroup": false, "isSupergroup": false, "subscribers": 1, "selected": false, "requiresPremium": false, "isPremium": false], ["title": "Channel", "id": 7, "sendAsAvatar": "chatSendAs:8589934602", "isUser": false, "isGroup": false, "isSupergroup": false, "subscribers": 0, "selected": false, "requiresPremium": true, "isPremium": false]], "title": "More"]
+    ]])
+    expectCall("ui.menu", args: ["picked", [
+        ["checked": false, "destructive": false, "enabled": false, "id": 0, "title": "Send As"],
+        ["avatar": "chatSendAs:42", "id": 1, "lock": false, "ring": true, "status": "personal account", "title": "Me"],
+        ["separator": true],
+        ["avatar": "chatSendAs:4294967316", "id": 2, "lock": true, "ring": false, "status": "group", "title": "مجموعة عناوين طوي..."],
+        ["avatar": "chatSendAs:4294967316", "id": 3, "lock": true, "ring": false, "status": "1 members", "title": "مجموعة عناوين طوي..."],
+        ["avatar": "chatSendAs:4294967316", "id": 4, "lock": false, "ring": false, "status": "1234 members", "title": "مجموعة عناوين طوي..."],
+        ["checked": false, "destructive": false, "items": [["avatar": "chatSendAs:8589934602", "id": 5, "lock": false, "ring": false, "status": "channel", "title": "Channel"], ["avatar": "chatSendAs:8589934602", "id": 6, "lock": false, "ring": false, "status": "1 subscribers", "title": "Channel"], ["avatar": "chatSendAs:8589934602", "id": 7, "lock": true, "ring": false, "status": "0 subscribers", "title": "Channel"]], "title": "More"]
+    ], "hovered"], count: 1)
+    handle("picked", args: [3])
+    expectCall("chatInputMenu.pick", args: [3], count: 1)
+    handle("hovered", args: [1])
+    expectCall("chatInputMenu.hover", args: [1], count: 1)
+}

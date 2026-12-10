@@ -30,6 +30,8 @@ final class SurfaceAdmissionTests: XCTestCase {
         override var bytesPerElement: Int { 4 }
         override var pixelFormat: OSType { kCVPixelFormatType_32BGRA }
         override var planeCount: Int { 0 }
+        override func removeAllAttachments() {}
+        override func setAttachment(_ anObject: any Sendable, forKey key: String) {}
     }
 
     func testAggregateSurfaceBudgetIsReleasedWithItsLeases() throws {
@@ -40,6 +42,29 @@ final class SurfaceAdmissionTests: XCTestCase {
         leases.removeLast()
         XCTAssertNotNil(WidgetSurfaceAllocation(surface))
         leases.removeAll()
+    }
+
+    func testServiceValuesOnADeliveredSurfaceGiveWayToTheAppColorSpace() throws {
+        _ = NSApplication.shared
+        let listener = NSXPCListener.anonymous()
+        listener.resume()
+        defer { listener.invalidate() }
+        let renderer = RemoteWidgetRenderer(connection: NSXPCConnection(listenerEndpoint: listener.endpoint), theme: "light", width: 32, selectsTextByDefault: false)
+        defer { renderer.destroy() }
+        let surface = try XCTUnwrap(IOSurface(properties: [.width: 32, .height: 16, .bytesPerElement: 4, .pixelFormat: kCVPixelFormatType_32BGRA]))
+        let hostile = Data(repeating: 0x41, count: 4096) as CFData
+        IOSurfaceSetValue(surface, kIOSurfaceICCProfile, hostile)
+        IOSurfaceSetValue(surface, kIOSurfaceColorSpace, hostile)
+        IOSurfaceSetValue(surface, "IOSurfaceGammaLevel" as CFString, 4.0 as CFNumber)
+        renderer.receiver.surface(0, surface: surface)
+        XCTAssertNil(IOSurfaceCopyValue(surface, kIOSurfaceICCProfile))
+        XCTAssertNil(IOSurfaceCopyValue(surface, "IOSurfaceGammaLevel" as CFString))
+        let space = try XCTUnwrap(IOSurfaceCopyValue(surface, kIOSurfaceColorSpace))
+        XCTAssertTrue(CFEqual(space, try XCTUnwrap(WidgetSurfaceColor.sRGB)))
+        renderer.receiver.frame(1, slot: 0, width: 32, height: 16, top: 0, sizes: 0)
+        let deadline = Date().addingTimeInterval(1)
+        while renderer.framesShown == 0, Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.005)) }
+        XCTAssertEqual(renderer.framesShown, 1)
     }
 
     func testSnapshotBudgetIncludesPaddedRows() throws {

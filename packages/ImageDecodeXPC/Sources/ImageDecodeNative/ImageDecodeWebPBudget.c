@@ -13,15 +13,24 @@ struct ImageDecodeWebPBudget {
     size_t bytes;
     size_t peak;
     bool exceeded;
+    bool invalidFree;
 };
 
-typedef union {
-    struct {
-        ImageDecodeWebPBudget *budget;
-        size_t bytes;
-    } allocation;
-    max_align_t alignment;
+typedef struct ImageDecodeWebPAllocation {
+    ImageDecodeWebPBudget *budget;
+    size_t bytes;
+    struct ImageDecodeWebPAllocation *previous;
+    struct ImageDecodeWebPAllocation *next;
 } ImageDecodeWebPAllocation;
+
+_Static_assert(sizeof(ImageDecodeWebPAllocation) % 16 == 0, "allocation header must keep user pointers 16-byte aligned");
+
+#define ImageDecodeWebPChargedHeaderSize ((size_t)16)
+#define ImageDecodeWebPRegistryBucketBits 12
+#define ImageDecodeWebPRegistryBucketCount ((size_t)1 << ImageDecodeWebPRegistryBucketBits)
+
+static pthread_mutex_t ImageDecodeWebPRegistryLock = PTHREAD_MUTEX_INITIALIZER;
+static ImageDecodeWebPAllocation *ImageDecodeWebPRegistryBuckets[ImageDecodeWebPRegistryBucketCount];
 
 static _Thread_local ImageDecodeWebPBudget *ImageDecodeWebPCurrentBudget;
 
@@ -85,17 +94,65 @@ bool ImageDecodeWebPBudgetExceeded(ImageDecodeWebPBudget *budget) {
     return value;
 }
 
+bool ImageDecodeWebPBudgetInvalidFree(ImageDecodeWebPBudget *budget) {
+    pthread_mutex_lock(&budget->lock);
+    bool value = budget->invalidFree;
+    pthread_mutex_unlock(&budget->lock);
+    return value;
+}
+
+static void ImageDecodeWebPMarkInvalidFree(ImageDecodeWebPBudget *budget) {
+    if (budget == NULL) return;
+    pthread_mutex_lock(&budget->lock);
+    budget->exceeded = true;
+    budget->invalidFree = true;
+    pthread_mutex_unlock(&budget->lock);
+}
+
+static void ImageDecodeWebPMarkExceeded(ImageDecodeWebPBudget *budget) {
+    if (budget == NULL) return;
+    pthread_mutex_lock(&budget->lock);
+    budget->exceeded = true;
+    pthread_mutex_unlock(&budget->lock);
+}
+
+static size_t ImageDecodeWebPRegistryBucketIndex(const void *userPointer) {
+    uint64_t address = (uint64_t)(uintptr_t)userPointer;
+    return (size_t)((address * 0x9E3779B97F4A7C15ULL) >> (64 - ImageDecodeWebPRegistryBucketBits));
+}
+
+static void ImageDecodeWebPRegistryInsert(ImageDecodeWebPAllocation *allocation) {
+    size_t index = ImageDecodeWebPRegistryBucketIndex(allocation + 1);
+    pthread_mutex_lock(&ImageDecodeWebPRegistryLock);
+    allocation->previous = NULL;
+    allocation->next = ImageDecodeWebPRegistryBuckets[index];
+    if (allocation->next != NULL) allocation->next->previous = allocation;
+    ImageDecodeWebPRegistryBuckets[index] = allocation;
+    pthread_mutex_unlock(&ImageDecodeWebPRegistryLock);
+}
+
+static ImageDecodeWebPAllocation *ImageDecodeWebPRegistryRemove(void *userPointer) {
+    size_t index = ImageDecodeWebPRegistryBucketIndex(userPointer);
+    pthread_mutex_lock(&ImageDecodeWebPRegistryLock);
+    ImageDecodeWebPAllocation *allocation = ImageDecodeWebPRegistryBuckets[index];
+    while (allocation != NULL && (void *)(allocation + 1) != userPointer) allocation = allocation->next;
+    if (allocation != NULL) {
+        if (allocation->previous != NULL) allocation->previous->next = allocation->next;
+        else ImageDecodeWebPRegistryBuckets[index] = allocation->next;
+        if (allocation->next != NULL) allocation->next->previous = allocation->previous;
+    }
+    pthread_mutex_unlock(&ImageDecodeWebPRegistryLock);
+    return allocation;
+}
+
 static void *ImageDecodeWebPAllocate(uint64_t count, size_t size, bool zeroed) {
     ImageDecodeWebPBudget *budget = ImageDecodeWebPCurrentBudget;
     if (size != 0 && (count > (SIZE_MAX - sizeof(ImageDecodeWebPAllocation)) / size || count > (1ULL << 34) / size)) {
-        if (budget != NULL) {
-            pthread_mutex_lock(&budget->lock);
-            budget->exceeded = true;
-            pthread_mutex_unlock(&budget->lock);
-        }
+        ImageDecodeWebPMarkExceeded(budget);
         return NULL;
     }
-    size_t bytes = (size_t)count * size + sizeof(ImageDecodeWebPAllocation);
+    size_t payloadBytes = (size_t)count * size;
+    size_t bytes = payloadBytes + ImageDecodeWebPChargedHeaderSize;
     if (budget != NULL) {
         pthread_mutex_lock(&budget->lock);
         if (budget->bytes > budget->limit || bytes > budget->limit - budget->bytes) {
@@ -108,7 +165,8 @@ static void *ImageDecodeWebPAllocate(uint64_t count, size_t size, bool zeroed) {
         atomic_fetch_add(&budget->references, 1);
         pthread_mutex_unlock(&budget->lock);
     }
-    ImageDecodeWebPAllocation *allocation = zeroed ? calloc(1, bytes) : malloc(bytes);
+    size_t allocatedBytes = payloadBytes + sizeof(ImageDecodeWebPAllocation);
+    ImageDecodeWebPAllocation *allocation = zeroed ? calloc(1, allocatedBytes) : malloc(allocatedBytes);
     if (allocation == NULL) {
         if (budget != NULL) {
             pthread_mutex_lock(&budget->lock);
@@ -118,8 +176,9 @@ static void *ImageDecodeWebPAllocate(uint64_t count, size_t size, bool zeroed) {
         }
         return NULL;
     }
-    allocation->allocation.budget = budget;
-    allocation->allocation.bytes = bytes;
+    allocation->budget = budget;
+    allocation->bytes = bytes;
+    ImageDecodeWebPRegistryInsert(allocation);
     return allocation + 1;
 }
 
@@ -133,11 +192,15 @@ void *WebPSafeCalloc(uint64_t count, size_t size) {
 
 void WebPSafeFree(void *pointer) {
     if (pointer == NULL) return;
-    ImageDecodeWebPAllocation *allocation = (ImageDecodeWebPAllocation *)pointer - 1;
-    ImageDecodeWebPBudget *budget = allocation->allocation.budget;
+    ImageDecodeWebPAllocation *allocation = ImageDecodeWebPRegistryRemove(pointer);
+    if (allocation == NULL) {
+        ImageDecodeWebPMarkInvalidFree(ImageDecodeWebPCurrentBudget);
+        return;
+    }
+    ImageDecodeWebPBudget *budget = allocation->budget;
     if (budget != NULL) {
         pthread_mutex_lock(&budget->lock);
-        budget->bytes -= allocation->allocation.bytes;
+        budget->bytes -= allocation->bytes;
         pthread_mutex_unlock(&budget->lock);
     }
     free(allocation);

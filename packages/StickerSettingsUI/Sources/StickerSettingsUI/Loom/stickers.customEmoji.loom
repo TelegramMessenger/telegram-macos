@@ -49,7 +49,7 @@ on toggle(id) {
 on link(url) { stickerPreview.openBot() }
 on removePack(id) {
     removing = id
-    ui.confirm("removeConfirmed", nil, l10n("InstalledStickers.Remove.Description"), l10n("InstalledStickers.Remove.Delete"))
+    ui.confirm("removeConfirmed", nil, l10n("CustomEmoji.Remove.Confirm"), l10n("InstalledStickers.Remove.Delete"))
 }
 on removeConfirmed() {
     if removing != "" {

@@ -9,7 +9,8 @@ import LoomTelegram
 import LoomUI
 import SwiftSignalKit
 import TelegramContext
-import TelegramMediaUtils
+import TelegramMediaImages
+import VideoTrimming
 import TelegramTheme
 import TGUIKit
 
@@ -386,7 +387,9 @@ final class EditVideoEditorSession {
 
     private func updateThumbnailsIfNeeded() {
         guard presentationActive, !isClosing, duration.isFinite, duration > 0 else { return }
-        timeline.requestThumbnails(asset: asset, displaySize: displaySize)
+        timeline.requestThumbnails(asset: asset, displaySize: displaySize) { asset, composition, size, count in
+            generateVideoScrubberThumbs(for: asset, composition: composition, size: size, count: count, gradually: true, blur: true)
+        }
     }
 
     func finish() {

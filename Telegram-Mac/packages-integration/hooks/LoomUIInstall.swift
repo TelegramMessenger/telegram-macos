@@ -6,6 +6,7 @@ import TelegramMediaUtils
 import SwiftSignalKit
 import TGUIKit
 import TelegramTheme
+import FeatureBadgeArtwork
 import Localization
 import ColorPalette
 import TelegramIconsTheme
@@ -20,11 +21,13 @@ import Loom3D
 import LoomAudio
 import ModelPreviewCore
 import AlertsUI
+import LockdownDialogs
 import LoomCore
 import LoomTelegramAPI
 import AffiliateUI
 import CalendarUI
 import SettingsUI
+import FeatureNavigation
 import InputDataUI
 import SessionsUI
 import TelegramCore
@@ -49,7 +52,7 @@ import BuildConfig
 import BusinessUI
 import EditTagLabelUI
 import AddTonBalanceUI
-import PremiumStatusUI
+import PremiumStatusViews
 import SelectCountryUI
 import VerifyAgeUI
 import InviteLinksUI
@@ -59,6 +62,7 @@ import StarsUI
 import MonetizationUI
 import DataUsageUI
 import StoriesUI
+import NewsUI
 
 private var loomScreenOverrides: URL? {
     #if DEBUG
@@ -90,7 +94,7 @@ private var loomOverrideTrust: LoomTrust {
     return .user
 }
 
-private let loomOverrideSigner = LoomOverrideSigner {
+private let loomOverrideSigner: LoomOverrideSigner = LoomOverrideSigner {
     guard #available(macOS 10.15, *), let group = try? PasscodeEnvironment.shared.sharedAccessGroup() else { return nil }
     let key = readDatabaseDeviceKey(service: PasscodeKeychainScope.service("org.telegram.loom.override-key.v1"), account: "overrides", accessGroup: group, create: true, keychain: .system())
     return key.status == .available ? key.key : nil
@@ -428,7 +432,7 @@ let telegramLoomLibraries: LoomLibraries = {
         AppActions.perform(.settingsShowPremiumBoarding, context, (source, args.count > 1 && args[1].isTruthy, context.window, nil))
     }
     libraries.implementAction("navigate.link") { args, call in
-        guard let window = window(call), let url = URL(string: args[0].text) else { return }
+        guard let window = window(call), let url = URL(string: args[0].text), loomOpenableLinkSchemes.contains(url.scheme?.lowercased() ?? "") else { return }
         confirmLockdownCategory(for: window, category: .links, scope: .extended, title: L.inApp.linksOpenLinkTitle, information: args[0].text, action: L.inApp.linksOpenLink, blockedInformation: L.lockdown.blockedLinks, useLoomCaption: true) { confirmed in
             if confirmed { NSWorkspace.shared.open(url) }
         }
@@ -632,7 +636,7 @@ func loomShowMenu(_ view: LoomView, _ items: [LoomMenuItem], context: LoomUICont
     view.showMenu(items, context: context, media: loomMenuMedia, hasIcon: { LocalAnimatedSticker(rawValue: $0) != nil }, event: event, hover: hover.map { hover in { hover($0.reply) } }) { send($0.reply) }
 }
 
-let telegramLoomUI = LoomUIEnvironment(overrides: loomScreenOverrides, signer: loomOverrideSigner, requireSignatures: loomRequiresSignedOverrides, overrideTrust: loomOverrideTrust, themeKey: { ObjectIdentifier(theme) }, retheme: { context in
+let telegramLoomUI: LoomUIEnvironment = LoomUIEnvironment(overrides: loomScreenOverrides, signer: loomOverrideSigner, requireSignatures: loomRequiresSignedOverrides, overrideTrust: loomOverrideTrust, themeKey: { ObjectIdentifier(theme) }, retheme: { context in
     telegramLoomRetheme(&context, theme)
 }) {
     telegramLoomContext(theme)
@@ -641,6 +645,8 @@ let telegramLoomUI = LoomUIEnvironment(overrides: loomScreenOverrides, signer: l
 func telegramLoomEnvironment(_ presentation: TelegramPresentationTheme) -> LoomUIEnvironment {
     presentation === theme ? telegramLoomUI : LoomUIEnvironment(overrides: loomScreenOverrides, signer: loomOverrideSigner, requireSignatures: loomRequiresSignedOverrides, overrideTrust: loomOverrideTrust) { telegramLoomContext(presentation) }
 }
+
+private let loomOpenableLinkSchemes: Set<String> = ["http", "https", "mailto", "tg", "ton"]
 
 private let loomSymbolImages = NSCache<NSString, CGImage>()
 
@@ -711,6 +717,18 @@ func telegramLoomTheme(_ presentation: TelegramPresentationTheme) -> LoomTheme {
     named["icon.newsMenuCompact"] = { NSImage(named: "NewsCompact")?.precomposed(colors.text) }
     named["icon.newsMenuInteresting"] = { NSImage(named: "msg_emoji_like")?.precomposed(colors.text) }
     named["icon.newsMenuNotInterested"] = { NSImage(named: "msg_emoji_dislike")?.precomposed(colors.text) }
+    named["icon.newsBarForward"] = { TelegramThemeHooks.shared.image(.iconMessageActionPanelForward).precomposed(colors.grayIcon) }
+    named["icon.newsBarInteresting"] = { NSImage(named: "msg_emoji_like")?.precomposed(colors.grayIcon) }
+    named["icon.newsBarInterestingActive"] = { NSImage(named: "msg_emoji_like")?.precomposed(colors.accent) }
+    named["icon.newsBarNotInterested"] = { NSImage(named: "msg_emoji_dislike")?.precomposed(colors.grayIcon) }
+    named["icon.newsBarNotInterestedActive"] = { NSImage(named: "msg_emoji_dislike")?.precomposed(colors.redUI) }
+    named["icon.newsBarViews"] = { TelegramThemeHooks.shared.image(.iconChannelViews).precomposed(colors.grayIcon) }
+    named["icon.newsActionComments"] = { NSImage(named: "Icon_ChannelComments_Bubble")?.precomposed(colors.grayIcon) }
+    named["icon.newsActionReactions"] = { NSImage(named: "msg_emoji_heart")?.precomposed(colors.grayIcon) }
+    named["icon.newsActionReactionsActive"] = { NSImage(named: "msg_emoji_heart")?.precomposed(colors.redUI) }
+    named["icon.newsActionShare"] = { NSImage(named: "menu_share")?.precomposed(colors.grayIcon) }
+    named["icon.newsActionViews"] = { NSImage(named: "menu_statistics")?.precomposed(colors.grayIcon) }
+    named["icon.newsReactionStar"] = { TelegramThemeHooks.shared.image(.iconStarCurrency).precomposed() }
     named["icon.frozenAccountViolation"] = { NSImage(named: "Icon_FreezeAccount_Option1")?.precomposed(colors.accent) }
     named["icon.frozenAccountReadOnly"] = { NSImage(named: "Icon_FreezeAccount_Option2")?.precomposed(colors.accent) }
     named["icon.frozenAccountAppeal"] = { NSImage(named: "Icon_FreezeAccount_Option3")?.precomposed(colors.accent) }
@@ -743,7 +761,7 @@ func telegramLoomTheme(_ presentation: TelegramPresentationTheme) -> LoomTheme {
     named["icon.affiliateNext"] = { icons.generalNext }
     named["icon.widgetCarouselPrevious"] = { TelegramThemeHooks.shared.image(.iconGeneralNext).precomposed(colors.text, flipHorizontal: true) }
     named["icon.widgetCarouselNext"] = { TelegramThemeHooks.shared.image(.iconGeneralNext).precomposed(colors.text) }
-    named["icon.authPhoneCountryNext"] = { TelegramThemeHooks.shared.image(.iconGeneralNext).precomposed(colors.border) }
+    named["icon.authPhoneCountryNext"] = { TelegramThemeHooks.shared.image(.iconGeneralNext).precomposed(colors.grayIcon) }
     named["icon.calendarYearChevron"] = { TelegramThemeHooks.shared.image(.iconGeneralNext).precomposed(colors.accent) }
     named["icon.calendarBack"] = { icons.calendarBack }
     named["icon.calendarBackDisabled"] = { icons.calendarBackDisabled }
@@ -1777,6 +1795,8 @@ private final class LoomMediaControl: LoomNativeControl {
         case "emoji":
             guard let fileId = Int64(value) else { return nil }
             return LoomMediaControl(LoomEmojiMedia(fileId, context: context))
+        case "starsEffect":
+            return LoomMediaControl(LoomStarsEffectMedia(frame: .zero))
         case "sticker":
             guard let source = LoomStickerSource(source) else { return nil }
             if source.inline {
@@ -2049,6 +2069,34 @@ private final class LoomEmojiMedia: LoomMediaContent {
     }
 }
 
+private final class LoomStarsEffectMedia: LoomMediaContent {
+    private let effect = StarsButtonEffectLayer()
+
+    required init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        isEventLess = true
+        wantsLayer = true
+        effect.isPlaying = false
+        layer?.addSublayer(effect)
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override func load(_ size: NSSize) {
+        effect.frame = size.bounds
+        effect.update(size: size)
+        playbackChanged()
+    }
+
+    override func playbackChanged() {
+        effect.isPlaying = playable
+    }
+
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+}
+
 private struct LoomStickerSource: Equatable {
     let fileId: Int64
     let inline: Bool
@@ -2074,11 +2122,18 @@ private final class LoomStickerFileMedia: LoomMediaContent, LoomStickerMedia {
     private weak var context: AccountContext?
     private var player: StickerMediaContentView?
     private var shown: (file: TelegramMediaFile, size: NSSize, tint: NSColor?)?
+    private let stillWatch = MetaDisposable()
+    private var stillFallback: NSTextField?
+    private var retriedStills = Set<MediaId>()
 
     convenience init(_ source: LoomStickerSource, context: AccountContext) {
         self.init(frame: .zero)
         self.source = source
         self.context = context
+    }
+
+    deinit {
+        stillWatch.dispose()
     }
 
     func set(_ source: LoomStickerSource) {
@@ -2095,6 +2150,9 @@ private final class LoomStickerFileMedia: LoomMediaContent, LoomStickerMedia {
             stale.removeFromSuperview()
             player = nil
             shown = nil
+        }
+        if let previous = shown?.file, previous.fileId != file.fileId {
+            removeStillFallback()
         }
         let current: StickerMediaContentView
         if let player {
@@ -2115,10 +2173,22 @@ private final class LoomStickerFileMedia: LoomMediaContent, LoomStickerMedia {
             current.update(with: file, size: size, context: context, parent: nil, parameters: parameters)
             current.overridePlayValue = source.play
             shown = (file, size, color)
+            if stillFallback != nil {
+                showStillFallback(file, size: size)
+            } else {
+                watchStill(file, tinted: color != nil, context: context)
+            }
         }
     }
 
     override func viewDidMoveToWindow() {
+        if window != nil, stillFallback != nil, let file = shown?.file, retriedStills.insert(file.fileId).inserted {
+            stillWatch.set(nil)
+            removeStillFallback()
+            player?.removeFromSuperview()
+            player = nil
+            shown = nil
+        }
         if shown == nil, size != .zero { load(size) }
         super.viewDidMoveToWindow()
     }
@@ -2127,6 +2197,86 @@ private final class LoomStickerFileMedia: LoomMediaContent, LoomStickerMedia {
 
     override func playbackChanged() {
         player?.subviews.forEach { ($0 as? MediaAnimatedStickerView)?.updatePlayerIfNeeded() }
+    }
+
+    private func watchStill(_ file: TelegramMediaFile, tinted: Bool, context: AccountContext) {
+        guard source?.play == false, !tinted, file.isCustomEmoji else {
+            stillWatch.set(nil)
+            return
+        }
+        let fileId = file.fileId
+        let completed = context.account.postbox.mediaBox.resourceData(file.resource)
+            |> filter { $0.complete }
+            |> take(1)
+            |> delay(2.0, queue: .mainQueue())
+            |> deliverOnMainQueue
+        stillWatch.set(completed.start(next: { [weak self] data in
+            self?.checkStill(fileId, data: data)
+        }))
+    }
+
+    private func checkStill(_ fileId: MediaId, data: MediaResourceData) {
+        guard source?.play == false, let shown, shown.tint == nil, shown.file.fileId == fileId, let player, player.contents == nil else { return }
+        traceMissingStill(shown.file, data: data, view: player)
+        showStillFallback(shown.file, size: shown.size)
+        let poll = Signal<Void, NoError>.single(Void()) |> delay(1.0, queue: .mainQueue()) |> restart |> take(30) |> deliverOnMainQueue
+        stillWatch.set(poll.start(next: { [weak self] in
+            self?.resolveStillFallback(fileId)
+        }))
+    }
+
+    private func resolveStillFallback(_ fileId: MediaId) {
+        guard let shown, shown.file.fileId == fileId, stillFallback != nil, player?.contents != nil else { return }
+        removeStillFallback()
+        stillWatch.set(nil)
+    }
+
+    private func showStillFallback(_ file: TelegramMediaFile, size: NSSize) {
+        guard let text = file.customEmojiText ?? file.stickerText, !text.isEmpty else { return }
+        let label: NSTextField
+        if let stillFallback {
+            label = stillFallback
+        } else {
+            label = NSTextField(labelWithString: text)
+            addSubview(label)
+            stillFallback = label
+        }
+        label.font = .systemFont(ofSize: floor(size.height * 0.875))
+        label.stringValue = text
+        label.sizeToFit()
+        label.frame = NSRect(x: floor((size.width - label.frame.width) / 2), y: floor((size.height - label.frame.height) / 2), width: label.frame.width, height: label.frame.height)
+        player?.isHidden = true
+    }
+
+    private func removeStillFallback() {
+        stillFallback?.removeFromSuperview()
+        stillFallback = nil
+        player?.isHidden = false
+    }
+
+    private func traceMissingStill(_ file: TelegramMediaFile, data: MediaResourceData, view: StickerMediaContentView) {
+        #if DEBUG
+        let head = MediaBoxContent.read(path: data.storagePath, offset: 0, count: 16).map { $0.map { String(format: "%02x", $0) }.joined() } ?? "unreadable"
+        let content = view.subviews.first
+        let route: String
+        if content is ChatStickerContentView {
+            route = "sticker-image-representation"
+        } else if content is VideoStickerContentView {
+            route = "video-sticker-player"
+        } else if file.mimeType == "image/webp" {
+            route = "sticker-image-representation"
+        } else if file.isVideoSticker || file.fileName == "webm-preview" {
+            route = "animated-sticker-representation(video)"
+        } else {
+            route = "animated-sticker-representation(lottie)"
+        }
+        let dimensions = file.dimensions.map { "\($0.width)x\($0.height)" } ?? "none"
+        let viewName = content.map { String(describing: type(of: $0)) } ?? "none"
+        let line = "sticker still missing: resource=\(file.resource.id.stringRepresentation) mime=\(file.mimeType) fileName=\(file.fileName ?? "none") size=\(file.size.map { String($0) } ?? "none") stored=\(data.size) dimensions=\(dimensions) animated=\(file.isAnimatedSticker) video=\(file.isVideoSticker) view=\(viewName) route=\(route) head=\(head) attempt=\(retriedStills.contains(file.fileId) ? 2 : 1)"
+        if !NewsTraceMonitor.log(line) {
+            NSLog("%@", line)
+        }
+        #endif
     }
 }
 

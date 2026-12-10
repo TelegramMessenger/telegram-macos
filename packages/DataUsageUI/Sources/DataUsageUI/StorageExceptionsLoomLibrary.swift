@@ -4,12 +4,12 @@ import SwiftSignalKit
 import Postbox
 import TelegramCore
 import Localization
+import HiddenChatHooks
 import InputDataUI
 import TelegramContext
 import TelegramTheme
 import TelegramUtils
 import ShortPeerRow
-import HiddenChats
 import LoomCore
 import LoomTelegram
 
@@ -41,7 +41,7 @@ enum StorageExceptionsLoomLibrary {
                 screen.images = avatars
                 return avatars
             }
-            let disposable = combineLatest(queue: .mainQueue(), exceptions(context: context), HiddenChatsContext.context(for: context.account).visibility).start(next: { exceptions, visibility in
+            let disposable = combineLatest(queue: .mainQueue(), exceptions(context: context), FeatureHiddenChatsHooks.context(for: context.account).visibility).start(next: { exceptions, visibility in
                 let visible = exceptions.filter { visibility.isVisible($0.peer.peer.id) }
                 store.exceptions = visible
                 avatars?.update(visible.map { $0.peer.peer })

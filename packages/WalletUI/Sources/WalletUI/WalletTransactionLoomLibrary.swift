@@ -27,7 +27,7 @@ func walletTransactionOpenActions(subject: WalletTransactionSubject, decryptComm
     }
     return WalletTransactionOpenActions(
         decryptComment: decryptCommentOnOpen && transaction.commentEncrypted && transaction.comment?.isEmpty == false,
-        checkFirstIncomingTransfer: !decryptCommentOnOpen && transaction.direction == .incoming && transaction.currency == .ton && transaction.collectible == nil
+        checkFirstIncomingTransfer: transaction.stakingAction == nil && !decryptCommentOnOpen && transaction.direction == .incoming && transaction.currency == .ton && transaction.collectible == nil
     )
 }
 
@@ -551,7 +551,8 @@ final class WalletTransactionLoomFlow {
         origin: WalletTransactionOrigin,
         decryptCommentOnOpen: Bool,
         transferAnimation: WalletSendTransferAnimation?,
-        onSuccess: (() -> Void)?
+        onSuccess: (() -> Void)?,
+        source: WalletStakingSource?
     ) {
         self.context = context
         self.environment = environment
@@ -603,7 +604,7 @@ final class WalletTransactionLoomFlow {
         }
 
         var initialState = WalletTransactionLegacyState()
-        initialState.walletState = walletContext.stateValue
+        initialState.walletState = source?.stateValue() ?? walletContext.stateValue
         initialState.comment = initialComment ?? ""
         if case let .transaction(transaction) = subject {
             initialState.transaction = transaction
@@ -622,7 +623,7 @@ final class WalletTransactionLoomFlow {
         actionsDisposable.add(firstIncomingTransferDisposable)
 
         if case .transaction = subject {
-            actionsDisposable.add(walletContext.beginWalletScreenUpdates())
+            actionsDisposable.add(source?.beginWalletUpdates() ?? walletContext.beginWalletScreenUpdates())
         } else if case .preview = subject {
             actionsDisposable.add(walletContext.beginGaslessInfoUpdates())
         }
@@ -660,7 +661,7 @@ final class WalletTransactionLoomFlow {
             }))
         }
 
-        actionsDisposable.add((walletContext.state
+        actionsDisposable.add(((source?.walletState ?? walletContext.state)
         |> deliverOnMainQueue).start(next: { [weak self] walletState in
             self?.walletStateChanged(walletState)
         }))
@@ -1565,6 +1566,7 @@ enum WalletTransactionLoomLibrary {
         let usesCollectibleModalHeader = walletTransactionUsesCollectibleModalHeader(subject)
         let transaction = walletTransactionDisplay(state, subject: subject, previewTimestamp: previewTimestamp, transferGaslessMinAmount: transferGaslessMinAmount)
         let giftAction = transaction.onchainGiftAction
+        let stakingAction = transaction.stakingAction
         let offer = giftAction?.offer
         let heroCollectible = walletTransactionHeroCollectible(state, subject: subject, transaction: transaction)
         let showsAmount = transaction.kind != .keyChange && (offer != nil || (giftAction == nil ? heroCollectible == nil : giftAction == .buy && transaction.amount != 0))
@@ -1592,7 +1594,7 @@ enum WalletTransactionLoomLibrary {
         if let fiatRate {
             switch transaction.currency {
             case .ton:
-                fiatText = formatTonFiatValue(abs(transaction.amount), rate: fiatRate.unitsPerGram, currencySymbol: fiatCurrency.symbol)
+                fiatText = formatTonFiatValue(Int64(clamping: transaction.amount.magnitude), rate: fiatRate.unitsPerGram, currencySymbol: fiatCurrency.symbol)
             case .usdt:
                 fiatText = formatFiatValue(Double(abs(transaction.amount)) / 1_000_000 * fiatRate.unitsPerUsd, currencySymbol: fiatCurrency.symbol)
             }
@@ -1954,6 +1956,11 @@ enum WalletTransactionLoomLibrary {
             "commentBubble": commentBubbleValue,
             "detailsGapHeight": .int(giftAction == .buy ? 4 : 16),
             "detailsRows": .list(detailsRows),
+            "stakingAction": stakingAction.map { .int(Int($0.rawValue)) } ?? .null,
+            "stakingAmount": .int(Int(transaction.amount)),
+            "stakingFee": .int(Int(transaction.fee)),
+            "stakingFiatRate": fiatRate.map { .double($0.unitsPerGram) } ?? .null,
+            "stakingFiatCurrency": .string(fiatCurrency.symbol),
             "showsCommentInput": .bool(isPreview && !state.previewOperation.isTerminal),
             "hasCollectible": .bool(transaction.collectible != nil),
             "comment": .string(state.comment),
@@ -1978,7 +1985,8 @@ enum WalletTransactionLoomLibrary {
         origin: WalletTransactionOrigin,
         decryptCommentOnOpen: Bool,
         transferAnimation: WalletSendTransferAnimation?,
-        onSuccess: (() -> Void)?
+        onSuccess: (() -> Void)?,
+        source: WalletStakingSource? = nil
     ) -> Built {
         let flow = WalletTransactionLoomFlow(
             context: context,
@@ -1988,16 +1996,19 @@ enum WalletTransactionLoomLibrary {
             origin: origin,
             decryptCommentOnOpen: decryptCommentOnOpen,
             transferAnimation: transferAnimation,
-            onSuccess: onSuccess
+            onSuccess: onSuccess,
+            source: source
         )
         let libraries = LoomLibraries([
             LoomTelegramLibraries.walletTransaction, LoomTelegramLibraries.wallet, LoomTelegramLibraries.walletAmount,
-            LoomTelegramLibraries.walletIntro, LoomTelegramLibraries.walletDetails, LoomTelegramLibraries.walletHero,
+            LoomTelegramLibraries.walletIntro, LoomTelegramLibraries.walletDetails, LoomTelegramLibraries.walletHero, LoomTelegramLibraries.walletStaking,
         ])
         let collectibleCaptions = WalletTransactionCollectibleCaptions(registry: flow.amountHero.hostTextRegistry)
-        flow.collectibleHero.implement(libraries, decorate: collectibleCaptions.apply(to:))
+        flow.collectibleHero.implement(libraries)
+        collectibleCaptions.implement(libraries)
         flow.amountHero.implement(libraries)
         WalletDetailsLoomLibrary.implementPure(libraries)
+        WalletStakingSession.implementFormatting(libraries)
         flow.intro?.implement(libraries)
         libraries.implementSource("walletTransaction.state") { _, call, update in
             flow.attach(call)

@@ -1,0 +1,50 @@
+test "zero pending requests" {
+    set(width: 380, panel: ["importerIds": [], "total": 0, "titleWidth": 99, "dismissIcon": ["width": 24, "height": 24, "scale": 2]])
+    expect(element("open").text == "0 Join Requests")
+    tap("open")
+    expectCall("chatHeader.openPendingRequests", args: [""])
+    tap("dismiss")
+    expectCall("chatHeader.dismissPendingRequests", args: [""])
+}
+
+test "a pending request without a resolved peer" {
+    set(width: 380, panel: ["importerIds": [], "total": 1, "titleWidth": 97, "dismissIcon": ["width": 24, "height": 24, "scale": 2]])
+    expect(element("open").text == "1 Join Requests")
+    tap("open")
+    expectCall("chatHeader.openPendingRequests", args: [""])
+    tap("dismiss")
+    expectCall("chatHeader.dismissPendingRequests", args: [""])
+}
+
+test "one resolved pending request" {
+    set(width: 380, panel: ["importerIds": ["73"], "total": 1, "titleWidth": 97, "dismissIcon": ["width": 24, "height": 24, "scale": 2]])
+    expect(element("open").text == "1 Join Requests")
+    tap("open")
+    expectCall("chatHeader.openPendingRequests", args: [""])
+    tap("dismiss")
+    expectCall("chatHeader.dismissPendingRequests", args: [""])
+}
+
+test "four requests with three preview avatars" {
+    set(width: 380, panel: ["importerIds": ["73", "2", "19", "5"], "total": 4, "titleWidth": 100, "dismissIcon": ["width": 24, "height": 24, "scale": 2]])
+    expect(element("open").text == "4 Join Requests")
+    tap("open")
+    expectCall("chatHeader.openPendingRequests", args: [""])
+    tap("dismiss")
+    expectCall("chatHeader.dismissPendingRequests", args: [""])
+}
+
+test "unresolved peers do not consume preview positions" {
+    set(width: 380, panel: ["importerIds": [nil, "73", nil, "2", "19", "5"], "total": 5, "titleWidth": 99, "dismissIcon": ["width": 24, "height": 24, "scale": 2]])
+    expect(element("open").text == "5 Join Requests")
+    tap("open")
+    expectCall("chatHeader.openPendingRequests", args: [""])
+    tap("dismiss")
+    expectCall("chatHeader.dismissPendingRequests", args: [""])
+}
+
+test "missing request data leaves the same empty pending panel" {
+    set(width: 380, panel: nil)
+    expect(element("open").text == "")
+    expect(element("dismiss").exists)
+}

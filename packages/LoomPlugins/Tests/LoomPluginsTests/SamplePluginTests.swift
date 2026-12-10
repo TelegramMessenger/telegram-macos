@@ -98,6 +98,8 @@ final class SamplePluginTests: XCTestCase {
         case .floatingPanel: return .floatingPanel(peer)
         case .settings: return .settings
         case .tab: return .tab
+        case .chatListMenu: return .chatListMenu
+        case .emptyChat: return .emptyChat
         case .chatListBadge: return .chatListBadge(peer)
         case .link: return .link(route: entry.trigger ?? "", payload: "test")
         case .command: return .command(name: entry.trigger ?? "", arguments: arguments, peer: peer)

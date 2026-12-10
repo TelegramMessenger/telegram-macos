@@ -110,11 +110,11 @@ final class AIAssistantAgentModalFlowTests: XCTestCase {
 
     func testTemplatesFollowCallRecordingSupport() throws {
         let calls = Calls()
-        let (unsupported, document) = try screen("ai.agent.new", calls, state: ["callNotesSupported": .bool(false), "otherCallAgent": .bool(false)])
+        let (unsupported, document) = try screen("ai.agent.new", calls, state: ["callNotesSupported": .bool(false)])
         XCTAssertNil(document.meta["button"])
         XCTAssertNil(element("template.calls", in: unsupported))
         for id in ["translator", "editor", "researcher", "blank"] { XCTAssertNotNil(element("template." + id, in: unsupported), id) }
-        let (supported, _) = try screen("ai.agent.new", calls, state: ["callNotesSupported": .bool(true), "otherCallAgent": .bool(true)])
+        let (supported, _) = try screen("ai.agent.new", calls, state: ["callNotesSupported": .bool(true), "callAgentId": .int(17)])
         let names = texts(in: supported).filter { ["Call notes", "Translator", "Writing editor", "Researcher", "Blank agent"].contains($0) }
         XCTAssertEqual(names, ["Call notes", "Translator", "Writing editor", "Researcher", "Blank agent"])
 
@@ -181,7 +181,13 @@ final class AIAssistantAgentModalFlowTests: XCTestCase {
 
     func testEditModeHasNoCreateRowAndHidesTheSwitchForOtherAgents() throws {
         let calls = Calls()
-        let (runtime, document) = try screen("ai.agent.basic", calls, state: ["name": .string("Lab Agent"), "instructions": .string("Answer."), "callNotes": .bool(false), "showsCallNotes": .bool(false), "otherCallAgent": .bool(true)])
+        let (runtime, document) = try screen("ai.agent.basic", calls, state: [
+            "name": .string("Lab Agent"),
+            "instructions": .string("Answer."),
+            "agentId": .int(17),
+            "callAgentId": .int(18),
+            "callNotesSupported": .bool(true),
+        ])
         XCTAssertEqual(document.title, "AIAssistant.SidebarController.EditAgentTitle")
         XCTAssertEqual(document.meta["button"], .string("AIAssistant.SidebarController.Save"))
         XCTAssertNil(element("create", in: runtime))

@@ -3,6 +3,7 @@ import Foundation
 import TelegramCore
 import Postbox
 import Localization
+import LocalizedDateFormatting
 import TGUIKit
 
 public extension RenderedChannelParticipant {

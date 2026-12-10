@@ -26,7 +26,11 @@ func resolvedProxyIcon() = (data.proxyConnection == "connecting" || data.proxyCo
 func proxyIcon() = resolvedProxyIcon() != "" ? resolvedProxyIcon() : lastProxyIcon
 func stepKeys() = data.step == "" ? [] : [data.step]
 func updateTint() = updateCritical || updateAge >= 2 ? "red" : updateAge == 1 ? "green" : "accent"
-func updateForeground() = updateCritical || updateAge >= 2 ? update.criticalForeground : updateAge == 1 ? update.importantForeground : update.commonForeground
+func updateForeground() {
+    let rgb = updateCritical || updateAge >= 2 ? update.redRGB : updateAge == 1 ? update.greenRGB : update.accentRGB
+    let lightness = 0.2126 * rgb.red + 0.7152 * rgb.green + 0.0722 * rgb.blue
+    return lightness > 0.8 ? "#000000" : "#ffffff"
+}
 func passkeyErrorText(kind) = kind == "limitExceeded" ? l10n("Login.FloodWait") : kind == "invalidCode" ? l10n("PHONE_CODE_INVALID") : kind == "codeExpired" ? l10n("PHONE_CODE_EXPIRED") : l10n("UnknownError")
 
 on appear() {

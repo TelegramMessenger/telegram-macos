@@ -1,4 +1,5 @@
 import AppKit
+import LoomCompilerXPC
 import LoomCore
 import LoomUI
 
@@ -61,11 +62,7 @@ public enum LoomPluginOverlayTarget: Hashable, CustomStringConvertible {
 }
 
 public enum LoomPluginOverlayProfile {
-    static let particleSymbols: Set<String> = [
-        "snowflake", "sparkle", "sparkles", "star", "star.fill", "heart", "heart.fill", "circle", "circle.fill",
-        "leaf", "leaf.fill", "drop", "drop.fill", "cloud.fill", "bolt.fill", "flame.fill", "moon.fill", "sun.max.fill",
-        "music.note", "music.quarternote.3", "gift.fill", "balloon.fill", "seal.fill", "suit.heart.fill", "diamond.fill"
-    ]
+    static let particleSymbols = LoomSandboxEffects.particleSymbols
 
     static let particleStrings: Set<String> = ["color", "image", "shape", "mode", "renderMode"]
 
@@ -216,6 +213,7 @@ public final class LoomPluginOverlayView: NSView {
 
     private(set) var items: [Item] = []
     public private(set) var paused = false
+    public private(set) var exclusions: [NSRect] = []
     var reducesMotion: () -> Bool = { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
     var windowVisible: (NSWindow) -> Bool = { $0.isVisible && $0.occlusionState.contains(.visible) }
     private var observers: [(NotificationCenter, NSObjectProtocol)] = []
@@ -236,9 +234,29 @@ public final class LoomPluginOverlayView: NSView {
 
     public var pluginViews: [LoomView] { items.map(\.view) }
 
+    func exclude(_ rects: [NSRect]) {
+        let visible = rects.map { $0.intersection(bounds) }.filter { !$0.isEmpty }
+        guard visible != exclusions else { return }
+        exclusions = visible
+        guard let layer else { return }
+        guard !visible.isEmpty else {
+            layer.mask = nil
+            return
+        }
+        let path = CGMutablePath()
+        path.addRect(bounds)
+        for rect in visible { path.addRect(rect) }
+        let mask = CAShapeLayer()
+        mask.frame = bounds
+        mask.path = path
+        mask.fillRule = .evenOdd
+        layer.mask = mask
+    }
+
     public override func hitTest(_ point: NSPoint) -> NSView? {
         guard !isHidden, !paused, let superview else { return nil }
         let local = convert(point, from: superview)
+        if exclusions.contains(where: { $0.contains(local) }) { return nil }
         for item in items.reversed() {
             let inner = item.view.convert(local, from: self)
             guard let element = item.view.deepestElement(at: inner, where: Self.takesPointer),
@@ -435,6 +453,7 @@ public final class LoomPluginOverlays {
     private let theme: () -> LoomTheme
     private let locale: () -> Locale
     private var attachments: [Attachment] = []
+    private var contextPlacement: LoomPluginOverlayPlacement?
     var configure: ((LoomPluginOverlayView) -> Void)?
     public var visibleTargets: (() -> [LoomPluginOverlayPlacement])?
 
@@ -442,6 +461,18 @@ public final class LoomPluginOverlays {
         self.runtime = runtime
         self.theme = theme
         self.locale = locale
+        runtime.composerLayoutChanged = { [weak self] in self?.excludeComposers() }
+    }
+
+    func excludeComposers() {
+        for attachment in attachments {
+            let view = attachment.view
+            guard let window = view.window else {
+                view.exclude([])
+                continue
+            }
+            view.exclude(runtime.composerFrames(in: window).map { view.convert($0, from: nil) })
+        }
     }
 
     deinit { detachAll() }
@@ -471,6 +502,22 @@ public final class LoomPluginOverlays {
         attachments.append(attachment)
         sync(attachment)
         return attachment.view.superview == nil ? nil : attachment.view
+    }
+
+    public func showContext(_ target: LoomPluginOverlayTarget?, peer: LoomPluginPeer?, in container: NSView?) {
+        if let previous = contextPlacement?.container, previous !== container {
+            detach(from: previous)
+        }
+        guard let target, let container else {
+            contextPlacement = nil
+            return
+        }
+        contextPlacement = LoomPluginOverlayPlacement(target: target, container: container, peer: peer)
+        if wants(target) {
+            attach(target, peer: peer, to: container)
+        } else {
+            detach(from: container)
+        }
     }
 
     public func update(payload: Value?, for container: NSView) {
@@ -507,6 +554,9 @@ public final class LoomPluginOverlays {
         for placement in visibleTargets?() ?? [] {
             guard let container = placement.container else { continue }
             attach(placement.target, peer: placement.peer, payload: placement.payload, to: container)
+        }
+        if let placement = contextPlacement, let container = placement.container, container.window != nil {
+            attach(placement.target, peer: placement.peer, to: container)
         }
         for attachment in attachments { sync(attachment) }
     }
@@ -598,5 +648,6 @@ public final class LoomPluginOverlays {
             container.addSubview(attachment.view, positioned: .above, relativeTo: nil)
         }
         attachment.view.updateActivity()
+        excludeComposers()
     }
 }

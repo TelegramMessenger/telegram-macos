@@ -51,7 +51,8 @@ cd telegram-macos
 ```
 
 For an existing checkout, run the following steps from its root. Step 2 initializes
-both top-level and nested submodules at their pinned commits.
+both top-level and nested submodules at their pinned commits. If the checkout still
+uses the old GitHub SSH URLs, run `git submodule sync` before step 2.
 
 Two of the submodules are this app's own projects:
 
@@ -59,8 +60,9 @@ Two of the submodules are this app's own projects:
   ([TelegramMessenger/Loom](https://github.com/TelegramMessenger/Loom)). The screens themselves are
   `.loom` documents inside the packages in `packages/`.
 - `tools/agent-harness`: Dictator, the local AI assistant app that pairs with Telegram
-  ([TelegramMessenger/Dictator](https://github.com/TelegramMessenger/Dictator)). The Telegram app builds
-  without it; build it with `tools/agent-harness/build.sh`.
+  ([TelegramMessenger/Dictator](https://github.com/TelegramMessenger/Dictator)). Telegram links
+  its agent bridge from `Packages/`, so the checkout is required for the app too.
+  Build the standalone Dictator app with `tools/agent-harness/build.sh`.
 
 ## 2. Prepare the machine
 

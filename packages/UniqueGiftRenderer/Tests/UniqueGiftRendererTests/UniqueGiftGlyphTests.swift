@@ -46,6 +46,42 @@ final class UniqueGiftGlyphTests: XCTestCase {
         XCTAssertEqual(glyph.byteCost, glyph.mask.bytesPerRow * size + template.bytesPerRow * size)
     }
 
+    func testGlyphMaskMatchesTheWhiteTemplateForEveryAlphaValue() throws {
+        let rgb = UniqueGiftBackgroundRenderer.colorSpace
+        let gray = CGColorSpaceCreateDeviceGray()
+        let p3 = try XCTUnwrap(CGColorSpace(name: CGColorSpace.displayP3))
+        let formats: [(CGColorSpace, Int, UInt32)] = [
+            (rgb, 8, CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue),
+            (p3, 8, CGImageAlphaInfo.premultipliedLast.rawValue),
+            (gray, 8, CGImageAlphaInfo.premultipliedLast.rawValue),
+            (rgb, 16, CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder16Little.rawValue),
+            (rgb, 8, CGImageAlphaInfo.noneSkipLast.rawValue),
+        ]
+        func check(_ image: CGImage) throws {
+            let template = try XCTUnwrap(UniqueGiftBackgroundRenderer.makeGlyphTemplate(from: image))
+            let reference = try XCTUnwrap(UniqueGiftBackgroundRenderer.makeGlyphMask(from: template))
+            let glyph = try XCTUnwrap(UniqueGiftGlyph(image: image))
+            let actual = pixels(glyph.mask)
+            let expected = pixels(reference)
+            let differences = zip(actual, expected).filter { $0 != $1 }
+            XCTAssertEqual(differences.count, 0, "depth \(image.bitsPerComponent), bitmap \(image.bitmapInfo.rawValue), mask \(image.isMask)")
+        }
+        for (space, depth, info) in formats {
+            let context = try XCTUnwrap(CGContext(data: nil, width: 256, height: 4, bitsPerComponent: depth, bytesPerRow: 0, space: space, bitmapInfo: info))
+            for column in 0 ..< 256 {
+                for row in 0 ..< 4 {
+                    let component = min(65535, column * 257 + row * 43)
+                    context.setFillColor(UniqueGiftBackgroundRenderer.color(0x984abd, alpha: CGFloat(component) / 65535.0))
+                    context.fill(CGRect(x: CGFloat(column), y: CGFloat(row), width: 1.0, height: 1.0))
+                }
+            }
+            try check(XCTUnwrap(context.makeImage()))
+        }
+        let ramp = Data(0 ... 255)
+        let provider = try XCTUnwrap(CGDataProvider(data: ramp as CFData))
+        try check(XCTUnwrap(CGImage(maskWidth: 256, height: 1, bitsPerComponent: 8, bitsPerPixel: 8, bytesPerRow: 256, provider: provider, decode: nil, shouldInterpolate: false)))
+    }
+
     func testTemplateBuiltFromTheMaskMatchesTheEagerTemplate() {
         for seed in 0 ..< 4 {
             let image = makeStickerLikeImage(seed: seed)

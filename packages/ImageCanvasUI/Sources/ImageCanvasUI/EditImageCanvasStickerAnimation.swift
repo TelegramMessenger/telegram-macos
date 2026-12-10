@@ -2,7 +2,8 @@ import Cocoa
 import AVFoundation
 import TGUIKit
 import SwiftSignalKit
-import TelegramMedia
+import LottiePlayer
+import MediaBoxAsset
 import Postbox
 import TelegramMediaPlayer
 

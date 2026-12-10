@@ -13,6 +13,7 @@ import TelegramTheme
 import TelegramUtils
 import HostedRows
 import TGUIKit
+import Quartz.ImageKit
 
 final class ChatCompactMediaAudioItem: HostedRowItem, ChatCompactMediaHostedRow, ChatCompactListRow, ChatReactionsRow {
     let entry: ChatHistoryEntry
@@ -55,6 +56,8 @@ final class ChatCompactMediaAudioItem: HostedRowItem, ChatCompactMediaHostedRow,
     var commentsOverlayRound: Bool { true }
     private(set) var mediaHeader: ChatCompactChrome.Header?
     private(set) var forwardHeader: ChatCompactForward.Header?
+    private let bubbleForwardSource: ChatCompactForward.Source?
+    private var bubbleForward: (header: ChatCompactForward.Header, frame: CGRect)?
     var chromeBubble: CGRect { geometry.bubble }
     var chromeContent: CGRect { geometry.media }
     var chromeStamp: CGRect { geometry.stamp }
@@ -73,6 +76,8 @@ final class ChatCompactMediaAudioItem: HostedRowItem, ChatCompactMediaHostedRow,
     var historyChannelCommentButton: Bool? { nil }
     private let captionString: NSAttributedString?
     private let captionDecorations: ChatCompactTextLayout.Decorations?
+    private let captionRich: ChatCompactCaption.Rich?
+    private var captionLayout: ChatCompactCaption.Layout?
     private let captionInteractions = TextViewInteractions()
     private(set) var caption: ChatHostSelectableText?
     var isSelectedMessage: Bool { chatInteraction.presentation.isSelectedMessageId(parent.id) }
@@ -154,6 +159,8 @@ final class ChatCompactMediaAudioItem: HostedRowItem, ChatCompactMediaHostedRow,
             chrome?.forward = ChatCompactForward.source(message, entry: entry, interaction: interaction, presentation: presentation, incoming: incoming)
             guard chrome?.forward != nil else { return nil }
         }
+        bubbleForwardSource = overlay && message.forwardInfo != nil
+            ? ChatCompactForward.source(message, entry: entry, interaction: interaction, presentation: presentation, incoming: true, hasBubble: false) : nil
         chrome?.pin = ChatCompactMediaItem.pin([message], overlay: overlay, incoming: incoming, presentation: presentation)
         let color = overlay ? (file.isInteractiveMedia ? NSColor(0xffffff) : presentation.chatServiceItemTextColor) : presentation.chat.grayText(incoming, true)
         guard chrome?.attachEdit([message], interaction: interaction, presentation: presentation, isIncoming: incoming, color: color) != false else { return nil }
@@ -212,19 +219,24 @@ final class ChatCompactMediaAudioItem: HostedRowItem, ChatCompactMediaHostedRow,
         self.readIcon = readIcon
         switch type {
         case let .Short(_, _, header):
-            neighbors = ChatHistoryMetrics.bubbleNeighbors(mergedAbove: header == .short, mergedBelow: true, side: false)
+            neighbors = ChatCompactChrome.neighbors(message, interaction: interaction, mergedAbove: header == .short, mergedBelow: true, side: false)
         case let .Full(_, _, header):
-            neighbors = ChatHistoryMetrics.bubbleNeighbors(mergedAbove: header == .short, mergedBelow: false, side: false)
+            neighbors = ChatCompactChrome.neighbors(message, interaction: interaction, mergedAbove: header == .short, mergedBelow: false, side: false)
         }
         let rawCaption = kind == .music && !message.text.isEmpty
             ? ChatCompactCaption.string(message, entry: entry, interaction: interaction, presentation: presentation, incoming: incoming, bubbled: bubbled) : nil
         let captionDecorations = ChatCompactCaption.decorations(rawCaption, presentation: presentation, incoming: incoming, bubbled: bubbled, interactions: captionInteractions,
                                                                   searchQuery: entry.additionalData.highlightFoundText?.query)
+        let captionRich = ChatCompactCaption.Rich.make(rawCaption, message: message, entry: entry, interaction: interaction,
+                                                       presentation: presentation, incoming: incoming, bubbled: bubbled,
+                                                       interactions: captionInteractions, expandableQuotesOnly: true)
         let captionString = rawCaption.map {
-            ChatCompactTextLayout.body($0, maxWidth: 10_000, decorations: captionDecorations) == nil ? ChatCompactTextLayout.plainValues($0, keeping: captionDecorations?.vouchedKeys ?? []) : $0
+            if captionRich != nil { return $0 }
+            return ChatCompactTextLayout.body($0, maxWidth: 10_000, decorations: captionDecorations) == nil ? ChatCompactTextLayout.plainValues($0, keeping: captionDecorations?.vouchedKeys ?? []) : $0
         }
         self.captionString = captionString
         self.captionDecorations = captionDecorations
+        self.captionRich = captionRich
         let reactions = ChatCompactReactions.layout(message, entry: entry, interaction: interaction, presentation: presentation, isIncoming: incoming, isList: !bubbled,
                                                     isOutOfBounds: overlay, stateOverlayTextColor: overlay ? presentation.chatServiceItemTextColor : nil, canApply: { [weak interaction] in
             guard let interaction else { return false }
@@ -233,7 +245,7 @@ final class ChatCompactMediaAudioItem: HostedRowItem, ChatCompactMediaHostedRow,
         self.reactionsLayout = reactions
         let measured = Self.measure(size.width, parameters: parameters, incoming: incoming, date: host.size,
                                 state: stateIcon?.backingSize, read: readIcon?.backingSize, reply: reply, chrome: chrome, list: list,
-                                caption: captionString, decorations: captionDecorations, comments: comments,
+                                caption: captionString, decorations: captionDecorations, rich: captionRich, comments: comments,
                                 sending: delivery.sending, failed: delivery.failed ? presentation.icons.sentFailed.backingSize : nil, reactions: reactions)
         guard captionString == nil || measured.caption != nil else { return nil }
         geometry = measured.geometry
@@ -242,10 +254,11 @@ final class ChatCompactMediaAudioItem: HostedRowItem, ChatCompactMediaHostedRow,
         listHeader = measured.listHeader
         layoutWidth = size.width
         super.init(size, stableId: entry.stableId)
+        bubbleForward = measureBubbleForward(width: size.width, media: geometry.media)
         setCaption(measured.caption)
         captionInteractions.menuItems = { [weak self] type in
             guard let self else { return .single([]) }
-            return chatMenuItems(for: self.parent, entry: self.entry, textLayout: (self.caption, type), chatInteraction: self.chatInteraction)
+            return chatMenuItems(for: self.parent, entry: self.entry, textLayout: (self.captionMenuText, type), chatInteraction: self.chatInteraction)
         }
         captionInteractions.topWindow = { [weak self] in self?.menuAdditionView ?? .single(nil) }
         captionInteractions.processURL = { [weak self] link in
@@ -257,8 +270,9 @@ final class ChatCompactMediaAudioItem: HostedRowItem, ChatCompactMediaHostedRow,
         }
     }
 
-    private func setCaption(_ host: LoomHostTextLayout?) {
-        guard let host, let captionString else { return }
+    private func setCaption(_ layout: ChatCompactCaption.Layout?) {
+        captionLayout = layout
+        guard let host = layout?.host, let captionString else { return }
         let selected = caption?.selectedRange
         caption = ChatHostSelectableText(host: host, string: captionString, interactions: captionInteractions, alwaysStaticItems: true,
                                          selectText: presentation.chat.selectText(isIncoming, isBubbled))
@@ -266,9 +280,9 @@ final class ChatCompactMediaAudioItem: HostedRowItem, ChatCompactMediaHostedRow,
     }
 
     private static func measure(_ width: CGFloat, parameters: ChatMediaLayoutParameters, incoming: Bool, date: CGSize, state: CGSize?, read: CGSize?, reply: ChatCompactReply?,
-                                chrome: ChatCompactChrome.Layout?, list: ChatCompactChrome.List?, caption: NSAttributedString?, decorations: ChatCompactTextLayout.Decorations?, comments: ChatCompactChrome.Comments?,
+                                chrome: ChatCompactChrome.Layout?, list: ChatCompactChrome.List?, caption: NSAttributedString?, decorations: ChatCompactTextLayout.Decorations?, rich: ChatCompactCaption.Rich?, comments: ChatCompactChrome.Comments?,
                                 sending: Bool, failed: CGSize?, reactions: ChatReactionsLayout?)
-        -> (geometry: ChatCompactMediaGeometry, header: ChatCompactChrome.Header?, listHeader: ChatCompactChrome.List.Header?, caption: LoomHostTextLayout?, forward: ChatCompactForward.Header?) {
+        -> (geometry: ChatCompactMediaGeometry, header: ChatCompactChrome.Header?, listHeader: ChatCompactChrome.List.Header?, caption: ChatCompactCaption.Layout?, forward: ChatCompactForward.Header?) {
         typealias Geometry = ChatCompactRowGeometry
         let commentsHeight = comments == nil ? 0 : ChatCompactChrome.Comments.height
         var insets = chrome?.insets ?? .none
@@ -280,31 +294,28 @@ final class ChatCompactMediaAudioItem: HostedRowItem, ChatCompactMediaHostedRow,
         reactions?.measure(for: block)
         let right = ChatCompactRowGeometry.rightFrames(.init(date: date, state: state, read: read, sending: sending, failed: failed), isIncoming: incoming, leading: insets.rightLead)
         if let music = parameters as? ChatMediaMusicLayoutParameters {
+            func captionLayout(width: CGFloat) -> ChatCompactCaption.Layout? {
+                caption.flatMap { ChatCompactCaption.layout($0, width: max(1, width), decorations: decorations, rich: rich) }
+            }
             let labelWidth = max(51, min(320, block - 80))
-            let measuredCaption = caption.flatMap { ChatCompactTextLayout.body($0, maxWidth: labelWidth, decorations: decorations) }
+            let measuredCaption = captionLayout(width: labelWidth)
             let size = CGSize(width: max(measuredCaption?.size.width ?? 0, music.makeLabelsForWidth(labelWidth)) + 50, height: 40)
             if let list {
                 let header = list.header(width: block)
-                let text = caption.flatMap { ChatCompactTextLayout.body($0, maxWidth: max(1, size.width - ChatHistoryMetrics.defaultContentInnerInset), decorations: decorations) }
-                return (.init(list: list, width: width, size: size, header: header, caption: text, commentsHeight: commentsHeight, reactions: reactions?.size), nil, header, text, nil)
+                let text = captionLayout(width: size.width - ChatHistoryMetrics.defaultContentInnerInset)
+                return (.init(list: list, width: width, size: size, header: header, captionSize: text?.size, commentsHeight: commentsHeight, reactions: reactions?.size), nil, header, text, nil)
             }
             var dateBelow = music.durationLayout.layoutSize.width + 50 + right.width + Geometry.dateGap > size.width
             var bubbleWidth: CGFloat?
-            let text = caption.flatMap { ChatCompactTextLayout.body($0, maxWidth: max(1, size.width - Geometry.innerInset - ChatHistoryMetrics.defaultContentInnerInset), decorations: decorations) }
-            if let text, let last = Geometry.lastLine(text) {
+            let text = captionLayout(width: size.width - Geometry.innerInset - ChatHistoryMetrics.defaultContentInnerInset)
+            if let last = text?.lastLine {
                 if last.single {
                     dateBelow = Geometry.leftInset + insets.avatarInset + last.width + right.width + Geometry.dateGap > block
                 } else {
                     dateBelow = max(size.width, insets.nameWidth - 8, insets.forwardWidth) < last.width + right.width + Geometry.dateGap
                 }
                 if last.single, !dateBelow {
-                    var w = max(size.width, last.width)
-                    if w + right.width < block {
-                        w += last.width + right.width > size.width ? right.width + Geometry.dateGap + Geometry.bubbleInset * 2 : Geometry.innerInset
-                    } else {
-                        w += max(0, last.width + right.width + Geometry.dateGap - w) + Geometry.innerInset
-                    }
-                    bubbleWidth = w
+                    bubbleWidth = max(size.width, last.width + right.width + Geometry.dateGap) + Geometry.innerInset
                 }
             }
             if let reactions {
@@ -316,45 +327,52 @@ final class ChatCompactMediaAudioItem: HostedRowItem, ChatCompactMediaHostedRow,
                     dateBelow = max(size.width, titleWidth) < last + right.width + Geometry.dateGap
                 }
                 if !dateBelow, right.width > 0, reactions.oneLine {
-                    var w = max(size.width, last)
-                    if w + right.width < block {
-                        w += last + right.width > size.width ? right.width + Geometry.dateGap + Geometry.bubbleInset * 2 : Geometry.innerInset
-                    } else {
-                        w += max(0, last + right.width + Geometry.dateGap - w) + Geometry.innerInset
-                    }
-                    bubbleWidth = w
+                    bubbleWidth = max(size.width, last + right.width + Geometry.dateGap) + Geometry.innerInset
                 }
                 bubbleWidth = max(bubbleWidth ?? 0, reactions.size.width + Geometry.innerInset)
             }
             return (.init(audioWidth: width, contentSize: size, incoming: incoming, round: false, canTranscribe: false,
-                         dateBelow: dateBelow, date: date, state: state, read: read, reply: reply, chrome: insets, caption: text, bubbleWidth: bubbleWidth,
+                         dateBelow: dateBelow, date: date, state: state, read: read, reply: reply, chrome: insets, captionSize: text?.size, bubbleWidth: bubbleWidth,
                          comments: comments.map { CGSize(width: $0.width, height: commentsHeight) }, sending: sending, failed: failed, reactions: reactions?.size), header, nil, text, forward)
         }
         let round = parameters as? ChatMediaVideoMessageLayoutParameters
         round?.durationLayout.measure(width: max(1, block - 50))
         if let list {
             let header = list.header(width: block)
-            return (.init(list: list, width: width, size: ChatLayoutUtils.contentSize(for: parameters.media, with: max(1, block)), header: header, caption: nil, commentsHeight: commentsHeight, reactions: reactions?.size), nil, header, nil, nil)
+            return (.init(list: list, width: width, size: ChatLayoutUtils.contentSize(for: parameters.media, with: max(1, block)), header: header, captionSize: nil, commentsHeight: commentsHeight, reactions: reactions?.size), nil, header, nil, nil)
         }
         return (.init(audioWidth: width, contentSize: ChatLayoutUtils.contentSize(for: parameters.media, with: max(1, block)),
                      incoming: incoming, round: true, canTranscribe: round?.transcribeData != nil,
                      dateBelow: false, date: date, state: state, read: read, reply: reply, chrome: insets, sending: sending, failed: failed, reactions: reactions?.size), header, nil, nil, nil)
     }
 
+    private func measureBubbleForward(width: CGFloat, media: CGRect) -> (header: ChatCompactForward.Header, frame: CGRect)? {
+        guard let bubbleForwardSource else { return nil }
+        let available = isIncoming ? width - ChatCompactRowGeometry.rightInset - media.maxX : media.minX - ChatCompactRowGeometry.leftInset
+        let padding = ChatLoomDrawnSticker.accessoryPadding
+        guard available > padding, let header = ChatCompactForward.measure(bubbleForwardSource, blockWidth: available - padding) else { return nil }
+        let size = CGSize(width: header.text.layoutSize.width + padding, height: header.text.layoutSize.height + padding)
+        let x = isIncoming ? media.maxX : media.minX - size.width
+        let y = compactReply.map { max(media.minY, $0.frame.maxY + ChatHistoryMetrics.defaultContentInnerInset) } ?? media.minY
+        return (header, CGRect(origin: CGPoint(x: x, y: y), size: size))
+    }
+
     override func makeSize(_ width: CGFloat, oldWidth: CGFloat) -> Bool {
         if width != layoutWidth {
-            let measured = ChatCompactMediaItem.prepare {
-                Self.measure(width, parameters: self.parameters, incoming: self.isIncoming, date: self.date.layoutSize,
-                             state: self.stateIcon?.backingSize, read: self.readIcon?.backingSize,
-                             reply: self.compactReply, chrome: self.mediaChrome, list: self.listChrome,
-                             caption: self.captionString, decorations: self.captionDecorations, comments: self.comments,
-                             sending: self.sending, failed: self.isFailed ? self.presentation.icons.sentFailed.backingSize : nil, reactions: self.reactionsLayout)
+            let (measured, bubbleForward) = ChatCompactMediaItem.prepare {
+                let measured = Self.measure(width, parameters: self.parameters, incoming: self.isIncoming, date: self.date.layoutSize,
+                                            state: self.stateIcon?.backingSize, read: self.readIcon?.backingSize,
+                                            reply: self.compactReply, chrome: self.mediaChrome, list: self.listChrome,
+                                            caption: self.captionString, decorations: self.captionDecorations, rich: self.captionRich, comments: self.comments,
+                                            sending: self.sending, failed: self.isFailed ? self.presentation.icons.sentFailed.backingSize : nil, reactions: self.reactionsLayout)
+                return (measured, self.measureBubbleForward(width: width, media: measured.geometry.media))
             }
             setCaption(measured.caption)
             geometry = measured.geometry
             mediaHeader = measured.header
             forwardHeader = measured.forward
             listHeader = measured.listHeader
+            self.bubbleForward = bubbleForward
             layoutWidth = width
         }
         return super.makeSize(width, oldWidth: oldWidth)
@@ -400,7 +418,19 @@ final class ChatCompactMediaAudioItem: HostedRowItem, ChatCompactMediaHostedRow,
             result.chrome = chrome
             result.families.formUnion(chrome.families)
         } else {
-            let chrome = drawnMediaChrome
+            var chrome = drawnMediaChrome
+            if let (header, frame) = bubbleForward {
+                let regionStart = chrome.regions.count
+                let size = header.text.layoutSize
+                let inset = ChatLoomDrawnSticker.centered(size, in: frame.size)
+                let origin = frame.origin.offsetBy(dx: inset.x, dy: inset.y)
+                chrome.boxes.append(.init(frame: frame, color: presentation.colors.bubbleBackground_incoming, radius: .cornerRadius, bar: nil))
+                chrome.parts.append(.init(suffix: "cf", text: .init(header.text, drawingSize: size, origin: origin)))
+                chrome.regions.append((.forwardName, frame))
+                chrome.families.formUnion([.headers, .links])
+                header.appendPhoto(message: parent, textOrigin: origin, to: &chrome)
+                result.regions += chrome.regions[regionStart...]
+            }
             result.chrome = chrome
             result.families.formUnion(chrome.families)
         }
@@ -416,9 +446,8 @@ final class ChatCompactMediaAudioItem: HostedRowItem, ChatCompactMediaHostedRow,
             ? result.addMusic(self, parameters: parameters, size: geometry.media.size, file: file, message: parent, live: live)
             : result.addRound(self, parameters: parameters, size: geometry.media.size, file: file, message: parent, live: live)
         guard rendered else { return nil }
-        if let caption, let frame = geometry.caption {
-            guard let rect = result.add("t", caption, at: frame.origin) else { return nil }
-            result.mediaRegions.append((.caption, rect))
+        if let captionLayout, let frame = geometry.caption, !result.addCaption("t", host: caption, layout: captionLayout, frame: frame) {
+            return nil
         }
         if let rect = geometry.reactions, reactionsLayout != nil {
             guard ChatLoomTextBubble.valid(rect) else { return nil }
@@ -445,8 +474,10 @@ final class ChatCompactMediaAudioItem: HostedRowItem, ChatCompactMediaHostedRow,
     func toggleSelect() { select(at: nil, selected: nil) }
     func select(at point: CGPoint?, selected: Bool?) { historyRowActions.selectMessage(in: self, selected: selected) }
 
+    private var captionMenuText: ChatDrawnSelectableText? { caption as ChatDrawnSelectableText? ?? captionLayout?.menuText }
+
     override func menuItems(in location: NSPoint) -> Signal<[ContextMenuItem], NoError> {
-        chatMenuItems(for: parent, entry: entry, textLayout: (caption, nil), chatInteraction: chatInteraction)
+        chatMenuItems(for: parent, entry: entry, textLayout: (captionMenuText, nil), chatInteraction: chatInteraction)
     }
     override var menuAdditionView: Signal<Window?, NoError> { historyRowActions.menuAdditionView() }
     override var menuSideView: Signal<Window?, NoError> { historyRowActions.menuSideView() }
@@ -455,6 +486,7 @@ final class ChatCompactMediaAudioItem: HostedRowItem, ChatCompactMediaHostedRow,
         let status: ChatMessageAccessibility.Status = isIncoming ? .none : isFailed ? .failed : sending ? .sending : .sent(read: isRead, played: kind == .round ? (parent.consumableContent?.consumed ?? false) : nil)
         return .init(kind: ChatMessageAccessibility.kind(for: parent), isIncoming: isIncoming, authorName: parent.author?.displayTitle,
                      announceAuthor: false, caption: captionString?.string, date: fullDate, status: status,
+                     forward: bubbleForwardSource == nil ? nil : ChatCompactForward.accessibility(parent, accountPeerId: context.peerId),
                      isSelected: chatInteraction.presentation.selectionState.map { $0.selectedIds.contains(parent.id) })
     }
     override var accessibilityLabel: String? { accessibility.label }

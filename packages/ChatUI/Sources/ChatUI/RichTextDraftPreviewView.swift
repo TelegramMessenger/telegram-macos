@@ -8,9 +8,9 @@ import QuartzCore
 import CoreMedia
 import InAppSettings
 import RichTextEditorCore
-import RichTextEditorUI
+import RichTextEditorViews
 import TelegramMediaResources
-import InstantPageUI
+import InstantPageRendering
 import TelegramTheme
 import InlineStickerLayer
 import InputView

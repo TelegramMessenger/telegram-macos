@@ -14,7 +14,7 @@ final class AIAssistantGroupFlowTests: XCTestCase {
             update?(.record([
                 "revision": revisions.last ?? .null,
                 "items": error == nil ? .list(ids.map { .record(["id": .int($0), "name": .string("Agent \($0)")]) }) : .null,
-                "error": error.map(Value.string) ?? .null,
+                "error": error.map { .record(["kind": .string("agent"), "message": .string($0)]) } ?? .null,
             ]))
         }
     }
@@ -22,7 +22,7 @@ final class AIAssistantGroupFlowTests: XCTestCase {
     private func screen(_ calls: Calls, maximum: Int = 8) throws -> LoomRuntime {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0..<4 { root.deleteLastPathComponent() }
-        let source = try String(contentsOf: root.appendingPathComponent("AIAssistantUI/Sources/AIAssistantUI/Loom/ai.group.create.loom"), encoding: .utf8)
+        let source = root.appendingPathComponent("AIAssistantUI/Sources/AIAssistantUI/Loom/ai.group.create.loom")
         let libraries = LoomTelegramLibraries.registry()
         libraries.implementSource("ai.groupAgents") { args, _, update in
             calls.revisions.append(args[0])
@@ -32,7 +32,8 @@ final class AIAssistantGroupFlowTests: XCTestCase {
         for action in ["ai.openAgentCreator", "ai.createGroup", "ui.shake", "ui.info", "ui.done"] {
             libraries.implementAction(action) { args, _ in calls.actions.append([.string(action)] + args) }
         }
-        let document = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
+        let prelude = try LoomCompiler.PreparedPrelude(LoomPrelude.telegram)
+        let document = try Document(data: XCTUnwrap(LoomScreenBuild.compile(file: source, prelude: prelude, libraries: libraries).binary))
         XCTAssertEqual(document.title, "AIAssistant.GroupController.NewGroup")
         XCTAssertEqual(document.meta["presentation"], .string("modal"))
         XCTAssertEqual(document.meta["button"], .string("AIAssistant.GroupController.Create"))

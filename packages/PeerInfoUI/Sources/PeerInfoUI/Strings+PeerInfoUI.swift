@@ -15,12 +15,17 @@ enum L {
         static var pickerControllerLoadMoreModels: String { Localization.translate(key: "Agent.PickerController.LoadMoreModels", hash: 0x6351588313a622df) }
         static var pickerControllerLoadingModels: String { Localization.translate(key: "Agent.PickerController.LoadingModels", hash: 0x6b576534e99b462e) }
         static var pickerControllerMedium: String { Localization.translate(key: "Agent.PickerController.Medium", hash: 0xb2e180a14df3edf3) }
+        static var pickerControllerModelUnavailable: String { Localization.translate(key: "Agent.PickerController.ModelUnavailable", hash: 0x966cc1124f311b7c) }
         static var pickerControllerModels: String { Localization.translate(key: "Agent.PickerController.Models", hash: 0xc212dccedb583f03) }
         static var pickerControllerNoModels: String { Localization.translate(key: "Agent.PickerController.NoModels", hash: 0x4e9cf6ed496ae150) }
         static var pickerControllerNoSearchResults: String { Localization.translate(key: "Agent.PickerController.NoSearchResults", hash: 0x878014c60a46ae11) }
+        static var pickerControllerProviderNoResponse: String { Localization.translate(key: "Agent.PickerController.ProviderNoResponse", hash: 0xc2a9216483085082) }
+        static var pickerControllerProviderUnavailable: String { Localization.translate(key: "Agent.PickerController.ProviderUnavailable", hash: 0xacef231b7a9e90cf) }
         static var pickerControllerReasoning: String { Localization.translate(key: "Agent.PickerController.Reasoning", hash: 0xb87c27d63fd4f820) }
         static var pickerControllerReasoningEffort: String { Localization.translate(key: "Agent.PickerController.ReasoningEffort", hash: 0x39eb590c94f311d3) }
+        static var pickerControllerReasoningUnavailable: String { Localization.translate(key: "Agent.PickerController.ReasoningUnavailable", hash: 0x507ba1e50e800d56) }
         static var pickerControllerReasoningUnsupported: String { Localization.translate(key: "Agent.PickerController.ReasoningUnsupported", hash: 0x3f3c8d00907f2ba1) }
+        static var pickerControllerReconnectProvider: String { Localization.translate(key: "Agent.PickerController.ReconnectProvider", hash: 0x58a38584081c6966) }
         static var pickerControllerSearchModels: String { Localization.translate(key: "Agent.PickerController.SearchModels", hash: 0xd8a0e76d64512c3f) }
         static var pickerControllerTryAgain: String { Localization.translate(key: "Agent.PickerController.TryAgain", hash: 0x833bf5b4cf326b62) }
         static var pickerControllerUltra: String { Localization.translate(key: "Agent.PickerController.Ultra", hash: 0x85ff30c917d75c7a) }
@@ -101,7 +106,6 @@ enum L {
         static var verifyChannelTitle: String { Localization.translate(key: "BotVerification.Verify.Channel.Title", hash: 0x14190d644f3215ea) }
         static var verifyGroupText: String { Localization.translate(key: "BotVerification.Verify.Group.Text", hash: 0xc6646baa3a9b1f5e) }
         static var verifyGroupTitle: String { Localization.translate(key: "BotVerification.Verify.Group.Title", hash: 0x06770a137d1d5618) }
-        static var verifyPlaceholder: String { Localization.translate(key: "BotVerification.Verify.Placeholder", hash: 0xe0eb00e6c3330535) }
         static var verifyUserText: String { Localization.translate(key: "BotVerification.Verify.User.Text", hash: 0x1700ba014ac40859) }
         static var verifyUserTitle: String { Localization.translate(key: "BotVerification.Verify.User.Title", hash: 0x51036e26229f9a39) }
         static var verifyVerify: String { Localization.translate(key: "BotVerification.Verify.Verify", hash: 0xe9a964bfd927b76b) }
@@ -138,6 +142,7 @@ enum L {
 
     enum chatList {
         static func archiveStoryCount(_ p1: Int) -> String { Localization.translate(key: "ChatList.ArchiveStory.Count_other", pluralHashes: .init(zeroHolder: 0xe46d64d65e554156, zero: 0x408a009cdc397ed4, one: 0xf775a54575a3e18f, two: 0x9a5f9216690b150c, few: 0x88a8b87f4e47d442, many: 0x021dbfbb9347b460, other: 0xeaaa08f0c3324ab8), [p1]) }
+        static var authorHidden: String { Localization.translate(key: "ChatList.AuthorHidden", hash: 0x5ec9c8052bb4b61d) }
     }
 
     enum chatService {
@@ -229,6 +234,7 @@ enum L {
     }
 
     enum peer {
+        static var deletedUser: String { Localization.translate(key: "Peer.DeletedUser", hash: 0x156478dca6a4dab2) }
         static var mediaShareMediaSavedMessages: String { Localization.translate(key: "Peer.Media.ShareMedia.SavedMessages", hash: 0x46f7990f72e47335) }
         static func ratingNegativeOther(_ p1: String) -> String { Localization.translate(key: "Peer.Rating.Negative.Other", hash: 0x3d8482f6eab64111, [p1]) }
         static func ratingNegativeSelf(_ p1: String) -> String { Localization.translate(key: "Peer.Rating.Negative.Self", hash: 0x6eb32aff36e47cc6, [p1]) }

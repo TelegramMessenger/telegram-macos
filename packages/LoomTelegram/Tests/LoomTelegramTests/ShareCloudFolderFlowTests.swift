@@ -5,7 +5,6 @@ import LoomCore
 import LoomTelegram
 
 // Legacy behaviour (S-186):
-// - Chats: the link's chats plus the folder's included chats, hidden chats omitted, migrated basic groups dropped, eligible chats first (host source)
 // - Without a link every eligible chat starts selected, there is no Done button and no link actions, and close dismisses without asking
 // - With a link the chats already on it start selected; a chat list refresh keeps the user's selection
 // - Tapping an eligible chat toggles it; Select All / Deselect All shows with more than one chat and at least one eligible chat and toggles every eligible chat
@@ -18,6 +17,7 @@ import LoomTelegram
 // - Done with a changed title or selection calls editChatFolderLink (title, selected chats plus hidden link chats, revoke false) with progress; success updates the presenter, closes and shows success, failure shows UnknownError and keeps the draft
 // - Done without changes closes without a server call
 // - Closing with an unsaved title or selection asks to discard
+// - A chat on the link stays selected when it becomes ineligible or its peer is missing; it can be deselected but not selected again, and only a deliberate deselection turns Done into Delete
 // - Close button and the settings.folders.sharing analytics screen
 
 final class ShareCloudFolderFlowTests: XCTestCase {
@@ -32,10 +32,10 @@ final class ShareCloudFolderFlowTests: XCTestCase {
         }
     }
 
-    private func peer(_ id: String, eligible: Bool = true, included: Bool = true, kind: String = "group") -> Value {
+    private func peer(_ id: String, eligible: Bool = true, kind: String = "group") -> Value {
         .record([
-            "id": .string(id), "title": .string("Chat " + id), "avatar": .string("peer:" + id),
-            "eligible": .bool(eligible), "included": .bool(included), "kind": .string(kind),
+            "id": .string(id), "title": .string("Chat " + id), "eligible": .bool(eligible),
+            "bot": .bool(kind == "bot"), "user": .bool(kind == "bot" || kind == "user"), "channel": .bool(kind == "channel"),
         ])
     }
 
@@ -43,7 +43,7 @@ final class ShareCloudFolderFlowTests: XCTestCase {
         .record(["ready": .bool(true), "peers": .list(peers)])
     }
 
-    private func screen(_ calls: Calls, peers: [Value], linkIds: [Value]? = [.string("1")], title: String = "") throws -> LoomRuntime {
+    private func screen(_ calls: Calls, peers: [Value], linkIds: [Value]? = [.string("1")], title: String = "", includedIds: [String]? = nil) throws -> LoomRuntime {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0..<4 { root.deleteLastPathComponent() }
         let file = root.appendingPathComponent("FolderSharingUI/Sources/FolderSharingUI/Loom/folder.sharelink.loom")
@@ -75,7 +75,14 @@ final class ShareCloudFolderFlowTests: XCTestCase {
         let link: Value = linkIds.map { ids in
             .record(["url": .string("https://t.me/addlist/example"), "title": .string(title), "peers": .list(ids)])
         } ?? .null
-        let runtime = LoomRuntime(document: document, environment: DefaultEnvironment(), initialState: ["link": link, "folderName": .string("Planning")], lazy: false, libraries: libraries, trust: .app)
+        let peerIds = peers.compactMap { peer -> String? in
+            guard case let .record(record) = peer else { return nil }
+            return record["id"]?.asString
+        }
+        let included = (includedIds ?? peerIds).reduce(into: [String: Value]()) { $0[$1] = .bool(true) }
+        let runtime = LoomRuntime(document: document, environment: DefaultEnvironment(), initialState: [
+            "link": link, "folderName": .string("Planning"), "includedIds": .record(included),
+        ], lazy: false, libraries: libraries, trust: .app)
         runtime.activateSources()
         XCTAssertTrue(runtime.handle("appear"))
         _ = runtime.flush()
@@ -250,7 +257,7 @@ final class ShareCloudFolderFlowTests: XCTestCase {
 
     func testDeselectThenDeleteWaitsForConfirmationAndServer() throws {
         let calls = Calls()
-        let runtime = try screen(calls, peers: [peer("1"), peer("3", eligible: false, included: false)])
+        let runtime = try screen(calls, peers: [peer("3", eligible: false), peer("1")], includedIds: ["1"])
         try tap(runtime, "3")
         XCTAssertEqual(calls.actionArgs["ui.toast"]?.last, [.string("ShareFolder.Status.Disallowed.Alert.NoLonger")])
         try tap(runtime, "selectAll")
@@ -275,9 +282,9 @@ final class ShareCloudFolderFlowTests: XCTestCase {
         XCTAssertEqual(calls.actionArgs["ui.done"], [[.string("deleted")]])
     }
 
-    func testEmptyFolderWithLinkStillAllowsDeletingIt() throws {
+    func testEmptyLinkStillAllowsDeletingIt() throws {
         let calls = Calls()
-        let runtime = try screen(calls, peers: [])
+        let runtime = try screen(calls, peers: [], linkIds: [])
         XCTAssertNotNil(element(runtime, "link"))
         for text in ["ShareFolder.Title.Text.Empty", "ShareFolder.Header.Empty.Title", "ShareFolder.Header.Empty.Info"] {
             XCTAssertTrue(texts(runtime).contains(text), text)
@@ -293,8 +300,8 @@ final class ShareCloudFolderFlowTests: XCTestCase {
         let runtime = try screen(calls, peers: [
             peer("1"), peer("2", eligible: false, kind: "user"), peer("3", eligible: false, kind: "bot"),
             peer("4", eligible: false, kind: "channel"), peer("5", eligible: false, kind: "group"),
-            peer("6", eligible: false, included: false, kind: "channel"),
-        ])
+            peer("6", eligible: false, kind: "channel"),
+        ], includedIds: ["1", "2", "3", "4", "5"])
         let shown = texts(runtime)
         for status in [
             "ShareFolder.Status.Allowed", "ShareFolder.Status.Disallowed.PrivateChats", "ShareFolder.Status.Disallowed.Bot",
@@ -327,5 +334,60 @@ final class ShareCloudFolderFlowTests: XCTestCase {
         XCTAssertNil(calls.actionArgs["ui.done"])
         XCTAssertTrue(runtime.handle("primary"))
         XCTAssertEqual(calls.actionArgs["shareCloudFolder.save"], [[.string("requestFinished"), .string("Renamed"), .list([.string("1")])]])
+    }
+
+    func testLinkedChatThatBecomesIneligibleStaysSelected() throws {
+        let calls = Calls()
+        let runtime = try screen(calls, peers: [peer("1")])
+        button(runtime, destructive: false)
+        calls.updatePeers?(peerData([peer("1", eligible: false)]))
+        RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+        button(runtime, destructive: false)
+        XCTAssertTrue(runtime.handle("close"))
+        XCTAssertNil(calls.actionArgs["ui.confirm"])
+        XCTAssertEqual(calls.actionArgs["ui.done"]?.count, 1)
+    }
+
+    func testMissingLinkedChatDoesNotTurnDoneIntoDelete() throws {
+        let calls = Calls()
+        let runtime = try screen(calls, peers: [])
+        button(runtime, destructive: false)
+        XCTAssertTrue(runtime.handle("primary"))
+        XCTAssertEqual(calls.actionArgs["ui.done"]?.count, 1)
+        XCTAssertNil(calls.actionArgs["ui.confirm"])
+    }
+
+    func testIneligibleLinkedChatCanBeDeselectedButNotSelectedAgain() throws {
+        let calls = Calls()
+        let runtime = try screen(calls, peers: [peer("1", eligible: false), peer("2")])
+        button(runtime, destructive: false)
+        try tap(runtime, "1")
+        button(runtime, destructive: true)
+        XCTAssertEqual(runtime.value(of: "selectionOverrides"), .list([.string("1")]))
+        try tap(runtime, "1")
+        XCTAssertEqual(runtime.value(of: "selectionOverrides"), .list([.string("1")]))
+        XCTAssertEqual(calls.actionArgs["ui.shake"]?.count, 1)
+    }
+
+    func testEditKeepsMissingLinkedChatsAndReportsUnresolvedChats() throws {
+        let calls = Calls()
+        let runtime = try screen(calls, peers: [peer("2")])
+        try tap(runtime, "2")
+        XCTAssertTrue(runtime.handle("primary"))
+        XCTAssertEqual(calls.actionArgs["shareCloudFolder.save"], [[.string("requestFinished"), .string(""), .list([.string("1"), .string("2")])]])
+        try calls.reply("shareCloudFolder.save", event: "requestFinished", [.string("unresolved")])
+        XCTAssertEqual(calls.actionArgs["ui.info"], [[.string("ShareFolder.UnresolvedPeers")]])
+        XCTAssertNil(calls.actionArgs["ui.done"])
+        XCTAssertEqual(runtime.value(of: "selectionOverrides"), .list([.string("2")]))
+    }
+
+    func testDeselectAllKeepsMissingLinkedChats() throws {
+        let calls = Calls()
+        let runtime = try screen(calls, peers: [peer("2"), peer("3")], linkIds: [.string("1"), .string("2"), .string("3")])
+        try tap(runtime, "selectAll")
+        button(runtime, destructive: false)
+        XCTAssertTrue(runtime.handle("primary"))
+        XCTAssertEqual(calls.actionArgs["shareCloudFolder.save"]?.last?.last, .list([.string("1")]))
+        XCTAssertNil(calls.actionArgs["shareCloudFolder.delete"])
     }
 }

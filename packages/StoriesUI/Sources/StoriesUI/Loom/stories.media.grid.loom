@@ -112,7 +112,7 @@ component GridRow(row) {
 component HeaderCard(text) {
     HStack(spacing: 0) {
         VStack(spacing: 0) {
-            Text(text).font(size: 13).color(data.ink).padding(h: 14, v: 12).fillWidth()
+            Text(text).font(size: 13).color(data.ink).padding(h: rowInset, v: 12).fillWidth()
         }.frame(width: data.block).background(data.fill).cornerRadius(data.radius).clip()
         Spacer()
     }.padding(leading: data.left).fillWidth().id("header")

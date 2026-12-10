@@ -2,7 +2,7 @@ import Foundation
 import SwiftSignalKit
 import TelegramCore
 import TelegramMedia
-import MediaRecorderUI
+import MediaRecorder
 import OpusBinding
 import Localization
 

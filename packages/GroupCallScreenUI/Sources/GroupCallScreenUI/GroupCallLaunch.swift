@@ -5,14 +5,13 @@ import InAppSettings
 import SwiftSignalKit
 import AVFoundation
 import TGUIKit
-import TelegramMedia
+import LottiePlayer
 import TgVoipWebrtc
 import TelegramCallsCore
 import TelegramContext
 import TelegramTheme
 import Localization
-import AlertsUI
-import CallsUI
+import BasicAlerts
 
 public func getGroupCallPanelData(context: any AccountContextProtocol, peerId: PeerId) -> Signal<GroupCallPanelData?, NoError> {
     let account = context.account
@@ -87,7 +86,7 @@ public func requestOrJoinGroupCall(context: any AccountContextProtocol, peerId: 
             if let context = GroupCallScreenUIHooks.shared.getCrossAccountGroupCall(context.sharedContext), context.call.peerId == peerId, context.call.account.id == account.id {
                 return .single(.samePeer(context))
             } else {
-                return makeNewCallConfirmation(accountContext: context, newPeerId: peerId, newCallType: .voiceChat)
+                return GroupCallScreenUIHooks.shared.makeNewVoiceChatConfirmation(context, peerId)
                 |> mapToSignal { _ in
                     return sharedContext.endCurrentCall()
                 } |> map { _ in
@@ -119,7 +118,7 @@ public func requestOrJoinConferenceCall(context: any AccountContextProtocol, ini
         if let context = GroupCallScreenUIHooks.shared.getCrossAccountGroupCall(context.sharedContext), context.call.callId == conferenceFromCallId.id, context.call.account.id == account.id {
             return .single(.samePeer(context))
         } else {
-            return makeNewCallConfirmation(accountContext: context, newPeerId: nil, newCallType: .voiceChat)
+            return GroupCallScreenUIHooks.shared.makeNewVoiceChatConfirmation(context, nil)
             |> mapToSignal { _ in
                 return sharedContext.endCurrentCall()
             } |> map { _ in
@@ -174,7 +173,7 @@ private func startGroupCall(context: any AccountContextProtocol, peerId: PeerId?
 }
 
 public func createVoiceChat(context: any AccountContextProtocol, peerId: PeerId, displayAsList: [FoundPeer]? = nil, canBeScheduled: Bool = false) {
-    let confirmation = combineLatest(queue: .mainQueue(), makeNewCallConfirmation(accountContext: context, newPeerId: peerId, newCallType: .voiceChat), context.account.postbox.loadedPeerWithId(peerId)) |> mapToSignalPromotingError { _, peer in
+    let confirmation = combineLatest(queue: .mainQueue(), GroupCallScreenUIHooks.shared.makeNewVoiceChatConfirmation(context, peerId), context.account.postbox.loadedPeerWithId(peerId)) |> mapToSignalPromotingError { _, peer in
         return Signal<(GroupCallInfo?, PeerId), CreateGroupCallError> { subscriber in
 
             let disposable = MetaDisposable()
@@ -195,14 +194,14 @@ public func createVoiceChat(context: any AccountContextProtocol, peerId: PeerId,
             }
             if let displayAsList = displayAsList {
                 if displayAsList.count > 1 || canBeScheduled {
-                    if let controller = GroupCallDisplayAsController(context: context, mode: .create, peerId: peerId, list: displayAsList, completion: create, canBeScheduled: canBeScheduled, isCreator: peer.groupAccess.isCreator) {
+                    if let controller = GroupCallScreenUIHooks.shared.makeDisplayAsCreateController(context, peerId, displayAsList, create, canBeScheduled, peer.groupAccess.isCreator) {
                         showModal(with: controller, for: context.window)
                     }
                 } else {
                     create(context.peerId, nil, false)
                 }
             } else {
-                selectGroupCallJoiner(context: context, peerId: peerId, completion: create, canBeScheduled: canBeScheduled)
+                GroupCallScreenUIHooks.shared.selectGroupCallJoiner(context, peerId, create, canBeScheduled)
             }
 
             return ActionDisposable {
@@ -227,7 +226,7 @@ public func createVoiceChat(context: any AccountContextProtocol, peerId: PeerId,
     _ = requestCall.start(next: { result in
         switch result {
         case let .success(callContext), let .samePeer(callContext):
-            applyGroupCallResult(context.sharedContext, callContext)
+            GroupCallScreenUIHooks.shared.applyGroupCallResult(context.sharedContext, callContext)
         default:
             alert(for: context.window, info: L.error.anError)
         }

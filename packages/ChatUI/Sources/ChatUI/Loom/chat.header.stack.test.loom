@@ -1,0 +1,9 @@
+test "raw data renders through the embedded panel and keeps its namespace" {
+    set(width: 380, stackWidth: 380, doc: ["on": true, "height": 100, "tint": [1, 1, 1, 0.4], "appearance": ""], stack: ["shown": true, "x": 0, "y": 44, "h": 36, "slots": [["key": "p1", "kind": "actions", "h": 36, "fade": ""]]], parts: ["p1": ["kind": "contact", "canBlock": true, "autoArchived": false, "peerTitle": nil, "dismissIcon": ["width": 24, "height": 24, "scale": 2]]])
+    expect(element("p1|add").text == "Add Contact")
+    expect(element("p1|block").text == "Block User")
+    tap("p1|add")
+    expectCall("chatHeader.addContact", args: ["p1|"])
+    tap("p1|block")
+    expectCall("chatHeader.blockContact", args: ["p1|"])
+}

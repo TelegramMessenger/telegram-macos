@@ -2,6 +2,7 @@ import AlertsUI
 import AppAnalytics
 import Dispatch
 import InAppSettings
+import FeatureNavigation
 import InputDataUI
 import InputView
 import ObjcUtils
@@ -91,5 +92,56 @@ public func confirmChatPaidMessages(_ interaction: ChatInteraction, count: Int, 
         verifyChatSendPayment(for: context.window, header: L.chat.payStarsConfirmTitle, information: L.chat.payStarsConfirmText(peer.displayTitle, perMessage, amount, messages), ok: L.chat.payStarsConfirmPay(count), option: alwaysAsk ? nil : L.chat.payStarsConfirmCheckbox, analyticsContext: analyticsContext, successHandler: finish, cancelHandler: cancelled, dismissed: cancelled)
     } else {
         finish(.basic)
+    }
+}
+
+public func confirmLocationSendPayment(
+    _ chatInteraction: ChatInteraction,
+    presentation: ChatPresentationInterfaceState,
+    context: any AccountContextProtocol,
+    analyticsContext getAnalyticsContext: @escaping () -> AnalyticsContext,
+    showPurchase: @escaping (Int64, AnalyticsContext) -> Void,
+    invoke: @escaping () -> Void
+) {
+    let messagesCount = 1
+
+    guard let payStars = presentation.sendPaidMessageStars, let peer = presentation.peer, let starsState = presentation.starsState else {
+        invoke()
+        return
+    }
+    let starsPrice = Int(payStars.value * Int64(messagesCount))
+    let amount = L.star.listItemCount(starsPrice)
+
+    let buyMore: () -> Void = {
+        let presentation = getAnalyticsContext().beginPresentation()
+        defer { presentation.end() }
+        showPurchase(Int64(starsPrice), getAnalyticsContext())
+    }
+
+    if !presentation.alwaysPaidMessage {
+        let messageCountText = L.chat.payStarsConfirmMessages(messagesCount)
+        let confirmationPresentation = getAnalyticsContext().beginPresentation()
+        verifyAlert(for: context.window, header: L.chat.payStarsConfirmTitle, information: L.chat.payStarsConfirmText(peer.displayTitle, amount, amount, messageCountText), ok: L.chat.payStarsConfirmPay(messagesCount), option: L.chat.payStarsConfirmCheckbox, optionIsSelected: false, successHandler: { result in
+            let presentation = getAnalyticsContext().beginPresentation()
+            defer { presentation.end() }
+            if starsState.balance.value >= starsPrice {
+                chatInteraction.update({ current in
+                    return current
+                        .withUpdatedAlwaysPaidMessage(result == .thrid)
+                })
+                if result == .thrid {
+                    FastSettings.toggleCofirmPaid(peer.id, price: starsPrice)
+                }
+                invoke()
+            } else {
+                buyMore()
+            }
+        }, onDeinit: { confirmationPresentation.end() })
+    } else {
+        if starsState.balance.value >= starsPrice {
+            invoke()
+        } else {
+            buyMore()
+        }
     }
 }

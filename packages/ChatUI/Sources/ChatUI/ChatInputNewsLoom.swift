@@ -1,5 +1,6 @@
 import AppAnalytics
 import AlertsUI
+import LockdownDialogs
 import Cocoa
 import TGUIKit
 import TelegramCore

@@ -21,13 +21,12 @@ final class AgentPickerFlowTests: XCTestCase {
             "ready": .bool(false),
             "query": .string(""),
             "models": .list([]),
-            "hasMore": .bool(false),
+            "nextOffset": .null,
             "loading": .bool(true),
             "catalogError": .null,
-            "selectedModel": .null,
-            "selectedEffort": .null,
+            "configuration": .null,
+            "draft": .null,
             "saving": .bool(false),
-            "canSave": .bool(false),
             "saveError": .null,
         ]
 
@@ -47,9 +46,6 @@ final class AgentPickerFlowTests: XCTestCase {
             capabilities.update = update
             update(.record(capabilities.state))
             return { capabilities.update = nil }
-        }
-        libraries.implement("agentPicker.singleLine") { args in
-            .string(args[0].text.components(separatedBy: .newlines).joined(separator: " "))
         }
         libraries.implementAction("agentPicker.search") { args, _ in capabilities.calls.append("search " + args[0].text) }
         libraries.implementAction("agentPicker.pick") { args, _ in capabilities.calls.append("pick " + args[0].text) }
@@ -93,7 +89,7 @@ final class AgentPickerFlowTests: XCTestCase {
     }
 
     private func model(_ id: String, name: String, description: String, reasoning: Bool) -> Value {
-        .record(["id": .string(id), "name": .string(name), "description": .string(description), "reasoning": .bool(reasoning), "icon": .string("agentPickerIcon::A")])
+        .record(["id": .string(id), "name": .string(name), "description": .string(description), "reasoning": .bool(reasoning), "iconEmojiId": .null])
     }
 
     func testSearchAndCatalogPaginationWithBothRetryPaths() throws {
@@ -108,13 +104,13 @@ final class AgentPickerFlowTests: XCTestCase {
         capabilities.publish(["ready": .bool(true), "query": .string("fast model"), "loading": .bool(false)])
         XCTAssertTrue(texts(runtime).contains("Agent.PickerController.NoSearchResults"))
 
-        capabilities.publish(["catalogError": .string("")])
+        capabilities.publish(["catalogError": "generic"])
         XCTAssertTrue(texts(runtime).contains("Agent.PickerController.LoadFailed"))
         try tap(runtime, "agent_models_retry")
 
         capabilities.publish([
             "models": .list([model("full/id:one", name: "", description: "Fast answers", reasoning: true)]),
-            "hasMore": .bool(true),
+            "nextOffset": "next",
             "catalogError": .null,
         ])
         XCTAssertTrue(texts(runtime).contains("full/id:one"))
@@ -122,10 +118,10 @@ final class AgentPickerFlowTests: XCTestCase {
         try tap(runtime, "agent_models_more")
         capabilities.publish(["loading": .bool(true)])
         try tap(runtime, "agent_models_more")
-        capabilities.publish(["loading": .bool(false), "catalogError": .string("")])
+        capabilities.publish(["loading": .bool(false), "catalogError": "generic"])
         XCTAssertTrue(texts(runtime).contains("Agent.PickerController.LoadMoreFailed"))
         try tap(runtime, "agent_models_more")
-        capabilities.publish(["hasMore": .bool(false), "catalogError": .null])
+        capabilities.publish(["nextOffset": .null, "catalogError": .null])
         XCTAssertNil(row(runtime, "agent_models_more"))
         XCTAssertEqual(capabilities.calls, ["search fast model", "retry", "next", "retry"])
     }
@@ -139,16 +135,17 @@ final class AgentPickerFlowTests: XCTestCase {
 
         capabilities.publish(["ready": .bool(true)])
         try tap(runtime, "agent_model_provider/model-v2")
-        capabilities.publish(["selectedModel": .string("provider/model-v2"), "canSave": .bool(true)])
+        capabilities.publish(["draft": .record(["kind": "model", "id": "provider/model-v2"])])
+        XCTAssertEqual(row(runtime, "agent_model_provider/model-v2")?.style.accessibilityValue, .bool(true))
         XCTAssertEqual(runtime.value(of: "button"), .record(["title": .string("Modal.Save"), "enabled": .bool(true)]))
         XCTAssertTrue(runtime.handle("primary"))
-        capabilities.publish(["saving": .bool(true), "canSave": .bool(false)])
+        capabilities.publish(["saving": .bool(true)])
         XCTAssertEqual(runtime.value(of: "button"), .record(["title": .string("Agent.PickerController.Saving"), "enabled": .bool(false)]))
         XCTAssertTrue(runtime.handle("primary"))
-        capabilities.publish(["saving": .bool(false), "canSave": .bool(true), "saveError": .string("Agent.PickerController.ProviderNoResponse")])
+        capabilities.publish(["saving": .bool(false), "saveError": "unavailable"])
         XCTAssertTrue(texts(runtime).contains("Agent.PickerController.ProviderNoResponse"))
         XCTAssertTrue(runtime.handle("primary"))
-        capabilities.publish(["active": .bool(false), "canSave": .bool(false), "saveError": .null])
+        capabilities.publish(["active": .bool(false), "draft": .null, "saveError": .null])
         XCTAssertTrue(texts(runtime).contains("Agent.PickerController.ActiveProviderChanged"))
         XCTAssertNil(row(runtime, "agent_model_search"))
         XCTAssertTrue(runtime.handle("primary"))
@@ -159,7 +156,7 @@ final class AgentPickerFlowTests: XCTestCase {
 
     func testReasoningEffortUpdatesDraftAndKeepsThePickerOpenAfterSave() throws {
         let capabilities = Capabilities()
-        capabilities.publish(["ready": .bool(true), "loading": .bool(false), "selectedEffort": .string("medium")])
+        capabilities.publish(["ready": .bool(true), "loading": .bool(false), "configuration": .record(["effortSupported": .bool(true)])])
         let runtime = try makeScreen(capabilities, mode: "effort")
         XCTAssertNil(row(runtime, "agent_model_search"))
         XCTAssertNotNil(row(runtime, "agent_effort_fast"))
@@ -168,14 +165,14 @@ final class AgentPickerFlowTests: XCTestCase {
         XCTAssertNotNil(row(runtime, "agent_effort_ultra"))
         XCTAssertTrue(runtime.handle("primary"))
         try tap(runtime, "agent_effort_expert")
-        capabilities.publish(["selectedEffort": .string("expert"), "canSave": .bool(true)])
+        capabilities.publish(["draft": .record(["kind": "effort", "id": "expert"])])
         XCTAssertTrue(runtime.handle("primary"))
-        capabilities.publish(["canSave": .bool(false)])
+        capabilities.publish(["configuration": .record(["effortSupported": .bool(true), "effort": "expert"]), "draft": .null])
         XCTAssertNotNil(row(runtime, "agent_effort_expert"))
         XCTAssertEqual(runtime.value(of: "picker"), .record(capabilities.state))
         XCTAssertEqual(capabilities.calls, ["pick expert", "save"])
 
-        capabilities.publish(["selectedEffort": .null])
+        capabilities.publish(["configuration": .record(["effortSupported": .bool(false)])])
         XCTAssertNil(row(runtime, "agent_effort_expert"))
         XCTAssertTrue(texts(runtime).contains("Agent.PickerController.ReasoningUnsupported"))
     }

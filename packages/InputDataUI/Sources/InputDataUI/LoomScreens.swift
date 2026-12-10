@@ -50,10 +50,11 @@ public enum LoomScreens {
             let configuredInset = meta["buttonInset"]?.asDouble ?? 0
             let buttonInset = configuredInset.isFinite && configuredInset >= 0 ? CGFloat(configuredInset) : 0
             let modalInteractions = ModalInteractions(acceptTitle: button, accept: { [weak screen] in
+                let directInput = Control.currentInteractionEvent?.type == .leftMouseUp
                 if let modal = screen?.hostModal as? LoomModalController, modal.usesActivePageChrome {
-                    modal.handlePrimary()
+                    modal.handlePrimary(directInput: directInput)
                 } else {
-                    screen?.handle("primary")
+                    screen?.handle("primary", directInput: directInput)
                 }
             }, cancelTitle: cancel, cancel: cancel == nil ? nil : { [weak screen] in
                 guard let screen, !screen.handle("cancel") else { return }
@@ -70,6 +71,10 @@ public enum LoomScreens {
             }
             if meta["buttonShadow"]?.isTruthy == true {
                 modalInteractions.shadowAsContentMask = false
+            }
+            if case .bool(false)? = meta["footerFade"] {
+                modalInteractions.shadowAsContentMask = false
+                modalInteractions.showsShadow = false
             }
             interactions = modalInteractions
         }

@@ -4,8 +4,22 @@ import aiAccess
 meta priority = "medium"
 
 state key = ""
-state access = ["level": "full", "allChats": true] from aiAccess.get(key)
-state folders = [] from aiAccess.folders(key)
+state access = ["level": "full", "folders": []] from aiAccess.get(key)
+state folderData = ["items": [], "selected": []] from aiAccess.folders(key)
+state folders = []
+
+func folderRow(folder, selected) = [
+    "id": "folder.\(folder.id)",
+    "folderId": folder.id,
+    "title": folder.emoticon == nil ? folder.title : "\(folder.emoticon) \(folder.title)",
+    "on": contains(selected, folder.id)
+]
+
+on change(slot) {
+    if slot == "folderData" {
+        folders = map(filter(folderData.items, folder => folder.title != nil), folder => folderRow(folder, folderData.selected))
+    }
+}
 
 component LevelRow(level, title) {
     Row(id: "level.\(level)") { RowTitle(text: title); Spacer(); RowCheck(on: access.level == level) }.onTap { aiAccess.setLevel(key, level) }
@@ -25,7 +39,7 @@ Screen {
     SectionGap()
     Header(text: l10n("AIAssistant.SafetyController.CanSee"))
     Card {
-        Row(id: "all") { RowTitle(text: l10n("AIAssistant.SafetyController.AllChats")); Spacer(); RowCheck(on: access.allChats) }.onTap { aiAccess.setFolders(key, []) }
+        Row(id: "all") { RowTitle(text: l10n("AIAssistant.SafetyController.AllChats")); Spacer(); RowCheck(on: count(access.folders) == 0) }.onTap { aiAccess.setFolders(key, []) }
         for folder, i in folders key folder.id {
             RowSeparator()
             Row(id: folder.id) { RowTitle(text: folder.title); Spacer(); RowCheck(on: folder.on) }.onTap {

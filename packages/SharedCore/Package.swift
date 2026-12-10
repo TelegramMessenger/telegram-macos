@@ -11,9 +11,7 @@ let package = Package(
         .library(name: "SharedCore", type: .dynamic, targets: ["SharedCore"]),
     ],
     dependencies: [
-        .package(name: "ApiCredentials", path: "../ApiCredentials"),
         .package(name: "BuildConfig", path: "../../submodules/BuildConfig"),
-        .package(name: "CalendarUtils", path: "../CalendarUtils"),
         .package(name: "ColorPalette", path: "../ColorPalette"),
         .package(name: "ColorEquality", path: "../ColorEquality"),
         .package(name: "Colors", path: "../Colors"),
@@ -55,7 +53,6 @@ let package = Package(
         .package(name: "Postbox", path: "../../submodules/telegram-ios/submodules/Postbox"),
         .package(name: "RangeSet", path: "../../submodules/telegram-ios/submodules/Utils/RangeSet"),
         .package(name: "Reachability", path: "../../submodules/telegram-ios/submodules/Reachability"),
-        .package(name: "SelectorValues", path: "../SelectorValues"),
         .package(name: "sqlcipher", path: "../../submodules/telegram-ios/submodules/sqlcipher"),
         .package(name: "SSignalKit", path: "../../submodules/telegram-ios/submodules/SSignalKit"),
         .package(name: "Strings", path: "../Strings"),
@@ -78,9 +75,7 @@ let package = Package(
         .target(
             name: "SharedCore",
             dependencies: [
-                .product(name: "ApiCredentials", package: "ApiCredentials"),
                 .product(name: "BuildConfig", package: "BuildConfig"),
-                .product(name: "CalendarUtils", package: "CalendarUtils"),
                 .product(name: "ColorPalette", package: "ColorPalette"),
                 .product(name: "ColorEquality", package: "ColorEquality"),
                 .product(name: "Colors", package: "Colors"),
@@ -122,7 +117,6 @@ let package = Package(
                 .product(name: "Postbox", package: "Postbox"),
                 .product(name: "RangeSet", package: "RangeSet"),
                 .product(name: "Reachability", package: "Reachability"),
-                .product(name: "SelectorValues", package: "SelectorValues"),
                 .product(name: "sqlcipher", package: "sqlcipher"),
                 .product(name: "SwiftSignalKit", package: "SSignalKit"),
                 .product(name: "Strings", package: "Strings"),

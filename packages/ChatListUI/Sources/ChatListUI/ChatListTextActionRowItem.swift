@@ -2,7 +2,6 @@ import Foundation
 import TGUIKit
 import Cocoa
 import TelegramContext
-import InputTextView
 import InlineStickerLayer
 import LocalAnimations
 import TelegramMediaResources

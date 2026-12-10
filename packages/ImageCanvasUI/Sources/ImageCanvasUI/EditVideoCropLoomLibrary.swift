@@ -98,10 +98,10 @@ enum EditVideoCropLoomLibrary {
     static func value(_ crop: CGRect?) -> Value {
         guard let crop else { return .null }
         return .record([
-            "x": .double(Double(crop.minX)),
-            "y": .double(Double(crop.minY)),
-            "w": .double(Double(crop.width)),
-            "h": .double(Double(crop.height)),
+            "x": .double(Double(crop.origin.x)),
+            "y": .double(Double(crop.origin.y)),
+            "w": .double(Double(crop.size.width)),
+            "h": .double(Double(crop.size.height)),
         ])
     }
 

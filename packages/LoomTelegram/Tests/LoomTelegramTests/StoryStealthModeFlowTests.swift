@@ -75,7 +75,7 @@ final class StoryStealthModeFlowTests: XCTestCase {
     }
 
     private func updateStatus(_ sources: Sources, _ runtime: LoomRuntime, isPremium: Bool, cooldownUntil: Int? = nil) throws -> Value {
-        let status: Value = .record(["isPremium": .bool(isPremium), "cooldownUntil": cooldownUntil.map(Value.int) ?? .null, "timeDifference": .double(0)])
+        let status: Value = .record(["peerPremium": .bool(isPremium), "accountPremium": .bool(!isPremium), "cooldownUntil": cooldownUntil.map(Value.int) ?? .null, "timeDifference": .double(0)])
         try XCTUnwrap(sources.pushStatus)(status)
         _ = runtime.flush()
         return status

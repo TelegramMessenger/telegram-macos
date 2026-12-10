@@ -2,6 +2,7 @@ import XCTest
 import LoomCore
 import LoomCompiler
 import LoomTelegram
+import LoomUI
 
 /*
  Legacy behaviour of the plain chat folder captions in the generic AppMenu bridge (ChatListRowItem "Add to Folder" submenu, ChatListRowLoomMenu.folderCaption), each covered below:
@@ -10,8 +11,11 @@ import LoomTelegram
 */
 final class MenuFolderCaptionFlowTests: XCTestCase {
     private func texts(_ items: [Value]) throws -> [Element] {
+        var packages = URL(fileURLWithPath: #filePath)
+        for _ in 0..<4 { packages.deleteLastPathComponent() }
+        let source = try String(contentsOf: packages.appendingPathComponent("InputDataUI/Sources/InputDataUI/Loom/ui.menu.loom"), encoding: .utf8)
         let libraries = LoomTelegramLibraries.registry()
-        let document = try Document(data: LoomCompiler.compile("state items = []\nMenu(items: items)", prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
+        let document = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
         let runtime = LoomRuntime(document: document, environment: DefaultEnvironment(strings: [:]), initialState: ["items": .list(items)], libraries: libraries, trust: .app)
         runtime.activateSources()
         _ = runtime.flush()
@@ -22,6 +26,28 @@ final class MenuFolderCaptionFlowTests: XCTestCase {
 
     private func spans(_ text: String) -> Value {
         .list([.record(["text": .string(text)])])
+    }
+
+    func testEmojiPackFooterRendersTwoLinesWithALinkStyledPackCount() throws {
+        let title = "This message contains\nemoji from 1 pack"
+        let footerSpans: Value = .list([
+            .record(["text": .string("This message contains\nemoji from ")]),
+            .record(["text": .string("1 pack"), "color": .string("#168acdff"), "weight": .string("bold")]),
+        ])
+        let rows = try texts([
+            .record(["title": .string("Reply"), "full": .bool(true), "spans": spans("Reply")]),
+            .record(["separator": .bool(true)]),
+            .record(["title": .string(title), "full": .bool(true), "spans": footerSpans, "lottie": .string("menu_smile"),
+                     "height": .int(39), "wrap": .int(0), "textTop": .int(4)]),
+        ])
+        XCTAssertEqual(rows.count, 2)
+        let reply = try XCTUnwrap(rows.first)
+        let footer = try XCTUnwrap(rows.last)
+        let textSystem = TextSystem(theme: .light)
+        let singleLineHeight = textSystem.measureText(reply, maxWidth: 250).height
+        XCTAssertEqual(reply.style.lineLimit, 1)
+        XCTAssertEqual(footer.style.spans, footerSpans)
+        XCTAssertEqual(textSystem.measureText(footer, maxWidth: 250).height, 2 * singleLineHeight)
     }
 
     func testFolderCaptionSpansKeepTheNativeCaptionPosition() throws {

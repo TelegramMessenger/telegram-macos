@@ -53,8 +53,8 @@ def acceptance_failures(report):
     versions = report.get("framework_versions", {})
     if versions.get("baseline") != "1.21.0":
         failures.append("the unchanged baseline must run Sparkle 1.21.0")
-    if versions.get("candidate") != "2.9.6":
-        failures.append("the candidate must run Sparkle 2.9.6; a Sparkle 1.21 harness cannot validate this migration")
+    if versions.get("candidate") != "2.10.1":
+        failures.append("the candidate must run Sparkle 2.10.1; a Sparkle 1.21 harness cannot validate this migration")
     pending = report.get("pending_coverage", [])
     if pending:
         failures.append("pending acceptance coverage: " + ", ".join(pending))
@@ -67,12 +67,12 @@ def acceptance_failures(report):
             failures.append("required acceptance scenario failed or is missing: " + name)
             continue
         evidence = results[name].get("evidence", {})
-        runtime = "1.21.0" if name == "old121-to-sparkle2-dsa" else "2.9.6"
+        runtime = "1.21.0" if name == "old121-to-sparkle2-dsa" else "2.10.1"
         if evidence.get("client_framework") != runtime:
             failures.append("acceptance scenario did not observe the required client framework: " + name)
         if name == "sparkle2-to-sparkle2-eddsa" and (not evidence.get("production_adapter") or not evidence.get("deploy_generated")):
             failures.append("modern migration must install deploy output through the production adapter")
-        if name in ("old121-to-sparkle2-dsa", "sparkle2-to-sparkle2-eddsa") and evidence.get("installed_framework") != "2.9.6":
+        if name in ("old121-to-sparkle2-dsa", "sparkle2-to-sparkle2-eddsa") and evidence.get("installed_framework") != "2.10.1":
             failures.append("acceptance scenario did not install a Sparkle 2 app: " + name)
     return failures
 

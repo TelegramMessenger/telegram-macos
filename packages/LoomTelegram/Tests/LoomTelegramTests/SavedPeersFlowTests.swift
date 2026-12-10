@@ -10,6 +10,7 @@ import XCTest
 @testable import LoomCompiler
 @testable import LoomCore
 import LoomTelegram
+import LoomUI
 
 final class SavedPeersFlowTests: XCTestCase {
     private final class Calls {
@@ -27,7 +28,7 @@ final class SavedPeersFlowTests: XCTestCase {
         var confirmation: [Value] = []
         var deleted: [Value] = []
         var alert: [Value] = []
-        var menuAllowed = true
+        var isFrozen = false
     }
 
     private func field(_ value: Value?, _ key: String) -> Value? {
@@ -35,25 +36,26 @@ final class SavedPeersFlowTests: XCTestCase {
         return fields[key]
     }
 
-    private func chat(_ id: String, thread: String?, pinned: Bool = false, canUnhide: Bool = false, isMyNotes: Bool = false) -> Value {
+    private func chat(_ id: String, thread: String?, pinned: Bool = false) -> Value {
         .record([
             "id": .string(id), "threadId": thread.map(Value.string) ?? .null,
             "avatar": .string("peer:" + id), "title": .string("Chat " + id),
             "text": .string("Saved message"), "date": .string("09:30"),
-            "pinned": .bool(pinned), "muted": .bool(false), "canUnhide": .bool(canUnhide), "isMyNotes": .bool(isMyNotes),
+            "pinned": .bool(pinned), "muted": .bool(false),
         ])
     }
 
-    private func makeRuntime(_ calls: Calls) throws -> LoomRuntime {
+    private func makeRuntime(_ calls: Calls, privateSpace: Bool = false) throws -> LoomRuntime {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0..<4 { root.deleteLastPathComponent() }
-        let source = try String(contentsOf: root.appendingPathComponent("ChatListUI/Sources/ChatListUI/Loom/chatlist.savedpeers.loom"), encoding: .utf8)
+        let directory = root.appendingPathComponent("ChatListUI/Sources/ChatListUI/Loom")
+        let source = try String(contentsOf: directory.appendingPathComponent("chatlist.savedpeers.loom"), encoding: .utf8)
         let libraries = LoomTelegramLibraries.registry()
         libraries.implementSource("chatList.saved") { [self] _, _, update in
-            update(.record(["ready": .bool(true), "items": .list([
-                chat("1", thread: "101", pinned: true, canUnhide: true),
-                chat("2", thread: "202", pinned: true, isMyNotes: true),
+            update(.record(["ready": .bool(true), "accountPeerId": "2", "privateSpace": .bool(privateSpace), "items": .list([
                 chat("3", thread: nil),
+                chat("2", thread: "202", pinned: true),
+                chat("1", thread: "101", pinned: true),
             ])]))
             return {}
         }
@@ -66,7 +68,7 @@ final class SavedPeersFlowTests: XCTestCase {
             let query = args[0].text
             calls.searches.append(query)
             let items: [Value] = query == "alice" ? [
-                .record(["id": .string("7"), "avatar": .string("peer:7"), "title": .string("Alice")]),
+                .record(["id": .string("7"), "names": .list([.string("Alice"), .null, .null])]),
             ] : []
             let search = DispatchWorkItem {
                 update(.record(["query": .string(query), "items": .list(items)]))
@@ -80,7 +82,7 @@ final class SavedPeersFlowTests: XCTestCase {
             return {}
         }
         libraries.implementAction("chatList.openSaved") { args, _ in calls.opened += args }
-        libraries.implement("savedPeers.menuAllowed") { _ in .bool(calls.menuAllowed) }
+        libraries.implement("savedPeers.isFrozen") { _ in .bool(calls.isFrozen) }
         libraries.implementAction("savedPeers.trackMenu") { args, _ in calls.menuEvents += args }
         libraries.implementAction("ui.menu") { args, _ in
             XCTAssertEqual(args[0], .string("picked"))
@@ -90,7 +92,7 @@ final class SavedPeersFlowTests: XCTestCase {
         libraries.implementAction("savedPeers.openInWindow") { _, _ in calls.windowCount += 1 }
         libraries.implementAction("savedPeers.pin") { args, call in
             calls.pin = args
-            call.send("pinError", [.string("Pin limit reached")])
+            call.send("pinError", [.int(2)])
         }
         libraries.implementAction("savedPeers.reorder") { args, _ in calls.reordered = args[0].asList ?? [] }
         libraries.implementAction("savedPeers.unhide") { args, _ in calls.unhidden = args }
@@ -98,8 +100,9 @@ final class SavedPeersFlowTests: XCTestCase {
         libraries.implementAction("savedPeers.delete") { args, _ in calls.deleted = args }
         libraries.implementAction("ui.info") { args, _ in calls.alert = args }
 
-        let document = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
-        let runtime = LoomRuntime(document: document, libraries: libraries, trust: .app)
+        let document = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app,
+                                                               modules: LoomModules.fileResolver(root: directory)).encoded())
+        let runtime = LoomRuntime(document: document, environment: try EnglishFlowEnvironment(), libraries: libraries, trust: .app)
         runtime.activateSources()
         return runtime
     }
@@ -162,23 +165,24 @@ final class SavedPeersFlowTests: XCTestCase {
 
     func testContextMenuPinUnhideAndConfirmedDeletion() throws {
         let calls = Calls()
-        let runtime = try makeRuntime(calls)
-        calls.menuAllowed = false
-        try tap(runtime, "1", menu: true)
+        let privateRuntime = try makeRuntime(calls, privateSpace: true)
+        calls.isFrozen = true
+        try tap(privateRuntime, "1", menu: true)
         XCTAssertTrue(calls.menu.isEmpty)
 
-        calls.menuAllowed = true
-        try tap(runtime, "1", menu: true)
+        calls.isFrozen = false
+        try tap(privateRuntime, "1", menu: true)
         XCTAssertEqual(calls.menu.compactMap { field($0, "id")?.asString }, ["unhide", "pin", "preview", "delete"])
-        XCTAssertTrue(runtime.handle("picked", [.string("unhide")]))
+        XCTAssertTrue(privateRuntime.handle("picked", [.string("unhide")]))
         XCTAssertEqual(calls.unhidden, [.string("1")])
 
+        let runtime = try makeRuntime(calls)
         try tap(runtime, "2", menu: true)
         XCTAssertEqual(calls.menu.compactMap { field($0, "id")?.asString }, ["window", "pin", "preview", "delete"])
         XCTAssertTrue(runtime.handle("picked", [.string("pin")]))
         XCTAssertEqual(calls.pin, [.string("2"), .bool(true)])
         waitForMainQueue()
-        XCTAssertEqual(calls.alert, [.string("Pin limit reached")])
+        XCTAssertEqual(calls.alert, [.string("Sorry, you can only pin 2 topics to the top. Unpin some that are currently pinned.")])
 
         try tap(runtime, "2", menu: true)
         XCTAssertTrue(runtime.handle("picked", [.string("window")]))
@@ -206,6 +210,6 @@ final class SavedPeersFlowTests: XCTestCase {
         XCTAssertTrue(elements(runtime).contains { $0.isLazy && $0.rowCount == 1 })
         runtime.performMove(pinned, from: 0, to: 1)
         XCTAssertEqual(calls.reordered, [.string("2"), .string("1")])
-        XCTAssertEqual(field(runtime.value(of: "data"), "items")?.asList?.compactMap { field($0, "id") }, [.string("2"), .string("1"), .string("3")])
+        XCTAssertEqual(elements(runtime).map(\.style.id).filter { ["1", "2", "3"].contains($0) }, ["2", "1", "3"])
     }
 }

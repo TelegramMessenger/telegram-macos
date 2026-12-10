@@ -2,6 +2,7 @@ import AppKit
 import QuartzCore
 import LoomCore
 import LoomUI
+import LoomBenchKit
 
 enum ListBenchWheel {
     private final class FrameCounter: NSObject {
@@ -148,7 +149,7 @@ enum ListBenchWheel {
         window.setFrameOrigin(NSPoint(x: screen.visibleFrame.minX + 40, y: screen.visibleFrame.minY + 40))
         window.orderFrontRegardless()
         Measure.pump(0.6)
-        print("lb screenHz=\(screen.maximumFramesPerSecond)")
+        print("lb screenHz=\(screen.loomMaximumFramesPerSecondValue)")
         ListBench.emit("wheelEventHz", rate)
         ListBench.emit("wheelVelocity", velocity)
         ListBench.emit("wheelPhaseless", phaseless ? 1 : 0)

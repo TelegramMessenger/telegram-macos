@@ -25,22 +25,37 @@ state pendingRewrite = nil
 state saving = false
 
 func appending() = data.mode == "append"
-func canAddTask() = count(tasks) < data.taskLimit
+func taskLimit() = max(0, data.taskLimit)
+func canAddTask() = count(tasks) < taskLimit()
+func taskRowId(index) = "task." + str(index + 1)
 func emptyTask(id) = ["id": id, "text": "", "entities": [], "enabled": true, "taskId": nil]
-func invalid(text, limit) = trim(text) == "" || utf16(trim(text)) > limit
+func startsWithEmptyTask() = data.mode != "edit" && count(data.tasks) < taskLimit()
+func initialTasks() {
+    let editable = !appending()
+    let existing = map(data.tasks, (task, i) => ["id": taskRowId(i), "text": task.text, "entities": task.entities, "enabled": editable, "taskId": task.taskId])
+    return startsWithEmptyTask() ? existing + [emptyTask(taskRowId(count(existing)))] : existing
+}
+func initialFocus() {
+    let focusedIndex = data.focusedTaskId == nil ? -1 : findIndex(data.tasks, task => task.taskId == data.focusedTaskId)
+    return appending() && startsWithEmptyTask() ? taskRowId(count(data.tasks)) : (focusedIndex >= 0 ? taskRowId(focusedIndex) : nil)
+}
+func invalid(text, limit) {
+    let trimmed = trim(text)
+    return trimmed == "" || utf16(trimmed) > limit
+}
 func invalidFields() = (invalid(checklistTitle, data.titleLimit) ? ["title"] : []) + map(filter(tasks, task => invalid(task.text, data.taskTextLimit)), "id")
-func canSave() = data.ready && any(tasks, task => task.enabled) && count(invalidFields()) == 0
+func canSave() = data.ready && any(tasks, task => task.enabled) && !invalid(checklistTitle, data.titleLimit) && all(tasks, task => !invalid(task.text, data.taskTextLimit))
 func draft() = ["title": checklistTitle, "titleEntities": titleEntities, "tasks": tasks, "othersCanComplete": othersCanComplete, "othersCanAdd": othersCanAdd]
 func rewriteDraft() = ["title": trim(checklistTitle), "titleEntities": titleEntities, "tasks": map(tasks, task => ["text": trim(task.text), "entities": task.entities])]
 
 on change(name) {
     if name == "data" && data.ready {
-        checklistTitle = data.title
+        checklistTitle = data.title ?? ""
         titleEntities = data.titleEntities
-        tasks = data.tasks
+        tasks = initialTasks()
         nextTaskId = count(tasks) + 1
-        othersCanComplete = data.othersCanComplete
-        othersCanAdd = data.othersCanAdd
+        othersCanComplete = data.othersCanComplete ?? true
+        othersCanAdd = data.othersCanAdd ?? true
         titleKey = appending() ? "NewTodo.Title.AddTask" : (data.mode == "edit" ? "NewTodo.Title.Edit" : "NewTodo.Title.Create")
         button.title = appending() ? "NewTodo.Action.Add" : (data.mode == "edit" ? "NewTodo.Action.Edit" : "NewTodo.Action.Send")
         button.enabled = canSave()
@@ -48,9 +63,10 @@ on change(name) {
 }
 
 on appear() {
-    if data.focus != nil {
-        ui.reveal(data.focus, false)
-        ui.focus(data.focus)
+    let focus = initialFocus()
+    if focus != nil {
+        ui.reveal(focus, false)
+        ui.focus(focus)
     }
 }
 
@@ -147,7 +163,7 @@ on paste(id, text) {
     let idx = findIndex(tasks, task => task.id == id)
     var lines = []
     if idx >= 0 && idx == count(tasks) - 1 && tasks[idx].enabled && tasks[idx].text == "" {
-        lines = newTodo.pasteTasks(text, data.taskLimit - count(tasks) + 1, data.taskTextLimit)
+        lines = newTodo.pasteTasks(text, taskLimit() - count(tasks) + 1, data.taskTextLimit)
     }
     if count(lines) > 0 {
         tasks[idx].text = lines[0]
@@ -237,15 +253,17 @@ Screen {
 
         SectionGap()
         Header(text: l10n("NewTodo.Section.Checklist"))
-        if count(tasks) > 0 || canAddTask() {
-            Card(trailing: canAddTask() ? 1 : 0) {
+        let taskCount = count(tasks)
+        let canAdd = canAddTask()
+        if taskCount > 0 || canAdd {
+            Card(trailing: canAdd ? 1 : 0) {
                 for task, i in tasks key task.id {
                     TaskInput(task: task)
-                    if i < count(tasks) - 1 || canAddTask() {
+                    if i < taskCount - 1 || canAdd {
                         RowSeparator().margin(top: -1)
                     }
                 }
-                if canAddTask() {
+                if canAdd {
                     Row(id: "addTask") {
                         RowIcon(name: "icon.pollAddOption")
                         RowTitle(text: l10n("NewTodo.Option.Add"), color: "accent")

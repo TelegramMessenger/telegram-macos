@@ -1,9 +1,12 @@
 import AppAnalytics
 import Cocoa
 import InputDataUI
+import LoomUI
 import Postbox
+import SwiftSignalKit
 import TelegramContext
 import TelegramCore
+import ThemeSettings
 import TGUIKit
 
 public extension AppAction where Input == Void, Output == Void {
@@ -13,6 +16,26 @@ public extension AppAction where Input == Void, Output == Void {
 
 public extension AppAction where Input == (String, String, NSWindow), Output == Void {
     static var qrStudioShareImage: Self { .init("qrStudio.shareImage") }
+}
+
+public extension AppAction where Input == Void, Output == Signal<[String: StickerPackItem], NoError> {
+    static var qrStudioAnimatedEmojies: Self { .init("qrStudio.animatedEmojies") }
+}
+
+public extension AppAction where Input == TelegramMediaFile, Output == CGImage? {
+    static var qrStudioCachedPatternGlyph: Self { .init("qrStudio.cachedPatternGlyph") }
+}
+
+public extension AppAction where Input == TelegramMediaFile, Output == Signal<CGImage, NoError> {
+    static var qrStudioLoadPatternGlyph: Self { .init("qrStudio.loadPatternGlyph") }
+}
+
+public extension AppAction where Input == StarGift.UniqueGift, Output == LoomHostedLayer? {
+    static var qrStudioMakeGiftBackdropLayer: Self { .init("qrStudio.makeGiftBackdropLayer") }
+}
+
+public extension AppAction where Input == Wallpaper, Output == Signal<Wallpaper, NoError> {
+    static var qrStudioMoveWallpaperToCache: Self { .init("qrStudio.moveWallpaperToCache") }
 }
 
 public func QrStudioController(context: any AccountContextProtocol, peer: EnginePeer, temporary: Bool, analyticsContext: AnalyticsContext? = nil) -> ModalViewController? {

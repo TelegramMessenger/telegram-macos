@@ -6,19 +6,19 @@ meta analytics = "auth.email_code"
 import authEmail
 import ui
 
-state data = ["ready": false, "locked": false, "error": "", "errorRevision": 0, "lastError": "", "pattern": ""] from authEmail.state()
+state data = ["ready": false, "locked": false, "error": nil, "errorRevision": 0, "latestFailure": nil, "pattern": ""] from authEmail.state()
 state lastErrorRevision = 0
 
 on change(name) {
     if name == "data" {
-        if data.error != "" && data.errorRevision != lastErrorRevision {
+        if data.error != nil && data.errorRevision != lastErrorRevision {
             ui.shake("code")
         }
         lastErrorRevision = data.errorRevision
     }
 }
 
-func errorText(kind) = kind == "invalid" ? l10n("TwoStepAuth.EmailCodeInvalid") : kind == "expired" ? l10n("TwoStepAuth.EmailCodeExpired") : kind == "flood" ? l10n("Login.FloodWait") : kind == "generic" ? l10n("UnknownError") : ""
+func errorText(error) = error == "invalidCode" ? l10n("TwoStepAuth.EmailCodeInvalid") : error == "expired" ? l10n("TwoStepAuth.EmailCodeExpired") : error == "limitExceeded" ? l10n("Login.FloodWait") : error == "generic" ? l10n("UnknownError") : ""
 
 VStack(spacing: 0) {
     if data.ready {
@@ -29,7 +29,7 @@ VStack(spacing: 0) {
             .accessibility(l10n("Login.New.Email.Header"))
             .onChange { if newValue.kind != "delete" { authEmail.edit() } }
         ZStack(alignment: .top) {
-            ErrorLabel(text: errorText(data.lastError), shown: data.error != "")
+            ErrorLabel(text: errorText(data.error ?? data.latestFailure), shown: data.error != nil)
         }.padding(top: 10).frame(height: 40).fillWidth()
         Button {
             Text(l10n("Login.Next")).font(size: 14, weight: .medium).color(.accentText).lineLimit(1).textAlign(.center).offsetY(-1)

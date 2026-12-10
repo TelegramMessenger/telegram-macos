@@ -23,8 +23,10 @@ final class SimilarChannelsFlowTests: XCTestCase {
             }
             var root = URL(fileURLWithPath: #filePath)
             for _ in 0..<4 { root.deleteLastPathComponent() }
-            let source = try String(contentsOf: root.appendingPathComponent("PeerInfoUI/Sources/PeerInfoUI/Loom/channel.similar.loom"), encoding: .utf8)
-            let document = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
+            let path = root.appendingPathComponent("PeerInfoUI/Sources/PeerInfoUI/Loom/channel.similar.loom")
+            let prelude = try LoomCompiler.PreparedPrelude(LoomPrelude.telegram)
+            let binary = try XCTUnwrap(LoomScreenBuild.compile(file: path, prelude: prelude, libraries: libraries).binary)
+            let document = try Document(data: binary)
             let runtime = LoomRuntime(document: document, lazy: false, libraries: libraries, trust: .app)
             runtime.activateSources()
             _ = runtime.flush()
@@ -33,7 +35,6 @@ final class SimilarChannelsFlowTests: XCTestCase {
 
         func show(_ runtime: LoomRuntime, channels: [Value], premium: Bool = false, themed: Bool = false) {
             publish?(.record([
-                "available": .bool(true),
                 "channels": .list(channels),
                 "isPremium": .bool(premium),
                 "limit": .int(100),
@@ -49,11 +50,9 @@ final class SimilarChannelsFlowTests: XCTestCase {
             "id": .string(id),
             "title": .string(title),
             "status": .string(status),
-            "avatar": .string("peer:\(id)"),
-            "mark": .string(""),
-            "markWidth": .int(16),
-            "leftMark": .string(""),
+            "avatar": .string("peer:" + id),
             "trust": .string(""),
+            "verificationIcon": .bool(false),
         ])
     }
 
@@ -72,6 +71,8 @@ final class SimilarChannelsFlowTests: XCTestCase {
         fixture.show(runtime, channels: [first, second])
         XCTAssertEqual(elements(runtime.root).map(\.style.id).filter { !$0.isEmpty }, ["1001", "1002", "premium"])
         let row = try XCTUnwrap(elements(runtime.root).first { $0.style.id == "1002" })
+        XCTAssertTrue(elements(runtime.root).contains { $0.style.text == "156.4K Subscribers" })
+        XCTAssertTrue(elements(row).contains { $0.style.text == "42 Subscribers" })
         runtime.perform(action: try XCTUnwrap(row.style.onTap), on: row)
         XCTAssertEqual(fixture.opened, ["1002"])
 

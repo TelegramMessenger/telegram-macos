@@ -83,7 +83,9 @@ final class LoomOverrideReloadTests: XCTestCase {
         XCTAssertEqual(first.document.title, "first")
         XCTAssertEqual(second.document.title, "first")
         XCTAssertEqual(compiles.counts.main, 0, "opening screens with an unchanged override compiles nothing on the main thread")
-        XCTAssertTrue(FileManager.default.fileExists(atPath: directory.appendingPathComponent("test.reload.default.loom").path))
+        let defaultTemplatePath = directory.appendingPathComponent("test.reload.default.loom").path
+        wait { FileManager.default.fileExists(atPath: defaultTemplatePath) }
+        XCTAssertTrue(FileManager.default.fileExists(atPath: defaultTemplatePath))
 
         _ = first.view
         try writeOverride("second")

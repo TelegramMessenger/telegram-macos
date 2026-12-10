@@ -6,7 +6,7 @@ import CoreText
 import Metal
 import MetalEngine
 import WalletContext
-import TelegramMedia
+import LottiePlayer
 import TelegramTheme
 import TelegramContext
 import SceneEffects
@@ -909,6 +909,9 @@ final class WalletAmountInputView: NSView, NSTextViewDelegate {
             finishMotion()
         }
         if value == nil {
+            if window?.firstResponder === inputView {
+                inputView.updateInsertionPointStateAndRestartTimer(true)
+            }
             #if arch(arm64)
             diamondView.updateOpeningScale(nil)
             #endif
@@ -1073,12 +1076,15 @@ final class WalletAmountInputView: NSView, NSTextViewDelegate {
         inputView.setSelectedRange(NSRange(location: inputView.string.length, length: 0))
     }
 
-    private func focusInput() {
+    @discardableResult
+    private func focusInput() -> Bool {
         let wasUpdating = updating
         updating = true
         defer { updating = wasUpdating }
-        window?.makeFirstResponder(inputView)
+        guard let window, window.makeFirstResponder(inputView) else { return false }
         setCursorToEnd()
+        inputView.updateInsertionPointStateAndRestartTimer(true)
+        return true
     }
 
     private func autofocusIfNeeded() {
@@ -1086,7 +1092,9 @@ final class WalletAmountInputView: NSView, NSTextViewDelegate {
             return
         }
         didAutofocus = true
-        focusInput()
+        if !focusInput() {
+            didAutofocus = false
+        }
     }
 
     public override func viewDidMoveToWindow() {

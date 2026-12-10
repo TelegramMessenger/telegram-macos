@@ -228,6 +228,80 @@ final class NewsHomeViewTests: XCTestCase {
         XCTAssertTrue(try XCTUnwrap(view.element(id: "tabs")).style.disabled)
     }
 
+    private final class DropLayer: LoomHostedLayer {
+        let layer = CALayer()
+        let playsMedia = true
+        var size = CGSize.zero
+        var playable = false
+        var image = ""
+        var updates = 0
+
+        func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {
+            self.size = size
+            image = element.style.image
+            updates += 1
+        }
+
+        func setPlayable(_ playable: Bool) {
+            self.playable = playable
+        }
+    }
+
+    func testThePullDropHostsItsIconLayerAtItsSizeAndPlaysIt() throws {
+        let libraries = LoomTelegramLibraries.registry()
+        NewsHomeDocument.registerDefaults(libraries)
+        var publishRefresh: ((Value) -> Void)?
+        libraries.implementSource("newsList.refresh") { args, _, update in
+            if args[0].asInt == 0 { publishRefresh = update }
+            update(NewsHomeDocument.refresh(phase: "idle"))
+            return {}
+        }
+        libraries.implementSource("newsList.chrome") { _, _, update in
+            update(NewsHomeDocument.chrome(top: 136, bottom: 0))
+            return {}
+        }
+        var drops: [DropLayer] = []
+        var context = LoomUIContext(theme: .light, localize: { $0 })
+        context.libraries = libraries
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 520, height: 600), styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let view = LoomView(document: try NewsHomeDocument.document(libraries: libraries), context: context, initialState: ["width": .int(520), "height": .int(600)], frame: CGRect(x: 0, y: 0, width: 520, height: 600), media: { _, _ in nil }, layers: { element in
+            guard element.style.image.hasPrefix("news-drop:") else { return nil }
+            let drop = DropLayer()
+            drops.append(drop)
+            return drop
+        }, trust: .app)
+        view.nativesFollowAncestorScale = true
+        window.contentView = view
+        self.window = window
+        view.updateNow()
+        let publish = try XCTUnwrap(publishRefresh)
+        publish(NewsHomeDocument.refresh(phase: "pull", gap: 10))
+        view.updateNow()
+        view.refreshInlinePlayback()
+        let drop = try XCTUnwrap(drops.last)
+        XCTAssertEqual(drop.image, "news-drop:rest")
+        XCTAssertEqual(drop.size, CGSize(width: 28, height: 28))
+        XCTAssertNotNil(drop.layer.superlayer)
+        XCTAssertEqual(drop.layer.frame.size, CGSize(width: 28, height: 28))
+        XCTAssertTrue(drop.playable)
+        for gap in [11.0, 12, 13] {
+            publish(NewsHomeDocument.refresh(phase: "pull", gap: gap))
+            view.updateNow()
+        }
+        XCTAssertEqual(drops.count, 1)
+        XCTAssertEqual(drop.updates, 1)
+        publish(NewsHomeDocument.refresh(phase: "loading"))
+        view.updateNow()
+        view.refreshInlinePlayback()
+        let pop = try XCTUnwrap(drops.last)
+        XCTAssertEqual(drops.count, 2)
+        XCTAssertEqual(pop.image, "news-drop:pop")
+        XCTAssertEqual(pop.size, CGSize(width: 28, height: 28))
+        XCTAssertNotNil(pop.layer.superlayer)
+        XCTAssertTrue(pop.playable)
+    }
+
     func testASwipeFromTheMiddleOfARowPagesAndOneFromItsEdgeReveals() throws {
         let (view, ledger) = try make()
         let row = CGPoint(x: 260, y: 136 + 40)

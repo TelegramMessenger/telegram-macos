@@ -1,6 +1,6 @@
 import XCTest
 import TelegramCore
-@testable import InstantPageUI
+@testable import InstantPageRendering
 
 private func makePage(_ blocks: [InstantPageBlock]) -> InstantPage {
     return InstantPage(blocks: blocks, media: [:], isComplete: true, rtl: false, url: "", views: nil)

@@ -7,8 +7,8 @@ import TelegramContext
 import TelegramTheme
 import Localization
 import LocalAnimations
-import SelectPeersUI
 import AlertsUI
+import LockdownDialogs
 import LockdownMode
 
 extension PeerInfoController {
@@ -142,7 +142,7 @@ extension PeerInfoController {
         case let .mute(isMuted):
             arguments.toggleNotifications(isMuted)
         case .invite:
-            presentBotInvitePicker(context: context, window: context.window, bot: user)
+            PeerInfoUIHooks.shared.presentBotInvitePicker(context, context.window, user)
         case .share:
             if let username = user.addressName {
                 arguments.botShare(username)

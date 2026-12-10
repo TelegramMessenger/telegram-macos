@@ -1099,7 +1099,10 @@ public final class DocumentClient {
                     self.timeout?.cancel()
                     self.timeout = nil
                     self.active = nil
-                    if let surface { request.surface = surface }
+                    if let surface {
+                        IOSurfaceRemoveAllValues(surface)
+                        request.surface = surface
+                    }
                     if case .pdfNatural = request.operation { self.awaitingNaturalDelivery = request.id }
                     self.finish(request, reply: data, pixels: pixels)
                     self.pump()

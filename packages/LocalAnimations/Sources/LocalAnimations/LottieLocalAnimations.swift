@@ -1,6 +1,6 @@
 import Cocoa
 import TelegramCore
-import TelegramMedia
+import LottiePlayer
 import Postbox
 import SwiftSignalKit
 import TelegramMediaResources

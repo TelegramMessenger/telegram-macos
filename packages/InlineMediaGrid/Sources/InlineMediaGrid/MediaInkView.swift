@@ -6,7 +6,9 @@ import TGUIKit
 import Localization
 import TelegramContext
 import TelegramTheme
-import TelegramMediaUtils
+import TelegramMediaImages
+import GIFContainer
+import MediaFetchPolicy
 
 
 public final class CornerMaskLayer : SimpleShapeLayer {

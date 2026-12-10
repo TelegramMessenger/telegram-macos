@@ -8,12 +8,13 @@ import blockedPeers
 import peers
 import ui
 
-state data = ["ready": false, "loading": true, "canLoadMore": false, "ids": [], "removing": []] from blockedPeers.state()
+state data = ["ids": []] from blockedPeers.state()
 state list = [] from peers.get(data.ids)
 state editing = false
 state bar = [["id": "edit", "title": "Navigation.Edit", "hidden": true]]
 state menuId = ""
 
+func ready() = data.loading != nil
 func editBar() = [["id": "edit", "title": editing ? "Navigation.Done" : "Navigation.Edit", "hidden": count(data.ids) == 0]]
 
 on change(name) {
@@ -38,13 +39,13 @@ on menuPicked(action) {
 }
 on loadMore(id) { blockedPeers.loadMore() }
 
-if data.ready && count(data.ids) == 0 {
+if ready() && count(data.ids) == 0 {
     FillScreen(bottom: 0) {
         EmptyState(text: l10n("BlockedPeers.EmptyDescrpition"), loading: data.loading)
     }
 } else {
     SettingsScreen {
-        if data.ready {
+        if ready() {
             SectionGap()
             Card {
                 List(spacing: 0) {

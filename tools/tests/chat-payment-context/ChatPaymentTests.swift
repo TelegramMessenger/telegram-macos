@@ -31,13 +31,48 @@ protocol AccountContextProtocol: AnyObject { var engine: Engine { get }; var pee
 final class Context: AccountContextProtocol {
     let engine: Engine
     let peerId: PeerId = 1
-    let window = Window(), account = Account()
-    init(_ owner: Int = 1) { engine = Engine(owner) }
+    let window = Window()
+    let account: Account
+    init(_ owner: Int = 1) {
+        let account = Account()
+        self.account = account
+        engine = Engine(owner, data: EngineData(postbox: account.postbox))
+    }
 }
 final class Window {}
 final class Account { let postbox = Postbox() }
-final class Engine { let owner: Int; let payments = Payments(); init(_ owner: Int) { self.owner = owner } }
+final class Engine {
+    let owner: Int
+    let payments = Payments()
+    let data: EngineData
+    init(_ owner: Int, data: EngineData) {
+        self.owner = owner
+        self.data = data
+    }
+}
+
+struct PostboxPeerQuery { let id: PeerId }
+
+enum TelegramEngine {
+    enum EngineData {
+        enum Item {
+            enum Peer { typealias Peer = PostboxPeerQuery }
+        }
+    }
+}
+
+struct EngineData {
+    let postbox: Postbox
+
+    func get(_ query: PostboxPeerQuery) -> Signal<Peer?, NoError> {
+        postbox.transaction { $0.getPeer(query.id) } |> take(1)
+    }
+}
+
 struct Peer: Equatable { let id: PeerId }
+extension Peer {
+    func _asPeer() -> Peer { self }
+}
 struct BotPaymentReceipt: Equatable { let botPaymentId: PeerId }
 enum PaymentError: Error { case generic }
 struct TelegramMediaInvoice: Equatable { var currency = XTR; var receiptMessageId: MessageId? }

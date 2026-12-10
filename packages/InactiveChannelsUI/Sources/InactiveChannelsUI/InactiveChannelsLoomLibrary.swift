@@ -1,8 +1,8 @@
-import AlertsUI
+import LockdownDialogs
 import AppAnalytics
 import Cocoa
 import Foundation
-import HiddenChats
+import HiddenChatHooks
 import InputDataUI
 import LoomCore
 import LoomTelegram
@@ -34,7 +34,7 @@ enum InactiveChannelsLoomLibrary {
     static func make(context: any AccountContextProtocol, analyticsContext: AnalyticsContext?) -> LoomLibraries {
         let channels = combineLatest(
             context.engine.peers.inactiveChannelList() |> delay(0.5, queue: .mainQueue()),
-            HiddenChatsContext.context(for: context.account).visibility
+            FeatureHiddenChatsHooks.context(for: context.account).visibility
         )
         |> map { channels, visibility -> [InactiveChannelsPeer]? in
             channels.filter { visibility.isVisible($0.peer.id) }.map {

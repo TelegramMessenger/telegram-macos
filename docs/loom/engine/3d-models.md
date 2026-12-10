@@ -48,7 +48,7 @@ Model3DAsset (shared in ModelLibrary) ──▶ AnimationPlayer3D (per node) ─
 | Max texture dimension | 1,024 px | 512 px | 256 px |
 | Max texture bytes | 48 MiB | 8 MiB | 4 MiB |
 | Max joints | 256 | 128 | 64 |
-| Max animation clips | 64 | 32 | 16 |
+| Max animation clips | 64 | 64 | 16 |
 | Max keyframes per track | 16,384 | 4,096 | 2,048 |
 | Max total keyframes | 500,000 | 65,536 | 16,384 |
 | Max events per clip | 256 | 64 | 32 |
@@ -184,7 +184,7 @@ Plugins may bundle `.glb`, `.gltf`, `.usdz` and `.obj` files under `assets/`. Bu
 
 - **Integrity verification:** every `.glb` / `.gltf` / `.usdz` / `.obj` asset requires a verified SHA-256 hash—either per-asset in `plugin.json` (`"assetHashes": { "assets/hero.usdz": "<64-hex-sha256>" }`) or via package-level `integrity.sha256`. Any mismatch rejects the package.
 - **Executable & bytecode blocking:** `.loomb`, `.metallib`, `.dylib`, `.so`, `.scn`, and scripts are rejected by path rules. Raw bytes are additionally inspected to reject Mach-O, ELF, `#!`, `LOOM`, and `MTLB` magic headers, non-ZIP `.usdz` files, `.glb` files without the `glTF` magic and container version 2, `.gltf` files that are not NUL-free JSON objects, and NUL bytes inside `.obj` files.
-- **Size caps:** max 4 MiB per model file, max 6 MiB total raw model assets, max 16 models per package, max 16 MiB per imported payload (`ModelPreviewLimits.plugin`), max 32 MiB total imported payloads across the package.
+- **Size caps:** max 4 MiB per model file, max 6 MiB total raw model assets, max 16 models per package with at most 32 animation clips each (32 models with up to 64 clips each when `minimumEngineVersion` is 1.8.0 or higher), max 16 MiB per imported payload (`ModelPreviewLimits.plugin`), max 32 MiB total imported payloads across the package.
 - The package checks all source asset hashes and sizes before requesting an XPC import on install or reload. `ModelPreviewService` uses its plugin-specific format and size limits. The app validates the returned payload again and keeps it in memory. The model resolver uses package-relative names. Plugin model bytes are excluded from the image decoder, and queries resolve against the calling view. `Scene3D` is permitted in foreground plugin views with shaders, physics, and particles disabled.
 
 ## Demo, Gallery, Fuzzing, and Performance

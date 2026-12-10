@@ -13,11 +13,13 @@ meta analytics = "media_player.playlist"
 meta scrollState = "offset"
 
 import audioPlaylist
+import playlist from "./audio.playlist.presentation.loom"
 import media
 import ui
 
 state tracks = nil from audioPlaylist.tracks()
-state playback = nil from audioPlaylist.playback()
+state playbackData = nil from audioPlaylist.playback()
+state playback = nil
 state saved = nil from audioPlaylist.savedIds()
 state offset = 0
 state scrollPosition = 0 from audioPlaylist.scrollPosition(offset)
@@ -41,15 +43,18 @@ func menuItems(isSaved) = [
 on change(name) {
     if name == "tracks" && !anchored && tracks != nil && tracks.anchor != "" {
         anchored = true
-        if tracks.anchorIndex != nil {
-            audioPlaylist.scrollToTrack(max(0, 20 + 50 * tracks.anchorIndex - 25), nil)
+        let index = playlist.trackIndex(tracks.items, tracks.anchor)
+        if index >= 0 {
+            audioPlaylist.scrollToTrack(max(0, 20 + 50 * index - 25), nil)
         }
     }
-    if name == "tracks" {
-        reorderedItems = nil
-    }
-    if name == "playback" {
-        scrubbed = nil
+    if name == "tracks" { reorderedItems = nil }
+    if name == "playbackData" {
+        let current = playlist.playback(playbackData)
+        if current != playback {
+            playback = current
+            scrubbed = nil
+        }
     }
     if name == "scrollPosition" {
         if tracks.mode == "chat" && tracks.hasLater && scrollPosition < previousOffset && scrollPosition <= 20 + 50 * floor((count(tracks.items) + 1) / 6) {
@@ -66,8 +71,8 @@ on scrollEnd() {
 }
 
 on steppedToTrack(id) {
-    let item = first(filterEq(tracks.items, "id", id))
-    if item != nil { audioPlaylist.scrollToTrack(20 + 50 * item.index, id) }
+    let index = playlist.trackIndex(tracks.items, id)
+    if index >= 0 { audioPlaylist.scrollToTrack(20 + 50 * index, id) }
 }
 
 on key(name) {

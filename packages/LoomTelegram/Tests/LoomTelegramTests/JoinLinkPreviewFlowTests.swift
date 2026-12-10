@@ -26,7 +26,7 @@ final class JoinLinkPreviewFlowTests: XCTestCase {
         let source = try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
         let libraries = LoomTelegramLibraries.registry()
         let people: [Value] = (0..<participants).map {
-            .record(["avatar": .string("member.\($0)"), "name": .string("Member \($0)")])
+            .record(["kind": .string("user"), "firstName": .string("Member \($0)")])
         }
         libraries.implementSource("inviteJoin.preview") { _, _, update in
             update(.record(["title": .string("Telegram Community"), "count": .int(count), "participants": .list(people)]))
@@ -70,10 +70,10 @@ final class JoinLinkPreviewFlowTests: XCTestCase {
         XCTAssertEqual(element(runtime, "participants")?.style.accessibilityValue, .string("Member 0, Member 1, Member 2, +7"))
         XCTAssertEqual(element(try screen(Calls(), count: 12_345), "group")?.style.accessibilityLabel, "Telegram Community\n12,345 members")
         XCTAssertEqual(element(try screen(Calls(), count: 1), "group")?.style.accessibilityLabel, "Telegram Community\n1 member")
-        XCTAssertNotNil(element(runtime, "member.0"))
-        XCTAssertNotNil(element(runtime, "member.1"))
-        XCTAssertNotNil(element(runtime, "member.2"))
-        XCTAssertNil(element(runtime, "member.3"))
+        XCTAssertNotNil(element(runtime, "joinLinkPreview:member:0"))
+        XCTAssertNotNil(element(runtime, "joinLinkPreview:member:1"))
+        XCTAssertNotNil(element(runtime, "joinLinkPreview:member:2"))
+        XCTAssertNil(element(runtime, "joinLinkPreview:member:3"))
         XCTAssertEqual(element(runtime, "remaining")?.style.image, "joinLinkPreview:remaining:7")
         XCTAssertNil(element(try screen(Calls(), count: 3), "remaining"))
         XCTAssertNil(element(try screen(Calls(), participants: 0), "participants"))

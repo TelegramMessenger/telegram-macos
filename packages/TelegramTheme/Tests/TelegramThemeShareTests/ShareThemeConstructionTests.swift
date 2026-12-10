@@ -8,10 +8,10 @@ import TelegramThemeShare
 import TGUIKit
 
 final class ShareThemeConstructionTests: XCTestCase {
-    private static func compiledShareCatalog() throws -> Bundle {
+    private static func compiledCatalog(for target: String) throws -> Bundle {
         let repo = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let catalog = repo.appendingPathComponent("TelegramShare/Assets.xcassets")
-        let bundle = FileManager.default.temporaryDirectory.appendingPathComponent("ShareCatalog-\(UUID().uuidString).bundle")
+        let catalog = repo.appendingPathComponent(target).appendingPathComponent("Assets.xcassets")
+        let bundle = FileManager.default.temporaryDirectory.appendingPathComponent("\(target)-Catalog-\(UUID().uuidString).bundle")
         let resources = bundle.appendingPathComponent("Contents/Resources")
         try FileManager.default.createDirectory(at: resources, withIntermediateDirectories: true)
         let info: NSDictionary = ["CFBundleIdentifier": "org.telegram.share-catalog-test", "CFBundlePackageType": "BNDL"]
@@ -27,13 +27,22 @@ final class ShareThemeConstructionTests: XCTestCase {
         return try XCTUnwrap(Bundle(url: bundle))
     }
 
+    func testAppThemeImageNamesResolveInTheAppCatalog() throws {
+        let catalog = try Self.compiledCatalog(for: "Telegram-Mac")
+        defer { try? FileManager.default.removeItem(at: catalog.bundleURL) }
+        let missing = TelegramThemeImage.allCases.filter { image in
+            catalog.image(forResource: NSImage.Name(image.rawValue)) == nil
+        }
+        XCTAssertEqual(missing, [])
+    }
+
     private static func pixel() -> CGImage {
         let context = CGContext(data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
         return context.makeImage()!
     }
 
     func testShareThemeBuildsFromTheShareCatalogAlone() throws {
-        let catalog = try ShareThemeConstructionTests.compiledShareCatalog()
+        let catalog = try Self.compiledCatalog(for: "TelegramShare")
         var missing = Set<String>()
         var unloadable = Set<String>()
         TelegramThemeHooks.install(TelegramThemeHooks(image: { image in

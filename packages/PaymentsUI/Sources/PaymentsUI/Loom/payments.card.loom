@@ -71,7 +71,7 @@ func expiryYear(date) = text.number(substring(date, 3, 5)) ?? 0
 func expired(date, year, month) = expiryYear(date) < year || (expiryYear(date) == year && expiryMonth(date) < month)
 func expiryError(date) = count(date) != 5 ? "" :
     expiryMonth(date) < 1 || expiryMonth(date) > 12 ? "Your_cards_expiration_month_is_invalid" :
-    form.month > 0 && expired(date, form.year, form.month) ? "Your_cards_expiration_year_is_invalid" : ""
+    form.month > 0 && expired(date, form.year % 100, form.month) ? "Your_cards_expiration_year_is_invalid" : ""
 func cardError(number, brand, date, code) = completeNumber(number, brand) && !validNumber(number, brand) ? "Your_cards_number_is_invalid" :
     expiryError(date) != "" ? expiryError(date) :
     showCVCError || (count(code) == cvcLength(brand) && text.digits(code) != code) ? "Your_cards_security_code_is_invalid" : ""
@@ -89,6 +89,13 @@ func hasNoPostalCodes(country) = contains([
 ], country)
 func postalText(input) = country == "US" ? text.digits(input) : hasNoPostalCodes(country) ? input : trimPostal(input)
 func postalCode(input) = utf16Prefix(postalText(substring(input, 0, 64)), 12)
+
+func tokenTitle(details) {
+    let masked = details.maskedNumber
+    let length = count(masked)
+    return masked == nil ? details.brand + "*" + details.last4 :
+        length > 4 && details.numericSuffix ? details.brand + " *" + substring(masked, length - 4) : masked
+}
 
 on input(id, value) {
     if !finished {
@@ -124,7 +131,7 @@ on input(id, value) {
 
 on open(id) {
     if id == "country" && hasCountry && !finished {
-        paymentCard.pickCountry("countryPicked", l10n("CheckoutInfo.ShippingInfoCountryPlaceholder"), country, form.countries)
+        paymentCard.pickCountry("countryPicked", l10n("CheckoutInfo.ShippingInfoCountryPlaceholder"), country, sortBy(form.countries, "title"))
     }
 }
 
@@ -184,7 +191,7 @@ on tokenized(id, token, error, cancelled) {
         pending = false
         if token != nil {
             finished = true
-            ui.done(["title": token.title, "data": token.data, "saveOnServer": saveInfo && !passwordMissing])
+            ui.done(["title": tokenTitle(token.details), "data": token.data, "saveOnServer": saveInfo && !passwordMissing])
         } else if cancelled != true {
             if error != nil { ui.info(error) }
             else { ui.info(l10n("Checkout.ErrorGeneric")) }
@@ -204,14 +211,14 @@ component CardNumber(text, image) {
                 .onChange { emit("input", "number", newValue) }.onTap { emit("submit", "number") }
         }.padding(leading: 40, top: 12, bottom: 11).fillWidth()
         VStack(spacing: 0) { Image(image).frame(width: 32, height: 21) }.padding(top: 7)
-    }.padding(h: 14).fillWidth()
+    }.padding(h: rowInset).fillWidth()
 }
 
 component BillingRow(label, id) {
     HStack(spacing: 0) {
         Text(label).font(.body).color(.text).padding(top: id == "country" ? 3 : 0, bottom: id == "country" ? 0 : 1).frame(width: 104).align(.leading)
         content
-    }.padding(h: 14).fillWidth()
+    }.padding(h: rowInset).fillWidth()
 }
 
 Screen {
@@ -241,7 +248,7 @@ Screen {
         Card {
             if hasCountry {
                 let label = l10n("CheckoutInfo.ShippingInfoCountryPlaceholder")
-                let selected = find(form.countries, item => item.id == country)
+                let selected = minBy(filter(form.countries, item => item.id == country), "title")
                 BillingRow(label: label, id: "country") {
                     Text(selected.title ?? label).font(.body).color(selected == nil ? "secondary" : "text").padding(top: 3)
                     Spacer()

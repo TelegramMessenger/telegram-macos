@@ -14,6 +14,8 @@ final class ScreenKeyRoutingTests: XCTestCase {
     ]
 
     static let routedNames = ["up", "down", "left", "right", "tab", "escape", "cmdR", "cmdT"] + (0...9).map { "cmd\($0)" }
+    static let hostRouted: Set<String> = ["plugin.composer.embedded"]
+
     static let takers: [String: Set<String>] = [
         "app.date_picker": ["escape"],
         "audio.playerlist": ["left", "right"],
@@ -29,6 +31,7 @@ final class ScreenKeyRoutingTests: XCTestCase {
         "premium.features": ["left", "right"],
         "premium.status": ["escape"],
         "quick.switcher": Set(["up", "down", "tab"] + (1...9).map { "cmd\($0)" }),
+        "share.modal": ["up", "down"],
         "stories.viewer": ["up", "down", "left", "right"],
         "wallet.collectible": ["left", "right"],
         "webapp.browser": Set(["cmdR", "cmdT"] + (0...9).map { "cmd\($0)" }),
@@ -102,6 +105,10 @@ final class ScreenKeyRoutingTests: XCTestCase {
         for url in screens {
             let id = url.deletingPathExtension().lastPathComponent
             let source = try String(contentsOf: url, encoding: .utf8)
+            if ScreenKeyRoutingTests.hostRouted.contains(id) {
+                XCTAssertTrue(source.contains("emit(\"pass\")"), "\(id) is hosted in a plain LoomView and passes keys through its host")
+                continue
+            }
             var passed = 0
             let runtime = try self.runtime(source, file: url, passes: { passed += 1 })
             let takesFieldKeys = runtime.document.handlers.contains { $0.name == "fieldKey" }

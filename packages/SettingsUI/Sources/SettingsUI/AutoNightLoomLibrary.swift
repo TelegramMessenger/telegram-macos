@@ -5,7 +5,6 @@ import Postbox
 import SwiftSignalKit
 import ThemeSettings
 import ColorPalette
-import Localization
 import InAppSettings
 import TelegramTheme
 import TelegramContext
@@ -13,7 +12,6 @@ import TelegramUtils
 import InputDataUI
 import AlertsUI
 import TelegramMediaUtils
-import WallpaperUI
 import LoomCore
 import LoomUI
 import LoomTelegram
@@ -35,34 +33,30 @@ public enum AutoNightLoomLibrary {
     }
 
     static func settingsRecord(_ settings: AutoNightThemePreferences) -> Value {
-        var sunrise = false, from: Int32 = 22, to: Int32 = 9, geo = "", latitude = 0.0, longitude = 0.0
+        let schedule: Value
+        let sun: Value
         switch settings.schedule {
-        case let .sunrise(lat, lon, localizedGeo):
-            sunrise = true
-            latitude = lat
-            longitude = lon
-            geo = localizedGeo ?? ""
-        case let .timeSensitive(f, t):
-            from = f
-            to = t
+        case let .sunrise(latitude, longitude, geo):
+            schedule = .record([
+                "kind": .string("sunrise"),
+                "latitude": .double(latitude),
+                "longitude": .double(longitude),
+                "geo": geo.map(Value.string) ?? .null,
+            ])
+            sun = SettingsHooks.shared.sunriseSunset(Date(), NSTimeZone.local, latitude, longitude).map {
+                .record([
+                    "sunset": .int(Int($0.sunset.timeIntervalSince1970)),
+                    "sunrise": .int(Int($0.sunrise.timeIntervalSince1970)),
+                ])
+            } ?? .null
+        case let .timeSensitive(from, to):
+            schedule = .record(["kind": .string("hours"), "from": .int(Int(from)), "to": .int(Int(to))])
+            sun = .null
         case .none:
-            break
+            schedule = .null
+            sun = .null
         }
-        let sun = sunrise ? SettingsHooks.shared.sunriseSunset(Date(), NSTimeZone.local, latitude, longitude) : nil
-        return .record([
-            "ready": .bool(true),
-            "scheduled": .bool(settings.schedule != nil),
-            "system": .bool(settings.systemBased),
-            "sunrise": .bool(sunrise),
-            "from": .int(Int(from)),
-            "to": .int(Int(to)),
-            "geo": .string(geo),
-            "hasSun": .bool(sun != nil),
-            "sunset": sun.map { .int(Int($0.sunset.timeIntervalSince1970)) } ?? .null,
-            "sunriseAt": sun.map { .int(Int($0.sunrise.timeIntervalSince1970)) } ?? .null,
-            "noLatitude": .bool(latitude == 0),
-            "noLongitude": .bool(longitude == 0),
-        ])
+        return .record(["ready": .bool(true), "schedule": schedule, "system": .bool(settings.systemBased), "sun": sun])
     }
 
     public static func make(context: any AccountContextProtocol) -> LoomLibraries {
@@ -88,26 +82,39 @@ public enum AutoNightLoomLibrary {
             }
             func send() {
                 guard let (appearance, settings, cloudThemes) = holder.last else { return }
-                var cloud = Array(cloudThemes.filter { $0.file != nil }.reversed())
-                if let selected = settings.theme.cloud?.cloud, !cloud.contains(where: { $0.id == selected.id }) {
-                    cloud.append(selected)
+                let selected = settings.theme.cloud?.cloud
+                let fileBacked = cloudThemes.filter { $0.file != nil }
+                let extra = selected.flatMap { selected in
+                    fileBacked.contains(where: { $0.id == selected.id }) ? nil : selected
                 }
-                let sources: [(key: String, source: ThemeSource)] = palettes.map { ($0.name, .local($0, nil)) } + cloud.map { (cloudKey($0), .cloud($0)) }
+                var thumbnailThemes = Array(fileBacked.reversed())
+                if let extra {
+                    thumbnailThemes.append(extra)
+                }
+                let sources: [(key: String, source: ThemeSource)] = palettes.map { ($0.name, .local($0, nil)) } + thumbnailThemes.map { (cloudKey($0), .cloud($0)) }
                 thumbnails.update(sources, presentation: appearance.presentation)
-                let selected: String
-                if let theme = settings.theme.cloud {
-                    selected = "c\(theme.cloud.id)"
-                } else {
-                    selected = palettes.first(where: { $0.parent == settings.theme.local.palette.parent })?.name ?? ""
+
+                func cloudRecord(_ theme: TelegramTheme) -> Value {
+                    let key = cloudKey(theme)
+                    return .record([
+                        "id": .string(key),
+                        "title": .string(theme.title),
+                        "hasFile": .bool(theme.file != nil),
+                        "image": .string(LoomThemeThumbnails.name(key)),
+                        "thumbnail": .bool((theme.file != nil || extra?.id == theme.id) && thumbnails.hasThumbnail(key)),
+                    ])
                 }
+
                 let local: [Value] = palettes.map {
-                    .record(["id": .string($0.name), "title": .string(localizedString("AppearanceSettings.ColorTheme.\($0.name)")), "image": .string(LoomThemeThumbnails.name($0.name))])
+                    .record(["id": .string($0.name), "parent": .string($0.parent.rawValue), "image": .string(LoomThemeThumbnails.name($0.name))])
                 }
-                let remote: [Value] = cloud.map {
-                    let key = cloudKey($0)
-                    return .record(["id": .string(key), "title": .string($0.title), "image": .string(LoomThemeThumbnails.name(key)), "loading": .bool(!thumbnails.hasThumbnail(key)), "platform": .bool($0.file == nil)])
-                }
-                let record: Value = .record(["items": .list(local + remote), "selected": .string(selected)])
+                let record: Value = .record([
+                    "local": .list(local),
+                    "cloud": .list(cloudThemes.map(cloudRecord)),
+                    "localParent": .string(settings.theme.local.palette.parent.rawValue),
+                    "cloudSelection": selected.map { .string(cloudKey($0)) } ?? .null,
+                    "extraCloud": extra.map(cloudRecord) ?? .null,
+                ])
                 guard record != holder.sent else { return }
                 holder.sent = record
                 emit(record)

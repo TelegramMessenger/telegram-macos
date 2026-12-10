@@ -14,6 +14,7 @@ state clockRunning = false
 state timestamp = nil from time.now(300, clockRunning)
 state finished = false
 
+func isPremium() = status.peerPremium ?? status.accountPremium
 func cooldownRemaining() = status.cooldownUntil == nil ? 0 : (timestamp == nil ? status.cooldownUntil : max(0, status.cooldownUntil - floor(timestamp + status.timeDifference)))
 func cooldownText(seconds) = seconds >= 604800 ? l10n("Timer.Weeks_other", ceil(seconds / 604800))
     : seconds > 86400 ? l10n("Timer.Days_other", ceil(seconds / 86400))
@@ -22,7 +23,7 @@ func cooldownText(seconds) = seconds >= 604800 ? l10n("Timer.Weeks_other", ceil(
 
 on change(slot) {
     if slot == "status" {
-        clockRunning = !finished && status.isPremium && cooldownRemaining() > 0
+        clockRunning = !finished && isPremium() && cooldownRemaining() > 0
     } else if slot == "timestamp" && cooldownRemaining() == 0 {
         clockRunning = false
     }
@@ -30,7 +31,7 @@ on change(slot) {
 
 on primary() {
     if status != nil && !finished {
-        if !status.isPremium {
+        if !isPremium() {
             storyStealthMode.openPremium()
         } else if cooldownRemaining() == 0 {
             finished = true
@@ -60,7 +61,7 @@ component StealthBenefit(icon, heading, detail) {
 ScrollView {
     if status != nil {
         let remaining = cooldownRemaining()
-        let buttonTitle = !status.isPremium ? l10n("Story.StealthMode.Button.Unlock")
+        let buttonTitle = !isPremium() ? l10n("Story.StealthMode.Button.Unlock")
             : remaining > 0 ? l10n("Story.StealthMode.Button.Available", cooldownText(remaining))
             : l10n("Story.StealthMode.Button.Enable")
         ZStack(alignment: .topLeading) {
@@ -69,7 +70,7 @@ ScrollView {
                 Spacer().frame(height: 20)
                 Text(l10n("Story.StealthMode.Title")).font(size: 15, weight: .medium).color(.text).id("heading")
                 Spacer().frame(height: 10)
-                Text(l10n(status.isPremium ? "Story.StealthMode.Info.Text" : "Story.StealthMode.Info.Subscribe"))
+                Text(l10n(isPremium() ? "Story.StealthMode.Info.Text" : "Story.StealthMode.Info.Subscribe"))
                     .font(size: 13).color(.secondary).textAlign(.center).frame(maxWidth: 300).id("explanation")
                 Spacer().frame(height: 34)
                 VStack(spacing: 24, alignment: .leading) {
@@ -78,7 +79,7 @@ ScrollView {
                 }.frame(minWidth: 236)
                 Spacer().frame(height: 34)
                 TextButton(title: buttonTitle, size: 13, weight: .medium, color: .accentText, background: .accent,
-                    radius: 20, width: 340, height: 40, scale: 1.03, enabled: !finished && (!status.isPremium || remaining == 0))
+                    radius: 20, width: 340, height: 40, scale: 1.03, enabled: !finished && (!isPremium() || remaining == 0))
                     .padding(bottom: 2).pixelCenter("round").id("stealthAction").onTap { emit("primary") }
             }.padding(top: 22, bottom: 20).fillWidth().pixelCenter("round")
             ImageButton(image: "icon.glassClose", width: 36, height: 36, scale: 1.03)

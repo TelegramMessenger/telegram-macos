@@ -20,6 +20,12 @@ public enum WalletTransactionOrigin {
 
 @available(macOS 10.15, *)
 public func WalletTransactionController(context: any AccountContextProtocol, environment: WalletUIEnvironment, walletContext: WalletContext, subject: WalletTransactionSubject, origin: WalletTransactionOrigin = .wallet, decryptCommentOnOpen: Bool = false, transferAnimation: WalletSendTransferAnimation? = nil, onSuccess: (() -> Void)? = nil) -> ModalViewController? {
+    makeWalletTransactionController(context: context, environment: environment, walletContext: walletContext, subject: subject,
+                                    origin: origin, decryptCommentOnOpen: decryptCommentOnOpen, transferAnimation: transferAnimation, onSuccess: onSuccess)
+}
+
+@available(macOS 10.15, *)
+func makeWalletTransactionController(context: any AccountContextProtocol, environment: WalletUIEnvironment, walletContext: WalletContext, subject: WalletTransactionSubject, origin: WalletTransactionOrigin = .wallet, decryptCommentOnOpen: Bool = false, transferAnimation: WalletSendTransferAnimation? = nil, onSuccess: (() -> Void)? = nil, source: WalletStakingSource? = nil) -> ModalViewController? {
     guard let base = (context as? LoomUIContextProviding)?.loomUI else { return nil }
     let built = WalletTransactionLoomLibrary.make(
         baseEnvironment: base,
@@ -30,7 +36,8 @@ public func WalletTransactionController(context: any AccountContextProtocol, env
         origin: origin,
         decryptCommentOnOpen: decryptCommentOnOpen,
         transferAnimation: transferAnimation,
-        onSuccess: onSuccess
+        onSuccess: onSuccess,
+        source: source
     )
     return LoomScreens.make(
         .bundled(id: "wallet.transaction", bundle: .module),

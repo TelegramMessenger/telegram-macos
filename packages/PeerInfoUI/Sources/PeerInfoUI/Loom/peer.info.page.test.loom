@@ -1,0 +1,74 @@
+test "Empty, single and mixed native rows keep their order and heights" {
+    expect(!element("peerinfo-row:1").exists)
+    set(rows: [["id": 1, "media": "peerinfo-row:1", "height": 19, "separator": true, "clearBackground": true]])
+    expect(element("peerinfo-row:1").frame.y == 0 && element("peerinfo-row:1").frame.height == 19)
+    set(rows: [
+        ["id": 2, "media": "peerinfo-row:2", "height": 21, "separator": true, "clearBackground": false],
+        ["id": 3, "media": "peerinfo-row:3", "height": 22],
+        ["id": 4, "media": "peerinfo-row:4", "height": 23],
+        ["id": 5, "media": "peerinfo-row:5", "height": 60],
+        ["id": 1, "media": "peerinfo-row:1", "height": 19, "separator": true, "clearBackground": true]
+    ])
+    expect(element("peerinfo-row:2").frame.y == 0 && element("peerinfo-row:2").frame.height == 21)
+    expect(element("peerinfo-row:3").frame.y == 21 && element("peerinfo-row:3").frame.height == 22)
+    expect(element("peerinfo-row:4").frame.y == 43 && element("peerinfo-row:4").frame.height == 23)
+    expect(element("peerinfo-row:5").frame.y == 66 && element("peerinfo-row:5").frame.height == 60)
+    expect(element("peerinfo-row:1").frame.y == 126 && element("peerinfo-row:1").frame.height == 19)
+}
+
+test "Info and edit cards use the same pixel floor at both backing scales" {
+    set(rows: [
+        ["id": 1, "media": "peerinfo-row:1", "height": 30, "viewportWidth": 401.5, "backingScale": 1,
+         "card": ["width": 380, "rows": [["id": "one", "kind": "header", "height": 30]]]],
+        ["id": 2, "media": "peerinfo-row:2", "height": 30, "viewportWidth": 401.5, "backingScale": 2,
+         "card": ["width": 380, "rows": [["id": "two", "kind": "header", "height": 30]]]],
+        ["id": 3, "media": "peerinfo-row:3", "height": 30, "viewportWidth": 399.5, "backingScale": 2,
+         "edit": ["key": "three/", "width": 400, "cards": []]],
+        ["id": 4, "media": "peerinfo-row:4", "height": 30, "viewportWidth": 400, "backingScale": 2,
+         "edit": ["key": "four/", "width": 400, "cards": []]]
+    ])
+    expect(element("one").frame.x == 10 && element("one").frame.width == 380)
+    expect(element("two").frame.x == 10.5 && element("two").frame.width == 380)
+    expect(element("three/body").frame.x == -0.5 && element("three/body").frame.width == 400)
+    expect(element("four/body").frame.x == 0 && element("four/body").frame.width == 400)
+}
+
+test "Cover pattern requires both the request and a native layer" {
+    expect(!element("peerHeader:profileGradient").exists && !element("peerHeader:profilePattern").exists)
+    set(profileBackdrop: [
+        "pattern": true, "hasPatternLayer": false, "nativeLighting": false,
+        "colors": ["#00000000", "#00000000", "#00000000"], "x": 0, "y": 0,
+        "w": 401.5, "h": 600, "viewportW": 401.5, "viewportH": 600
+    ])
+    expect(element("peerHeader:profileGradient").exists && !element("peerHeader:profilePattern").exists)
+    set(profileBackdrop: [...profileBackdrop, "colors": ["#ea0000ff", "#ea0000ff", "#ff0000ff"], "pattern": false, "hasPatternLayer": true])
+    expect(element("peerHeader:profileGradient").exists && !element("peerHeader:profilePattern").exists)
+    set(profileBackdrop: [...profileBackdrop, "colors": ["#ea0000ff", "#3b00bfff", "#0000ffff"], "pattern": true])
+    expect(element("peerHeader:profileGradient").exists && element("peerHeader:profilePattern").exists)
+    set(profileBackdrop: [...profileBackdrop, "nativeLighting": true])
+    expect(!element("peerHeader:profileGradient").exists && element("peerHeader:profilePattern").exists)
+}
+
+test "Inline and pinned identity keep visibility, RTL text and action arguments" {
+    set(rows: [["id": 6, "media": "peerinfo-row:6", "height": 100]],
+        header: ["media": "peerinfo-row:6", "height": 100, "width": 401.5, "viewportH": 600])
+    expect(!element("peerHeader:identity").exists)
+    set(inlineHeaderIdentity: ["top": 12, "cx": 200, "nameY": 40, "statusY": 60, "scale": 2])
+    expect(element("peerHeader:identity").visible)
+    set(inlineHeaderIdentity: nil, pinnedHeaderVisible: false,
+        pinnedHeaderIdentity: ["top": 12, "cx": 200, "nameY": 40, "statusY": 60, "scale": 2])
+    expect(!element("peerHeader:identity").exists)
+    set(pinnedHeaderVisible: true)
+    expect(element("peerHeader:identity").visible)
+    set(pinnedHeaderIdentity: nil)
+    expect(!element("peerHeader:identity").exists)
+    set(inlineHeaderIdentity: [
+        "top": 12, "cx": 200, "nameY": 40, "statusY": 60, "scale": 2,
+        "name": ["w": 220, "h": 18, "spans": [["text": "الاسم الطويل جدا لاختبار ترتيب النص من اليمين إلى اليسار"]]]
+    ])
+    expect(element("peerHeader:identity:name").text == "الاسم الطويل جدا لاختبار ترتيب النص من اليمين إلى اليسار")
+    handle("pillTap", args: ["peerHeader:pill:verify"])
+    expectEvent("headerPill", args: ["peerHeader:pill:verify"])
+    handle("scrollEnd")
+    expectEvent("loadMore", args: [])
+}

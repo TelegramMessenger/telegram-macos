@@ -4,11 +4,11 @@ import LoomCompiler
 import LoomTelegram
 
 final class DownloadsFlowTests: XCTestCase {
-    private func file(_ id: String, status: String, progress: Double = 0, canSave: Bool = true, canForward: Bool = true) -> Value {
+    private func file(_ id: String, status: String, progress: Double = 0, copyProtected: Bool = false, canForward: Bool = true) -> Value {
         .record([
-            "id": .string(id), "name": .string("\(id).pdf"), "meta": .string("1 MB • Nov 14"), "thumb": .string("media:\(id)"),
-            "preview": .bool(false), "status": .string(status), "progress": .double(progress),
-            "canSave": .bool(canSave), "canForward": .bool(canForward), "label": .string("\(id).pdf"),
+            "id": .string(id), "fileName": .string("\(id).pdf"), "sizeText": .string("1 MB"), "date": .string("Nov 14"),
+            "thumb": .string("media:\(id)"), "previewCount": .int(0), "status": .string(status), "progress": .double(progress),
+            "copyProtected": .bool(copyProtected), "canForward": .bool(canForward),
         ])
     }
 
@@ -56,7 +56,7 @@ final class DownloadsFlowTests: XCTestCase {
         _ = runtime.flush()
         XCTAssertNil(find("recentHeader", in: runtime.root))
 
-        push?(.record(["ready": .bool(true), "active": .list([file("d1", status: "fetching", progress: 0.4)]), "recent": .list([file("r1", status: "local"), file("r2", status: "local", canSave: false, canForward: false)])]))
+        push?(.record(["ready": .bool(true), "active": .list([file("d1", status: "fetching", progress: 0.4)]), "recent": .list([file("r1", status: "local"), file("r2", status: "local", copyProtected: true, canForward: false)])]))
         _ = runtime.flush()
         XCTAssertNotNil(find("recentHeader", in: runtime.root))
         XCTAssertEqual(count("d1", in: runtime.root), 1)

@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[3]
 
 class WebMFrameRateTests(unittest.TestCase):
     def test_playback_uses_stream_rate_truncated_like_beta(self):
-        source = (ROOT / 'packages/TelegramMedia/Sources/IsolatedVideoSource.swift').read_text()
+        source = (ROOT / 'packages/LottiePlayer/Sources/LottiePlayer/IsolatedVideoSource.swift').read_text()
         expression = source.split('self.framerate = ', 1)[1].split('\n', 1)[0]
         program = '''import Foundation
 struct Info { let frameRate: Double }

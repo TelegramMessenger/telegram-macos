@@ -1,0 +1,154 @@
+test "Empty editor takes shortcuts in the existing action order" {
+    expect(element("canvas").visible && element("reset").visible)
+    expect(element("done").text == "Done" && !element("tool-cutout").exists)
+    expect(element("cancel").frame.x < element("tool-rotate").frame.x)
+    expect(element("tool-rotate").frame.x < element("tool-flip").frame.x)
+    expect(element("tool-flip").frame.x < element("tool-draw").frame.x)
+    expect(element("tool-draw").frame.x < element("tool-sizes").frame.x)
+    expect(element("tool-sizes").frame.x < element("done").frame.x)
+
+    handle("windowShortcut", args: ["rotate", false])
+    expectCall("editImage.rotate", args: [], count: 1)
+    handle("windowShortcut", args: ["draw", false])
+    expectCall("editImage.openDraw", args: [], count: 1)
+    handle("windowShortcut", args: ["delete", false])
+    expectCall("editImage.deleteSelectedImage", args: [], count: 1)
+    handle("windowShortcut", args: ["undo", false])
+    expectCall("editImage.undo", args: [], count: 1)
+    handle("windowShortcut", args: ["redo", true])
+    expectCall("editImage.redo", args: [], count: 1)
+    handle("windowShortcut", args: ["copy", false])
+    expectCall("editImage.copy", args: [], count: 1)
+    handle("windowShortcut", args: ["paste", false])
+    expectCall("editImage.paste", args: [], count: 1)
+    expectCall("ui.pass", count: 0)
+}
+
+test "Single drawing with a fixed crop keeps its title and tool order" {
+    set(data: [
+        "elementsHidden": false,
+        "orientation": nil,
+        "isHorizontalFlipped": false,
+        "paintingCount": 1,
+        "entityCount": 0,
+        "dimensions": "none",
+        "fixedDimensions": "square",
+        "didApplyInitialSettings": false,
+        "canCutOut": true,
+        "cutoutAvailable": true,
+        "doneString": "Apply",
+        "isExporting": false
+    ])
+    expect(element("canvas").visible && element("reset").visible)
+    expect(element("done").text == "Apply")
+    expect(element("tool-sizes").frame.x < element("tool-cutout").frame.x)
+    expect(element("tool-cutout").frame.x < element("done").frame.x)
+    handle("windowShortcut", args: ["draw", false])
+    expectCall("editImage.openDraw", args: [], count: 1)
+    tap("tool-sizes")
+    expectCall("ui.menu", count: 0)
+    expectCall("editImage.setDimensions", count: 0)
+    tap("tool-cutout")
+    expectCall("editImage.openCutout", args: ["cutoutApplied"], count: 1)
+    tap("done")
+    expectCall("editImage.save", args: ["saveResult"], count: 1)
+}
+
+test "Child editor passes every shortcut and restores the long RTL title" {
+    set(data: [
+        "elementsHidden": true,
+        "orientation": "upMirrored",
+        "isHorizontalFlipped": true,
+        "paintingCount": 4,
+        "entityCount": 0,
+        "dimensions": "16x9",
+        "canCutOut": true,
+        "cutoutAvailable": true,
+        "doneString": "اختيار صورة جديدة للملف الشخصي مع اسم طويل جدًا",
+        "isExporting": false
+    ])
+    expect(!element("canvas").visible && !element("reset").exists && !element("controls").exists)
+
+    handle("windowShortcut", args: ["rotate", false])
+    handle("windowShortcut", args: ["draw", false])
+    handle("windowShortcut", args: ["delete", false])
+    handle("windowShortcut", args: ["undo", false])
+    handle("windowShortcut", args: ["redo", true])
+    handle("windowShortcut", args: ["copy", false])
+    handle("windowShortcut", args: ["paste", false])
+    expectCall("ui.pass", args: [], count: 7)
+    expectCall("editImage.rotate", count: 0)
+    expectCall("editImage.openDraw", count: 0)
+    expectCall("editImage.deleteSelectedImage", count: 0)
+    expectCall("editImage.undo", count: 0)
+    expectCall("editImage.redo", count: 0)
+    expectCall("editImage.copy", count: 0)
+    expectCall("editImage.paste", count: 0)
+
+    set(data: [
+        "elementsHidden": false,
+        "orientation": "upMirrored",
+        "isHorizontalFlipped": true,
+        "paintingCount": 4,
+        "entityCount": 0,
+        "dimensions": "16x9",
+        "canCutOut": true,
+        "cutoutAvailable": true,
+        "doneString": "اختيار صورة جديدة للملف الشخصي مع اسم طويل جدًا",
+        "isExporting": false
+    ])
+    expect(element("canvas").visible && element("reset").visible)
+    expect(element("done").text == "اختيار صورة جديدة للملف الشخصي مع اسم طويل جدًا")
+    expect(element("tool-sizes").frame.x < element("tool-cutout").frame.x)
+    handle("windowShortcut", args: ["copy", false])
+    expectCall("editImage.copy", args: [], count: 1)
+    handle("windowShortcut", args: ["paste", false])
+    expectCall("editImage.paste", args: [], count: 1)
+    tap("tool-sizes")
+    expectCall("editImage.setDimensions", args: ["none"], count: 1)
+}
+
+test "Unknown shortcuts and shifted undo pass through" {
+    handle("windowShortcut", args: ["unknown", false])
+    handle("windowShortcut", args: ["undo", true])
+    expectCall("ui.pass", args: [], count: 2)
+    expectCall("editImage.undo", count: 0)
+    handle("windowShortcut", args: ["redo", true])
+    expectCall("editImage.redo", args: [], count: 1)
+}
+
+test "Closing editor still takes shortcuts and an empty title uses Done" {
+    set(data: [
+        "elementsHidden": false,
+        "orientation": nil,
+        "isHorizontalFlipped": false,
+        "paintingCount": 0,
+        "entityCount": 0,
+        "dimensions": "none",
+        "fixedDimensions": "none",
+        "didApplyInitialSettings": false,
+        "canCutOut": false,
+        "cutoutAvailable": true,
+        "doneString": "",
+        "isExporting": false
+    ])
+    handle("close")
+    expectCall("ui.done", args: ["closed"], count: 1)
+    expect(element("done").text == "Done" && element("reset").visible)
+
+    handle("windowShortcut", args: ["rotate", false])
+    handle("windowShortcut", args: ["draw", false])
+    handle("windowShortcut", args: ["delete", false])
+    handle("windowShortcut", args: ["undo", false])
+    handle("windowShortcut", args: ["redo", true])
+    handle("windowShortcut", args: ["copy", false])
+    handle("windowShortcut", args: ["paste", false])
+    expectCall("ui.pass", count: 0)
+    expectCall("editImage.rotate", count: 0)
+    expectCall("editImage.openDraw", count: 0)
+    expectCall("editImage.deleteSelectedImage", count: 0)
+    expectCall("editImage.undo", count: 0)
+    expectCall("editImage.redo", count: 0)
+    expectCall("editImage.copy", count: 0)
+    expectCall("editImage.paste", count: 0)
+}

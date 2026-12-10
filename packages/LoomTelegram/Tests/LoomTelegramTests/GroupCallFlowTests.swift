@@ -409,7 +409,7 @@ final class GroupCallFlowTests: XCTestCase {
     func testCallWindowKeepsLegacyControlAndParticipantPositions() throws {
         let h = try Harness(self, initial: baseData())
         h.layout(width: 380, height: 600)
-        XCTAssertEqual(try h.frame("participants-list"), CGRect(x: 20, y: 54, width: 340, height: 329))
+        XCTAssertEqual(try h.frame("participants-list"), CGRect(x: 20, y: 54, width: 340, height: 420))
         XCTAssertEqual(try h.frame("speak-btn"), CGRect(x: 150, y: 500, width: 80, height: 80))
 
         h.update(baseData([
@@ -425,7 +425,7 @@ final class GroupCallFlowTests: XCTestCase {
 
         h.update(baseData(["isScheduled": .bool(true)]))
         h.layout(width: 380, height: 600)
-        XCTAssertEqual(try h.frame("schedule-view"), CGRect(x: 20, y: 54, width: 340, height: 329))
+        XCTAssertEqual(try h.frame("schedule-view"), CGRect(x: 20, y: 54, width: 340, height: 420))
     }
 
     func testStreamTimeoutAnimatesTheSpinnerAndError() throws {
@@ -564,9 +564,14 @@ final class GroupCallFlowTests: XCTestCase {
                 "spans": .list([]),
             ])]),
         ]
-        let h = try Harness(self, initial: baseData(state))
+        let h = try Harness(self, initial: baseData(["isConference": .bool(true)]))
         h.layout(width: 380, height: 600, measurer: TextSystem(theme: .dark))
         let unoccludedParticipantsBottom = try h.frame("participants-scroll").maxY
+        XCTAssertEqual(unoccludedParticipantsBottom, 474, accuracy: 1)
+
+        h.update(baseData(state))
+        h.layout(width: 380, height: 600, measurer: TextSystem(theme: .dark))
+        XCTAssertEqual(try h.frame("participants-scroll").maxY, 410, accuracy: 1)
 
         h.update(baseData(state.merging(["controlsTooltip": .string("micro")]) { _, current in current }))
         h.runtime.set("controlsTooltipTop", .double(410))

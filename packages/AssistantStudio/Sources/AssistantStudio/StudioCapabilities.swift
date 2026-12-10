@@ -4,6 +4,7 @@ import LoomCompilerXPC
 import LoomCore
 import LoomPlugins
 import LoomTelegram
+import LoomTelegramAddons
 import LoomTelegramAPI
 
 public enum StudioCapabilities {
@@ -155,7 +156,8 @@ public enum StudioCapabilities {
     - Background kinds (timer, newMessage, messageDelete, reaction, call) must implement on invoke(input) and finish within 3 s. They cannot open panels, use network.get, request permissions or call telegram.write.*; addon_check rejects background writes.
     - A message entry (bubble starter) is a source-only package shown live in the assistant chat: keep simple things in one document and split games and complex tools into documents/*.loom modules imported with import name from "./file.loom". Its documents use only the game profile and no permissions. Send it with send_widget name assistant.<name>, never by pasting source.
     - Decorative or seasonal effects over an existing screen (snow, confetti, sparks, glow) are an overlay add-on (kind overlay) drawn with Particles, the built-in shaders and animations. Never rewrite the screen for them and never draw emoji or text glyphs in a loop as particles.
-    - Keep views reasonable: at most \(LoomPluginLimits.nodes) nodes per document, \(LoomPluginLimits.liveElements) live elements, List in a ScrollView for long collections, slice() long data. The chart starter uses Rectangle bars. PieChart and Chart are also supported.
+    - A short effect inside an add-on page, panel or tab right after a click, key or command (cards falling with real physics, a burst of confetti on done) uses Physics { … } with .body and p2d.burst, or Particles(…, duration:), as a one-shot run of at most 2 s; see Views an add-on may use.
+    - Keep views reasonable: at most \(LoomPluginBudget.initial.nodes) nodes per document, \(LoomPluginLimits.liveElements) live elements, List in a ScrollView for long collections, slice() long data. The chart starter uses Rectangle bars. PieChart and Chart are also supported.
     - The id is assistant.<name>; author is set to Dictator; the version is managed by addon_apply.
     - When something isn't available (built-in screen layout changes, wallets/TON/payments, secret chats, phone numbers, background auto-sending), say so plainly and offer the closest real alternative (a compact custom panel, Stars balance widget, foreground quick-reply button with confirmation).
     """
@@ -263,9 +265,9 @@ public enum StudioCapabilities {
         """
         # Views an add-on may use
 
-        \(allowedViews.joined(separator: ", ")), plus `if`, `for item in list key item.id`, components you declare in the same file and Telegram's components (topic design): \(LoomAddonPrelude.components.joined(separator: ", ")). \(LoomSandboxViews.surfaceGuide) Not allowed in add-ons: \(LoomSandboxViews.notAllowed(.plugin)); no timers in background entries.
+        \(allowedViews.joined(separator: ", ")), plus `if`, `for item in list key item.id`, components you declare in the same file and Telegram's components (topic design): \(LoomAddonPrelude.components.joined(separator: ", ")). \(LoomSandboxViews.surfaceGuide) \(LoomSandboxViews.effectsGuide) Not allowed in add-ons: \(LoomSandboxViews.notAllowed(.plugin)); no timers in background entries.
 
-        Screen overlays (point overlay) use \(LoomSandboxViews.allowedViews(.overlay).joined(separator: ", ")), plus if and components. They are the only add-on views with Particles, the built-in shaders (.shader("name", …, animated: true) or MetalView("name") with \(LoomShaderCode.curated.sorted().joined(separator: ", "))) and their GPU time budget; animations, keyframes and timers work as usual. \(LoomPluginOverlayProfile.guide) Not allowed in overlays: \(LoomSandboxViews.notAllowed(.overlay)).
+        Screen overlays (point overlay) use \(LoomSandboxViews.allowedViews(.overlay).joined(separator: ", ")), plus if and components. They are the only add-on views with continuous Particles, the built-in shaders (.shader("name", …, animated: true) or MetalView("name") with \(LoomShaderCode.curated.sorted().joined(separator: ", "))) and their GPU time budget; animations, keyframes and timers work as usual. \(LoomPluginOverlayProfile.guide) Not allowed in overlays: \(LoomSandboxViews.notAllowed(.overlay)).
 
         Common modifiers: .padding(n | h:v:), .frame(width:height:), .fillWidth(), .fillHeight(), .grow(n), .font(size:weight:), .color(token | "#RRGGBB"), .background(token | "#hex"), .cornerRadius(n), .lineLimit(n), .opacity(x), .disabled(bool), .id("name"), .onTap { … }. Theme tokens: background, surface, highlight, text, secondary, muted, accent, accentText. Use .id on everything a test taps or reads.
 
@@ -329,7 +331,7 @@ public enum StudioCapabilities {
     static let limitsText = """
     # Limits
     - Package: up to \(LoomPluginLimits.documents) documents, \(LoomPluginLimits.extensions) extensions, 128 files, 64 KB per source; drafts hold 96 files and 1 MB.
-    - Document: \(LoomPluginLimits.nodes) view nodes, \(LoomPluginLimits.expressions) expressions, \(LoomPluginLimits.actions) actions, \(LoomPluginLimits.sources) sources, \(LoomPluginLimits.stateSlots) state slots, \(LoomPluginLimits.documentBytes / 1024) KB compiled; \(LoomPluginLimits.liveElements) live elements and \(LoomPluginLimits.stateBytes / (1024 * 1024)) MB of state in memory at run time.
+    - Document: \(LoomPluginBudget.initial.nodes) view nodes, \(LoomPluginBudget.initial.expressions) expressions, \(LoomPluginBudget.initial.actions) actions, \(LoomPluginBudget.initial.sources) sources, \(LoomPluginBudget.initial.stateSlots) state slots, \(LoomPluginBudget.initial.documentBytes / 1024) KB compiled; \(LoomPluginLimits.liveElements) live elements and \(LoomPluginLimits.stateBytes / (1024 * 1024)) MB of state in memory at run time.
     - Foreground: \(LoomPluginLimits.slowUpdatesInARow) updates over \(Int(LoomPluginLimits.slowUpdateMilliseconds)) ms in a row or one over \(Int(LoomPluginLimits.maxUpdateMilliseconds)) ms stops the add-on (it is disabled with a notice). Background: 3 s per run, 50 ms per turn, one run at a time.
     - Reads: 4 at a time per view, \(LoomPluginLimits.telegramResponseBytes / (1024 * 1024)) MB per result; a larger result is skipped with a notice (the add-on keeps running), so page long lists with count and cursor: every paged read returns items and nextCursor (nil on the last page); keep `state cursor = nil` and `state rows = []`, append page.items to rows in `on change(name)`, and put `.loadMore(id: \"rows\", hasMore: page.nextCursor != nil, token: count(rows))` on the ScrollView with `on loadMore(id) { cursor = page.nextCursor }`. Unread messages come from telegram.messages.unread, not from filtering recent messages. Images: \(LoomPluginLimits.hostImagePixelDimension) px per Telegram image, \(LoomPluginLimits.imagePixelsPerView / (1024 * 1024)) MP per view. Network: HTTPS GET, 128 KB, exact hosts only.
     - Overlays: \(LoomPluginLimits.overlayEntries) per add-on, \(LoomPluginLimits.overlaysPerTarget) per target, \(LoomPluginLimits.overlayLiveElements) live elements, \(LoomPluginLimits.overlayEmitters) particle emitters and \(LoomPluginLimits.overlayParticles) live particles per document, \(LoomPluginLimits.overlayShaders) shaded views, \(LoomPluginLimits.overlayScenes) Scene3D.

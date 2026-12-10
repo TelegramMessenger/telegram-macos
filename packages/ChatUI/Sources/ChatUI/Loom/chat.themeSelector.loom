@@ -16,16 +16,18 @@ state hovered = ""
 state pending = ""
 state saving = false
 
-func tile() = catalog.tiles[selection]
 func canApply() = ready && selection != session.installed
-func canRemoveWallpaper() = ready && session.wallpaper != (tile().wallpaper ?? session.defaultWallpaper)
+func canRemoveWallpaper() = ready && session.wallpaper != (catalog.wallpapers[selection] ?? session.defaultWallpaper)
+func previewLabel(tile, labels) = tile.id == "none" ? labels.none : (tile.image == "" ? labels.loading : (tile.emoji ?? giftLabel(tile, labels.gift)))
+func giftLabel(tile, gift) = tile.giftNumber == nil ? gift : "\(gift), \(tile.giftTitle) #\(tile.giftNumber)"
+func hideTileBorder() = catalog.appearanceBubbled && catalog.wallpaperKind != "color" && catalog.wallpaperKind != "none" && bubbled
 
 on change(name) {
     if name == "session" && !ready {
         selection = session.selected
         bubbled = session.bubbled
     }
-    if !ready && session.selected != nil && catalog.order != nil {
+    if !ready && session.selected != nil && catalog.themes != nil {
         ready = true
     }
 }
@@ -33,7 +35,7 @@ on change(name) {
 on cancel() { ui.done(true) }
 
 on select(id) {
-    if ready && !saving && catalog.tiles[id] != nil {
+    if ready && !saving && catalog.wallpapers[id] != nil {
         pending = ""
         selection = id
         chatThemeSelector.preview(id, bubbled)
@@ -97,14 +99,14 @@ on scrollEnd() {
     if catalog.canLoadMore { chatThemeSelector.loadMore() }
 }
 
-component PreviewTile(id, tile, selected, playing) {
+component PreviewTile(id, tile, selected, playing, hideBorder, labels) {
     ZStack {
         if id == "none" {
             Text(l10n("Chat.ChatTheme.NoTheme")).font(size: 13, weight: "medium").color(.text).textAlign(.center)
                 .frame(width: 80).alignSelf(.top).offset(y: 15)
             Text("❌").font(size: 15).color(.text).alignSelf(.top).offset(y: 60)
         } else {
-            if tile.loading {
+            if tile.image == "" {
                 Spinner().frame(width: 30, height: 30).color(.text).pixelCenter()
             } else {
                 Image(tile.image).frame(width: 70, height: 80).alignSelf(.top).offset(y: 5)
@@ -112,7 +114,7 @@ component PreviewTile(id, tile, selected, playing) {
                     Media(tile.sticker + (playing ? ":play" : ":still")).frame(width: 25, height: 25)
                         .alignSelf(.top).offset(x: tile.avatar != "" ? -16 : 0, y: 55)
                 } else {
-                    Text(tile.emoji).font(size: 18, weight: "medium").alignSelf(.top).offset(y: 55)
+                    Text(tile.emoji ?? "").font(size: 18, weight: "medium").alignSelf(.top).offset(y: 55)
                 }
                 if tile.avatar != "" {
                     Image(tile.avatar).frame(width: 23, height: 23).cornerRadius(999).clip()
@@ -121,16 +123,16 @@ component PreviewTile(id, tile, selected, playing) {
             }
         }
         Rect().frame(width: selected ? 76 : 70, height: selected ? 86 : 80).cornerRadius(12)
-            .border(selected ? .accentSelect : .separator, selected ? 2 : (id != "none" && catalog.hasWallpaper && bubbled ? 0 : 1))
+            .border(selected ? .accentSelect : .separator, selected ? 2 : (id != "none" && hideBorder ? 0 : 1))
     }.frame(width: 80, height: 90).pixelCenter("round")
-        .accessibility(tile.label, role: "radioButton", value: selected)
+        .accessibility(previewLabel(tile, labels), role: "radioButton", value: selected)
         .pressOpacity(1).onTap { emit("select", id) }
         .onHover { if hovering { hovered = id } else { if hovered == id { hovered = "" } } }
         .id(id)
 }
 
 ZStack {
-    Rect().fillWidth().fillHeight().background(.card).cornerRadius(20)
+    Rect().fillWidth().fillHeight().background(.card).cornerRadius(cardCornerRadius)
     Rect().fillWidth().fillHeight().glass(radius: 20, shadow: true, border: true, forceBlur: true)
     VStack(spacing: 0) {
         if ready {
@@ -155,8 +157,14 @@ ZStack {
                 }.alignSelf(.topLeading).margin(leading: 54, trailing: 22)
             }.fillWidth().frame(height: 50)
             ScrollView(.horizontal, reveal: selection) {
-                for id in catalog.order key id {
-                    PreviewTile(id: id, tile: catalog.tiles[id], selected: id == selection, playing: id == hovered)
+                let hideBorder = hideTileBorder()
+                let labels = [
+                    "none": replace(l10n("Chat.ChatTheme.NoTheme"), "\n", " "),
+                    "loading": l10n("VoiceOver.Common.Loading"),
+                    "gift": l10n("VoiceOver.Common.Gift")
+                ]
+                for tile in [["id": "none"]] + catalog.themes key tile.id {
+                    PreviewTile(id: tile.id, tile: tile, selected: tile.id == selection, playing: tile.id == hovered, hideBorder: hideBorder, labels: labels)
                 }
                 if catalog.canLoadMore {
                     TextButton(title: l10n("Appearance.Settings.ShowMore"), color: "accent", width: 90, height: 90)

@@ -45,7 +45,7 @@ enum GiftTransferHeaderLoomLibrary {
         let gift: StarGift.UniqueGift
         let toPeer: EnginePeer?
         let context: any AccountContextProtocol
-        let transferType: TransferUniqueGiftHeaderItem.TransferType
+        let transferType: TransferUniqueGiftHeader.TransferType
         let label: String
         let height: CGFloat
         let showsOnlyTon: Bool
@@ -53,7 +53,7 @@ enum GiftTransferHeaderLoomLibrary {
         var buyForSelected: CurrencyAmount.Currency
         let hasClose: Bool
 
-        init(gift: StarGift.UniqueGift, toPeer: EnginePeer?, context: any AccountContextProtocol, transferType: TransferUniqueGiftHeaderItem.TransferType, buyForSelected: CurrencyAmount.Currency, hasClose: Bool) {
+        init(gift: StarGift.UniqueGift, toPeer: EnginePeer?, context: any AccountContextProtocol, transferType: TransferUniqueGiftHeader.TransferType, buyForSelected: CurrencyAmount.Currency, hasClose: Bool) {
             self.gift = gift
             self.toPeer = toPeer
             self.context = context

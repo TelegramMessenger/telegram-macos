@@ -7,7 +7,7 @@ import SceneEffects
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
-import TelegramMedia
+import MediaPlayerCore
 import TelegramTheme
 import TGUIKit
 
@@ -16,7 +16,13 @@ public enum PremiumDemoPhone {
         return TelegramThemeHooks.shared.image(.iconPremiumIphone).precomposed()
     }
 
-    public static let size: NSSize = PremiumDemoPhone.image.backingSize
+    public static let imageMetrics: (pixelWidth: Int, pixelHeight: Int, scale: CGFloat) = {
+        let image = PremiumDemoPhone.image
+        return (image.width, image.height, image.scale)
+    }()
+
+    public static let size = NSSize(width: CGFloat(imageMetrics.pixelWidth) / imageMetrics.scale,
+                                    height: CGFloat(imageMetrics.pixelHeight) / imageMetrics.scale)
 }
 
 public struct PremiumDemoGeometry {

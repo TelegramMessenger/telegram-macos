@@ -5,18 +5,19 @@ import Postbox
 import TelegramCore
 import ColorPalette
 import InputView
-import TelegramMedia
+import LottiePlayer
 import TelegramMediaResources
 import FoundationUtils
-import ChatUI
 import InAppSettings
 import InputTextView
-import LocalAnimations
+import InputDataUI
 import Localization
-import SceneEffects
 import ShortPeerRow
 import TelegramContext
-import TelegramMediaUtils
+import TelegramMediaImages
+import MediaFetchPolicy
+import MediaFileSaving
+import MediaSenderTypes
 import TelegramTheme
 import TelegramUtils
 import InlineStickerLayer
@@ -29,7 +30,7 @@ final class StoryInputComposer {
     let field = StoryInputField()
     let contextContainer = View()
     let contextRelative = View()
-    private let richTextImportDisposable = ChatDocumentPasteCoordinator()
+    private let richTextImportDisposable: any StoryDocumentPasteCoordinator = StoriesHooks.shared.makeStoryDocumentPasteCoordinator()
     private let rtfAttachmentsDisposable = MetaDisposable()
     private let stealthDisposable = MetaDisposable()
     private let effectDisposable = MetaDisposable()
@@ -48,7 +49,7 @@ final class StoryInputComposer {
     private var extra: StoryInputActionSpec?
     private var dynamicNames: [String: String] = [:]
     private var dynamicCounter = 0
-    private(set) var sendAsView: ChatInputSendAsView?
+    private(set) var sendAsHost: (any StorySendAsViewHost)?
     private(set) var sendAsHolder: StoryInputNativeHolder?
     private var barSize: CGSize = .zero
     private var lastGeometry: StoryInputGeometry.Reply?
@@ -123,22 +124,17 @@ final class StoryInputComposer {
         bar.applyStoryInput(arguments, groupId: groupId, textView: field.textView)
     }
 
-    func updateInputContext(with result: ChatPresentationInputQueryResult?, context: InputContextHelper, animated: Bool) {
+    func updateInputContext(chatSession: any StoryChatSession, animated: Bool) {
         guard !isLive else {
             return
         }
-        context.updatedSize = { [weak self] size, animated in
+        chatSession.updateInputContext(in: contextContainer, relativeView: contextRelative, animated: animated, updatedSize: { [weak self] size, animated in
             self?.inputContextSize = size
             self?.updateInputState(animated: animated)
-        }
-        context.getHeight = {
-            return 150
-        }
-        context.onDisappear = { [weak self] in
+        }, onDisappear: { [weak self] in
             self?.inputContextSize = nil
             self?.updateInputState(animated: animated)
-        }
-        context.context(with: result, for: contextContainer, relativeView: contextRelative, position: .above, animated: animated)
+        })
     }
 
     private func enterPressed(_ event: NSEvent) -> Bool {
@@ -156,31 +152,31 @@ final class StoryInputComposer {
         guard let window = (bar.window as? Window), let arguments else {
             return false
         }
-        let chatInteraction = arguments.chatInteraction
-        let result = InputPasteboardParser.proccess(pasteboard: pasteboard, chatInteraction: chatInteraction, window: window)
+        let chatSession = arguments.chatSession
+        let result = chatSession.processPasteboard(pasteboard, window: window)
         if result {
             if let data = pasteboard.data(forType: .kInApp) {
                 let decoder = AdaptedPostboxDecoder()
                 if let decoded = try? decoder.decode(ChatTextInputState.self, from: data) {
-                    let state = decoded.unique(isPremium: chatInteraction.interactionContext.isPremium)
-                    chatInteraction.appendText(state.attributedString())
+                    let state = decoded.unique(isPremium: chatSession.interactionContext.isPremium)
+                    chatSession.appendText(state.attributedString())
                     return true
                 }
             }
-            if let imported = InputPasteboardParser.attributedText(pasteboard) {
+            if let imported = StoriesHooks.shared.pasteboardAttributedText(pasteboard) {
                 let live = isLive
-                richTextImportDisposable.paste(imported, interaction: chatInteraction) { [weak self, weak chatInteraction] attributed, insert in
-                    guard let self, let chatInteraction else { return }
+                richTextImportDisposable.paste(imported, chatSession: chatSession) { [weak self, weak chatSession] attributed, insert in
+                    guard let self, let chatSession else { return }
                     let (attributed, attachments) = attributed.applyRtf()
                     if live {
                         insert(attributed)
                         return
                     }
-                    let attachmentAction = chatInteraction.captureDeferredSendAction()
+                    let attachmentAction = chatSession.captureDeferredSendAction()
                     if !attachments.isEmpty {
-                        self.rtfAttachmentsDisposable.set((prepareTextAttachments(attachments) |> deliverOnMainQueue).start(next: { [weak chatInteraction] urls in
+                        self.rtfAttachmentsDisposable.set((prepareTextAttachments(attachments) |> deliverOnMainQueue).start(next: { [weak chatSession] urls in
                             if !urls.isEmpty, attachmentAction.takeIfCurrent() {
-                                chatInteraction?.showPreviewSender(urls, true, attributed)
+                                chatSession?.showPreviewSender(urls, asMedia: true, attributedString: attributed, analyticsContext: nil, journey: nil)
                             }
                         }))
                     } else {
@@ -205,9 +201,7 @@ final class StoryInputComposer {
             let maxEmoji = arguments.interaction.presentation.max_emoji
             let emojies = state.string.emojis
             if state.string.length <= limit && emojies.count <= maxEmoji {
-                arguments.chatInteraction.update({
-                    $0.withUpdatedEffectiveInputState(state.textInputState())
-                })
+                arguments.chatSession.updateEffectiveInputState(state.textInputState())
             } else {
                 field.textView.set(arguments.interaction.presentation.input)
                 if emojies.count > maxEmoji {
@@ -218,9 +212,7 @@ final class StoryInputComposer {
                 field.textView.shake(beep: true)
             }
         } else {
-            arguments.chatInteraction.update({
-                $0.withUpdatedEffectiveInputState(state.textInputState())
-            })
+            arguments.chatSession.updateEffectiveInputState(state.textInputState())
         }
         let size = NSMakeSize(bar.frame.width, isLive ? liveFieldMetrics(barWidth: bar.frame.width).size.height : replyFieldMetrics(width: bar.frame.width - 150).size.height)
         place(size: size, animated: true)
@@ -253,7 +245,7 @@ final class StoryInputComposer {
     }
 
     func liveFieldMetrics(barWidth: CGFloat) -> (size: CGSize, textHeight: CGFloat) {
-        let width = StoryInputGeometry.liveFieldWidth(bar: barWidth, toggleVisible: toggleVisible, likeWidth: likeVisible ? extra?.width : nil, actionWidth: action.width, sendAsWidth: sendAsView?.frame.width)
+        let width = StoryInputGeometry.liveFieldWidth(bar: barWidth, toggleVisible: toggleVisible, likeWidth: likeVisible ? extra?.width : nil, actionWidth: action.width, sendAsWidth: sendAsHost?.view.frame.width)
         return StoryInputGeometry.liveField(measuredHeight: field.measuredHeight(width: width), width: width, singleLine: field.isSingleLine, minHeight: field.textView.min_height, maxHeight: field.textView.max_height)
     }
 
@@ -330,7 +322,7 @@ final class StoryInputComposer {
         if isLive {
             let fieldSize = liveFieldMetrics(barWidth: barSize.width)
             field.textHeight = fieldSize.textHeight
-            let sendAs = sendAsView.map { CGSize(width: $0.frame.width, height: $0.frame.height) }
+            let sendAs = sendAsHost.map { CGSize(width: $0.view.frame.width, height: $0.view.frame.height) }
             let geometry = StoryInputGeometry.live(bar: barSize, fieldSize: fieldSize.size, toggleVisible: toggleVisible, likeWidth: likeVisible ? extra?.width : nil, actionWidth: action.width, sendAs: sendAs).shifted(by: top)
             lastLive = geometry
             bar.publishLive(value: liveValue(geometry: geometry, presentation: presentation))
@@ -439,15 +431,12 @@ final class StoryInputComposer {
 
     private func replyValue(geometry: StoryInputGeometry.Reply, presentation: StoryInteraction.State) -> Value {
         let hasReaction = bar.likeView?.hasReaction ?? false
-        let glyph: StoryInputLikeGlyph = presentation.wideInput ? (presentation.emojiState == .emoji ? .emoji : .stickers) : .like
-        let likeIcon = glyph.icon
-        let likePressed = glyph.pressedIcon
         let like: Value = .record([
             "x": .double(Double(geometry.like.minX)),
             "y": .double(Double(geometry.like.minY)),
             "hasReaction": .bool(hasReaction),
-            "icon": StoryInputValues.icon(likeIcon, size: bar.store.install(likeIcon)),
-            "press": StoryInputValues.icon(likePressed, size: bar.store.install(likePressed)),
+            "wideInput": .bool(presentation.wideInput),
+            "emojiState": .int(Int(presentation.emojiState.rawValue)),
         ])
         let attach: Value = .record([
             "x": .double(Double(geometry.attach.minX)),
@@ -560,7 +549,7 @@ final class StoryInputComposer {
             if field.textView.string().isEmpty {
                 return .starReactions(totalStars + pending, pending > 0, myStars)
             }
-            if let stars = arguments.chatInteraction.presentation.sendPaidMessageStars {
+            if let stars = arguments.chatSession.sendPaidMessageStars {
                 return .paid(stars.value)
             }
             return .text
@@ -571,7 +560,7 @@ final class StoryInputComposer {
         if field.textView.string().isEmpty {
             return .empty(isVoice: presentation.recordType == .voice)
         }
-        if let stars = arguments.chatInteraction.presentation.sendPaidMessageStars {
+        if let stars = arguments.chatSession.sendPaidMessageStars {
             return .paid(stars.value)
         }
         return .text
@@ -633,19 +622,23 @@ final class StoryInputComposer {
     private func updateSendAs(_ state: StoryInteraction.State, arguments: StoryArguments, animated: Bool) {
         if var sendAs = state.mediaCall?.state?.sendAs, !sendAs.isEmpty, let myPeer = arguments.context.myPeer {
             sendAs.append(.init(peer: .init(myPeer), subscribers: nil, isPremiumRequired: false))
-            let current: ChatInputSendAsView
-            if let view = sendAsView {
-                current = view
+            let current: any StorySendAsViewHost
+            if let host = sendAsHost {
+                current = host
+            } else if let host = StoriesHooks.shared.makeStorySendAsView() {
+                current = host
+                sendAsHost = host
+                sendAsHolder = StoryInputNativeHolder(view: host.view)
             } else {
-                current = ChatInputSendAsView(frame: NSMakeRect(0, 0, 40, 40))
-                sendAsView = current
-                sendAsHolder = StoryInputNativeHolder(view: current)
+                sendAsHost = nil
+                sendAsHolder = nil
+                layoutContent(animated: animated)
+                return
             }
             let currentPeerId = state.mediaCall?.state?.defaultSendAs ?? arguments.context.peerId
-            current.menuPresentation = .init(colors: darkAppearance.colors)
-            current.update(sendAs, currentPeerId: currentPeerId, chatInteraction: arguments.chatInteraction, animated: animated, photoSize: 28)
-        } else if sendAsView != nil {
-            sendAsView = nil
+            current.update(peers: sendAs, currentPeerId: currentPeerId, chatSession: arguments.chatSession, animated: animated, photoSize: 28)
+        } else if sendAsHost != nil {
+            sendAsHost = nil
             sendAsHolder = nil
         }
         layoutContent(animated: animated)
@@ -688,10 +681,10 @@ final class StoryInputComposer {
         let menu = StoryViewerLoomMenus.make(presentation: .current(darkAppearance.colors), betterInside: true)
         menu.addItem(ContextMenuItem(L.story.inputAttach, handler: { [weak self] in
             self?.arguments?.attachPhotoOrVideo(nil)
-        }, itemImage: MenuAnimation.menu_shared_media.value))
+        }, itemImage: LoomAppMenuHooks.menuAnimationIcon("menu_shared_media")))
         menu.addItem(ContextMenuItem(L.story.inputFile, handler: { [weak self] in
             self?.arguments?.attachFile()
-        }, itemImage: MenuAnimation.menu_file.value))
+        }, itemImage: LoomAppMenuHooks.menuAnimationIcon("menu_file")))
         return menu
     }
 
@@ -701,7 +694,7 @@ final class StoryInputComposer {
             if let story = self?.story {
                 self?.arguments?.copyLink(story)
             }
-        }, itemImage: MenuAnimation.menu_copy_link.value))
+        }, itemImage: LoomAppMenuHooks.menuAnimationIcon("menu_copy_link")))
         return menu
     }
 
@@ -710,15 +703,15 @@ final class StoryInputComposer {
         if let story, let peerId = story.peerId {
             menu.addItem(ContextMenuItem(L.story.liveStreamInputSend, handler: { [weak self] in
                 self?.arguments?.sendMessage(peerId, story.storyItem.id)
-            }, itemImage: MenuAnimation.menu_send_now.value))
+            }, itemImage: LoomAppMenuHooks.menuAnimationIcon("menu_send_now")))
         }
         menu.addItem(ContextSeparatorItem())
         menu.addItem(ContextMenuItem(L.story.liveStreamInputEdit, handler: { [weak self] in
             self?.arguments?.setMessagePrice()
-        }, itemImage: MenuAnimation.menu_change_colors.value))
+        }, itemImage: LoomAppMenuHooks.menuAnimationIcon("menu_change_colors")))
         menu.addItem(ContextMenuItem(L.story.liveStreamInputReset, handler: { [weak self] in
             self?.arguments?.resetMessagePrice()
-        }, itemMode: .destruct, itemImage: MenuAnimation.menu_reset.value))
+        }, itemMode: .destruct, itemImage: LoomAppMenuHooks.menuAnimationIcon("menu_reset")))
         return menu
     }
 
@@ -824,7 +817,7 @@ final class StoryInputComposer {
             return
         }
         let size: NSSize = NSMakeSize(rect.width + 10, rect.height + 10)
-        let file = LocalAnimatedSticker.premium_reaction_effect_5.file
+        let file = storiesBundleStickerFile("premium_reaction_effect_5")
         if TelegramUtilsHooks.shared.isLite(.emoji_effects) {
             return
         }

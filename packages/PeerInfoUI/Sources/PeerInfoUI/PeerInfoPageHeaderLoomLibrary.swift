@@ -61,7 +61,7 @@ final class PeerInfoPageHeaderActions {
     func record(_ input: PeerInfoPageHeaderActionsInput) -> Value {
         items = input.items
         analytics = input.analytics
-        return PeerInfoLoomActionsRecord.record(input.items, layout: input.layout, images: images, titles: titles, outset: 0)
+        return PeerInfoLoomActionsRecord.record(input.items, layout: input.layout, images: images, titles: titles)
     }
 
     func clear() {
@@ -156,7 +156,7 @@ final class PeerInfoPageHeaderPills {
             names.merge(pill.record.images) { _, latest in latest }
             actions[key] = pill.tap
             return .record([
-                "key": .string(key), "data": registration.value(pill.record),
+                "id": .string(pill.id), "data": registration.value(pill.record),
                 "x": .double(Double(pill.x)), "y": .double(Double(pill.y)),
             ])
         }
@@ -227,9 +227,8 @@ final class PeerInfoPageHeaderTooltip: NSObject {
 
     func update(anchor: CGRect, container: NSView, scale: CGFloat) {
         guard !dismissed else { return }
-        let origin = PeerInfoTooltipLoomLibrary.placement(size: size, anchor: anchor, containerWidth: container.bounds.width, flipped: container.isFlipped)
-        let x = floorToScreenPixels(scale, origin.x)
-        let y = floorToScreenPixels(scale, origin.y)
+        let left = PeerInfoTooltipLoomLibrary.horizontalPosition(size: size, anchor: anchor, containerWidth: container.bounds.width)
+        let x = floorToScreenPixels(scale, left)
         let arrow = anchor.midX - x
         let path = PeerInfoTooltipLoomLibrary.outline(size: size, arrowX: arrow)
         if mask?.arrow != arrow || mask?.scale != scale, let image = PeerInfoTooltipLoomLibrary.strokeMask(path: path, size: size, scale: scale) {
@@ -237,9 +236,14 @@ final class PeerInfoPageHeaderTooltip: NSObject {
             mask = (arrow, scale, PeerInfoLoomActionImages.prefix + "tooltip:mask:\(maskSerial)", image)
         }
         guard case var .record(data) = PeerInfoTooltipLoomLibrary.record(size: size, path: path, fill: color, mask: mask?.name ?? "", text: text) else { return }
-        data["x"] = .double(Double(container.frame.minX + x))
-        data["y"] = .double(Double(container.frame.minY + y))
-        data["ax"] = .double(Double(size.width > 0 ? min(1, max(0, arrow / size.width)) : 0.5))
+        data["localX"] = .double(Double(x))
+        data["containerX"] = .double(Double(container.frame.minX))
+        data["containerY"] = .double(Double(container.frame.minY))
+        data["anchorTop"] = .double(Double(anchor.minY))
+        data["anchorBottom"] = .double(Double(anchor.maxY))
+        data["flipped"] = .bool(container.isFlipped)
+        data["scale"] = .double(Double(scale))
+        data["arrowX"] = .double(Double(arrow))
         present(.record(data), mask.map { [$0.name: $0.image] } ?? [:])
     }
 

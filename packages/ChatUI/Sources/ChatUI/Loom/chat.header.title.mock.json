@@ -1,0 +1,7 @@
+{
+  "width": 300,
+  "height": 40,
+  "scenarios": {
+    "rtl": {"direction": "rtl"}
+  }
+}

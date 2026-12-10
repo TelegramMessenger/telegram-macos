@@ -24,30 +24,6 @@ enum WidgetInstallThemeSource: Equatable {
 }
 
 enum WidgetAppearanceLoomLibrary {
-    static func mode(systemBased: Bool, isDark: Bool) -> String {
-        if systemBased {
-            return "system"
-        }
-        return isDark ? "dark" : "light"
-    }
-
-    static func record(mode: String, bubbled: Bool, revision: Int, palette: Int = 0, monochrome: Bool = false, monochromeBorder: String = "") -> Value {
-        .record([
-            "mode": .string(mode),
-            "bubbled": .bool(bubbled),
-            "g": .int(palette),
-            "monochrome": .bool(monochrome),
-            "monochromeBorder": .string(monochromeBorder),
-            "minimalist": .string("widgetAppearance:min:\(revision)"),
-            "colorful": .string("widgetAppearance:colorful:\(revision)"),
-        ])
-    }
-
-    static func hex(_ color: NSColor) -> String {
-        let argb = color.argb
-        return String(format: "#%06x%02x", argb & 0xffffff, (argb >> 24) & 0xff)
-    }
-
     static func previewSource(_ install: WidgetInstallThemeSource?, palette: ColorPalette) -> ThemeSource {
         guard let install = install else {
             return .local(palette, nil)
@@ -94,7 +70,15 @@ enum WidgetAppearanceLoomLibrary {
                 holder.palette = theme.colors
                 holder.paletteRevision += 1
             }
-            holder.update?(record(mode: mode(systemBased: holder.systemBased, isDark: theme.colors.isDark), bubbled: theme.bubbled, revision: holder.revision, palette: holder.paletteRevision, monochrome: theme.colors.parent.isMonochrome, monochromeBorder: hex(theme.colors.accent.withAlphaComponent(0.65))))
+            holder.update?(.record([
+                "systemBased": .bool(holder.systemBased),
+                "isDark": .bool(theme.colors.isDark),
+                "bubbled": .bool(theme.bubbled),
+                "paletteRevision": .int(holder.paletteRevision),
+                "previewRevision": .int(holder.revision),
+                "monochrome": .bool(theme.colors.parent.isMonochrome),
+                "accentRGB": .int(Int(theme.colors.accent.argb & 0xffffff)),
+            ]))
         }
 
         func apply(_ source: WidgetInstallThemeSource) {

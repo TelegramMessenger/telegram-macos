@@ -8,6 +8,7 @@ import TelegramTheme
 import HostedRows
 import LocalAnimations
 import TGUIKit
+import Quartz.ImageKit
 
 public final class ChatCompactEventLogServiceItem: HostedRowItem {
     public struct Block {

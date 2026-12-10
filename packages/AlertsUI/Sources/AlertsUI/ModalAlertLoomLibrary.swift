@@ -245,10 +245,9 @@ enum ModalAlertLoomLibrary {
         func makeRecord() -> Value {
             links.removeAll()
             let colors = currentPresentation.colors
-            let infoSpans: Value
-            if let attributedInfo = data.attributedInfo {
-                infoSpans = spans(from: attributedInfo, defaultColor: colors.darkGrayText)
-            } else if !data.info.isEmpty {
+            let attributedInfoSpans = data.attributedInfo.map { spans(from: $0, defaultColor: colors.darkGrayText) }
+            let markdownInfoSpans: Value
+            if attributedInfoSpans == nil && !data.info.isEmpty {
                 let info = parseMarkdownIntoAttributedString(
                     data.info,
                     attributes: MarkdownAttributes(
@@ -261,12 +260,12 @@ enum ModalAlertLoomLibrary {
                     )
                 ).mutableCopy() as! NSMutableAttributedString
                 info.detectBoldColorInString(with: data.infoEmphasisFont)
-                infoSpans = spans(from: info, defaultColor: colors.darkGrayText)
+                markdownInfoSpans = spans(from: info, defaultColor: colors.darkGrayText)
             } else {
-                infoSpans = .list([])
+                markdownInfoSpans = .null
             }
 
-            let descSpans: Value
+            let description: Value
             if let desc = data.description {
                 let text = parseMarkdownIntoAttributedString(
                     desc.string,
@@ -280,9 +279,12 @@ enum ModalAlertLoomLibrary {
                     )
                 ).mutableCopy() as! NSMutableAttributedString
                 text.detectBoldColorInString(with: .medium(.text))
-                descSpans = spans(from: text, defaultColor: colors.text)
+                description = .record([
+                    "spans": spans(from: text, defaultColor: colors.text),
+                    "onlyWhenEnabled": .bool(desc.onlyWhenEnabled),
+                ])
             } else {
-                descSpans = .list([])
+                description = .null
             }
 
             let optionRecords: [Value] = data.options.map { option in
@@ -313,14 +315,13 @@ enum ModalAlertLoomLibrary {
                 "dark": .bool(colors.isDark),
                 "backgroundColor": data.backgroundColor.map { .string(ModalAlertLoomLibrary.hex($0)) } ?? .null,
                 "destructive": .bool(data.isDestructive),
-                "alignment": ModalAlertLoomLibrary.alignmentName(data.alignment),
+                "alignment": .int(data.alignment.rawValue),
                 "usesFullHeaderInset": .bool(layout?.usesFullHeaderInset ?? false),
-                "infoSpans": infoSpans,
+                "attributedInfoSpans": attributedInfoSpans ?? .null,
+                "markdownInfoSpans": markdownInfoSpans,
                 "darkGrayText": .string(ModalAlertLoomLibrary.hex(colors.darkGrayText)),
-                "hasAttributedInfo": .bool(data.attributedInfo != nil),
                 "options": .list(optionRecords),
-                "descSpans": descSpans,
-                "descOnlyWhenEnabled": .bool(data.description?.onlyWhenEnabled ?? false),
+                "description": description,
                 "disclaimer": data.disclaimer.map(Value.string) ?? .null,
                 "headerKey": .string(rowKey(for: .header)),
                 "ownershipTransfer": ownershipTransfer.record(data.header?.content),
@@ -349,7 +350,7 @@ enum ModalAlertLoomLibrary {
                     "spans": spans(from: note.text, defaultColor: colors.text),
                     "top": .double(note.top),
                     "bottom": .double(note.bottom),
-                    "alignment": ModalAlertLoomLibrary.alignmentName(note.alignment),
+                    "alignment": .int(note.alignment.rawValue),
                 ])
             }
             record["plainField"] = data.footerField.map(fieldRecord)
@@ -361,14 +362,16 @@ enum ModalAlertLoomLibrary {
         }
 
         private func fieldRecord(_ field: ModalAlertData.Field) -> Value {
-            .record([
+            var record: LoomRecord = [
                 "placeholder": .string(field.placeholder),
                 "limit": .int(field.limit),
                 "emoji": .bool(field.emoji),
                 "transforms": .bool(field.transforms),
                 "text": .string(field.text),
                 "entities": field.entities,
-            ])
+            ]
+            record["placeholderKey"] = field.placeholderKey.map(Value.string)
+            return .record(record)
         }
 
         private func spans(from attributed: NSAttributedString, defaultColor: NSColor) -> Value {
@@ -562,17 +565,6 @@ enum ModalAlertLoomLibrary {
         }
 
         return size
-    }
-
-    private static func alignmentName(_ alignment: NSTextAlignment) -> Value {
-        switch alignment {
-        case .left: return "left"
-        case .right: return "right"
-        case .center: return "center"
-        case .justified: return "justified"
-        case .natural: return "natural"
-        @unknown default: return .null
-        }
     }
 
     private static func buttonTextWidth(_ title: String) -> Value {

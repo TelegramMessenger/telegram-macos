@@ -1,0 +1,30 @@
+test "a long RTL name and an integer fee" {
+    set(width: 380, panel: ["amount": 1234, "peerTitle": "ليلى عبدالرحمن 👨‍👩‍👧‍👦 Alexandra Catherine Elizabeth Montgomery 🤡", "monoforum": false])
+    expect(element("").text == "ليلى عبدالرحمن 👨‍👩‍👧‍👦 Alexandra ... must pay 🤡  1234 for each message to you. Remove Fee")
+    expect(element("removeFee").text == "Remove Fee")
+    tap("removeFee")
+    expectCall("chatHeader.removeFee", args: [""])
+}
+
+test "a marker in the name and a fractional fee" {
+    set(width: 380, panel: ["amount": 0.123, "peerTitle": "🤡שלום🤡", "monoforum": false])
+    expect(element("").text == "🤡שלום🤡 must pay 🤡  0.12 for each message to you. Remove Fee")
+    expect(element("removeFee").text == "Remove Fee")
+    tap("removeFee")
+    expectCall("chatHeader.removeFee", args: [""])
+}
+
+test "a channel fee with a marker in the name" {
+    set(width: 380, panel: ["amount": 1, "peerTitle": "🤡שלום🤡", "monoforum": true])
+    expect(element("").text == "🤡שלום🤡 must pay 🤡  1 for each message to your channel. Remove Fee")
+    expect(element("removeFee").text == "Remove Fee")
+    tap("removeFee")
+    expectCall("chatHeader.removeFee", args: [""])
+}
+
+test "missing fee data leaves the same remove fee button" {
+    set(width: 380, panel: nil)
+    expect(element("").text == "Remove Fee")
+    tap("removeFee")
+    expectCall("chatHeader.removeFee", args: [""])
+}

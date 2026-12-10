@@ -56,7 +56,7 @@ final class StarAuctionInfoFlowTests: XCTestCase {
     func testGiftDetailsUseRoundSizeAndOnlyUnderstoodReturnsAResult() throws {
         for roundSize in [Value.int(25), .null] {
             let libraries = LoomTelegramLibraries.registry()
-            let gift: Value = .record(["roundSize": roundSize, "sticker": .string("stars:auctionGift")])
+            let gift: Value = .record(["roundSize": roundSize])
             var calls: [String] = []
             var results: [[Value]] = []
             libraries.implementSource("stars.auctionInfo") { args, _, update in

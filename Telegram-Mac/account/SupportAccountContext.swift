@@ -6,7 +6,7 @@ import TGUIKit
 import LoomUI
 import InAppSettings
 import AppKit
-import ComponentsUI
+import TelegramComponents
 import TelegramMediaUtils
 import EntertainmentUI
 import TelegramContext
@@ -66,6 +66,7 @@ final class SupportAccountContext {
     private let chatDisposable: DisposableDict<ExternalChat.Key> = DisposableDict()
     private let chatReadyDisposable: DisposableDict<ExternalChat.Key> = DisposableDict()
     private let chatThemeDisposable: DisposableDict<ExternalChat.Key> = DisposableDict()
+    private let chatTitleDisposable: DisposableDict<ExternalChat.Key> = DisposableDict()
 
     
     private var externalChats: [ExternalChat.Key : ExternalChat] = [:]
@@ -114,6 +115,16 @@ final class SupportAccountContext {
             self?.close(peerId: peerId, accountId: accountId)
         }), forKey: .init(peerId: peerId, accountId: accountId))
         
+        let titlePeers = context.engine.data.subscribe(
+            TelegramEngine.EngineData.Item.Peer.MainPeer(id: peerId),
+            TelegramEngine.EngineData.Item.Peer.Peer(id: context.peerId)
+        )
+        let passcodeLocked: Signal<Bool, NoError> = appDelegate?.isPasscodeLocked ?? .single(false)
+        let isSavedMessages = peerId == context.peerId
+        self.chatTitleDisposable.set(combineLatest(queue: .mainQueue(), titlePeers, passcodeLocked).start(next: { [weak window] peers, locked in
+            window?.title = externalChatWindowTitle(chat: peers.0, account: peers.1, isSavedMessages: isSavedMessages, passcodeLocked: locked)
+        }), forKey: .init(peerId: peerId, accountId: accountId))
+
         let chatController = ChatController(context: context, chatLocation: .peer(peerId))
         
         let navigation = MajorNavigationController(EmptyChatViewController.self, chatController, window)
@@ -152,6 +163,10 @@ final class SupportAccountContext {
         
         telegramUpdateTheme(theme, window: window, animated: false)
         let windowControls = DetachedWindowControls.install(on: window)
+        let navigationBarEdgeInset: CGFloat = 12
+        windowControls.reservedWidthChanged = { [weak navigation] width in
+            navigation?.navigationBarLeftPosition = max(0, width - navigationBarEdgeInset)
+        }
 
         let splitView = LoomSplitView(frame: window.contentView?.bounds ?? window.bounds)
         splitView.canChangeState = false
@@ -286,6 +301,7 @@ final class SupportAccountContext {
         self.chatDisposable.set(nil, forKey: key)
         self.chatReadyDisposable.set(nil, forKey: key)
         self.chatThemeDisposable.set(nil, forKey: key)
+        self.chatTitleDisposable.set(nil, forKey: key)
         let external = self.externalChats.removeValue(forKey: key)
         if let external, let window = external.navigation.window {
             window.closeInterceptor = nil
@@ -326,4 +342,19 @@ final class SupportAccountContext {
     deinit {
         disposable.dispose()
     }
+}
+
+private func externalChatWindowTitle(chat: EnginePeer?, account: EnginePeer?, isSavedMessages: Bool, passcodeLocked: Bool) -> String {
+    let chatTitle: String
+    if passcodeLocked {
+        chatTitle = appName
+    } else if isSavedMessages {
+        chatTitle = L.peer.savedMessages
+    } else if let chat {
+        chatTitle = chat._asPeer().displayTitle
+    } else {
+        chatTitle = appName
+    }
+    guard let account else { return chatTitle }
+    return chatTitle + " @ " + account._asPeer().compactDisplayTitle
 }

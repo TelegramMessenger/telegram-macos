@@ -5,13 +5,12 @@ import PackageDescription
 let deps: [(String, String)] = [
     ("SharedCore", "../SharedCore"),
     ("InputDataUI", "../InputDataUI"),
+    ("FeatureNavigation", "../FeatureNavigation"),
     ("TelegramContext", "../TelegramContext"),
     ("TelegramUtils", "../TelegramUtils"),
     ("TelegramTheme", "../TelegramTheme"),
-    ("AvatarUI", "../AvatarUI"),
     ("ShortPeerRow", "../ShortPeerRow"),
-    ("TelegramMediaUtils", "../TelegramMediaUtils"),
-    ("MessageTextUtils", "../MessageTextUtils"),
+    ("TelegramMediaImages", "../TelegramMediaImages"),
     ("GraphCore", "../../submodules/telegram-ios/submodules/GraphCore"),
     ("AppAnalytics", "../AppAnalytics"),
 ]
@@ -30,6 +29,7 @@ let package = Package(
         .target(
             name: "StatisticsUI",
             dependencies: [
+                .product(name: "FeatureBadgeArtwork", package: "TelegramTheme"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),

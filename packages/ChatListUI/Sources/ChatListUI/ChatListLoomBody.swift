@@ -8,7 +8,7 @@ import DateUtils
 import TelegramContext
 import InlineStickers
 import Localization
-import PremiumStatusUI
+import PremiumStatusViews
 import TelegramTheme
 import TelegramUtils
 import MessageUtils
@@ -18,8 +18,10 @@ import AvatarUI
 import InputDataUI
 import InputView
 import TelegramMediaResources
-import TelegramMedia
-import TelegramMediaUtils
+import LottiePlayer
+import TelegramMediaImages
+import MediaFetchPolicy
+import MediaFileSaving
 import LoomCore
 import LoomTelegram
 import LoomUI
@@ -209,6 +211,7 @@ final class ChatListLoomBody {
             ChatListLoomRows.applyFolderTagTheme(&context.theme, presentation: theme)
             return context
         }
+        ChatListFolderLoomPointer.register()
         let hostText = LoomHostText(limit: 19, keepsTextForRegistration: true)
         guard let screen = try? LoomScreenController(.bundled(id: "chatlist.list", bundle: .module), environment: environment,
                                                      hostTextRegistry: hostText) else { return nil }
@@ -657,6 +660,17 @@ final class ChatListLoomBody {
         }
     }
 
+    private func folderDragPeer(_ key: String) -> Peer? {
+        guard !isHiddenRow(key) else { return nil }
+        if let row = legacy[key] {
+            guard let item = row as? ChatListRowItem, case .chat = item.mode, !item.isGroup, !item.isAd, !item.isSecret, !item.hideContent,
+                  !context.isFrozen, let peer = item.peer, peer.id.namespace != Namespaces.Peer.SecretChat else { return nil }
+            return peer
+        }
+        guard let entry = entries[key]?.entry else { return nil }
+        return chatListFolderDragPeer(entry, savedMessages: cache.savedMessages, isFrozen: context.isFrozen)
+    }
+
     func pinnedEntry(for key: String) -> UIChatListEntry? {
         guard let entry = entries[key]?.entry,
               case .chat(_, _, nil, _, _, _, _, _, _, _, _, _) = entry,
@@ -1063,6 +1077,9 @@ final class ChatListLoomBody {
             self.publishGraceBanner()
             self.publishSessionCard()
             self.updateStateCaptions()
+        }
+        ChatListFolderDrag.install(on: loomView, context: context) { [weak self] key in
+            self?.folderDragPeer(key)
         }
         loomView.peerDropTargets = { [weak self] point in
             self?.peerDropTarget(atWindowPoint: point)

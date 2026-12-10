@@ -2,29 +2,31 @@ import mainShell
 
 meta background = "clear"
 meta acceptsFocus = false
+meta chrome = true
 meta structuralAnimation = 0
 
-state status = ["visible": false, "text": "", "progress": false, "width": 40] from mainShell.connecting()
+state status = nil from mainShell.connecting()
 state expanded = false
 
-func pillWidth() = expanded ? max(40, status.width) : 40
+func expandedWidth() = status.textWidth == nil ? 40 : 52 + status.textWidth
+func pillWidth() = expanded ? expandedWidth() : 40
 
 on hover(inside) {
-    if status.visible {
+    if status != nil {
         emit("connectingWidth", inside)
         expanded = inside
     }
 }
 
 ZStack(alignment: .topLeading) {
-    if status.visible {
+    if status != nil {
         ZStack(alignment: .topLeading) {
             HStack(spacing: 0) {
                 Spacer().frame(width: 28)
                 ZStack(alignment: .topLeading) {
                     if expanded && status.textSpans != nil {
                         Text(spans: status.textSpans).color(.text)
-                            .frame(width: max(0, status.width - 52), height: status.textHeight)
+                            .frame(width: max(0, expandedWidth() - 52), height: status.textHeight)
                             .margin(top: floor((40 - status.textHeight) / 2))
                             .offsetY((40 - status.textHeight) / 2 - floor((40 - status.textHeight) / 2)).id("text")
                     } else {
@@ -43,7 +45,7 @@ ZStack(alignment: .topLeading) {
             .animation(duration: 0.3, curve: "spring")
             .id("connecting")
             .onHover {
-                if status.visible {
+                if status != nil {
                     emit("connectingWidth", hovering)
                     expanded = hovering
                 }

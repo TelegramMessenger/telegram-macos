@@ -2,7 +2,6 @@ import Cocoa
 import HostedRows
 import TGUIKit
 import TelegramCore
-import CalendarUtils
 import Postbox
 import ChatHistoryModel
 import ChatModeTypes

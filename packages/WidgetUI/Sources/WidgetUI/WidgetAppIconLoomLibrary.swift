@@ -6,6 +6,7 @@ import Postbox
 import InAppSettings
 import TelegramTheme
 import TelegramContext
+import FeatureNavigation
 import InputDataUI
 import ImageDecodeXPC
 import LoomCore

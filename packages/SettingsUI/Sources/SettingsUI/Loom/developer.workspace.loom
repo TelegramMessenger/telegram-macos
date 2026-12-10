@@ -1,10 +1,9 @@
 title "LoomDeveloper.Title"
-meta priority = "low"
 
 import loomdev
 import ui
 
-state ws = ["templates": [], "projects": [], "project": [:], "diagnostics": [], "issues": [], "log": [], "journal": [], "notice": "", "runError": ""] from loomdev.state()
+state ws = ["templates": [], "projects": [], "project": [:], "diagnostics": [], "log": [], "journal": [], "notice": ""] from loomdev.state()
 state navigatorOpen = true
 state toolsOpen = false
 state copiedClient = ""
@@ -26,6 +25,8 @@ state menuKey = ""
 state browsing = false
 state libQuery = ""
 state libFilter = "all"
+state librarySelection = ""
+state libraryRevision = 0
 state previewOpen = true
 state editingSlot = ""
 state slotText = ""
@@ -43,15 +44,52 @@ func copyToolSetup(client) {
     withAnimation(0.15) { copiedClient = client }
     copiedJob = after(2) { withAnimation(0.2) { copiedClient = "" } }
 }
-func project() = ws.project
 func errorCount() = count(ws.diagnostics)
 func hasPreview() = ws.preview.available ?? false
 func accessTitle(access) = access == "app" ? l10n("LoomDeveloper.AccessApp") : (access == "user" ? l10n("LoomDeveloper.AccessUser") : l10n("LoomDeveloper.AccessFull"))
 func kindOf() = ws.project.kind ?? "addon"
 func isAddon() = kindOf() == "addon"
-func schemeTitle() = isAddon() ? accessTitle(ws.project.access) : (ws.project.kindTitle ?? "")
+func kindTitle() = kindOf() == "screen" ? l10n("LoomDeveloper.KindScreen") : (kindOf() == "demo" ? l10n("LoomDeveloper.KindDemo") : "")
+func schemeTitle() = isAddon() ? accessTitle(ws.project.access) : kindTitle()
+func projectPhase() = isAddon() ? (ws.addonRunner.key == ws.project.key ? ws.addonRunner.phase : "stopped") : ws.project.phase
+func projectNotice() = kindOf() == "screen" ? (ws.project.refusal ?? "") : (ws.project.recordNotice ?? "")
+func projectName() = kindOf() == "demo" ? (ws.project.name ?? ws.project.id) : ws.project.name
+func canRevertScreen() = ws.project.refusal == nil && ((ws.project.overridden ?? false) || (ws.project.draft ?? false))
+func grantAllowed(grant) = !contains(ws.project.denied ?? [], grant.id)
+func availablePermissions() {
+    let declared = map(ws.project.grants ?? [], "id")
+    return filter(ws.project.catalog ?? [], permission => !contains(declared, permission.id))
+}
+func pathParts(path) = filter(split(path, "/") ?? [], part => part != "")
+func fileIcon(path) = path == "plugin.json" ? "gearshape.fill"
+    : (endsWith(path, ".test.loom") ? "checkmark.diamond"
+    : (endsWith(path, ".loom") ? "chevron.left.forwardslash.chevron.right"
+    : (endsWith(path, ".mock.json") ? "testtube.2"
+    : (endsWith(path, ".json") ? "curlybraces"
+    : (startsWith(path, "assets/") ? "photo" : "doc")))))
+func isCurrentFile(row) = row.kind == "file" && row.path == ws.project.file
+func projectRows() {
+    let rows = ws.project.tree ?? []
+    let query = lower(navFilter)
+    return query == "" ? rows : filter(rows, row => row.kind == "group" || contains(lower(row.name), query))
+}
+func diagnosticLocation(diagnostic) = diagnostic.line > 0 ? "\(diagnostic.file):\(diagnostic.line):\(diagnostic.column)" : diagnostic.file
+func issueName(file) = last(pathParts(file)) ?? (file == "" ? "" : "/")
+func issueGroup(file, items) = ["file": file, "name": issueName(file), "icon": fileIcon(file), "count": count(items), "items": items]
+func issueGroups() {
+    let grouped = groupBy(ws.diagnostics, "file")
+    return map(slice(keys(grouped), 0, 32), file => issueGroup(file, grouped[file]))
+}
+func screenGroupTitle(group) = group == "" ? "Telegram" : group
+func demoSectionTitle(section) = section == "" ? "Demos" : section
+func demoPhase() = (ws.demos.download ?? "idle") == "idle" ? (count(ws.demos.pages ?? []) == 0 ? "empty" : "ready") : ws.demos.download
+func demoSource() = ws.demos.repository == nil ? "" : "github.com/" + ws.demos.repository
+func libraryItem(id) = first(ws.library.items ?? [], item => item.id == id)
+func libraryBadge(kind) = kind == "enumCase" ? "enum" : kind
+func runError() = ws.runnerPhase == "failed" ? (first(reverse(ws.log), line => line.error).text ?? "") : ""
+func recentRows(rows, limit) = reverse(slice(rows, max(0, count(rows) - limit), count(rows)))
 func statusText() = !hasProject() ? l10n("LoomDeveloper.Title") : (kindOf() == "screen" ? screenStatus() : (kindOf() == "demo" ? demoStatus() : addonStatus()))
-func demoStatus() = ws.project.phase == "failed" ? failedStatus() : l10n("LoomDeveloper.StateDemo")
+func demoStatus() = projectPhase() == "failed" ? failedStatus() : l10n("LoomDeveloper.StateDemo")
 func failedStatus() = errorCount() > 0 ? l10n("LoomDeveloper.StatusFailedErrors", "\(errorCount())") : l10n("LoomDeveloper.StatusFailed")
 func libraryFilters() = [
     ["id": "all", "title": l10n("LoomDeveloper.LibraryAll")],
@@ -61,21 +99,20 @@ func libraryFilters() = [
     ["id": "libraries", "title": l10n("LoomDeveloper.LibraryLibraries")],
     ["id": "stdlib", "title": l10n("LoomDeveloper.LibraryStdlib")]
 ]
-func screenStatus() = ws.project.phase == "failed" ? failedStatus()
+func screenStatus() = projectPhase() == "failed" ? failedStatus()
     : ((ws.project.draft ?? false) || ws.project.dirty ? l10n("LoomDeveloper.StateNotApplied")
     : ((ws.project.overridden ?? false) ? l10n("LoomDeveloper.StateApplied") : l10n("LoomDeveloper.StateBundled")))
-func addonStatus() = ws.project.phase == "installing" ? l10n("LoomDeveloper.StateInstalling")
-    : (ws.project.phase == "running" ? l10n("LoomDeveloper.StateRunning")
-    : (ws.project.phase == "failed" ? failedStatus()
+func addonStatus() = projectPhase() == "installing" ? l10n("LoomDeveloper.StateInstalling")
+    : (projectPhase() == "running" ? l10n("LoomDeveloper.StateRunning")
+    : (projectPhase() == "failed" ? failedStatus()
     : (errorCount() > 0 ? l10n("LoomDeveloper.StatusErrors", "\(errorCount())") : l10n("LoomDeveloper.StateReady"))))
-func statusIcon() = !hasProject() ? "hammer" : (ws.project.phase == "running" ? "play.circle.fill" : (ws.project.phase == "installing" ? "arrow.triangle.2.circlepath" : (ws.project.phase == "failed" ? "xmark.octagon.fill" : "checkmark.circle")))
-func statusColor() = !hasProject() ? "secondary" : (ws.project.phase == "running" ? "accent" : (ws.project.phase == "failed" ? "red" : "secondary"))
-func badge(access) = !isAddon() ? (ws.project.kindTitle ?? "") : (access == "app" ? l10n("LoomDeveloper.AppBadge") : (access == "full" ? l10n("LoomDeveloper.FullBadge") : l10n("LoomDeveloper.UserBadge")))
+func statusIcon() = !hasProject() ? "hammer" : (projectPhase() == "running" ? "play.circle.fill" : (projectPhase() == "installing" ? "arrow.triangle.2.circlepath" : (projectPhase() == "failed" ? "xmark.octagon.fill" : "checkmark.circle")))
+func statusColor() = !hasProject() ? "secondary" : (projectPhase() == "running" ? "accent" : (projectPhase() == "failed" ? "red" : "secondary"))
 func matches(text, filter) = filter == "" || contains(lower(text), lower(filter))
 func kindMenu() = kindOf() == "demo" ? [["title": l10n("LoomDeveloper.DuplicateAsProject"), "id": "duplicateDemo"]] : screenMenu()
 func screenMenu() = kindOf() == "screen" ? [
     ["title": l10n("LoomDeveloper.RevertApplied"), "id": "revertDraft", "enabled": (ws.project.draft ?? false) || ws.project.dirty],
-    ["title": l10n("LoomDeveloper.RevertBundled"), "id": "revert", "enabled": ws.project.canRevert ?? false, "destructive": true]
+    ["title": l10n("LoomDeveloper.RevertBundled"), "id": "revert", "enabled": canRevertScreen(), "destructive": true]
 ] : []
 func projectMenu(item) = (item.kind ?? "addon") != "addon" ? kindMenu() : [
     ["title": l10n("LoomDeveloper.Open"), "id": "open"],
@@ -92,9 +129,12 @@ func accessItems() = [
     ["title": l10n("LoomDeveloper.AccessUser"), "id": "access:user", "checked": ws.project.access == "user"]
 ]
 func appItems() = (ws.project.appAvailable ?? false) ? [["title": l10n("LoomDeveloper.AccessAppMenu"), "id": "access:app", "checked": ws.project.access == "app"]] : []
-func grantItems() = count(ws.project.grants ?? []) > 0 ? [["separator": true]] + map(ws.project.grants ?? [], g => ["title": g.id, "id": "grant:\(g.id)", "checked": g.allowed]) : []
+func grantItems() = count(ws.project.grants ?? []) > 0 ? [["separator": true]] + map(ws.project.grants ?? [], g => ["title": g.id, "id": "grant:\(g.id)", "checked": grantAllowed(g)]) : []
 func schemeMenu() = isAddon() ? ((ws.project.toolManaged ?? false) ? [["title": l10n("LoomDeveloper.ReturnToManual"), "id": "access:manual"]] + grantItems() : accessItems() + appItems() + grantItems()) : kindMenu()
-func screenRows() = navFilter == "" ? [] : slice(filter(ws.screens ?? [], s => matches(s.id + " " + s.group, navFilter)), 0, 200)
+func screenRows() {
+    let query = lower(navFilter)
+    return query == "" ? [] : slice(filter(ws.screens ?? [], screen => contains(lower(screen.id + " " + screen.group), query)), 0, 200)
+}
 func promoItems() = [
     ["id": "addons", "icon": "puzzlepiece.extension", "title": l10n("LoomDeveloper.Promo.Addons.Title"), "text": l10n("LoomDeveloper.Promo.Addons.Text")],
     ["id": "screens", "icon": "macwindow", "title": l10n("LoomDeveloper.Promo.Screens.Title"), "text": l10n("LoomDeveloper.Promo.Screens.Text")],
@@ -170,11 +210,11 @@ component ModeButton(title, identifier, selected) {
 
 component ScreenRow(item, current) {
     HStack(spacing: 6) {
-        Image(item.locked ? "lock.fill" : "macwindow").color(item.key == current ? .accentText : (item.locked ? .secondary : .accent)).frame(width: 13, height: 13)
+        Image(item.refusal != nil ? "lock.fill" : "macwindow").color(item.key == current ? .accentText : (item.refusal != nil ? .secondary : .accent)).frame(width: 13, height: 13)
         Text(item.id).font(size: 12).color(item.key == current ? .accentText : .text).lineLimit(1).grow(1)
         if item.overridden { Text("M").font(size: 10, weight: .semibold).color(item.key == current ? .accentText : .secondary).tooltip(l10n("LoomDeveloper.Applied")) }
     }.padding(h: 8).frame(height: 22).fillWidth().background(item.key == current ? .accent : "").cornerRadius(5)
-        .onTap { emit("openScreen", item.id) }.tooltip(item.note != "" ? item.note : item.group).accessibility(label: item.id).id("screen:\(item.id)")
+        .onTap { emit("openScreen", item.id) }.tooltip((item.note ?? "") != "" ? item.note : item.group).accessibility(label: item.id).id("screen:\(item.id)")
 }
 
 component FilterChip(title, identifier, selected) {
@@ -255,11 +295,11 @@ component ToolClientRow(icon, tint, title, detail, button, client, primary = fal
                 Image("checkmark").color(.secondary).frame(width: 10, height: 10).accessibility("", role: "none")
                 Text(doneText).font(size: 12, weight: .semibold).color(.secondary).lineLimit(1)
             }.opacity(done ? 1 : 0).scale(done ? 1 : 0.9).animation(duration: 0.25, curve: "easeOut")
-        }.padding(h: 14).frame(height: 26).background(done ? .card : (primary ? .accent : .card)).cornerRadius(13).border(done || !primary ? .separator : "clear", 1)
+        }.padding(h: rowInset).frame(height: 26).background(done ? .card : (primary ? .accent : .card)).cornerRadius(13).border(done || !primary ? .separator : "clear", 1)
             .animation(duration: 0.25, curve: "easeOut")
             .onTap { if !done { if client == "claude" { loomdev.addToClaude() } else { copyToolSetup(client) } } }
             .cursor(done ? "arrow" : "pointingHand").accessibility(done ? doneText : button, role: "button").id("toolSetup:\(client)")
-    }.padding(h: 14).frame(height: 56).fillWidth()
+    }.padding(h: rowInset).frame(height: 56).fillWidth()
 }
 
 component AIToolsSheet(tools) {
@@ -288,12 +328,12 @@ component AIToolsSheet(tools) {
                 Divider().padding(leading: 58)
                 ToolClientRow(icon: "puzzlepiece.extension", tint: "#8E8E93", title: l10n("LoomDeveloper.ToolSetup.Other"), detail: l10n("LoomDeveloper.ToolSetup.Other.Detail"), button: l10n("LoomDeveloper.ToolSetup.CopyJSON"), client: "json", doneText: l10n("LoomDeveloper.ToolSetup.Copied"), done: copiedClient == "json")
             }.background(.background).cornerRadius(12).fillWidth().id("aiToolsClients")
-            }.padding(h: 20).fillWidth()
+            }.padding(h: pageInset).fillWidth()
             Text(l10n("LoomDeveloper.ToolSetup.Connected")).font(size: 11, weight: .semibold).color(.secondary).lineLimit(1).padding(h: 34, top: 18, bottom: 6)
             VStack(spacing: 0) {
             VStack(spacing: 0) {
                 if count(tools) == 0 {
-                    Text(l10n("LoomDeveloper.NoConnectedTools")).font(size: 12).color(.secondary).padding(h: 14).frame(height: 44, alignment: .leading).fillWidth().id("aiToolsNone")
+                    Text(l10n("LoomDeveloper.NoConnectedTools")).font(size: 12).color(.secondary).padding(h: rowInset).frame(height: 44, alignment: .leading).fillWidth().id("aiToolsNone")
                 } else {
                     ScrollView {
                         VStack(spacing: 0) {
@@ -306,13 +346,13 @@ component AIToolsSheet(tools) {
                                     }.grow(1)
                                     Text(l10n("Modal.Remove")).font(size: 12, weight: .medium).color(.red).padding(h: 8).frame(height: 24)
                                         .onTap { loomdev.removeTool(tool.name) }.cursor("pointingHand").accessibility(l10n("Modal.Remove"), role: "button").id("removeTool:\(tool.name)")
-                                }.padding(h: 14).frame(height: 48).fillWidth()
+                                }.padding(h: rowInset).frame(height: 48).fillWidth()
                             }
                         }.fillWidth()
                     }.frame(height: min(144, 48 * count(tools))).fillWidth()
                 }
             }.background(.background).cornerRadius(12).fillWidth().id("aiToolsConnected")
-            }.padding(h: 20).fillWidth()
+            }.padding(h: pageInset).fillWidth()
             Text(l10n("LoomDeveloper.ToolSetup.Footer")).font(size: 11).color(.secondary).padding(h: 34, top: 10, bottom: 20).fillWidth()
         }.frame(width: 500).background(.card).cornerRadius(16).border(.separator, 1).shadow(radius: 30, opacity: 0.35).pressOpacity(1).onTap { }.id("aiToolsSheet")
     }.fillWidth().fillHeight().aboveNatives().transition(.fade).id("aiTools")
@@ -404,7 +444,7 @@ on tool(id) {
     if id == "restartPreview" { loomdev.restartPreview() }
     if id == "reviewPermissions" { loomdev.reviewPermissions() }
     if id == "projectMenu" { menuKey = ws.project.key; ui.menu("picked", projectMenu(ws.project)) }
-    if id == "addPermission" { ui.menu("addPermission", map(ws.project.catalog, p => ["title": p.id, "id": p.id])) }
+    if id == "addPermission" { ui.menu("addPermission", map(availablePermissions(), p => ["title": p.id, "id": p.id])) }
     if id == "addEntry" { ui.menu("addEntry", map(ws.project.points, p => ["title": p, "id": p])) }
     if id == "save" { loomdev.save() }
 }
@@ -429,8 +469,17 @@ on navigator(id) {
 }
 on promoToggle() { withAnimation(0.2) { promoExpanded = !promoExpanded } }
 on openDemo(id) { loomdev.openDemo(id) }
-on selectLibrary(id) { loomdev.selectLibrary(id) }
-on insertLibrary(id) { loomdev.insertLibrary(id) }
+on change(name) {
+    if name == "ws" && (ws.library.revision ?? 0) != libraryRevision {
+        libraryRevision = ws.library.revision
+        if libraryItem(librarySelection) == nil { librarySelection = first(ws.library.items ?? []).id ?? "" }
+    }
+}
+on selectLibrary(id) { librarySelection = id }
+on insertLibrary(id) {
+    if libraryItem(id) != nil { librarySelection = id }
+    loomdev.insertLibrary(id)
+}
 on libraryFilter(id) {
     libFilter = id
     loomdev.searchLibrary(libQuery, id)
@@ -460,7 +509,7 @@ on scheme(id) {
     if id == "revertDraft" { loomdev.discardDraft() }
     if id == "duplicateDemo" { loomdev.duplicateDemo() }
     for grant in ws.project.grants ?? [] {
-        if id == "grant:\(grant.id)" { loomdev.setGrant(grant.id, !grant.allowed) }
+        if id == "grant:\(grant.id)" { loomdev.setGrant(grant.id, !grantAllowed(grant)) }
     }
 }
 
@@ -528,18 +577,18 @@ VStack(spacing: 0, alignment: .leading) {
             ToolbarButton(image: "sidebar.left", identifier: "navigatorToggle", tip: l10n("LoomDeveloper.TipNavigator"), selected: navigatorOpen)
         }.frame(height: 32).priority(3).id("navigatorGroup")
         HStack(spacing: 6) {
-            ToolbarButton(image: "play.fill", identifier: "run", tip: l10n("LoomDeveloper.TipRun"), enabled: hasProject() && ws.project.phase != "installing")
-            ToolbarButton(image: "stop.fill", identifier: "stop", tip: l10n("LoomDeveloper.TipStop"), enabled: hasProject() && (ws.project.phase == "running" || ws.project.phase == "installing"))
+            ToolbarButton(image: "play.fill", identifier: "run", tip: l10n("LoomDeveloper.TipRun"), enabled: hasProject() && projectPhase() != "installing")
+            ToolbarButton(image: "stop.fill", identifier: "stop", tip: l10n("LoomDeveloper.TipStop"), enabled: hasProject() && (projectPhase() == "running" || projectPhase() == "installing"))
         }.frame(height: 32).priority(3).id("runGroup")
         if hasProject() {
             Button {
                 HStack(spacing: 5) {
                     Image("hammer.fill").color(.accent).frame(width: 13, height: 13)
-                    Text(ws.project.name).font(size: 12, weight: .medium).color(.text).lineLimit(1).frame(maxWidth: 120).id("schemeName")
+                    Text(projectName()).font(size: 12, weight: .medium).color(.text).lineLimit(1).frame(maxWidth: 120).id("schemeName")
                     Image("chevron.right").color(.secondary).frame(width: 7, height: 9)
                     Text(schemeTitle()).font(size: 12).color(ws.project.access == "app" ? .red : .text).lineLimit(1).frame(maxWidth: 90).id("schemeLevel")
                 }.padding(h: 12).frame(height: 32)
-            }.onTap { emit("tool", "scheme") }.glass(radius: 999, interactive: true).priority(2).tooltip("\(ws.project.name) › \(schemeTitle())").accessibility(label: l10n("LoomDeveloper.TipScheme")).id("scheme")
+            }.onTap { emit("tool", "scheme") }.glass(radius: 999, interactive: true).priority(2).tooltip("\(projectName()) › \(schemeTitle())").accessibility(label: l10n("LoomDeveloper.TipScheme")).id("scheme")
         }
         Spacer().frame(minWidth: 8)
         Button {
@@ -559,7 +608,7 @@ VStack(spacing: 0, alignment: .leading) {
                 if hasProject() && ws.project.access == "app" {
                     Text(l10n("LoomDeveloper.AppBadge")).font(size: 10, weight: .semibold).color(.red).lineLimit(1).id("appBadge")
                 }
-            }.padding(h: 14).frame(height: 32)
+            }.padding(h: rowInset).frame(height: 32)
         }.onTap { emit("tool", "status") }.glass(radius: 999, interactive: true).frame(minWidth: 116, maxWidth: 340).grow(1).tooltip(l10n("LoomDeveloper.TipStatus")).accessibility(label: statusText()).id("status")
         Spacer().frame(minWidth: 8)
         HStack(spacing: 6) {
@@ -647,7 +696,7 @@ VStack(spacing: 0, alignment: .leading) {
                     Spacer().frame(height: 24)
                     Text(l10n("LoomDeveloper.AssistantHint")).font(size: 12).color(.secondary).id("assistantHint")
                     Spacer()
-                }.padding(h: 20, v: 32).frame(minHeight: welcomeBox.height ?? 0).fillWidth()
+                }.padding(h: pageInset, v: 32).frame(minHeight: welcomeBox.height ?? 0).fillWidth()
             }.geometry($welcomeBox).contentInsets(top: 0, bottom: 0).grow(1).fillHeight().background(.card).cornerRadius(12).clip().id("welcomeScroll")
             VStack(spacing: 2, alignment: .leading) {
                 Section(text: l10n("LoomDeveloper.Recent"))
@@ -667,7 +716,7 @@ VStack(spacing: 0, alignment: .leading) {
                                     }
                                     Text(item.pluginID).font(size: 11, design: "monospaced").color(.secondary).lineLimit(1)
                                 }.grow(1)
-                                if item.running { Image("play.circle.fill").color(.accent).frame(width: 14, height: 14) }
+                                if ws.addonRunner.key == item.key && ws.addonRunner.phase == "running" { Image("play.circle.fill").color(.accent).frame(width: 14, height: 14) }
                             }.padding(h: 10).frame(height: 44).fillWidth().cornerRadius(7).hoverColor(.background)
                                 .onTap { loomdev.openProject(item.key) }
                                 .onMenu { menuKey = item.key; ui.menu("picked", projectMenu(item)) }
@@ -696,21 +745,21 @@ VStack(spacing: 0, alignment: .leading) {
                             if navigator == "project" {
                                 HStack(spacing: 6) {
                                     Image("hammer.fill").color(.accent).frame(width: 14, height: 14)
-                                    Text(ws.project.name).font(size: 12, weight: .semibold).color(.text).lineLimit(1)
+                                    Text(projectName()).font(size: 12, weight: .semibold).color(.text).lineLimit(1)
                                     Spacer()
                                 }.padding(h: 8).frame(height: 24).fillWidth().onMenu { menuKey = ws.project.key; ui.menu("picked", projectMenu(ws.project)) }.id("projectRoot")
-                                for row in slice(filter(ws.project.tree ?? [], r => r.kind == "group" || matches(r.name, navFilter)), 0, 160) key row.id {
+                                for row in slice(projectRows(), 0, 160) key row.id {
                                     HStack(spacing: 5) {
                                         Spacer().frame(width: row.depth * 14)
-                                        Image(row.icon).color(row.current ? .accentText : (row.kind == "group" ? .secondary : .accent)).frame(width: 13, height: 13)
+                                        Image(row.kind == "group" ? "folder.fill" : fileIcon(row.path)).color(isCurrentFile(row) ? .accentText : (row.kind == "group" ? .secondary : .accent)).frame(width: 13, height: 13)
                                         if renamingFile != "" && renamingFile == row.path {
                                             TextField(row.name, text: $fileName).onTap { emit("renameFile") }.frame(height: 18).grow(1).id("fileNameField")
                                         } else {
-                                            Text(row.name).font(size: 12).color(row.current ? .accentText : .text).lineLimit(1)
+                                            Text(row.name).font(size: 12).color(isCurrentFile(row) ? .accentText : .text).lineLimit(1)
                                         }
                                         Spacer()
-                                        if row.dirty ?? false { Text("●").font(size: 9).color(row.current ? .accentText : .secondary).id("dirty:\(row.path)") }
-                                    }.padding(h: 8).frame(height: 22).fillWidth().background(row.current ? .accent : "").cornerRadius(7)
+                                        if isCurrentFile(row) && isAddon() && ws.project.dirty { Text("●").font(size: 9).color(.accentText).id("dirty:\(row.path)") }
+                                    }.padding(h: 8).frame(height: 22).fillWidth().background(isCurrentFile(row) ? .accent : "").cornerRadius(7)
                                         .onTap { if row.kind == "file" { loomdev.openFile(row.path) } }
                                         .onMenu {
                                             if isAddon() && row.kind == "file" && row.path != "plugin.json" {
@@ -722,10 +771,10 @@ VStack(spacing: 0, alignment: .leading) {
                                 }
                             }
                             if navigator == "issues" {
-                                if count(ws.issues) == 0 {
+                                if errorCount() == 0 {
                                     Text(l10n("LoomDeveloper.NoProblems")).font(size: 12).color(.secondary).padding(10).id("noIssues")
                                 }
-                                for group in slice(ws.issues, 0, 32) key group.file {
+                                for group in issueGroups() key group.file {
                                     HStack(spacing: 5) {
                                         Image(group.icon).color(.accent).frame(width: 13, height: 13)
                                         Text(group.name).font(size: 12, weight: .semibold).color(.text).lineLimit(1).grow(1)
@@ -745,20 +794,26 @@ VStack(spacing: 0, alignment: .leading) {
                             }
                             if navigator == "screens" {
                                 if navFilter != "" {
-                                    if count(screenRows()) == 0 { Text(l10n("LoomDeveloper.NoMatches")).font(size: 12).color(.secondary).padding(10).id("noScreens") }
-                                    for item in screenRows() key item.id {
+                                    let rows = screenRows()
+                                    if count(rows) == 0 { Text(l10n("LoomDeveloper.NoMatches")).font(size: 12).color(.secondary).padding(10).id("noScreens") }
+                                    for item in slice(rows, 0, 200) key item.id {
                                         ScreenRow(item: item, current: ws.project.key ?? "")
                                     }
                                 } else {
-                                    for group in ws.screenGroups ?? [] key group.group {
+                                    let grouped = groupBy(ws.screens ?? [], "group")
+                                    let current = kindOf() == "screen" ? ws.project.key : nil
+                                    for group in keys(grouped) key screenGroupTitle(group) {
+                                        let title = screenGroupTitle(group)
+                                        let items = grouped[group]
+                                        let expanded = openGroup == title || (current != nil && any(items, item => item.key == current))
                                         HStack(spacing: 5) {
-                                            Image(openGroup == group.group || group.current ? "chevron.down" : "chevron.right").color(.secondary).frame(width: 9, height: 9)
+                                            Image(expanded ? "chevron.down" : "chevron.right").color(.secondary).frame(width: 9, height: 9)
                                             Image("folder.fill").color(.secondary).frame(width: 13, height: 13)
-                                            Text(group.group).font(size: 12, weight: .medium).color(.text).lineLimit(1).grow(1)
-                                            Text("\(group.count)").font(size: 10).color(.secondary)
-                                        }.padding(h: 8).frame(height: 22).fillWidth().cornerRadius(5).onTap { emit("screenGroup", group.group) }.id("screenGroup:\(group.group)")
-                                        if openGroup == group.group || group.current {
-                                            for item in group.items key item.id {
+                                            Text(title).font(size: 12, weight: .medium).color(.text).lineLimit(1).grow(1)
+                                            Text("\(count(items))").font(size: 10).color(.secondary)
+                                        }.padding(h: 8).frame(height: 22).fillWidth().cornerRadius(5).onTap { emit("screenGroup", title) }.id("screenGroup:\(title)")
+                                        if expanded {
+                                            for item in items key item.id {
                                                 ScreenRow(item: item, current: ws.project.key ?? "").padding(leading: 14)
                                             }
                                         }
@@ -766,20 +821,24 @@ VStack(spacing: 0, alignment: .leading) {
                                 }
                             }
                             if navigator == "demos" {
-                                if ws.demos.phase != "ready" {
+                                if demoPhase() != "ready" {
                                     VStack(spacing: 8, alignment: .leading) {
-                                        Text(l10n("LoomDeveloper.DemosInfo", ws.demos.source)).font(size: 11).color(.secondary).fillWidth()
-                                        if ws.demos.phase == "loading" {
+                                        Text(l10n("LoomDeveloper.DemosInfo", demoSource())).font(size: 11).color(.secondary).fillWidth()
+                                        if demoPhase() == "loading" {
                                             Text(l10n("LoomDeveloper.DemosLoading", "\(ws.demos.done)", "\(ws.demos.total)")).font(size: 11).color(.secondary).id("demosLoading")
                                         } else {
-                                            if ws.demos.phase == "failed" { Text(l10n("LoomDeveloper.DemosFailed")).font(size: 11).color(.red).fillWidth().id("demosFailed") }
+                                            if demoPhase() == "failed" { Text(l10n("LoomDeveloper.DemosFailed")).font(size: 11).color(.red).fillWidth().id("demosFailed") }
                                             Button(l10n("LoomDeveloper.DemosDownload")) { loomdev.downloadDemos() }.font(size: 12, weight: .semibold).color(.accentText).padding(h: 12, v: 4).background(.accent).cornerRadius(6).id("downloadDemos")
                                         }
                                     }.padding(10).fillWidth()
                                 }
-                                for section in ws.demos.sections ?? [] key section.section {
-                                    Section(text: section.section).padding(leading: 8)
-                                    for item in filter(section.items, i => matches(i.title + " " + i.summary, navFilter)) key item.id {
+                                let pages = ws.demos.pages ?? []
+                                let grouped = groupBy(pages, "section")
+                                let query = lower(navFilter)
+                                for section in unique(map(pages, "section")) key demoSectionTitle(section) {
+                                    Section(text: demoSectionTitle(section)).padding(leading: 8)
+                                    let items = grouped[section]
+                                    for item in (query == "" ? items : filter(items, demo => contains(lower(demo.title + " " + demo.summary), query))) key item.id {
                                         HStack(spacing: 6) {
                                             Image("sparkles").color(item.key == ws.project.key ? .accentText : .accent).frame(width: 13, height: 13)
                                             Text(item.title).font(size: 12).color(item.key == ws.project.key ? .accentText : .text).lineLimit(1).grow(1)
@@ -787,7 +846,7 @@ VStack(spacing: 0, alignment: .leading) {
                                             .onTap { emit("openDemo", item.id) }.tooltip(item.summary).accessibility(label: item.title).id("demo:\(item.id)")
                                     }
                                 }
-                                if ws.demos.phase == "ready" && (ws.demos.stale ?? false) {
+                                if demoPhase() == "ready" && (ws.demos.stale ?? false) {
                                     Button(l10n("LoomDeveloper.DemosUpdate")) { loomdev.downloadDemos() }.font(size: 11).color(.accent).background(.clear).padding(10).id("updateDemos")
                                 }
                             }
@@ -799,27 +858,28 @@ VStack(spacing: 0, alignment: .leading) {
                                             FilterChip(title: f.title, identifier: f.id, selected: libFilter == f.id)
                                         }
                                     }.fillWidth()
-                                    if (ws.library.selected.id ?? "") != "" {
+                                    let selected = libraryItem(librarySelection) ?? [:]
+                                    if (selected.id ?? "") != "" {
                                         VStack(spacing: 4, alignment: .leading) {
-                                            Text(ws.library.selected.signature).font(size: 11, design: "monospaced").color(.text).fillWidth().id("librarySignature")
-                                            Text(ws.library.selected.summary).font(size: 11).color(.secondary).fillWidth()
-                                            if (ws.library.selected.example ?? "") != "" {
-                                                Text(ws.library.selected.example).font(size: 10, design: "monospaced").color(.text).padding(6).fillWidth().background(.background).cornerRadius(5).id("libraryExample")
+                                            Text(selected.signature).font(size: 11, design: "monospaced").color(.text).fillWidth().id("librarySignature")
+                                            Text(selected.summary).font(size: 11).color(.secondary).fillWidth()
+                                            if (selected.example ?? "") != "" {
+                                                Text(selected.example).font(size: 10, design: "monospaced").color(.text).padding(6).fillWidth().background(.background).cornerRadius(5).id("libraryExample")
                                             }
                                             HStack(spacing: 6) {
                                                 Text(l10n("LoomDeveloper.LibraryHint")).font(size: 10).color(.secondary).grow(1)
-                                                Button(l10n("LoomDeveloper.LibraryInsert")) { emit("insertLibrary", ws.library.selected.id) }.font(size: 11, weight: .semibold).color(.accentText).padding(h: 8, v: 2).background(.accent).cornerRadius(5).disabled(!isAddon() && !(kindOf() == "screen" && !(ws.project.readOnly ?? false))).id("libraryInsert")
+                                                Button(l10n("LoomDeveloper.LibraryInsert")) { emit("insertLibrary", selected.id) }.font(size: 11, weight: .semibold).color(.accentText).padding(h: 8, v: 2).background(.accent).cornerRadius(5).disabled(!isAddon() && !(kindOf() == "screen" && ws.project.refusal == nil)).id("libraryInsert")
                                             }
                                         }.padding(8).fillWidth().background(.card).cornerRadius(7).id("libraryDetail")
                                     }
                                     for item in ws.library.items ?? [] key item.id {
                                         HStack(spacing: 6) {
-                                            Text(item.kind).font(size: 9, weight: .semibold).color(item.selected ? .accentText : .secondary).lineLimit(1).frame(width: 54, alignment: .leading)
+                                            Text(libraryBadge(item.kind)).font(size: 9, weight: .semibold).color(item.id == librarySelection ? .accentText : .secondary).lineLimit(1).frame(width: 54, alignment: .leading)
                                             VStack(spacing: 1, alignment: .leading) {
-                                                Text(item.name).font(size: 12, design: "monospaced").color(item.selected ? .accentText : .text).lineLimit(1)
-                                                Text(item.summary).font(size: 10).color(item.selected ? .accentText : .secondary).lineLimit(1)
+                                                Text(item.name).font(size: 12, design: "monospaced").color(item.id == librarySelection ? .accentText : .text).lineLimit(1)
+                                                Text(item.summary).font(size: 10).color(item.id == librarySelection ? .accentText : .secondary).lineLimit(1)
                                             }.grow(1)
-                                        }.padding(h: 8, v: 3).fillWidth().background(item.selected ? .accent : "").cornerRadius(5)
+                                        }.padding(h: 8, v: 3).fillWidth().background(item.id == librarySelection ? .accent : "").cornerRadius(5)
                                             .onTap { emit("selectLibrary", item.id) }.onDoubleTap { emit("insertLibrary", item.id) }.tooltip(item.category).accessibility(label: item.name).id("library:\(item.id)")
                                     }
                                 }.padding(h: 4, v: 4).fillWidth()
@@ -829,7 +889,7 @@ VStack(spacing: 0, alignment: .leading) {
                                     HStack(spacing: 6) {
                                         Image(item.linked ? "folder.fill" : "hammer.fill").color(item.key == ws.project.key ? .accentText : .accent).frame(width: 13, height: 13)
                                         Text(item.name).font(size: 12).color(item.key == ws.project.key ? .accentText : .text).lineLimit(1).grow(1)
-                                        if item.running { Image("play.fill").color(item.key == ws.project.key ? .accentText : .accent).frame(width: 9, height: 9) }
+                                        if ws.addonRunner.key == item.key && ws.addonRunner.phase == "running" { Image("play.fill").color(item.key == ws.project.key ? .accentText : .accent).frame(width: 9, height: 9) }
                                     }.padding(h: 8).frame(height: 24).fillWidth().background(item.key == ws.project.key ? .accent : "").cornerRadius(7)
                                         .onTap { loomdev.openProject(item.key) }
                                         .onMenu { menuKey = item.key; ui.menu("picked", projectMenu(item)) }
@@ -852,7 +912,7 @@ VStack(spacing: 0, alignment: .leading) {
                 VStack(spacing: 0, alignment: .leading) {
                     HStack(spacing: 4) {
                         Image("hammer.fill").color(.accent).frame(width: 12, height: 12)
-                        Text(ws.project.name).font(size: 11).color(.secondary).lineLimit(1)
+                        Text(projectName()).font(size: 11).color(.secondary).lineLimit(1)
                         for part, i in slice((split(ws.project.file ?? "", "/") ?? []), 0, 4) key i {
                             Image("chevron.right").color(.secondary).frame(width: 6, height: 8)
                             Text(part).font(size: 11, weight: i == count((split(ws.project.file ?? "", "/") ?? [])) - 1 ? .medium : .regular).color(i == count((split(ws.project.file ?? "", "/") ?? [])) - 1 ? .text : .secondary).lineLimit(1)
@@ -884,7 +944,7 @@ VStack(spacing: 0, alignment: .leading) {
                                     }.frame(height: 26).fillWidth()
                                 }
                                 FieldRow(label: l10n("LoomDeveloper.FieldName"), value: ws.project.manifestName ?? "", identifier: "name")
-                                FieldRow(label: l10n("LoomDeveloper.FieldIdentifier"), value: ws.project.manifestID ?? "", identifier: "id", editable: false)
+                                FieldRow(label: l10n("LoomDeveloper.FieldIdentifier"), value: ws.project.manifestID ?? ws.project.pluginID ?? "", identifier: "id", editable: false)
                                 FieldRow(label: l10n("LoomDeveloper.FieldVersion"), value: ws.project.version ?? "", identifier: "version")
                                 FieldRow(label: l10n("LoomDeveloper.FieldAuthor"), value: ws.project.author ?? "", identifier: "author")
                                 Divider().padding(top: 8)
@@ -952,23 +1012,28 @@ VStack(spacing: 0, alignment: .leading) {
                         ScrollView {
                             VStack(spacing: 1, alignment: .leading) {
                                 if scope == "all" || scope == "errors" {
-                                    if (ws.runError ?? "") != "" {
-                                        Text(ws.runError).font(size: 11, design: "monospaced").color(.red).fillWidth().id("runError")
+                                    let error = runError()
+                                    if error != "" {
+                                        Text(error).font(size: 11, design: "monospaced").color(.red).fillWidth().id("runError")
                                     }
-                                    for item in slice(filter(ws.diagnostics, d => matches(d.location + " " + d.message, logFilter)), 0, 50) key item.index {
+                                    let query = lower(logFilter)
+                                    let diagnostics = query == "" ? ws.diagnostics : filter(ws.diagnostics, item => contains(lower(diagnosticLocation(item) + " " + item.message), query))
+                                    for item in slice(diagnostics, 0, 50) key item.index {
                                         HStack(spacing: 6, alignment: .top) {
                                             Image("xmark.octagon.fill").color(.red).padding(top: 2).frame(width: 11, height: 13)
-                                            Text(item.location).font(size: 11, design: "monospaced").color(.red).lineLimit(1)
+                                            Text(diagnosticLocation(item)).font(size: 11, design: "monospaced").color(.red).lineLimit(1)
                                             Text(item.message).font(size: 11, design: "monospaced").color(.text).fillWidth()
                                         }.cursor("pointingHand").onTap { loomdev.revealDiagnostic(item.index) }.id("diagnostic:\(item.index)")
                                     }
-                                    if scope == "errors" && errorCount() == 0 && (ws.runError ?? "") == "" {
+                                    if scope == "errors" && errorCount() == 0 && error == "" {
                                         Text(l10n("LoomDeveloper.NoProblems")).font(size: 11).color(.secondary)
                                     }
                                 }
                                 if scope == "all" {
                                     if count(ws.log) == 0 && errorCount() == 0 { Text(l10n("LoomDeveloper.NoLog")).font(size: 11).color(.secondary).id("noLog") }
-                                    for line, i in slice(filter(ws.log, l => matches(l.text, logFilter)), 0, 80) key i {
+                                    let log = recentRows(ws.log, 80)
+                                    let lines = logFilter == "" ? log : filter(log, line => matches(line.text, logFilter))
+                                    for line, i in slice(lines, 0, 80) key i {
                                         HStack(spacing: 8, alignment: .top) {
                                             Text(line.time).font(size: 11, design: "monospaced").color(.secondary)
                                             Text(line.text).font(size: 11, design: "monospaced").color(line.error ? .red : .text).fillWidth()
@@ -976,9 +1041,11 @@ VStack(spacing: 0, alignment: .leading) {
                                     }
                                 }
                                 if scope == "journal" {
-                                    if (ws.project.recordNotice ?? "") != "" { Text(ws.project.recordNotice).font(size: 11).color(.red) }
+                                    if (projectNotice()) != "" { Text(projectNotice()).font(size: 11).color(.red) }
                                     if count(ws.journal) == 0 { Text(l10n("LoomDeveloper.NoJournal")).font(size: 11).color(.secondary) }
-                                    for item, i in slice(filter(ws.journal, j => matches(j.permission + " " + j.operation, logFilter)), 0, 60) key i {
+                                    let journal = recentRows(ws.journal, 60)
+                                    let entries = logFilter == "" ? journal : filter(journal, entry => matches(entry.permission + " " + entry.operation, logFilter))
+                                    for item, i in slice(entries, 0, 60) key i {
                                         HStack(spacing: 8) {
                                             Text(item.time).font(size: 11, design: "monospaced").color(.secondary)
                                             Image(item.allowed ? "checkmark.circle" : "nosign").color(item.allowed ? .accent : .red).frame(width: 11, height: 11)
@@ -1024,7 +1091,7 @@ VStack(spacing: 0, alignment: .leading) {
                                     Text(l10n("LoomDeveloper.AccessHelp")).font(size: 11).color(.secondary).fillWidth().padding(bottom: 4)
                                     for grant in slice(ws.project.grants ?? [], 0, 48) key grant.id {
                                         HStack(spacing: 8) {
-                                            Toggle(value: grant.allowed).onTap { loomdev.setGrant(grant.id, !grant.allowed) }.id("grant:\(grant.id)")
+                                            Toggle(value: grantAllowed(grant)).onTap { loomdev.setGrant(grant.id, !grantAllowed(grant)) }.id("grant:\(grant.id)")
                                             Text(grant.id).font(size: 11, design: "monospaced").color(.text)
                                             Text(grant.reason).font(size: 11).color(.secondary).lineLimit(1)
                                         }

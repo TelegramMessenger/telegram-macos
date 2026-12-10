@@ -9,10 +9,12 @@ let package = Package(
         .library(name: "AlertsUI", targets: ["AlertsUI"]),
     ],
     dependencies: [
+        .package(name: "BasicAlerts", path: "../BasicAlerts"),
+        .package(name: "ModalAlerts", path: "../ModalAlerts"),
+        .package(name: "NoticeModalChrome", path: "../NoticeModalChrome"),
         .package(name: "Loom", path: "../Loom"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
         .package(name: "SharedCore", path: "../SharedCore"),
-        .package(name: "LockdownMode", path: "../LockdownMode"),
         .package(name: "TelegramTheme", path: "../TelegramTheme"),
         .package(name: "TelegramContext", path: "../TelegramContext"),
         .package(name: "TelegramUtils", path: "../TelegramUtils"),
@@ -22,8 +24,10 @@ let package = Package(
         .target(
             name: "AlertsUI",
             dependencies: [
+                .product(name: "BasicAlerts", package: "BasicAlerts"),
+                .product(name: "ModalAlerts", package: "ModalAlerts"),
+                .product(name: "NoticeModalChrome", package: "NoticeModalChrome"),
                 .product(name: "SharedCore", package: "SharedCore"),
-                .product(name: "LockdownMode", package: "LockdownMode", condition: nil),
                 .product(name: "TelegramTheme", package: "TelegramTheme", condition: nil),
                 .product(name: "TelegramContext", package: "TelegramContext", condition: nil),
                 .product(name: "TelegramUtils", package: "TelegramUtils", condition: nil),
@@ -33,7 +37,7 @@ let package = Package(
                 .product(name: "LoomUI", package: "Loom")
             ],
             path: "Sources/AlertsUI",
-            exclude: ["Loom"], resources: [.copy("Resources/LockdownWarning.tgs")], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
+            exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
         .testTarget(
             name: "AlertsUITests",
             dependencies: [

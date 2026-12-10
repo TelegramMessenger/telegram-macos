@@ -79,6 +79,7 @@ enum LabLoom {
             "icon.chatSearch": { presentation.icons.chatSearch },
             "icon.chatActions": { presentation.icons.chatActions },
             "icon.chatActionsActive": { presentation.icons.chatActionsActive },
+            "icon.chatActionsText": { TelegramThemeHooks.shared.image(.iconChatActions).precomposed(colors.text) },
             "icon.peerMediaEmpty": { presentation.icons.mediaEmptyShared },
             "icon.storyMediaDelete": { TelegramThemeHooks.shared.image(.iconMessageActionPanelDelete).precomposed(colors.text) },
             "icon.messageActionForward": { TelegramThemeHooks.shared.image(.iconMessageActionPanelForward).precomposed(colors.text) },

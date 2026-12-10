@@ -1,0 +1,26 @@
+meta background = "clear"
+meta size = "fixed"
+meta acceptsFocus = false
+meta analytics = "alerts.progress_modal"
+
+import notice from "./alerts.hosted_text_notice.loom"
+
+state data = nil
+
+if data != nil {
+    let radius = notice.radius(data.paneHeight)
+    let spoken = notice.spoken(data.body)
+    ZStack(alignment: .topLeading) {
+        Text(spans: notice.spans(data.body, "body"))
+            .frame(width: data.body.width, height: data.body.height)
+            .offset(x: 10, y: data.title == nil ? round((data.paneHeight - data.body.height) / 2) : nil)
+            .accessibility(role: spoken == "" ? "none" : "staticTextValue", value: spoken)
+            .id("text")
+    }
+    .frame(width: data.paneWidth, height: data.paneHeight)
+    .cornerRadius(radius)
+    .glass(radius: radius, tint: data.tint, tintAlpha: 0.9, shadow: false, border: false)
+    .border(data.rim, data.isDark ? 0 : data.hairline)
+    .shadow(color: data.shadowColor, radius: 8, x: 0, y: -2, opacity: data.isDark ? 0 : 0.12)
+    .id("toast")
+}

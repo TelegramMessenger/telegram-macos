@@ -1,0 +1,46 @@
+test "count -1 at 2x" {
+    set(panel: ["icon": "icon", "active": "active", "pressed": true, "w": 24, "h": 24, "count": -1, "badge": nil, "scale": 2])
+    expect(element("icon").frame.x == 20 && element("icon").frame.y == 20)
+    expect(!element("badge").exists)
+}
+
+test "count 0 at 2x" {
+    set(panel: ["icon": "icon", "active": "active", "pressed": false, "w": 24, "h": 24, "count": 0, "badge": nil, "scale": 2])
+    expect(element("icon").frame.x == 20 && element("icon").frame.y == 20)
+    expect(!element("badge").exists)
+}
+
+test "count 1 at 2x" {
+    set(panel: ["icon": "icon", "active": "active", "pressed": false, "w": 24, "h": 24, "count": 1, "badge": ["text": "1", "textW": 6, "textH": 13], "scale": 2])
+    expect(element("icon").frame.x == 20 && element("icon").frame.y == 20)
+    expect(element("badge").visible && element("badge").text == "1")
+    expect(element("badge").frame.x == 22 && element("badge").frame.height == 20)
+}
+
+test "count 7 at 2x" {
+    set(panel: ["icon": "icon", "active": "active", "pressed": true, "w": 24, "h": 24, "count": 7, "badge": ["text": "7", "textW": 7, "textH": 13], "scale": 2])
+    expect(element("icon").frame.x == 20 && element("icon").frame.y == 20)
+    expect(element("badge").visible && element("badge").text == "7")
+    expect(element("badge").frame.x == 22 && element("badge").frame.height == 20)
+}
+
+test "count 99 at 1x" {
+    set(panel: ["icon": "icon", "active": "active", "pressed": false, "w": 24, "h": 24, "count": 99, "badge": ["text": "99", "textW": 14, "textH": 12], "scale": 1])
+    expect(element("icon").frame.x == 20 && element("icon").frame.y == 20)
+    expect(element("badge").visible && element("badge").text == "99")
+    expect(element("badge").frame.x == 21 && element("badge").frame.height == 19)
+}
+
+test "count 1901 at 2x" {
+    set(panel: ["icon": "icon", "active": "active", "pressed": true, "w": 24, "h": 24, "count": 1901, "badge": ["text": "1.9K", "textW": 23.5, "textH": 13], "scale": 2])
+    expect(element("icon").frame.x == 20 && element("icon").frame.y == 20)
+    expect(element("badge").visible && element("badge").text == "1.9K")
+    expect(element("badge").frame.x == 16 && element("badge").frame.height == 20)
+}
+
+test "count 2147483647 at 1x" {
+    set(panel: ["icon": "icon", "active": "active", "pressed": false, "w": 24, "h": 24, "count": 2147483647, "badge": ["text": "2.1B", "textW": 27, "textH": 14], "scale": 1])
+    expect(element("icon").frame.x == 20 && element("icon").frame.y == 20)
+    expect(element("badge").visible && element("badge").text == "2.1B")
+    expect(element("badge").frame.x == 14 && element("badge").frame.height == 21)
+}

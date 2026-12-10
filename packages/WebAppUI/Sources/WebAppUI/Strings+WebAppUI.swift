@@ -28,6 +28,7 @@ enum L {
     enum chatList {
         static var appsCloseAll: String { Localization.translate(key: "ChatList.Apps.CloseAll", hash: 0x43d7bfbc57abae54) }
         static var appsPopular: String { Localization.translate(key: "ChatList.Apps.Popular", hash: 0x3a25d91a5fedb07b) }
+        static var authorHidden: String { Localization.translate(key: "ChatList.AuthorHidden", hash: 0x5ec9c8052bb4b61d) }
     }
 
     enum conversation {
@@ -65,12 +66,25 @@ enum L {
         static var close: String { Localization.translate(key: "Navigation.Close", hash: 0x0f8046ea7253d2de) }
     }
 
+    enum pageFind {
+        static var noResults: String { Localization.translate(key: "PageFind.NoResults", hash: 0x28dd1b15f77c2be6) }
+        static var unavailable: String { Localization.translate(key: "PageFind.Unavailable", hash: 0xbe849a2d83f473cc) }
+    }
+
     enum payments {
         static var invoiceNotExists: String { Localization.translate(key: "Payments.Invoice.NotExists", hash: 0x796b6db5285deb01) }
     }
 
+    enum peer {
+        static var deletedUser: String { Localization.translate(key: "Peer.DeletedUser", hash: 0x156478dca6a4dab2) }
+    }
+
     enum presence {
         static var miniapp: String { Localization.translate(key: "Presence.miniapp", hash: 0xf9966bc42b688d44) }
+    }
+
+    enum searchField {
+        static var search: String { Localization.translate(key: "SearchField.Search", hash: 0x558e93b602a1505a) }
     }
 
     enum share {
@@ -92,6 +106,8 @@ enum L {
         static var commonBack: String { Localization.translate(key: "VoiceOver.Common.Back", hash: 0x7a0a692aacf27b5f) }
         static var commonClose: String { Localization.translate(key: "VoiceOver.Common.Close", hash: 0x1d6595888f81ea45) }
         static var commonMore: String { Localization.translate(key: "VoiceOver.Common.More", hash: 0x62096189281b71e8) }
+        static var commonNext: String { Localization.translate(key: "VoiceOver.Common.Next", hash: 0x8cf8e5905ed1a643) }
+        static var commonPrevious: String { Localization.translate(key: "VoiceOver.Common.Previous", hash: 0x918e25905fd8ba9d) }
     }
 
     enum webApp {

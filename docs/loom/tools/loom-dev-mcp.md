@@ -1,6 +1,6 @@
 # Loom Developer CLI and MCP
 
-Open **Settings → Developer → Loom Developer** in a Debug or direct-download Release build of Telegram for macOS. While that window is open, local tools can edit folder projects, start a development run, check diagnostics and inspect a preview. Closing the window disconnects them. The App Store build does not start the bridge.
+Open **Settings → Developer → Loom Developer** in a Debug or direct-download Release build of Telegram for macOS. While that window is open, local tools can change Telegram's own screens, edit folder projects, start a development run, check diagnostics and inspect a preview. Closing the window disconnects them. The App Store build does not start the bridge.
 
 ## Connect from the installed app
 
@@ -49,6 +49,55 @@ args = ["mcp", "--name", "Codex"]
 tool_timeout_sec = 190
 ```
 
+## Change Telegram's own screens
+
+Almost every Telegram screen is a Loom document, and a paired tool can change it the way Dictator does: the same actions, the same results, the same signed overrides. These tools are what an AI should reach for when the user asks to change how Telegram looks or works. Pairing is the only consent: once the user selects **Allow** for the tool, a change installs at once, with no further prompt. Each change is a signed override that the running app shows live and keeps across app and Loom updates.
+
+| CLI after `loom dev` | MCP tool | Arguments and result |
+|---|---|---|
+| `screens` | `loom_list_screens` | `{screens: [{id, origin}]}`. `origin` is `bundled` or `override`. |
+| `screen current` | `loom_current_screen` | `{id, title, locked, overridden}` for the screen in the key window (or the window under the floating assistant). |
+| `screen read ID` | `loom_read_screen` | `id`. `{id, source, contract}`: the current source (the user's version, else the original) and its `state` slots. |
+| `screen edit ID EDITS.json [REQUEST]` | `loom_edit_screen` | `id`, `edits` (`[{"old", "new"}]`, each `old` exactly once, at most 64), optional `request` and `dry_run`. Installs at once and returns `{diff, version, versions, canUndo, canRedo}`, or `{errors, installed: false}` with line numbers. `--dry-run` only checks. |
+| `screen write ID FILE [REQUEST]` | `loom_write_screen` | `id`, `source`, optional `request`. The whole source; returns what an edit returns. |
+| `screen revert ID` | `loom_revert_screen` | `id`. Goes to version 0, the original. The history is kept, so `loom_redo` brings the change back. |
+| `screen history ID` | `loom_history` | `id` (or `components`). `{current, versions: [{version, request, date, summary}]}`; version 0 is the original, and the last 50 versions are kept. |
+| `screen undo ID [STEPS]` / `screen redo ID [STEPS]` | `loom_undo` / `loom_redo` | `id`, optional `steps` (default 1). Installs that version live. A new change after an undo drops the versions ahead of it. |
+| `screen goto ID VERSION` | `loom_goto` | `id`, `version`. Installs one version from the history. |
+| `components` | `loom_read_components` | `{source, constants}`: the user component library and the prelude's shared constants (`pageInset`, `rowInset`, `headerInset`, `sectionGap`, `listRowHeight`, `cardCornerRadius`), with `user` when the library overrides one. |
+| `components write FILE [REQUEST]` | `loom_write_components` | `source`, optional `request` and `dry_run`. `let pageInset = 24` there restyles every screen that isn't locked or sensitive; it is the way to change spacing across the app. Its history id is `components`. |
+
+Pass `request`, the user's words. The history shows it, and when a Telegram update changes the screen, Telegram redoes the change from it.
+
+**What can't be changed.** Sign-in, passcode, proxy, recovery, privacy, security, sessions, two-step, app update, payments, Stars purchase and wallet screens are locked: they are not listed, and every change to them is refused. A screen marked `sensitive` is listed and readable, but refuses changes. A screen that arrived in a Loom update without its source refuses changes until the next Telegram update. If that screen is open in the Loom Developer editor with unsaved edits, a tool change fails with `unsaved_changes`; otherwise the editor follows the installed version.
+
+**Undo.** `loom_undo` steps back one version, `loom_revert_screen` (or `loom_goto` with version 0) goes back to the original, and `loom_history` lists every version with the user's request. The same history drives Dictator's Undo, Redo and Original buttons.
+
+**Docs.** `loom_docs` reads the Loom language docs: `start`, `state`, `layout`, `lists` and the other topics, a view or function name, `agents` for these tools, `prelude` for Telegram's components and shared constants, or any words to search.
+
+### Example: hide the Contacts tab
+
+`main.tabbar` draws the main tab bar. The host sends every tab to `on tabs(items, …)` as a record with `key` and `id` (`contacts`, `calls`, `chats`, `news` or `settings`), and the document selects, moves and hovers tabs by `key` through `mainTabBar.selectKey`. A copy can drop or reorder tabs by changing one function, `shownTabs`:
+
+```json
+{"name": "loom_edit_screen", "arguments": {
+  "id": "main.tabbar",
+  "edits": [{"old": "func shownTabs(items) = items",
+             "new": "func shownTabs(items) = filter(items, tab => tab.id != \"contacts\")"}],
+  "request": "Hide the Contacts tab"}}
+```
+
+The tab bar loses the tab at once, and the result is `{"diff": …, "version": 1, "versions": 2, "canUndo": true, "canRedo": false}`. Clicking the other tabs opens their pages, and reordering them by drag keeps the order. Contacts stays reachable from menus and shortcuts; while it is open, no tab icon is highlighted. `loom_undo {"id": "main.tabbar"}` brings the tab back. From a shell:
+
+```sh
+cat > hide-contacts.json <<'JSON'
+[{"old": "func shownTabs(items) = items", "new": "func shownTabs(items) = filter(items, tab => tab.id != \"contacts\")"}]
+JSON
+loom dev screen edit main.tabbar hide-contacts.json "Hide the Contacts tab"
+loom dev screen history main.tabbar
+loom dev screen undo main.tabbar
+```
+
 ## Project operations
 
 Use the exact `project` string returned by create, open or list. Quote it in shell commands. Every CLI subcommand accepts `--json`. Success prints `{"ok":true,"result":...}`. An error prints `{"ok":false,"error":"..."}` and exits nonzero.
@@ -68,7 +117,7 @@ Use the exact `project` string returned by create, open or list. Quote it in she
 | `logs PROJECT [SINCE]` | `loom_logs` | Returns this project's entries from the workspace run console. Optional `since` is an exclusive Unix timestamp in seconds. |
 | `shot PROJECT OUT.png` | `loom_screenshot` | Captures the first visual entry in an offline preview using fixture data. The CLI writes a PNG and MCP returns image content. A background-only add-on has no view to capture. |
 | `tree PROJECT` | `loom_tree` | Returns up to 400 preview elements with kind, ID, frame in points, text and depth. |
-| `docs QUERY` | `loom_docs` | Runs the same ranked search as `loom docs search` against the available Loom documentation. |
+| `docs QUERY` | `loom_docs` | `query`: a topic, a name, `prelude`, or words. Prints that topic or entry, else runs the same ranked search as `loom docs search`. |
 
 ## Worked example
 
@@ -104,7 +153,7 @@ The client opens a Unix stream socket per operation. It sends one UTF-8 JSON obj
 {"v":1,"id":"1","ok":true,"result":{"version":1,"name":"Loom Developer","requestLimit":8388608,"fileLimit":4194304}}
 ```
 
-A `pair` request carries `{"name":"Codex"}` in `params`. Approval returns `{"token":"<base64>"}` in `result`. For project operations, remove the `loom_` prefix from the MCP tool name to get the wire method.
+A `pair` request carries `{"name":"Codex"}` in `params`. Approval returns `{"token":"<base64>"}` in `result`. Remove the `loom_` prefix from the MCP tool name to get the wire method. Screen methods take at most four parameters; `edits` travels as a JSON string, `steps` and `version` as decimal strings and `dry_run` as `true` or `false`.
 
 ```json
 {"v":1,"id":"2","method":"list_files","token":"<base64>","params":{"project":"<project key>"}}
@@ -118,7 +167,8 @@ A request that fails before its ID can be decoded may receive a null ID. Frames 
 
 - **Another local process.** The socket lives in `~/Library/Application Support/Telegram/LoomDev` (with a suffix for isolated profiles). Its directory has mode 0700 and the socket has mode 0600. Both ends check the effective peer UID. Only `hello` and `pair` work without a token. Approval issues 32 random bytes. Telegram persists the SHA-256 hash, tool name and pairing date. The displayed name is supplied by the client. Peer UID checks identify the operating-system user. Malware running as that user can impersonate an endpoint or read the CLI credential and act as a paired client. Removing the pairing revokes that token.
 - **A malicious project folder.** Tools address known workspace folders and a fixed set of manifest, document, localization, test and image paths. Linking a folder requires selection in Telegram. Alternate spellings reuse the registered directory, and overlapping project roots are excluded from tool access so each edit has one permission policy. File operations walk component by component from directory descriptors with no-follow flags. Absolute file names, traversal, symlinks, hard-linked files and special files are rejected. Writes use a temporary regular file and atomic rename. Project assets and source compilation use the app's isolated services.
-- **A hostile paired client.** The method and parameter allowlists, four-peer limit, read and approval deadlines, and byte budgets bound the interface. Creating a project or approving a folder in Telegram grants that credential access to its files, including edits and deletion. The first tool edit or run stops an existing manual run of that project and switches it to user trust. **Return to manual** in the access menu stops its tool run and clears folder access for all tools. Built-in Telegram screen overrides and edited copies of installed plugins are excluded. A tool-managed project runs at user trust. The runner refuses installation over another plugin identity and sends permission requests through Telegram's existing consent review.
+- **A hostile paired client.** The method and parameter allowlists, four-peer limit, read and approval deadlines, and byte budgets bound the interface. Creating a project or approving a folder in Telegram grants that credential access to its files, including edits and deletion. The first tool edit or run stops an existing manual run of that project and switches it to user trust. **Return to manual** in the access menu stops its tool run and clears folder access for all tools. Edited copies of installed plugins are excluded. A tool-managed project runs at user trust. The runner refuses installation over another plugin identity and sends permission requests through Telegram's existing consent review.
+- **Changes to Telegram's own screens.** A paired credential can change every screen that isn't locked or sensitive, through the same code path as Dictator. The app checks, compiles and signs each override itself; overrides compile at override trust with the sensitive libraries refused, so a changed screen gets no reads its original lacked. Locked screens (sign-in, passcode, privacy, security, payments, wallet and the rest) are not listed and refuse changes. Every change is a version in the history: Original or `loom_revert_screen` undoes all of them, and removing the pairing stops further changes.
 - **A prompt-injected AI client.** Instructions in source, diagnostics or displayed text can influence the client's next call. The bridge exposes no shell, arbitrary window inspector, interaction driver, Telegram account query, or permission approval operation. Its screenshot and tree come from an offline renderer with fixture data and networking disabled. Logs contain project runner messages. A plugin running in the real app can exercise permissions the person grants it there. Those grants and results are separate from the tool's credential and inspection responses.
 
 ### Processes running as your macOS user

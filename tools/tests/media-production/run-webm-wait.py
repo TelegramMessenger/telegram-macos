@@ -4,7 +4,7 @@ import subprocess
 import tempfile
 
 root = Path(__file__).resolve().parents[3]
-source = (root / 'packages/TelegramMedia/Sources/LottiePlayer.swift').read_text()
+source = (root / 'packages/LottiePlayer/Sources/LottiePlayer/LottiePlayer.swift').read_text()
 webm = source[source.index('private final class WebmRenderer'):source.index('private final class LottieRenderer')]
 search = webm if 'func renderWaiting' in webm else source[source.index('public extension RenderContainer'):source.index('private final class WebPRenderer')]
 a = search.index('func renderWaiting')

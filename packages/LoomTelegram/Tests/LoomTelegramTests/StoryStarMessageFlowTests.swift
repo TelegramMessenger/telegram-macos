@@ -42,13 +42,7 @@ final class StoryStarMessageFlowTests: XCTestCase {
             ])
         }
         libraries.implement("storyStarMessage.position") { args in .int(args[0].asInt ?? 0) }
-        libraries.implement("storyStarMessage.clampPosition") { args in .int(max(5, args[0].asInt ?? 0)) }
         libraries.implement("storyStarMessage.amountAt") { args in .int(args[0].asInt ?? 0) }
-        libraries.implement("storyStarMessage.config") { args in
-            let amount = args[0].asInt ?? 0
-            return .record(["minutes": .int(amount >= 100 ? 5 : 1), "length": .int(amount >= 100 ? 110 : 60), "emojis": .int(amount >= 100 ? 3 : 1)])
-        }
-        libraries.implement("storyStarMessage.colors") { _ in .list([.string("#ff0000"), .string("#ff0000")]) }
         libraries.implement("storyStarMessage.badgeLayout") { args in
             .record([
                 "width": .double(100), "inset": .double(21),
@@ -63,7 +57,11 @@ final class StoryStarMessageFlowTests: XCTestCase {
         XCTAssertEqual(document.meta["analytics"], .string("stories.live.star_message"))
         XCTAssertEqual(document.meta["buttonState"], .string("button"))
         XCTAssertEqual(document.meta["returnKey"], .string("primary"))
-        let runtime = LoomRuntime(document: document, initialState: ["amount": .int(amount), "position": .int(amount), "peerTitle": .string("Alice")], libraries: libraries, trust: .app)
+        let runtime = LoomRuntime(document: document, initialState: [
+            "amount": .int(amount), "position": .int(amount), "sliderMinimum": .int(5), "peerTitle": .string("Alice"),
+            "perkTiers": [["minimum": 100, "period": 300, "length": 110, "emojis": 3], ["minimum": 0, "period": 60, "length": 60, "emojis": 1]],
+            "colorTiers": [["minimum": 0, "rgb": 0xff0000]],
+        ], libraries: libraries, trust: .app)
         runtime.activateSources()
         _ = runtime.flush()
         XCTAssertTrue(runtime.handle("appear"))

@@ -21,7 +21,8 @@ final class CallRatingFlowTests: XCTestCase {
             self.calls.append("wait:" + args[1].text)
             self.reply = { call.send(args[0].text, [args[1]]) }
         }
-        libraries.implementAction("callRating.submit") { [unowned self] args, _ in self.calls.append("submit:" + args[0].text) }
+        libraries.implementAction("callRating.openFeedback") { [unowned self] args, _ in self.calls.append("feedback:" + args[0].text) }
+        libraries.implementAction("callRating.rate") { [unowned self] args, _ in self.calls.append("rate:" + args[0].text) }
         libraries.implementAction("ui.done") { [unowned self] _, _ in self.calls.append("done") }
         let doc = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
         XCTAssertEqual(doc.meta["analytics"], .string("call.rating"))
@@ -59,7 +60,15 @@ final class CallRatingFlowTests: XCTestCase {
         try XCTUnwrap(reply)()
         RunLoop.main.run(until: Date().addingTimeInterval(0.01))
         _ = runtime.flush()
-        XCTAssertEqual(calls, ["wait:3", "submit:3", "done"])
+        XCTAssertEqual(calls, ["wait:3", "feedback:3", "done"])
+    }
+
+    func testFourStarsSendTheRatingDirectly() throws {
+        let runtime = try makeRuntime()
+        try tap(runtime, "star4")
+        try XCTUnwrap(reply)()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+        XCTAssertEqual(calls, ["wait:4", "rate:4", "done"])
     }
 
     func testNotNowClosesWithoutRating() throws {

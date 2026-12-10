@@ -5,10 +5,13 @@ import Postbox
 import SwiftSignalKit
 import DataUsageUI
 import HTMLBubbles
+import AudioPlayerCore
 import AudioPlayerUI
 import ChatModeTypes
 import ChatUI
+import InAppSettings
 import InputView
+import OnDeviceSpeech
 import TelegramTheme
 import TelegramUtils
 import ShareUI
@@ -88,10 +91,55 @@ final class DataUsageAddExceptionCallbackObject : ShareObject {
 }
 
 func installDataUsageUIHooks() {
-    DataUsageHooks.install(DataUsageHooks(getAudioPlayer: { context in
-        return (context as! AccountContext).sharedContext.getAudioPlayer()
-    }, showInlineAudioPlayer: { controller, context in
-        let object = InlineAudioPlayerView.ContextObject(controller: controller, context: context as! AccountContext)
-        context.bindings.rootNavigation().header?.show(true, contextObject: object)
-    }))
+    DataUsageHooks.install(DataUsageHooks(
+        playOrToggleAudio: { context, message, file, name, performer in
+            if let player = (context as! AccountContext).sharedContext.getAudioPlayer(), player.currentSong?.entry.isEqual(to: message) == true {
+                _ = player.playOrPause()
+                return
+            }
+            let wrapper = APSingleWrapper(resource: file.resource, name: name, performer: performer, duration: file.duration, id: ChatHistoryEntryId.message(message))
+            let player = APSingleResourceController(context: context, wrapper: wrapper, streamable: true, volume: FastSettings.volumeRate)
+            let object = InlineAudioPlayerView.ContextObject(controller: player, context: context as! AccountContext)
+            context.bindings.rootNavigation().header?.show(true, contextObject: object)
+            player.start()
+        },
+        speechSettings: { account in
+            SpeechModels.shared.settings(account: account) |> map { snapshot in
+                DataUsageSpeechSettingsSnapshot(
+                    available: snapshot.available,
+                    autoDetect: snapshot.autoDetect,
+                    voiceOverride: snapshot.voiceOverride,
+                    languages: snapshot.languages.map {
+                        DataUsageSpeechLanguageStatus(
+                            language: $0.language,
+                            bytes: $0.bytes,
+                            selected: $0.selected,
+                            installed: $0.installed,
+                            downloading: $0.downloading,
+                            updating: $0.updating
+                        )
+                    },
+                    hasModels: snapshot.hasModels
+                )
+            }
+        },
+        refreshSpeech: {
+            SpeechModels.shared.refresh()
+        },
+        setSpeechAutoDetect: { enabled in
+            SpeechModels.shared.setAutoDetect(enabled)
+        },
+        setSpeechVoice: { enabled, account in
+            SpeechModels.shared.setLocalVoiceTranscription(enabled, account: account)
+        },
+        setSpeechLanguage: { language, enabled in
+            SpeechModels.shared.setLanguage(language, enabled: enabled)
+        },
+        downloadSpeechModel: { language in
+            SpeechModels.shared.download(language: language)
+        },
+        deleteSpeechModels: {
+            SpeechModels.shared.deleteModels()
+        }
+    ))
 }

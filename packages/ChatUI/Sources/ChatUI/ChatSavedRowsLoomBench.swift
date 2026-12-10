@@ -46,7 +46,11 @@ public final class ChatSavedRowsLoomBench {
             rows.referencePresentation = presentation
             let ids = rows.update(entries)
             target?.published = ids.count
-            update(["ready": true, "loading": false, "wallpaper": .bool(presentation.bubbled), "rows": .list(ids)])
+            if legacyDocument != nil {
+                update(["ready": true, "loading": false, "wallpaper": .bool(presentation.bubbled), "rows": .list(ids)])
+            } else {
+                update(["ready": true, "query": "", "hasHistory": true, "hasSearchResult": false, "isEmbeddedInProfile": false, "bubbled": .bool(presentation.bubbled), "rows": .list(ids)])
+            }
             return {}
         }
         var base = environment.tracksTheme ? environment.refreshTheme() : environment.context

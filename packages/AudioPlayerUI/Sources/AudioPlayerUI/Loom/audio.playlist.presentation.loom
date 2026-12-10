@@ -1,0 +1,24 @@
+import format
+
+func wholeUnits(value, unit) = (value - value % unit) / unit
+
+func duration(seconds) {
+    let magnitude = abs(seconds)
+    let label = magnitude < 3600 ? padStart(format.duration(magnitude), 5, "0")
+        : magnitude < 86400 ? padStart(format.duration(magnitude), 8, "0")
+        : magnitude < 7 * 86400 ? l10n("Timer.Days_other", wholeUnits(magnitude, 86400))
+        : magnitude < 30 * 86400 ? l10n("Timer.Weeks_other", wholeUnits(magnitude, 7 * 86400))
+        : magnitude < 360 * 86400 ? l10n("Timer.Months_other", wholeUnits(magnitude, 30 * 86400))
+        : l10n("Timer.Years_other", max(1, wholeUnits(magnitude, 365 * 86400)))
+    return seconds < 0 ? "-" + label : label
+}
+
+func playback(data) = data == nil ? nil : [...data,
+    "hasBars": !data.stopped,
+    "cover": data.cover == nil ? "" : ((data.profileCover ? "profile-artwork:" : "playlist-cover:") + data.cover),
+    "title": data.title == "" ? data.artist : data.title,
+    "played": data.played == nil ? " " : duration(data.played),
+    "remaining": data.remaining == nil ? " " : duration(data.remaining)
+]
+
+func trackIndex(items, id) = findIndex(items, item => item.id == id)

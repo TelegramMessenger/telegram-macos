@@ -5,15 +5,15 @@ import Postbox
 import TelegramCore
 import TelegramContext
 import TelegramTheme
-import TelegramMedia
+import LottiePlayer
 import Localization
+import HiddenChatHooks
+import PeerAvatarHooks
 import InputDataUI
-import HiddenChats
 import WalletContext
 import LoomCore
 import LoomUI
 import LoomTelegram
-import ShortPeerRow
 
 @available(macOS 10.15, *)
 final class WalletRecipientSession {
@@ -24,7 +24,7 @@ final class WalletRecipientSession {
     let initialAmount: Int64?
     let transferAnimation: WalletSendTransferAnimation?
     let onSuccess: (() -> Void)?
-    let avatars: LoomPeerAvatars
+    let avatars: any FeaturePeerAvatarSource
 
     private let actionsDisposable = DisposableSet()
     private let resolveDisposable = MetaDisposable()
@@ -38,7 +38,7 @@ final class WalletRecipientSession {
     private weak var sendPage: LoomScreenController?
     weak var modal: LoomModalController?
 
-    init(context: any AccountContextProtocol, environment: WalletUIEnvironment, walletContext: WalletContext, mode: WalletRecipientMode, initialAmount: Int64?, transferAnimation: WalletSendTransferAnimation?, onSuccess: (() -> Void)?, avatars: LoomPeerAvatars) {
+    init(context: any AccountContextProtocol, environment: WalletUIEnvironment, walletContext: WalletContext, mode: WalletRecipientMode, initialAmount: Int64?, transferAnimation: WalletSendTransferAnimation?, onSuccess: (() -> Void)?, avatars: any FeaturePeerAvatarSource) {
         self.context = context
         self.environment = environment
         self.walletContext = walletContext
@@ -92,7 +92,7 @@ final class WalletRecipientSession {
         actionsDisposable.add((context.engine.messages.chatList(group: .root, count: 100)
         |> take(1)
         |> map { chatList -> [EnginePeer] in
-            let visibility = HiddenChatsContext.context(for: context.account).current
+            let visibility = FeatureHiddenChatsHooks.context(for: context.account).current
             var seen = Set<PeerId>()
             var peers: [EnginePeer] = []
             for item in chatList.items.reversed() where visibility.isVisible(item.renderedPeer.peerId) {
@@ -136,7 +136,7 @@ final class WalletRecipientSession {
         let context = self.context
         searchDisposable.set((context.engine.contacts.searchLocalPeers(query: query.lowercased())
         |> map { results -> [EnginePeer] in
-            let visibility = HiddenChatsContext.context(for: context.account).current
+            let visibility = FeatureHiddenChatsHooks.context(for: context.account).current
             return results.compactMap { $0.chatMainPeer }.filter { walletRecipientIsEligiblePeer($0, accountPeerId: context.peerId) && visibility.isVisible($0.id) }
         }
         |> mapToSignal { [weak self] peers in
@@ -159,7 +159,7 @@ final class WalletRecipientSession {
             return context.engine.contacts.searchRemotePeers(query: query)
         }
         |> map { local, global -> [EnginePeer] in
-            let visibility = HiddenChatsContext.context(for: context.account).current
+            let visibility = FeatureHiddenChatsHooks.context(for: context.account).current
             return (local + global).map(\.peer).filter { walletRecipientIsEligiblePeer($0, accountPeerId: context.peerId) && visibility.isVisible($0.id) }
         }
         |> mapToSignal { [weak self] peers in
@@ -370,7 +370,7 @@ final class WalletRecipientSession {
 enum WalletRecipientLoomLibrary {
     static func make(context: any AccountContextProtocol, environment: WalletUIEnvironment, walletContext: WalletContext, initialQuery: String?, initialAmount: Int64?, mode: WalletRecipientMode, transferAnimation: WalletSendTransferAnimation?, onSuccess: (() -> Void)?) -> (libraries: LoomLibraries, images: LoomImageSource, state: [String: Value], modal: (LoomScreenController, ModalInteractions?, NSSize) -> LoomModalController) {
         let libraries = LoomLibraries([LoomTelegramLibraries.walletRecipient])
-        let avatars = LoomPeerAvatars(account: context.account, fallback: images())
+        let avatars = FeaturePeerAvatars.make(account: context.account, fallback: images())
         let session = WalletRecipientSession(context: context, environment: environment, walletContext: walletContext, mode: mode, initialAmount: initialAmount, transferAnimation: transferAnimation, onSuccess: onSuccess, avatars: avatars)
         let restrictsTrading = environment.restrictsCollectibleTrading
         let moveToGifts = session.moveToGifts(restrictsTrading: restrictsTrading)
@@ -457,7 +457,7 @@ enum WalletRecipientLoomLibrary {
             "title": .string(peer._asPeer().displayTitle),
             "username": peer.addressName.map(Value.string) ?? .null,
             "address": address.map(Value.string) ?? .null,
-            "avatar": .string(LoomPeerAvatars.name(peer.id)),
+            "avatar": .string(FeaturePeerAvatars.name(peer.id)),
         ])
     }
 

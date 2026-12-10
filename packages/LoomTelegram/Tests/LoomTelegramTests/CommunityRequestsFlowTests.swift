@@ -82,13 +82,14 @@ final class CommunityRequestsFlowTests: XCTestCase {
 
     private func request(_ id: String, visible: Bool, members: Value) -> Value {
         .record([
-            "id": .string(id), "title": .string("Lab Group"), "requester": .string("Maya"),
-            "avatar": .string("peer:" + id), "visible": .bool(visible), "members": members,
+            "id": .string(id), "peer": .record(["title": "Lab Group"]),
+            "requester": .record(["user": .bool(true), "firstName": "Maya"]),
+            "visible": .bool(visible), "members": members,
         ])
     }
 
     private func state(_ requests: Value, approvalRequired: Bool = false) -> Value {
-        .record(["requests": requests, "approvalRequired": .bool(approvalRequired)])
+        .record(["requests": requests, "hasLoadedOnce": .bool(true), "banManageLinkedPeers": .bool(approvalRequired)])
     }
 
     func testLargeRequestListBuildsRowsOnDemand() throws {

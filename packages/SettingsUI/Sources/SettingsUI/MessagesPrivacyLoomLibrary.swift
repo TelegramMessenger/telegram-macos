@@ -1,6 +1,5 @@
 import Cocoa
 import InputDataUI
-import Localization
 import LoomCore
 import LoomTelegram
 import Postbox
@@ -12,30 +11,14 @@ import TGUIKit
 
 public enum MessagesPrivacyLoomLibrary {
     public static func implementFormatters(_ libraries: LoomLibraries) {
-        libraries.implement("messagesPrivacy.stars") { args in
+        libraries.implement("messagesPrivacy.groupedStars") { args in
             guard let count = args.first?.asInt else { return .null }
-            return .string(L.star.listItemCount(count).replacingOccurrences(of: String(count), with: count.formattedWithSeparator))
+            return .string(count.formattedWithSeparator)
         }
         libraries.implement("messagesPrivacy.usdAmount") { args in
             guard let amount = args.first?.asDouble, amount.isFinite else { return .null }
             return .string(String(amount).prettyCurrencyNumberUsd)
         }
-        libraries.implement("messagesPrivacy.priceInput") { args in
-            guard args.count == 2, let input = args[0].asString, !input.isEmpty,
-                  let maximum = args[1].asInt, maximum > 0, maximum <= Int32.max,
-                  input.utf8.allSatisfy({ (48 ... 57).contains($0) }) else { return .null }
-            var price = 0
-            for digit in input.utf8 {
-                price = min(maximum + 1, price * 10 + Int(digit - 48))
-            }
-            return .int(price)
-        }
-    }
-
-    public static func makePriceEditor() -> LoomLibraries {
-        let libraries = LoomLibraries([LoomTelegramLibraries.messagesPrivacy])
-        implementFormatters(libraries)
-        return libraries
     }
 
     static func make(
@@ -48,15 +31,15 @@ public enum MessagesPrivacyLoomLibrary {
         implementFormatters(libraries)
         let config = context.appConfiguration
         let premium = context.isPremium
-        let maximum = Int(max(1, Int32(exactly: config.getGeneralValueDouble("stars_paid_message_amount_max", orElse: 10_000)) ?? 10_000))
+        let maximum = config.getGeneralValueDouble("stars_paid_message_amount_max", orElse: 10_000)
         let initial: Value = .record([
             "selection": selection(globalSettings.nonContactChatsPrivacy),
             "premium": .bool(premium),
-            "contactsAvailable": .bool(premium || config.getBoolValue("new_noncontact_peers_require_premium_without_ownpremium", orElse: false)),
+            "contactsWithoutPremium": .bool(config.getBoolValue("new_noncontact_peers_require_premium_without_ownpremium", orElse: false)),
             "paidAvailable": .bool(config.getBoolValue("stars_paid_messages_available", orElse: false)),
-            "maximum": .int(maximum),
+            "maximum": maximum.isFinite ? .double(maximum) : .null,
             "commission": .int(Int(config.getGeneralValue("stars_paid_message_commission_permille", orElse: 850))),
-            "exceptionCount": .int(countForSelectivePeers(exceptionPeers(noPaidMessages)))
+            "exceptionCounts": exceptionCounts(exceptionPeers(noPaidMessages))
         ])
         var exceptions = noPaidMessages
 
@@ -76,7 +59,7 @@ public enum MessagesPrivacyLoomLibrary {
                     exceptions = peers == exceptionPeers(noPaidMessages)
                         ? noPaidMessages
                         : .enableContacts(enableFor: peers, disableFor: [:], enableForPremium: false, enableForBots: false)
-                    call.send(args[0].text, [.int(countForSelectivePeers(peers)), .bool(exceptions != noPaidMessages)])
+                    call.send(args[0].text, [exceptionCounts(peers), .bool(exceptions != noPaidMessages)])
                 }
             ) else { return }
             context.bindings.rootNavigation().push(controller)
@@ -110,6 +93,10 @@ public enum MessagesPrivacyLoomLibrary {
     private static func exceptionPeers(_ settings: SelectivePrivacySettings) -> [PeerId: SelectivePrivacyPeer] {
         if case let .enableContacts(peers, _, _, _) = settings { return peers }
         return [:]
+    }
+
+    private static func exceptionCounts(_ peers: [PeerId: SelectivePrivacyPeer]) -> Value {
+        .list(peers.values.map { .int($0.userCount) })
     }
 
     static func selection(_ privacy: GlobalPrivacySettings.NonContactChatsPrivacy) -> Value {

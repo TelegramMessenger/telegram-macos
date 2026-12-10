@@ -38,8 +38,8 @@ enum ChatTextSelectionSource {
         }
     }
 
-    func select(layout: ChatDrawnSelectableText, start: NSPoint, end: NSPoint, manager: SelectManager, header: String?, stableId: AnyHashable, index: Int) {
-        let range = layout.drawnSelectedRange(startPoint: start, currentPoint: end)
+    func select(layout: ChatDrawnSelectableText, start: NSPoint, end: NSPoint, granularity: ChatTextSelectionGranularity = .character, anchor: NSPoint? = nil, manager: SelectManager, header: String?, stableId: AnyHashable, index: Int) {
+        let range = layout.drawnSelectedRange(startPoint: start, currentPoint: end, granularity: granularity, anchor: anchor)
         switch self {
         case let .drawn(text):
             guard text.layout === layout else { return }

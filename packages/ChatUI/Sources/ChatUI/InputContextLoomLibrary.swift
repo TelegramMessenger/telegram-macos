@@ -288,7 +288,7 @@ final class InputContextLoomSession {
         let input = interaction.presentation.effectiveInput
         guard let (range, _, _) = textInputStateContextQueryRangeAndType(input, includeContext: false) else { return }
         let text = input.inputText
-        let distance = text.distance(from: range.lowerBound, to: range.upperBound)
+        let distance = text.utf16.distance(from: range.lowerBound, to: range.upperBound)
         let colon = range.lowerBound > text.startIndex && text[text.index(before: range.lowerBound)] == ":" ? 1 : 0
         let replacement = input.selectionRange.lowerBound - distance - colon ..< input.selectionRange.upperBound
         switch clue {
@@ -426,7 +426,7 @@ final class InputContextLoomSession {
     private func append(_ text: String, to interaction: ChatInteraction) {
         let input = interaction.presentation.effectiveInput
         guard let (range, _, _) = textInputStateContextQueryRangeAndType(input, includeContext: false) else { return }
-        let distance = input.inputText.distance(from: range.lowerBound, to: range.upperBound)
+        let distance = input.inputText.utf16.distance(from: range.lowerBound, to: range.upperBound)
         _ = interaction.appendText(text + " ", selectedRange: input.selectionRange.lowerBound - distance - 1 ..< input.selectionRange.upperBound)
     }
 }

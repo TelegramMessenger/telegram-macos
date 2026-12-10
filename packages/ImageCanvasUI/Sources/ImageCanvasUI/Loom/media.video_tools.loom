@@ -110,9 +110,8 @@ component ToolsGlassIcon(id, image, label) {
 }
 
 component ToolsRoundIcon(id, image, label, fill, opacity = 1) {
-    ImageButton(image: image, width: 40, height: 40, scale: 1.03, hardImage: true)
+    ImageButton(image: image, width: 40, height: 40, radius: 20, scale: 1.03, hardImage: true)
         .background(fill, opacity: opacity)
-        .cornerRadius(20)
         .id(id)
         .accessibility(label, role: "button")
 }

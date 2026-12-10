@@ -1,6 +1,10 @@
 import TelegramCore
-import DiceCache
+import TelegramContext
 import SwiftSignalKit
+
+public extension AppAction where Input == Set<String>, Output == Signal<[String: StickerPackItem], NoError> {
+    static var aiAssistantResolveAnimatedEmojies: Self { .init("aiAssistant.resolveAnimatedEmojies") }
+}
 
 final class AIAgentAvatarPlayback {
     var file: TelegramMediaFile?
@@ -22,41 +26,7 @@ final class AIAgentAvatarPlayback {
         return stickers.first(where: { normalized($0.key) == key })?.value
     }
 
-    static func resolve(_ emojis: Set<String>, diceCache: DiceCache) -> Signal<[String: StickerPackItem], NoError> {
-        return diceCache.animatedEmojiIndex
-        |> filter { !$0.isEmpty }
-        |> take(1)
-        |> mapToSignal { index -> Signal<[String: StickerPackItem], NoError> in
-            var keys: [String: String] = [:]
-            for emoji in emojis {
-                if let key = matchingKey(emoji, in: index.keys) {
-                    keys[emoji] = key
-                }
-            }
-            if keys.isEmpty {
-                return .single([:])
-            }
-            return diceCache.animatedEmojies(for: Set(keys.values), in: index)
-            |> map { items -> [String: StickerPackItem] in
-                var result: [String: StickerPackItem] = [:]
-                for (emoji, key) in keys {
-                    if let item = items[key] {
-                        result[emoji] = item
-                    }
-                }
-                return result
-            }
-        }
-    }
-
-    private static func matchingKey(_ emoji: String, in keys: Set<String>) -> String? {
-        if keys.contains(emoji) {
-            return emoji
-        }
-        let key = normalized(emoji)
-        if keys.contains(key) {
-            return key
-        }
-        return keys.first(where: { normalized($0) == key })
+    static func resolve(_ emojis: Set<String>, context: any AccountContextProtocol) -> Signal<[String: StickerPackItem], NoError> {
+        return AppActions.perform(.aiAssistantResolveAnimatedEmojies, context, emojis) ?? .single([:])
     }
 }

@@ -17,4 +17,4 @@ HStack(spacing: 12, alignment: .center) {
     if docked {
         Button(l10n("Plugins.Close")) { emit("close") }.id("close")
     }
-}.padding(h: 14).frame(height: 50).fillWidth().background(.highlight)
+}.padding(h: rowInset).frame(height: 50).fillWidth().background(.highlight)

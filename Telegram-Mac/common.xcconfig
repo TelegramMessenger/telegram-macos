@@ -1,8 +1,8 @@
 // Configuration settings file format documentation can be found at:
 // https://help.apple.com/xcode/#/dev745c5c974
 
-MARKETING_VERSION = 13.4.0
-CURRENT_PROJECT_VERSION = 283641
+MARKETING_VERSION = 13.5.0
+CURRENT_PROJECT_VERSION = 283726
 
 SIMPLE_SLASH=/
 
@@ -10,3 +10,6 @@ WEBRTC_MAC = 1
 GCC_PREPROCESSOR_DEFINITIONS = $(inherited) WEBRTC_MAC=$(WEBRTC_MAC)
 
 TELEGRAM_APP_ICON = AppIcon
+
+LOOM_PLUGIN_REPOSITORY_URL = https:$(SIMPLE_SLASH)/raw.githubusercontent.com/TelegramMessenger/Loom-plugins/main/
+LOOM_PLUGIN_PUBLISHER_KEY = w/Uof7JAicVr7HYPt5SC9YUfP7B6G3eZ/PAs3xI9t8o=

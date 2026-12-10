@@ -219,9 +219,9 @@ def declarations(endpoints):
 
 
 def host(endpoints):
-    lines = ["import HiddenChats", "import LoomCore", "import LoomTelegramAPI", "import Postbox", "import SwiftSignalKit", "import TelegramCore",
+    lines = ["import LoomCore", "import LoomTelegramAPI", "import Postbox", "import SwiftSignalKit", "import TelegramCore",
              "", "extension LoomTelegramEngineReadBackend {",
-             "    func startEngine(_ source: TelegramReadSource, arguments: TelegramReadArguments, visibility: HiddenChatsVisibility,",
+             "    func startEngine(_ source: TelegramReadSource, arguments: TelegramReadArguments, visibility: LoomTelegramReadVisibility,",
              "               emit: @escaping (Value) -> Void, complete: @escaping () -> Void) -> () -> Void {",
              "        switch source {"]
     for item in endpoints:
@@ -363,14 +363,16 @@ def main():
     bound, endpoints = scan_bindings(methods)
     writes = bind_writes(methods)
     target = "packages/LoomTelegramAPI/Sources/LoomTelegramAPI"
+    engine_reads = "packages/LoomTelegramEngineReads/Sources/LoomTelegramEngineReads"
     hooks = "Telegram-Mac/packages-integration/hooks"
     introduction = (args.root / "tools/loom-telegram-gen/api-intro.md").read_text()
     outputs = {
         f"{target}/TelegramReadSource.generated.swift": declarations(endpoints),
         f"{target}/TelegramWriteOperation.generated.swift": write_declarations(writes),
         "packages/LoomTelegramAPI/Sources/LoomTelegramLab/Gallery/demo.telegram.libraries.json": manifest(endpoints, writes),
-        f"{hooks}/LoomTelegramReadBackend.generated.swift": host(endpoints) + write_host(writes),
-        f"{hooks}/LoomTelegramReadModels.generated.swift": model_projections(),
+        f"{engine_reads}/LoomTelegramReadBackend.generated.swift": host(endpoints),
+        f"{hooks}/LoomTelegramWriteBackend.generated.swift": write_host(writes),
+        f"{engine_reads}/LoomTelegramReadModels.generated.swift": model_projections(),
         "docs/loom/engine/telegram-api.md": inventory(methods, bound, endpoints, introduction, writes),
     }
     stale = []

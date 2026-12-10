@@ -1,0 +1,38 @@
+title "News.Settings.Folders"
+
+import ui
+
+state folders = []
+state selected = []
+
+func allChannels() = count(selected) == 0
+
+func folderMatches(id) = filter(folders, f => "folder_\(f.id)" == id)
+
+func toggled(folder) = contains(selected, folder) ? filter(selected, f => f != folder) : selected + [folder]
+
+on open(id) {
+    if id == "all" {
+        selected = []
+    } else if id == "done" {
+        ui.done(selected)
+    } else if count(folderMatches(id)) > 0 {
+        selected = toggled(folderMatches(id)[0].id)
+    }
+}
+
+Screen {
+    SectionGap()
+    Card {
+        Row(id: "all") { RowTitle(text: l10n("News.Settings.AllChannels")); Spacer(); RowCheck(on: allChannels()) }
+        for f in slice(folders, 0, 30) key f.id {
+            RowSeparator()
+            Row(id: "folder_\(f.id)") { RowTitle(text: f.title); Spacer(); RowCheck(on: contains(selected, f.id)) }
+        }
+    }
+    Footer(text: l10n("News.Settings.AddedFooter"))
+    SectionGap()
+    Card {
+        ActionRow(title: l10n("News.Settings.Done"), id: "done")
+    }
+}

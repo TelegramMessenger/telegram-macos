@@ -7,6 +7,6 @@ meta structuralAnimation = 0
 meta widthState = "width"
 
 state width = 380
-state panel = ["dismiss": "", "dismissWidth": 0, "dismissHeight": 0, "dismissY": 0, "dismissLabel": "", "showDismiss": false, "button": "", "buttonWidth": 0, "buttonHeight": 0, "buttonY": 0, "tasks": false, "label": "", "preview": false, "items": []] from chatHeader.panel()
+state panel = ["items": []] from chatHeader.panel()
 
 HeaderPinned(p: panel, width: width, ns: "")

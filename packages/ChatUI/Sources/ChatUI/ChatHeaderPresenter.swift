@@ -1,4 +1,5 @@
 import Cocoa
+import ChatPermissions
 import Postbox
 import TelegramCore
 import ChatModeTypes

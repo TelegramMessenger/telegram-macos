@@ -4,22 +4,27 @@ meta priority = "medium"
 
 import pollStats
 
-state stats = ["ready": false, "loading": true, "onDemand": false, "chart": nil] from pollStats.timeline()
+state stats = nil from pollStats.timeline()
+
+func timelineChart(stats) = stats.chart ?? (stats.graphState == nil
+    ? ["id": "votes", "state": "skeleton", "seriesCount": 2]
+    : ["id": "votes", "state": "unavailable"])
 
 on change(slot) {
-    if slot == "stats" && stats.onDemand {
+    if slot == "stats" && stats.graphState == "onDemand" {
         pollStats.loadTimeline()
     }
 }
 
 FillScreen(bottom: 0) {
-    if stats.ready {
+    if stats != nil {
+        let chart = timelineChart(stats)
         VStack(spacing: 0) {
             VStack(spacing: 0, alignment: .leading) {
                 SectionGap()
                 Header(text: l10n("MessagePollStats.VoteTimeline")).id("voteTimelineTitle")
-                if stats.chart != nil && stats.chart.state != "empty" {
-                    StatsChart(chart: stats.chart).id("voteTimeline")
+                if chart.state != "empty" {
+                    StatsChart(chart: chart).id("voteTimeline")
                 }
                 SectionGap()
             }.frame(width: "infinity", maxWidth: 640)

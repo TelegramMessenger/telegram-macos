@@ -116,6 +116,18 @@ extension ChatHistoryViewport {
         historyScrollDown(offset: offset)
     }
 
+    var pageScrollOffset: CGFloat {
+        max(30, (frame.height - contentInsets.top - contentInsets.bottom) * 0.9)
+    }
+
+    func scrollPage(up: Bool) {
+        if up {
+            historyScrollUp(offset: pageScrollOffset)
+        } else {
+            historyScrollDown(offset: pageScrollOffset)
+        }
+    }
+
     func scrollPosition(_ visibleRange: NSRange = NSMakeRange(NSNotFound, 0)) -> (current: ScrollPosition, previous: ScrollPosition) {
         historyScrollPosition(visibleRange)
     }

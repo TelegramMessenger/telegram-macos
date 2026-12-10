@@ -5,7 +5,7 @@ import Postbox
 import TelegramContext
 import TelegramTheme
 import TelegramUtils
-import PremiumStatusUI
+import PremiumStatusViews
 import ShortPeerRow
 import LoomUI
 

@@ -12,6 +12,7 @@ import AIAssistantUI
 import LocalAgent
 import ChatListUI
 import CallsUI
+import PrivateCallScreen
 import InputDataUI
 import FoundationUtils
 import PasscodeUI
@@ -64,24 +65,6 @@ final class MainController_View: View {
     private let contentView = View()
     private var backdrop: MainShellBackdrop?
 
-    var compactCorners: Bool = false {
-        didSet {
-            if compactCorners != oldValue {
-                applyCornerRadius()
-            }
-        }
-    }
-
-    private var currentCornerRadius: CGFloat {
-        return MainShellLoomLibrary.shellCornerRadius(compact: compactCorners)
-    }
-
-    private func applyCornerRadius() {
-        let radius = currentCornerRadius
-        contentView.layer?.cornerRadius = radius
-        backdrop?.update(cornerRadius: radius)
-    }
-
     required init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
 
@@ -89,7 +72,6 @@ final class MainController_View: View {
         self.backgroundColor = .clear
 
         contentView.backgroundColor = .clear
-        contentView.layer?.cornerRadius = currentCornerRadius
         contentView.layer?.masksToBounds = true
         addSubview(contentView)
     }
@@ -98,7 +80,7 @@ final class MainController_View: View {
         backdrop.frame = bounds
         addSubview(backdrop, positioned: .below, relativeTo: contentView)
         self.backdrop = backdrop
-        backdrop.update(cornerRadius: currentCornerRadius)
+        backdrop.update(cornerRadius: 0)
     }
 
     func addContentView(_ view: NSView) {
@@ -138,6 +120,16 @@ final class MainController_View: View {
         }
         transition.updateFrame(view: contentView, frame: CGRect(origin: .zero, size: size))
     }
+}
+
+func performAfterNextFrameCommit(_ work: @escaping () -> Void) {
+    guard let observer = CFRunLoopObserverCreateWithHandler(kCFAllocatorDefault, CFRunLoopActivity.beforeWaiting.rawValue, false, CFIndex.max, { _, _ in
+        DispatchQueue.main.async(execute: work)
+    }) else {
+        DispatchQueue.main.async(execute: work)
+        return
+    }
+    CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
 }
 
 class MainViewController: TelegramGenericViewController<MainController_View> {
@@ -229,6 +221,22 @@ class MainViewController: TelegramGenericViewController<MainController_View> {
             updateContainer(controller)
             return false
         }
+        updateSettingsBottomInset(updateView: updateView)
+    }
+
+    private func updateSettingsBottomInset(updateView: NSView) {
+        guard settings.isLoaded() else { return }
+        var insets = tabController.containerContentInsets
+        insets.bottom += tabController.contentBottomInset
+        let settingsView = settings.view
+        if tabController.current === settings, !updateView.isHidden, let container = updateView.superview, settingsView.isDescendant(of: container) {
+            let rect = settingsView.convert(updateView.frame, from: container)
+            if rect.intersects(settingsView.bounds) {
+                let buttonTop = settingsView.isFlipped ? rect.minY : settingsView.bounds.height - rect.maxY
+                insets.bottom = max(insets.bottom, settingsView.bounds.height - buttonTop + 12)
+            }
+        }
+        settings.updateContainerContentInsets(insets, transition: .immediate)
     }
 
     override var absorbsNavigationHeaderOverflow: Bool {
@@ -261,7 +269,7 @@ class MainViewController: TelegramGenericViewController<MainController_View> {
         self.bar = .init(height: 0)
         self.tabController.bar = .init(height: 0)
 
-        if let backdrop = makeMainShellBackdrop(context: context, cornerRadius: MainShellLoomLibrary.shellCornerRadius(compact: false)) {
+        if let backdrop = makeMainShellBackdrop(context: context, cornerRadius: 0) {
             genericView.installBackdrop(backdrop)
         }
         genericView.addContentView(self.tabController.view)
@@ -316,6 +324,11 @@ class MainViewController: TelegramGenericViewController<MainController_View> {
         tabController.didChangeTabs = { [weak self] in
             self?.updateTabAccessibility()
         }
+        news.revealReader = { [weak self] in
+            guard let self else { return false }
+            self.newsNavigationGeneration += 1
+            return self.showNewsReader()
+        }
         tabSlots.install(showsNews: isNewsFeedEnabled(context: context), showsContactsSlot: showsContactsSlot)
         refreshPluginTabs()
         if let index = tabController.index(of: settings) {
@@ -337,7 +350,7 @@ class MainViewController: TelegramGenericViewController<MainController_View> {
         tabController.installChrome(context: context, menus: tabMenus)
         tabController.updateLocalizationAndTheme(theme: theme)
 
-        self.ready.set(combineLatest(queue: prepareQueue, self.chatList.ready.get(), self.settings.ready.get()) |> map { $0 && $1 })
+        self.ready.set(self.chatList.ready.get())
         
         
         
@@ -349,13 +362,14 @@ class MainViewController: TelegramGenericViewController<MainController_View> {
             if state == .minimisize {
                 self.tabController.select(index: self.chatIndex)
             }
+            self.updateNewsReader()
             self.layoutUpdateOverlay(state, parentSize: self.frame.size)
             self.layoutConnectingStatusView()
             self.updateChatListBottomOverlays()
         }))
         
         tabController.didChangedIndex = { [weak self] index in
-            self?.checkSettings(index)
+            self?.updateTabNavigation(index)
             self?.updateChatListBottomOverlays()
             self?.recordTabUsage()
         }
@@ -370,9 +384,36 @@ class MainViewController: TelegramGenericViewController<MainController_View> {
     }
     
     func prepareControllers() {
+        NewsTraceMonitor.installAtLaunch()
         chatList.loadViewIfNeeded(bounds)
-        settings.loadViewIfNeeded(bounds)
         news.preload()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
+            self?.prewarmNews()
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.625) { [weak self] in
+            self?.prewarmSettings()
+        }
+    }
+
+    private func prewarmSettings() {
+        NewsIdlePasses.run("settings", [{ [weak self] in
+            guard let self else { return }
+            self.settings.loadViewIfNeeded(self.bounds)
+        }, { [weak self] in
+            guard let self else { return }
+            PeerCallChromePrewarm.warmOnce(dark: theme.colors.isDark, environment: self.context.loomUI)
+        }])
+    }
+
+    private func prewarmNews() {
+        guard isNewsFeedEnabled(context: context), tabController.current !== news else { return }
+        news.prewarm(bounds: bounds, readerPane: { [weak self] in
+            guard let self, self.allowsNewsReader else { return nil }
+            return self.context.bindings.rootNavigation().frame.size
+        }, stillHidden: { [weak self] in
+            guard let self else { return false }
+            return self.tabController.current !== self.news
+        })
     }
 
     private lazy var aiAssistantTab: ViewController? = {
@@ -392,7 +433,25 @@ class MainViewController: TelegramGenericViewController<MainController_View> {
 
     private var showsAIAssistantTab: Bool = false
 
+    private var pendingContactsTab: (showAssistant: Bool, showContacts: Bool)?
+
     private func updateContactsTab(showAssistant: Bool, showContacts: Bool) {
+        guard showAssistant, !showsAIAssistantTab else {
+            pendingContactsTab = nil
+            applyContactsTab(showAssistant: showAssistant, showContacts: showContacts)
+            return
+        }
+        let scheduled = pendingContactsTab != nil
+        pendingContactsTab = (showAssistant, showContacts)
+        guard !scheduled else { return }
+        performAfterNextFrameCommit { [weak self] in
+            guard let self, let pending = self.pendingContactsTab else { return }
+            self.pendingContactsTab = nil
+            self.applyContactsTab(showAssistant: pending.showAssistant, showContacts: pending.showContacts)
+        }
+    }
+
+    private func applyContactsTab(showAssistant: Bool, showContacts: Bool) {
         if showAssistant != showsAIAssistantTab {
             tabSlots.setVisible(.contacts, false)
             showsAIAssistantTab = showAssistant
@@ -452,7 +511,7 @@ class MainViewController: TelegramGenericViewController<MainController_View> {
             let key = item.pluginID + ":" + item.entryID
             guard !pluginTabs.contains(where: { $0.key == key }) else { continue }
             let controller = TelegramLoomPluginTabController(context: context, item: item, frame: bounds)
-            let icons = pluginTabIcons()
+            let icons = pluginTabIcons(symbolName: item.symbolName)
             let tab = TabItem(image: icons.normal, selectedImage: icons.selected, controller: controller)
             tab.accessibilityTitle = item.title
             tabController.insert(tab: tab, at: tabSlots.index(of: .settings) ?? tabController.count)
@@ -460,13 +519,23 @@ class MainViewController: TelegramGenericViewController<MainController_View> {
         }
     }
 
-    private func pluginTabIcons() -> (normal: CGImage, selected: CGImage) {
+    func selectPluginTab(_ key: String) -> Bool {
+        guard let controller = pluginTabs.first(where: { $0.key == key }), let index = tabController.index(of: controller) else { return false }
+        tabController.select(index: index)
+        return true
+    }
+
+    private func pluginTabIcons(symbolName: String?) -> (normal: CGImage, selected: CGImage) {
         let size = theme.icons.tab_contacts.backingSize
         func icon(_ color: NSColor, fallback: CGImage) -> CGImage {
-            guard #available(macOS 11.0, *), let symbol = NSImage(systemSymbolName: "puzzlepiece.extension", accessibilityDescription: nil)?
-                .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: 19, weight: .regular)) else { return fallback }
+            guard #available(macOS 11.0, *) else { return fallback }
+            let configuration = NSImage.SymbolConfiguration(pointSize: 19, weight: .regular)
+            let custom = symbolName.flatMap { NSImage(systemSymbolName: $0, accessibilityDescription: nil) }
+            guard let symbol = (custom ?? NSImage(systemSymbolName: "puzzlepiece.extension", accessibilityDescription: nil))?
+                .withSymbolConfiguration(configuration) else { return fallback }
             let glyph = symbol.precomposed(color)
-            let glyphSize = glyph.backingSize
+            let fit = min(1, size.width / max(glyph.backingSize.width, 1), size.height / max(glyph.backingSize.height, 1))
+            let glyphSize = NSSize(width: glyph.backingSize.width * fit, height: glyph.backingSize.height * fit)
             return generateImage(size, contextGenerator: { size, context in
                 context.clear(CGRect(origin: .zero, size: size))
                 context.draw(glyph, in: CGRect(x: (size.width - glyphSize.width) / 2, y: (size.height - glyphSize.height) / 2, width: glyphSize.width, height: glyphSize.height))
@@ -686,6 +755,12 @@ class MainViewController: TelegramGenericViewController<MainController_View> {
                     }
                 }
             }
+            for pluginTab in pluginTabs {
+                if let index = tabController.index(of: pluginTab) {
+                    let icons = pluginTabIcons(symbolName: pluginTab.symbolName)
+                    tabController.replace(tab: tabController.tab(at: index).withUpdatedImages(icons.normal, icons.selected), at: index)
+                }
+            }
         }
         self.previousTheme = theme
         self.previousIconColor = theme.colors.accentIcon
@@ -720,11 +795,98 @@ class MainViewController: TelegramGenericViewController<MainController_View> {
     
     private weak var previousTabController: ViewController?
     private let settingsReturn = MainSettingsReturn()
+    private weak var newsReaderEntry: ViewController?
+    private weak var newsReturnController: ViewController?
+    private weak var newsReturnTab: ViewController?
+    private var newsNavigationGeneration = 0
     var entertainmentSidebarNavigationChanged: (() -> Void)?
+
+    private var canShowNewsReader: Bool {
+        tabController.current === news && (context.layout == .dual || context.layout == .triple)
+    }
+
+    private var allowsNewsReader: Bool {
+        context.layout == .dual || context.layout == .triple
+    }
+
+    private func updateNewsReader() {
+        if canShowNewsReader {
+            if newsReaderEntry == nil {
+                _ = showNewsReader()
+            }
+        } else {
+            dismissNewsReader(keepsReader: allowsNewsReader)
+        }
+    }
+
+    private func showNewsReader() -> Bool {
+        guard canShowNewsReader else { return false }
+        let navigation = context.bindings.rootNavigation()
+        news.setReaderShown(true)
+        if let entry = newsReaderEntry, let index = navigation.index(of: entry) {
+            if navigation.controller !== entry {
+                navigation.to(index: index)
+            }
+            return true
+        }
+        guard let entry = news.makeReader(paneWidth: navigation.frame.width) else { return false }
+        if let index = navigation.index(of: entry) {
+            newsReaderEntry = entry
+            if navigation.controller !== entry {
+                navigation.to(index: index)
+            }
+            return true
+        }
+        newsReturnController = navigation.controller
+        newsReaderEntry = entry
+        navigation.push(entry, false, while: { [weak self, weak entry] in
+            guard let self, let entry else { return false }
+            return self.canShowNewsReader && self.newsReaderEntry === entry
+        })
+        news.attachReader()
+        return true
+    }
+
+    private func dismissNewsReader(keepsReader: Bool) {
+        let entry = newsReaderEntry
+        newsReaderEntry = nil
+        newsReturnController = nil
+        if keepsReader {
+            news.setReaderShown(false)
+        } else {
+            news.dismissReader()
+        }
+        guard let entry else { return }
+        let navigation = context.bindings.rootNavigation()
+        if let index = navigation.index(of: entry), index > 0 {
+            navigation.to(index: index - 1)
+        }
+    }
+
+    func newsChannelNavigationGuard() -> (() -> Bool)? {
+        guard canShowNewsReader, let entry = newsReaderEntry,
+              context.bindings.rootNavigation().index(of: entry) != nil else { return nil }
+        newsNavigationGeneration += 1
+        let generation = newsNavigationGeneration
+        return { [weak self, weak entry] in
+            guard let self, let entry else { return false }
+            return self.canShowNewsReader && self.newsReaderEntry === entry
+                && self.newsNavigationGeneration == generation
+                && self.context.bindings.rootNavigation().index(of: entry) != nil
+        }
+    }
 
     override func navigationWillChangeController() {
         super.navigationWillChangeController()
         defer { entertainmentSidebarNavigationChanged?() }
+        if canShowNewsReader, let previous = newsReturnController {
+            let navigation = context.bindings.rootNavigation()
+            if navigation.controller === previous, newsReaderEntry.map({ navigation.index(of: $0) == nil }) ?? true {
+                let index = newsReturnTab.flatMap { tabController.index(of: $0) } ?? chatIndex
+                tabController.select(index: index)
+                return
+            }
+        }
         guard tabController.current === settings, settingsReturn.returnController != nil else { return }
         let navigation = context.bindings.rootNavigation()
         guard let sidebar = settingsReturn.navigationChanged(isSettingsTab: true, current: navigation.controller, entryInStack: { entry in
@@ -740,7 +902,14 @@ class MainViewController: TelegramGenericViewController<MainController_View> {
         tabController.select(index: index)
     }
     
-    func checkSettings(_ index:Int) {
+    private func updateTabNavigation(_ index: Int) {
+        let entered = tabController.tab(at: index).controller
+        if entered === news {
+            newsReturnTab = previousTabController
+        } else if previousTabController === news {
+            dismissNewsReader(keepsReader: allowsNewsReader)
+            newsReturnTab = nil
+        }
         let isSettings = tabController.tab(at: index).controller is AccountViewController
         
         let navigation = context.bindings.rootNavigation()
@@ -769,9 +938,9 @@ class MainViewController: TelegramGenericViewController<MainController_View> {
                 })
             }
         }
-        let entered = tabController.tab(at: index).controller
         updateAIAssistantChat(entering: showsAIAssistantTab && entered === aiAssistantTab, leaving: showsAIAssistantTab && previousTabController != nil && previousTabController === aiAssistantTab && entered !== aiAssistantTab)
         self.previousTabController = entered
+        updateNewsReader()
     }
 
     private var aiAssistantReturn = MainAIAssistantReturn<ChatLocation>()

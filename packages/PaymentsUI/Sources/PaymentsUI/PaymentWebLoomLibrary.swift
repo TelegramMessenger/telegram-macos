@@ -4,7 +4,7 @@ import LockdownMode
 import TGUIKit
 import TelegramCore
 import InAppSettings
-import AlertsUI
+import LockdownDialogs
 import AppAnalytics
 import InputDataUI
 import LoomAssetClient

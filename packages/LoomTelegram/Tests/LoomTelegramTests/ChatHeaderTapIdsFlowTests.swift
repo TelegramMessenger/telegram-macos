@@ -174,8 +174,8 @@ final class ChatHeaderTapIdsFlowTests: XCTestCase {
 
     func testBotAdAndPromo() throws {
         let ad: Value = .record(["ad": .string("Ad"), "adWidth": .double(20), "adHeight": .double(16), "what": .string("what's this?"), "whatWidth": .double(60), "whatHeight": .double(14), "header": .string("Bot"), "headerWidth": .double(200), "headerHeight": .double(16),
-                                 "textWidth": .double(300), "textHeight": .double(16), "height": .double(70), "media": .bool(false), "dismiss": .string("icon"), "dismissWidth": .double(16), "dismissHeight": .double(16)])
-        try run("chat.header.botad", ad, height: 70, expect: [
+                                 "textWidth": .double(300), "textHeight": .double(16), "mediaCount": .int(0), "dismiss": .string("icon"), "dismissWidth": .double(16), "dismissHeight": .double(16)])
+        try run("chat.header.botad", ad, height: 76, expect: [
             Expect(element: "open", kind: .tap, call: "openBotAd"),
             Expect(element: "open", kind: .menu, call: "botAdMenu"),
             Expect(element: "what", kind: .tap, call: "botAdMenu"),

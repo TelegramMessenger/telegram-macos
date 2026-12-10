@@ -1,13 +1,28 @@
+import ModalAlerts
 import Cocoa
-import ChatHistoryModel
 import HostedRows
 import InAppSettings
+import LoomCore
+import LoomUI
 import Postbox
 import SwiftSignalKit
 import TGUIKit
 import TelegramContext
 import TelegramCore
 import TelegramTheme
+
+public protocol SelectColorGiftCards: AnyObject {
+    var layers: LoomHostedLayerFactory { get }
+    var images: LoomImageSource { get }
+    var hostTextRegistry: LoomHostText { get }
+    func reset()
+    func uniqueRecord(_ unique: StarGift.UniqueGift, context: any AccountContextProtocol, showNumber: Bool, key: String) -> Value
+}
+
+public protocol SelectColorUniqueBackgroundHost: AnyObject {
+    var layer: CALayer { get }
+    func updateProfile(context: any AccountContextProtocol, emojiStatus: PeerEmojiStatus, bounds: CGRect, scale: CGFloat, colorSpace: CGColorSpace, avatarCenter: CGPoint, avatarSize: CGFloat, defaultHeight: CGFloat, gradientCenter: CGPoint)
+}
 
 public protocol SelectColorChatPreviewContext: AnyObject {
     var getGradientOffsetRect: () -> NSRect { get set }
@@ -95,15 +110,46 @@ private final class SelectColorPlaceholderEntertainmentInteractions: SelectColor
     var selectColorSendAnimatedEmoji: (StickerPackItem, StarGift.UniqueGift?, StickerPackCollectionInfo?, Int32?, NSRect?) -> Void = { _, _, _, _, _ in }
 }
 
+private final class SelectColorPlaceholderGiftCards: SelectColorGiftCards {
+    let layers: LoomHostedLayerFactory = { _ in nil }
+    let images: LoomImageSource
+    let hostTextRegistry = LoomHostText(limit: .max, costLimit: .max, keepsTextForRegistration: true)
+
+    init(fallback: LoomImageSource?) {
+        self.images = fallback ?? LoomImagePipeline()
+    }
+
+    func reset() {}
+
+    func uniqueRecord(_ unique: StarGift.UniqueGift, context: any AccountContextProtocol, showNumber: Bool, key: String) -> Value {
+        .null
+    }
+}
+
 public struct SelectColorHooks {
-    public let makeChatPreviewItem: (NSSize, SelectColorChatPreviewContext, ChatHistoryEntry, TelegramPresentationTheme) -> HostedRowItem
+    public let makeChatPreviewItem: (NSSize, SelectColorChatPreviewContext, Message, TelegramPresentationTheme) -> HostedRowItem
     public var updateChatPreviewBackground: (HostedRowView, Bool) -> Void = { _, _ in }
     public let makeSelectColorPreviewContext: (any AccountContextProtocol, ChatLocation, Bool, Bool, Bool) -> SelectColorChatPreviewContext
     public let boostLevelBadgeImage: (String) -> CGImage
     public let makeEntertainmentInteractions: (EntertainmentState, PeerId) -> SelectColorEntertainmentInteractions
+    public var makeChannelWallpapersController: (any AccountContextProtocol, PeerId, Bool, Int32, (Bool, TelegramWallpaper?), @escaping (TelegramWallpaper?) -> Void) -> ModalViewController? = { _, _, _, _, _, _ in nil }
+    public var makeGiftCards: (any AccountContextProtocol, LoomImageSource?) -> any SelectColorGiftCards = { _, fallback in
+        SelectColorPlaceholderGiftCards(fallback: fallback)
+    }
+    public var allowsGiftResaleListing: (StarGift.UniqueGift) -> Bool = { _ in false }
+    public var restrictGiftResaleToStars: () -> Bool = { true }
+    public var giftResellAmount: (StarGift.UniqueGift) -> CurrencyAmount? = { _ in nil }
+    public var giftHasResellStars: (StarGift.UniqueGift, any AccountContextProtocol) -> Bool = { _, _ in false }
+    public var makeBuyGiftHeader: (StarGift.UniqueGift, EnginePeer, any AccountContextProtocol, Bool, CurrencyAmount.Currency, @escaping (CurrencyAmount.Currency) -> Void) -> ModalAlertData.Header? = { _, _, _, _, _, _ in nil }
+    public var makeGiftAttributesFooter: (StarGift.UniqueGift) -> ModalAlertData.Footer? = { _ in nil }
+    public var makeBuyStarsModal: (any AccountContextProtocol, Int64) -> ModalViewController? = { _, _ in nil }
+    public var playStarsConfetti: (Window) -> Void = { _ in }
+    public var hasUniqueProfileBackdrop: (PeerEmojiStatus) -> Bool = { _ in false }
+    public var makeUniqueProfileBackdrop: () -> (any SelectColorUniqueBackgroundHost)? = { nil }
+    public var makeProfileStatusLayer: (Peer, any AccountContextProtocol, NSColor) -> (any LoomHostedLayer)? = { _, _, _ in nil }
 
     public init(
-        makeChatPreviewItem: @escaping (NSSize, SelectColorChatPreviewContext, ChatHistoryEntry, TelegramPresentationTheme) -> HostedRowItem,
+        makeChatPreviewItem: @escaping (NSSize, SelectColorChatPreviewContext, Message, TelegramPresentationTheme) -> HostedRowItem,
         updateChatPreviewBackground: @escaping (HostedRowView, Bool) -> Void = { _, _ in },
         makeSelectColorPreviewContext: @escaping (any AccountContextProtocol, ChatLocation, Bool, Bool, Bool) -> SelectColorChatPreviewContext,
         boostLevelBadgeImage: @escaping (String) -> CGImage,

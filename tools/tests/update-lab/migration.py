@@ -23,8 +23,8 @@ SCENARIOS = ("old121-to-sparkle2-dsa", "sparkle2-to-sparkle2-eddsa")
 def transition_failures(name, evidence):
     if name not in SCENARIOS:
         raise ValueError("unknown migration scenario: " + name)
-    required = "1.21.0" if name == SCENARIOS[0] else "2.9.6"
-    expected = {"client_framework": required, "installed_framework": "2.9.6", "installed_version": "101", "installer_started": True}
+    required = "1.21.0" if name == SCENARIOS[0] else "2.10.1"
+    expected = {"client_framework": required, "installed_framework": "2.10.1", "installed_version": "101", "installer_started": True}
     if name == SCENARIOS[1]:
         expected.update(production_adapter=True, deploy_generated=True)
     return [f"{name}: expected {key}={value}, observed {evidence.get(key)}" for key, value in expected.items() if evidence.get(key) != value]
@@ -40,7 +40,7 @@ def feed_bytes(url, length, dsa, ed):
 
 
 def build(output, framework, command):
-    framework = framework_path(framework, version="2.9.6")
+    framework = framework_path(framework, version="2.10.1")
     output.mkdir(parents=True, exist_ok=True)
     main = output / "main.swift"
     main.write_bytes((HERE / "Sparkle2Main.swift").read_bytes())
@@ -85,7 +85,7 @@ def run(output, fixtures, frameworks, legacy_executable, modern_executable, iden
         host = make_app(folder / "UpdLab.app", "100", frameworks["legacy" if legacy else "modern"], modern_executable.parent / "host", fixtures, bundle_id, identity, lab)
         target = make_app(folder / "target/UpdLab.app", "101", frameworks["modern"], modern_executable.parent / "host", fixtures, bundle_id, identity, lab)
         initial = json.loads(lab.command([host / "Contents/MacOS/UpdLab"]).stdout)
-        required = "1.21.0" if legacy else "2.9.6"
+        required = "1.21.0" if legacy else "2.10.1"
         if initial != {"version": "100", "framework": required}:
             raise ValueError(f"{name}: the initial fixture did not load Sparkle {required}: {initial}")
         with tempfile.TemporaryDirectory(prefix="migration-", dir=temporary_root) as temporary:
@@ -115,7 +115,7 @@ def run(output, fixtures, frameworks, legacy_executable, modern_executable, iden
                     installed = json.loads(lab.command([host / "Contents/MacOS/UpdLab"], timeout=2).stdout)
                 except (OSError, subprocess.CalledProcessError, subprocess.TimeoutExpired, json.JSONDecodeError):
                     installed = {}
-                return installed.get("version") == "101" and installed.get("framework") == "2.9.6"
+                return installed.get("version") == "101" and installed.get("framework") == "2.10.1"
 
             with lab.running_target(host, environment, folder / "target.txt") as target_process:
                 code, seconds, rss, timed_out = lab.measured_run([executable], environment, folder / "stdout.txt", complete=installation_complete, target=target_process, metrics=measurement)

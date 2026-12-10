@@ -16,6 +16,8 @@ import navigate
 import translate
 import ui
 
+let languagePlaceholder = "{language}"
+
 state screenWidth = 360
 state usesStandaloneOriginalReveal = false
 state titleKey = "Translate.Title"
@@ -37,11 +39,9 @@ state data = [
     "canCopy": true,
     "fromCode": "",
     "fromLanguageKey": nil,
-    "fromHeaderSpans": nil,
     "fromBodySpans": nil,
     "fromMoreSpans": nil,
     "fromBodyWidth": nil,
-    "fromHeaderHeight": 16,
     "fromMoreHeight": 18,
     "fromSpans": [],
     "fromRichKey": "",
@@ -80,6 +80,13 @@ func primaryButton() = [
 
 func languageName(key) = key == nil ? l10n("Translate.Language.auto") : l10n(key)
 
+func languageHeader(format, language) {
+    let parts = split(format, languagePlaceholder)
+    let prefix = parts[0] + (count(parts) == 1 ? " " : "")
+    let suffix = parts[1] ?? ""
+    return ["prefix": prefix, "language": language, "suffix": suffix, "text": prefix + language + suffix]
+}
+
 func styleTitle(style) = style.title ?? (
     style.id == "formal" ? l10n("Translate.Style.Formal") :
     style.id == "short" ? l10n("Translate.Style.Short") :
@@ -107,7 +114,7 @@ func styleMenuItems(s) = (s.isAuthor ? [["title": l10n("TranslateModal.EditStyle
 
 func tabIndex(mode) = mode == "style" ? 1 : (mode == "fix" ? 2 : 0)
 
-func resultHeaderLabel() = data.limitExceeded ? l10n("Translate.Original") : ((!data.isInputMode || data.mode == "translate") ? l10n("Translate.To") : ((data.mode == "style" && data.styleId == "" && !data.emojify) ? l10n("Translate.Original") : l10n("Translate.Result")))
+func resultHeaderLabel() = data.limitExceeded || (data.mode == "style" && data.styleId == "" && !data.emojify) ? l10n("Translate.Original") : l10n("Translate.Result")
 
 func toLanguageLabel() {
     let name = languageName(data.toLanguageKey)
@@ -261,7 +268,7 @@ component TranslateTabs(mode) {
                     .onTap { translate.setMode("fix") }
             }
         }.frame(width: containerW, height: 56).background(.card).cornerRadius(28, curve: "continuous").accessibility(role: "tabGroup").id("tab_selector")
-    }.padding(h: 20).fillWidth()
+    }.padding(h: pageInset).fillWidth()
 }
 
 component StyleChip(style, selected, itemW) {
@@ -321,16 +328,17 @@ component StyleStrip(styles, selectedId) {
 component TranslateCard() {
     VStack(spacing: 0) {
         VStack(spacing: 0) { content; Spacer().frame(height: 0) }
-            .background(.card).cornerRadius(20)
+            .background(.card).cornerRadius(cardCornerRadius)
             .corners(usesStandaloneOriginalReveal ? ["curve": "drawn"] : nil).clip().fillWidth()
-    }.padding(h: 20)
+    }.padding(h: pageInset)
 }
 
-component HeaderMenuLabel(label, language) {
+component HeaderMenuLabel(header) {
     HStack(spacing: 4, alignment: .center) {
         Text {
-            Span(label).color(.listGray)
-            Span(" " + language).font(size: 13, weight: .medium).color(.accent)
+            Span(header.prefix).color(.listGray)
+            Span(header.language).font(size: 13, weight: .medium).color(.accent)
+            Span(header.suffix).color(.listGray)
         }.font(size: 13).lineLimit(1)
         Image("icon.translateChevron")
     }.pixelCenter()
@@ -373,26 +381,20 @@ Screen {
         TranslateCard() {
             if showOriginal {
                 let fromName = languageName(data.fromLanguageKey)
+                let fromHeader = languageHeader(l10n("Translate.From", languagePlaceholder), fromName)
                 ZStack(alignment: .bottomLeading) {
                     ZStack(alignment: .bottomTrailing) {
                         VStack(spacing: 6, alignment: .leading) {
                             HStack(spacing: 0, alignment: .center) {
                                 Button {
-                                    if data.fromHeaderSpans != nil {
-                                        HStack(spacing: 4, alignment: .center) {
-                                            Text(spans: data.fromHeaderSpans).font(size: 13).lineLimit(1)
-                                            Image("icon.translateChevron")
-                                        }.pixelCenter()
-                                    } else {
-                                        HeaderMenuLabel(label: l10n("Translate.From"), language: fromName)
-                                    }
+                                    HeaderMenuLabel(header: fromHeader)
                                 }.spacing(0).pressScale(1.03).pressOpacity(1).tapOnPress()
                                     .onTap { ui.menu("pickFrom", translate.languageMenu(data.fromCode)) }
                                     .onMenu { ui.menu("pickFrom", translate.languageMenu(data.fromCode)) }
-                                    .accessibility(l10n("Translate.From") + " " + fromName, role: "button")
+                                    .accessibility(fromHeader.text, role: "button")
                                     .id("from_header")
                                 Spacer()
-                            }.frame(height: data.fromHeaderHeight ?? 16).fillWidth()
+                            }.frame(height: 16).fillWidth()
 
                             if data.fromRichKey != "" {
                                 Media("translate.rich:" + data.fromRichKey).fillWidth().id("original_rich")
@@ -406,7 +408,7 @@ Screen {
                             } else {
                                 Text(spans: data.fromSpans).font(size: 13).color(.text).lineLimit(data.fromRevealed ? 0 : 2).selectable(data.canCopy).fillWidth().id("original_text")
                             }
-                        }.padding(h: 14, v: 12).frame(width: usesStandaloneOriginalReveal ? screenWidth - 40 : nil).fillWidth().id("original")
+                        }.padding(h: rowInset, v: 12).frame(width: usesStandaloneOriginalReveal ? screenWidth - 40 : nil).fillWidth().id("original")
 
                         if data.fromCanReveal {
                             Button {
@@ -442,12 +444,13 @@ Screen {
                 VStack(spacing: 6, alignment: .leading) {
                     HStack(spacing: 0, alignment: .center) {
                         if toLangLabel != "" {
+                            let toHeader = languageHeader(l10n("Translate.To", languagePlaceholder), toLangLabel)
                             Button {
-                                HeaderMenuLabel(label: resultHeaderLabel(), language: toLangLabel)
+                                HeaderMenuLabel(header: toHeader)
                             }.spacing(0).pressScale(1.03).pressOpacity(1).tapOnPress()
                                 .onTap { ui.menu("pickTo", toMenuItems()) }
                                 .onMenu { ui.menu("pickTo", toMenuItems()) }
-                                .accessibility(resultHeaderLabel() + " " + toLangLabel, role: "button")
+                                .accessibility(toHeader.text, role: "button")
                                 .id("to_header")
                         } else {
                             Text(resultHeaderLabel()).font(size: 13).color(.listGray).lineLimit(1).id("to_header")

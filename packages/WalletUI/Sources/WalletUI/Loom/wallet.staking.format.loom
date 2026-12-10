@@ -1,0 +1,33 @@
+import walletStaking
+
+func stakingGrams(amount) = stakingGramUnit(walletStaking.formatAmount(amount, 2))
+func stakingGramUnit(quantity) = l10n(quantity == "1" ? "TonAmountFormat.Gram" : "TonAmountFormat.Grams", quantity)
+
+func stakingRate(apr, separator) {
+    let parts = round(max(0, apr) * 10000)
+    let whole = floor(parts / 100)
+    let fraction = parts % 100
+    return "\(whole)" + (fraction == 0 ? "" : fraction % 10 == 0 ? separator + "\(floor(fraction / 10))" : separator + stakingTwoDigits(fraction)) + "%"
+}
+
+func stakingYearlyReward(amount, apr) = round(max(0, amount) * max(0, apr))
+func stakingTwoDigits(value) = value < 10 ? "0\(value)" : "\(value)"
+
+func stakingCountdown(closesAt, now) {
+    let remaining = max(0, closesAt - floor(now))
+    let hours = floor(remaining / 3600)
+    let minutes = floor(remaining / 60) % 60
+    let seconds = remaining % 60
+    return (hours > 0 ? "\(hours):" + stakingTwoDigits(minutes) : "\(minutes)") + ":" + stakingTwoDigits(seconds)
+}
+
+func stakingCanDeposit(info) = info != nil && !info.halted && !info.depositsClosed
+func stakingCanWithdraw(info) = info != nil && !info.halted && info.staked > 0
+
+
+component StakingBadge(image, size) {
+    ZStack {
+        Rect().gradient(colors: ["#72d98b", "#53b86d"], angle: 90).cornerRadius(size / 2)
+        Image(image).frame(width: size * 0.75, height: size * 0.75).contentMode("fit")
+    }.frame(width: size, height: size).accessibility(role: "none")
+}

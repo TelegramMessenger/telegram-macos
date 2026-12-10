@@ -14,8 +14,8 @@ import ui
 
 state mode = "new"
 state opening = [:]
-state limits = ["minStars": 5, "maxStars": 10000, "minNanotons": 1000000000, "maxNanotons": 10000000000000]
-state rates = ["stars": 0.013, "ton": 3]
+state limits = [:]
+state rates = [:]
 state date = nil
 state details = [:] from suggestedPost.details()
 state currency = "XTR"
@@ -32,18 +32,48 @@ func nanos() = isTon() ? 0 : starsNanos
 func balance() = isTon() ? details.ton : details.stars
 func checksBalance() = mode != "suggest"
 func insufficient() = checksBalance() && (amount() > balance() || (!isTon() && amount() == balance() && starsNanos > (details.starsNanos ?? 0)))
+func groupStars(digits) {
+    let length = count(digits)
+    let groups = map(range(ceil(length / 3)), i => substring(digits, max(0, length - (i + 1) * 3), length - i * 3))
+    return join(reverse(groups), " ")
+}
+func starsWithUnit(whole) {
+    let digits = str(whole)
+    let label = l10n("Star.List.Item.Count_other", whole)
+    return whole < 1000 ? label : replace(label, digits, groupStars(digits))
+}
+func starsDecimal(whole, nanos) {
+    let total = nanos == 0 ? whole : (whole * 1000000000.0 + nanos) / 1000000000.0
+    return fixed(total, total % 1 == 0 ? 0 : 2)
+}
+func starsLabel(whole, nanos, withUnit) = whole == nil || nanos == nil || nanos < -2147483648 || nanos > 2147483647
+    ? nil
+    : (withUnit ? starsWithUnit(whole) : starsDecimal(whole, nanos))
+func usdEstimate(value) {
+    let decimal = value == 0 ? fixed(value, 0) : str(value)
+    let point = indexOf(decimal, ".")
+    let fraction = substring(decimal, point + 1, point + 3)
+    let digits = endsWith(fraction, "0") ? substring(fraction, 0, 1) : fraction
+    let suffix = digits == "0" || digits == "" ? "" : "." + digits
+    return value == nil ? nil : "~" + (point < 0 ? decimal : substring(decimal, 0, point) + suffix)
+}
 func amountLabel(withUnit) = isTon()
     ? tonFunding.amount(nanotons) + (withUnit ? " " + currency : "")
-    : suggestedPost.starsLabel(stars, starsNanos, withUnit)
-func minTon() = max(1, floor(limits.minNanotons / 1000000000))
-func maxTon() = max(minTon(), floor(limits.maxNanotons / 1000000000))
+    : starsLabel(stars, starsNanos, withUnit)
+func minStars() = limits.minStars ?? 5
+func maxStars() = limits.maxStars ?? 10000
+func minTon() = max(1, floor((limits.minNanotons ?? 1000000000) / 1000000000))
+func maxTon() = max(minTon(), floor((limits.maxNanotons ?? 10000000000000) / 1000000000))
+func estimate() = usdEstimate(isTon()
+    ? nanotons / 1000000000.0 * (rates.ton ?? 3)
+    : (stars + starsNanos / 1000000000.0) * (rates.stars ?? 0.013))
 func offerTitle() = mode == "new"
     ? l10n("Edit.PostSuggestion.Action.Offer", amountLabel(true))
     : l10n("Edit.PostSuggestion.Action.Update")
 
 on appear() {
     currency = opening.currency ?? "XTR"
-    stars = isTon() ? limits.minStars : (opening.amount ?? limits.minStars)
+    stars = isTon() ? minStars() : (opening.amount ?? minStars())
     starsNanos = isTon() ? 0 : (opening.nanos ?? 0)
     nanotons = isTon() ? (opening.amount ?? minTon() * 1000000000) : minTon() * 1000000000
     emit("refresh")
@@ -68,7 +98,7 @@ on input(raw) {
         if isTon() {
             nanotons = max(minTon(), min(number, maxTon())) * 1000000000
         } else {
-            stars = max(limits.minStars, min(number, limits.maxStars))
+            stars = max(minStars(), min(number, maxStars()))
             starsNanos = 0
         }
         amountText = str(isTon() ? nanotons / 1000000000 : stars)
@@ -141,7 +171,7 @@ FillScreen(bottom: 0) {
                         }.pixelCenter()
                     }
                 }
-            }.padding(h: 20).fillWidth().frame(height: 50).pixelCenter()
+            }.padding(h: pageInset).fillWidth().frame(height: 50).pixelCenter()
             Text(l10n(title)).font(size: 13, weight: "medium").color(.text).lineLimit(1)
         }.fillWidth().frame(height: 50).pixelCenter().id("heading")
         SectionGap().frame(height: 10)
@@ -157,10 +187,10 @@ FillScreen(bottom: 0) {
                     .id("price").fillWidth()
                     .color(insufficient() ? "red" : "text")
                     .onChange { emit("input", newValue) }.onTap { emit("primary") }
-                Text(suggestedPost.usdEstimate(isTon() ? nanotons / 1000000000.0 * rates.ton : (stars + starsNanos / 1000000000.0) * rates.stars))
+                Text(estimate())
                     .font(size: 12).color(.secondary).lineLimit(1).priority(1).offset(x: 0, y: 0.5).id("estimate")
             }.padding(h: 10).frame(height: 40).fillWidth().pixelCenter().background(.card).cornerRadius(10, curve: "continuous")
-        }.padding(h: 20).fillWidth()
+        }.padding(h: pageInset).fillWidth()
         Footer(text: l10n(isTon() ? "Edit.PostSuggestion.Price.Ton.Description" : "Edit.PostSuggestion.Price.Description", details.peer)).markdown(false)
     }
     SectionGap()

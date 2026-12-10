@@ -6,6 +6,21 @@ import SwiftSignalKit
 import TGUIKit
 
 enum EditImageControlsLoomLibrary {
+    private static func aspectID(_ dimension: SelectionRectDimensions) -> String {
+        switch dimension {
+        case .none: return "none"
+        case .original: return "original"
+        case .square: return "square"
+        case .x2_3: return "2x3"
+        case .x3_5: return "3x5"
+        case .x3_4: return "3x4"
+        case .x4_5: return "4x5"
+        case .x5_7: return "5x7"
+        case .x9_16: return "9x16"
+        case .x16_9: return "16x9"
+        }
+    }
+
     static func make(
         settings: EditControllerSettings,
         arguments: EditImageControlsArguments,
@@ -13,26 +28,27 @@ enum EditImageControlsLoomLibrary {
     ) -> LoomLibraries {
         let libraries = LoomLibraries([LoomTelegramLibraries.editImageControls])
         let aspects = SelectionRectDimensions.all
-        let allowsAspect: Bool
+        let settingsKind: String
         switch settings {
         case .plain:
-            allowsAspect = true
+            settingsKind = "plain"
         case .disableSizes:
-            allowsAspect = false
+            settingsKind = "disableSizes"
         }
 
         libraries.implementSource("editImageControls.state") { _, _, update in
             let doneTitle = arguments.getDoneString().map(Value.string) ?? .null
-            let aspectTitles = Value.list(aspects.map { .string($0.description) })
+            let aspectIDs = Value.list(aspects.map { .string(aspectID($0)) })
             let disposable = (stateValue |> deliverOnMainQueue).start(next: { data in
                 update(.record([
-                    "rotated": .bool(data.orientation != nil),
+                    "orientation": data.orientation.map { .string(String(describing: $0)) } ?? .null,
                     "flipped": .bool(data.isHorizontalFlipped),
-                    "drawn": .bool(!data.paintings.isEmpty || !data.entities.isEmpty),
-                    "aspectSelected": .bool(data.dimensions != .none),
-                    "allowsAspect": .bool(allowsAspect),
-                    "allowsCutout": .bool(arguments.cutout != nil),
-                    "aspects": aspectTitles,
+                    "paintingCount": .int(data.paintings.count),
+                    "entityCount": .int(data.entities.count),
+                    "dimension": .string(aspectID(data.dimensions)),
+                    "settingsKind": .string(settingsKind),
+                    "hasCutoutHandler": .bool(arguments.cutout != nil),
+                    "aspects": aspectIDs,
                     "doneTitle": doneTitle,
                 ]))
             })
@@ -43,7 +59,7 @@ enum EditImageControlsLoomLibrary {
         libraries.implementAction("editImageControls.flip") { _, _ in arguments.flip() }
         libraries.implementAction("editImageControls.draw") { _, _ in arguments.draw() }
         libraries.implementAction("editImageControls.setAspect") { args, _ in
-            guard allowsAspect, let choice = args.first else { return }
+            guard case .plain = settings, let choice = args.first else { return }
             if choice == .null {
                 arguments.selectionDimensions(.none)
             } else if let index = choice.asInt, aspects.indices.contains(index) {

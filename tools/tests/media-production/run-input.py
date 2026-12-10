@@ -5,7 +5,7 @@ import tempfile
 
 root = Path(__file__).resolve().parents[3]
 core_pin = subprocess.check_output(['git', '-C', str(root), 'rev-parse', 'HEAD:submodules/telegram-ios'], text=True).strip()
-source = (root / 'packages/TelegramMedia/Sources/IsolatedMediaInput.swift').read_text()
+source = (root / 'packages/LottiePlayer/Sources/LottiePlayer/IsolatedMediaInput.swift').read_text()
 source = source.replace('import Postbox\n', '').replace('import TelegramCore\n', '')
 with tempfile.TemporaryDirectory(prefix='media-input-') as directory:
     directory = Path(directory)
@@ -17,13 +17,13 @@ with tempfile.TemporaryDirectory(prefix='media-input-') as directory:
     (directory / 'Sources/Input.swift').write_text(source)
     chunk_input = (root / 'packages/TelegramMedia/Sources/IsolatedChunkMediaInput.swift').read_text().replace('import Postbox\n', '')
     (directory / 'Sources/ChunkInput.swift').write_text(chunk_input)
-    preview = (root / 'packages/TelegramMedia/Sources/IsolatedMediaFramePreviewSource.swift').read_text()
+    preview = (root / 'packages/GalleryUI/Sources/GalleryUI/IsolatedMediaFramePreviewSource.swift').read_text()
     for module in ['Postbox', 'TelegramCore']:
         preview = preview.replace(f'import {module}\n', '')
     (directory / 'Sources/Preview.swift').write_text(preview)
     (directory / 'Sources/PreviewFixtures.swift').write_text('import CoreMedia\nstruct TelegramMediaFile { let resource: MediaResource; let size: Int64? }\nstruct FileMediaReference { let media: TelegramMediaFile; var userLocation: MediaResourceUserLocation { .other }; var userContentType: MediaResourceUserContentType { .other }; func resourceReference(_ resource: MediaResource) -> MediaResourceReference { MediaResourceReference(resource: resource) } }\n')
 
-    video = (root / 'packages/TelegramMedia/Sources/IsolatedVideoSource.swift').read_text().replace('import TelegramMediaPlayer\n', '')
+    video = (root / 'packages/LottiePlayer/Sources/LottiePlayer/IsolatedVideoSource.swift').read_text().replace('import TelegramMediaPlayer\n', '')
     (directory / 'Sources/Video.swift').write_text(video)
     frame_source = (root / 'packages/TelegramMedia/Sources/IsolatedMediaFrameSource.swift').read_text()
     for module in ['Postbox', 'TelegramCore', 'TelegramMediaPlayer']:

@@ -278,11 +278,11 @@ final class LinkParsingTests: XCTestCase {
     }
 
     func testCompanionAndAgentLinksOpenTheDictatorPromo() {
-        for url in ["tg://companion", "tg://agent", "tg://agent?ref=chat", "tg://companion/"] {
+        for url in ["tg://companion", "tg://agent", "tg://agent?ref=chat", "tg://companion/", "tg://dictator", "tg://dictator?connect=1", "tg://dictator/"] {
             guard case let .dictator(link) = parse(url) else { return XCTFail("Expected the Dictator promo: \(url)") }
             XCTAssertEqual(link, url)
         }
-        for url in ["tg://agents", "tg://companionship"] {
+        for url in ["tg://agents", "tg://companionship", "tg://dictators"] {
             if case .dictator = parse(url) {
                 XCTFail("Only the exact command opens the promo: \(url)")
             }
@@ -407,6 +407,21 @@ final class LinkParsingTests: XCTestCase {
         guard case .nothing = parse("tg://sendgrams?to=@monk", options: InAppLinkParsingOptions()) else { return XCTFail("Context required") }
     }
 
+    func testStakingLinks() {
+        let routes = ["https://t.me/sendgrams/stake", "https://t.me/SendGrams/Stake/", "tg://sendgrams/stake", "tg://sendgrams/stake/?to=@monk", "https://t.me/sendgrams/stake#position"]
+        for route in routes {
+            guard case .sendGrams(_, .staking) = parse(route) else {
+                XCTFail("Expected staking: \(route)")
+                continue
+            }
+        }
+        for route in ["https://t.me/sendgrams/staker", "tg://sendgrams/stake/more", "https://t.me/sendgrams?startapp=stake"] {
+            if case .sendGrams(_, .staking) = parse(route) {
+                XCTFail("Unexpected staking: \(route)")
+            }
+        }
+    }
+
     func testTonSitesAndURLAuthenticationPrecedence() {
         guard case let .tonsite(value) = parse("https://alice.ton/path") else { return XCTFail("Expected tonsite") }
         XCTAssertEqual(value, "tonsite://alice.ton/path")
@@ -430,6 +445,66 @@ final class LinkParsingTests: XCTestCase {
         }
         XCTAssertEqual(slug, "wallpaper")
         XCTAssertNil(invalidSettings.rotation)
+    }
+
+    func testWallpaperGradientColorsAndSettings() {
+        let cases: [(String, Int64?, [UInt32], [UInt32], Int32?, Int32?, Bool)] = [
+            ("https://t.me/bg/12345678~fEdCbA~invalid?rotation=310&mode=blur", nil, [0x78123456, 0xfffedcba], [0x78123456, 0xfffedcba], 310, 80, true),
+            ("t.me/bg/abcdef0-123456?rotation=315&intensity=invalid", nil, [0xffabcdef, 0xff123456], [0xffabcdef, 0xff123456], nil, nil, false),
+            ("tg://bg?bg_color=12345678~fEdCbA&rotation=45&mode=blur&intensity=20", 0, [0x78123456, 0xfffedcba], [], 45, nil, false),
+            ("tg://bg?bg_color=123456", 0, [0xff123456], [], nil, nil, false),
+        ]
+        for (url, id, colors, settingsColors, rotation, intensity, blur) in cases {
+            guard case let .wallpaper(link, .gradient(actualId, actualColors, settings)) = parse(url) else {
+                XCTFail("Expected a wallpaper gradient for \(url)")
+                continue
+            }
+            XCTAssertEqual(link, url)
+            XCTAssertEqual(actualId, id)
+            XCTAssertEqual(actualColors, colors)
+            XCTAssertEqual(settings.colors, settingsColors)
+            XCTAssertEqual(settings.rotation, rotation)
+            XCTAssertEqual(settings.intensity, intensity)
+            XCTAssertEqual(settings.blur, blur)
+        }
+    }
+
+    func testWallpaperSlugsAndColorFallbacks() {
+        let slug = "abcdefghijklmnopqrstuvwxyz_"
+        let cases: [(String, String, [UInt32], Int32?)] = [
+            ("https://t.me/bg/\(slug)?bg_color=012345-abcdef&intensity=-5", slug, [0xff012345, 0xffabcdef], -5),
+            ("https://t.me/bg/abcdef?bg_color=not-a-color", "", [], 80),
+            ("tg://bg?slug=pattern&bg_color=012345~abcdef&intensity=32", "pattern", [0xff012345, 0xffabcdef], 32),
+            ("tg://bg?slug=pattern&bg_color=111111-222222-333333", "pattern", [], 80),
+            ("tg://bg?color=abcdef&bg_color=fedcba", "abcdef", [], nil),
+        ]
+        for (url, slug, colors, intensity) in cases {
+            guard case let .wallpaper(link, .slug(actualSlug, settings)) = parse(url) else {
+                XCTFail("Expected a wallpaper slug for \(url)")
+                continue
+            }
+            XCTAssertEqual(link, url)
+            XCTAssertEqual(actualSlug, slug)
+            XCTAssertEqual(settings.colors, colors)
+            XCTAssertEqual(settings.intensity, intensity)
+        }
+        guard case .nothing = parse("tg://bg?bg_color=111111-222222-333333") else {
+            return XCTFail("The scheme rejects three hyphen-separated colors")
+        }
+    }
+
+    func testWallpaperGradientPreservesEveryComponentValue() {
+        let table = (0 ... 255).map { byte in
+            String(format: "%02x%02x%02x%02x", byte, byte, byte, byte)
+        }.joined(separator: "~")
+        let expected = (0 ... 255).map { UInt32($0) * 0x01010101 }
+        for url in ["https://t.me/bg/\(table)", "tg://bg?bg_color=\(table)"] {
+            guard case let .wallpaper(_, .gradient(_, colors, _)) = parse(url) else {
+                XCTFail("Expected a wallpaper gradient")
+                continue
+            }
+            XCTAssertEqual(colors, expected)
+        }
     }
 
     func testSecureIDLegacyAndModernPayloads() {
@@ -498,6 +573,28 @@ final class LinkParsingTests: XCTestCase {
             ("tg://oauth?token=token", { if case .oauth(_, "token") = $0 { return true }; return false }),
             ("tg://newbot?manager=owner&username=bot&name=My%20Bot", { if case .createBot(_, "owner", "bot", "My Bot") = $0 { return true }; return false }),
             ("https://t.me/addstyle/style", { if case .addStyle(_, "style") = $0 { return true }; return false })
+        ]
+        for (url, matches) in cases {
+            XCTAssertTrue(matches(parse(url)), "Incorrect payload for \(url)")
+        }
+    }
+
+    func testWebFeatureRouteAliasesPreserveTheirPayloads() {
+        let cases: [(String, (ParsedInAppLink) -> Bool)] = [
+            ("https://telegram.me/invoice/bill", { if case .invoice(link: "https://telegram.me/invoice/bill", slug: "bill") = $0 { return true }; return false }),
+            ("https://t.me/$bill", { if case .invoice(_, "bill") = $0 { return true }; return false }),
+            ("https://telegram.dog/joinchat/invite", { if case .joinchat(_, "invite") = $0 { return true }; return false }),
+            ("https://telegram.me/addemoji/emoji", { if case .stickerPack(_, .emoji("emoji"), nil) = $0 { return true }; return false }),
+            ("https://t.me/addlist/folder", { if case .folder(_, "folder") = $0 { return true }; return false }),
+            ("https://t.me/boost/alice", { if case .boost(_, "alice") = $0 { return true }; return false }),
+            ("https://t.me/boost?c=123", { if case .boost(_, "_private_123") = $0 { return true }; return false }),
+            ("https://t.me/giftcode/gift", { if case .gift(_, "gift") = $0 { return true }; return false }),
+            ("https://t.me/m/business", { if case .businessLink(_, "business") = $0 { return true }; return false }),
+            ("https://t.me/nft/gift", { if case .nft(_, "gift") = $0 { return true }; return false }),
+            ("https://t.me/call/call", { if case .joinCall(_, "call") = $0 { return true }; return false }),
+            ("https://t.me/auction/gift", { if case .auction(_, "gift") = $0 { return true }; return false }),
+            ("https://t.me/confirmphone?phone=123&hash=abc", { if case .confirmPhone(_, "123", "abc") = $0 { return true }; return false }),
+            ("https://t.me/setlanguage/en", { if case .applyLocalization(_, "en") = $0 { return true }; return false }),
         ]
         for (url, matches) in cases {
             XCTAssertTrue(matches(parse(url)), "Incorrect payload for \(url)")

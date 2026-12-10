@@ -6,7 +6,6 @@ import TelegramCore
 import SwiftSignalKit
 import LoomCore
 import LoomUI
-import ChatUI
 import ShortPeerRow
 import Strings
 import Localization
@@ -70,14 +69,16 @@ enum StoryInputIcon: String, CaseIterable {
         }
     }
 
+    static let reactionIcons: [StoryInputIcon] = [.like, .likePressed, .emoji, .emojiPressed, .stickers, .stickersPressed]
+
     static func icons(for kind: StoryInputKind) -> [StoryInputIcon] {
         switch kind {
         case .mine:
             return [.more, .delete, .likeCount]
         case .channel:
-            return [.viewers, .share, .repost, .like, .likePressed, .emoji, .emojiPressed, .stickers, .stickersPressed]
+            return [.viewers, .share, .repost] + reactionIcons
         case .reply:
-            return [.attach, .attachPressed, .like, .likePressed, .emoji, .emojiPressed, .stickers, .stickersPressed, .voice, .voicePressed, .videoMessage, .videoMessagePressed, .send, .sendPressed, .share, .sharePressed]
+            return [.attach, .attachPressed] + reactionIcons + [.voice, .voicePressed, .videoMessage, .videoMessagePressed, .send, .sendPressed, .share, .sharePressed]
         case .liveStream:
             return [.toggleConceal, .toggleReveal, .toggleRevealUnread, .emoji, .emojiPressed, .setPrice, .setPricePressed, .voice, .voicePressed, .send, .sendPressed]
         default:
@@ -171,55 +172,33 @@ enum StoryInputIcon: String, CaseIterable {
 }
 
 struct StoryInputMineModel: Equatable {
-    var views: String = ""
-    var viewsEnabled: Bool = false
+    var hasStory = false
+    var seenCount: Int?
+    var reactedCount: Int?
     var avatars: String = ""
     var avatarsWidth: CGFloat = 0
-    var likes: String = ""
-}
-
-enum StoryInputLikeGlyph: Equatable {
-    case like
-    case emoji
-    case stickers
-
-    var icon: StoryInputIcon {
-        switch self {
-        case .like: return .like
-        case .emoji: return .emoji
-        case .stickers: return .stickers
-        }
-    }
-
-    var pressedIcon: StoryInputIcon {
-        switch self {
-        case .like: return .likePressed
-        case .emoji: return .emojiPressed
-        case .stickers: return .stickersPressed
-        }
-    }
 }
 
 struct StoryInputChannelModel: Equatable {
-    var views: String = ""
+    var hasStory = false
+    var seenCount: Int?
+    var reactedCount: Int?
+    var forwardCount: Int?
     var sharable: Bool = false
-    var likeCount: String = ""
-    var shareCount: String = ""
+    var hasOwnReaction: Bool = false
     var hasReaction: Bool = false
-    var glyph: StoryInputLikeGlyph = .like
+    var wideInput = false
+    var emojiState = 0
 
     static func make(story: StoryContentItem, previous: StoryInputChannelModel = StoryInputChannelModel()) -> StoryInputChannelModel {
         var model = previous
         let views = story.storyItem.views
-        var reacted = views?.reactedCount ?? 0
-        let forwarded = views?.forwardCount ?? 0
-        if story.storyItem.myReaction != nil, reacted == 0 {
-            reacted = 1
-        }
-        model.views = (views?.seenCount ?? 0).prettyNumber
+        model.hasStory = true
+        model.seenCount = views?.seenCount
+        model.reactedCount = views?.reactedCount
+        model.forwardCount = views?.forwardCount
         model.sharable = story.sharable
-        model.likeCount = reacted > 0 ? reacted.prettyNumber : ""
-        model.shareCount = story.sharable && forwarded > 0 ? forwarded.prettyNumber : ""
+        model.hasOwnReaction = story.storyItem.myReaction != nil
         return model
     }
 }
@@ -244,37 +223,63 @@ struct StoryInputModel: Equatable {
     }
 
     var value: Value {
-        .record([
-            "kind": .string(isReady ? kind.documentKind : ""),
+        let isChannel = kind == .channel
+        let decimalSeparator = isChannel ? (Locale.current.decimalSeparator ?? ".") : "."
+        let reactionIcons: Value
+        if isChannel || kind == .reply {
+            var reactionDict: [String: Value] = [:]
+            for icon in StoryInputIcon.reactionIcons {
+                reactionDict[icon.rawValue] = iconValue(icon)
+            }
+            reactionIcons = .record(reactionDict)
+        } else {
+            reactionIcons = .null
+        }
+        let noticeRecord: Value = .record([
+            "w": .double(Double(noticeSize.width)),
+            "h": .double(Double(noticeSize.height)),
+        ])
+        let mineSeenCount: Value = mine.seenCount.map(Value.int) ?? .null
+        let mineReactedCount: Value = mine.reactedCount.map(Value.int) ?? .null
+        let mineRecord: Value = .record([
+            "hasStory": .bool(mine.hasStory),
+            "seenCount": mineSeenCount,
+            "reactedCount": mineReactedCount,
+            "avatars": .string(mine.avatars),
+            "avatarsW": .double(Double(mine.avatarsWidth)),
+            "more": iconValue(.more),
+            "delete": iconValue(.delete),
+            "likeIcon": iconValue(.likeCount),
+        ])
+        let channelSeenCount: Value = channel.seenCount.map(Value.int) ?? .null
+        let channelReactedCount: Value = channel.reactedCount.map(Value.int) ?? .null
+        let channelForwardCount: Value = channel.forwardCount.map(Value.int) ?? .null
+        let channelRecord: Value = .record([
+            "hasStory": .bool(channel.hasStory),
+            "seenCount": channelSeenCount,
+            "reactedCount": channelReactedCount,
+            "forwardCount": channelForwardCount,
+            "decimalSeparator": .string(decimalSeparator),
+            "sharable": .bool(channel.sharable),
+            "hasOwnReaction": .bool(channel.hasOwnReaction),
+            "hasReaction": .bool(channel.hasReaction),
+            "wideInput": .bool(channel.wideInput),
+            "emojiState": .int(channel.emojiState),
+            "viewsIcon": iconValue(.viewers),
+            "share": iconValue(.share),
+            "repost": iconValue(.repost),
+        ])
+        let root: [String: Value] = [
+            "kind": .string(kind.documentKind),
+            "ready": .bool(isReady),
+            "reactionIcons": reactionIcons,
             "reply": reply,
             "live": live,
-            "notice": .record([
-                "w": .double(Double(noticeSize.width)),
-                "h": .double(Double(noticeSize.height)),
-            ]),
-            "mine": .record([
-                "views": .string(mine.views),
-                "enabled": .bool(mine.viewsEnabled),
-                "avatars": .string(mine.avatars),
-                "avatarsW": .double(Double(mine.avatarsWidth)),
-                "likes": .string(mine.likes),
-                "more": iconValue(.more),
-                "delete": iconValue(.delete),
-                "likeIcon": iconValue(.likeCount),
-            ]),
-            "channel": .record([
-                "views": .string(channel.views),
-                "sharable": .bool(channel.sharable),
-                "likeCount": .string(channel.likeCount),
-                "shareCount": .string(channel.shareCount),
-                "hasReaction": .bool(channel.hasReaction),
-                "viewsIcon": iconValue(.viewers),
-                "share": iconValue(.share),
-                "repost": iconValue(.repost),
-                "like": iconValue(channel.glyph.icon),
-                "likePressed": iconValue(channel.glyph.pressedIcon),
-            ]),
-        ])
+            "notice": noticeRecord,
+            "mine": mineRecord,
+            "channel": channelRecord,
+        ]
+        return .record(root)
     }
 }
 
@@ -378,9 +383,9 @@ enum StoryInputSeenAvatars {
 
 func storyInputSeenPeerItem(_ peer: Peer, context: any AccountContextProtocol, callback: @escaping (PeerId) -> Void) -> ContextMenuItem {
     let title = peer.displayTitle.prefixWithDots(20)
-    return ReactionPeerMenu(title: title, handler: {
+    return StoriesHooks.shared.makeSeenPeerMenuItem(title, peer, context, {
         callback(peer.id)
-    }, peer: peer, context: context, reaction: nil, destination: .common)
+    })
 }
 
 enum StoryInputLoomLibrary {

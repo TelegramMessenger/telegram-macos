@@ -25,7 +25,7 @@ public enum LoomSandboxViews {
         "PieChart", "Chart", "ChartPreview", "ChartLegend", "Waveform", "VoiceBlob", "FireTimer", "StoryRing"
     ]
 
-    public static let foregroundViews: [String] = ["Scene3D"]
+    public static let foregroundViews: [String] = ["Scene3D", "Particles"]
 
     public static let widgetViews: [String] = ["Scene3D", "Particles"]
 
@@ -68,12 +68,16 @@ public enum LoomSandboxViews {
                 reason: "compiled vector paths are not bounded by the add-on budget; use SF Symbols or package images"),
         Blocked(name: "Scene3D", kinds: [.scene3D], props: [], profiles: [.pluginBackground],
                 reason: "background entries have no visible view"),
-        Blocked(name: "Particles", kinds: [.particles], props: [.particles], profiles: [.plugin, .pluginBackground],
-                reason: "emitters are only available in message widgets and screen overlays, which cap their count, rate and lifetime"),
+        Blocked(name: "Particles", kinds: [.particles], props: [.particles], profiles: [.pluginBackground],
+                reason: "background entries have no visible view"),
         Blocked(name: ".shader", kinds: [], props: [.shader], profiles: [.plugin, .pluginBackground, .widget],
                 reason: "shaders are only available in screen overlays, which use the built-in shaders under a GPU time budget"),
-        Blocked(name: ".physics", kinds: [], props: [.physics], profiles: [.plugin, .pluginBackground, .overlay],
-                reason: "continuous simulation is only available in message widgets, which pause off screen"),
+        Blocked(name: "Physics", kinds: [], props: [.physics], profiles: [.pluginBackground],
+                reason: "background entries have no visible view"),
+        Blocked(name: "Physics", kinds: [], props: [.physics], profiles: [.overlay],
+                reason: "screen overlays stay on screen for long; physics runs as one-shot effects in add-on pages, panels and tabs, and continuously only in message widgets, which pause off screen"),
+        Blocked(name: "Sprite and Tilemap", kinds: [], props: [.game], profiles: [.pluginBackground, .overlay],
+                reason: "game art runs a continuous game clock; it is only available in message widgets and in continuous Physics in add-on pages"),
         Blocked(name: ".rasterize", kinds: [], props: [.rasterize], profiles: [.plugin, .pluginBackground, .widget, .overlay],
                 reason: "bitmaps of any size can exhaust memory"),
         Blocked(name: ".replicate", kinds: [], props: [.replicate], profiles: [.plugin, .pluginBackground, .widget, .overlay],
@@ -87,6 +91,8 @@ public enum LoomSandboxViews {
         Blocked(name: "sound", kinds: [], props: [.sound, .audio], profiles: [.widget, .overlay],
                 reason: "message widgets and screen overlays play no sound")
     ]
+
+    public static var effectsGuide: String { LoomSandboxEffects.guide }
 
     public static var surfaceGuide: String {
         "Glass and materials: .glass(radius:, tint:, tintAlpha:, appearance:, interactive:), .glassGroup(spacing:) around several glass views, .backdrop(material:) with \(materials.dropFirst().joined(separator: ", ")); at most \(maximumSurfaces) per document, not inside for loops or lists. Toggle, StepSlider and glass use the app's native controls."
@@ -109,6 +115,7 @@ public enum LoomSandboxViews {
             if !allowed.contains(node.kind) { return message(kind: node.kind, profile: profile) }
             for prop in node.props where denied.contains(prop.key) { return message(prop: prop.key, profile: profile) }
         }
+        if profile == .plugin, let effects = LoomSandboxEffects.violation(document) { return effects }
         return surfaceViolation(document, profile: profile)
     }
 

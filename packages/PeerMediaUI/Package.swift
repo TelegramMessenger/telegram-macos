@@ -4,21 +4,21 @@ import PackageDescription
 
 let deps: [(String, String)] = [
     ("SharedCore", "../SharedCore"),
-    ("HiddenChats", "../HiddenChats"),
     ("TelegramTheme", "../TelegramTheme"),
     ("TelegramContext", "../TelegramContext"),
     ("TelegramUtils", "../TelegramUtils"),
-    ("TelegramMedia", "../TelegramMedia"),
-    ("TelegramMediaUtils", "../TelegramMediaUtils"),
+    ("VideoPreload", "../VideoPreload"),
+    ("TelegramMediaImages", "../TelegramMediaImages"),
+    ("MediaFetchPolicy", "../MediaFetchPolicy"),
+    ("MediaFileSaving", "../MediaFileSaving"),
     ("MessageUtils", "../MessageUtils"),
     ("ChatModeTypes", "../ChatModeTypes"),
     ("ChatHistoryModel", "../ChatHistoryModel"),
-    ("ChatUI", "../ChatUI"),
     ("AudioPlayerCore", "../AudioPlayerCore"),
-    ("GalleryUI", "../GalleryUI"),
     ("InlineMediaGrid", "../InlineMediaGrid"),
     ("InputDataUI", "../InputDataUI"),
-    ("FilePanels", "../FilePanels"),
+    ("FeatureNavigation", "../FeatureNavigation"),
+    ("HiddenChatHooks", "../HiddenChatHooks"),
     ("AppAnalytics", "../AppAnalytics"),
 ]
 

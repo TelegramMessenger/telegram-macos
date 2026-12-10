@@ -162,7 +162,7 @@ Screen {
         if estimate != "" {
             Text(estimate).font(size: 12).color(.secondary).lineLimit(1).priority(1).id("estimate")
         }
-    }.pixelCenter("round").padding(h: 10).frame(height: 40).fillWidth().background(.card).cornerRadius(10, curve: "continuous").margin(h: 20)
+    }.pixelCenter("round").padding(h: 10).frame(height: 40).fillWidth().background(.card).cornerRadius(10, curve: "continuous").margin(h: pageInset)
     Footer(text: l10n("StarGift.Offer.AmountHelp", giftLabel()))
     SectionGap()
     Card {

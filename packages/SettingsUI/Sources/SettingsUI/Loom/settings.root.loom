@@ -20,7 +20,10 @@ state hasResponder = false
 state folders = nil
 state backingScale = 0
 state bottomInset = 0
-state results = ["items": [], "recent": false, "animated": false] from settingsSearch.results()
+state searchInput = nil from settingsSearch.results()
+state results = nil
+state recentOrder = []
+let searchIdNamespace = 4294967296
 let thumbs = ["profile": "icon.settingsProfile", "proxy": "icon.settingsProxy", "stickers": "icon.settingsStickers", "notifications": "icon.settingsNotifications", "privacy": "icon.settingsPrivacy", "data": "icon.settingsStorage", "appearance": "icon.settingsAppearance", "language": "icon.settingsLanguage", "support": "icon.settingsAskQuestion", "faq": "icon.settingsFaq"]
 
 let sections = [
@@ -45,8 +48,31 @@ func unreadBadge(count) {
     return count < 1000 ? str(count) : str(floor(tenths / 10)) + (digit == 0 ? "" : data.decimalSeparator + str(digit)) + suffix
 }
 
-func contactDetails(header) = isEmpty(header.username) ? header.phone
-    : (isEmpty(header.phone) ? "" : header.phone + "\n") + "@" + header.username
+func fullUserTitle(user) {
+    let first = user.firstName
+    let last = user.lastName
+    let name = (first ?? "") + (first != nil && last != nil ? " " : "") + (last ?? "")
+    let phone = user.phone ?? ""
+    return user.anonymous ? l10n("ChatList.AuthorHidden")
+        : first == nil && last == nil ? l10n("Peer.DeletedUser")
+        : name != "" ? name : phone != "" ? phone : " "
+}
+
+func accountTitle(account) {
+    let user = account.user
+    let first = user.firstName ?? ""
+    let last = user.lastName ?? ""
+    let phone = user.phone ?? ""
+    return user == nil ? account.title : user.anonymous ? l10n("ChatList.AuthorHidden")
+        : first != "" ? first : last != "" ? last : phone != "" ? phone
+        : user.firstName == nil && user.lastName == nil ? l10n("Peer.DeletedUser") : " "
+}
+
+func contactDetails(header) {
+    let phone = header.formattedPhone ?? header.user.phone ?? ""
+    let username = header.username ?? ""
+    return username == "" ? phone : (phone == "" ? "" : phone + "\n") + "@" + username
+}
 
 func walletAmount(amount, separator) {
     let fraction = split(amount, separator)[1]
@@ -56,14 +82,71 @@ func walletAmount(amount, separator) {
 func proxyText(proxy) = !proxy.enabled ? l10n("AccountSettings.Proxy.Disabled")
     : proxy.online ? l10n("AccountSettings.Proxy.Connected") : l10n("AccountSettings.Proxy.Connecting")
 
-func starsText(stars) = stars.units > 0 ? fixed(stars.total, stars.total % 1 == 0 ? 0 : 2) : ""
+func starsText(stars) {
+    let units = parseDouble(stars.units)
+    let total = stars.nanos == 0 ? units : (units * 1000000000 + stars.nanos) / 1000000000
+    return stars.units > 0 ? fixed(total, total % 1 == 0 ? 0 : 2) : ""
+}
+
+func accountRows(accounts, current) = current == nil ? accounts : [current] + accounts
+
+func updateText(update) = update.status == "downloading" ? "\(update.percent)%"
+    : update.status == "version" ? "\(update.displayVersion).\(update.buildVersion)"
+    : update.status == "failed" ? l10n("AccountViewController.Desc.Failed") : ""
+
+func dictatorText(dictator) {
+    let connection = dictator.connection
+    return dictator.task == "checking" && !dictator.installed ? l10n("LocalAgent.HooksInstall.Preparing")
+        : dictator.task == "downloading" ? l10n("LocalAgent.HooksInstall.Downloading", "\(dictator.percent)%")
+        : dictator.task == "installing" ? l10n("LocalAgent.HooksInstall.Installing")
+        : !dictator.installed ? l10n("LocalAgent.HooksInstall.Install")
+        : !dictator.enabled ? l10n("LocalAgent.HooksInstall.Open")
+        : connection.kind == "notRunning" ? l10n("AIAssistant.Service.Off")
+        : connection.kind == "unreachable" ? l10n("AIAssistant.Service.Offline")
+        : !connection.paired ? l10n("AIAssistant.Service.NotConnected")
+        : !connection.hasKey ? (connection.signInEnded ? l10n("AIAssistant.Service.SignInAgain") : l10n("AIAssistant.Service.ChooseModel"))
+        : connection.phase == "ready" && connection.ready ? l10n("AIAssistant.Service.Online") : l10n("AIAssistant.Service.Connecting")
+}
 
 func statusSet() = data.isPremium && data.header.emojiStatus
 
 func icon(name) = "settingsRoot:\(data.g):\(name)"
 
+func updateRecentOrder(previous, stored) {
+    let ids = unique(stored)
+    return filter(ids, id => !contains(previous, id)) + filter(previous, id => contains(ids, id))
+}
+
+func recentSearchItems(items, order) {
+    let languageSettingsId = 10 * searchIdNamespace
+    let byId = groupBy(items, item => item.id)
+    return filter(map(order, id => last(byId[id])), item => item != nil && !(parseInt(item.id) > languageSettingsId && parseInt(item.id) < languageSettingsId + searchIdNamespace))
+}
+
+func matchedSearchItems(items, faq) {
+    let deleteAccountFAQId = str(15 * searchIdNamespace + 1)
+    let priority = filterEq(faq, "id", deleteAccountFAQId)
+    return count(faq) == 0 ? items
+        : (count(priority) == 0 ? items + faq : reverse(priority) + filter(faq, item => item.id != deleteAccountFAQId) + items)
+}
+
+func searchItems(result) = result.recentIds == nil ? matchedSearchItems(result.items ?? [], result.faq) : recentSearchItems(result.items, recentOrder)
+
 on change(name) {
     if name == "destination" { selected = selectedSection() }
+    if name == "searchInput" {
+        if searchInput == nil {
+            recentOrder = []
+            results = nil
+        } else {
+            if searchInput.recentIds != nil {
+                recentOrder = updateRecentOrder(recentOrder, searchInput.recentIds)
+            }
+            if searchInput.items != nil {
+                results = searchInput
+            }
+        }
+    }
 }
 
 on open(id) { settingsRoot.open(id) }
@@ -99,7 +182,7 @@ component SectionRow(id, title, image, active = "", value = "", trailing = "", a
             if trailing != "" { Image(icon(trailing)).padding(leading: 6) }
             if isNew { NewBadge().margin(leading: 6) } else if next { RowNext() }
         }
-    }.padding(h: 14).frame(height: 41).fillWidth().background(selected == id ? "accent" : "#00000000").cornerRadius(20).pressColor(selected == id ? "accent" : "highlight").onTap { emit("open", id) }.onMenu { emit("menu", id) }.accessibility(title, role: "button", value: value, selected: selected == id).id(id)
+    }.padding(h: rowInset).frame(height: 41).fillWidth().background(selected == id ? "accent" : "#00000000").cornerRadius(20).pressColor(selected == id ? "accent" : "highlight").onTap { emit("open", id) }.onMenu { emit("menu", id) }.accessibility(title, role: "button", value: value, selected: selected == id).id(id)
 }
 
 component NewBadge() {
@@ -116,7 +199,8 @@ component UnreadBadge(text) {
 
 component AccountRow(a) {
     let trust = trustLabel(a)
-    let title = a.testing ? a.title + " [🤖]" : a.title
+    let name = accountTitle(a)
+    let title = a.testing ? name + " [🤖]" : name
     HStack(spacing: 0) {
         Image(a.avatar).frame(width: 28, height: 28)
         HStack(spacing: 0, alignment: .top) {
@@ -128,7 +212,7 @@ component AccountRow(a) {
         }.margin(leading: 10)
         Spacer()
         if a.unread > 0 { UnreadBadge(text: unreadBadge(a.unread)) }
-    }.padding(h: 14).frame(height: 42).fillWidth().cornerRadius(20).pressOpacity(1).onTap { emit("open", "account:\(a.id)") }.onMenu { emit("menu", "account:\(a.id)") }.accessibility(trust == "" ? title : title + ", " + trust, role: "button").id("account:\(a.id)")
+    }.padding(h: rowInset).frame(height: 42).fillWidth().cornerRadius(20).pressOpacity(1).onTap { emit("open", "account:\(a.id)") }.onMenu { emit("menu", "account:\(a.id)") }.accessibility(trust == "" ? title : title + ", " + trust, role: "button").id("account:\(a.id)")
 }
 
 component AccountHeader(header) {
@@ -136,13 +220,14 @@ component AccountHeader(header) {
     let side = hasStory ? 54 : 60
     let active = selected == "info"
     let details = contactDetails(header)
+    let title = fullUserTitle(header.user)
     let mark = header.markWidth > 0
     ZStack(alignment: .leading) {
         HStack(spacing: 0) {
             Spacer().frame(width: hasStory ? 82 : 85)
             VStack(spacing: 2, alignment: .leading) {
                 HStack(spacing: 0, alignment: .top) {
-                    Text(header.title).font(size: 14, weight: .medium).color(active ? "accentText" : "text").lineLimit(1).margin(top: mark ? 6 : 0).accessibility(role: "none").id("info-name")
+                    Text(title).font(size: 14, weight: .medium).color(active ? "accentText" : "text").lineLimit(1).margin(top: mark ? 6 : 0).accessibility(role: "none").id("info-name")
                     if mark {
                         let image = active ? header.mark + ":selected" : header.mark
                         let trailing = 45 - 3 - header.markWidth
@@ -178,9 +263,9 @@ component AccountHeader(header) {
             }
         }.frame(width: 60, height: 60).margin(leading: 16).pressScale(1.03).pressOpacity(1)
             .onTap { emit("open", "info-avatar") }.onMenu { if hasStory { emit("menu", "info-avatar") } }
-            .accessibility(l10n("VoiceOver.Common.PhotoOf", header.title), role: "button").id("info-avatar-button")
+            .accessibility(l10n("VoiceOver.Common.PhotoOf", title), role: "button").id("info-avatar-button")
     }.frame(height: 90).fillWidth().background(active ? "accentSelect" : "card").cornerRadius(data.rounded ? 20 : 0)
-        .pressOpacity(1).onTap { emit("open", "info") }.accessibility(header.title, role: "button", value: details, selected: active).id("info").margin(h: 12)
+        .pressOpacity(1).onTap { emit("open", "info") }.accessibility(title, role: "button", value: details, selected: active).id("info").margin(h: 12)
 }
 
 component EditButton() {
@@ -198,7 +283,7 @@ component QrButton() {
 }
 
 component SettingsHeader() {
-    let sidebar = folders.sidebar && !folders.empty
+    let sidebar = folders.sidebar && folders.count > 0 && !(folders.count == 1 && folders.firstIsAllChats)
     ZStack(alignment: .topLeading) {
         if sidebar {
             ZStack(alignment: .bottomLeading) { QrButton() }.padding(leading: 10, bottom: 1).frame(height: 40).fillWidth()
@@ -260,26 +345,32 @@ component ResultRow(id, title, desc, thumb, same) {
 }
 
 component SearchResults() {
+    let items = searchItems(results)
+    let hasItems = count(items) > 0
+    let animated = results.sequence > 1
     ZStack(alignment: .top) {
         VStack(spacing: 0) {
             Spacer()
             Text(l10n("SettingsSearch.EmptyItem")).font(.row).color(.secondary).textAlign(.center).padding(h: 30, top: 1).fillWidth()
-                .accessibility(role: count(results.items) == 0 ? "staticText" : "none")
+                .accessibility(role: !hasItems ? "staticText" : "none")
             Spacer()
-        }.fillWidth().fillHeight().opacity(count(results.items) == 0 ? 1 : 0).offset(y: count(results.items) == 0 ? 0 : 25)
-            .animation(duration: results.animated ? 0.2 : 0, curve: "easeOut")
+        }.fillWidth().fillHeight().opacity(!hasItems ? 1 : 0).offset(y: !hasItems ? 0 : 25)
+            .animation(duration: animated ? 0.2 : 0, curve: "easeOut")
         ScrollView {
             List(spacing: 0, alignment: .leading) {
-                if results.recent && count(results.items) > 0 { RecentBar() }
-                for item, i in results.items key item.id {
+                if results.recentIds != nil && hasItems { RecentBar() }
+                for item, i in items key item.id {
+                    let desc = join(item.breadcrumbs, " ")
+                    let thumb = thumbs[item.icon] ?? ""
+                    let same = i > 0 && items[i - 1].icon == item.icon
                     VStack(spacing: 0, alignment: .leading) {
-                        ResultRow(id: item.id, title: item.title, desc: item.desc, thumb: thumbs[item.icon] ?? "", same: i > 0 && results.items[i - 1].icon == item.icon)
+                        ResultRow(id: item.id, title: item.title, desc: desc, thumb: thumb, same: same)
                     }.fillWidth().hardEdges()
                 }
                 Spacer().frame(height: bottomInset)
             }.fillWidth()
-        }.fillWidth().fillHeight().opacity(count(results.items) > 0 ? 1 : 0)
-            .animation(duration: results.animated ? 0.2 : 0, curve: "easeOut")
+        }.fillWidth().fillHeight().opacity(hasItems ? 1 : 0)
+            .animation(duration: animated ? 0.2 : 0, curve: "easeOut")
     }.fillWidth().fillHeight()
 }
 
@@ -313,7 +404,7 @@ ScrollView {
                             Spacer().frame(width: 8)
                         }
                         Text(l10n("AccountSettings.ProtectAccount.Info")).font(size: 13).color(.text)
-                    }.padding(h: 14, v: 12).fillWidth().background(.card).cornerRadius(topLeading: data.rounded ? 20 : 0, topTrailing: data.rounded ? 20 : 0)
+                    }.padding(h: rowInset, v: 12).fillWidth().background(.card).cornerRadius(topLeading: data.rounded ? 20 : 0, topTrailing: data.rounded ? 20 : 0)
                     RowSeparator()
                 }.id("protect-account")
                 SectionRow(id: "set2Fa", title: l10n("AccountSettings.ProtectAccount.Set"), image: "account_settings_set_password", next: false, color: "accentIcon", imageColumn: 35)
@@ -321,8 +412,8 @@ ScrollView {
             Gap(height: 10)
         }
         if !data.support {
-            for a in data.accounts key a.id { AccountRow(a: a) }
-            if data.canAdd {
+            for a in accountRows(data.accounts, data.currentAccount) key a.id { AccountRow(a: a) }
+            if data.addAccountCount != nil {
                 SectionRow(id: "addAccount", title: l10n("AccountSettings.AddAccount"), image: "account_add_account", next: false, color: "accentIcon", imageColumn: 35)
             }
         }
@@ -352,8 +443,8 @@ ScrollView {
         if data.filters != false {
             SectionRow(id: "filters", title: l10n("AccountSettings.Filters"), image: "settingsFilters", active: "settingsFiltersActive")
         }
-        if data.updateText != nil {
-            SectionRow(id: "update", title: l10n("AccountViewController.Update"), image: "settingsUpdate", active: "settingsUpdateActive", value: data.updateText)
+        if data.update != nil {
+            SectionRow(id: "update", title: l10n("AccountViewController.Update"), image: "settingsUpdate", active: "settingsUpdateActive", value: updateText(data.update))
         }
         Gap(height: 20)
         if data.passport {
@@ -369,20 +460,23 @@ ScrollView {
                 SectionRow(id: "ton", title: l10n("Account.ViewController.GramEarnings"), image: "settingsWallet", active: "settingsWalletActive", value: data.nanotons > 0 ? tonFunding.amount(data.nanotons) : "")
             }
             SectionRow(id: "business", title: l10n("AccountSettings.TelegramBusiness"), image: "settingsBusiness", active: "settingsBusinessActive")
-            SectionRow(id: "gift", title: l10n("AccountSettings.SendGift"), image: "settingsGiftPremium", active: "settingsGiftPremium")
+            if data.showsGiftMarket {
+                SectionRow(id: "giftMarket", title: l10n("AccountSettings.GiftMarket"), image: "settingsGiftMarket", active: "settingsGiftMarket", after: true)
+            }
+            SectionRow(id: "gift", title: l10n("AccountSettings.SendGift"), image: "settingsSendGift", active: "settingsSendGift")
             Gap(height: 20)
         }
         SectionRow(id: "faq", title: l10n("AccountSettings.FAQ"), image: "settingsFaq", active: "settingsFaqActive")
         SectionRow(id: "ask", title: l10n("AccountSettings.AskQuestion"), image: "settingsAskQuestion", active: "settingsAskQuestionActive")
         Gap(height: 20)
-        if data.dictatorStatus != nil {
-            SectionRow(id: "dictator", title: l10n("AccountViewController.Dictator"), image: "dictator", value: data.dictatorStatus)
+        if data.dictator != nil {
+            SectionRow(id: "dictator", title: l10n("AccountViewController.Dictator"), image: "dictator", value: dictatorText(data.dictator))
             Gap(height: 20)
         }
         HStack(spacing: 0) {
             Text(data.version).font(size: 13).color(.secondary).lineLimit(1).offsetY(-1)
             Spacer()
-        }.padding(h: 14).fillWidth().pressOpacity(1).onTap { emit("open", "about") }.accessibility(data.version, role: "button").id("about")
+        }.padding(h: rowInset).fillWidth().pressOpacity(1).onTap { emit("open", "about") }.accessibility(data.version, role: "button").id("about")
         Gap(height: 20)
         }.padding(h: 12).fillWidth()
         }

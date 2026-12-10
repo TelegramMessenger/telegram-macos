@@ -5,11 +5,14 @@ import community
 import peers
 import ui
 
-state subject = ["kind": "group", "avatar": "", "stackScale": 1.5] from community.linkSubject()
+state subject = ["isBroadcast": false, "isUser": false, "avatar": "", "stackScale": 1.5] from community.linkSubject()
 state targets = ["ids": [], "details": [:], "limit": 100] from community.linkTargets()
 state communities = [] from peers.get(filter(targets.ids, id => canLink(id)))
 
-func canLink(id) = targets.details[id].canManage && targets.details[id].linkedCount < targets.limit
+func canLink(id) {
+    let details = targets.details[id]
+    return details.canManage && (details.linkedCount ?? 0) < targets.limit
+}
 
 on open(id) {
     if id == "create" {
@@ -21,9 +24,7 @@ on open(id) {
 
 on linkFinished() { ui.done() }
 
-component CommunityAvatar(image, size) {
-    let stack = size * subject.stackScale
-    let box = ceil(stack)
+component CommunityAvatar(image, size, stack, box) {
     ZStack {
         if image != "" {
             Image("icon.communityAvatarStack").frame(width: box, height: box).offset(x: (size - box) / 2, y: (size - box) / 2).scale(stack / box)
@@ -33,11 +34,12 @@ component CommunityAvatar(image, size) {
 }
 
 Screen {
-    let subtitles = ["channel": "Communities.SubtitleChannel", "bot": "Communities.SubtitleBot", "group": "Communities.SubtitleGroup"]
     let title = l10n("Communities.Title")
-    let subtitle = l10n(subtitles[subject.kind])
+    let subtitle = subject.isBroadcast ? l10n("Communities.SubtitleChannel")
+        : (subject.isUser ? l10n("Communities.SubtitleBot") : l10n("Communities.SubtitleGroup"))
+    let subjectStack = 80 * subject.stackScale
     VStack(spacing: 0, alignment: .center) {
-        CommunityAvatar(image: subject.avatar, size: 80)
+        CommunityAvatar(image: subject.avatar, size: 80, stack: subjectStack, box: ceil(subjectStack))
         Text(title).font(.title).textAlign(.center).padding(top: 14).fillWidth()
         Text(subtitle).font(.body).color(.secondary).textAlign(.center).padding(top: 6).fillWidth()
     }.padding(h: 30, top: 8, bottom: 8).fillWidth().accessibility(title, role: "group", value: subtitle)
@@ -51,6 +53,8 @@ Screen {
     }.frame(maxWidth: 640).alignSelf(.center)
     let eligible = filter(communities, peer => canLink(peer.id))
     if count(eligible) > 0 {
+        let rowStack = 36 * subject.stackScale
+        let rowBox = ceil(rowStack)
         SectionGap()
         VStack(alignment: .leading) {
             Header(text: l10n("Communities.AddToExisting")).fillWidth()
@@ -59,9 +63,10 @@ Screen {
             List(spacing: 0) {
                 for peer, index in eligible key peer.id {
                     if index > 0 { RowSeparator(inset: 46) }
+                    let id = peer.id
                     ZStack(alignment: .topLeading) {
-                        PeerRow(id: peer.id, avatar: "", title: peer.title, status: l10n("Communities.Chats_other", targets.details[peer.id].linkedCount))
-                        ZStack(alignment: .topLeading) { CommunityAvatar(image: peer.avatar, size: 36).padding(top: 7) }.frame(width: 44, height: 46).clip().margin(leading: 14)
+                        PeerRow(id: id, avatar: "", title: peer.title, status: l10n("Communities.Chats_other", targets.details[id].linkedCount ?? 0))
+                        ZStack(alignment: .topLeading) { CommunityAvatar(image: peer.avatar, size: 36, stack: rowStack, box: rowBox).padding(top: 7) }.frame(width: 44, height: 46).clip().margin(leading: 14)
                     }
                 }
             }

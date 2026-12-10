@@ -10,7 +10,7 @@ import tempfile
 ROOT = pathlib.Path(__file__).resolve().parents[3]
 SOURCE = ROOT / "Telegram-Mac/account/SharedNotificationManager.swift"
 PASSCODE_TRIGGER = ROOT / "packages/PasscodeUI/Sources/PasscodeUI/PasscodeLockTrigger.swift"
-AGENT_POLICY = ROOT / "packages/LocalAgent/Sources/LocalAgent/LocalAgentLockPolicy.swift"
+AGENT_POLICY = ROOT / "tools/agent-harness/Packages/LocalAgent/Sources/LocalAgent/LocalAgentLockPolicy.swift"
 
 
 def declaration(source, marker):

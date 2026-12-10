@@ -14,8 +14,8 @@ final class MessagePollStatsFlowTests: XCTestCase {
         var update: ((Value) -> Void)?
         var calls: [String] = []
 
-        func send(loading: Bool = false, onDemand: Bool = false, chart: Value) {
-            update?(.record(["ready": .bool(true), "loading": .bool(loading), "onDemand": .bool(onDemand), "chart": chart]))
+        func send(graphState: Value = "available", chart: Value = .null) {
+            update?(["graphState": graphState, "chart": chart])
         }
     }
 
@@ -68,7 +68,7 @@ final class MessagePollStatsFlowTests: XCTestCase {
         let stub = TimelineStub()
         let (runtime, _) = try open(stub)
         XCTAssertNil(element("voteTimelineTitle", in: runtime.root))
-        stub.send(loading: true, chart: chart("skeleton", "chart:votes#1"))
+        stub.send(graphState: .null, chart: chart("skeleton", "chart:votes#1"))
         _ = runtime.flush()
         XCTAssertNotNil(element("voteTimelineTitle", in: runtime.root))
         XCTAssertEqual(chartSource(runtime), "chart:votes#1")
@@ -92,9 +92,9 @@ final class MessagePollStatsFlowTests: XCTestCase {
     func testOnDemandRequestsTheTimeline() throws {
         let stub = TimelineStub()
         let (runtime, _) = try open(stub)
-        stub.send(onDemand: true, chart: chart("skeleton", "chart:votes#5"))
+        stub.send(graphState: "onDemand", chart: chart("skeleton", "chart:votes#5"))
         _ = runtime.flush()
-        stub.send(onDemand: true, chart: chart("skeleton", "chart:votes#5"))
+        stub.send(graphState: "onDemand", chart: chart("skeleton", "chart:votes#5"))
         _ = runtime.flush()
         XCTAssertEqual(chartSource(runtime), "chart:votes#5")
         XCTAssertEqual(stub.calls, ["subscribe", "load"])

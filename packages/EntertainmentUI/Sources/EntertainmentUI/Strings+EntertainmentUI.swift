@@ -53,6 +53,7 @@ enum L {
 
     enum emojiPack {
         static var add: String { Localization.translate(key: "EmojiPack.Add", hash: 0xffb09be2c7e333e8) }
+        static func add1(_ p1: Int) -> String { Localization.translate(key: "EmojiPack.Add1_other", pluralHashes: .init(zeroHolder: 0xdf9089f2f6f1eb29, zero: 0x2f1d9c8af4b6e96d, one: 0x71e70b1bdf44f1f7, two: 0x400cef561ff524df, few: 0x390769e26d4fbffc, many: 0x10e12675d7b20cb3, other: 0x0047fa93b087007e), [p1]) }
         static var added: String { Localization.translate(key: "EmojiPack.Added", hash: 0x32e38fc4bedfac3a) }
         static var premiumAlert: String { Localization.translate(key: "EmojiPack.PremiumAlert", hash: 0x112be67b99a3080d) }
         static var restore: String { Localization.translate(key: "EmojiPack.Restore", hash: 0x9d885e26d86fdd6a) }

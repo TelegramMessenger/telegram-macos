@@ -16,14 +16,14 @@ enum AIAssistantTaskLoomLibrary {
             let request = (service.perform { $0.taskDetail(id: id) } |> deliverOnMainQueue).start(next: { detail in
                 update(reply(revision: revision, detail: detail, now: Int(Date().timeIntervalSince1970)))
             }, error: { error in
-                update(reply(revision: revision, detail: nil, error: AIAssistantChatContents.describe(error), now: 0))
+                update(reply(revision: revision, detail: nil, error: error, now: 0))
             })
             return { request.dispose() }
         }
         libraries.implementAction("ai.stopTask") { args, call in
             guard let event = args.first?.asString else { return }
             stopRequest.disposable.set((service.perform { $0.stopTask(id: id) } |> deliverOnMainQueue).start(error: { error in
-                call.send(event, [.string(AIAssistantChatContents.describe(error))])
+                call.send(event, [value(for: error)])
             }, completed: {
                 call.send(event, [.null])
             }))
@@ -61,7 +61,7 @@ enum AIAssistantTaskLoomLibrary {
         return LocalAgentTask(id: id, title: title, status: status, seconds: seconds, chat: chat, result: fields["result"]?.asString)
     }
 
-    static func reply(revision: Value, detail: LocalAgentTaskDetail?, error: String? = nil, now: Int) -> Value {
+    static func reply(revision: Value, detail: LocalAgentTaskDetail?, error: LocalAgentError? = nil, now: Int) -> Value {
         .record([
             "revision": revision,
             "detail": detail.map { detail in
@@ -72,7 +72,6 @@ enum AIAssistantTaskLoomLibrary {
                     "ended": detail.ended.map(timestamp) ?? .null,
                     "now": .int(now),
                     "attempts": .int(detail.attempts),
-                    "steps": .int(detail.steps),
                     "transcript": .list(detail.transcript.map { entry in
                         .record([
                             "kind": .string(entry.kind.rawValue),
@@ -86,8 +85,21 @@ enum AIAssistantTaskLoomLibrary {
                     }),
                 ])
             } ?? .null,
-            "error": error.map(Value.string) ?? .null,
+            "error": error.map { value(for: $0) } ?? .null,
         ])
+    }
+
+    private static func value(for error: LocalAgentError) -> Value {
+        switch error {
+        case .unavailable:
+            return .record(["kind": .string("unavailable")])
+        case let .transport(message):
+            return .record(["kind": .string("transport"), "message": .string(message)])
+        case let .agent(message):
+            return .record(["kind": .string("agent"), "message": .string(message)])
+        case .stopped:
+            return .record(["kind": .string("stopped")])
+        }
     }
 
     private static func timestamp(_ date: Date) -> Value {

@@ -5,8 +5,8 @@ import TelegramCore
 import Postbox
 import Localization
 import TelegramContext
+import FeatureNavigation
 import InputDataUI
-import AlertsUI
 import AppAnalytics
 import LoomCore
 import LoomUI

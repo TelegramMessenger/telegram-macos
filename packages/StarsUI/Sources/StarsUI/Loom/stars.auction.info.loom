@@ -8,14 +8,14 @@ meta analytics = "gifts.auction.about"
 import stars
 import ui
 
-state gift = ["roundSize": nil, "sticker": ""] from stars.auctionInfo()
+state gift = nil from stars.auctionInfo()
 
 on primary() { ui.done() }
 
 FillScreen(bottom: 30) {
     SectionGap()
     VStack(spacing: 20, alignment: .center) {
-        Media(gift.sticker).frame(width: 100, height: 100).id("gift")
+        Media(gift == nil ? "" : "stars:auctionGift").frame(width: 100, height: 100).id("gift")
         Text {
             Span(l10n("Star.Auction.Info.Title"))
             Span("\n")
@@ -27,5 +27,5 @@ FillScreen(bottom: 30) {
             ["image": "icon.auctionBidCarryover", "title": l10n("Star.Auction.Info.BidCarryover"), "text": l10n("Star.Auction.Info.BidCarryoverDescription", roundSize)],
             ["image": "icon.auctionMissedBidders", "title": l10n("Star.Auction.Info.MissedBidders"), "text": l10n("Star.Auction.Info.MissedBiddersDescription")]
         ]).id("options")
-    }.padding(h: 20).fillWidth().pixelCenter("round")
+    }.padding(h: pageInset).fillWidth().pixelCenter("round")
 }.background(.card)

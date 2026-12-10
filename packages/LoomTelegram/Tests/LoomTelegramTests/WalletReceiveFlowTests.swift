@@ -25,9 +25,8 @@ final class WalletReceiveFlowTests: XCTestCase {
     }
 
     private func makeRuntime(libraries: LoomLibraries, state: [String: Value]) throws -> (Document, LoomRuntime) {
-        libraries.implement("walletReceive.artwork") { args in
-            let address = args[0].text
-            return .record(["ring": .string("walletReceive:ring:" + address), "qr": .string("walletReceive:qr:" + address)])
+        libraries.implement("walletReceive.registerArtwork") { args in
+            args.first ?? .null
         }
         let doc = try Document(data: LoomCompiler.compile(try source(), prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
         let runtime = LoomRuntime(document: doc, initialState: state, libraries: libraries, trust: .app)

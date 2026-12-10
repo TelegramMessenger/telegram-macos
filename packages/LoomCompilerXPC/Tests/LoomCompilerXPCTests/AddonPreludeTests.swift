@@ -3,7 +3,8 @@ import LoomCompiler
 import LoomCompilerServer
 @testable import LoomCompilerXPC
 import LoomCore
-@testable import LoomTelegram
+import LoomTelegram
+import LoomTelegramAddons
 import LoomUI
 
 final class AddonPreludeTests: XCTestCase {
@@ -77,13 +78,17 @@ final class AddonPreludeTests: XCTestCase {
 
     func testTheSubsetComesFromTheTelegramPreludeAndDropsMarkdownLinks() throws {
         let declared = LoomAddonPrelude.declarations(LoomAddonPrelude.source)
-        XCTAssertEqual(Set(declared.keys), Set(LoomAddonPrelude.components))
+        XCTAssertEqual(Set(declared.keys), Set(LoomAddonPrelude.components).union(LoomAddonPrelude.addonOnly))
+        XCTAssertTrue(LoomAddonPrelude.declarations(LoomPrelude.telegram)["Composer"] == nil, "Composer exists only for add-ons")
         let telegram = LoomAddonPrelude.declarations(LoomPrelude.telegram)
-        for name in LoomAddonPrelude.components where !["Header", "Footer", "PeerRow"].contains(name) {
+        let withDroppedStatements = ["PeerRow", "ModalWideButtonBody"]
+        for name in LoomAddonPrelude.components where !(["Header", "Footer"] + withDroppedStatements).contains(name) {
             XCTAssertEqual(declared[name], telegram[name], name)
         }
-        let peerRow = Set(try XCTUnwrap(telegram["PeerRow"]).components(separatedBy: "\n"))
-        XCTAssertTrue(Set(try XCTUnwrap(declared["PeerRow"]).components(separatedBy: "\n")).isSubset(of: peerRow))
+        for name in withDroppedStatements {
+            let full = Set(try XCTUnwrap(telegram[name]).components(separatedBy: "\n"))
+            XCTAssertTrue(Set(try XCTUnwrap(declared[name]).components(separatedBy: "\n")).isSubset(of: full), name)
+        }
         for name in ["Header", "Footer"] {
             let text = try XCTUnwrap(declared[name])
             XCTAssertFalse(text.contains(".markdown"), text)

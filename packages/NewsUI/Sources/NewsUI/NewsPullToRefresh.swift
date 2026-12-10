@@ -8,7 +8,7 @@ final class NewsPullToRefresh {
         case finishing
     }
 
-    static let threshold: CGFloat = NewsRefreshPresentation.activationDistance
+    static let threshold: CGFloat = NewsListLoomLibrary.Page.Refresh.activationDistance
     private static let armTolerance: CGFloat = 8
     private static let minLoading: Double = 1.2
     private static let maxLoading: Double = 8.0
@@ -18,7 +18,6 @@ final class NewsPullToRefresh {
     private weak var page: NewsListLoomLibrary.Page?
     private var isDragging: Bool = false
     private weak var armedFeedTable: NewsFeedList?
-    private var baseInset: CGFloat = 0
     private var startedAt: CFTimeInterval = 0
     private let loadingDisposable = MetaDisposable()
     private let finishDisposable = MetaDisposable()
@@ -38,11 +37,10 @@ final class NewsPullToRefresh {
     }
 
     func attach(_ page: NewsListLoomLibrary.Page, baseInset: CGFloat) {
-        self.baseInset = baseInset
         let tableView = page.feed
         tableView.addScroll { [weak self, weak page] in
             if let self = self, let page = page {
-                self.scrolled(page)
+                self.scrolled(page, baseInset: baseInset)
             }
         }
         tableView.addLiveScroll(started: { [weak self, weak tableView] in
@@ -50,27 +48,23 @@ final class NewsPullToRefresh {
                 return
             }
             self.isDragging = true
-            self.armedFeedTable = self.offsetBelowTop(tableView) <= NewsPullToRefresh.armTolerance ? tableView : nil
+            self.armedFeedTable = self.offsetBelowTop(tableView, baseInset: baseInset) <= NewsPullToRefresh.armTolerance ? tableView : nil
         }, ended: { [weak self] in
             self?.isDragging = false
         })
     }
 
-    private func offsetBelowTop(_ tableView: NewsFeedList) -> CGFloat {
+    private func offsetBelowTop(_ tableView: NewsFeedList, baseInset: CGFloat) -> CGFloat {
         return tableView.liveDocumentOffset.y + baseInset
     }
 
-    private func gap(_ tableView: NewsFeedList) -> CGFloat {
-        return max(0, -offsetBelowTop(tableView))
-    }
-
-    private func scrolled(_ page: NewsListLoomLibrary.Page) {
+    private func scrolled(_ page: NewsListLoomLibrary.Page, baseInset: CGFloat) {
         let tableView = page.feed
-        let gap = self.gap(tableView)
+        let gap = max(0, -offsetBelowTop(tableView, baseInset: baseInset))
         if phase != .idle {
             return
         }
-        if armedFeedTable === tableView, offsetBelowTop(tableView) > NewsPullToRefresh.armTolerance {
+        if armedFeedTable === tableView, offsetBelowTop(tableView, baseInset: baseInset) > NewsPullToRefresh.armTolerance {
             armedFeedTable = nil
         }
         guard gap > 0.5, armedFeedTable === tableView, canPull(tableView) else {
@@ -84,7 +78,7 @@ final class NewsPullToRefresh {
             self.page?.setRefresh(.idle)
             self.page = page
         }
-        page.setRefresh(.pull(NewsRefreshPresentation(gap: gap)))
+        page.setRefresh(.pull(gap: gap))
         if gap >= NewsPullToRefresh.threshold, isDragging {
             startLoading(page)
         }
@@ -109,7 +103,11 @@ final class NewsPullToRefresh {
         }
         |> take(1)
         loadingDisposable.set((done |> deliverOnMainQueue).startStrict(next: { [weak self, weak page] _ in
-            guard let self = self, let page = page, self.phase == .loading else {
+            guard let self = self, self.phase == .loading else {
+                return
+            }
+            guard let page = page else {
+                self.phase = .idle
                 return
             }
             self.finish(page)
@@ -120,7 +118,11 @@ final class NewsPullToRefresh {
         phase = .finishing
         page.setRefresh(.finishing(at: CACurrentMediaTime()))
         finishDisposable.set((Signal<Void, NoError>.single(Void()) |> delay(NewsPullToRefresh.finishDuration, queue: .mainQueue())).startStrict(next: { [weak self, weak page] _ in
-            guard let self = self, let page = page else {
+            guard let self = self else {
+                return
+            }
+            guard let page = page else {
+                self.phase = .idle
                 return
             }
             self.land(page)

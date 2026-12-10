@@ -1,0 +1,76 @@
+test "an absent ad keeps the initial panel elements empty" {
+    scenario("absent")
+    expect(element("open").text == "")
+    expect(element("dismiss").frame.y == -18)
+    expect(!element("media").exists)
+}
+
+test "an ad with no author or body keeps the labels and compact height" {
+    scenario("empty")
+    expect(element("open").text == "Ad what's this?")
+    expect(element("dismiss").frame.y == 4)
+}
+
+test "a text ad shows the original labels and forwards taps with the empty namespace" {
+    expect(element("open").text == "Ad what's this? Example Bot Try the new bot")
+    expect(element("what").frame.x == 42 && element("what").frame.y == 10)
+    expect(element("what").frame.width == 71 && element("what").frame.height == 17)
+    expect(element("dismiss").frame.x == 340 && element("dismiss").frame.y == 20)
+    expect(element("dismiss").frame.width == 36 && element("dismiss").frame.height == 36)
+    expect(!element("media").exists)
+    tap("open", x: 160, y: 35)
+    tap("what")
+    menu("open", x: 160, y: 35)
+    tap("dismiss")
+    expectCall("chatHeader.openBotAd", args: [""])
+    expectCall("chatHeader.botAdMenu", args: [""], count: 2)
+    expectCall("chatHeader.dismissBotAd", args: [""])
+}
+
+test "hosted media replaces the dismiss button without adding a Loom media tap" {
+    scenario("hostedMedia")
+    expect(!element("dismiss").exists && !element("media").exists)
+    expectCall("chatHeader.openBotAdMedia", count: 0)
+}
+
+test "a remote photo exposes the download control and its action" {
+    scenario("remote")
+    expect(!element("dismiss").exists && element("media").visible)
+    expect(element("media").text == "remote")
+    expect(element("media").frame.x == 320 && element("media").frame.y == 18)
+    expect(element("media").frame.width == 40 && element("media").frame.height == 40)
+    tap("media")
+    expectCall("chatHeader.openBotAdMedia", args: [""])
+}
+
+test "a fetching photo shows the cancel control" {
+    scenario("fetching")
+    expect(element("media").text == "fetching")
+    tap("media")
+    expectCall("chatHeader.openBotAdMedia", args: [""])
+}
+
+test "a paused photo shows the same cancel control" {
+    scenario("paused")
+    expect(element("media").text == "fetching")
+    tap("media")
+    expectCall("chatHeader.openBotAdMedia", args: [""])
+}
+
+test "a local photo hides progress without removing the photo" {
+    scenario("local")
+    expect(element("media").visible && element("media").text == "")
+    expect(!element("dismiss").exists)
+}
+
+test "a photo before its first status hides progress" {
+    scenario("photoNone")
+    expect(element("media").visible && element("media").text == "")
+    expect(!element("dismiss").exists)
+}
+
+test "a long right-to-left ad preserves both strings and the multiline height" {
+    scenario("rtl")
+    expect(element("open").text == "Ad what's this? اسم طويل جدًا للجهة الراعية التي تقدّم هذه الخدمة باللغة العربية جرّب البوت الجديد\nهذه رسالة متعددة الأسطر مع نص طويل لقياس التفاف الأسطر.")
+    expect(element("dismiss").frame.y == 36)
+}

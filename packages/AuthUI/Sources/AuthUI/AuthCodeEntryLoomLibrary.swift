@@ -96,66 +96,79 @@ public final class Auth_CodeEntrySession {
         inputs.takeResend = takeResend
         inputs.takeError = takeError
         let kind: String
-        let length: Int32
-        var pattern = ""
-        var fragmentUrl = ""
+        var length: Int32?
+        var emailPattern: String?
+        var fragmentUrl: String?
         switch type {
         case let .otherSession(value):
             kind = "otherSession"
             length = value
-        case let .sms(value), let .firebase(_, value):
+        case let .sms(value):
             kind = "sms"
             length = value
-        case let .call(value), let .missedCall(_, value):
+        case let .firebase(_, value):
+            kind = "firebase"
+            length = value
+        case let .call(value):
             kind = "call"
+            length = value
+        case let .missedCall(_, value):
+            kind = "missedCall"
             length = value
         case let .fragment(url, value):
             kind = "fragment"
             length = value
             fragmentUrl = url
-        case let .email(emailPattern, value, _, _, _, _):
+        case let .email(pattern, value, _, _, _, _):
             kind = "email"
             length = value
-            pattern = emailPattern
-        case .flashCall, .emailSetupRequired, .word, .phrase:
-            kind = "call"
-            length = 0
+            emailPattern = pattern
+        case .flashCall:
+            kind = "flashCall"
+        case .emailSetupRequired:
+            kind = "emailSetupRequired"
+        case .word:
+            kind = "word"
+        case .phrase:
+            kind = "phrase"
         }
-        let errorKind: String
+        let errorKind: String?
         switch error {
-        case .limitExceeded: errorKind = "flood"
-        case .invalidCode, .invalidEmailToken: errorKind = "invalid"
-        case .generic, .codeExpired: errorKind = "expired"
-        case .invalidEmailAddress: errorKind = "emailNotAllowed"
-        case nil: errorKind = ""
+        case .limitExceeded: errorKind = "limitExceeded"
+        case .invalidCode: errorKind = "invalidCode"
+        case .invalidEmailToken: errorKind = "invalidEmailToken"
+        case .generic: errorKind = "generic"
+        case .codeExpired: errorKind = "codeExpired"
+        case .invalidEmailAddress: errorKind = "invalidEmailAddress"
+        case nil: errorKind = nil
         }
         if error != nil {
             inputs.errorRevision += 1
         }
-        inputs.length = Int(length)
+        inputs.length = Int(length ?? 0)
         inputs.locked = locked
-        let next: String
+        let next: String?
         switch nextType {
         case .call: next = "call"
         case .sms: next = "sms"
         case .flashCall: next = "flashCall"
         case .missedCall: next = "missedCall"
         case .fragment: next = "fragment"
-        case nil: next = ""
+        case nil: next = nil
         }
         inputs.record = [
             "ready": .bool(true),
             "locked": .bool(locked),
-            "error": .string(errorKind),
+            "error": errorKind.map(Value.string) ?? .null,
             "errorRevision": .int(inputs.errorRevision),
             "kind": .string(kind),
-            "length": .int(Int(length)),
+            "length": length.map { .int(Int($0)) } ?? .null,
             "number": .string(formatPhoneNumber(number)),
-            "pattern": .string(pattern),
-            "fragmentUrl": .string(fragmentUrl),
-            "nextType": .string(next),
+            "emailPattern": emailPattern.map(Value.string) ?? .null,
+            "fragmentUrl": fragmentUrl.map(Value.string) ?? .null,
+            "nextType": next.map(Value.string) ?? .null,
             "countdownStart": .double(timeout == nil ? 0 : Date().timeIntervalSince1970),
-            "timeout": .int(timeout.map { max(0, Int($0)) } ?? -1),
+            "timeout": timeout.map { .int(Int($0)) } ?? .null,
         ]
         inputs.publish()
     }

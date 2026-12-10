@@ -18,7 +18,9 @@ enum CommunityAddLoomLibrary {
             guard let peerId = args.first.flatMap(decodePeerId) else { return {} }
             let request = MetaDisposable()
             store.request = request
-            let disposable = memberCount(context: context, peerId: peerId, update: update)
+            let disposable = memberCount(context: context, peerId: peerId) { count in
+                update(count.map(Value.int) ?? .null)
+            }
             return {
                 disposable.dispose()
                 request.dispose()
@@ -53,18 +55,18 @@ enum CommunityAddLoomLibrary {
         return libraries
     }
 
-    static func memberCount(context: any AccountContextProtocol, peerId: PeerId, update: @escaping (Value) -> Void) -> Disposable {
+    static func memberCount(context: any AccountContextProtocol, peerId: PeerId, update: @escaping (Int?) -> Void) -> Disposable {
         let disposable = (context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.CachedData(id: peerId))
             |> deliverOnMainQueue).start(next: { cachedData in
-                let count: Int
+                let count: Int?
                 if let channel = cachedData as? CachedChannelData {
-                    count = Int(channel.participantsSummary.memberCount ?? 0)
+                    count = channel.participantsSummary.memberCount.map(Int.init)
                 } else if let group = cachedData as? CachedGroupData {
-                    count = group.participants?.participants.count ?? 0
+                    count = group.participants?.participants.count
                 } else {
-                    count = 0
+                    count = nil
                 }
-                update(.int(count))
+                update(count)
             })
         context.account.viewTracker.forceUpdateCachedPeerData(peerId: peerId)
         return disposable

@@ -54,7 +54,7 @@ enum MediaDecodeThumbnail {
             guard image.width <= maximumSide, image.height <= maximumSide else { return nil }
             stage?(3)
             let outputSpace = outputColorSpace(image.colorSpace)
-            colorSpace?(outputSpace)
+            colorSpace?(MediaDecodeVideoColor.displayColorSpace(replacing: outputSpace))
             return surface(image, colorSpace: outputSpace)
         }
         colorSpace?(CGColorSpace(name: CGColorSpace.sRGB)!)
@@ -85,6 +85,7 @@ enum MediaDecodeThumbnail {
         guard MDDecoderRead(decoder, &frame) == MDDecodeFrame, let buffer = frame.pixelBuffer?.takeUnretainedValue() else { return nil }
         defer { MDDecodedFrameRelease(&frame) }
         let info = MDDecoderGetInfo(decoder)
+        guard MediaDecodeVideoColor.attach(matrix: Int64(frame.colorMatrix), primaries: Int64(frame.colorPrimaries), transfer: Int64(frame.transferFunction), to: buffer) else { return nil }
         var image = CIImage(cvPixelBuffer: buffer)
         image = image.transformed(by: CGAffineTransform(scaleX: info.sampleAspectRatio, y: 1)).transformed(by: CGAffineTransform(a: info.transformA, b: info.transformB, c: info.transformC, d: info.transformD, tx: info.transformTX, ty: info.transformTY))
         let extent = image.extent

@@ -13,6 +13,7 @@ import editTheme
 import ui
 
 state data = ["ready": false] from editTheme.state()
+state previewReady = false from editTheme.preparePreview(data.ready ? previewCopy() : nil)
 state title = ""
 state slug = ""
 state initialized = false
@@ -22,6 +23,16 @@ state saveError = ""
 state operation = ""
 
 func slugError() = saveError != "" ? saveError : query != nil && check.slug == slug ? check.status : ""
+func themeLinkPrefix() = data.linkPrefix + "addtheme/"
+func previewCopy() = [
+    "firstUser": l10n("AppearanceSettings.ChatPreview.UserName1"),
+    "secondUser": l10n("AppearanceSettings.ChatPreview.UserName2"),
+    "reply": l10n("AppearanceSettings.ChatPreview.ZeroText"),
+    "incoming": l10n("AppearanceSettings.ChatPreview.FirstText"),
+    "outgoing": l10n("AppearanceSettings.ChatPreview.SecondText"),
+    "replyTime": 18 * 3600 + 22 * 60,
+    "incomingTime": 18 * 3600 + 20 * 60
+]
 
 on change(slot) {
     if slot == "data" && data.ready && !initialized {
@@ -80,7 +91,7 @@ component EditorSectionGap(height = 10) {
 }
 
 component Description(text) {
-    Text(text).font(.caption).color(.listGray).padding(h: 20, top: 4, bottom: 2).fillWidth().background(.card)
+    Text(text).font(.caption).color(.listGray).padding(h: pageInset, top: 4, bottom: 2).fillWidth().background(.card)
 }
 
 ZStack(alignment: .topLeading) {
@@ -98,35 +109,38 @@ ZStack(alignment: .topLeading) {
                         Text(str(128 - utf16(title))).font(size: 11).color(utf16(title) > 128 ? "red" : "secondary")
                             .padding(trailing: 16, bottom: 4).id("name_counter")
                     }
-                    Divider().padding(h: 20)
+                    Divider().padding(h: pageInset)
                 }.fillWidth().background(.card)
 
                 ZStack(alignment: .bottom) {
                     VStack(alignment: .leading, spacing: 0) {
                         HStack(spacing: 0) {
-                            TextField("", text: $slug).prefix(data.prefix).id("input_slug").limit(max(1, 64 - utf16(data.prefix))).fillWidth()
-                                .accessibility(data.prefix + l10n("EditTheme.SlugPlaceholder"))
+                            let prefix = themeLinkPrefix()
+                            TextField("", text: $slug).prefix(prefix).id("input_slug").limit(max(1, 64 - utf16(prefix))).fillWidth()
+                                .accessibility(prefix + l10n("EditTheme.SlugPlaceholder"))
                                 .onChange { emit("input", "input_slug", newValue) }.onTap { emit("primary") }
                         }.pixelCenter().padding(leading: 20, top: 8, bottom: 6, trailing: 20).fillWidth()
 
                         let error = slugError()
                         if error != "" {
                             let key = error == "invalid" ? "EditTheme.SlugError.Format" : error == "occupied" ? "EditThame.Name.AlreadyTaken" : "EditTheme.SlugError.AlreadyExists"
-                            Text(l10n(key)).font(.body).color(.red).padding(h: 20).offset(y: -6).id("slug_error")
+                            Text(l10n(key)).font(.body).color(.red).padding(h: pageInset).offset(y: -6).id("slug_error")
                         }
                     }.fillWidth()
-                    Divider().padding(h: 20)
+                    Divider().padding(h: pageInset)
                 }.fillWidth().background(.card)
                 Description(text: l10n("EditTheme.SlugDesc"))
                 EditorSectionGap()
 
-                Media("editThemePreview:" + str(data.revision)).fillWidth().id("editorPreview")
+                if previewReady {
+                    Media("editThemePreview:" + str(data.revision)).fillWidth().id("editorPreview")
+                }
 
                 EditorSectionGap()
                 Row(id: "uploadFile") {
                     RowTitle(text: l10n(data.hasFile ? "EditTheme.SelectUpdatedFile" : "EditTheme.SelectFile"), color: "accent")
                     Spacer()
-                }.padding(h: 20).pixelCenter().background(.card)
+                }.padding(h: pageInset).pixelCenter().background(.card)
                 Description(text: l10n(data.hasFile ? "EditTheme.SelectUpdatedFileDesc" : "EditTheme.SelectFileDesc"))
                 EditorSectionGap(height: 20)
             }

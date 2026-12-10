@@ -1,0 +1,155 @@
+func newsSettingsTranslating(s) = s.translateTo != nil && s.translateTo != ""
+
+func newsSettingsLanguageMatches(languages, code) = filter(languages, l => l.code == code)
+
+func newsSettingsLanguageTitle(languages, code) = count(newsSettingsLanguageMatches(languages, code)) > 0 ? newsSettingsLanguageMatches(languages, code)[0].title : code
+
+func newsSettingsNamedFolders(s, folders) = filter(folders, f => contains(s.filterIds, f.id))
+
+func newsSettingsFoldersValue(s, folders) = count(s.filterIds) == 0 ? l10n("News.Settings.AllChannels") : (count(s.filterIds) == 1 && count(newsSettingsNamedFolders(s, folders)) == 1 ? newsSettingsNamedFolders(s, folders)[0].title : l10n("News.Settings.FoldersCount", "\(count(s.filterIds))"))
+
+func newsSettingsExceptionsValue(s, languages) = count(s.doNotTranslate) == 0 ? l10n("News.Settings.NoExceptions") : (count(s.doNotTranslate) == 1 ? newsSettingsLanguageTitle(languages, s.doNotTranslate[0]) : l10n("News.Settings.FoldersCount", "\(count(s.doNotTranslate))"))
+
+func newsSettingsSelectedInterests(interests, picked) = picked != nil ? picked : (interests == nil ? [] : map(filter(interests.categories, c => c.selected), c => c.id))
+
+func newsSettingsChosenTitles(interests, picked) = interests == nil ? [] : map(filter(interests.categories, c => contains(newsSettingsSelectedInterests(interests, picked), c.id)), c => c.emoji != "" ? c.emoji + " " + c.title : c.title)
+
+func newsSettingsShownLanguages(languages, excluded, query) = lower(trim(query)) == "" ? filter(languages, l => !contains(excluded, l.code)) : filter(languages, l => !contains(excluded, l.code) && (contains(lower(l.title), lower(trim(query))) || contains(lower(l.code), lower(trim(query)))))
+
+component NewsSettingsInterestChips(interests, selected) {
+    Wrap(spacing: 6) {
+        for c in slice(interests.categories, 0, 60) key c.id {
+            let on = contains(selected, c.id)
+            HStack(spacing: 6, alignment: .center) {
+                if c.emoji != "" {
+                    Text(c.emoji).font(size: 14)
+                }
+                Text(c.title).font(size: 13, weight: "medium").color(on ? .accentText : .accent).lineLimit(1)
+            }.padding(horizontal: 12).frame(height: 28)
+                .background(on ? "accent" : "accent@0.1").cornerRadius(14, curve: "continuous").pressScale(0.96)
+                .accessibility(c.title, role: "button", value: on ? "1" : "0")
+                .id("interest_\(c.id)")
+                .onTap { emit("interest", c.id) }
+        }
+    }.padding(12).fillWidth()
+}
+
+component NewsSettingsMain(settings, folders, interests, languages, picked, mode = -1, hiddenCount = nil) {
+    VStack(spacing: 0, alignment: .leading) {
+        SectionGap()
+        Header(text: l10n("News.Settings.AddedHeader"))
+        Card {
+            SwitchRow(title: l10n("News.Settings.IncludeArchived"), on: !settings.excludeArchive, id: "archive")
+            RowSeparator()
+            SelectorRow(title: l10n("News.Settings.Folders"), value: newsSettingsFoldersValue(settings, folders), id: "folders")
+        }
+        Footer(text: l10n("News.Settings.AddedFooter"))
+        SectionGap()
+        Header(text: l10n("News.Settings.TranslationHeader"))
+        Card {
+            SwitchRow(title: l10n("News.Settings.Translate"), on: newsSettingsTranslating(settings), id: "translate")
+            if newsSettingsTranslating(settings) {
+                RowSeparator()
+                SelectorRow(title: l10n("News.Settings.TranslateTo"), value: newsSettingsLanguageTitle(languages, settings.translateTo), id: "translateTo")
+                RowSeparator()
+                SelectorRow(title: l10n("News.Settings.DoNotTranslate"), value: newsSettingsExceptionsValue(settings, languages), id: "doNotTranslate")
+            }
+        }
+        Footer(text: l10n("News.Settings.TranslationFooter"))
+        SectionGap()
+        Card {
+            LinkRow(title: l10n("News.Settings.HiddenChannels"), id: "hidden", value: hiddenCount == nil || hiddenCount == 0 ? "" : "\(hiddenCount)")
+        }
+        Footer(text: l10n("News.Settings.HiddenFooter"))
+        SectionGap()
+        Header(text: l10n("News.Settings.InterestsHeader"))
+        Card {
+            if interests != nil && interests.failed == true {
+                Row(id: "interestsFailed", enabled: false) { RowTitle(text: l10n("News.Settings.InterestsFailed"), color: "secondary"); Spacer() }
+                RowSeparator()
+            } else if count(newsSettingsChosenTitles(interests, picked)) > 0 {
+                Wrap(spacing: 6) {
+                    for t in slice(newsSettingsChosenTitles(interests, picked), 0, 60) key t {
+                        Text(t).font(size: 13, weight: "medium").color(.accent).lineLimit(1)
+                            .padding(horizontal: 10).frame(height: 26).background("accent@0.1").cornerRadius(13, curve: "continuous")
+                    }
+                }.padding(12).fillWidth().id("interestsChosen")
+                RowSeparator()
+            } else {
+                Row(id: "interestsNone", enabled: false) { RowTitle(text: l10n("News.Settings.NoInterests"), color: "secondary"); Spacer() }
+                RowSeparator()
+            }
+            Row(id: "interests") { RowTitle(text: l10n("News.Settings.EditInterests"), color: "accent"); Spacer(); RowNext() }
+        }
+        Footer(text: l10n("News.Settings.InterestsFooter"))
+        if mode >= 0 {
+            SectionGap()
+            Header(text: l10n("News.Settings.ViewHeader"))
+            Card {
+                Row(id: "modeCompact") { RowTitle(text: l10n("News.Controller.Compact")); Spacer(); RowCheck(on: mode == 0) }
+                RowSeparator()
+                Row(id: "modeExpanded") { RowTitle(text: l10n("News.Controller.Expanded")); Spacer(); RowCheck(on: mode == 1) }
+            }
+        }
+    }.fillWidth()
+}
+
+component NewsSettingsInterestsCard(interests, picked) {
+    if interests == nil {
+        LoadingRow()
+    } else if interests.failed == true || count(interests.categories) == 0 {
+        Text(l10n("News.Settings.InterestsFailed")).font(.row).color(.secondary).textAlign(.center).padding(h: 30, v: 24).fillWidth().id("interestsFailedPage")
+    } else {
+        Card {
+            NewsSettingsInterestChips(interests: interests, selected: newsSettingsSelectedInterests(interests, picked))
+        }
+        Footer(text: l10n("News.Settings.InterestsFooter"))
+    }
+}
+
+component NewsSettingsFolderRows(folders, selected) {
+    Card {
+        Row(id: "all") { RowTitle(text: l10n("News.Settings.AllChannels")); Spacer(); RowCheck(on: count(selected) == 0) }
+        for f in slice(folders, 0, 30) key f.id {
+            RowSeparator()
+            Row(id: "folder_\(f.id)") { RowTitle(text: f.title); Spacer(); RowCheck(on: contains(selected, f.id)) }
+        }
+    }
+}
+
+component NewsSettingsLanguageRows(languages, selected) {
+    Card {
+        for l in slice(languages, 0, 150) key l.code {
+            Row(id: "lang_\(l.code)") { RowTitle(text: l.title); Spacer(); RowCheck(on: contains(selected, l.code)) }
+        }
+    }
+}
+
+component NewsSettingsHiddenRows(items, loading, failed, nextOffset, removing) {
+    if count(items) == 0 && !loading {
+        Text(failed ? l10n("News.Controller.LoadFailed") : l10n("News.Settings.HiddenEmpty")).font(.row).color(.secondary).textAlign(.center).padding(h: 30, v: 24).fillWidth().id("hiddenEmpty")
+    } else {
+        Card {
+            for c in slice(items, 0, 300) key c.peerId {
+                HStack(spacing: 10, alignment: .center) {
+                    Image(c.avatar).frame(width: 36, height: 36)
+                    VStack(spacing: 2, alignment: .leading) {
+                        Text(c.title).font(.row).color(.text).lineLimit(1)
+                        if c.status != "" {
+                            Text(c.status).font(.body).color(.secondary).lineLimit(1)
+                        }
+                    }.fillWidth()
+                    TextButton(title: l10n("News.Settings.Unhide"), weight: "medium", padH: 10, padV: 6, scale: 1.03, enabled: !contains(removing, c.peerId))
+                        .id("unhide_\(c.peerId)")
+                        .onTap { emit("unhide", c.peerId) }
+                }.padding(h: rowInset, v: 7).frame(minHeight: 50).fillWidth().id("hidden_\(c.peerId)")
+            }
+            if loading {
+                LoadingRow()
+            } else if nextOffset != nil {
+                RowSeparator()
+                ActionRow(title: l10n("News.ExpandedPostView.ShowMore"), id: "more")
+            }
+        }
+    }
+}

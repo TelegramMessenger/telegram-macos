@@ -6,7 +6,8 @@ import TGUIKit
 import LoomCore
 import LoomTelegram
 import LoomUI
-import ShortPeerRow
+import PeerAvatarHooks
+import InputDataUI
 
 protocol PeerCallAvatarImages: LoomImageSource {
     func update(_ peer: Peer)
@@ -15,18 +16,18 @@ protocol PeerCallAvatarImages: LoomImageSource {
 
 final class PeerCallLoomAvatar: PeerCallAvatarImages {
     private let account: () -> Account?
-    private var current: (id: AccountRecordId, avatars: LoomPeerAvatars)?
+    private var current: (id: AccountRecordId, avatars: any FeaturePeerAvatarSource)?
 
     init(account: @escaping () -> Account?) {
         self.account = account
     }
 
-    private var avatars: LoomPeerAvatars? {
+    private var avatars: (any FeaturePeerAvatarSource)? {
         guard let account = account() else { return nil }
         if let current, current.id == account.id {
             return current.avatars
         }
-        let avatars = LoomPeerAvatars(account: account, fallback: nil, placeholderFont: { _ in .avatar(17) })
+        let avatars = FeaturePeerAvatars.make(account: account, fallback: nil, placeholderFont: { _ in .avatar(17) })
         current = (account.id, avatars)
         return avatars
     }
@@ -36,7 +37,7 @@ final class PeerCallLoomAvatar: PeerCallAvatarImages {
     }
 
     func imageName(_ peerId: PeerId) -> String {
-        LoomPeerAvatars.name(peerId)
+        FeaturePeerAvatars.name(peerId)
     }
 
     func handles(_ name: String) -> Bool {

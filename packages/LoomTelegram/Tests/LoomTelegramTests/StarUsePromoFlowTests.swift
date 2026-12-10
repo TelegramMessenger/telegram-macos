@@ -31,9 +31,12 @@ final class StarUsePromoFlowTests: XCTestCase {
         ])
         var calls: [String] = []
         var results: [[Value]] = []
-        libraries.implement("stars.promoAppSpans") { arguments in
+        libraries.implement("stars.promoAppParts") { arguments in
             XCTAssertEqual(arguments, [.string(markdown)])
-            return spans
+            return .list([
+                .record(["text": .string("Use Stars in mini apps. ")]),
+                .record(["text": .string("See Examples >"), "target": .string("examples")]),
+            ])
         }
         libraries.implementAction("stars.openAppExamples") { arguments, _ in
             XCTAssertTrue(arguments.isEmpty)

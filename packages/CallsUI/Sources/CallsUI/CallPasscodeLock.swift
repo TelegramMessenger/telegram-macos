@@ -1,4 +1,4 @@
-import AlertsUI
+import NoticeModals
 import Localization
 import TGUIKit
 
