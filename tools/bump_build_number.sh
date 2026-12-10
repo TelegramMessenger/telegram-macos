@@ -1,18 +1,9 @@
 #!/bin/sh
+set -eu
 
-if [ $# -ne 1 ]; then
-    echo usage: $0 plist-file
+if [ "$#" -gt 1 ]; then
+    echo "usage: $0 [app-plist-file]" >&2
     exit 1
 fi
-
-plist="$1"
-dir="$(dirname "$plist")"
-
-buildnum=$(/usr/libexec/Plistbuddy -c "Print CFBundleVersion" "$plist")
-if [ -z "$buildnum" ]; then
-    echo "No build number in $plist"
-    exit 2
-fi
-
-buildnum=$(expr $buildnum + 1)
-/usr/libexec/Plistbuddy -c "Set CFBundleVersion $buildnum" "$plist"
+tools_dir=$(CDPATH= cd "$(dirname "$0")" && pwd)
+exec python3 "$tools_dir/bundle_version.py" bump "${1:-$tools_dir/../Telegram-Mac/common.xcconfig}"

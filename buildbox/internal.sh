@@ -101,7 +101,7 @@ if [ -z "${TELEGRAM_FEED_CHANNEL:-}" ]; then
         || { echo "warning: the Loom screens of Telegram.app $tag were not noted, so this build takes no Loom updates"; loom_snapshot=""; }
 fi
 sh ./scripts/time-step.sh deploy bash "deploy-$tag.sh" "$BUILD_OUTPUT" "$PWD" Telegram.app "$HOME/.credentials/dsa-$tag"
-built_number=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" Telegram-Mac/Info.plist)
+built_number=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$BUILD_OUTPUT/Telegram.app/Contents/Info.plist")
 if [ -n "${SHIP_GATE:-}" ]; then
     python3 -I ./buildbox/ship-gate.py record "$SHIP_GATE" --build "$built_number" \
         || echo "warning: $SHIP_GATE is published but its commit was not recorded, so the next push builds it again"

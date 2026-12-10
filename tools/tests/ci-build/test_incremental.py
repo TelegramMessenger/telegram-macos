@@ -285,7 +285,7 @@ class FrameworkTests(TemporaryTest):
             destination = self.root / "scripts" / name
             destination.parent.mkdir(exist_ok=True)
             shutil.copy2(ROOT / "scripts" / name, destination)
-        for name in ["prepare-telegram-api.py", "prepare-flat-serialization.py", "prepare-lean-sync-core.py"]:
+        for name in ["prepare-telegram-ios.sh", "prepare-telegram-api.py", "prepare-flat-serialization.py", "prepare-lean-sync-core.py"]:
             write(self.root / "scripts" / name, "")
         write(self.root / "scripts/rebuild", "no")
         (self.root / "buildbox").mkdir(exist_ok=True)

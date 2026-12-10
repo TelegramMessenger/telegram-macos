@@ -1,6 +1,9 @@
 // Configuration settings file format documentation can be found at:
 // https://help.apple.com/xcode/#/dev745c5c974
 
+MARKETING_VERSION = 13.5.0
+CURRENT_PROJECT_VERSION = 283726
+
 SIMPLE_SLASH=/
 
 WEBRTC_MAC = 1

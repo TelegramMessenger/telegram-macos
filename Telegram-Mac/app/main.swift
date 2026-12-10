@@ -7,6 +7,7 @@ import LoomTelegram
 import DocumentXPC
 import ApiCredentials
 import CrashRecoveryUI
+import FocusFilterInfrastructure
 import LockdownMode
 import SharedCore
 import LocalAnimations
@@ -141,6 +142,10 @@ LocalBundleResources.install(RemoteAnimations.shared)
 DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 1) {
     DocumentClient.shared.prewarm()
     DocumentClient.fast.prewarm()
+}
+
+if #available(macOS 13.0, *) {
+    FocusExtensionLifecycle.applicationDidLaunch(appGroupIdentifier: ApiEnvironment.group, buildSource: Bundle.main.object(forInfoDictionaryKey: "SOURCE") as? String)
 }
 
 #if DEBUG || LOOM_BENCH

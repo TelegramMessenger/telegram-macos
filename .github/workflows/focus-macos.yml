@@ -1,0 +1,264 @@
+name: Focus macOS tests
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/focus-macos.yml'
+      - '.gitmodules'
+      - 'scripts/prepare-telegram-ios.sh'
+      - 'scripts/configure_frameworks.sh'
+      - 'scripts/telegram-ios-*.patch'
+      - 'scripts/setup_build_env.sh'
+      - 'configurations/**/*.xcconfig'
+      - 'Telegram-Mac/app/main.swift'
+      - 'Telegram-Mac/**/UNUserNotifications.swift'
+      - 'FocusIntents/**'
+      - 'Telegram-Mac/*.xcconfig'
+      - 'Telegram-Mac/Info.plist'
+      - 'TelegramShare/Info.plist'
+      - 'tools/bump_build_number.sh'
+      - 'buildbox/appdiff.py'
+      - 'buildbox/main.cpp'
+      - 'core-xprojects/dav1d/*.meson'
+      - 'tools/tests/build-setup/**'
+      - 'tools/bundle_version.py'
+      - 'Telegram-Mac/en.lproj/Localizable.strings'
+      - 'Telegram-Mac/ru.lproj/Localizable.strings'
+      - 'packages/FocusFilterCore/**'
+      - 'Telegram-Mac/account/**'
+      - 'Telegram-Mac/app/AppDelegate.swift'
+      - 'packages/ChatListUI/**'
+      - 'packages/LoomNative/Sources/LoomNative/Presentation/Markdown.swift'
+      - 'packages/LoomNative/Sources/LoomNative/Support/AppKitExtensions.swift'
+      - 'packages/TelegramUtils/**'
+      - 'Telegram.xcodeproj/**'
+      - 'submodules/telegram-ios'
+      - 'tools/agent-harness'
+      - 'tools/tests/focus-*/**'
+  workflow_dispatch:
+    inputs:
+      full_build:
+        description: Build the complete unsigned Telegram Debug app
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  full-build-request:
+    name: Check full build request
+    if: >-
+      (github.event_name == 'workflow_dispatch' && inputs.full_build) ||
+      (github.event_name == 'pull_request' && github.event.repository.fork &&
+       github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    outputs:
+      enabled: ${{ steps.request.outputs.enabled }}
+    steps:
+      - name: Check out the PR head commit
+        if: github.event_name == 'pull_request'
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          sparse-checkout: .github/workflows
+          persist-credentials: false
+      - name: Read opt-in
+        id: request
+        shell: bash
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            echo 'enabled=true' >> "$GITHUB_OUTPUT"
+          else
+            trailer=$(git log -1 --format='%(trailers:key=Focus-Full-Build,valueonly)')
+            if [[ "$trailer" == true ]]; then
+              echo 'enabled=true' >> "$GITHUB_OUTPUT"
+            fi
+          fi
+
+  full-app-build:
+    concurrency:
+      group: focus-full-app-${{ github.event.pull_request.head.sha || github.sha }}
+      cancel-in-progress: true
+    name: Full unsigned Telegram Debug build
+    needs: full-build-request
+    if: needs.full-build-request.outputs.enabled == 'true'
+    runs-on: macos-26
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: bash
+    env:
+      RESULTS_DIR: ${{ github.workspace }}/focus-full-build-results
+      HOMEBREW_NO_AUTO_UPDATE: '1'
+    steps:
+      - name: Check out the requested revision
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Record environment and disk space
+        run: |
+          mkdir -p "$RESULTS_DIR"
+          { git rev-parse HEAD; sw_vers; xcodebuild -version; df -h "$GITHUB_WORKSPACE"; } | tee "$RESULTS_DIR/environment.log"
+      - name: Prepare Rust, native dependencies and submodules
+        run: |
+          {
+            export PATH="$HOME/.cargo/bin:$PATH"
+            if ! command -v rustup >/dev/null; then
+              brew install rustup
+              rustup_bin="$(brew --prefix rustup)/bin"
+              export PATH="$rustup_bin:$PATH"
+              echo "$rustup_bin" >> "$GITHUB_PATH"
+              rustup default stable
+            fi
+            echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+            rustup --version
+            bash scripts/setup_build_env.sh
+            if [[ "$(xcodebuild -version | awk '$1 == "Xcode" {print int($2)}')" == 27 ]]; then
+              bash scripts/xcode27.sh apply
+            fi
+            df -h "$GITHUB_WORKSPACE"
+          } 2>&1 | tee "$RESULTS_DIR/setup.log"
+      - name: Build native libraries and generate sources
+        run: |
+          CMAKE_POLICY_VERSION_MINIMUM=3.5 bash scripts/configure_frameworks.sh 2>&1 | tee "$RESULTS_DIR/frameworks.log"
+          df -h "$GITHUB_WORKSPACE" | tee -a "$RESULTS_DIR/frameworks.log"
+      - name: Build unsigned app and verify embedded versions
+        run: |
+          xcodebuild -workspace Telegram-Mac.xcworkspace -scheme Telegram -configuration Debug \
+            -skipPackagePluginValidation -derivedDataPath "$RUNNER_TEMP/Telegram-Debug" CODE_SIGNING_ALLOWED=NO build 2>&1 | tee "$RESULTS_DIR/app.log"
+          app="$RUNNER_TEMP/Telegram-Debug/Build/Products/Debug/Telegram.app"
+          python3 tools/bundle_version.py verify Telegram-Mac/common.xcconfig \
+            "$app/Contents/Info.plist" "$app/Contents/Extensions/FocusIntents.appex/Contents/Info.plist" \
+            "$app/Contents/PlugIns/TelegramShare.appex/Contents/Info.plist" 2>&1 | tee "$RESULTS_DIR/versions.log"
+      - name: Record final disk space
+        if: always()
+        run: |
+          mkdir -p "$RESULTS_DIR"
+          df -h "$GITHUB_WORKSPACE" | tee "$RESULTS_DIR/disk.log"
+      - name: Upload full build logs
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: focus-full-debug-build-logs
+          path: ${{ env.RESULTS_DIR }}/*.log
+          retention-days: 7
+
+  native-tests:
+    concurrency:
+      group: focus-native-${{ github.event.pull_request.number || github.ref }}
+      cancel-in-progress: true
+    name: Focus native tests (macOS)
+    runs-on: macos-26
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    env:
+      RESULTS_DIR: ${{ github.workspace }}/focus-native-results
+    steps:
+      - name: Check out tested revision
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Record macOS and Xcode versions
+        run: |
+          mkdir -p "$RESULTS_DIR"
+          { sw_vers; xcodebuild -version; xcrun swift --version; python3 --version; git rev-parse HEAD; } | tee "$RESULTS_DIR/environment.log"
+      - name: Check out pinned Postbox and SwiftSignalKit sources
+        run: |
+          git -c submodule.recurse=false -c submodule.submodules/telegram-ios.url=https://github.com/TelegramMessenger/Telegram-iOS.git submodule update --init --depth 1 submodules/telegram-ios
+          git -C submodules/telegram-ios -c submodule.recurse=false submodule update --init --depth 1 third-party/mtproto-engine
+      - name: Build preparation and archive comparison regressions
+        if: ${{ !cancelled() }}
+        run: python3 -m unittest discover -s tools/tests/build-setup -v 2>&1 | tee "$RESULTS_DIR/setup.log"
+      - name: Shared app and extension release versions
+        if: ${{ !cancelled() }}
+        run: python3 tools/tests/focus-filters/test_bundle_versions.py 2>&1 | tee "$RESULTS_DIR/versions.log"
+      - name: Prepare pinned sources and compile patched Postbox
+        if: ${{ !cancelled() }}
+        run: |
+          sh scripts/prepare-telegram-ios.sh
+          xcrun swift build --package-path submodules/telegram-ios/submodules/Postbox --target Postbox --disable-sandbox 2>&1 | tee "$RESULTS_DIR/postbox.log"
+      - name: Core policy, persistence and installation tests
+        if: ${{ !cancelled() }}
+        run: xcrun swift test --package-path packages/FocusFilterCore --disable-sandbox 2>&1 | tee "$RESULTS_DIR/package.log"
+      - name: Native App Intents queries and saved rules
+        if: ${{ !cancelled() }}
+        run: python3 tools/tests/focus-intents/run.py 2>&1 | tee "$RESULTS_DIR/intents.log"
+      - name: Darwin process admission and crash recovery
+        if: ${{ !cancelled() }}
+        run: python3 tools/tests/focus-catalog-access/run.py 2>&1 | tee "$RESULTS_DIR/access.log"
+      - name: Sandbox admission with host files denied
+        if: ${{ !cancelled() }}
+        run: python3 tools/tests/focus-sandbox-admission/run.py 2>&1 | tee "$RESULTS_DIR/sandbox.log"
+      - name: Check out pinned agent lock policy
+        if: ${{ !cancelled() }}
+        run: git -c submodule.recurse=false submodule update --init --depth 1 tools/agent-harness
+      - name: Verified lock-state transitions
+        if: ${{ !cancelled() }}
+        run: python3 tools/tests/focus-lock-state/run.py 2>&1 | tee "$RESULTS_DIR/lock-state.log"
+      - name: Synthetic large catalog file I/O and picker search
+        if: ${{ !cancelled() }}
+        run: python3 tools/tests/focus-intents/run.py --benchmark 2>&1 | tee "$RESULTS_DIR/catalog-benchmark.log"
+      - name: Catalog projection and stable identities
+        if: ${{ !cancelled() }}
+        run: python3 tools/tests/focus-catalog/run.py 2>&1 | tee "$RESULTS_DIR/catalog.log"
+      - name: Chat-list filtering with pinned Postbox
+        if: ${{ !cancelled() }}
+        run: python3 tools/tests/focus-chat-list/run.py 2>&1 | tee "$RESULTS_DIR/chat-list.log"
+      - name: Live notification folder membership
+        if: ${{ !cancelled() }}
+        run: python3 tools/tests/focus-notification-membership/run.py 2>&1 | tee "$RESULTS_DIR/notification-membership.log"
+      - name: Focus-empty folders
+        if: ${{ !cancelled() }}
+        run: python3 tools/tests/focus-empty-folder/run.py 2>&1 | tee "$RESULTS_DIR/empty-folder.log"
+      - name: Extension replacement and retirement
+        if: ${{ !cancelled() }}
+        run: python3 tools/tests/focus-extension-lifecycle/run.py 2>&1 | tee "$RESULTS_DIR/lifecycle.log"
+      - name: Upload native test logs
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: focus-macos-native-logs
+          path: ${{ env.RESULTS_DIR }}
+          retention-days: 7
+
+  extension-build:
+    concurrency:
+      group: focus-extension-${{ matrix.configuration }}-${{ github.event.pull_request.number || github.ref }}
+      cancel-in-progress: true
+    name: Focus extension ${{ matrix.configuration }} (macOS)
+    runs-on: macos-26
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        configuration: [Debug, Release]
+    defaults:
+      run:
+        shell: bash
+    env:
+      CONFIGURATION: ${{ matrix.configuration }}
+      RESULTS_DIR: ${{ github.workspace }}/focus-build-results
+    steps:
+      - name: Check out tested revision
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Record build environment
+        run: |
+          mkdir -p "$RESULTS_DIR"
+          { sw_vers; xcodebuild -version; xcrun swift --version; git rev-parse HEAD; } | tee "$RESULTS_DIR/environment.log"
+      - name: Build isolated extension and validate App Intents metadata
+        run: python3 tools/tests/focus-filters/build_extension.py --configuration "$CONFIGURATION" --output "$RUNNER_TEMP/focus-extension-$CONFIGURATION" 2>&1 | tee "$RESULTS_DIR/build.log"
+      - name: Upload extension build logs
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: focus-macos-extension-${{ matrix.configuration }}-logs
+          path: |
+            ${{ env.RESULTS_DIR }}
+            ${{ runner.temp }}/focus-extension-${{ matrix.configuration }}/*.log
+          retention-days: 7

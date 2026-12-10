@@ -56,6 +56,10 @@ import StarsUI
 import PerfLab
 import AppLabs
 #endif
+import SettingsUI
+import FocusFilterCore
+import FocusFilterInfrastructure
+import OSLog
 import InputDataUI
 import HTMLBubbles
 import LocalAgent
@@ -277,6 +281,14 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
     private(set) var appEncryption: AppEncryptionParameters!
     private var memoryPressureMonitor: MemoryPressureMonitor?
     private var rustEngineCrash: CrashedRun?
+    private var focusFilterCoordinator: FocusFilterCoordinator?
+    private var focusCatalogAccessSession: FocusCatalogAccessSession?
+    private var focusCatalogUnlocked = false
+    private var focusCatalogAccessRetry: DispatchWorkItem?
+    private let focusFilterWarningDisposable = MetaDisposable()
+    private var didShowFocusFilterWarning = false
+    private var focusFilterWarningIsVisible = false
+    private let focusFilterLogger = OSLog(subsystem: "org.telegram.macos", category: "FocusFilters")
 
     func applicationWillFinishLaunching(_ notification: Notification) {
         #if DEBUG || LOOM_BENCH
@@ -365,7 +377,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
 //        window.addTitlebarAccessoryViewController(titleBarAccessoryViewController)
         
         appDelegate = self
-        ApiEnvironment.migrate()
+        ApiEnvironment.migrate(preserving: [FocusFilterStorageLocation.runtimeDirectoryName])
         
         if let containerUrl = ApiEnvironment.containerURL {
             self.containerUrl = containerUrl.path
@@ -480,6 +492,41 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
     }
     
     
+    private func updateFocusCatalogAccess(isUnlocked: Bool) {
+        focusCatalogUnlocked = isUnlocked
+        refreshFocusCatalogAccess()
+    }
+
+    private func refreshFocusCatalogAccess() {
+        guard #available(macOS 13.0, *), !terminated else { return }
+        do {
+            if focusCatalogAccessSession == nil {
+                let location = try FocusFilterStorageLocation.resolve(appGroupIdentifier: ApiEnvironment.group, buildSource: Configuration.value(for: .source))
+                focusCatalogAccessSession = try FocusCatalogAccessSession(storageDirectory: location.catalogAccessDirectory, applicationBundleURL: Bundle.main.bundleURL)
+            }
+            guard try focusCatalogAccessSession?.update(isUnlocked: focusCatalogUnlocked) == true else {
+                scheduleFocusCatalogAccessRetry()
+                return
+            }
+            focusCatalogAccessRetry?.cancel()
+            focusCatalogAccessRetry = nil
+        } catch {
+            guard focusCatalogAccessRetry == nil else { return }
+            os_log("Unable to update Focus catalog access: %{private}@", log: focusFilterLogger, type: .error, error.localizedDescription)
+            scheduleFocusCatalogAccessRetry()
+        }
+    }
+
+    private func scheduleFocusCatalogAccessRetry() {
+        guard focusCatalogAccessRetry == nil else { return }
+        let retry = DispatchWorkItem { [weak self] in
+            self?.focusCatalogAccessRetry = nil
+            self?.refreshFocusCatalogAccess()
+        }
+        focusCatalogAccessRetry = retry
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5, execute: retry)
+    }
+
     private var refusedProfile = false
 
     private func refuseNewerProfile() {
@@ -555,6 +602,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
     }
 
     private func launchInterface() {
+        updateFocusCatalogAccess(isUnlocked: false)
         initializeAccountManagement()
         
 
@@ -1261,6 +1309,40 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
                 let networkArguments = NetworkInitializationArguments(apiId: ApiEnvironment.apiId, apiHash: ApiEnvironment.apiHash, languagesCategory: ApiEnvironment.language, appVersion: ApiEnvironment.version, voipMaxLayer: OngoingCallContext.maxLayer, voipVersions: voipVersions, appData: appData, externalRequestVerificationStream: .single([:]), externalRecaptchaRequestVerification: { _, _ in return .complete() }, autolockDeadine: .single(nil), encryptionProvider: OpenSSLEncryptionProvider(), deviceModelName: ApiEnvironment.customDeviceModel ?? systemDeviceModel, useBetaFeatures: useBetaFeatures, isICloudEnabled: false, networkEngineFactory: RustNetworkEngineFactory())
                 
                 let sharedContext = SharedAccountContext(accountManager: accountManager, networkArguments: networkArguments, rootPath: rootPath, encryptionParameters: encryptionParameters, appEncryption: appEncryption, displayUpgradeProgress: displayUpgrade)
+                let focusPolicySource: any FocusFilterPolicySource
+                let publishedCatalogAccounts = ValuePromise<Set<Int64>?>(nil, ignoreRepeated: true)
+                if #available(macOS 13.0, *) {
+                    let coordinator = FocusFilterCoordinator(sharedContext: sharedContext, makeRepository: { [logger = self.focusFilterLogger] in
+                        let location = try FocusFilterStorageLocation.resolve(appGroupIdentifier: ApiEnvironment.group, buildSource: Configuration.value(for: .source))
+                        return FocusFilterStore(location: location, onReadFailure: { error in
+                            os_log("Unable to read Focus filter state: %{private}@", log: logger, type: .error, error.localizedDescription)
+                        })
+                    }, catalogPublished: { ids in
+                        publishedCatalogAccounts.set(ids)
+                    })
+                    self.focusFilterCoordinator = coordinator
+                    focusPolicySource = coordinator
+                } else {
+                    focusPolicySource = InactiveFocusFilterPolicySource()
+                }
+                let focusPolicies = Signal<FocusFilterPolicy, NoError> { subscriber in
+                    let observation = focusPolicySource.observe { policy in
+                        subscriber.putNext(policy)
+                    }
+                    return ActionDisposable { observation.invalidate() }
+                }
+                ChatListFocusHooks.install(.init(policies: { focusPolicies }))
+                self.focusFilterWarningDisposable.set((focusPolicies
+                    |> map { $0.isNotificationFilteringUnavailable }
+                    |> distinctUntilChanged
+                    |> deliverOnMainQueue).start(next: { [weak self, weak focusPolicySource] unavailable in
+                    guard let self, let focusPolicySource else { return }
+                    if unavailable {
+                        self.showFocusFilterWarningIfNeeded(for: focusPolicySource)
+                    } else {
+                        self.didShowFocusFilterWarning = false
+                    }
+                }))
                 
                 #if DEBUG || LOOM_BENCH
                 LaunchTimeline.mark("sharedContext.created")
@@ -1397,7 +1479,9 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
 
                 })
                 
-                let sharedNotificationManager = SharedNotificationManager(activeAccounts: sharedContext.activeAccounts |> map { ($0.0, $0.1.map { ($0.0, $0.1) }) }, accountManager: accountManager, bindings: notificationsBindings)
+                let sharedNotificationManager = SharedNotificationManager(activeAccounts: sharedContext.activeAccounts |> map { ($0.0, $0.1.map { ($0.0, $0.1) }) }, accountManager: accountManager, bindings: notificationsBindings, focusPolicySource: focusPolicySource, initialUnlockVerified: true, publishedCatalogAccounts: publishedCatalogAccounts.get(), catalogAccessUpdated: { [weak self] isUnlocked in
+                    self?.updateFocusCatalogAccess(isUnlocked: isUnlocked)
+                })
                 let sharedWakeupManager = SharedWakeupManager(sharedContext: sharedContext, inForeground: self.presentAccountStatus.get())
                 let sharedApplicationContext = SharedApplicationContext(sharedContext: sharedContext, notificationManager: sharedNotificationManager, sharedWakeupManager: sharedWakeupManager)
                 
@@ -1561,6 +1645,8 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
                             #if DEBUG || LOOM_BENCH
                             LaunchTimeline.mark("context.applied")
                             #endif
+
+                            self.showFocusFilterWarningIfNeeded(for: focusPolicySource)
                              
                             
                         }
@@ -2047,7 +2133,22 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
         return rect;
     }
     
+    private func showFocusFilterWarningIfNeeded(for source: any FocusFilterPolicySource) {
+        guard contextValue != nil, source.policy.isNotificationFilteringUnavailable, !didShowFocusFilterWarning else { return }
+        didShowFocusFilterWarning = true
+        guard !focusFilterWarningIsVisible else { return }
+        focusFilterWarningIsVisible = true
+        let warning = focusFilterConfigurationWarning()
+        alert(for: window, header: warning.title, info: warning.message, onDeinit: { [weak self] in
+            self?.focusFilterWarningIsVisible = false
+        })
+    }
+
     func applicationDidBecomeActive(_ notification: Notification) {
+        if #available(macOS 13.0, *) {
+            focusFilterCoordinator?.refresh()
+            refreshFocusCatalogAccess()
+        }
         updatePeerPresence()
         Analytics.shared.startSession()
         analyticsForegroundStart = Analytics.shared.now
@@ -2188,6 +2289,9 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
     }
     
     func applicationWillTerminate(_ notification: Notification) {
+        focusCatalogAccessRetry?.cancel()
+        try? focusCatalogAccessSession?.update(isUnlocked: false)
+        self.terminated = true
         TelegramLoomPlugins.shutdown()
         MediaBoxPlaintextLeaseStore.shared.purgeAll()
         disarmCrashMarker()

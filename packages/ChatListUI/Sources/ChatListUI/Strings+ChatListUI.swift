@@ -98,6 +98,7 @@ enum L {
         static var emptyText: String { Localization.translate(key: "ChatList.EmptyText", hash: 0x78f434e76b0a987c) }
         static var filterAddToFolder: String { Localization.translate(key: "ChatList.Filter.AddToFolder", hash: 0xdf843eda176a8262) }
         static var filterEmpty: String { Localization.translate(key: "ChatList.Filter.Empty", hash: 0x98ccb34cf86469de) }
+        static var filterEmptyFocus: String { Localization.translate(key: "ChatList.Filter.EmptyFocus", hash: 0x904555801a146c90) }
         static var filterErrorEmpty: String { Localization.translate(key: "ChatList.Filter.Error.Empty", hash: 0x83d689ff68a857cf) }
         static func filterExcludeLimitReachedNew(_ p1: Int) -> String { Localization.translate(key: "ChatList.Filter.Exclude.LimitReached.New", hash: 0x95297bcfa8735a05, [p1]) }
         static var filterIncludeLimitReached: String { Localization.translate(key: "ChatList.Filter.Include.LimitReached", hash: 0xc22d787aa6d3222d) }

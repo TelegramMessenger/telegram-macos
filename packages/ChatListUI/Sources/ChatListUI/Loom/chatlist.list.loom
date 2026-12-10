@@ -580,7 +580,7 @@ component ChatListEmptyForumButton(title, label, color, background, radius, padH
 
 component ChatListEmpty(row, height) {
     let hidden = row.hideContent || row.compactLayout
-    let text = row.isFolder ? l10n("ChatList.Filter.Empty") : (row.isForum ? l10n("ChatList.EmptyForum") : l10n("ChatList.EmptyText"))
+    let text = row.isFolder ? (row.hiddenByFocus ? l10n("ChatList.Filter.EmptyFocus") : l10n("ChatList.Filter.Empty")) : (row.isForum ? l10n("ChatList.EmptyForum") : l10n("ChatList.EmptyText"))
     let label = hidden ? "" : row.spokenText
     let caption = !hidden && emptyCaption.source == text ? emptyCaption : nil
     ZStack {
