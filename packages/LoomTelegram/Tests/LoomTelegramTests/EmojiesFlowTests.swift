@@ -663,9 +663,9 @@ final class EmojiesFlowTests: XCTestCase {
         func pill() -> ColorRef? {
             h.element("searchField")?.ancestor(.hstack)?.style.background
         }
-        func focus(_ focused: Bool) throws {
+        func focus(_ focused: Bool, responder: Bool? = nil) throws {
             let search = try XCTUnwrap(h.element("searchField"))
-            h.runtime.perform(action: try XCTUnwrap(search.style.onFocus), on: search, arguments: [.bool(focused), .bool(focused), .bool(false)])
+            h.runtime.perform(action: try XCTUnwrap(search.style.onFocus), on: search, arguments: [.bool(focused), .bool(responder ?? focused), .bool(false)])
             _ = h.runtime.flush()
             relayout()
         }
@@ -688,22 +688,35 @@ final class EmojiesFlowTests: XCTestCase {
 
         try focus(true)
         XCTAssertNil(h.element("cat.501"))
+        XCTAssertEqual(h.calls["emojies.setSearchFocused"]?.last, [.bool(true)])
         let spanning = CGRect(x: 8, y: rest.minY, width: 334, height: 30)
         XCTAssertEqual(try field(), spanning)
         try focus(false)
+        XCTAssertEqual(h.calls["emojies.setSearchFocused"]?.last, [.bool(false)])
         XCTAssertEqual(try field(), rest)
 
         try focus(true)
+        XCTAssertEqual(h.calls["emojies.setSearchFocused"]?.last, [.bool(true)])
         type("h")
         XCTAssertNil(h.element("cat.501"))
         XCTAssertEqual(h.calls["ui.focus"]?.last, [.string("searchField")])
         try focus(true)
+        let focusCallsBeforeEmpty = h.calls["emojies.setSearchFocused"]?.count ?? 0
         type("")
+        XCTAssertEqual(h.calls["emojies.setSearchFocused"]?.count ?? 0, focusCallsBeforeEmpty)
         XCTAssertEqual(h.calls["ui.focus"]?.count, 2)
         try focus(true)
         XCTAssertEqual(try field(), spanning)
         try focus(false)
+        XCTAssertEqual(h.calls["emojies.setSearchFocused"]?.last, [.bool(false)])
         XCTAssertEqual(try field(), rest)
+
+        let uiFocusBeforeRetry = h.calls["ui.focus"]?.count ?? 0
+        try focus(true, responder: false)
+        XCTAssertEqual(h.calls["emojies.setSearchFocused"]?.last, [.bool(true)])
+        XCTAssertEqual(h.calls["ui.focus"]?.count ?? 0, uiFocusBeforeRetry + 1)
+        XCTAssertEqual(h.calls["ui.focus"]?.last, [.string("searchField")])
+        try focus(false)
 
         h.handle("key", [.string("search")])
         try focus(true)
