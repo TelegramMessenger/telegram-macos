@@ -1,6 +1,8 @@
 import os
 import re
+import select
 import subprocess
+import time
 
 IOS_STRINGS = "Telegram/Telegram-iOS/en.lproj/Localizable.strings"
 STRING_ENTRY = re.compile(r'^\s*"((?:[^"\\]|\\.)*)"\s*=\s*"((?:[^"\\]|\\.)*)"\s*;', re.M)
@@ -11,6 +13,7 @@ STRINGS_USE = re.compile(r"\bstrings\.([A-Z][A-Za-z0-9_]*)")
 PLACEHOLDER = re.compile(r"%(?:\d+\$)?(?:@|l?l?d|l?u|\.?\d*f|s)|\{[a-z_]+\}")
 IDENTIFIER = re.compile(r"^[A-Z][A-Za-z0-9_]*$")
 LINE_WIDTH = 190
+GREP_TIMEOUT_SECONDS = 20
 CACHE_NAME = "ios.marshal"
 IOS_CACHE_VERSION = 2
 
@@ -263,25 +266,56 @@ def mac_keys_for(ios_key, ios_strings, mac_table, by_value, context=()):
     return found[:4]
 
 
+def read_grep_lines(process, limit):
+    lines = []
+    buffer = b""
+    fd = process.stdout.fileno()
+    deadline = time.monotonic() + GREP_TIMEOUT_SECONDS
+    while len(lines) <= limit:
+        while b"\n" in buffer and len(lines) <= limit:
+            raw, buffer = buffer.split(b"\n", 1)
+            lines.append(raw)
+        if len(lines) > limit:
+            break
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            break
+        ready, _, _ = select.select([fd], [], [], remaining)
+        if not ready:
+            break
+        chunk = os.read(fd, 65536)
+        if not chunk:
+            if buffer:
+                lines.append(buffer)
+            break
+        buffer += chunk
+    return lines
+
+
+def stop_grep(process):
+    if process.poll() is None:
+        process.kill()
+    process.stdout.close()
+    try:
+        process.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        process.wait()
+
+
 def ios_grep(data, arguments, limit=10, paths=("*.swift",)):
     command = ["git", "-C", data["ios"], "grep", "-n", "-I", "--no-color"] + arguments + ["--"] + list(paths) + [":(exclude)third-party", ":(exclude)build-system"]
-    lines = []
-    more = False
     try:
         process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
     except OSError:
         return [], False
     try:
-        for raw in process.stdout:
-            if len(lines) >= limit:
-                more = True
-                break
-            lines.append(shorten("submodules/telegram-ios/" + raw.decode("utf-8", "replace").strip()))
+        raw_lines = read_grep_lines(process, limit)
     finally:
-        if more:
-            process.kill()
-        process.stdout.close()
-        process.wait()
+        stop_grep(process)
+    more = len(raw_lines) > limit
+    lines = [shorten("submodules/telegram-ios/" + raw.decode("utf-8", "replace").strip())
+             for raw in raw_lines[:limit]]
     return lines, more
 
 
