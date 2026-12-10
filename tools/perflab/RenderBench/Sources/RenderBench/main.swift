@@ -1,6 +1,7 @@
 import AppKit
 import QuartzCore
 import Metal
+import LoomNativeShimmer
 import TGUIKit
 import SwiftSignalKit
 

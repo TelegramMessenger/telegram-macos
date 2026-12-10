@@ -33,18 +33,14 @@ final class MessagesPrivacyFlowTests: XCTestCase {
         let saved = selection ?? self.selection("everyone")
         libraries.implementSource("messagesPrivacy.initial") { _, _, update in
             update(.record([
-                "selection": saved, "premium": .bool(premium), "contactsAvailable": .bool(contactsAvailable),
+                "selection": saved, "premium": .bool(premium), "contactsWithoutPremium": .bool(contactsAvailable),
                 "paidAvailable": .bool(paidAvailable), "maximum": .int(maximum),
-                "commission": .int(850), "exceptionCount": .int(exceptionCount)
+                "commission": .int(850), "exceptionCounts": .list([.int(exceptionCount)])
             ]))
             return {}
         }
-        libraries.implement("messagesPrivacy.stars") { .string($0[0].text + " Stars") }
+        libraries.implement("messagesPrivacy.groupedStars") { .string($0[0].text) }
         libraries.implement("messagesPrivacy.usdAmount") { .string($0[0].text) }
-        libraries.implement("messagesPrivacy.priceInput") { args in
-            guard let maximum = args[1].asInt, !args[0].text.isEmpty else { return .null }
-            return .int(min(maximum + 1, Int(args[0].text) ?? (maximum + 1)))
-        }
         for action in ["messagesPrivacy.openExceptions", "messagesPrivacy.editPrice", "messagesPrivacy.save",
                        "ui.alert", "ui.done", "ui.info", "ui.shake", "navigate.premium"] {
             libraries.implementAction(action) { args, call in
@@ -71,7 +67,8 @@ final class MessagesPrivacyFlowTests: XCTestCase {
             XCTAssertEqual(document.meta["backKeyPassThrough"], .bool(true))
         }
         let state: [String: Value] = editor ? ["maximum": .int(maximum)] : [:]
-        let runtime = LoomRuntime(document: document, environment: DefaultEnvironment(strings: strings), initialState: state, libraries: libraries, trust: .app)
+        let environment = DefaultEnvironment(strings: ["Star.List.Item.Count_other": "%d Stars"].merging(strings) { _, value in value })
+        let runtime = LoomRuntime(document: document, environment: environment, initialState: state, libraries: libraries, trust: .app)
         runtime.activateSources()
         _ = runtime.flush()
         return runtime
@@ -158,7 +155,7 @@ final class MessagesPrivacyFlowTests: XCTestCase {
         let runtime = try screen(calls, selection: paid, maximum: 3)
         try tap(runtime, "exceptions")
         XCTAssertEqual(calls.actions.last?.1, [.string("exceptionsUpdated"), .string("PrivacySettingsController.RemoveFee")])
-        try reply(calls, to: "messagesPrivacy.openExceptions", event: "exceptionsUpdated", values: [.int(5), .bool(true)])
+        try reply(calls, to: "messagesPrivacy.openExceptions", event: "exceptionsUpdated", values: [.list([.int(1), .int(4)]), .bool(true)])
         XCTAssertEqual(runtime.value(of: "exceptionCount"), .int(5))
         XCTAssertNotNil(element(runtime) { $0.kind == .text && $0.style.text == "5" })
         XCTAssertTrue(runtime.handle("removed"))

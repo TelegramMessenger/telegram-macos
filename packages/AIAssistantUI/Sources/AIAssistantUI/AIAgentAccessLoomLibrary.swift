@@ -26,10 +26,7 @@ public enum AIAgentAccessLoom {
         }
         libraries.implementSource("aiAccess.get") { args, _, update in
             let key = args.first?.text ?? ""
-            let publish = {
-                let access = AIAgentAccessStore.shared.access(for: key)
-                update(.record(["level": .string(access.level.rawValue), "allChats": .bool(access.folders.isEmpty)]))
-            }
+            let publish = { update(.record(accessFields(for: key))) }
             publish()
             let observer = NotificationCenter.default.addObserver(forName: changed, object: nil, queue: .main) { _ in publish() }
             return { NotificationCenter.default.removeObserver(observer) }
@@ -37,16 +34,20 @@ public enum AIAgentAccessLoom {
         libraries.implementSource("aiAccess.folders") { args, call, update in
             guard let context = account(call) else { return {} }
             let key = args.first?.text ?? ""
-            var folders: [LocalAgentFolder] = []
+            var folders: [Value] = []
             let publish = {
-                let selected = Set(AIAgentAccessStore.shared.access(for: key).folders)
-                update(.list(folders.map { folder in
-                    .record(["id": .string("folder.\(folder.id)"), "folderId": .int(Int(folder.id)), "title": .string([folder.emoji, folder.title].compactMap { $0 }.joined(separator: " ")), "on": .bool(selected.contains(folder.id))])
-                }))
+                update(.record(["items": .list(folders), "selected": folderIds(for: AIAgentAccessStore.shared.access(for: key))]))
             }
             let observer = NotificationCenter.default.addObserver(forName: changed, object: nil, queue: .main) { _ in publish() }
             let disposable = (context.engine.peers.currentChatListFilters() |> deliverOnMainQueue).start(next: { filters in
-                folders = filters.compactMap(LocalAgentFolder.init)
+                folders = filters.map { filter in
+                    switch filter {
+                    case .allChats:
+                        return .record(["id": .int(0), "title": .null, "emoticon": .null])
+                    case let .filter(id, title, emoticon, _):
+                        return .record(["id": .int(Int(id)), "title": .string(title.text), "emoticon": emoticon.map(Value.string) ?? .null])
+                    }
+                }
                 publish()
             })
             return {
@@ -87,15 +88,32 @@ public enum AIAgentAccessLoom {
         NotificationCenter.default.post(name: changed, object: nil)
     }
 
-    private static func record(id: String, key: String, name: String) -> Value {
+    private static func folderIds(for access: AIAgentAccess) -> Value {
+        .list(access.folders.map { .int(Int($0)) })
+    }
+
+    private static func accessFields(for key: String) -> [String: Value] {
         let access = AIAgentAccessStore.shared.access(for: key)
-        return .record(["id": .string(id), "key": .string(key), "name": .string(name), "level": .string(access.level.rawValue), "folders": .int(access.folders.count)])
+        return ["level": .string(access.level.rawValue), "folders": folderIds(for: access)]
     }
 
     private static func listValue(_ agents: [LocalAgentCustomAgent]) -> Value {
-        .record([
-            "general": record(id: "general", key: AIAgentAccess.key(agent: nil), name: ""),
-            "agents": .list(agents.map { record(id: "agent.\($0.id)", key: AIAgentAccess.key(agent: $0.id), name: $0.name) }),
+        let generalKey = AIAgentAccess.key(agent: nil)
+        var general = accessFields(for: generalKey)
+        general["key"] = .string(generalKey)
+        return .record([
+            "general": .record(general),
+            "agents": .list(agents.map { agent in
+                let key = AIAgentAccess.key(agent: agent.id)
+                let access = AIAgentAccessStore.shared.access(for: key)
+                return .record([
+                    "id": .int(agent.id),
+                    "key": .string(key),
+                    "name": .string(agent.name),
+                    "level": .string(access.level.rawValue),
+                    "folderCount": .int(access.folders.count),
+                ])
+            }),
         ])
     }
 }

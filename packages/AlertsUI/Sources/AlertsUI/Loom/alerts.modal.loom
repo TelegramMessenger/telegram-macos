@@ -19,12 +19,34 @@ state data = ["ready": false] from modalAlert.state()
 func actionEnabled() = all(data.options, (option, index) => !option.mandatory || selected[index])
 
 func alertBackground() = data.backgroundColor ?? (data.monochrome ? (data.dark ? "surface" : "card") : "background")
-func textAlignment(name) = name == "left" ? "leading" : (name == "right" ? "trailing" : "center")
+func textAlignment(cocoaAlignment) {
+    let left = 0
+    let right = 2
+    return cocoaAlignment == left ? "leading" : (cocoaAlignment == right ? "trailing" : "center")
+}
 func glassAppearance() = data.usesFullHeaderInset ? (data.dark ? "dark" : "light") : nil
 func richFooterField() = data.supportsRichField && data.footerKey != "" ? data.richField : nil
 func visibleField() = data.plainField ?? richFooterField()
 func fieldId() = data.plainField != nil ? "footerField" : "footer1Field"
+func fieldPlaceholder(field) = field.placeholderKey == nil ? field.placeholder : l10n(field.placeholderKey)
 func buttonFit(textWidth) = textWidth != nil ? textWidth + 20 : 0
+
+func ownershipUserTitle(user) {
+    let firstName = user.firstName
+    let lastName = user.lastName
+    let separator = firstName != nil && lastName != nil ? " " : ""
+    let name = (firstName ?? "") + separator + (lastName ?? "")
+    let phone = user.phone ?? ""
+    return user.anonymous ? l10n("ChatList.AuthorHidden")
+        : firstName == nil && lastName == nil ? l10n("Peer.DeletedUser")
+        : name != "" ? name
+        : phone != "" ? phone : " "
+}
+
+func ownershipPeerTitle(peer) {
+    let title = peer.title ?? ""
+    return peer.user != nil ? ownershipUserTitle(peer.user) : (peer.repost || title != "" ? title : " ")
+}
 
 component AlertButton(title, color, tint = "", enabled = true, buttonWidth = nil, locksWidth = false) {
     ModalWideButton(title: title, color: color, enabled: enabled)
@@ -116,9 +138,10 @@ ScrollView {
     VStack(spacing: 0, alignment: .leading) {
         if data.ready {
             let enabled = actionEnabled()
-            let hasInfo = count(data.infoSpans) > 0
+            let infoSpans = data.attributedInfoSpans ?? data.markdownInfoSpans ?? []
+            let hasInfo = count(infoSpans) > 0
             let hasOptions = count(data.options) > 0
-            let hasDesc = count(data.descSpans) > 0 && (!data.descOnlyWhenEnabled || enabled)
+            let hasDesc = count(data.description.spans) > 0 && (!data.description.onlyWhenEnabled || enabled)
             let hasDisclaimer = (data.disclaimer ?? "") != ""
             let hasRowContent = hasInfo || hasOptions || hasDesc || hasDisclaimer
 
@@ -126,30 +149,31 @@ ScrollView {
                 let peers = data.ownershipTransfer
                 HStack(spacing: 0) {
                     HStack(spacing: 12, alignment: .center) {
-                        Image(peers.from).frame(width: 45, height: 45).accessibility(role: "none")
+                        Image(peers.from.image ?? "").frame(width: 45, height: 45).accessibility(role: "none")
                         Image("icon.affiliateChevron").accessibility(role: "none")
-                        Image(peers.to).frame(width: 45, height: 45).accessibility(role: "none")
+                        Image(peers.to.image ?? "").frame(width: 45, height: 45).accessibility(role: "none")
                     }.frame(height: 55).pixelCenter("round").offsetY(-5)
-                }.justify(.center).fillWidth().accessibility(peers.fromTitle + " → " + peers.toTitle).id("header")
+                }.justify(.center).fillWidth().accessibility(ownershipPeerTitle(peers.from) + " → " + ownershipPeerTitle(peers.to)).id("header")
             } else if data.headerKey != "" {
                 Media(data.headerKey).fillWidth().id("header")
             }
 
             if hasInfo {
-                VStack(spacing: 0, alignment: data.alignment == "left" ? .leading : .center) {
-                    Text(spans: data.infoSpans)
+                let infoAlignment = textAlignment(data.alignment)
+                VStack(spacing: 0, alignment: infoAlignment == "leading" ? .leading : .center) {
+                    Text(spans: infoSpans)
                         .font(.body)
                         .color(data.darkGrayText)
-                        .textAlign(textAlignment(data.alignment))
+                        .textAlign(infoAlignment)
                         .selectable()
                         .onLink {
                             modalAlert.openLink(url)
-                            if !data.hasAttributedInfo {
+                            if data.attributedInfoSpans == nil {
                                 ui.closeModals()
                             }
                         }
                         .id("info")
-                }.pixelCenter(data.usesFullHeaderInset ? "round" : "floor").padding(h: 20).fillWidth()
+                }.pixelCenter(data.usesFullHeaderInset ? "round" : "floor").padding(h: pageInset).fillWidth()
                 Spacer().frame(height: 20)
             }
 
@@ -175,13 +199,13 @@ ScrollView {
             if hasDesc {
                 VStack(spacing: 0, alignment: .center) {
                     VStack(spacing: 0, alignment: .center) {
-                        Text(spans: data.descSpans)
+                        Text(spans: data.description.spans)
                             .font(.body)
                             .color(.text)
                             .textAlign(.center)
                             .disabled(true)
                             .id("description")
-                    }.pixelCenter().padding(h: 20).fillWidth()
+                    }.pixelCenter().padding(h: pageInset).fillWidth()
                     Spacer().frame(height: 10)
                 }.fillWidth().transition(.bounce)
             }
@@ -213,18 +237,18 @@ ScrollView {
                     Media(data.footer1Key).fillWidth().id("footer1")
                 }
                 if data.plainField != nil {
-                    TextField(data.plainField.placeholder, text: $fieldText)
+                    TextField(fieldPlaceholder(data.plainField), text: $fieldText)
                         .id("footerField")
                         .limit(data.plainField.limit)
                         .onTap { emit("submit", "footerField") }
                         .fillWidth()
                         .padding(leading: 9, trailing: 17, top: 12, bottom: 12)
                         .background(.card)
-                        .cornerRadius(20)
-                        .padding(h: 20)
+                        .cornerRadius(cardCornerRadius)
+                        .padding(h: pageInset)
                 } else if richFooterField() != nil {
                     Card(trailing: 0) {
-                        RichInputRow(text: $fieldText, id: "footer1Field", entities: fieldEntities, placeholder: data.richField.placeholder, limit: data.richField.limit, counter: data.richField.limit > 5, transforms: data.richField.transforms, emoji: data.richField.emoji)
+                        RichInputRow(text: $fieldText, id: "footer1Field", entities: fieldEntities, placeholder: fieldPlaceholder(data.richField), limit: data.richField.limit, counter: data.richField.limit > 5, transforms: data.richField.transforms, emoji: data.richField.emoji)
                     }
                 }
                 if data.footerNote != nil {

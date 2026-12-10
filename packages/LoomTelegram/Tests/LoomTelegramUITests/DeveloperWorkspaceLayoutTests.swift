@@ -14,9 +14,9 @@ final class DeveloperWorkspaceLayoutTests: XCTestCase {
         super.tearDown()
     }
 
-    private func row(_ path: String, depth: Int, kind: String = "file", current: Bool = false) -> Value {
+    private func row(_ path: String, depth: Int, kind: String = "file") -> Value {
         .record(["kind": .string(kind), "id": .string(kind + ":" + path), "path": .string(path), "name": .string(String(path.split(separator: "/").last ?? "")),
-                 "depth": .int(depth), "icon": .string(kind == "group" ? "folder.fill" : "doc"), "current": .bool(current)])
+                 "depth": .int(depth)])
     }
 
     private func workspace(navigatorTopInset: CGFloat, width: CGFloat = 1280, demo: Bool = false, assistant: Bool = false) throws -> LoomView {
@@ -24,21 +24,20 @@ final class DeveloperWorkspaceLayoutTests: XCTestCase {
         for _ in 0..<4 { root.deleteLastPathComponent() }
         let source = try String(contentsOf: root.appendingPathComponent("SettingsUI/Sources/SettingsUI/Loom/developer.workspace.loom"), encoding: .utf8)
         let libraries = LoomTelegramLibraries.registry()
-        let tree: [Value] = [row("plugin.json", depth: 1), row("documents", depth: 1, kind: "group"), row("documents/main.loom", depth: 2, current: true),
+        let tree: [Value] = [row("plugin.json", depth: 1), row("documents", depth: 1, kind: "group"), row("documents/main.loom", depth: 2),
                              row("tests", depth: 1, kind: "group"), row("tests/main.mock.json", depth: 2), row("tests/main.test.loom", depth: 2)]
         libraries.implementSource("loomdev.state") { _, _, update in
             update(.record([
-                "templates": .list([]), "projects": .list([]), "diagnostics": .list([]), "issues": .list([]), "log": .list([]), "journal": .list([]),
-                "notice": .string(""), "runError": .string(""),
+                "templates": .list([]), "projects": .list([]), "diagnostics": .list([]), "log": .list([]), "journal": .list([]),
+                "notice": .string(""),
                 "preview": .record(["available": .bool(demo), "error": .string(""), "blocked": .string(""), "state": .list([]), "events": .list([]), "tree": .list([])]),
                 "project": demo ? .record([
-                    "key": .string("demo:json"), "kind": .string("demo"), "kindTitle": .string("Demo · read-only"), "name": .string("JSON, dates and types"),
-                    "pluginID": .string("JSON"), "file": .string("documents/main.loom"), "readOnly": .bool(true),
-                    "tree": .list(tree), "phase": .string("stopped"), "access": .string("full"), "dirty": .bool(false), "grants": .list([]),
-                    "entries": .list([]), "points": .list([]), "catalog": .list([]),
+                    "key": .string("demo:json"), "kind": .string("demo"), "id": .string("json"), "name": .string("JSON, dates and types"),
+                    "file": .string("documents/main.loom"),
+                    "tree": .list(tree), "phase": .string("stopped"), "access": .string("full"), "dirty": .bool(false),
                 ]) : .record([
                     "key": .string("/p/empty"), "name": .string("Empty"), "pluginID": .string("dev.empty"), "file": .string("documents/main.loom"),
-                    "tree": .list(tree), "phase": .string("stopped"), "access": .string("full"), "dirty": .bool(false), "grants": .list([]),
+                    "tree": .list(tree), "access": .string("full"), "dirty": .bool(false), "grants": .list([]),
                     "entries": .list([]), "points": .list([]), "catalog": .list([]),
                 ]),
             ]))

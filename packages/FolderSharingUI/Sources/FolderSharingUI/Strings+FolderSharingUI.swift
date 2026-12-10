@@ -72,6 +72,7 @@ enum L {
         static var title: String { Localization.translate(key: "ShareFolder.Title", hash: 0x88e8ebc194009521) }
         static func titleText(_ p1: String, _ p2: Int) -> String { Localization.translate(key: "ShareFolder.Title.Text_other", pluralHashes: .init(zeroHolder: 0x5a7882bcc5c9362a, zero: 0x230b0e6d53a28cc1, one: 0xe1b802514e9b3514, two: 0x4a9e385fad8a3b5d, few: 0x73eb8720a4b0e9ce, many: 0x688c5a2a21bb44ca, other: 0xb78ada3970e95f03), [p1, p2]) }
         static var titleTextEmpty: String { Localization.translate(key: "ShareFolder.Title.Text.Empty", hash: 0xe28576cef38b5d77) }
+        static var unresolvedPeers: String { Localization.translate(key: "ShareFolder.UnresolvedPeers", hash: 0x287ba480e97660c3) }
     }
 
     enum sharedFolder {

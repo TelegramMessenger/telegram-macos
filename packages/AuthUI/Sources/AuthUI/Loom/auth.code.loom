@@ -7,8 +7,8 @@ import time
 import authCode
 import ui
 
-state data = ["ready": false, "locked": false, "error": "", "errorRevision": 0, "kind": "sms", "length": 5, "number": "", "pattern": "", "fragmentUrl": "", "nextType": "", "countdownStart": 0, "timeout": -1] from authCode.state()
-state elapsed = 0 from time.tick(1000, max(0, data.timeout), data.countdownStart, data.ready && data.timeout > 0)
+state data = ["ready": false, "locked": false, "error": nil, "errorRevision": 0, "kind": "sms", "length": nil, "number": "", "emailPattern": nil, "fragmentUrl": nil, "nextType": nil, "countdownStart": 0, "timeout": nil] from authCode.state()
+state elapsed = 0 from time.tick(1000, max(0, countdownDuration(data.timeout)), data.countdownStart, data.ready && countdownDuration(data.timeout) > 0)
 state lastError = ""
 state lastErrorRevision = 0
 state appeared = false
@@ -22,7 +22,7 @@ on willAppear() {
 
 on change(name) {
     if name == "data" {
-        if data.error != "" {
+        if data.error != nil {
             lastError = data.error
             if data.errorRevision != lastErrorRevision {
                 ui.shake("code")
@@ -34,19 +34,33 @@ on change(name) {
     }
 }
 
-func errorText(kind) = kind == "flood" ? l10n("Login.FloodWait") : kind == "invalid" ? l10n("PHONE_CODE_INVALID") : kind == "expired" ? l10n("PHONE_CODE_EXPIRED") : kind == "emailNotAllowed" ? l10n("AuthEmailSetup.ErrorEmailNotAllowed") : ""
+func errorText(error) =
+    error == "limitExceeded" ? l10n("Login.FloodWait") :
+    (error == "invalidCode" || error == "invalidEmailToken") ? l10n("PHONE_CODE_INVALID") :
+    (error == "generic" || error == "codeExpired") ? l10n("PHONE_CODE_EXPIRED") :
+    error == "invalidEmailAddress" ? l10n("AuthEmailSetup.ErrorEmailNotAllowed") : ""
 func header() = data.kind == "otherSession" ? l10n("Login.New.Code.EnterCode") : l10n("Login.New.Code.EnterSms")
-func info() = data.kind == "otherSession" ? l10n("Login.New.Code.CodeInfo", data.number) : data.kind == "call" ? l10n("Login.New.Code.CallInfo", data.number) : data.kind == "fragment" ? l10n("Login.New.Code.FragmentInfo", data.number) : data.kind == "email" ? l10n("Login.New.Code.Email", data.pattern) : l10n("Login.New.Code.SmsInfo", data.number)
+func info() =
+    data.kind == "otherSession" ? l10n("Login.New.Code.CodeInfo", data.number) :
+    data.kind == "fragment" ? l10n("Login.New.Code.FragmentInfo", data.number) :
+    data.kind == "email" ? l10n("Login.New.Code.Email", data.emailPattern ?? "") :
+    (data.kind == "sms" || data.kind == "firebase") ? l10n("Login.New.Code.SmsInfo", data.number) :
+    l10n("Login.New.Code.CallInfo", data.number)
 func infoPart(text, emphasized) = ["text": text, "size": emphasized ? 15 : 13.5, "weight": emphasized ? "medium" : "regular"]
 func infoSpans(parts) = map(parts, (part, index) => infoPart(part, index % 2 == 1 && index < count(parts) - 1))
-func remaining() = data.timeout < 0 ? -1 : max(0, data.timeout - elapsed)
+func countdownDuration(timeout) = timeout == nil ? -1 : max(0, timeout)
+func remaining() {
+    let duration = countdownDuration(data.timeout)
+    return duration < 0 ? -1 : max(0, duration - elapsed)
+}
 func seconds(r) = padStart(str(r % 60), 2, "0")
 func countdown(r) = r > 0 ? (data.nextType == "call" ? l10n("Login.willCall", floor(r / 60), seconds(r)) : data.nextType == "sms" ? l10n("Login.willSendSms", floor(r / 60), seconds(r)) : "") : (data.nextType == "call" ? l10n("Login.PhoneDialed") : "")
 func base() = data.kind == "otherSession" ? l10n("Login.SendSmsIfNotReceivedAppCode") : ""
-func nextText() = data.nextType == "" ? base() : (remaining() < 0 ? l10n("Login.SendSmsIfNotReceivedAppCode") : (countdown(remaining()) != "" ? countdown(remaining()) : base()))
+func nextText() = data.nextType == nil ? base() : (remaining() < 0 ? l10n("Login.SendSmsIfNotReceivedAppCode") : (countdown(remaining()) != "" ? countdown(remaining()) : base()))
 
 VStack(spacing: 0) {
     if data.ready {
+        let length = data.length ?? 0
         if data.kind == "fragment" {
             Media("lottie:pirate_flag").frame(width: 140, height: 140).accessibility(role: "none")
         } else {
@@ -55,11 +69,11 @@ VStack(spacing: 0) {
         Text(header()).font(size: 22, weight: .medium).color(.text).padding(top: 20)
         Text(spans: infoSpans(data.kind == "email" ? [info()] : split(info(), "**"))).font(size: 13.5).color(.secondary).markdown("links").textAlign(.center).padding(top: 10).id("info")
             .onLink { if url == "" { authCode.changeNumber() } else { authCode.openLink(url) } }
-        CodeField(count: data.length).secretField("authCode.code").frame(width: data.length * 48 + 12, height: 40).margin(top: 20).disabled(data.locked).id("code")
+        CodeField(count: length).secretField("authCode.code").frame(width: length * 48 + 12, height: 40).margin(top: 20).disabled(data.locked).id("code")
             .accessibility(header())
             .onChange { if newValue.kind != "delete" { authCode.edit() } }
         ZStack(alignment: .top) {
-            ErrorLabel(text: errorText(lastError), shown: data.error != "")
+            ErrorLabel(text: errorText(lastError), shown: data.error != nil)
         }.padding(top: 10).frame(height: 40).fillWidth()
         Button {
             Text(l10n(data.kind == "fragment" ? "Login.Next.Fragment" : "Login.Next")).font(size: 14, weight: .medium).color(.accentText).lineLimit(1).textAlign(.center).offsetY(-1)
@@ -67,7 +81,7 @@ VStack(spacing: 0) {
             .cornerRadius(18, curve: "continuous").pressScale(1.03).pressOpacity(1).disabled(data.locked).id("next")
             .onTap {
                 if !data.locked {
-                    if data.kind == "fragment" { authCode.openLink(data.fragmentUrl) } else { authCode.submit() }
+                    if data.kind == "fragment" { authCode.openLink(data.fragmentUrl ?? "") } else { authCode.submit() }
                 }
             }
         ZStack(alignment: .top) {
@@ -82,6 +96,6 @@ VStack(spacing: 0) {
                         .transition("|fade").animation(duration: 0.2, curve: "easeOut")
                 }
             }
-        }.pixelCenter("round").padding(h: 20, top: 20).frame(height: 80).margin(bottom: -80).fillWidth()
+        }.pixelCenter("round").padding(h: pageInset, top: 20).frame(height: 80).margin(bottom: -80).fillWidth()
     }
 }.pixelCenter("round").fillWidth().fillHeight()

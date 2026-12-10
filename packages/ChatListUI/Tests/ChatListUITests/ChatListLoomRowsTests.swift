@@ -274,7 +274,8 @@ final class ChatListLoomRowsTests: XCTestCase {
         let record: Value = .record(["title": .string("Assistant"), "badge": .string("3"), "label": .string("Assistant, 3"), "pinned": .bool(false), "canMove": .bool(true), "tags": .list([.record(["text": .string("WORK")])]), "swipeLeading": .list([.record(["id": .string("read")])]), "swipeTrailing": .list([.record(["id": .string("pin")])])])
         guard case let .record(chat) = ChatListLoomRows.applySynthetic(record, .init(title: "Trip planning", pinned: true, card: false)) else { return XCTFail() }
         XCTAssertEqual(chat["title"], .string("Trip planning"))
-        XCTAssertEqual(chat["label"], .string("Trip planning, 3"))
+        XCTAssertEqual(chat["badge"], .string("3"))
+        XCTAssertNil(chat["label"])
         XCTAssertEqual(chat["pinned"], .bool(true))
         XCTAssertEqual(chat["card"], .bool(false))
         XCTAssertEqual(chat["canMove"], .bool(false))

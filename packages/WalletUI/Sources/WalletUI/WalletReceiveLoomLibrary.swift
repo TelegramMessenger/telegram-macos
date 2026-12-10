@@ -897,14 +897,14 @@ enum WalletReceiveLoomLibrary {
         let qrState = WalletReceiveQrState()
         let images = WalletReceiveImageSource(qrState: qrState)
         let libraries = LoomLibraries([LoomTelegramLibraries.walletReceive])
-        libraries.implement("walletReceive.artwork") { args in
-            guard args.count == 3 else { return .null }
-            let address = args[0].text
-            let ring = receiveRingPrefix + address
-            let qr = receiveQrPrefix + address
+        libraries.implement("walletReceive.registerArtwork") { args in
+            guard args.count == 3, case let .record(names) = args[0],
+                  let ring = names["ring"]?.asString, let qr = names["qr"]?.asString else {
+                return .null
+            }
             images.ringTexts[ring] = args[1].text
             images.qrPayloads[qr] = args[2].text
-            return .record(["ring": .string(ring), "qr": .string(qr)])
+            return args[0]
         }
         libraries.implementAction("walletReceive.copy") { args, call in
             flow.attach(call)

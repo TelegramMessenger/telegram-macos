@@ -1,11 +1,11 @@
 import LoomCompiler
 import LoomCompilerXPC
-import LoomTelegram
+import LoomTelegramAddons
 
 public enum LoomPluginEditor {
     public static func addReference(to data: inout LoomCompletionData) {
         let existing = Set(data.libraries.map(\.name))
-        data.libraries += [LoomPluginLibraries.plugin, LoomPluginLibraries.network].filter { !existing.contains($0.name) }
+        data.libraries += [LoomPluginLibraries.plugin, LoomPluginLibraries.network, LoomPluginLibraries.bot, LoomPluginLibraries.socket].filter { !existing.contains($0.name) }
         data.pluginExtensionPoints = extensionPoints
         if data.prelude == nil { data.prelude = LoomAddonPrelude.source }
     }
@@ -51,6 +51,8 @@ extension LoomPluginPoint {
         case .floatingPanel: return "A floating panel opened from the chat menu."
         case .settings: return "A page in Settings → General → Plugins."
         case .tab: return "A tab in the bottom tab bar, next to Chats and Settings."
+        case .chatListMenu: return "An item in the Chats header compose menu that opens a full page in the main area. Needs ui.page."
+        case .emptyChat: return "Shown full-screen in the main area while no chat is open, instead of Telegram's empty chat screen, when you choose this plugin for it. Needs ui.page."
         case .chatListBadge: return "A short badge on eligible chat-list rows."
         case .link: return "Opens from a plugin link."
         case .command: return "A command you can type in a chat."

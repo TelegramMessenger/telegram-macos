@@ -3,7 +3,7 @@ import Localization
 
 enum L {
     enum appearance {
-        static var customBackgroundFileError: String { Localization.translate(key: "Appearance.CustomBackground.FileError", hash: 0x11ad06e02e0f9a9c) }
+        static var customBackgroundImageError: String { Localization.translate(key: "Appearance.CustomBackground.ImageError", hash: 0x8e8c2faef02151f3) }
     }
 
     enum appearanceSettings {

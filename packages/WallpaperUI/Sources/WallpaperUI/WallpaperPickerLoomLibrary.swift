@@ -1,9 +1,9 @@
 import Cocoa
 import FoundationUtils
 import ColorPalette
-import FilePanels
 import ImageDecodeXPC
 import InAppSettings
+import FilePanelHooks
 import InputDataUI
 import LoomCore
 import LoomTelegram
@@ -12,7 +12,8 @@ import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
-import TelegramMediaUtils
+import TelegramMediaImages
+import WallpaperMedia
 import TelegramTheme
 import TelegramUtils
 import TGUIKit
@@ -259,22 +260,11 @@ final class WallpaperPickerLoomLibrary {
         guard !filePanelOpen else { return }
         filePanelOpen = true
         let revision = importRevision
-        filePanel(with: photoExts, allowMultiple: false, for: context.window, completion: { [weak self] paths in
+        FeatureFilePanelsHooks.filePanel(with: FeatureFilePanelsHooks.photoExts, allowMultiple: false, for: context.window, completion: { [weak self] paths in
             guard let self else { return }
             self.filePanelOpen = false
             guard self.importRevision == revision, let path = paths?.first else { return }
-            let read = Signal<Data?, NoError> { subscriber in
-                let data = fs(path).flatMap { size in
-                    size < 10 * 1024 * 1024 ? isolatedImageData(contentsOf: URL(fileURLWithPath: path)) : nil
-                }
-                subscriber.putNext(data)
-                subscriber.putCompletion()
-                return EmptyDisposable
-            } |> runOn(Queue(queue: ImageDecodeClient.synchronousQueue))
-            let postbox = self.context.account.postbox
-            let load = read |> mapToSignal { data -> Signal<[TelegramMediaImageRepresentation]?, NoError> in
-                data.map { importWallpaperImage(postbox: postbox, data: $0) } ?? .single(nil)
-            } |> deliverOnMainQueue
+            let load = importCustomWallpaperImage(postbox: self.context.account.postbox, path: path)
             self.importWork.set(load.start(next: { [weak self] images in
                 guard let self, self.importRevision == revision else { return }
                 if let images {

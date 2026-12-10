@@ -1,0 +1,32 @@
+// swift-tools-version:5.9
+
+import PackageDescription
+
+let package = Package(
+    name: "FeatureNavigation",
+    platforms: [.macOS(.v10_13)],
+    products: [.library(name: "FeatureNavigation", targets: ["FeatureNavigation"])],
+    dependencies: [
+        .package(name: "SharedCore", path: "../SharedCore"),
+        .package(name: "InputDataUI", path: "../InputDataUI"),
+        .package(name: "TelegramContext", path: "../TelegramContext"),
+        .package(name: "TelegramTheme", path: "../TelegramTheme"),
+        .package(name: "AppAnalytics", path: "../AppAnalytics"),
+    ],
+    targets: [
+        .target(name: "FeatureNavigation", dependencies: [
+            .product(name: "SharedCore", package: "SharedCore"),
+            .product(name: "InputDataUI", package: "InputDataUI"),
+            .product(name: "TelegramContext", package: "TelegramContext"),
+            .product(name: "TelegramTheme", package: "TelegramTheme"),
+            .product(name: "AppAnalytics", package: "AppAnalytics"),
+        ]),
+        .testTarget(name: "FeatureNavigationTests", dependencies: [
+            "FeatureNavigation",
+            .product(name: "SharedCore", package: "SharedCore"),
+            .product(name: "TelegramContext", package: "TelegramContext"),
+            .product(name: "TelegramTheme", package: "TelegramTheme"),
+            .product(name: "AppAnalytics", package: "AppAnalytics"),
+        ])
+    ]
+)

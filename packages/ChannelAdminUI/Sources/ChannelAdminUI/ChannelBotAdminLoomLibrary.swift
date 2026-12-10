@@ -7,6 +7,7 @@ import TelegramContext
 import TelegramCore
 import TelegramUtils
 import TGUIKit
+import FeatureNavigation
 import InputDataUI
 import ShortPeerRow
 

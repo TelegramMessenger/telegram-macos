@@ -1,4 +1,5 @@
 import XCTest
+import FeatureNavigation
 import InputDataUI
 import LoomCore
 import Postbox
@@ -23,6 +24,8 @@ final class CommunityLoomScreensTests: XCTestCase {
         AppActions.unregister(.communitySelectAdmin)
         AppActions.unregister(.communityOpenMainApp)
         AppActions.unregister(.communityCropImage)
+        AppActions.unregister(.featureShowCommunityView)
+        AppActions.unregister(.featureCommunityViewSnapshot)
         super.tearDown()
     }
 
@@ -39,6 +42,8 @@ final class CommunityLoomScreensTests: XCTestCase {
             XCTAssertEqual(bundledId, id)
             XCTAssertNotNil(bundle.url(forResource: id, withExtension: "loomb", subdirectory: "Loom"), id)
         }
+        XCTAssertTrue(AppActions.isRegistered(.featureShowCommunityView))
+        XCTAssertTrue(AppActions.isRegistered(.featureCommunityViewSnapshot))
     }
 
     func testCommunityAppActionsRegisterByTypedKey() {

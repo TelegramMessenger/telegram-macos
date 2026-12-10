@@ -78,8 +78,8 @@ def framework_version(framework):
 
 
 def framework_path(explicit=None, version=None):
-    version = version or ("2.9.6" if "SPUUpdater(hostBundle:" in (ROOT / UPDATER).read_text() else "1.21.0")
-    explicit = explicit or os.environ.get("SPARKLE2_FRAMEWORK" if version == "2.9.6" else "SPARKLE1_FRAMEWORK")
+    version = version or ("2.10.1" if "SPUUpdater(hostBundle:" in (ROOT / UPDATER).read_text() else "1.21.0")
+    explicit = explicit or os.environ.get("SPARKLE2_FRAMEWORK" if version == "2.10.1" else "SPARKLE1_FRAMEWORK")
     candidates = [Path(explicit)] if explicit else list((Path.home() / "Library/Developer/Xcode/DerivedData").glob("*/Build/Products/Debug/Sparkle.framework"))
     for candidate in candidates:
         info = candidate / "Resources/Info.plist"
@@ -133,8 +133,8 @@ def build_sparkle2(output):
     with (output / "build.log").open("wb") as log:
         result = subprocess.run(["xcodebuild", "-project", str(project), "-scheme", "Sparkle", "-configuration", "Release", "-derivedDataPath", str(output / "derived"), "CODE_SIGNING_ALLOWED=NO", "CODE_SIGNING_REQUIRED=NO", "CODE_SIGN_IDENTITY=", "ONLY_ACTIVE_ARCH=NO", "MACOSX_DEPLOYMENT_TARGET=12.0", "SWIFT_ACTIVE_COMPILATION_CONDITIONS=DEBUG", "TELEGRAM_UPDATE_LAB=1"], env=environment, stdout=log, stderr=subprocess.STDOUT)
     if result.returncode:
-        raise ValueError(f"Sparkle 2.9.6 framework build failed; see {output / 'build.log'}")
-    return framework_path(output / "derived/Build/Products/Release/Sparkle.framework", version="2.9.6")
+        raise ValueError(f"Sparkle 2.10.1 framework build failed; see {output / 'build.log'}")
+    return framework_path(output / "derived/Build/Products/Release/Sparkle.framework", version="2.10.1")
 
 
 def channel_fixture(source):
@@ -145,7 +145,7 @@ def channel_fixture(source):
 
 def build(output, framework, baseline=False):
     source = subprocess.run(["git", "show", f"{BASELINE}:{UPDATER}"], cwd=ROOT, check=True, capture_output=True, text=True).stdout if baseline else (ROOT / UPDATER).read_text()
-    required = "1.21.0" if "SUBasicUpdateDriver" in source else "2.9.6"
+    required = "1.21.0" if "SUBasicUpdateDriver" in source else "2.10.1"
     if framework_version(framework) != required:
         raise ValueError(f"This updater source requires Sparkle {required}; supplied {framework}")
     output.mkdir(parents=True, exist_ok=True)
@@ -173,4 +173,4 @@ if __name__ == "__main__":
     parser.add_argument("--framework")
     parser.add_argument("--baseline", action="store_true")
     arguments = parser.parse_args()
-    build(arguments.output.resolve(), framework_path(arguments.framework, version="1.21.0" if arguments.baseline else "2.9.6"), arguments.baseline)
+    build(arguments.output.resolve(), framework_path(arguments.framework, version="1.21.0" if arguments.baseline else "2.10.1"), arguments.baseline)

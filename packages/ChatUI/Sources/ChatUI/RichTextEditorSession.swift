@@ -4,7 +4,7 @@ import TGUIKit
 import SwiftSignalKit
 import TelegramCore
 import Postbox
-import RichTextEditorUI
+import RichTextEditorViews
 import RichTextEditorCore
 import struct RichTextEditorCore.Document
 import InAppSettings
@@ -20,11 +20,11 @@ import MessageUtils
 import FoundationUtils
 import ChatHistoryModel
 import AlertsUI
+import FeatureNavigation
 import InputDataUI
 import InputTextView
-import InstantPageUI
+import InstantPageRendering
 import LocalAnimations
-import PremiumUI
 import InlineStickerLayer
 import InputView
 import LoomCore
@@ -163,9 +163,12 @@ final class EditorSession {
                                                                   context: context, interaction: mediaInteraction)
         }
         editor.registerMediaBlockViewTeardown { view in
-            guard let content = view as? ChatMediaContentView else { return }
-            content.willRemove()
-            content.clean()
+            if let content = view as? ChatMediaContentView {
+                content.willRemove()
+                content.clean()
+            } else if let slider = view as? InstantPageV2SlideshowView {
+                slider.clean()
+            }
         }
 
         editor.registerMediaGroupMosaic { mediaIDs, maxWidth in
@@ -406,8 +409,23 @@ final class EditorSession {
         return editor.handleKeyDuringComposition(event)
     }
 
-    func handleReturnKey() {
+    func handleReturnKey(onSelected: @escaping (Int, String) -> Void) {
         guard let event = NSApp.currentEvent, event.type == .keyDown else { return }
+        if ChatSilentSendShortcut.matches(event) {
+            guard let window = editor.window,
+                  let responder = window.firstResponder as? NSView, responder.isDescendant(of: editor) else {
+                screen?.passKey()
+                return
+            }
+            if let input = window.firstResponder as? NSTextInputClient, input.hasMarkedText() {
+                editor.inputResponder.keyDown(with: event)
+                return
+            }
+            if !event.isARepeat {
+                ChatSilentSendShortcut.invoke(in: makeSendMenuItems(onSelected: onSelected))
+            }
+            return
+        }
         editor.inputResponder.keyDown(with: event)
     }
 
@@ -452,7 +470,7 @@ final class EditorSession {
         let origin = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: analyticsContext)
         let analyticsPresentation = origin.beginPresentation()
         defer { analyticsPresentation.end() }
-        prem(with: PremiumBoardingController(context: context, source: .rich_formatting, openFeatures: true, analyticsContext: origin), for: context.window)
+        AppActions.perform(.featureShowPremiumBoardingPrompt, context, (context.window, .richFormatting, true, origin, nil))
     }
 
     func openAI() {
@@ -543,7 +561,12 @@ final class EditorSession {
     }
 
     func showSendMenu(elementId: String, in view: LoomView, onSelected: @escaping (Int, String) -> Void) {
-        guard !isClosed, !didSend, let sendMenuItems, let context else { return }
+        guard let items = makeSendMenuItems(onSelected: onSelected), !items.isEmpty else { return }
+        showContextMenu(items, elementId: elementId, in: view)
+    }
+
+    private func makeSendMenuItems(onSelected: @escaping (Int, String) -> Void) -> [ContextMenuItem]? {
+        guard !isClosed, !didSend, let sendMenuItems, let context else { return nil }
         let origin = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: analyticsContext)
         let analyticsPresentation = origin.beginPresentation()
         defer { analyticsPresentation.end() }
@@ -556,7 +579,7 @@ final class EditorSession {
                 currentMedia[key]?.isEqual(to: value) == true
             }
         }
-        guard let items = sendMenuItems({ [weak self, weak context] silent, schedule in
+        return sendMenuItems({ [weak self, weak context] silent, schedule in
             guard let self, let context else { return }
             let current = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: self.analyticsContext)
             let analyticsPresentation = current.beginPresentation()
@@ -564,8 +587,7 @@ final class EditorSession {
             guard action.takeIfCurrent() else { return }
             let (id, kind) = self.prepareSend(silent: silent, schedule: schedule)
             onSelected(id, kind)
-        }), !items.isEmpty else { return }
-        showContextMenu(items, elementId: elementId, in: view)
+        })
     }
 
     func commitSend(snapshotId: Int, mode: String) {

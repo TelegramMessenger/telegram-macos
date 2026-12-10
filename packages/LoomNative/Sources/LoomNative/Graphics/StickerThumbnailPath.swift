@@ -2,7 +2,7 @@ import Foundation
 
 private let decodingMap = Array("AACAAAAHAAALMAAAQASTAVAAAZaacaaaahaaalmaaaqastava.az0123456789-,".utf8)
 
-func decodeStickerThumbnailData(_ data: Data) -> String {
+@_spi(Shimmer) public func decodeStickerThumbnailData(_ data: Data) -> String {
     guard data.count <= 16 << 10 else { return "Mz" }
     var path = [UInt8]()
     path.reserveCapacity(data.count * 3 + 2)

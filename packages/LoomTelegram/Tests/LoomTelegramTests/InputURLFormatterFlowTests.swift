@@ -11,9 +11,9 @@ final class InputURLFormatterFlowTests: XCTestCase {
         try flow.edit("text", to: "Updated\nlabel")
         let url = "https://example.com/Path?Key=Value"
         try flow.edit("url", to: "  \(url) ")
-        flow.links[url] = .record(["url": .string(url), "host": "example.com"])
+        flow.recognize(url, as: url, host: "example.com")
         try flow.submit("url")
-        XCTAssertEqual(flow.calls, ["decode:https://example.com/Some%20Path", "inspect:\(url)", "done"])
+        XCTAssertEqual(flow.calls, ["decode:https://example.com/Some%20Path", "detect:\(url)", "done"])
         XCTAssertEqual(flow.results, [.record(["text": "Updated\nlabel", "url": .string(url)])])
         XCTAssertEqual(flow.runtime.value(of: "text"), .string("Updated\nlabel"))
         XCTAssertEqual(flow.runtime.value(of: "url"), .string("  \(url) "))
@@ -38,10 +38,10 @@ final class InputURLFormatterFlowTests: XCTestCase {
     func testUnchangedDefaultRetainsEscapedURLDelimiters() throws {
         let url = "https://example.com/Path%3FKey"
         let flow = try Flow(text: "Label", defaultURL: url)
-        flow.links[url] = .record(["url": .string(url), "host": "example.com"])
+        flow.recognize(url, as: url, host: "example.com")
         XCTAssertEqual(flow.runtime.value(of: "url"), .string("https://example.com/Path?Key"))
         XCTAssertTrue(flow.runtime.handle("primary"))
-        XCTAssertEqual(flow.calls, ["decode:\(url)", "inspect:\(url)", "done"])
+        XCTAssertEqual(flow.calls, ["decode:\(url)", "detect:\(url)", "done"])
         XCTAssertEqual(flow.results, [.record(["text": "Label", "url": .string(url)])])
     }
 
@@ -52,7 +52,7 @@ final class InputURLFormatterFlowTests: XCTestCase {
         try flow.edit("text", to: "Label")
         try flow.edit("url", to: "prefix example.com suffix")
         XCTAssertTrue(flow.runtime.handle("primary"))
-        XCTAssertEqual(flow.calls, ["decode:", "shake:text", "inspect:prefix example.com suffix", "shake:url"])
+        XCTAssertEqual(flow.calls, ["decode:", "shake:text", "detect:prefix example.com suffix", "shake:url"])
         XCTAssertTrue(flow.results.isEmpty)
         XCTAssertEqual(flow.runtime.value(of: "url"), .string("prefix example.com suffix"))
     }
@@ -60,22 +60,22 @@ final class InputURLFormatterFlowTests: XCTestCase {
     func testAllowedHostsRequireAnExactMatchOnTheReturnedLink() throws {
         let flow = try Flow(text: "Label", defaultURL: "", hosts: ["T.ME", "telegram.me"])
         for input in ["t.me.evil.example", "https://t.me@evil.example/", "t.me/path"] {
-            flow.links[input] = .record(["url": "https://evil.example/", "host": "evil.example"])
+            flow.recognize(input, as: "https://evil.example/", host: "evil.example")
             try flow.edit("url", to: input)
             XCTAssertTrue(flow.runtime.handle("primary"))
-            XCTAssertEqual(Array(flow.calls.suffix(3)), ["inspect:\(input)", "alert:Only T.ME, telegram.me links are allowed", "shake:url"])
+            XCTAssertEqual(Array(flow.calls.suffix(3)), ["detect:\(input)", "alert:Only T.ME, telegram.me links are allowed", "shake:url"])
             XCTAssertTrue(flow.results.isEmpty)
         }
         try flow.edit("url", to: "person@t.me")
-        flow.links["person@t.me"] = .record(["url": "person@t.me", "host": .null])
+        flow.recognize("person@t.me", as: "person@t.me", host: "t.me", user: "person", hasScheme: false)
         XCTAssertTrue(flow.runtime.handle("primary"))
-        XCTAssertEqual(Array(flow.calls.suffix(3)), ["inspect:person@t.me", "alert:Only T.ME, telegram.me links are allowed", "shake:url"])
+        XCTAssertEqual(Array(flow.calls.suffix(3)), ["detect:person@t.me", "alert:Only T.ME, telegram.me links are allowed", "shake:url"])
         XCTAssertTrue(flow.results.isEmpty)
         let url = "https://t.me/Channel"
-        flow.links["T.ME/Channel"] = .record(["url": .string(url), "host": "t.me"])
+        flow.recognize("T.ME/Channel", as: url, host: "T.ME")
         try flow.edit("url", to: "T.ME/Channel")
         XCTAssertTrue(flow.runtime.handle("primary"))
-        XCTAssertEqual(Array(flow.calls.suffix(2)), ["inspect:T.ME/Channel", "done"])
+        XCTAssertEqual(Array(flow.calls.suffix(2)), ["detect:T.ME/Channel", "done"])
         XCTAssertEqual(flow.results, [.record(["text": "Label", "url": .string(url)])])
         XCTAssertEqual(flow.runtime.value(of: "url"), .string("T.ME/Channel"))
     }
@@ -139,7 +139,8 @@ final class InputURLFormatterFlowTests: XCTestCase {
         var runtime: LoomRuntime!
         var calls: [String] = []
         var results: [Value] = []
-        var links: [String: Value] = [:]
+        var links: [String: String] = [:]
+        var authorities: [String: Value] = [:]
 
         init(text: String = "", defaultURL: String? = nil, clipboard: String? = nil, hosts: [String] = []) throws {
             var root = URL(fileURLWithPath: #filePath)
@@ -154,9 +155,13 @@ final class InputURLFormatterFlowTests: XCTestCase {
                 self?.calls.append("clipboard")
                 call.send(args[0].text, [clipboard.map(Value.string) ?? .null])
             }
-            libraries.implement("inputURL.inspect") { [weak self] args in
-                self?.calls.append("inspect:" + args[0].text)
-                return self?.links[args[0].text] ?? .record(["url": .null, "host": .null])
+            libraries.implement("inputURL.detect") { [weak self] args in
+                self?.calls.append("detect:" + args[0].text)
+                return self?.links[args[0].text].map(Value.string) ?? .null
+            }
+            libraries.implement("inputURL.normalize") { args in args[0] }
+            libraries.implement("inputURL.authority") { [weak self] args in
+                self?.authorities[args[0].text] ?? .null
             }
             libraries.implementAction("ui.alert") { [weak self] args, _ in self?.calls.append("alert:" + args[0].text) }
             libraries.implementAction("ui.shake") { [weak self] args, _ in self?.calls.append("shake:" + args[0].text) }
@@ -178,6 +183,11 @@ final class InputURLFormatterFlowTests: XCTestCase {
             runtime = LoomRuntime(document: document, environment: environment, initialState: state, libraries: libraries, trust: .app)
             XCTAssertTrue(runtime.handle("appear"))
             _ = runtime.flush()
+        }
+
+        func recognize(_ candidate: String, as url: String, host: Value, user: Value = .null, hasScheme: Bool = true) {
+            links[candidate] = url
+            authorities[url] = .record(["host": host, "user": user, "hasScheme": .bool(hasScheme)])
         }
 
         func edit(_ id: String, to text: String) throws {

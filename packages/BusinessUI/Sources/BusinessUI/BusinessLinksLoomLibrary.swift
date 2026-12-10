@@ -8,7 +8,6 @@ import TelegramUtils
 import Localization
 import InputDataUI
 import ChatModeTypes
-import MessageTextUtils
 import InputView
 import LoomCore
 import LoomTelegram

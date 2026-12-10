@@ -4,6 +4,7 @@ import Postbox
 import TelegramCore
 import SwiftSignalKit
 import ChatUI
+import TelegramComponents
 import InputDataUI
 import ModelPreviewUI
 import ModelPreviewCore
@@ -62,6 +63,12 @@ func installChatMediaUIHooks() {
         _ = sharedVideoLoader.fetch(for: content).start()
     }
     installChatModelPreviewHooks()
+    ChatComponentsHooks.detachedWindowReservedWidth = DetachedWindowControls.reservedWidth(in:)
+    ChatComponentsHooks.makeSendingClockProgress = { frame, face, hour, minute in
+        let view = SendingClockProgress(frame: frame)
+        view.set(frame: face, hour: hour, minute: minute)
+        return view
+    }
 }
 
 private func installChatModelPreviewHooks() {

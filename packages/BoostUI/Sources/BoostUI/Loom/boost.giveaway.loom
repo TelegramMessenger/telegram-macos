@@ -263,7 +263,7 @@ component Duration(product, separator) {
                 }.alignSelf(.bottom).padding(bottom: 4)
             }.frame(height: 42).fillWidth()
             Text(total).font(size: 13).color(.secondary).lineLimit(1).priority(1)
-        }.padding(h: 14).frame(height: 42).fillWidth().pixelCenter("round")
+        }.padding(h: rowInset).frame(height: 42).fillWidth().pixelCenter("round")
         if separator { RowSeparator().alignSelf(.bottom) }
     }.id("duration-\(product.months)").accessibility(title, role: "radioButton", help: "\(detail), \(total)", value: selected)
         .onTap { months = product.months }
@@ -273,9 +273,9 @@ Screen {
     if setup.ready {
         ZStack { Media("giveaway:scene").frame(width: 340, height: 180) }
             .frame(height: 100).fillWidth().accessibility(role: "none")
-        Text(l10n("Giveaway.Header.Title")).markdown().font(size: 18).color(.text).textAlign(.center).padding(h: 20, v: 3).fillWidth()
+        Text(l10n("Giveaway.Header.Title")).markdown().font(size: 18).color(.text).textAlign(.center).padding(h: pageInset, v: 3).fillWidth()
         Text(l10n(setup.group ? "Giveaway.Header.Text.Group" : "Giveaway.Header.Text"))
-            .markdown().font(size: 13).color(.listGray).textAlign(.center).padding(h: 20, v: 3).fillWidth()
+            .markdown().font(size: 13).color(.listGray).textAlign(.center).padding(h: pageInset, v: 3).fillWidth()
         SectionGap()
 
         if mode == "prepaid" {

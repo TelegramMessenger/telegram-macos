@@ -230,28 +230,36 @@ public struct AIFloatingMorphPlan {
         self.velocity = velocity
         let springs: [AIFloatingSpring] = expanding ? [.position, .position, .width, .height, .roundness, .openness] : Array(repeating: .collapse, count: 6)
         self.springs = springs
-        let tolerances = [0.2, 0.2, 0.2, 0.2, 0.002, 0.002]
-        let a = from.values
-        let b = to.values
-        self.duration = (0 ..< 6).map { springs[$0].settlingTime(displacement: a[$0] - b[$0], velocity: velocity[$0], tolerance: tolerances[$0]) }.max() ?? 0
+        let tolerances: [Double] = [0.2, 0.2, 0.2, 0.2, 0.002, 0.002]
+        let a: [Double] = from.values
+        let b: [Double] = to.values
+        let durations: [Double] = (0 ..< 6).map { (i: Int) -> Double in
+            springs[i].settlingTime(displacement: a[i] - b[i], velocity: velocity[i], tolerance: tolerances[i])
+        }
+        self.duration = durations.max() ?? 0
     }
 
     public func state(at t: Double) -> AIFloatingMorphState {
         if t >= duration {
             return to
         }
-        let a = from.values
-        let b = to.values
-        return AIFloatingMorphState(values: (0 ..< 6).map { b[$0] + springs[$0].solve(t, displacement: a[$0] - b[$0], velocity: velocity[$0]).x })
+        let a: [Double] = from.values
+        let b: [Double] = to.values
+        let values: [Double] = (0 ..< 6).map { (i: Int) -> Double in
+            b[i] + springs[i].solve(t, displacement: a[i] - b[i], velocity: velocity[i]).x
+        }
+        return AIFloatingMorphState(values: values)
     }
 
     public func velocity(at t: Double) -> [Double] {
         if t >= duration {
             return Array(repeating: 0, count: 6)
         }
-        let a = from.values
-        let b = to.values
-        return (0 ..< 6).map { springs[$0].solve(t, displacement: a[$0] - b[$0], velocity: velocity[$0]).v }
+        let a: [Double] = from.values
+        let b: [Double] = to.values
+        return (0 ..< 6).map { (i: Int) -> Double in
+            springs[i].solve(t, displacement: a[i] - b[i], velocity: velocity[i]).v
+        }
     }
 
     public var times: [Double] {

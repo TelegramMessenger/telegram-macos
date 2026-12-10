@@ -1,37 +1,53 @@
 import chatKeyboard
 
-func chatInputKbSingle(kb, n) = n > 0 ? floor((kb.width - 2 * (n - 1)) / n * kb.scale) / kb.scale : 0
-func chatInputKbButtonWidth(kb, row, j) = j == count(row) - 1 ? max(0, kb.width - j * (chatInputKbSingle(kb, count(row)) + 2)) : chatInputKbSingle(kb, count(row))
-func chatInputKbOuter(kb, r, j, row, corner) = corner == "tl" ? (r == 0 && j == 0) : corner == "tr" ? (r == 0 && j == count(row) - 1) : corner == "bl" ? (r == count(kb.rows) - 1 && j == 0) : (r == count(kb.rows) - 1 && j == count(row) - 1)
-func chatInputKbRadius(kb, r, j, row, corner) = chatInputKbOuter(kb, r, j, row, corner) ? kb.radius : 0
+let chatInputKbIcons = ["url": "url", "payment": "payment", "switchInline": "share", "openUserProfile": "profile", "openWebApp": "webapp", "openWebView": "webapp", "copyText": "copy"]
+
+func chatInputKbSpans(title, emojiFileId) = [
+    ["text": "🤡", "emoji": str(emojiFileId), "size": 13, "weight": "regular"],
+    ["text": "  ", "size": 13, "weight": "regular"],
+    ["text": title],
+]
 
 component ChatInputKeyboardPart(key, st) {
     let idp = key == "" ? "" : key + "."
     let kb = st.kb
+    let content = kb.content
     let motion = st.motion
     let revision = kb.revision ?? ""
     VStack(alignment: .leading, spacing: 2) {
-        for entry, r in map(kb.rows, buttons => ["buttons": buttons, "revision": revision]) key "\(entry.revision):\(r)" {
+        for entry, r in map(content.rows, buttons => ["buttons": buttons, "revision": revision]) key "\(entry.revision):\(r)" {
             let row = entry.buttons
+            let columns = count(row)
+            let singleWidth = columns > 0 ? floor((kb.width - 2 * (columns - 1)) / columns * kb.scale) / kb.scale : 0
+            let topRadius = r == 0 ? kb.radius : 0
+            let bottomRadius = r == count(content.rows) - 1 ? kb.radius : 0
             HStack(spacing: 2) {
                 for b, j in row key j {
+                    let last = j == columns - 1
+                    let width = last ? max(0, kb.width - j * (singleWidth + 2)) : singleWidth
+                    let textWidth = max(0, width - 8)
+                    let style = content.styles[b.style]
+                    let bg = style.fill ?? content.track
+                    let fg = style == nil ? content.text : (style.lightness > 0.8 ? "black" : "white")
+                    let icon = b.singleEmojiURL ? nil : chatInputKbIcons[b.action]
                     ZStack(alignment: .topTrailing) {
                         HStack(spacing: 0) {
-                            if b.emoji != "" {
-                                Text(spans: b.spans).font(size: 12, weight: .semibold).color(b.fg).textAlign(.center).lineLimit(1).lineBreak(.middle).frame(maxWidth: max(0, chatInputKbButtonWidth(kb, row, j) - 8))
+                            if b.emojiFileId != nil {
+                                Text(spans: chatInputKbSpans(b.title, b.emojiFileId)).font(size: 12, weight: .semibold).color(fg).textAlign(.center).lineLimit(1).lineBreak(.middle).frame(maxWidth: textWidth)
                             } else {
-                                Text(b.title).font(size: 12, weight: .semibold).color(b.fg).textAlign(.center).lineLimit(1).lineBreak(.middle).frame(maxWidth: max(0, chatInputKbButtonWidth(kb, row, j) - 8))
+                                Text(b.title).font(size: 12, weight: .semibold).color(fg).textAlign(.center).lineLimit(1).lineBreak(.middle).frame(maxWidth: textWidth)
                             }
-                        }.frame(width: chatInputKbButtonWidth(kb, row, j), height: 34).pixelCenter("round")
-                        if b.icon != "" {
-                            Image(b.icon).frame(width: b.iconWidth, height: b.iconHeight).margin(top: 5, trailing: 5).animation(motion)
+                        }.frame(width: width, height: 34).pixelCenter("round")
+                        if icon != nil {
+                            let size = content.icons[icon]
+                            Image(content.iconPrefix + icon).frame(width: size.width, height: size.height).margin(top: 5, trailing: 5).animation(motion)
                         }
                     }
                     .id(idp + "b\(r)_\(j)")
-                    .frame(width: chatInputKbButtonWidth(kb, row, j), height: 34)
+                    .frame(width: width, height: 34)
                     .animation(motion)
-                    .background(b.bg)
-                    .cornerRadius(topLeading: chatInputKbRadius(kb, r, j, row, "tl"), topTrailing: chatInputKbRadius(kb, r, j, row, "tr"), bottomLeading: chatInputKbRadius(kb, r, j, row, "bl"), bottomTrailing: chatInputKbRadius(kb, r, j, row, "br"), curve: "continuous")
+                    .background(bg)
+                    .cornerRadius(topLeading: j == 0 ? topRadius : 0, topTrailing: last ? topRadius : 0, bottomLeading: j == 0 ? bottomRadius : 0, bottomTrailing: last ? bottomRadius : 0, curve: "continuous")
                     .clip()
                     .pressScale(0.97)
                     .accessibility(b.title, role: "button")

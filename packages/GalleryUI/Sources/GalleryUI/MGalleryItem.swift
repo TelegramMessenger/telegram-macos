@@ -12,12 +12,10 @@ import TelegramUtils
 import ChatModeTypes
 import ChatHistoryModel
 import LocalAnimations
-import TelegramMediaUtils
-import TelegramMedia
-import AvatarUI
+import TelegramMediaImages
+import MediaFetchPolicy
+import MediaFileSaving
 import MessageUtils
-import InstantPageUI
-import SecureIdUtils
 import ColorPalette
 import InAppSettings
 import FoundationUtils
@@ -118,7 +116,7 @@ public func ==(lhs: GalleryEntry, rhs: GalleryEntry) -> Bool {
         }
     case let .secureIdDocument(lhsEntry, lhsIndex):
         if case let .secureIdDocument(rhsEntry, rhsIndex) = rhs {
-            return lhsEntry.document.isEqual(to: rhsEntry.document) && lhsIndex == rhsIndex
+            return lhsEntry.isDocumentEqual(to: rhsEntry) && lhsIndex == rhsIndex
         } else {
             return false
         }
@@ -146,8 +144,8 @@ public enum GalleryEntry : Comparable, Identifiable {
     case message(ChatHistoryEntry)
     case photo(index:Int, stableId:AnyHashable, photo:TelegramMediaImage, reference: TelegramMediaImageReference?, peer: Peer, message: Message?, date: TimeInterval, caption: String?, publicPhoto: TelegramMediaImage?)
     case media(Media, Int, Message)
-    case instantMedia(InstantPageMedia, Message?)
-    case secureIdDocument(SecureIdDocumentValue, Int)
+    case instantMedia(GalleryInstantMedia, Message?)
+    case secureIdDocument(GallerySecureIdDocument, Int)
     public var stableId: AnyHashable {
         switch self {
         case let .message(entry):
@@ -302,7 +300,7 @@ public enum GalleryEntry : Comparable, Identifiable {
         case let .media(media, _, _):
             return "media_\(media.id?.id ?? 0)"
         case let .secureIdDocument(document, _):
-            return "secureId: \(document.document.id.hashValue)"
+            return "secureId: \(document.documentIdHashValue)"
         }
     }
     

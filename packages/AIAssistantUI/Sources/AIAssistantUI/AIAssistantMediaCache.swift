@@ -3,9 +3,8 @@ import Postbox
 import TelegramCore
 import SwiftSignalKit
 import LocalAgent
-import TelegramMediaUtils
 
-public final class AIAssistantMediaResource: LocalMediaBoxResource {
+public final class AIAssistantMediaResource: TelegramMediaResource {
     private let digest: String
     public let size: Int64? = nil
 

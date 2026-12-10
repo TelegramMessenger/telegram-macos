@@ -1,7 +1,7 @@
 import AppKit
 import CoreText
 import XCTest
-import InstantPageUI
+import InstantPageRendering
 import LoomUI
 import Postbox
 import TelegramCore
@@ -198,6 +198,25 @@ final class ChatLoomDrawnRichTextTests: XCTestCase {
             if case let .anchor(id, _) = piece { return id }
             return nil
         }
+    }
+
+    func testCodeBlockHeadersAreCopyAnchorsForTheirOwnText() throws {
+        let origin = CGPoint(x: 10, y: 20)
+        let (layout, theme) = self.layout([
+            .preformatted(text: .plain("let x = 1"), language: "swift"),
+            .details(title: .plain("More"), blocks: [.preformatted(text: .plain("print(x)"), language: "swift")], expanded: true),
+            .preformatted(text: .plain("no header"), language: nil)
+        ])
+        var content = ChatLoomDrawnRichTextContent(theme: theme)
+        XCTAssertTrue(content.map(layout, at: origin))
+        let codeAnchors = content.pieces.compactMap { piece -> (String, CGRect)? in
+            if case let .anchor(id, frame) = piece, id.hasPrefix("richtext:code:") { return (id, frame) }
+            return nil
+        }
+        XCTAssertEqual(codeAnchors.map(\.0), ["richtext:code:0", "richtext:code:1"])
+        XCTAssertEqual(content.codes, ["let x = 1", "print(x)"])
+        guard case let .codeBlock(first)? = layout.items.first else { return XCTFail("the first item is not a code block") }
+        XCTAssertEqual(codeAnchors[0].1, CGRect(x: first.frame.minX + origin.x, y: first.frame.minY + origin.y, width: first.frame.width, height: first.headerHeight))
     }
 
     func testCollapsedDetailsDrawTitleAndADownChevron() throws {
@@ -438,5 +457,39 @@ final class ChatLoomDrawnRichTextTests: XCTestCase {
         let entries = texts(rich).map(\.0)
         XCTAssertEqual(entries.filter(\.isListMarker).count, 2)
         XCTAssertEqual(entries.filter { !$0.isListMarker }.map { $0.string.string }, ["One", "Two", "After"])
+    }
+
+    func testButtonsCodeHeadersAndDetailsTitlesAreNotSelectableAndExcludeInlineButtons() throws {
+        let payload = MemoryBuffer(data: Data("tap".utf8))
+        let rowButton = InstantPageButton(text: .plain("Real Estate"), action: .callback(requiresPassword: false, data: payload), color: nil)
+        let inlineButton = InstantPageButton(text: .plain("Open"), action: .callback(requiresPassword: false, data: payload), color: nil)
+        let blocks: [InstantPageBlock] = [
+            .buttonRow(alignment: .justify, buttons: [rowButton]),
+            .paragraph(.concat([.plain("Before "), .textButton(inlineButton), .plain(" after")])),
+            .preformatted(text: .plain("let x = 1"), language: "swift"),
+            .details(title: .plain("Summary"), blocks: [.paragraph(.plain("Expanded body"))], expanded: true)
+        ]
+        let rich = try XCTUnwrap(content(blocks, origin: .zero))
+        let entries = texts(rich)
+        let byString: (String) -> (ChatLoomDrawnRichTextHost.Entry, CGPoint)? = { target in
+            entries.first { $0.0.string.string == target }
+        }
+        XCTAssertEqual(byString("Real Estate")?.0.isSelectable, false)
+        XCTAssertEqual(byString("Open")?.0.isSelectable, false)
+        XCTAssertEqual(byString("swift")?.0.isSelectable, false)
+        XCTAssertEqual(byString("Summary")?.0.isSelectable, false)
+        XCTAssertEqual(byString("let x = 1")?.0.isSelectable, true)
+        XCTAssertEqual(byString("Expanded body")?.0.isSelectable, true)
+
+        let paragraph = try XCTUnwrap(entries.first { $0.0.string.string.contains("Before ") })
+        XCTAssertTrue(paragraph.0.isSelectable)
+        XCTAssertEqual(paragraph.0.excludedRects.count, 1)
+        let excluded = try XCTUnwrap(paragraph.0.excludedRects.first)
+        let placeholder = try XCTUnwrap(ChatLoomDrawnRichTextHost.placeholder(paragraph.0))
+        let hover = ChatLoomDrawnRowInteraction.HoverText(frame: CGRect(origin: paragraph.1, size: paragraph.0.size), layout: placeholder, selectable: true, richText: paragraph.0)
+        let buttonPoint = CGPoint(x: hover.frame.minX + excluded.midX, y: hover.frame.minY + excluded.midY)
+        let textPoint = CGPoint(x: hover.frame.minX + 6, y: hover.frame.minY + excluded.midY)
+        XCTAssertEqual(ChatLoomDrawnRowInteraction.cursor(at: textPoint, over: [hover]), .iBeam)
+        XCTAssertEqual(ChatLoomDrawnRowInteraction.cursor(at: buttonPoint, over: [hover]), .arrow)
     }
 }

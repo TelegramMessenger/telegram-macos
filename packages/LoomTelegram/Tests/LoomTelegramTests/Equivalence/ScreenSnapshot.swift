@@ -43,6 +43,7 @@ final class ScreenObservations {
     var finish: (() -> Void)?
     var scheduled = false
     var dismissed = false
+    var hostPresentation: ((Document) -> [String: Value])?
 
     func call(_ name: String, _ arguments: [Value]) {
         if name == "ui.done" { dismissed = true }
@@ -166,7 +167,7 @@ struct ScreenSnapshot {
             })
         }
 
-        let (original, _) = try fresh()
+        let (original, observations) = try fresh()
         func targets(_ root: Element) throws -> [String: Element] {
             var elements: [String: Element] = [:]
             var nestedTapCounts: [String: Int] = [:]
@@ -254,6 +255,7 @@ struct ScreenSnapshot {
         var result: [String: Any] = ["title": environment.localized(document.title), "meta": document.meta.dictionary.mapValues(\.json),
                                      "tree": tree, "interactions": interactions]
         if !example.observedSlots.isEmpty { result["state"] = try observedState(original.runtime) }
+        if let presentation = observations.hostPresentation { result["hostPresentation"] = presentation(document).mapValues(\.json) }
         return result
     }
 

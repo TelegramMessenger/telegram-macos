@@ -14,3 +14,119 @@ test "RTL renders localized chat titles" {
     scenario("rtl")
     expect(contains(element("chat-1").text, "فريق التصميم"))
 }
+
+test "all chats and custom folders render their original empty captions" {
+    set(rows: ["head": [["id": "empty", "kind": "empty", "height": 360,
+                         "spokenText": "**You have no chats yet**\nStart messaging by clicking the pencil button in the top right corner or go to the Contacts section."]], "pinned": [], "rest": []])
+    expect(element("empty-sticker").exists)
+    expect(element("empty-text").text == "**You have no chats yet**\nStart messaging by clicking the pencil button in the top right corner or go to the Contacts section.")
+    set(rows: ["head": [["id": "empty", "kind": "empty", "height": 360, "isFolder": true,
+                         "spokenText": "**No chats currently match this folder.**\n\nEdit Folder"]], "pinned": [], "rest": []])
+    expect(element("empty-text").text == "**No chats currently match this folder.**\n\n[Edit Folder](filter)")
+    handle("emptyLink", args: ["empty", "filter"])
+    expectCall("chatListChrome.emptyLink", args: ["empty", "filter"])
+}
+
+test "only forum creators get the actions and compact layout suppresses them" {
+    set(rows: ["head": [["id": "empty", "kind": "empty", "height": 360, "isForum": true, "isCreator": false,
+                         "spokenText": "No Topics here yet"]], "pinned": [], "rest": []])
+    expect(element("empty-text").text == "No Topics here yet")
+    expect(!element("empty-create-topic").exists && !element("empty-disable-forum").exists)
+    set(rows: ["head": [["id": "empty", "kind": "empty", "height": 360, "isForum": true, "isCreator": true,
+                         "spokenText": "No Topics here yet"]], "pinned": [], "rest": []])
+    expect(element("empty-create-topic").visible && element("empty-disable-forum").visible)
+    tap("empty-create-topic")
+    tap("empty-disable-forum")
+    expectCall("chatListChrome.createTopic", args: ["empty"])
+    expectCall("chatListChrome.disableForum", args: ["empty"])
+    set(rows: ["head": [["id": "empty", "kind": "empty", "height": 360, "isForum": true, "isCreator": true, "compactLayout": true]], "pinned": [], "rest": []])
+    expect(!element("empty-text").exists && !element("empty-sticker").exists)
+    expect(!element("empty-create-topic").exists && !element("empty-disable-forum").exists)
+    set(rows: ["head": [["id": "empty", "kind": "empty", "height": 360, "isFolder": true, "isForum": true, "isCreator": true, "hideContent": true]], "pinned": [], "rest": []])
+    expect(!element("empty-text").exists && !element("empty-sticker").exists)
+    expect(element("empty-create-topic").visible && element("empty-disable-forum").visible)
+}
+
+test "the folder loading sticker hides in compact mode while all chats keeps its spinner" {
+    set(rows: ["head": [["id": "loading", "kind": "loading", "height": 360, "isFolder": true]], "pinned": [], "rest": []])
+    expect(element("loading-sticker").exists)
+    expect(element("loading-text").text == "**Adding Chats**\nPlease wait a few moments while\nwe fill this folder for you...")
+    expect(!element("loading-spinner").exists)
+    set(viewportWidth: 70)
+    expect(!element("loading-sticker").exists && !element("loading-text").exists)
+    set(rows: ["head": [["id": "loading", "kind": "loading", "height": 360, "isFolder": false]], "pinned": [], "rest": []])
+    expect(element("loading-spinner").visible)
+    expect(!element("loading-sticker").exists && !element("loading-text").exists)
+}
+
+test "grace fallback preserves strings and close availability" {
+    set(rows: ["head": [["id": "grace", "kind": "graceBanner", "height": 78, "close": true, "fill": "card", "stroke": "separator"]], "pinned": [], "rest": []])
+    expect(element("grace-card").text == "⚠️ Your Premium subscription is expiring! Don't lose access to exclusive features.")
+    tap("grace-card", x: 20, y: 10)
+    expectCall("chatListChrome.bannerOpen", args: ["grace"])
+    tap("grace-close")
+    expectCall("chatListChrome.bannerClose", args: ["grace"])
+    set(rows: ["head": [["id": "grace", "kind": "graceBanner", "height": 78, "close": false, "fill": "card", "stroke": "separator"]], "pinned": [], "rest": []])
+    expect(!element("grace-close").exists)
+}
+
+test "session fallback formats RTL and missing account details and preserves action arguments" {
+    set(rows: ["head": [["id": "session", "kind": "session", "height": 120, "device": "Mac", "location": "دبي",
+                         "fill": "card", "stroke": "separator", "acceptColor": "accent", "revokeColor": "destructive"]], "pinned": [], "rest": []])
+    expect(element("session").text == "Someone just got access to your messages! We detected a new login to your account from Mac, دبي. Is it you? Yes, it's me No, it's not me!")
+    handle("sessionAccept", args: ["session"])
+    handle("sessionRevoke", args: ["session"])
+    expectCall("chatListChrome.sessionAccept", args: ["session"])
+    expectCall("chatListChrome.sessionRevoke", args: ["session"])
+    set(rows: ["head": [["id": "session", "kind": "session", "height": 120, "device": "", "location": "",
+                         "fill": "card", "stroke": "separator", "acceptColor": "accent", "revokeColor": "destructive"]], "pinned": [], "rest": []])
+    expect(contains(element("session").text, "We detected a new login to your account from , . Is it you?"))
+}
+
+test "notice variants retain their row actions and unknown row kinds render nothing" {
+    set(rows: ["head": [
+        ["id": "update", "kind": "notice", "folderUpdate": true, "height": 60, "title": "12 New Chats Available", "titleColor": "accent", "fill": "card", "pressFill": "disabledTrack"],
+        ["id": "auction", "kind": "notice", "height": 60, "title": [["text": "Active auction"]], "info": [["text": "You are winning"]],
+         "titleHeight": 19, "label": "Active auction", "auctionStatusValue": "You are winning", "buttonFill": "accent", "buttonPress": "accent", "buttonInk": "card", "fill": "card"],
+        ["id": "unknown", "kind": "unknown", "height": 60]
+    ], "pinned": [], "rest": []])
+    expect(element("update").text == "12 New Chats Available")
+    expect(contains(element("auction").text, "Active auction"))
+    expect(contains(element("auction").text, "View"))
+    tap("update", x: 20, y: 18)
+    tap("auction", x: 20, y: 18)
+    expectCall("chatListChrome.bannerOpen", args: ["update"])
+    expectCall("chatList.open", args: ["auction"])
+    expect(!element("unknown").exists)
+}
+
+test "a long RTL custom banner caption stays intact" {
+    set(rows: ["head": [["id": "custom", "kind": "banner", "height": 92,
+                         "title": [["text": "A very long title for the account notice / تنبيه الحساب"]],
+                         "info": [["text": "Details"]], "close": true, "icon": "", "fill": "card", "stroke": "separator",
+                         "label": "A very long title for the account notice / تنبيه الحساب"]], "pinned": [], "rest": []])
+    expect(element("custom").text == "A very long title for the account notice / تنبيه الحساب Details")
+    set(textAction: [
+        "title": ["spans": [["text": "A very long title for the account notice / تنبيه الحساب"]], "width": 310, "height": 17],
+        "info": ["spans": [["text": "Details"]], "width": 30, "height": 17],
+        "height": 92, "label": "A very long title for the account notice / تنبيه الحساب", "value": "Details"
+    ])
+    tap("custom-card", x: 20, y: 16)
+    expectCall("chatListChrome.bannerOpen", args: ["custom"])
+}
+
+test "birthday menus still require an avatar and keep the birthday row argument" {
+    set(rows: ["head": [["id": "birthday", "kind": "birthday", "height": 60, "avatars": [], "fill": "card", "stroke": "separator"]], "pinned": [], "rest": []])
+    menu("birthday")
+    expectCall("chatList.menu", args: ["birthday"], count: 0)
+    set(rows: ["head": [["id": "birthday", "kind": "birthday", "height": 60, "avatars": ["peerContent:30:8:0:8589934636"],
+                         "fill": "card", "stroke": "separator"]], "pinned": [], "rest": []])
+    menu("birthday")
+    expectCall("chatList.menu", args: ["birthday"])
+    set(rows: ["head": [["id": "birthday", "kind": "birthday", "height": 60, "avatars": ["peerContent:30:8:0:8589934636", "peerContent:30:8:0:8589934636"],
+                         "fill": "card", "stroke": "separator"]], "pinned": [], "rest": []])
+    menu("birthday")
+    expectCall("chatList.menu", args: ["birthday"], count: 2)
+    tap("birthday-open")
+    expectCall("chatListChrome.bannerOpen", args: ["birthday"])
+}

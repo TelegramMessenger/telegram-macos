@@ -34,8 +34,8 @@ final class MenuPresenterTests: XCTestCase {
         return (window, view)
     }
 
-    func click(_ window: NSWindow, _ type: NSEvent.EventType = .rightMouseDown, eventNumber: Int = 0) -> NSEvent {
-        NSEvent.mouseEvent(with: type, location: NSPoint(x: 100, y: 300), modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: eventNumber, clickCount: 1, pressure: 1)!
+    func click(_ window: NSWindow, _ type: NSEvent.EventType = .rightMouseDown, at point: NSPoint = NSPoint(x: 100, y: 300), eventNumber: Int = 0) -> NSEvent {
+        NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: eventNumber, clickCount: 1, pressure: 1)!
     }
 
     func key(_ code: UInt16, _ chars: String = "", flags: NSEvent.ModifierFlags = [], window: NSWindow) -> NSEvent {
@@ -54,6 +54,10 @@ final class MenuPresenterTests: XCTestCase {
         DispatchQueue.main.async { drained = true }
         pump(until: { drained }, timeout: timeout)
         XCTAssertTrue(drained)
+    }
+
+    func screenFrame(_ view: NSView) throws -> NSRect {
+        try XCTUnwrap(view.window).convertToScreen(view.convert(view.bounds, to: nil))
     }
 
     func presenter(_ entries: [LoomMenuEntry]) -> LoomMenuPresenter {
@@ -91,7 +95,7 @@ final class MenuPresenterTests: XCTestCase {
         let panel = try XCTUnwrap(menu.levels.first?.surface.panel)
         XCTAssertEqual(panel.frame.width, LoomMenuLayout.minWidth)
         XCTAssertEqual(panel.frame.height, 28 * 2 + 10)
-        XCTAssertEqual(menu.levels.first?.window.frame.size, NSSize(width: 140, height: 106))
+        XCTAssertEqual(menu.levels.first?.frame.size, NSSize(width: 140, height: 106))
         menu.close()
     }
 
@@ -148,7 +152,7 @@ final class MenuPresenterTests: XCTestCase {
         let animation = try XCTUnwrap(level.surface.panel.layer?.animation(forKey: "bubbleScale") as? CAKeyframeAnimation)
         let transform = try XCTUnwrap(animation.values?.first as? NSValue).caTransform3DValue
         let trigger = window.convertPoint(toScreen: event.locationInWindow)
-        let frame = level.window.frame
+        let frame = level.frame
         let scaleDelta = 1 - LoomMenuPanel.appearScale
         XCTAssertEqual(transform.m41, scaleDelta * (trigger.x - frame.minX - LoomMenuSurface.inset), accuracy: 0.001)
         XCTAssertEqual(transform.m42, scaleDelta * (trigger.y - frame.minY - LoomMenuSurface.inset), accuracy: 0.001)
@@ -158,7 +162,7 @@ final class MenuPresenterTests: XCTestCase {
         let (window, view) = host()
         let anchor = presenter([entry("Copy")])
         anchor.show(event: click(window), from: view)
-        let positionedFrame = try XCTUnwrap(anchor.levels.first?.window.frame)
+        let positionedFrame = try XCTUnwrap(anchor.levels.first?.frame)
         anchor.close()
 
         let menu = presenter([entry("Copy")])
@@ -174,12 +178,133 @@ final class MenuPresenterTests: XCTestCase {
         let level = try XCTUnwrap(menu.levels.first)
         let animation = try XCTUnwrap(level.surface.panel.layer?.animation(forKey: "bubbleScale") as? CAKeyframeAnimation)
         let transform = try XCTUnwrap(animation.values?.first as? NSValue).caTransform3DValue
-        XCTAssertEqual(level.window.frame, positionedFrame)
+        XCTAssertEqual(level.frame, positionedFrame)
         let scaleDelta = 1 - LoomMenuPanel.appearScale
         XCTAssertEqual(transform.m41, scaleDelta * (cursor.x - positionedFrame.minX - LoomMenuSurface.inset), accuracy: 0.001)
         XCTAssertEqual(transform.m42, scaleDelta * (cursor.y - positionedFrame.minY - LoomMenuSurface.inset), accuracy: 0.001)
         let accessoryWindow = try XCTUnwrap(accessory.window)
         XCTAssertEqual(accessoryCursor, accessory.convert(accessoryWindow.convertPoint(fromScreen: cursor), from: nil))
+    }
+
+    func testEveryLevelIsAHostSubviewLedByItsSurfaceAtTheLevelFrame() throws {
+        let (window, view) = host()
+        let menu = presenter([entry("Copy")])
+        menu.topPanel = LoomMenuPresenter.TopPanel(view: NSView(frame: NSRect(x: 0, y: 0, width: 180, height: 60)))
+        menu.show(event: click(window), from: view)
+        defer { menu.close() }
+        let host = try XCTUnwrap(menu.windows.first)
+        let content = try XCTUnwrap(host.contentView)
+        let rects = content.subviews.filter { $0.subviews.first is LoomMenuSurface }.map { host.convertToScreen($0.convert($0.bounds, to: nil)) }
+        XCTAssertEqual(rects, menu.levels.map(\.frame))
+    }
+
+    func testHostFitsTheTopPanelAndSubmenuUntilItsFadeFinishes() throws {
+        let (window, view) = host()
+        defer { window.close() }
+        let source = NSObject()
+        var more = entry("More", submenu: [entry("A wider submenu item")])
+        more.source = source
+        let menu = presenter([more])
+        let strip = NSView(frame: NSRect(x: 0, y: 0, width: 240, height: 60))
+        menu.topPanel = .init(view: strip)
+        menu.show(event: click(window), from: view)
+        defer { menu.close() }
+        let root = try XCTUnwrap(menu.levels.first)
+        let frame = root.frame
+        let accessory = try screenFrame(XCTUnwrap(strip.superview))
+        let margin = LoomMenuShadowLayer.inset
+        let initial = frame.union(accessory).insetBy(dx: -margin, dy: -margin).integral
+        XCTAssertEqual(root.window.frame, initial)
+
+        menu.presentSubmenu(from: root, row: 0)
+        XCTAssertEqual(menu.levels.count, 2)
+        let child = try XCTUnwrap(menu.levels.last)
+        XCTAssertTrue(child.window === root.window)
+        XCTAssertEqual(root.frame, frame)
+        XCTAssertEqual(try screenFrame(XCTUnwrap(strip.superview)), accessory)
+        let expanded = frame.union(accessory).union(child.frame).insetBy(dx: -margin, dy: -margin).integral
+        XCTAssertGreaterThan(expanded.width, initial.width)
+        XCTAssertEqual(root.window.frame, expanded)
+        menu.update(source: source, entries: [])
+        XCTAssertEqual(menu.levels.count, 1)
+        XCTAssertEqual(root.window.frame, expanded)
+        pump(until: { child.root.superview == nil })
+        XCTAssertEqual(root.window.frame, initial)
+        XCTAssertEqual(root.frame, frame)
+    }
+
+    func testOutsideClicksScrollAndHoverReachTheParentInItsOwnCoordinates() throws {
+        final class ParentWindow: NSWindow {
+            var input: [NSEvent] = []
+            override func sendEvent(_ event: NSEvent) {
+                switch event.type {
+                case .leftMouseDown, .leftMouseUp, .scrollWheel, .mouseMoved:
+                    input.append(event)
+                default:
+                    super.sendEvent(event)
+                }
+            }
+        }
+        let parent = ParentWindow(contentRect: NSRect(x: 200, y: 200, width: 600, height: 400),
+                                  styleMask: .titled, backing: .buffered, defer: false)
+        parent.isReleasedWhenClosed = false
+        parent.level = .floating
+        parent.orderFrontRegardless()
+        defer { parent.close() }
+        let view = try XCTUnwrap(parent.contentView)
+        enum Location: CaseIterable { case beyondHost, shadow, accessoryMargin }
+        for position in Location.allCases {
+            let menu = presenter([entry("Copy")])
+            let strip = NSView(frame: NSRect(x: 0, y: 0, width: 240, height: 60))
+            menu.topPanel = .init(view: strip, extra: 40)
+            menu.show(event: click(parent), from: view)
+            defer { menu.close() }
+            let level = try XCTUnwrap(menu.levels.first)
+            let host = level.window
+            let screen: NSPoint
+            switch position {
+            case .beyondHost:
+                screen = NSPoint(x: host.frame.maxX + 15, y: level.frame.midY)
+            case .shadow:
+                screen = NSPoint(x: level.frame.minX + 10, y: level.frame.minY + 5)
+            case .accessoryMargin:
+                let accessory = try screenFrame(XCTUnwrap(strip.superview))
+                screen = NSPoint(x: accessory.maxX - 5, y: accessory.minY + 5)
+                XCTAssertFalse(try screenFrame(strip).contains(screen))
+            }
+            XCTAssertEqual(host.frame.contains(screen), position != .beyondHost)
+            XCTAssertFalse(level.contains(screen))
+            let below = position == .beyondHost ? 0 : host.windowNumber
+            pump(until: { NSWindow.windowNumber(at: screen, belowWindowWithWindowNumber: below) == parent.windowNumber })
+            XCTAssertEqual(NSWindow.windowNumber(at: screen, belowWindowWithWindowNumber: below), parent.windowNumber)
+            let sender = position == .beyondHost ? parent : host
+            let location = sender.convertPoint(fromScreen: screen)
+            let moved = click(sender, .mouseMoved, at: location)
+            let cg = try XCTUnwrap(moved.cgEvent?.copy())
+            cg.type = .scrollWheel
+            cg.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
+            cg.setIntegerValueField(.scrollWheelEventScrollPhase, value: 2)
+            cg.setIntegerValueField(.scrollWheelEventPointDeltaAxis1, value: -13)
+            cg.setIntegerValueField(.scrollWheelEventPointDeltaAxis2, value: 5)
+            let wheel = try XCTUnwrap(NSEvent(cgEvent: cg))
+            parent.input.removeAll()
+            NSApp.sendEvent(moved)
+            NSApp.sendEvent(wheel)
+            XCTAssertFalse(menu.isClosed)
+            NSApp.sendEvent(click(sender, .leftMouseDown, at: location))
+            NSApp.sendEvent(click(sender, .leftMouseUp, at: location))
+            XCTAssertTrue(menu.isClosed)
+            XCTAssertEqual(parent.input.map(\.type), [.mouseMoved, .scrollWheel, .leftMouseDown, .leftMouseUp])
+            let receivedWheel = try XCTUnwrap(parent.input.first { $0.type == .scrollWheel })
+            XCTAssertTrue(receivedWheel.hasPreciseScrollingDeltas)
+            XCTAssertEqual(receivedWheel.phase, .changed)
+            XCTAssertEqual(receivedWheel.scrollingDeltaX, 5)
+            XCTAssertEqual(receivedWheel.scrollingDeltaY, -13)
+            for received in parent.input {
+                XCTAssertTrue(received.window === parent)
+                XCTAssertEqual(received.locationInWindow, parent.convertPoint(fromScreen: screen))
+            }
+        }
     }
 
     func testAnotherRightClickPassesThroughAndRetiresTheOldMenuImmediately() throws {
@@ -202,7 +327,7 @@ final class MenuPresenterTests: XCTestCase {
         previous.topPanel = LoomMenuPresenter.TopPanel(view: NSView(frame: NSRect(x: 0, y: 0, width: 180, height: 60)))
         previous.show(event: click(window), from: view)
         let oldWindows = previous.windows
-        XCTAssertEqual(oldWindows.count, 2)
+        XCTAssertEqual(oldWindows.count, 1)
         previous.close()
         XCTAssertTrue(oldWindows.allSatisfy { $0.contentView != nil })
 
@@ -322,9 +447,11 @@ final class MenuPresenterTests: XCTestCase {
         XCTAssertNil(menu.handle(key(51, "\u{7f}", window: window)))
         XCTAssertNotNil(menu.handle(key(48, "\t", window: otherWindow)))
         let reactionWindow = try XCTUnwrap(menu.topPanelWindow)
-        XCTAssertNotNil(menu.handle(click(reactionWindow, .leftMouseDown)))
+        let strip = try XCTUnwrap(menu.topPanel?.view)
+        let point = strip.convert(NSPoint(x: strip.bounds.midX, y: strip.bounds.midY), to: nil)
+        XCTAssertNotNil(menu.handle(click(reactionWindow, .leftMouseDown, at: point)))
         LoomMenuPresenter.keepOpenOnNextMouseUp()
-        XCTAssertNotNil(menu.handle(click(reactionWindow, .leftMouseUp)))
+        XCTAssertNotNil(menu.handle(click(reactionWindow, .leftMouseUp, at: point)))
         XCTAssertFalse(menu.isClosed)
 
         XCTAssertNil(menu.handle(key(125, window: window)))
@@ -442,7 +569,8 @@ final class MenuPresenterTests: XCTestCase {
         XCTAssertNotNil(menu.handle(click(window, .rightMouseUp)))
         XCTAssertFalse(menu.isClosed)
         XCTAssertNotNil(menu.handle(click(window, .leftMouseDown)))
-        XCTAssertNil(menu.handle(click(window, .leftMouseUp)))
+        let up = click(window, .leftMouseUp)
+        XCTAssertTrue(menu.handle(up) === up)
         XCTAssertTrue(menu.isClosed)
     }
 
@@ -528,7 +656,7 @@ final class MenuPresenterTests: XCTestCase {
         let copy = try XCTUnwrap(controls.first { $0.sources.contains { $0.hasPrefix("lottie:menu_copy") } })
         let delete = try XCTUnwrap(controls.first { $0.sources.contains { $0.hasPrefix("lottie:menu_delete") } })
         XCTAssertEqual(copy.sources.last, "lottie:menu_copy:menu")
-        XCTAssertEqual(copy.tint, ColorRef(string: "text"))
+        XCTAssertEqual(copy.tint, ColorRef(string: "text@0.85"))
         XCTAssertEqual(delete.tint, ColorRef(string: "secondary@0.75"))
         XCTAssertEqual(try textX(level.content, 1), try textX(level.content, 0))
         XCTAssertEqual(try textX(level.content, 5), try textX(level.content, 0))
@@ -688,18 +816,21 @@ final class MenuPresenterTests: XCTestCase {
         menu.show(event: click(window), from: view)
         let root = try XCTUnwrap(menu.levels.first)
         let panel = try XCTUnwrap(menu.topPanelWindow)
-        let rect = root.window.frame
-        XCTAssertEqual(panel.frame, NSRect(x: rect.maxX - 260 + 40, y: rect.maxY - 25 - 40, width: 260, height: 110))
-        XCTAssertEqual(LoomMenuPresenter.topPanelFrame(menu: rect, size: strip.frame.size, extra: 40), panel.frame)
+        let rect = root.frame
+        let stripFrame = try screenFrame(XCTUnwrap(strip.superview))
+        XCTAssertEqual(stripFrame, NSRect(x: rect.maxX - 260 + 40 - LoomMenuSurface.inset, y: rect.maxY - 25 - 40, width: 260, height: 110))
+        XCTAssertEqual(LoomMenuPresenter.topPanelFrame(menu: rect, size: strip.frame.size, extra: 40), stripFrame)
         XCTAssertEqual(strip.frame.origin, NSPoint(x: 0, y: 40))
         XCTAssertTrue(strip.window === panel)
         XCTAssertEqual(backdrop, root.surface.panel.bounds.height)
         XCTAssertTrue(menu.windows.contains { $0 === panel })
-        let inside = NSEvent.mouseEvent(with: .leftMouseDown, location: NSPoint(x: 20, y: 60), modifierFlags: [], timestamp: 0, windowNumber: panel.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
+        let point = panel.convertPoint(fromScreen: NSPoint(x: stripFrame.minX + 20, y: stripFrame.minY + 60))
+        let inside = NSEvent.mouseEvent(with: .leftMouseDown, location: point, modifierFlags: [], timestamp: 0, windowNumber: panel.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
         XCTAssertNotNil(menu.handle(inside))
         XCTAssertFalse(menu.isClosed)
-        LoomMenuPresenter.keepOpenOnNextMouseUp()
-        let up = NSEvent.mouseEvent(with: .leftMouseUp, location: NSPoint(x: 20, y: 60), modifierFlags: [], timestamp: 0, windowNumber: panel.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
+        LoomMenuPresenter.keepOpenOnNextMouseUp(for: strip)
+        LoomMenuPresenter.keepOpenOnNextMouseUp(for: view)
+        let up = NSEvent.mouseEvent(with: .leftMouseUp, location: point, modifierFlags: [], timestamp: 0, windowNumber: panel.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
         XCTAssertNotNil(menu.handle(up))
         drainMainQueue()
         XCTAssertFalse(menu.isClosed)
@@ -721,13 +852,13 @@ final class MenuPresenterTests: XCTestCase {
         let panel = try XCTUnwrap(menu.topPanelWindow)
         let trigger = window.convertPoint(toScreen: event.locationInWindow)
         XCTAssertEqual(cursor, strip.convert(panel.convertPoint(fromScreen: trigger), from: nil))
-        XCTAssertNil(panel.contentView?.layer?.animation(forKey: "transform"))
+        XCTAssertNil(strip.superview?.layer?.animation(forKey: "transform"))
         menu.close()
         let plain = presenter([entry("Reply")])
         plain.topPanel = LoomMenuPresenter.TopPanel(view: NSView(frame: NSRect(x: 0, y: 0, width: 200, height: 60)))
         plain.show(event: click(window), from: view)
-        XCTAssertNotNil(plain.topPanelWindow?.contentView?.layer?.animation(forKey: "transform"))
-        XCTAssertNotNil(plain.topPanelWindow?.contentView?.layer?.animation(forKey: "opacity"))
+        XCTAssertNotNil(plain.topPanel?.view.superview?.layer?.animation(forKey: "transform"))
+        XCTAssertNotNil(plain.topPanel?.view.superview?.layer?.animation(forKey: "opacity"))
         plain.close()
     }
 
@@ -797,15 +928,17 @@ final class MenuPresenterTests: XCTestCase {
         let event = NSEvent.mouseEvent(with: .rightMouseDown, location: NSPoint(x: 230, y: 300), modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
         menu.show(event: event, from: view)
         let root = try XCTUnwrap(menu.levels.first)
-        let before = root.window.frame
+        let before = root.frame
         XCTAssertLessThanOrEqual(before.maxX, visible.maxX)
         menu.update(source: source, entries: [entry("Reply"), entry("Reacted by many people in this very long group")])
-        let after = root.window.frame
+        let after = root.frame
         XCTAssertGreaterThan(after.width, before.width)
         XCTAssertLessThanOrEqual(after.maxX, visible.maxX)
         XCTAssertGreaterThanOrEqual(after.minX, visible.minX)
-        let strip = try XCTUnwrap(menu.topPanelWindow).frame
+        let strip = try screenFrame(XCTUnwrap(menu.topPanel?.view.superview))
         XCTAssertLessThanOrEqual(strip.maxX, visible.maxX)
+        let margin = LoomMenuShadowLayer.inset
+        XCTAssertEqual(root.window.frame, after.union(strip).insetBy(dx: -margin, dy: -margin).integral)
         menu.close()
         window.orderOut(nil)
     }

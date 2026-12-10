@@ -14,22 +14,21 @@ import TGUIKit
 
 struct PeerInfoVerifyLoomChip {
     let nameSize: NSSize
-    let spans: [Value]
+    let nameGeneration: UInt64?
     let title: String
 
     static func make(title: String, width: CGFloat, registry: LoomHostText, paletteIdentity: Int) -> PeerInfoVerifyLoomChip {
         let title = NSAttributedString.initialize(string: title, color: theme.colors.text, font: .normal(.title))
         let width = max(width - 40, CGFloat.leastNonzeroMagnitude)
         let layout = TextSystem.shapeAttributedText(title, maxWidth: width, alignment: .natural, lineLimit: 1)
-        let spans: [Value]
+        let nameGeneration: UInt64?
         if let layout {
-            let generation = registry.register("name", layout.withPaletteIdentity(paletteIdentity))
-            spans = [LoomHostText.span(id: "name", generation: generation, text: title.string)]
+            nameGeneration = registry.register("name", layout.withPaletteIdentity(paletteIdentity))
         } else {
             registry.unregister("name")
-            spans = []
+            nameGeneration = nil
         }
-        return PeerInfoVerifyLoomChip(nameSize: layout?.size ?? .zero, spans: spans, title: title.string)
+        return PeerInfoVerifyLoomChip(nameSize: layout?.size ?? .zero, nameGeneration: nameGeneration, title: title.string)
     }
 }
 
@@ -81,11 +80,14 @@ final class PeerInfoVerifyLoomSession {
         .record([
             "w": .double(Double(size.width)),
             "h": .double(Double(size.height)),
-            "ready": .bool(chip != nil),
-            "spans": .list(chip?.spans ?? []),
-            "label": .string(chip?.title ?? ""),
-            "nameW": .double(Double(chip?.nameSize.width ?? 0)),
-            "nameH": .double(Double(chip?.nameSize.height ?? 0)),
+            "chip": chip.map { chip in
+                .record([
+                    "title": .string(chip.title),
+                    "nameGeneration": chip.nameGeneration.map { .int(Int($0)) } ?? .null,
+                    "nameW": .double(Double(chip.nameSize.width)),
+                    "nameH": .double(Double(chip.nameSize.height)),
+                ])
+            } ?? .null,
         ])
     }
 

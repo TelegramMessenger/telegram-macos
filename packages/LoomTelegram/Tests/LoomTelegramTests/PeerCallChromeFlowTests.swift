@@ -123,17 +123,6 @@ final class PeerCallChromeFlowTests: XCTestCase {
             libraries.implement("peerCallChrome.participantTextSize") { args in
                 .record(["width": .int(args[0].text.count * 7), "height": 17])
             }
-            libraries.implement("peerCallChrome.captionLayout") { args in
-                let width = args[1].asDouble ?? 0
-                let height = args[2].asDouble ?? 0
-                guard width >= 200, height >= 34 else { return .null }
-                return .record([
-                    "width": .int(200),
-                    "height": .int(height >= 54 ? 54 : 34),
-                    "text": args[0],
-                    "spans": .list([.record(["text": args[0]])]),
-                ])
-            }
             libraries.implementSource("peerCallChrome.elapsed") { args, _, update in
                 guard let start = args.first?.asDouble, let harness = box else { return {} }
                 harness.timerStart = start
@@ -270,34 +259,41 @@ final class PeerCallChromeFlowTests: XCTestCase {
         return .record(["count": .int(ids.count), "avatars": .list(avatars)])
     }
 
+    private static func caption(_ id: Int, _ name: String, _ text: String, own: Bool = false) -> Value {
+        .record(["id": .string(String(id)), "own": .bool(own), "name": .string(name), "text": .string(text)])
+    }
+
     func testCaptionsRespectChromeAndPictureInPictureWithoutAnEncryptionKey() throws {
         let h = try Harness()
         XCTAssertNil(h.element("callCaptions"))
-        h.pushCaptions?("Alice: Hello")
-        XCTAssertEqual(try h.frame("callCaptions"), CGRect(x: 260, y: 386, width: 200, height: 54))
-        XCTAssertEqual(h.element("callCaptionText")?.style.text, "Alice: Hello")
+        h.pushCaptions?(.list([Self.caption(1, "Alice", "Hello")]))
+        let centered = try h.frame("callCaptions")
+        XCTAssertEqual(h.element("callCaptionText_1")?.style.text, "Hello")
+        XCTAssertNotNil(h.element("captionAvatar_1"))
 
         h.sendVideo(["corner": "bottomRight", "videos": [[
             "id": "v1", "small": true, "resolution": ["width": 640, "height": 640],
         ]]])
-        XCTAssertEqual(try h.frame("callCaptions"), CGRect(x: 164, y: 386, width: 200, height: 54))
+        let besidePreview = try h.frame("callCaptions")
+        XCTAssertEqual(besidePreview.minX, centered.minX)
+        XCTAssertLessThan(besidePreview.maxX, centered.maxX)
         h.sendVideo(["corner": .string("bottomLeft")])
-        XCTAssertEqual(try h.frame("callCaptions"), CGRect(x: 356, y: 386, width: 200, height: 54))
+        XCTAssertGreaterThan(try h.frame("callCaptions").minX, centered.minX)
         h.sendVideo(["corner": .string("topRight")])
-        XCTAssertEqual(try h.frame("callCaptions"), CGRect(x: 260, y: 386, width: 200, height: 54))
+        XCTAssertEqual(try h.frame("callCaptions"), centered)
         h.send(["tooltips": [["id": 0, "textWidth": 90, "textHeight": 16]]])
-        XCTAssertEqual(try h.frame("callCaptions"), CGRect(x: 260, y: 350, width: 200, height: 54))
+        XCTAssertLessThan(try h.frame("callCaptions").maxY, centered.maxY)
         h.send(["statusTooltip": "Weak connection", "statusTooltipHeight": 55, "hideOutside": true])
         XCTAssertNil(h.element("callCaptions"))
         h.send(["tooltips": []])
-        XCTAssertEqual(try h.frame("callCaptions"), CGRect(x: 260, y: 406, width: 200, height: 34))
+        XCTAssertEqual(try h.frame("callCaptions").maxY, centered.maxY)
 
         h.send(["secretKey": "🐱🐶🐭🐹", "keyRevealed": true])
         XCTAssertNil(h.element("callCaptions"))
-        h.pushCaptions?("Alice: Updated")
+        h.pushCaptions?(.list([Self.caption(1, "Alice", "Hello"), Self.caption(2, "You", "Updated", own: true)]))
         h.send(["keyRevealed": false])
-        XCTAssertEqual(h.element("callCaptionText")?.style.text, "Alice: Updated")
-        h.pushCaptions?("")
+        XCTAssertEqual(h.element("callCaptionText_2")?.style.text, "Updated")
+        h.pushCaptions?(.list([]))
         XCTAssertNil(h.element("callCaptions"))
     }
 

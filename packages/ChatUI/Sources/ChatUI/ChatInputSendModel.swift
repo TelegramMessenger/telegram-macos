@@ -7,6 +7,7 @@ import TelegramContext
 import TelegramTheme
 import TelegramUtils
 import InAppSettings
+import AppTooltips
 import Localization
 import ColorPalette
 import MessageUtils

@@ -1,0 +1,38 @@
+{
+  "height": 440,
+  "state": {
+    "mode": "intro",
+    "staking": {
+      "balance": 2500000000000,
+      "depositReserve": 1000000000,
+      "separator": ".",
+      "fiatRate": 0.58,
+      "fiatCurrency": "$",
+      "info": {
+        "halted": false,
+        "depositsClosed": false,
+        "apr": 0.042,
+        "staked": 1000000000000,
+        "available": 300000000000,
+        "closesAt": 1800000000
+      }
+    }
+  },
+  "scenarios": {
+    "position": {
+      "state": { "mode": "position" }
+    },
+    "help": {
+      "state": { "mode": "info" }
+    },
+    "halted": {
+      "state": {
+        "mode": "position",
+        "staking": { "info": { "halted": true } }
+      }
+    },
+    "withdrawal": {
+      "state": { "mode": "withdrawal", "amount": 120000000000, "closesAt": 1800000000 }
+    }
+  }
+}

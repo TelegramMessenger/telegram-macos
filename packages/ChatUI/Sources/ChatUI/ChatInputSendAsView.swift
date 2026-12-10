@@ -4,9 +4,11 @@ import SwiftSignalKit
 import TelegramCore
 import Postbox
 import TelegramTheme
+import TelegramContext
 import TelegramMedia
 import AvatarUI
-import PremiumUI
+import FeatureNavigation
+import InputDataUI
 
 
 
@@ -159,7 +161,7 @@ enum ChatInputSendAsShared {
     static func toggle(_ peer: SendAsPeer, chatInteraction: ChatInteraction) {
         let context = chatInteraction.interactionContext
         if peer.isPremiumRequired && !context.isPremium {
-            prem(with: PremiumBoardingController(context: context, source: .send_as), for: context.window)
+            AppActions.perform(.featureShowPremiumBoardingPrompt, context, (context.window, .sendAs, false, nil, nil))
         } else {
             chatInteraction.toggleSendAs(peer.peer.id)
         }

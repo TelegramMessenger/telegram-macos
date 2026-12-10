@@ -10,9 +10,23 @@ import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
-import TelegramMediaUtils
 import TelegramTheme
 import TGUIKit
+
+private final class LocationPlaceholderVenueImages: LocationVenueImages {
+    let imageSource: LoomImageSource
+
+    init(fallback: LoomImageSource?) {
+        self.imageSource = fallback ?? LoomImagePipeline()
+    }
+
+    func updateVenueIcons(_ icons: [String: TelegramMediaImage], account: Account) {
+    }
+
+    func iconName(_ key: String) -> String {
+        "media:" + key
+    }
+}
 
 final class LocationPickerSession {
     struct Venue {
@@ -30,7 +44,8 @@ final class LocationPickerSession {
     let context: any AccountContextProtocol
     let peerId: PeerId
     let isStory: Bool
-    let images: LoomMediaImages
+    let venueImages: any LocationVenueImages
+    var images: LoomImageSource { venueImages.imageSource }
     private let bot = Promise<PeerId?>()
     private var cache: [String: ChatContextResultCollection] = [:]
     private var previous: ChatContextResultCollection?
@@ -53,7 +68,8 @@ final class LocationPickerSession {
         self.peerId = peerId
         self.isStory = isStory
         self.height = height
-        self.images = LoomMediaImages(fallback: (context as? LoomUIContextProviding)?.loomImages)
+        let fallback = (context as? LoomUIContextProviding)?.loomImages
+        self.venueImages = LocationUIHooks.makeVenueImages(fallback) ?? LocationPlaceholderVenueImages(fallback: fallback)
         bot.set(.single(nil) |> then(context.engine.peers.resolvePeerByName(name: "foursquare", referrer: nil) |> mapToSignal { result -> Signal<PeerId?, NoError> in
             switch result {
             case .progress:
@@ -112,9 +128,9 @@ final class LocationPickerSession {
         return { disposable.dispose() }
     }
 
-    func register(_ venues: [String: Venue], images items: [String: LoomMediaImages.Item]) {
+    func register(_ venues: [String: Venue], icons: [String: TelegramMediaImage]) {
         self.venues.merge(venues) { $1 }
-        images.update(items)
+        venueImages.updateVenueIcons(icons, account: context.account)
     }
 
     func storyChoices(_ location: CLLocation?, update: @escaping (Value) -> Void) -> () -> Void {
@@ -432,7 +448,7 @@ enum LocationPickerLoomLibrary {
     static func venuesRecord(_ collection: ChatContextResultCollection?, loading: Bool, query: String, session: LocationPickerSession) -> Value {
         var items: [Value] = []
         var venues: [String: LocationPickerSession.Venue] = [:]
-        var images: [String: LoomMediaImages.Item] = [:]
+        var icons: [String: TelegramMediaImage] = [:]
         var colors: [String: Value] = [:]
         for result in collection?.results ?? [] {
             let id = "\(result.queryId)_\(result.id)"
@@ -456,11 +472,8 @@ enum LocationPickerLoomLibrary {
                 let resource = HttpReferenceMediaResource(url: "https://ss3.4sqi.net/img/categories_v2/\(venueType)_88.png", size: nil)
                 let representation = TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 60, height: 60), resource: resource, progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false)
                 let image = TelegramMediaImage(imageId: MediaId(namespace: 0, id: MediaId.Id(resource.url.hashValue)), representations: [representation], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
-                let account = session.context.account
-                images[key] = LoomMediaImages.Item(media: image, dimensions: CGSize(width: 60, height: 60), signal: { scale in
-                    chatWebpageSnippetPhoto(account: account, imageReference: ImageMediaReference.standalone(media: image), scale: scale, small: true)
-                })
-                item["icon"] = .string(LoomMediaImages.name(key))
+                icons[key] = image
+                item["icon"] = .string(session.venueImages.iconName(key))
             }
             let type = venue?.type ?? ""
             if colors[type] == nil {
@@ -469,7 +482,7 @@ enum LocationPickerLoomLibrary {
             item["color"] = colors[type]
             items.append(.record(item))
         }
-        session.register(venues, images: images)
+        session.register(venues, icons: icons)
         return .record([
             "loading": .bool(loading),
             "query": .string(query),

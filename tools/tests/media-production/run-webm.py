@@ -4,7 +4,7 @@ import subprocess
 import tempfile
 
 root = Path(__file__).resolve().parents[3]
-source = (root / 'packages/TelegramMedia/Sources/LottiePlayer.swift').read_text()
+source = (root / 'packages/LottiePlayer/Sources/LottiePlayer/LottiePlayer.swift').read_text()
 start = source.index('            let holder = Atomic<WebmRenderer?>')
 end = source.index('            _ = holder.swap(container)', start) + len('            _ = holder.swap(container)')
 snippet = source[start:end]

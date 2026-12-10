@@ -14,7 +14,7 @@ from l10n_generate import PLURAL_FORMS, is_generated, render, render_loom_keys
 from l10n_source import find_targets, rewrite, scan_file
 
 
-OWNED_ROOTS = ("packages", "Telegram-Mac", "TelegramShare", "tools/screen-lab", "tools/perflab/LockdownConfirmationLab")
+OWNED_ROOTS = ("packages", "tools/agent-harness/Packages", "Telegram-Mac", "TelegramShare", "tools/screen-lab", "tools/perflab/LockdownConfirmationLab")
 
 
 def target_picker(root, found, requested):

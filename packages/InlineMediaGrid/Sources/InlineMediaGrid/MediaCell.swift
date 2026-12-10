@@ -1,18 +1,19 @@
 import Cocoa
+import IdentifiedEquatable
 import TelegramCore
-import TelegramMediaPlayer
 import TGUIKit
 import Postbox
 import SwiftSignalKit
-import TelegramMedia
+import VideoPreload
 import ColorPalette
 import Localization
 import InAppSettings
 import TelegramContext
 import TelegramTheme
 import TelegramUtils
-import TelegramMediaUtils
-import MessageUtils
+import TelegramMediaImages
+import GIFContainer
+import MediaFetchPolicy
 
 private let story_privacy_some_users = TelegramThemeHooks.shared.image(.iconPeerStorySomeUsers).precomposed(.white)
 private let story_privacy_contacts = TelegramThemeHooks.shared.image(.iconPeerStoryContacts).precomposed(.white)
@@ -40,9 +41,9 @@ public protocol MediaCellLayoutable {
 
 }
 
-public struct MediaCellLayoutItem : Equatable, MediaCellLayoutable {
-    public static func == (lhs: MediaCellLayoutItem, rhs: MediaCellLayoutItem) -> Bool {
-        return lhs.message == rhs.message && lhs.corners == rhs.corners && lhs.frame == rhs.frame
+public struct MediaCellLayoutItem : ValueEquatable, MediaCellLayoutable {
+    public func isValueEqual(to rhs: MediaCellLayoutItem) -> Bool {
+        return self.message == rhs.message && self.corners == rhs.corners && self.frame == rhs.frame
     }
     
     public func isEqual(to: MediaCellLayoutable) -> Bool {
@@ -66,11 +67,15 @@ public struct MediaCellLayoutItem : Equatable, MediaCellLayoutable {
         self.context = context
     }
     
+    private var hasMediaSpoiler: Bool {
+        return self.message.attributes.contains(where: { $0 is MediaSpoilerMessageAttribute })
+    }
+
     public var isSecret: Bool {
-        return self.message.isMediaSpoilered || self.message.containsSecretMedia
+        return self.hasMediaSpoiler || self.message.containsSecretMedia
     }
     public var isSpoiler: Bool {
-        return self.message.isMediaSpoilered || self.message.isSensitiveContent(platform: "ios", contentSettings: context.contentSettings)
+        return self.hasMediaSpoiler || self.message.isSensitiveContent(platform: "ios", contentSettings: context.contentSettings)
     }
     
     public var isSensitive: Bool {
@@ -515,43 +520,19 @@ public class MediaVideoCell : MediaCell {
         }
     }
     
-    private func updateVideoAccessory(_ status: MediaResourceStatus, mediaPlayerStatus: MediaPlayerStatus? = nil, file: TelegramMediaFile, animated: Bool) {
+    private func updateVideoAccessory(_ status: MediaResourceStatus, file: TelegramMediaFile, animated: Bool) {
         let maxWidth = frame.width - 10
-        let text: String
-        
+        let text = String.durationTransformed(elapsed: Int(file.videoDuration))
         let status: MediaResourceStatus = .Local
-        
-        
-        if let status = mediaPlayerStatus, status.generationTimestamp > 0, status.duration > 0 {
-            text = String.durationTransformed(elapsed: Int(status.duration - (status.timestamp + (CACurrentMediaTime() - status.generationTimestamp))))
-        } else {
-            text = String.durationTransformed(elapsed: Int(file.videoDuration))
-        }
-        
-        var isBuffering: Bool = false
-        if let fetchStatus = self.authenticStatus, let status = mediaPlayerStatus {
-            switch status.status {
-            case .buffering:
-                switch fetchStatus {
-                case .Local:
-                    break
-                default:
-                    isBuffering = true
-                }
-            default:
-                break
-            }
-            
-        }
-        
-        videoAccessory.updateText(text, maxWidth: maxWidth, status: status, isStreamable: file.isStreamable, isCompact: true, isBuffering: isBuffering, animated: animated, fetch: { [weak self] in
+
+        videoAccessory.updateText(text, maxWidth: maxWidth, status: status, isStreamable: file.isStreamable, isCompact: true, isBuffering: false, animated: animated, fetch: { [weak self] in
             self?.fetch()
         }, cancelFetch: { [weak self] in
             self?.cancelFetching()
         })
         needsLayout = true
     }
-    
+
     public override func update(layout: MediaCellLayoutable, selected: Bool?, context: any AccountContextProtocol, animated: Bool) {
         super.update(layout: layout, selected: selected, context: context, animated: animated)
         let fileMedia = layout.fileMedia!
@@ -568,7 +549,7 @@ public class MediaVideoCell : MediaCell {
        statusDisposable.set(updatedStatusSignal.start(next: { [weak self] status, authentic in
            guard let `self` = self else {return}
            
-           self.updateVideoAccessory(authentic, mediaPlayerStatus: nil, file: fileMedia.media, animated: !first)
+           self.updateVideoAccessory(authentic, file: fileMedia.media, animated: !first)
             first = false
             self.status = status
             self.authenticStatus = authentic

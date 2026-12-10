@@ -1,15 +1,18 @@
 import Cocoa
+import IdentifiedEquatable
 import TelegramCore
 
 import Postbox
 import TGUIKit
-import TelegramMediaUtils
+import TelegramMediaImages
+import GIFContainer
+import MediaFetchPolicy
 
 
 public let kBotInlineTypeSticker:String = "sticker";
 public let kBotInlineTypeGif:String = "gif";
 public let kBotInlineTypePhoto:String = "photo";
-public enum InputMediaContextEntry : Hashable {
+public enum InputMediaContextEntry : ValueEquatable, Hashable {
     case gif(thumb: ImageMediaReference?, file: FileMediaReference)
     case photo(image:TelegramMediaImage)
     case sticker(thumb: TelegramMediaImage?, file: TelegramMediaFile)
@@ -25,54 +28,52 @@ public enum InputMediaContextEntry : Hashable {
 
         }
     }
-    
-}
 
+    public func isValueEqual(to rhs: InputMediaContextEntry) -> Bool {
+        switch self {
+        case let .gif(lhsThumb, lhsFile):
+            if case let .gif(rhsThumb, rhsFile) = rhs {
+                if !lhsFile.media.isEqual(to: rhsFile.media) {
+                    return false
+                }
+                if (lhsThumb == nil) != (rhsThumb == nil) {
+                    return false
+                } else if let lhsThumb = lhsThumb, let rhsThumb = rhsThumb, lhsThumb.media != rhsThumb.media {
+                    return false
+                }
+                return true
+            } else {
+                return false
+            }
+        case let .sticker(lhsThumb, lhsFile):
+            if case let .sticker(rhsThumb, rhsFile) = rhs {
+                if !lhsFile.isEqual(to: rhsFile) {
+                    return false
+                }
+                if (lhsThumb == nil) != (rhsThumb == nil) {
+                    return false
+                } else if let lhsThumb = lhsThumb, let rhsThumb = rhsThumb, lhsThumb != rhsThumb {
+                    return false
+                }
+                return true
+            } else {
+                return false
+            }
 
-public func ==(lhs:InputMediaContextEntry, rhs:InputMediaContextEntry) -> Bool {
-    switch lhs {
-    case let .gif(lhsThumb, lhsFile):
-        if case let .gif(rhsThumb, rhsFile) = rhs {
-            if !lhsFile.media.isEqual(to: rhsFile.media) {
+        case let .photo(lhsData):
+            if case let .photo(rhsData) = rhs {
+                if lhsData != rhsData {
+                    return false
+                }
+                return true
+            } else {
                 return false
             }
-            if (lhsThumb == nil) != (rhsThumb == nil) {
-                return false
-            } else if let lhsThumb = lhsThumb, let rhsThumb = rhsThumb, lhsThumb.media != rhsThumb.media {
-                return false
-            }
-            return true
-        } else {
-            return false
-        }
-    case let .sticker(lhsThumb, lhsFile):
-        if case let .sticker(rhsThumb, rhsFile) = rhs {
-            if !lhsFile.isEqual(to: rhsFile) {
-                return false
-            }
-            if (lhsThumb == nil) != (rhsThumb == nil) {
-                return false
-            } else if let lhsThumb = lhsThumb, let rhsThumb = rhsThumb, lhsThumb != rhsThumb {
-                return false
-            }
-            return true
-        } else {
-            return false
-        }
-       
-    case let .photo(lhsData):
-        if case let .photo(rhsData) = rhs {
-            if lhsData != rhsData {
-                return false
-            }
-            return true
-        } else {
-            return false
         }
     }
 }
 
-public struct InputMediaContextRow : Hashable, Equatable {
+public struct InputMediaContextRow : ValueEquatable, Hashable {
     public let entries:[InputMediaContextEntry]
     public let results:[ChatContextResult]
     public let messages:[Message]
@@ -107,13 +108,14 @@ public struct InputMediaContextRow : Hashable, Equatable {
             return false
         }
     }
-}
-public func ==(lhs:InputMediaContextRow, rhs:InputMediaContextRow) -> Bool {
-    return lhs.entries == rhs.entries && lhs.results == rhs.results && lhs.sizes == rhs.sizes
+
+    public func isValueEqual(to rhs: InputMediaContextRow) -> Bool {
+        return self.entries == rhs.entries && self.results == rhs.results && self.sizes == rhs.sizes
+    }
 }
 
 
-public struct InputMediaStickersRow :Equatable {
+public struct InputMediaStickersRow : ValueEquatable {
     public let entries:[InputMediaContextEntry]
     public let results:[FoundStickerItem]
     public let sizes:[NSSize]
@@ -125,9 +127,10 @@ public struct InputMediaStickersRow :Equatable {
         self.sizes = sizes
         self.maxCount = maxCount
     }
-}
-public func ==(lhs:InputMediaStickersRow, rhs:InputMediaStickersRow) -> Bool {
-    return lhs.entries == rhs.entries && lhs.results == rhs.results && lhs.sizes == rhs.sizes
+
+    public func isValueEqual(to rhs: InputMediaStickersRow) -> Bool {
+        return self.entries == rhs.entries && self.results == rhs.results && self.sizes == rhs.sizes
+    }
 }
 
 public func makeStickerEntries(_ stickers:[FoundStickerItem], initialSize:NSSize, maxSize:NSSize = NSMakeSize(80, 80)) -> [InputMediaStickersRow] {

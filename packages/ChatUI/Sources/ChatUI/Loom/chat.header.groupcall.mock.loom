@@ -1,0 +1,103 @@
+scenario "default" {
+    width(380)
+    height(40)
+}
+
+scenario "missing" {
+    state(panel: nil)
+}
+
+scenario "unknownCount" {
+    state(width: 380, panel: ["layoutWidth": 380, "membersMeasurementWidth": 380, "backingScale": 2, "textBackingScale": 2, "participantCount": nil, "isLive": false, "hasLocalCall": false, "loom": true, "dim": false, "avatars": []])
+    library("chatHeader.groupCallTextMetrics", ["value": ["titleHeight": 16, "joinWidth": 31, "joinHeight": 16, "timerWidth": 0, "timerHeight": 0,
+        "members": [["digit": false, "text": "Click to join", "w": 66]],
+        "timerSegments": []]])
+}
+
+scenario "negativeCount" {
+    state(width: 380, panel: ["layoutWidth": 380, "membersMeasurementWidth": 380, "backingScale": 2, "textBackingScale": 2, "participantCount": -1, "isLive": false, "hasLocalCall": false, "loom": true, "dim": false, "avatars": []])
+    library("chatHeader.groupCallTextMetrics", ["value": ["titleHeight": 16, "joinWidth": 31, "joinHeight": 16, "timerWidth": 0, "timerHeight": 0,
+        "members": [["digit": false, "text": "-", "w": 6], ["digit": true, "text": "1", "w": 6], ["digit": false, "text": " participants", "w": 71]],
+        "timerSegments": []]])
+}
+
+scenario "zero" {
+    state(width: 380, panel: ["layoutWidth": 380, "membersMeasurementWidth": 380, "backingScale": 2, "textBackingScale": 2, "participantCount": 0, "isLive": false, "hasLocalCall": false, "loom": true, "dim": false, "avatars": []])
+    library("chatHeader.groupCallTextMetrics", ["value": ["titleHeight": 16, "joinWidth": 31, "joinHeight": 16, "timerWidth": 0, "timerHeight": 0,
+        "members": [["digit": false, "text": "Click to join", "w": 66]],
+        "timerSegments": []]])
+}
+
+scenario "oneNarrow" {
+    width(299.5)
+    state(width: 299.5, panel: ["layoutWidth": 299.5, "membersMeasurementWidth": 299.5, "backingScale": 2, "textBackingScale": 2, "participantCount": 1, "isLive": false, "hasLocalCall": false, "loom": true, "dim": false, "avatars": [["key": "15", "image": "peerContent:38:6:0:15", "clip": "peerContent:38:6:1:15", "level": 0, "speaking": false, "blob": false, "scale": 1]]])
+    library("chatHeader.groupCallTextMetrics", ["value": ["titleHeight": 16, "joinWidth": 31, "joinHeight": 16, "timerWidth": 0, "timerHeight": 0,
+        "members": [["digit": true, "text": "1", "w": 6], ["digit": false, "text": " participants", "w": 71]],
+        "timerSegments": []]])
+}
+
+scenario "oneAtThreshold" {
+    width(300)
+    state(width: 300, panel: ["layoutWidth": 300, "membersMeasurementWidth": 300, "backingScale": 2, "textBackingScale": 2, "participantCount": 1, "isLive": false, "hasLocalCall": false, "loom": true, "dim": false, "avatars": [["key": "15", "image": "peerContent:38:6:0:15", "clip": "peerContent:38:6:1:15", "level": 0, "speaking": false, "blob": false, "scale": 1]]])
+    library("chatHeader.groupCallTextMetrics", ["value": ["titleHeight": 16, "joinWidth": 31, "joinHeight": 16, "timerWidth": 0, "timerHeight": 0,
+        "members": [["digit": true, "text": "1", "w": 6], ["digit": false, "text": " participants", "w": 71]],
+        "timerSegments": []]])
+}
+
+scenario "twoHosted" {
+    width(301)
+    state(width: 301, panel: ["layoutWidth": 301, "membersMeasurementWidth": 301, "backingScale": 2, "textBackingScale": 2, "participantCount": 2, "isLive": false, "hasLocalCall": false, "loom": false, "dim": false, "avatars": [["key": "15", "image": "peerContent:38:6:0:15", "clip": "peerContent:38:6:1:15", "level": 0, "speaking": false, "blob": false, "scale": 1],
+            ["key": "31", "image": "peerContent:38:6:0:31", "clip": "peerContent:38:6:1:31", "level": 0, "speaking": false, "blob": false, "scale": 1]]])
+    library("chatHeader.groupCallTextMetrics", ["value": ["titleHeight": 16, "joinWidth": 31, "joinHeight": 16, "timerWidth": 0, "timerHeight": 0,
+        "members": [["digit": true, "text": "2", "w": 8], ["digit": false, "text": " participants", "w": 71]],
+        "timerSegments": []]])
+}
+
+scenario "many" {
+    state(width: 380, panel: ["layoutWidth": 380, "membersMeasurementWidth": 380, "backingScale": 2, "textBackingScale": 2, "participantCount": 1234, "isLive": false, "hasLocalCall": false, "loom": true, "dim": true, "countBeforeChange": 1235, "countAfterChange": 1234, "avatars": [["key": "15", "image": "peerContent:38:6:0:15", "clip": "peerContent:38:6:1:15", "level": 0, "speaking": false, "blob": false, "scale": 1],
+            ["key": "31", "image": "peerContent:38:6:0:31", "clip": "peerContent:38:6:1:31", "level": 0.25, "speaking": true, "blob": true, "scale": 1.039],
+            ["key": "4", "image": "peerContent:38:6:0:4", "clip": "peerContent:38:6:1:4", "level": 0, "speaking": false, "blob": false, "scale": 1]]])
+    library("chatHeader.groupCallTextMetrics", ["value": ["titleHeight": 16, "joinWidth": 31, "joinHeight": 16, "timerWidth": 0, "timerHeight": 0,
+        "members": [["digit": true, "text": "1", "w": 6], ["digit": false, "text": ",", "w": 4], ["digit": true, "text": "2", "w": 8], ["digit": true, "text": "3", "w": 8], ["digit": true, "text": "4", "w": 8], ["digit": false, "text": " participants", "w": 71]],
+        "timerSegments": []]])
+}
+
+scenario "liveJoined" {
+    width(400)
+    state(width: 400, panel: ["layoutWidth": 400, "membersMeasurementWidth": 400, "backingScale": 2, "textBackingScale": 2, "participantCount": 2, "isLive": true, "hasLocalCall": true, "loom": true, "dim": false, "avatars": [["key": "15", "image": "peerContent:38:6:0:15", "clip": "peerContent:38:6:1:15", "level": 0, "speaking": false, "blob": false, "scale": 1],
+            ["key": "31", "image": "peerContent:38:6:0:31", "clip": "peerContent:38:6:1:31", "level": 0, "speaking": false, "blob": false, "scale": 1]]])
+    library("chatHeader.groupCallTextMetrics", ["value": ["titleHeight": 16, "joinWidth": 31, "joinHeight": 16, "timerWidth": 0, "timerHeight": 0,
+        "members": [["digit": true, "text": "2", "w": 8], ["digit": false, "text": " participants", "w": 71]],
+        "timerSegments": []]])
+}
+
+scenario "scheduledEmpty" {
+    state(width: 380, panel: ["layoutWidth": 380, "membersMeasurementWidth": 380, "backingScale": 2, "textBackingScale": 2, "participantCount": 0, "isLive": true, "hasLocalCall": false, "loom": true, "dim": false, "scheduledAt": 1796705000, "scheduledDate": "tomorrow at 7:18 AM", "remainingSeconds": 90500, "avatars": []])
+    library("chatHeader.groupCallTextMetrics", ["value": ["titleHeight": 16, "joinWidth": 31, "joinHeight": 16, "timerWidth": 47, "timerHeight": 16,
+        "members": [["digit": false, "text": "Starts tomorrow at 7:18 AM", "w": 153]],
+        "timerSegments": [["digit": true, "text": "1", "w": 7], ["digit": false, "text": " ", "w": 4], ["digit": false, "text": "d", "w": 9], ["digit": false, "text": "a", "w": 8], ["digit": false, "text": "y", "w": 8], ["digit": false, "text": "s", "w": 8]]]])
+}
+
+scenario "scheduledPast" {
+    state(width: 380, panel: ["layoutWidth": 380, "membersMeasurementWidth": 380, "backingScale": 2, "textBackingScale": 2, "participantCount": nil, "isLive": false, "hasLocalCall": false, "loom": true, "dim": false, "scheduledAt": 1796505000, "scheduledDate": "Time.yesterday Time.at 5:02 AM", "remainingSeconds": -90500, "avatars": []])
+    library("chatHeader.groupCallTextMetrics", ["value": ["titleHeight": 16, "joinWidth": 31, "joinHeight": 16, "timerWidth": 54, "timerHeight": 16,
+        "members": [["digit": false, "text": "Starts Time.yesterday Time.at 5:02 AM", "w": 189]],
+        "timerSegments": [["digit": false, "text": "-", "w": 7], ["digit": true, "text": "1", "w": 7], ["digit": false, "text": " ", "w": 4], ["digit": false, "text": "d", "w": 9], ["digit": false, "text": "a", "w": 8], ["digit": false, "text": "y", "w": 8], ["digit": false, "text": "s", "w": 8]]]])
+}
+
+scenario "scheduledWithMembers" {
+    state(width: 380, panel: ["layoutWidth": 380, "membersMeasurementWidth": 380, "backingScale": 2, "textBackingScale": 2, "participantCount": 1, "isLive": true, "hasLocalCall": false, "loom": true, "dim": false, "scheduledAt": 1796705000, "avatars": [["key": "15", "image": "peerContent:38:6:0:15", "clip": "peerContent:38:6:1:15", "level": 0, "speaking": false, "blob": false, "scale": 1]]])
+    library("chatHeader.groupCallTextMetrics", ["value": ["titleHeight": 16, "joinWidth": 31, "joinHeight": 16, "timerWidth": 0, "timerHeight": 0,
+        "members": [["digit": true, "text": "1", "w": 6], ["digit": false, "text": " participants", "w": 71]],
+        "timerSegments": []]])
+}
+
+scenario "rtl" {
+    width(300)
+    strings(["Chat.GroupCall.Title": "محادثة صوتية مباشرة مع المشاركين في المجموعة والقناة العامة", "Chat.GroupCall.Members_other": "عدد المشاركين %d في هذه المحادثة الصوتية الطويلة", "Chat.GroupCall.Join": "انضم إلى المحادثة"])
+    state(width: 300, panel: ["layoutWidth": 300, "membersMeasurementWidth": 300, "backingScale": 2, "textBackingScale": 2, "participantCount": 1234, "isLive": false, "hasLocalCall": false, "loom": true, "dim": false, "avatars": [["key": "15", "image": "peerContent:38:6:0:15", "clip": "peerContent:38:6:1:15", "level": 0, "speaking": false, "blob": false, "scale": 1],
+            ["key": "31", "image": "peerContent:38:6:0:31", "clip": "peerContent:38:6:1:31", "level": 0, "speaking": false, "blob": false, "scale": 1]]])
+    library("chatHeader.groupCallTextMetrics", ["value": ["titleHeight": 16, "joinWidth": 97, "joinHeight": 16, "timerWidth": 0, "timerHeight": 0,
+        "members": [["digit": false, "text": "عدد المشاركين ", "w": 70], ["digit": true, "text": "1", "w": 6], ["digit": false, "text": ",", "w": 4], ["digit": true, "text": "2", "w": 8], ["digit": true, "text": "3", "w": 8], ["digit": true, "text": "4", "w": 8], ["digit": false, "text": " في هذه المحادثة الصوتية الطويلة", "w": 55]],
+        "timerSegments": []]])
+}

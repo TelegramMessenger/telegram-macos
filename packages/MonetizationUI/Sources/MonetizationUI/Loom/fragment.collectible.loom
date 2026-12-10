@@ -90,7 +90,7 @@ ScrollView { VStack(spacing: 0, alignment: .leading) {
                     .onLink { copySubject() }.id("info")
             }.pixelCenter("round").fillWidth()
             ImageButton(image: "icon.glassClose", width: 36, height: 36, scale: 1.03).glass(radius: 999).accessibility(l10n("VoiceOver.Common.Close"), role: "button").onTap { ui.done() }.id("dismiss")
-        }.padding(h: 20).fillWidth().id("collectible")
+        }.padding(h: pageInset).fillWidth().id("collectible")
     }
     Spacer().frame(height: 14)
 } }.background(.card).fillHeight()

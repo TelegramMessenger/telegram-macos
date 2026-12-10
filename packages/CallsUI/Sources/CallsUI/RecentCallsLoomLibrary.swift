@@ -1,12 +1,13 @@
 import Cocoa
 import TGUIKit
 import TelegramCore
-import HiddenChats
 import DateUtils
 import Postbox
 import SwiftSignalKit
-import AlertsUI
+import BasicAlerts
+import NoticeModals
 import Localization
+import HiddenChatHooks
 import InputDataUI
 import LoomCore
 import ShortPeerRow
@@ -15,9 +16,6 @@ import TelegramCallsCore
 import TelegramContext
 import TelegramTheme
 import TelegramUtils
-import MessageUtils
-import PremiumStatusUI
-import SelectPeersUI
 
 enum RecentCallsLoomLibrary {
     struct Call {
@@ -29,7 +27,7 @@ enum RecentCallsLoomLibrary {
     struct State {
         let ready: Bool
         let calls: [Call]
-        let visibility: HiddenChatsVisibility
+        let visibility: FeatureHiddenChatsVisibility
     }
 
     static func calls(from view: EngineCallList) -> [Call] {
@@ -61,7 +59,7 @@ enum RecentCallsLoomLibrary {
 
     static func make(context: any AccountContextProtocol) -> (libraries: LoomLibraries, images: LoomPeerAvatars) {
         let list = context.engine.messages.callList(scope: .all, index: EngineMessage.Index.absoluteUpperBound(), itemCount: 100)
-        let state = combineLatest(list, HiddenChatsContext.context(for: context.account).visibility) |> map { view, visibility in
+        let state = combineLatest(list, FeatureHiddenChatsHooks.context(for: context.account).visibility) |> map { view, visibility in
             State(ready: true, calls: calls(from: view), visibility: visibility)
         }
         return make(context: context, state: state, call: { call, failed in
@@ -138,6 +136,13 @@ enum RecentCallsLoomLibrary {
         return MessageId(peerId: PeerId(packedPeer), namespace: namespace, id: id)
     }
 
+    private static func extendedMedia(of message: Message) -> Media? {
+        if let invoice = message.media.first as? TelegramMediaInvoice, case let .full(media) = invoice.extendedMedia {
+            return media
+        }
+        return message.media.first
+    }
+
     static func record(_ call: Call, peer: Peer, id: String) -> Value {
         let message = call.message
         let messages = call.messages
@@ -148,30 +153,70 @@ enum RecentCallsLoomLibrary {
         if let action = message.media.first as? TelegramMediaAction, case let .conferenceCall(info) = action.action {
             conference = true
             ended = info.duration != nil
-        } else if !call.failed, messages.count == 1, let action = messages[0].extendedMedia as? TelegramMediaAction, case let .phoneCall(_, _, duration, _) = action.action {
+        } else if !call.failed, messages.count == 1, let action = extendedMedia(of: messages[0]) as? TelegramMediaAction, case let .phoneCall(_, _, duration, _) = action.action {
             durationSeconds = duration ?? 0
         }
         let peerId = String(peer.id.toInt64())
-        let markWidth = PremiumStatusControl.controlSize(peer, false, left: false)?.width
-        let leftMarkWidth = PremiumStatusControl.controlSize(peer, false, left: true)?.width
-        return .record([
+        let markWidth = peerStatusControlSize(peer, left: false)?.width
+        let leftMarkWidth = peerStatusControlSize(peer, left: true)?.width
+        let messageIds: [Value] = messages.map { Value.string(identifier($0.id)) }
+        let titleSuffix: String = messages.count > 1 ? " (\(messages.count))" : ""
+        let title: String = peer.displayTitle + titleSuffix
+        let timestamp: Int32 = (messages.last ?? message).timestamp
+        let dateText: String = DateUtils.string(forMessageListDate: timestamp)
+        let mark: String = markWidth == nil ? "" : "peerStatus:\(peerId)"
+        let markWidthInt: Int = Int(markWidth ?? 16)
+        let leftMark: String = leftMarkWidth == nil ? "" : "peerStatus:\(peerId):left"
+        let leftMarkWidthValue: Double = Double(leftMarkWidth ?? 0)
+        let trust: String = peerTrustLabel(peer) ?? ""
+        let fields: [String: Value] = [
             "id": .string(id),
-            "messageIds": .list(messages.map { .string(identifier($0.id)) }),
-            "title": .string(peer.displayTitle + (messages.count > 1 ? " (\(messages.count))" : "")),
+            "messageIds": .list(messageIds),
+            "title": .string(title),
             "avatar": .string(LoomPeerAvatars.name(peer.id)),
             "outgoing": .bool(outgoing),
             "durationSeconds": .int(Int(durationSeconds)),
             "failed": .bool(call.failed),
-            "date": .string(DateUtils.string(forMessageListDate: (messages.last ?? message).timestamp)),
+            "date": .string(dateText),
             "conference": .bool(conference),
             "ended": .bool(ended),
             "peerName": .string(peer.compactDisplayTitle),
-            "mark": .string(markWidth == nil ? "" : "peerStatus:\(peerId)"),
-            "markWidth": .int(Int(markWidth ?? 16)),
-            "leftMark": .string(leftMarkWidth == nil ? "" : "peerStatus:\(peerId):left"),
-            "leftMarkWidth": .double(leftMarkWidth ?? 0),
-            "trust": .string(PremiumStatusControl.accessibilityTrustLabel(peer) ?? ""),
-        ])
+            "mark": .string(mark),
+            "markWidth": .int(markWidthInt),
+            "leftMark": .string(leftMark),
+            "leftMarkWidth": .double(leftMarkWidthValue),
+            "trust": .string(trust),
+        ]
+        return .record(fields)
+    }
+
+    private static func hasPeerStatusControl(_ peer: Peer, left: Bool) -> Bool {
+        (peer.isVerified || peer.isScam || peer.isFake || peer.isPremium || peer.emojiStatus != nil) && !left || (left && peer.verificationIconFileId != nil)
+    }
+
+    private static func peerStatusControlSize(_ peer: Peer, left: Bool) -> NSSize? {
+        guard hasPeerStatusControl(peer, left: left) else { return nil }
+        var addition: NSSize = .zero
+        if peer.isScam || peer.isFake {
+            addition.width += 20
+        }
+        if peer.isVerified && peer.emojiStatus != nil, !left {
+            addition.width += 18
+        }
+        return NSMakeSize(16 + addition.width, 16 + addition.height)
+    }
+
+    private static func peerTrustLabel(_ peer: Peer) -> String? {
+        if peer.isScam {
+            return L.voiceOver.commonScam
+        }
+        if peer.isFake {
+            return L.voiceOver.commonFake
+        }
+        if peer.isVerified || peer.verificationIconFileId != nil {
+            return L.voiceOver.commonVerified
+        }
+        return nil
     }
 
     static func start(call: Call, context: any AccountContextProtocol, failed: @escaping (String) -> Void) -> Disposable? {
@@ -217,7 +262,7 @@ public func showNewCallModal(context: any AccountContextProtocol) {
 
     let limit = context.appConfiguration.getGeneralValue("conference_call_size_limit", orElse: 10)
 
-    let signal = (selectModalPeers(window: window, context: context, title: L.call.groupCall, settings: [], excludePeerIds: [], limit: limit, behavior: SelectContactsBehavior(limit: limit, additionTopItem: SelectPeers_AdditionTopItem.init(title: L.recentCalls.newCallLink, color: theme.colors.accent, icon: theme.icons.group_invite_via_link, callback: { [weak window] in
+    let signal = ((AppActions.perform(.phoneCallSelectNewCallPeers, context, (window, L.call.groupCall, limit, L.recentCalls.newCallLink, { [weak window] in
         closeAllModals(window: window)
         _ = showModalProgress(signal: context.engine.calls.createConferenceCall(), for: context.window).startStandalone(next: { groupCall in
             if let environment = InputDataUIHooks.shared.loomEnvironment(theme),
@@ -235,7 +280,7 @@ public func showNewCallModal(context: any AccountContextProtocol) {
                 showModal(with: controller, for: context.window)
             }
         })
-    })), okTitle: L.recentCalls.newCallOK) |> castError(CreateConferenceCallError.self) |> mapToSignal { peerIds -> Signal<(GroupCallInfo, [PeerId]), CreateConferenceCallError> in
+    }, L.recentCalls.newCallOK)) ?? .complete()) |> castError(CreateConferenceCallError.self) |> mapToSignal { peerIds -> Signal<(GroupCallInfo, [PeerId]), CreateConferenceCallError> in
         return context.engine.calls.createConferenceCall() |> map {
             return ($0.callInfo, peerIds)
         } |> deliverOnMainQueue

@@ -1,7 +1,7 @@
 import Foundation
 import LoomNative
 import AppKit
-import TelegramMedia
+import LottiePlayer
 
 public final class EmojiAnimationEffectView : View {
     public enum Source {

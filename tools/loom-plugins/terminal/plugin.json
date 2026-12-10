@@ -1,0 +1,49 @@
+{
+  "format": 1,
+  "id": "org.example.terminal",
+  "name": "Terminal",
+  "version": "1.0.0",
+  "author": "Loom Examples",
+  "minimumEngineVersion": "1.0.0",
+  "documents": {
+    "main": "documents/main.loom"
+  },
+  "permissions": [
+    {
+      "id": "chats.read",
+      "required": true,
+      "reason": "List your recent chats with their unread counts for /chats and find the chat you name in /open."
+    },
+    {
+      "id": "messages.read",
+      "required": true,
+      "reason": "Show the open chat's messages as the terminal's scrollback and search them with /search."
+    },
+    {
+      "id": "messages.compose",
+      "required": false,
+      "reason": "Show Telegram's composer under the terminal so you can write to the chat you opened."
+    },
+    {
+      "id": "ui.page",
+      "required": true,
+      "reason": "Open the terminal as a full page from the Chats ••• menu or a chat's menu."
+    }
+  ],
+  "extensions": [
+    {
+      "point": "chatListMenu",
+      "id": "terminal",
+      "document": "main",
+      "title": "Terminal",
+      "header": "plugin"
+    },
+    {
+      "point": "page",
+      "id": "page",
+      "document": "main",
+      "title": "Terminal",
+      "header": "plugin"
+    }
+  ]
+}

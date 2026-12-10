@@ -1,4 +1,5 @@
 import TelegramTheme
+import LoomNativeShimmer
 import FoundationUtils
 import InputView
 import TelegramUtils
@@ -8,7 +9,7 @@ import TelegramCore
 import Postbox
 import LoomNative
 import AppKit
-import TelegramMedia
+import LottiePlayer
 import TelegramMediaResources
 #if SHARE
 import InlineStickersShare

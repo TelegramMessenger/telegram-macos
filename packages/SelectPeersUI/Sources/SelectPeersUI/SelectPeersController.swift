@@ -1,9 +1,8 @@
 import Cocoa
 import FoundationUtils
+import IdentifiedEquatable
 import TGUIKit
 import TelegramCore
-import HiddenChats
-
 import Postbox
 import SwiftSignalKit
 import Localization
@@ -11,11 +10,12 @@ import ColorPalette
 import TelegramTheme
 import TelegramContext
 import TelegramUtils
+import HiddenChatHooks
 import InputDataUI
-import AlertsUI
+import BasicAlerts
 import TelegramIconsTheme
 
-public enum SelectPeerEntryStableId : Hashable {
+public enum SelectPeerEntryStableId : ValueEquatable, Hashable {
     case search
     case peerId(PeerId, Int32)
     case searchEmpty
@@ -23,9 +23,24 @@ public enum SelectPeerEntryStableId : Hashable {
     case separator(Int32)
     case inviteLink(Int)
     case botRequestEmpty
+
+    public func isValueEqual(to rhs: SelectPeerEntryStableId) -> Bool {
+        switch (self, rhs) {
+        case (.search, .search), (.searchEmpty, .searchEmpty), (.requirements, .requirements), (.botRequestEmpty, .botRequestEmpty):
+            return true
+        case let (.peerId(lhsPeerId, lhsIndex), .peerId(rhsPeerId, rhsIndex)):
+            return lhsPeerId == rhsPeerId && lhsIndex == rhsIndex
+        case let (.separator(lhsIndex), .separator(rhsIndex)):
+            return lhsIndex == rhsIndex
+        case let (.inviteLink(lhsIndex), .inviteLink(rhsIndex)):
+            return lhsIndex == rhsIndex
+        default:
+            return false
+        }
+    }
 }
 
-public enum SelectPeerEntry : Comparable, Identifiable {
+public enum SelectPeerEntry : ValueEquatable, ValueComparable, Identifiable {
     case peer(SelectPeerValue, Int32, Bool)
     case searchEmpty(SelectPeersTheme, CGImage)
     case botRequestEmpty(requirements: NSAttributedString, button: String, create: (() -> Void)?)
@@ -52,7 +67,8 @@ public enum SelectPeerEntry : Comparable, Identifiable {
         }
     }
     
-    public static func ==(lhs:SelectPeerEntry, rhs:SelectPeerEntry) -> Bool {
+    public func isValueEqual(to rhs: SelectPeerEntry) -> Bool {
+        let lhs = self
         switch lhs {
         case let .searchEmpty(theme, _):
             if case .searchEmpty(theme, _) = rhs {
@@ -119,8 +135,8 @@ public enum SelectPeerEntry : Comparable, Identifiable {
         }
     }
     
-    public static func <(lhs:SelectPeerEntry, rhs:SelectPeerEntry) -> Bool {
-       return lhs.index < rhs.index
+    public func isValueLess(than rhs: SelectPeerEntry) -> Bool {
+        return self.index < rhs.index
     }
 }
 
@@ -150,14 +166,13 @@ private extension PeerIndexNameRepresentation {
                 }
             case let .personName(first, last, _, _):
                 let lastResult = lhsLast.compare(last)
-                
-                
+
                 if lastResult == .orderedSame {
                     let f = lhsFirst.prefix(1)
                     if let character = f.first {
                         let characterString = String(character)
                         let scalars = characterString.unicodeScalars
-                        
+
                         if !CharacterSet.letters.contains(scalars[scalars.startIndex]) {
                             return .orderedDescending
                         }
@@ -171,16 +186,16 @@ private extension PeerIndexNameRepresentation {
     }
 }
 
+private func isPeerLess(_ lhs: Peer, _ rhs: Peer) -> Bool {
+    return lhs.indexName.isLessThan(other: rhs.indexName) == .orderedAscending
+}
+
 public struct TemporaryPeer {
     public let peer:Peer
     public let presence:PeerPresence?
 }
 
-public func <(lhs:Peer, rhs:Peer) -> Bool {
-    return lhs.indexName.isLessThan(other: rhs.indexName) == .orderedAscending
-}
-
-public struct SelectPeersTheme: Equatable {
+public struct SelectPeersTheme: ValueEquatable {
     public let backgroundColor: NSColor
     public let grayBackground: NSColor
     public let highlightColor: NSColor
@@ -230,14 +245,28 @@ public struct SelectPeersTheme: Equatable {
                                 redColor: presentation.colors.redUI,
                                 appearance: presentation.colors.appearance)
     }
+
+    public func isValueEqual(to rhs: SelectPeersTheme) -> Bool {
+        return self.backgroundColor == rhs.backgroundColor
+            && self.grayBackground == rhs.grayBackground
+            && self.highlightColor == rhs.highlightColor
+            && self.borderColor == rhs.borderColor
+            && self.accentColor == rhs.accentColor
+            && self.textColor == rhs.textColor
+            && self.grayTextColor == rhs.grayTextColor
+            && self.underSelectedColor == rhs.underSelectedColor
+            && self.accentSelectColor == rhs.accentSelectColor
+            && self.redColor == rhs.redColor
+            && self.appearance == rhs.appearance
+    }
 }
 
-public struct SelectPeerRightActions: Equatable {
-    public static func == (lhs: SelectPeerRightActions, rhs: SelectPeerRightActions) -> Bool {
-        return lhs.actions == rhs.actions
+public struct SelectPeerRightActions: ValueEquatable {
+    public func isValueEqual(to rhs: SelectPeerRightActions) -> Bool {
+        return self.actions == rhs.actions
     }
 
-    public struct RightAction: Equatable {
+    public struct RightAction: ValueEquatable {
         public var icon: CGImage
         public var index: Int
         public var accessibilityLabel: String?
@@ -245,6 +274,9 @@ public struct SelectPeerRightActions: Equatable {
             self.icon = icon
             self.index = index
             self.accessibilityLabel = accessibilityLabel
+        }
+        public func isValueEqual(to rhs: RightAction) -> Bool {
+            return self.icon == rhs.icon && self.index == rhs.index && self.accessibilityLabel == rhs.accessibilityLabel
         }
     }
     public var actions: [RightAction] = []
@@ -255,7 +287,7 @@ public struct SelectPeerRightActions: Equatable {
     }
 }
 
-public struct SelectPeerValue : Equatable {
+public struct SelectPeerValue : ValueEquatable {
     
     
     public let peer: Peer
@@ -281,7 +313,8 @@ public struct SelectPeerValue : Equatable {
         self.rightActions = rightActions
     }
     
-    public static func == (lhs: SelectPeerValue, rhs: SelectPeerValue) -> Bool {
+    public func isValueEqual(to rhs: SelectPeerValue) -> Bool {
+        let lhs = self
         if !lhs.peer.isEqual(rhs.peer) {
             return false
         }
@@ -331,7 +364,7 @@ public struct SelectPeerValue : Equatable {
     }
 }
 
-private func entriesForView(_ view: EngineContactList, accountPeer: Peer?, searchPeers:[PeerId], searchView:MultiplePeersView, recentPeers: RecentPeers? = nil, excludeIds:[PeerId] = [], blocks: [SelectPeersBlock] = [], defaultSelected: [PeerId] = [], linkInvation: ((Int)->Void)? = nil, theme: SelectPeersTheme, additionTopItem: SelectPeers_AdditionTopItem? = nil, isLookSavedMessage: Bool = true, savedStatus: String? = nil, excludeBots: Bool, visibility: HiddenChatsVisibility) -> [SelectPeerEntry] {
+private func entriesForView(_ view: EngineContactList, accountPeer: Peer?, searchPeers:[PeerId], searchView:MultiplePeersView, recentPeers: RecentPeers? = nil, excludeIds:[PeerId] = [], blocks: [SelectPeersBlock] = [], defaultSelected: [PeerId] = [], linkInvation: ((Int)->Void)? = nil, theme: SelectPeersTheme, additionTopItem: SelectPeers_AdditionTopItem? = nil, isLookSavedMessage: Bool = true, savedStatus: String? = nil, excludeBots: Bool, visibility: FeatureHiddenChatsVisibility) -> [SelectPeerEntry] {
     var entries: [SelectPeerEntry] = []
     
     if let linkInvation = linkInvation {
@@ -348,8 +381,8 @@ private func entriesForView(_ view: EngineContactList, accountPeer: Peer?, searc
     
     if let accountPeer = accountPeer {
         let isVisible: (Peer) -> Bool = { !$0.isDeleted && (!excludeBots || !$0.isBot) }
-        let searchPeers = searchView.peers.map { $0.value }.filter(isVisible).sorted(by: <)
-        var peers = view.peers.map { $0._asPeer() }.filter { isVisible($0) && visibility.allowsActivity(from: $0.id) }.sorted(by: <)
+        let searchPeers = searchView.peers.map { $0.value }.filter(isVisible).sorted(by: isPeerLess)
+        var peers = view.peers.map { $0._asPeer() }.filter { isVisible($0) && visibility.allowsActivity(from: $0.id) }.sorted(by: isPeerLess)
         
         let allPeers = peers + [accountPeer]
 
@@ -798,7 +831,7 @@ public class SelectChannelMembersBehavior : SelectPeersBehavior {
                     }
                     |> map { value -> ([TemporaryPeer], [TemporaryPeer], Bool) in
                         
-                        let hiddenChats = HiddenChatsContext.context(for: account).current
+                        let hiddenChats = FeatureHiddenChatsHooks.context(for: account).current
                         let contacts = value.0.filter {($0.isUser || ($0.isBot && !settings.contains(.excludeBots))) && hiddenChats.allowsActivity(from: $0.id)}.map({TemporaryPeer(peer: $0, presence: value.2.presences[$0.id])})
                         let global = (value.0.filter { hiddenChats.showsAsStranger($0, query: search.request) } + value.1).filter {$0.isUser || ($0.isBot && !settings.contains(.excludeBots))}.map({TemporaryPeer(peer: $0, presence: hiddenChats.allowsActivity(from: $0.id) ? value.2.presences[$0.id] : nil)})
                         
@@ -1244,7 +1277,7 @@ public class SelectContactsBehavior : SelectPeersBehavior {
                     TelegramEngine.EngineData.Item.Peer.Peer(id: context.peerId)
                 )
                 
-                return combineLatest(context.engine.data.subscribe(TelegramEngine.EngineData.Item.Contacts.List(includePresences: true)), account.postbox.multiplePeersView(inSearch), accountPeer, context.engine.peers.recentPeers(), HiddenChatsContext.context(for: account).visibility)
+                return combineLatest(context.engine.data.subscribe(TelegramEngine.EngineData.Item.Contacts.List(includePresences: true)), account.postbox.multiplePeersView(inSearch), accountPeer, context.engine.peers.recentPeers(), FeatureHiddenChatsHooks.context(for: account).visibility)
                     |> deliverOn(prepareQueue)
                     |> map { view, searchView, accountPeer, recentPeers, hiddenChats -> ([SelectPeerEntry], Bool) in
                         let updatedSearch = previousSearch.swap(search.request) != search.request
@@ -1269,7 +1302,7 @@ public class SelectContactsBehavior : SelectPeersBehavior {
                         values.0 = values.0.filter {(!$0.isChannel || settings.contains(.channels)) && (settings.contains(.groups) || (!$0.isSupergroup && !$0.isGroup))}
                         values.1 = values.1.filter {(!$0.isChannel || settings.contains(.channels)) && (settings.contains(.groups) || (!$0.isSupergroup && !$0.isGroup))}
                         
-                        let hiddenChats = HiddenChatsContext.context(for: account).current
+                        let hiddenChats = FeatureHiddenChatsHooks.context(for: account).current
                         let showsPeer: (Peer) -> Bool = { peer in
                             return hiddenChats.allowsActivity(from: peer.id) || hiddenChats.showsAsStranger(peer, query: search.request)
                         }
@@ -1399,7 +1432,7 @@ func hiddenChatsFiltered(_ behavior: SelectPeersBehavior, context: any AccountCo
         _ = currentQuery.swap(state.request)
         return state
     }, linkInvation: linkInvation)
-    return combineLatest(signal, HiddenChatsContext.context(for: context.account).visibility) |> map { value, visibility in
+    return combineLatest(signal, FeatureHiddenChatsHooks.context(for: context.account).visibility) |> map { value, visibility in
         guard visibility.isPrivate || !visibility.hiddenPeerIds.isEmpty else {
             return value
         }

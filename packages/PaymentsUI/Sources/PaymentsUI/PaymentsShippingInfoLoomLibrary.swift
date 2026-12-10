@@ -20,22 +20,26 @@ enum PaymentsShippingInfoLoomLibrary {
         }
     }
 
-    static func initialState(invoice: BotPaymentInvoice, formInfo: BotPaymentRequestedInfo, focus: String?) -> [String: Value] {
+    static func initialInfo(invoice: BotPaymentInvoice, formInfo: BotPaymentRequestedInfo, field: String) -> Value {
         let requested = invoice.requestedFields
-        let hasAddress = requested.contains(.shippingAddress)
-        let address = hasAddress ? formInfo.shippingAddress : nil
-        return [
-            "address1": hasAddress ? .string(address?.streetLine1 ?? "") : .null,
-            "address2": .string(address?.streetLine2 ?? ""),
-            "city": .string(address?.city ?? ""),
-            "region": .string(address?.state ?? ""),
-            "country": .string(address?.countryIso2 ?? ""),
-            "postcode": .string(address?.postCode ?? ""),
-            "name": requested.contains(.name) ? .string(formInfo.name ?? "") : .null,
-            "email": requested.contains(.email) ? .string(formInfo.email ?? "") : .null,
-            "phone": requested.contains(.phone) ? .string(formInfo.phone ?? "") : .null,
-            "focus": .string(focus ?? ""),
-        ]
+        let address = formInfo.shippingAddress.map { address in
+            Value.record([
+                "streetLine1": .string(address.streetLine1), "streetLine2": .string(address.streetLine2),
+                "city": .string(address.city), "state": .string(address.state),
+                "countryIso2": .string(address.countryIso2), "postCode": .string(address.postCode),
+            ])
+        }
+        return .record([
+            "requested": .record([
+                "address": .bool(requested.contains(.shippingAddress)), "name": .bool(requested.contains(.name)),
+                "email": .bool(requested.contains(.email)), "phone": .bool(requested.contains(.phone)),
+            ]),
+            "address": address ?? .null,
+            "name": formInfo.name.map(Value.string) ?? .null,
+            "email": formInfo.email.map(Value.string) ?? .null,
+            "phone": formInfo.phone.map(Value.string) ?? .null,
+            "field": .string(field),
+        ])
     }
 
     static func focus(_ args: [Value], _ call: LoomCall) {
@@ -48,8 +52,12 @@ enum PaymentsShippingInfoLoomLibrary {
         }
     }
 
-    static func make(context: any AccountContextProtocol, source: BotPaymentInvoiceSource, result: ValidationResult) -> LoomLibraries {
+    static func make(context: any AccountContextProtocol, source: BotPaymentInvoiceSource, initial: Value, result: ValidationResult) -> LoomLibraries {
         let libraries = LoomLibraries([LoomTelegramLibraries.shippingInfo])
+        libraries.implementSource("shippingInfo.initial") { _, _, update in
+            update(initial)
+            return {}
+        }
         libraries.implementSource("shippingInfo.countries") { _, _, update in
             update(PaymentsCardLoomLibrary.billingCountries())
             return {}

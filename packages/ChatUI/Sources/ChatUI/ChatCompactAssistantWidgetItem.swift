@@ -149,10 +149,16 @@ final class ChatCompactAssistantWidgetItem: HostedRowItem {
                 add(card.footer, x: padding, width: bodyWidth, color: colors.grayText, font: .normal(.short), gap: 0, lines: 1)
             } else {
                 let gap: CGFloat = 6
-                let maxWidth = floor((bodyWidth - gap * CGFloat(actions.count - 1)) / CGFloat(actions.count))
+                let shared = actions.count > 2 ? 2 : actions.count
+                let maxWidth = floor((bodyWidth - gap * CGFloat(shared - 1)) / CGFloat(shared))
                 var x = padding
-                for (title, enabled, invoke) in actions {
-                    let layout = text(title, color: enabled ? colors.accent : colors.grayText, font: .medium(.short), width: maxWidth - 14, lines: 1)
+                for (index, (title, enabled, invoke)) in actions.enumerated() {
+                    let wraps = index >= shared
+                    if wraps {
+                        x = padding
+                        y += 24 + gap
+                    }
+                    let layout = text(title, color: enabled ? colors.accent : colors.grayText, font: .medium(.short), width: (wraps ? bodyWidth : maxWidth) - 14, lines: 1)
                     let frame = CGRect(x: x, y: y, width: ceil(layout.layoutSize.width) + 14, height: 24)
                     buttons.append((layout, frame, enabled, invoke))
                     x = frame.maxX + gap

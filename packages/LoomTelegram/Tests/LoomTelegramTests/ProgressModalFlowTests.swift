@@ -9,7 +9,7 @@ final class ProgressModalFlowTests: XCTestCase {
         "2. showModalProgress presents only after timeout (default 1 s), polling shouldPresent every 0.25 s, and never once the wrapped signal finished. [swift: ProgressModal.swift showModalProgress, ProgressModalExternal branch]",
         "3. showModalProgress forwards next values, closes on error, completion or disposal and disposes the operation when disposeAfterComplete is true. [swift: ProgressModal.swift showModalProgress; the close reaches the screen as dismiss, testProgressDismissDoesNotCancelSignal]",
         "4. Closing the progress box early (Escape, outside click, closeAll) cancels the wrapped signal once; a second close does nothing. [loom: testProgressModeRenders80x80BlurredSpinnerAndCancelsOnce; Escape and outside click route to cancel in ProgressModalLoomLibrary.present]",
-        "5. showModalSuccess without text: 80x80 blur (cornerRadius 10, drawn by the document as a light or dark backdrop material) with the caller's icon centred at its backing size; the background argument is ignored as in legacy. [loom: testSuccessIconOnlyAndWithCaptionAndLinks]",
+        "5. showModalSuccess without text: 80x80 box drawn with the text toast's glass (tint background at 0.9, corner radius min(height / 2, 20), light theme shadow and 1 px border, none in dark) with the caller's icon centred at its backing size; the background argument is ignored as in legacy. [loom: testSuccessIconOnlyAndWithCaptionAndLinks]",
         "6. showModalSuccess with text: width 100 + text width, height max(icon + 20, text + 20), icon at x 20 and text 20 pt after it, both centred vertically; caption links run the caller's TextViewLayout processURL. [loom: testSuccessIconOnlyAndWithCaptionAndLinks]",
         "7. showModalSuccess presents at once, closes when the caller disposes early and closes and completes after delay; any click or key closes it and passes the event through (redirectMouseAfterClosing). [swift: ProgressModal.swift showModalSuccess; LoomModalView options]",
         "8. showModalText toast: overlay glass drawn by the document (tint background at 0.9, forceDark uses the dark palette, white text and dark glass), corner radius min(height / 2, 20), light theme shadow (radius 8, y -2, 0.12) and 1 px border (text at 0.12), none in dark. [loom: testTextModalDrawsGlassBorderAndShadow]",
@@ -70,8 +70,8 @@ final class ProgressModalFlowTests: XCTestCase {
         let box = try XCTUnwrap(iconOnly.element("success"))
         XCTAssertEqual(box.style.width, 80)
         XCTAssertEqual(box.style.height, 80)
-        XCTAssertEqual(box.style.cornerRadius, 10)
-        XCTAssertEqual(box.style.backdrop, .record(["material": .string("light"), "followsWindow": .bool(true)]))
+        XCTAssertEqual(box.style.cornerRadius, 20)
+        try assertToastChrome(box, isDark: false, forceDark: false, radius: 20)
         XCTAssertNil(iconOnly.element("successMaterial"))
         let icon = try XCTUnwrap(iconOnly.element("icon"))
         XCTAssertEqual(icon.style.image, "progressModal:icon")
@@ -80,7 +80,7 @@ final class ProgressModalFlowTests: XCTestCase {
         XCTAssertNil(iconOnly.element("text"))
 
         iconOnly.push(Self.successRecord(isDark: true, textSpans: []))
-        XCTAssertEqual(iconOnly.element("success")?.style.backdrop, .record(["material": .string("dark"), "followsWindow": .bool(true)]))
+        try assertToastChrome(try XCTUnwrap(iconOnly.element("success")), isDark: true, forceDark: false, radius: 20)
 
         XCTAssertTrue(iconOnly.runtime.handle("cancel"))
         XCTAssertEqual(iconOnly.calls.entries, [
@@ -96,8 +96,8 @@ final class ProgressModalFlowTests: XCTestCase {
         let textBox = try XCTUnwrap(withText.element("success"))
         XCTAssertEqual(textBox.style.width, 240)
         XCTAssertEqual(textBox.style.height, 60)
-        XCTAssertEqual(textBox.style.backdrop, .record(["material": .string("dark"), "followsWindow": .bool(true)]))
-        XCTAssertEqual(textBox.style.cornerRadius, 10)
+        try assertToastChrome(textBox, isDark: true, forceDark: false, radius: 20)
+        XCTAssertEqual(textBox.style.cornerRadius, 20)
         XCTAssertNil(withText.element("successMaterial"))
         let text = try XCTUnwrap(withText.element("text"))
         XCTAssertEqual(text.style.spans, .list(captionSpans))
@@ -123,12 +123,11 @@ final class ProgressModalFlowTests: XCTestCase {
             isDark: false,
             width: 320,
             height: 60,
-            radius: 20,
             title: "Folder Limit",
             titleWeight: "medium",
             textSpans: spans,
             button: "Learn More",
-            buttonWidth: 82,
+            buttonTextWidth: 72,
             hasCallback: true
         ))
 
@@ -172,12 +171,10 @@ final class ProgressModalFlowTests: XCTestCase {
             isDark: true,
             width: 220,
             height: 36,
-            radius: 18,
             title: nil,
             titleWeight: "bold",
             textSpans: spans,
             button: nil,
-            buttonWidth: 0,
             hasCallback: true,
             forceDark: true
         ))
@@ -200,12 +197,10 @@ final class ProgressModalFlowTests: XCTestCase {
             isDark: false,
             width: 200,
             height: 36,
-            radius: 18,
             title: nil,
             titleWeight: "medium",
             textSpans: spans,
             button: nil,
-            buttonWidth: 0,
             hasCallback: true
         ))
         try bodyTap.tap("toastBody")
@@ -219,12 +214,10 @@ final class ProgressModalFlowTests: XCTestCase {
             isDark: true,
             width: 240,
             height: 55,
-            radius: 20,
             title: "Offer Submitted",
             titleWeight: "bold",
             textSpans: spans,
             button: nil,
-            buttonWidth: 0,
             hasCallback: false
         ))
         XCTAssertEqual(passive.element("title")?.style.spans, .list([.record(["text": .string("Offer Submitted"), "weight": .string("bold")])]))
@@ -237,27 +230,28 @@ final class ProgressModalFlowTests: XCTestCase {
 
     func testTextModalDrawsGlassBorderAndShadow() throws {
         let light = try Screen(initial: Self.textRecord(
-            isDark: false, width: 200, height: 36, radius: 18, title: nil, titleWeight: "medium",
-            textSpans: [], button: nil, buttonWidth: 0, hasCallback: false
+            isDark: false, width: 200, height: 36, title: nil, titleWeight: "medium",
+            textSpans: [], button: nil, hasCallback: false
         ))
         let lightToast = try XCTUnwrap(light.element("toast"))
         try assertToastChrome(lightToast, isDark: false, forceDark: false, radius: 18)
         XCTAssertEqual(lightToast.style.borderWidth, 0.5)
 
         let dark = try Screen(initial: Self.textRecord(
-            isDark: true, width: 200, height: 36, radius: 18, title: nil, titleWeight: "bold",
-            textSpans: [], button: nil, buttonWidth: 0, hasCallback: false, forceDark: true
+            isDark: true, width: 200, height: 36, title: nil, titleWeight: "bold",
+            textSpans: [], button: nil, hasCallback: false, forceDark: true
         ))
         let darkToast = try XCTUnwrap(dark.element("toast"))
         try assertToastChrome(darkToast, isDark: true, forceDark: true, radius: 18)
         XCTAssertEqual(darkToast.style.borderWidth, 0)
 
         light.push(Self.textRecord(
-            isDark: true, width: 200, height: 36, radius: 18, title: nil, titleWeight: "bold",
-            textSpans: [], button: nil, buttonWidth: 0, hasCallback: false
+            isDark: true, width: 200, height: 36, title: nil, titleWeight: "bold",
+            textSpans: [], textHeight: 15, button: nil, hasCallback: false
         ))
         let switched = try XCTUnwrap(light.element("toast"))
         XCTAssertEqual(switched.style.borderWidth, 0)
+        XCTAssertEqual(light.element("text")?.style.margin?.top, 11)
     }
 
     private func assertToastChrome(_ toast: Element, isDark: Bool, forceDark: Bool, radius: Double) throws {
@@ -283,7 +277,7 @@ final class ProgressModalFlowTests: XCTestCase {
     }
 
     private static func progressRecord(isDark: Bool) -> Value {
-        baseRecord(mode: "progress", isDark: isDark, width: 80, height: 80, radius: 20)
+        baseRecord(mode: "progress", isDark: isDark, width: 80, height: 80)
     }
 
     private static func successRecord(isDark: Bool, width: Double = 80, height: Double = 80, textSpans: [Value], textMaxWidth: Double = 0) -> Value {
@@ -292,7 +286,6 @@ final class ProgressModalFlowTests: XCTestCase {
             isDark: isDark,
             width: width,
             height: height,
-            radius: 10,
             icon: "progressModal:icon",
             iconWidth: 40,
             iconHeight: 40,
@@ -305,12 +298,12 @@ final class ProgressModalFlowTests: XCTestCase {
         isDark: Bool,
         width: Double,
         height: Double,
-        radius: Double,
         title: String?,
         titleWeight: String,
         textSpans: [Value],
+        textHeight: Double? = nil,
         button: String?,
-        buttonWidth: Double,
+        buttonTextWidth: Double? = nil,
         hasCallback: Bool,
         forceDark: Bool = false
     ) -> Value {
@@ -320,13 +313,14 @@ final class ProgressModalFlowTests: XCTestCase {
             forceDark: forceDark,
             width: width,
             height: height,
-            radius: radius,
+            title: title,
+            titleHeight: title == nil ? 0 : 17,
             titleSpans: title.map { [.record(["text": .string($0), "weight": .string(titleWeight)])] } ?? [],
             textSpans: textSpans,
-            textOriginY: title == nil ? 10 : 32,
+            textHeight: textHeight ?? height - 20,
             buttonSpans: button.map { [.record(["text": .string($0)])] } ?? [],
-            buttonWidth: buttonWidth,
-            buttonHeight: buttonWidth > 0 ? 16 : 0,
+            buttonTextWidth: buttonTextWidth,
+            buttonHeight: buttonTextWidth == nil ? 0 : 16,
             hasCallback: hasCallback
         )
     }
@@ -337,16 +331,17 @@ final class ProgressModalFlowTests: XCTestCase {
         forceDark: Bool = false,
         width: Double,
         height: Double,
-        radius: Double,
         icon: String = "",
         iconWidth: Double = 0,
         iconHeight: Double = 0,
+        title: String? = nil,
+        titleHeight: Double = 0,
         titleSpans: [Value] = [],
         textSpans: [Value] = [],
+        textHeight: Double = 0,
         textMaxWidth: Double = 400,
-        textOriginY: Double = 10,
         buttonSpans: [Value] = [],
-        buttonWidth: Double = 0,
+        buttonTextWidth: Double? = nil,
         buttonHeight: Double = 0,
         hasCallback: Bool = false
     ) -> Value {
@@ -360,16 +355,17 @@ final class ProgressModalFlowTests: XCTestCase {
             "hairline": .double(0.5),
             "width": .double(width),
             "height": .double(height),
-            "radius": .double(radius),
             "icon": .string(icon),
             "iconWidth": .double(iconWidth),
             "iconHeight": .double(iconHeight),
+            "title": title.map(Value.string) ?? .null,
+            "titleHeight": .double(titleHeight),
             "titleSpans": .list(titleSpans),
             "textSpans": .list(textSpans),
+            "textHeight": .double(textHeight),
             "textMaxWidth": .double(textMaxWidth),
-            "textOriginY": .double(textOriginY),
             "buttonSpans": .list(buttonSpans),
-            "buttonWidth": .double(buttonWidth),
+            "buttonTextWidth": buttonTextWidth.map(Value.double) ?? .null,
             "buttonHeight": .double(buttonHeight),
             "hasCallback": .bool(hasCallback),
         ])

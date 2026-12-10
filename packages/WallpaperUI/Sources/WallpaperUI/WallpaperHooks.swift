@@ -1,16 +1,16 @@
 import Cocoa
 import TGUIKit
+import Postbox
 import TelegramCore
 import SwiftSignalKit
 import TelegramContext
 import TelegramTheme
-import ChatHistoryModel
 import ColorPalette
 import ThemeSettings
 import LoomUI
 
 public protocol WallpaperChatPreview: AnyObject {
-    func update(entries: [ChatHistoryEntry], presentation: TelegramPresentationTheme)
+    func update(messages: [Message], presentation: TelegramPresentationTheme)
     func height(width: CGFloat) -> CGFloat
     func makeControl() -> LoomNativeControl?
 }

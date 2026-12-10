@@ -1,6 +1,5 @@
 // Legacy behaviour (StarGift_ModelBuilderController), each asserted below:
 // 1. A 380x654 modal without header; a loading row until the gift's upgrade attributes arrive, then the header and the grid; the close button closes (testLoadingTransitionsToLoadedAndDismisses).
-// 2. A unique gift preselects its own model, backdrop and symbol, moved to the front, in custom mode; the default section and the craftable filter come from the caller (library prepareRecord; testLoadingTransitionsToLoadedAndDismisses reads the initial state).
 // 3. Otherwise random mode picks random traits at once and re-rolls every 2.5 s while random (testRandomModeToggleAndTimerTick).
 // 4. The play/pause button toggles random and custom; switching to random re-rolls at once (testRandomModeToggleAndTimerTick).
 // 5. The trait cards and the tabs switch the section; swiping the grid pages between sections (testTabsTraitsSelectionSwipeAndFilter).
@@ -30,22 +29,26 @@ final class StarGift_ModelBuilderFlowTests: XCTestCase {
         initialSymbol: Int = 0,
         includeCraftable: Bool = true
     ) -> Value {
+        func trait(_ kind: String, _ assetIndex: Int, _ name: String, _ rarity: Value, crafted: Bool? = nil, tint: String? = nil) -> Value {
+            .record(["kind": .string(kind), "assetIndex": .int(assetIndex), "name": .string(name), "rarity": rarity,
+                     "crafted": crafted.map(Value.bool) ?? .null, "tint": tint.map(Value.string) ?? .null])
+        }
         var models: [Value] = [
-            .record(["index": .int(0), "name": .string("Emerald"), "rarity": .int(5), "badgeColor": .string(""), "crafted": .bool(false)]),
-            .record(["index": .int(1), "name": .string("Cobalt"), "rarity": .int(15), "badgeColor": .string(""), "crafted": .bool(false)]),
-            .record(["index": .int(2), "name": .string("Amber"), "rarity": .int(25), "badgeColor": .string(""), "crafted": .bool(false)]),
+            trait("model", 0, "Emerald", .int(5), crafted: false),
+            trait("model", 1, "Cobalt", .int(15), crafted: false),
+            trait("model", 2, "Amber", .int(25), crafted: false),
         ]
         if includeCraftable {
-            models.append(.record(["index": .int(3), "name": .string("Solar"), "rarity": .string("rare"), "badgeColor": .string("#25A3B9"), "crafted": .bool(true)]))
-            models.append(.record(["index": .int(4), "name": .string("Nebula"), "rarity": .string("epic"), "badgeColor": .string("#AF52DE"), "crafted": .bool(true)]))
+            models.append(trait("model", 3, "Solar", .string("rare"), crafted: true))
+            models.append(trait("model", 4, "Nebula", .string("epic"), crafted: true))
         }
         let backdrops: [Value] = [
-            .record(["index": .int(0), "name": .string("Sapphire"), "rarity": .int(15), "badgeColor": .string(""), "tint": .string("#3D7EB9")]),
-            .record(["index": .int(1), "name": .string("Crimson"), "rarity": .int(20), "badgeColor": .string(""), "tint": .string("#C74A5A")]),
+            trait("backdrop", models.count, "Sapphire", .int(15), tint: "#3D7EB9"),
+            trait("backdrop", models.count + 1, "Crimson", .int(20), tint: "#C74A5A"),
         ]
         let symbols: [Value] = [
-            .record(["index": .int(0), "name": .string("Star"), "rarity": .int(4), "badgeColor": .string("")]),
-            .record(["index": .int(1), "name": .string("Crown"), "rarity": .int(10), "badgeColor": .string("")]),
+            trait("pattern", models.count + backdrops.count, "Star", .int(4)),
+            trait("pattern", models.count + backdrops.count + 1, "Crown", .int(10)),
         ]
         return .record([
             "ready": .bool(true),
@@ -54,13 +57,10 @@ final class StarGift_ModelBuilderFlowTests: XCTestCase {
             "modeOverride": .string(initialMode),
             "initialSection": .int(initialSection),
             "onlyCraftedModels": .bool(initialFilter == "craftable"),
-            "initialModel": .int(initialModel),
-            "initialBackdrop": .int(initialBackdrop),
-            "initialSymbol": .int(initialSymbol),
+            "overrides": .record(["model": .int(initialModel), "backdrop": .int(models.count + initialBackdrop),
+                                  "pattern": .int(models.count + backdrops.count + initialSymbol)]),
             "seed": .int(42),
-            "models": .list(models),
-            "backdrops": .list(backdrops),
-            "symbols": .list(symbols),
+            "attributes": .list(models + backdrops + symbols),
         ])
     }
 

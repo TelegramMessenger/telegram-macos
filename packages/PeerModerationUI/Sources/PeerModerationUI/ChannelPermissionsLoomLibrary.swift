@@ -1,14 +1,14 @@
 import Cocoa
+import ChatPermissions
 import AppAnalytics
-import AlertsUI
-import ChatUI
+import BasicAlerts
+import FeatureNavigation
 import InputDataUI
 import Localization
 import LoomCore
 import LoomTelegram
 import LoomUI
 import Postbox
-import SelectPeersUI
 import ShortPeerRow
 import SwiftSignalKit
 import TGUIKit
@@ -61,7 +61,7 @@ enum ChannelPermissionsLoomLibrary {
         }
         upgradedToSupergroupImpl = { upgradedPeerId, f in
             guard let navigationController = store.navigation else { return }
-            let chat = makeChat(context, peerId: upgradedPeerId)
+            guard let chat = PeerModerationHooks.shared.makeChatController(context, upgradedPeerId) else { return }
             chat.navigationController = navigationController
             chat.loadViewIfNeeded(navigationController.bounds)
             guard let controller = LoomScreens.controller("peer.permissions", context: context, native: ["peerId": upgradedPeerId]) else { return }
@@ -367,46 +367,31 @@ enum ChannelPermissionsLoomLibrary {
             restrict(participant.participant, true)
         }
         libraries.implementAction("permissions.addException") { _, _ in
-            let behavior = peerId.namespace == Namespaces.Peer.CloudGroup ? SelectGroupMembersBehavior(peerId: peerId, limit: 1) : SelectChannelMembersBehavior(peerId: peerId, peerChannelMemberContextsManager: context.peerChannelMemberCategoriesContextsManager, limit: 1)
-            
-            _ = (selectModalPeers(window: context.window, context: context, title: L.channel.blacklistSelectNewUserTitle, limit: 1, behavior: behavior, confirmation: { peerIds in
-                if let peerId = peerIds.first {
-                    var adminError:Bool = false
-                    if let participant = behavior.participants[peerId] {
-                        if case let .member(_, _, adminInfo, _, _, _) = participant.participant {
-                            if let adminInfo = adminInfo {
-                                if !adminInfo.canBeEditedByAccountPeer && adminInfo.promotedBy != context.account.peerId {
-                                    adminError = true
-                                }
+            _ = PeerModerationHooks.shared.selectPermissionExceptionMember(context, peerId, L.channel.blacklistSelectNewUserTitle, { _, participant in
+                var adminError: Bool = false
+                if let participant {
+                    if case let .member(_, _, adminInfo, _, _, _) = participant.participant {
+                        if let adminInfo = adminInfo {
+                            if !adminInfo.canBeEditedByAccountPeer && adminInfo.promotedBy != context.account.peerId {
+                                adminError = true
                             }
-                        } else {
-                            adminError = true
                         }
+                    } else {
+                        adminError = true
                     }
-                    if adminError {
-                        alert(for: context.window, info: L.channel.blacklistDemoteAdminError)
-                        return .single(false)
-                    }
+                }
+                if adminError {
+                    alert(for: context.window, info: L.channel.blacklistDemoteAdminError)
+                    return .single(false)
                 }
                 return .single(true)
-            }) |> map {$0.first} |> filter {$0 != nil} |> map {$0!}).start(next: { memberId in
-                
-                var participant:RenderedChannelParticipant?
-                if let p = behavior.participants[memberId] {
-                    participant = p
-                } else if let temporary = behavior.result[memberId] {
-                    participant = RenderedChannelParticipant(participant: .member(id: memberId, invitedAt: 0, adminInfo: nil, banInfo: nil, rank: nil, subscriptionUntilDate: nil), peer: .init(temporary.peer), peers: [memberId: .init(temporary.peer)], presences: temporary.presence != nil ? [memberId: temporary.presence!] : [:])
-                }
-                if let participant = participant {
+            }).start(next: { participant in
+                if let participant {
                     restrict(participant.participant, false)
                 }
             })
         }
         return libraries
-    }
-
-    private static func makeChat<C: AccountContextProtocol>(_ context: C, peerId: PeerId) -> ViewController {
-        ChatController(context: context, chatLocation: .peer(peerId))
     }
 
     static func effectiveFlags(_ store: Store) -> TelegramChatBannedRightsFlags {

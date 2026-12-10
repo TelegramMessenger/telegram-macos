@@ -143,10 +143,19 @@ final class InstantViewWindowPresentation {
             (.Space, [.shift], .medium, "shiftSpace")
         ]
         for (key, modifiers, priority, name) in keys {
-            window.set(handler: { [weak screen] _ in
-                screen?.handle("key", [.string(name)]) == true ? .invoked : .rejected
+            window.set(handler: { [weak screen, weak window] _ in
+                if key == .Escape, (window?.firstResponder as? NSTextView)?.hasMarkedText() == true { return .invokeNext }
+                return screen?.loomView?.handleTaking("key", [.string(name)]) == true ? .invoked : .rejected
             }, with: screen, for: key, priority: priority, modifierFlags: modifiers)
         }
+        window.set(handler: { [weak screen] event in
+            let name = event.modifierFlags.contains(.shift) ? "findPrevious" : "findNext"
+            return screen?.loomView?.handleTaking("key", [.string(name)]) == true ? .invoked : .rejected
+        }, with: screen, for: .G, priority: .medium, modifierFlags: [.command])
+        window.set(handler: { [weak screen] event in
+            let name = event.modifierFlags.contains(.shift) ? "findShiftReturn" : "findReturn"
+            return screen?.loomView?.handleTaking("key", [.string(name)]) == true ? .invoked : .rejected
+        }, with: screen, for: .Return, priority: .modal)
     }
 
     private func close() {

@@ -1,23 +1,16 @@
-import AlertsUI
+import ModalAlerts
 import AppAnalytics
-import AvatarUI
-import ChatHistoryModel
 import Cocoa
 import ColorPalette
 import InAppSettings
 import InlineStickerLayer
 import InputDataUI
-import LocalAnimations
 import Localization
-import LokiRng
 import LoomCore
 import LoomTelegram
 import LoomUI
 import Postbox
-import PremiumStatusUI
-import SceneEffects
 import ShortPeerRow
-import StarsUI
 import SwiftSignalKit
 import HostedRows
 import TGUIKit
@@ -27,8 +20,6 @@ import TelegramCore
 import TelegramTheme
 import TelegramUtils
 import ThemeSettings
-import UniqueGiftBackground
-import WallpaperUI
 
 public func generateRingImage(nameColor: PeerNameColors.Colors) -> CGImage {
     return generateImage(CGSize(width: 35, height: 35), rotatedContext: { size, context in
@@ -185,7 +176,7 @@ struct SelectColorState: Equatable {
         if let id = selectedCollection.stableId {
             if let state = resaleState[id] {
                 return state.gifts.compactMap { gift in
-                    guard let unique = gift.unique, StarsHooks.shared.allowsGiftResaleListing(unique) else { return nil }
+                    guard let unique = gift.unique, SelectColorHooks.shared.allowsGiftResaleListing(unique) else { return nil }
                     return unique
                 }
             } else {
@@ -361,7 +352,7 @@ private final class SelectColorSession {
     private let premiumConfiguration: any SelectColorPremiumConfiguration
     private let peerId: PeerId
     private var state: SelectColorState
-    private let giftCards: GiftCardsLoom
+    private let giftCards: any SelectColorGiftCards
     private let avatars: LoomPeerAvatars
     private let saveAction = SelectColorSaveAction()
     private let actionsDisposable = DisposableSet()
@@ -406,7 +397,7 @@ private final class SelectColorSession {
         let baseImages = (context as? LoomUIContextProviding)?.loomImages
         self.avatars = LoomPeerAvatars(account: context.account, fallback: baseImages, placeholderFont: { _ in .avatar(18) })
         self.avatars.update([source.peer])
-        self.giftCards = GiftCardsLoom(context: context, fallback: self.avatars)
+        self.giftCards = SelectColorHooks.shared.makeGiftCards(context, self.avatars)
         self.actionsDisposable.add(self.resaleContextDisposable)
         self.actionsDisposable.add(self.emojiPackLoadDisposable)
 
@@ -953,7 +944,7 @@ private final class SelectColorSession {
         }
 
         let previewProfilePeer = state.previewProfilePeer()
-        let statusSize = PremiumStatusControl.controlSize(previewProfilePeer, true, left: false)
+        let statusSize = Self.peerStatusControlSize(previewProfilePeer, isBig: true, left: false)
         let profileStatusMedia = statusSize != nil ? profileStatusName(previewProfilePeer, accent: profileStatusAccent(context)) : ""
 
         let wearable = state.filterWearable(destination)
@@ -979,7 +970,7 @@ private final class SelectColorSession {
         let selectedCollectionIndex: Int = collections.firstIndex(where: { $0.tabId == state.selectedCollection.tabId }) ?? 0
         let selectedGift: StarGift.UniqueGift?
         if destination == .all || destination == .profile {
-            selectedGift = wearable.first(where: { $0.file?.fileId.id == state.emojiStatus?.fileId })
+            selectedGift = wearable.first(where: { $0.modelFile?.fileId.id == state.emojiStatus?.fileId })
         } else {
             selectedGift = wearable.first(where: { $0.id == state.selected?.collectibleId })
         }
@@ -994,8 +985,7 @@ private final class SelectColorSession {
                 for (colIndex, unique) in chunk.enumerated() {
                     let key = "\(state.selectedCollection.tabId)_\(unique.id)_\(rowIndex)_\(colIndex)"
                     currentGiftsByKey[key] = unique
-                    let option = GiftOptionsRowItem.Option.initialize(unique, context: context, showNumber: state.selectedCollection != .all)
-                    items.append(giftCards.record(option, key: key, catalog: false))
+                    items.append(giftCards.uniqueRecord(unique, context: context, showNumber: state.selectedCollection != .all, key: key))
                 }
                 giftRows.append(.record([
                     "id": .string("gifts_\(state.selectedCollection.tabId)_\(rowIndex)"),
@@ -1016,7 +1006,7 @@ private final class SelectColorSession {
 
         let activeBuyGift = state.selected_Gift ?? state.emojiStatusGift
         let buyPrice: String
-        if let activeBuyGift, activeBuyGift.owner != .peerId(peerId), let resell = activeBuyGift.resell {
+        if let activeBuyGift, activeBuyGift.owner != .peerId(peerId), let resell = SelectColorHooks.shared.giftResellAmount(activeBuyGift) {
             buyPrice = resell.fullyFormatted
         } else {
             buyPrice = ""
@@ -1100,12 +1090,12 @@ private final class SelectColorSession {
         }
     }
 
-    fileprivate func profileBackdropData() -> (context: any AccountContextProtocol, nameColor: PeerNameColors.Colors?, emojiId: Int64?, uniqueContent: UniqueGiftBackgroundContent?)? {
+    fileprivate func profileBackdropData() -> (context: any AccountContextProtocol, nameColor: PeerNameColors.Colors?, emojiId: Int64?, uniqueEmojiStatus: PeerEmojiStatus?)? {
         guard let context else { return nil }
         let peer = state.previewProfilePeer()
-        let uniqueContent = peer.emojiStatus.flatMap(UniqueGiftBackgroundContent.init(emojiStatus:))
+        let uniqueEmojiStatus = peer.emojiStatus.flatMap { SelectColorHooks.shared.hasUniqueProfileBackdrop($0) ? $0 : nil }
         let colors = state.selected_profile.map { getColor($0, .profile) }
-        return (context, colors, state.backgroundEmojiId_profile, uniqueContent)
+        return (context, colors, state.backgroundEmojiId_profile, uniqueEmojiStatus)
     }
 
     private func profileStatusAccent(_ context: any AccountContextProtocol) -> NSColor {
@@ -1119,10 +1109,23 @@ private final class SelectColorSession {
         "selectColorStatus:\(peer.id.toInt64()):\(peer.isPremium):\(peer.isVerified):\(peer.isScam):\(peer.isFake):\(String(describing: peer.emojiStatus)):\(SelectColorLoomLibrary.hex(accent)):\(ObjectIdentifier(theme).hashValue)"
     }
 
+    private static func peerStatusControlSize(_ peer: Peer, isBig: Bool, left: Bool) -> NSSize? {
+        let has = (peer.isVerified || peer.isScam || peer.isFake || peer.isPremium || peer.emojiStatus != nil) && !left || (left && peer.verificationIconFileId != nil)
+        guard has else { return nil }
+        var addition: NSSize = .zero
+        if peer.isScam || peer.isFake {
+            addition.width += 20
+        }
+        if peer.isVerified && peer.emojiStatus != nil, !left {
+            addition.width += 18
+        }
+        return isBig ? NSMakeSize(20 + addition.width, 20 + addition.height) : NSMakeSize(16 + addition.width, 16 + addition.height)
+    }
+
     fileprivate func makeProfileStatusLayer() -> LoomHostedLayer? {
         guard let context else { return nil }
         let peer = state.previewProfilePeer()
-        return LoomEmojiStatusLayer(peer: peer, account: context.account, context: context, isBig: true, selected: false, color: profileStatusAccent(context), playTwice: true, autoupdate: false)
+        return SelectColorHooks.shared.makeProfileStatusLayer(peer, context, profileStatusAccent(context))
     }
 
     fileprivate func collectionIcon(fileId: Int64, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
@@ -1164,8 +1167,7 @@ private final class SelectColorSession {
         let timestamp1: Int32 = 60 * 20 + 60 * 60 * 18
         let media = TelegramMediaWebpage(webpageId: MediaId(namespace: 0, id: 0), content: .Loaded(TelegramMediaWebpageLoadedContent(url: "", displayUrl: "", hash: 0, type: "photo", websiteName: appName, title: L.selectColor.message2PreviewTitle, text: L.selectColor.message2PreviewText, embedUrl: nil, embedType: nil, embedSize: nil, duration: nil, author: nil, isMediaLargeByDefault: nil, imageIsVideoCover: false, image: nil, file: nil, story: nil, attributes: [], instantPage: nil)))
         let secondMessage = Message(stableId: 1, stableVersion: 0, id: MessageId(peerId: previewPeer.id, namespace: 0, id: 1), globallyUniqueId: 0, groupingKey: 0, groupInfo: nil, threadId: nil, timestamp: timestamp1, flags: [.Incoming], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: previewPeer, text: L.selectColor.message2, attributes: [ReplyMessageAttribute(messageId: firstMessage.id, threadMessageId: nil, quote: nil, isQuote: false, innerSubject: nil)], media: [media], peers: SimpleDictionary([previewPeer.id: previewPeer]), associatedMessages: SimpleDictionary([firstMessage.id: firstMessage]), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
-        let secondEntry: ChatHistoryEntry = .MessageEntry(secondMessage, MessageIndex(secondMessage), true, previewTheme.bubbled ? .bubble : .list, .Full(rank: nil, rankType: .none, header: .normal), nil, ChatHistoryEntryData(nil, MessageEntryAdditionalData(), AutoplayMediaPreferences.defaultSettings))
-        let item = SelectColorHooks.shared.makeChatPreviewItem(NSMakeSize(width, 0), chatInteraction, secondEntry, previewTheme)
+        let item = SelectColorHooks.shared.makeChatPreviewItem(NSMakeSize(width, 0), chatInteraction, secondMessage, previewTheme)
         _ = item.makeSize(max(1, width - 28), oldWidth: 0)
         let rowHeight = item.height + 24
         chatInteraction.getGradientOffsetRect = {
@@ -1222,7 +1224,7 @@ private final class SelectColorSession {
         guard let context else { return }
         let actual = state.actualWallpaper
         let current = state.wallpaper
-        if let controller = ChannelWallpapersController(context: context, peerId: peerId, isGroup: source.isGroup, boostLevel: state.boostLevel, selected: (actual != current, current), callback: { [weak self] value in
+        if let controller = SelectColorHooks.shared.makeChannelWallpapersController(context, peerId, source.isGroup, state.boostLevel, (actual != current, current), { [weak self] value in
                 self?.mutateState { current in
                     if let value = value {
                         current.theme = current.theme.withUpdatedWallpaper(.init(wallpaper: .init(value), associated: nil))
@@ -1246,7 +1248,7 @@ private final class SelectColorSession {
     private func wearCollectible(_ unique: StarGift.UniqueGift) {
         switch destination {
         case .all, .profile:
-            guard let file = unique.file, let patternFile = unique.pattern else { return }
+            guard let file = unique.modelFile, let patternFile = unique.patternFile else { return }
             for attr in unique.attributes {
                 if case let .backdrop(_, _, innerColor, outerColor, patternColor, textColor, _) = attr {
                     mutateState { current in
@@ -1281,7 +1283,7 @@ private final class SelectColorSession {
         }
         if let stableId = value.stableId {
             let resaleContext = resaleContexts[stableId] ?? ResaleGiftsContext(account: context.account, giftId: stableId, forCrafting: false)
-            if StarsHooks.shared.restrictGiftResaleToStars {
+            if SelectColorHooks.shared.restrictGiftResaleToStars() {
                 resaleContext.updateCurrencyFilter(.stars)
             }
             resaleContexts[stableId] = resaleContext
@@ -1305,7 +1307,7 @@ private final class SelectColorSession {
 
     private func buyAndApplyGift(_ gift: StarGift.UniqueGift, needClose: Bool, call: LoomCall?, closedEvent: String?) {
         guard let context, !gift.isListedOnchain, let collectionId = state.selectedCollection.stableId else { return }
-        guard gift.resellStars(context) != nil, let resaleContext = resaleContexts[collectionId] else { return }
+        guard SelectColorHooks.shared.giftHasResellStars(gift, context), let resaleContext = resaleContexts[collectionId] else { return }
         let peerSignal = context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId)) |> deliverOnMainQueue
         let starsFormSignal: Signal<BotPaymentForm?, BotPaymentFormRequestError>
         if gift.resellForTonOnly {
@@ -1334,10 +1336,10 @@ private final class SelectColorSession {
             let infoText = peer.id == context.peerId
                 ? L.star.nftGiftBuyConfirmSelf(gift.title, resellStars)
                 : L.star.nftGiftBuyConfirm(gift.title, resellStars, peer._asPeer().displayTitle)
-            return ModalAlertData(title: L.star.nftGiftConfirmTitle, info: infoText, description: nil, ok: L.star.nftGiftConfirmOk(resellStars), options: [], mode: .confirm(text: L.modal.cancel, isThird: false), header: TransferUniqueGiftHeader.header(gift: gift, toPeer: peer, context: context, transferType: .buy(onlyTon: gift.resellForTonOnly), buyForSelected: buyForSelected, onBuyChanged: { updated in
+            return ModalAlertData(title: L.star.nftGiftConfirmTitle, info: infoText, description: nil, ok: L.star.nftGiftConfirmOk(resellStars), options: [], mode: .confirm(text: L.modal.cancel, isThird: false), header: SelectColorHooks.shared.makeBuyGiftHeader(gift, peer, context, gift.resellForTonOnly, buyForSelected, { updated in
                 buyForSelected = updated
                 modifyData?(getData())
-            }), footer: makeStarGiftAttributesFooter(gift: gift))
+            }), footer: SelectColorHooks.shared.makeGiftAttributesFooter(gift))
         }
 
         showModalAlert(for: context.window, data: getData(), completion: { [weak self] _ in
@@ -1350,7 +1352,7 @@ private final class SelectColorSession {
                 if buyForSelected == .ton {
                     LoomScreens.open("ton.add_funds", context: context, state: ["tonAmount": .int(Int(fullAmount - myBalance.value))], presentation: .modal)
                 } else {
-                    if let controller = Star_ListScreen(context: context, source: .buy(suffix: nil, amount: fullAmount)) {
+                    if let controller = SelectColorHooks.shared.makeBuyStarsModal(context, fullAmount) {
                         showModal(with: controller, for: context.window)
                     }
                 }
@@ -1358,7 +1360,7 @@ private final class SelectColorSession {
                 _ = showModalProgress(signal: context.engine.payments.sendStarsPaymentForm(formId: form.id, source: .starGiftResale(slug: gift.slug, toPeerId: self.peerId, ton: buyForSelected == .ton, hideName: true, text: nil, entities: nil)), for: context.window).startStandalone(next: { [weak self] result in
                     guard let self, let context = self.context else { return }
                     if case let .done(_, _, uniqueStarGift) = result {
-                        PlayConfetti(for: context.window, stars: true)
+                        SelectColorHooks.shared.playStarsConfetti(context.window)
                         context.starsContext.load(force: true)
                         context.tonContext.load(force: true)
                         context.starsSubscriptionsContext.load(force: true)
@@ -1621,7 +1623,7 @@ private final class SelectColorProfileBgHost: LoomHostedLayer {
     private weak var session: SelectColorSession?
     private let backgroundGradientLayer = SimpleGradientLayer()
     private let avatarBackgroundGradientLayer = SimpleGradientLayer()
-    private var uniqueBackgroundLayer: UniqueGiftBackgroundLayer?
+    private var uniqueBackgroundHost: (any SelectColorUniqueBackgroundHost)?
     private let patternContainer = SimpleLayer()
     private var patternLayers: [SimpleLayer] = []
     private var patternTarget: InlineStickerItemLayer?
@@ -1664,26 +1666,25 @@ private final class SelectColorProfileBgHost: LoomHostedLayer {
         backgroundGradientLayer.frame = bounds
         avatarBackgroundGradientLayer.frame = bounds.focus(NSMakeSize(300, 300))
 
-        if let uniqueContent = data.uniqueContent {
+        if let uniqueEmojiStatus = data.uniqueEmojiStatus {
             backgroundGradientLayer.isHidden = true
             avatarBackgroundGradientLayer.isHidden = true
             patternContainer.isHidden = true
             patternTarget = nil
-            let bg: UniqueGiftBackgroundLayer
-            if let existing = uniqueBackgroundLayer {
+            let bg: (any SelectColorUniqueBackgroundHost)?
+            if let existing = uniqueBackgroundHost {
                 bg = existing
+            } else if let created = SelectColorHooks.shared.makeUniqueProfileBackdrop() {
+                layer.insertSublayer(created.layer, above: avatarBackgroundGradientLayer)
+                uniqueBackgroundHost = created
+                bg = created
             } else {
-                bg = UniqueGiftBackgroundLayer()
-                layer.insertSublayer(bg, above: avatarBackgroundGradientLayer)
-                uniqueBackgroundLayer = bg
+                bg = nil
             }
-            bg.frame = bounds
-            bg.renderScale = scale
-            bg.renderColorSpace = space
-            bg.update(context: data.context, content: uniqueContent, style: .profile(avatarCenter: CGPoint(x: size.width / 2, y: 90), avatarSize: 120, defaultHeight: size.height, gradientCenter: CGPoint(x: 0.5, y: 0.5)))
+            bg?.updateProfile(context: data.context, emojiStatus: uniqueEmojiStatus, bounds: bounds, scale: scale, colorSpace: space, avatarCenter: CGPoint(x: size.width / 2, y: 90), avatarSize: 120, defaultHeight: size.height, gradientCenter: CGPoint(x: 0.5, y: 0.5))
         } else {
-            uniqueBackgroundLayer?.removeFromSuperlayer()
-            uniqueBackgroundLayer = nil
+            uniqueBackgroundHost?.layer.removeFromSuperlayer()
+            uniqueBackgroundHost = nil
 
             if let colors = data.nameColor {
                 backgroundGradientLayer.isHidden = false
@@ -1720,7 +1721,7 @@ private final class SelectColorProfileBgHost: LoomHostedLayer {
         let center = CGPoint(x: originX + spawnSize.width / 2, y: 30 + spawnSize.height / 2 - 30)
         patternContainer.frame = CGRect(origin: center, size: spawnSize)
         var count = 0
-        let lokiRng = LokiRng(seed0: 123, seed1: 0, seed2: 0)
+        var lokiRng = SelectColorPatternRng(seed0: 123, seed1: 0, seed2: 0)
         for row in 0 ..< 4 {
             let angleSpan: CGFloat = CGFloat.pi * 2.0 / 8.0
             for i in 0 ..< 8 {
@@ -1797,5 +1798,37 @@ private final class SelectColorPreviewControl: LoomNativeControl {
         current.frame = rowFrame
         current.set(item: item, animated: false)
         SelectColorHooks.shared.updateChatPreviewBackground(current, true)
+    }
+}
+
+private struct SelectColorPatternRng {
+    private var seed: Float
+
+    init(seed0: UInt, seed1: UInt, seed2: UInt) {
+        let s0 = UInt32(truncatingIfNeeded: seed0) &* 1099087573
+        let s1 = UInt32(truncatingIfNeeded: seed1) &* 1099087573
+        let s2 = UInt32(truncatingIfNeeded: seed2) &* 1099087573
+        let mixed = Self.mix(Self.mix(Self.mix(s0) ^ s1) ^ s2)
+        self.seed = Float(mixed) * 2.3283064365387e-10
+    }
+
+    mutating func next() -> Float {
+        let hashed = UInt32(self.seed * Float(1099087573 as UInt32))
+        let previous = self.seed
+        self.seed = Float(Self.mix(hashed)) * 2.3283064365387e-10
+        return previous
+    }
+
+    private static func tausStep(_ z: UInt32, _ s1: UInt32, _ s2: UInt32, _ s3: UInt32, _ mask: UInt32) -> UInt32 {
+        let b = ((z &<< s1) ^ z) &>> s2
+        return ((z & mask) &<< s3) ^ b
+    }
+
+    private static func mix(_ value: UInt32) -> UInt32 {
+        let z1 = tausStep(value, 13, 19, 12, 429496729)
+        let z2 = tausStep(value, 2, 25, 4, 4294967288)
+        let z3 = tausStep(value, 3, 11, 17, 429496280)
+        let z4 = value &* 1664525 &+ 1013904223
+        return z1 ^ z2 ^ z3 ^ z4
     }
 }

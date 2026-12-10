@@ -1,6 +1,6 @@
 import AppAnalytics
 import Cocoa
-import HiddenChats
+import HiddenChatHooks
 import InputDataUI
 import LoomCore
 import LoomTelegram
@@ -28,7 +28,7 @@ enum GroupsInCommonLoomLibrary {
     struct State {
         let peers: [RenderedPeer]
         let theme: GroupsInCommonColors?
-        let visibility: HiddenChatsVisibility
+        let visibility: FeatureHiddenChatsVisibility
         let dataState: GroupsInCommonDataState
     }
 
@@ -51,7 +51,7 @@ enum GroupsInCommonLoomLibrary {
         })
         let groupState = origin.preservingPresentation(groups.get()) |> mapToSignal { origin.preservingPresentation($0.state) }
         let rowTheme: Signal<GroupsInCommonColors?, NoError> = standalone ? .single(nil) : profileColors
-        let state = combineLatest(groupState, rowTheme, HiddenChatsContext.context(for: account).visibility) |> map { groups, theme, visibility in
+        let state = combineLatest(groupState, rowTheme, FeatureHiddenChatsHooks.context(for: account).visibility) |> map { groups, theme, visibility in
             State(peers: groups.peers, theme: theme, visibility: visibility, dataState: groups.dataState)
         }
         let (libraries, images) = make(context: context, state: origin.preservingPresentation(state), loadMore: {

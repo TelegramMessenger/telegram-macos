@@ -30,6 +30,19 @@ final class CodeHighlightValidationTests: XCTestCase {
         XCTAssertEqual(spans?.count, 2)
     }
 
+    func testMaximumLengthASCIIRangesAndSurrogateBoundaries() {
+        let ascii = String(repeating: "x", count: CodeHighlightLimits.maximumCodeBytes)
+        let last = UInt32(ascii.utf16.count - 1)
+        XCTAssertEqual(CodeHighlightLimits.decode(packet([last, 1, 1]), code: ascii)?.first?.range,
+                       NSRange(location: Int(last), length: 1))
+        XCTAssertNil(CodeHighlightLimits.decode(packet([last, 2, 1]), code: ascii))
+        let mixed = "aЖ🐻b"
+        XCTAssertEqual(CodeHighlightLimits.decode(packet([1, 3, 1]), code: mixed)?.first?.range,
+                       NSRange(location: 1, length: 3))
+        XCTAssertNil(CodeHighlightLimits.decode(packet([1, 2, 1]), code: mixed))
+        XCTAssertNil(CodeHighlightLimits.decode(packet([3, 1, 1]), code: mixed))
+    }
+
     func testEmptyReplyIsValidPlainText() {
         XCTAssertEqual(CodeHighlightLimits.decode(Data(), code: "plain")?.count, 0)
     }

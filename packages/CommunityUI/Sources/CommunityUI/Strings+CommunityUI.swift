@@ -3,6 +3,7 @@ import Localization
 
 enum L {
     enum chatList {
+        static var authorHidden: String { Localization.translate(key: "ChatList.AuthorHidden", hash: 0x5ec9c8052bb4b61d) }
         static var openMiniApp: String { Localization.translate(key: "ChatList.OpenMiniApp", hash: 0x7bc444a029b189c3) }
     }
 
@@ -20,6 +21,9 @@ enum L {
         static func members(_ p1: Int) -> String { Localization.translate(key: "Communities.Members_other", pluralHashes: .init(zeroHolder: 0x3baf39d1db97a3a8, zero: 0xfd921a5bb3515d52, one: 0x09191cddb8946172, two: 0xad34d9f2a31ad743, few: 0xbd3795b56d02d36e, many: 0xf6509f62e73d9929, other: 0xd2637e136b0faddf), [p1]) }
         static var newCommunity: String { Localization.translate(key: "Communities.NewCommunity", hash: 0x6cdba5d226771a15) }
         static var somethingWentWrong: String { Localization.translate(key: "Communities.SomethingWentWrong", hash: 0xb8bd240d96baa5bb) }
+        static var subtitleBot: String { Localization.translate(key: "Communities.SubtitleBot", hash: 0x0e3492873dee0188) }
+        static var subtitleChannel: String { Localization.translate(key: "Communities.SubtitleChannel", hash: 0x0a060ba97038df58) }
+        static var subtitleGroup: String { Localization.translate(key: "Communities.SubtitleGroup", hash: 0xbb94089646d20688) }
         static var title: String { Localization.translate(key: "Communities.Title", hash: 0x38d258b8b362c4df) }
         static var visible: String { Localization.translate(key: "Communities.Visible", hash: 0xec76e1f5a0ab5727) }
         static var visibleInfo: String { Localization.translate(key: "Communities.VisibleInfo", hash: 0x8a1fe49feee95857) }
@@ -133,6 +137,10 @@ enum L {
 
     enum navigation {
         static var done: String { Localization.translate(key: "Navigation.Done", hash: 0x229df821c93d785c) }
+    }
+
+    enum peer {
+        static var deletedUser: String { Localization.translate(key: "Peer.DeletedUser", hash: 0x156478dca6a4dab2) }
     }
 
     enum voiceOver {

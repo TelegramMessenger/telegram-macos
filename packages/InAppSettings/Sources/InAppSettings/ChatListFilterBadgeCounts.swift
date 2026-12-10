@@ -4,9 +4,31 @@ import SwiftSignalKit
 import TelegramCore
 
 func chatListFilterBadgeCounts(engine: TelegramEngine, filters: [ChatListFilter]) -> Signal<(Int, [(ChatListFilter, Int, Bool)]), NoError> {
+    typealias FolderSecretChats = (
+        userIds: Set<EnginePeer.Id>,
+        associatedPeerIds: [EnginePeer.Id: Set<EnginePeer.Id>],
+        secretChatsByUserId: [EnginePeer.Id: [EnginePeer.Id]],
+        userIdBySecretChatId: [EnginePeer.Id: EnginePeer.Id]
+    )
+
+    func folderSecretChats(userIds: Set<EnginePeer.Id>, associatedPeerIds: [EnginePeer.Id: Set<EnginePeer.Id>], userIdsOfFolderSecretChats: [EnginePeer.Id: EnginePeer.Id]) -> FolderSecretChats {
+        var secretChatsByUserId: [EnginePeer.Id: [EnginePeer.Id]] = [:]
+        var userIdBySecretChatId = userIdsOfFolderSecretChats
+        for (userId, peerIds) in associatedPeerIds {
+            let secretChatIds = peerIds.filter { $0.namespace == Namespaces.Peer.SecretChat }.sorted()
+            if !secretChatIds.isEmpty {
+                secretChatsByUserId[userId] = secretChatIds
+                for secretChatId in secretChatIds {
+                    userIdBySecretChatId[secretChatId] = userId
+                }
+            }
+        }
+        return (userIds, associatedPeerIds, secretChatsByUserId, userIdBySecretChatId)
+    }
+
     return Signal<[ChatListFilter], NoError>.single(filters)
     |> distinctUntilChanged
-    |> mapToSignal { filters -> Signal<([ChatListFilter], ChatListFilterBadgeSecretChats), NoError> in
+    |> mapToSignal { filters -> Signal<([ChatListFilter], FolderSecretChats), NoError> in
         var folderUserIds = Set<EnginePeer.Id>()
         var folderSecretChatIds = Set<EnginePeer.Id>()
         for case let .filter(_, _, _, data) in filters {
@@ -34,8 +56,8 @@ func chatListFilterBadgeCounts(engine: TelegramEngine, filters: [ChatListFilter]
         }
         |> distinctUntilChanged
         return combineLatest(userIdsOfFolderSecretChats, associatedPeerIds)
-        |> map { userIdsOfFolderSecretChats, associatedPeerIds -> ([ChatListFilter], ChatListFilterBadgeSecretChats) in
-            return (filters, ChatListFilterBadgeSecretChats(userIds: folderUserIds, associatedPeerIds: associatedPeerIds, userIdsOfFolderSecretChats: userIdsOfFolderSecretChats))
+        |> map { userIdsOfFolderSecretChats, associatedPeerIds -> ([ChatListFilter], FolderSecretChats) in
+            return (filters, folderSecretChats(userIds: folderUserIds, associatedPeerIds: associatedPeerIds, userIdsOfFolderSecretChats: userIdsOfFolderSecretChats))
         }
     }
     |> mapToSignal { filters, secretChats -> Signal<(Int, [(ChatListFilter, Int, Bool)]), NoError> in
@@ -214,31 +236,6 @@ func chatListFilterBadgePeerIds(_ peerIds: [EnginePeer.Id], secretChatsByUserId:
         }
     }
     return result
-}
-
-struct ChatListFilterBadgeSecretChats: Equatable {
-    let userIds: Set<EnginePeer.Id>
-    let associatedPeerIds: [EnginePeer.Id: Set<EnginePeer.Id>]
-    let secretChatsByUserId: [EnginePeer.Id: [EnginePeer.Id]]
-    let userIdBySecretChatId: [EnginePeer.Id: EnginePeer.Id]
-
-    init(userIds: Set<EnginePeer.Id>, associatedPeerIds: [EnginePeer.Id: Set<EnginePeer.Id>], userIdsOfFolderSecretChats: [EnginePeer.Id: EnginePeer.Id]) {
-        self.userIds = userIds
-        self.associatedPeerIds = associatedPeerIds
-        var secretChatsByUserId: [EnginePeer.Id: [EnginePeer.Id]] = [:]
-        var userIdBySecretChatId = userIdsOfFolderSecretChats
-        for (userId, peerIds) in associatedPeerIds {
-            let secretChatIds = peerIds.filter { $0.namespace == Namespaces.Peer.SecretChat }.sorted()
-            if !secretChatIds.isEmpty {
-                secretChatsByUserId[userId] = secretChatIds
-                for secretChatId in secretChatIds {
-                    userIdBySecretChatId[secretChatId] = userId
-                }
-            }
-        }
-        self.secretChatsByUserId = secretChatsByUserId
-        self.userIdBySecretChatId = userIdBySecretChatId
-    }
 }
 
 struct ChatListFilterBadgeChat: Equatable {

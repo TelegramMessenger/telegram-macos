@@ -5,7 +5,14 @@ meta backKeyPassThrough = true
 meta priority = "medium"
 
 state lockdown = ["enabled": false, "rules": []] from lockdown.state()
-state privacy = ["loaded": false, "contactsOnly": false] from lockdown.privacy()
+state privacy = nil from lockdown.privacy()
+
+func selectedRuleIndex(category) {
+    let index = findIndex(category.supported, rule => rule == category.rule)
+    return index >= 0 ? index : max(0, findIndex(category.supported, rule => rule == category.defaultRule))
+}
+
+func contactsOnly() = privacy != nil && !privacy.voiceCallsEveryone && !privacy.groupInvitationsEveryone && !privacy.nonContactChatsEverybody
 
 on select(id, index) { lockdown.setRule(id, first(lockdown.rules, c => c.id == id).supported[index]) }
 
@@ -19,14 +26,14 @@ SettingsScreen {
         Card {
             for c, i in lockdown.rules key c.id {
                 if i > 0 { RowSeparator() }
-                SegmentRow(title: l10n("Lockdown.Settings.Category." + c.id), subtitle: l10n("Lockdown.Settings.Category." + c.id + ".Subtitle"), titles: map(c.supported, r => l10n("Lockdown.Settings.Rule." + r)), selected: c.selected, id: c.id)
+                SegmentRow(title: l10n("Lockdown.Settings.Category." + c.id), subtitle: l10n("Lockdown.Settings.Category." + c.id + ".Subtitle"), titles: map(c.supported, r => l10n("Lockdown.Settings.Rule." + r)), selected: selectedRuleIndex(c), id: c.id)
             }
         }
         Footer(text: l10n("Lockdown.Settings.RulesFooter"))
         SectionGap()
         Card {
-            if privacy.loaded {
-                SwitchRow(title: l10n("Lockdown.SettingsController.ContactsTitle"), on: privacy.contactsOnly, id: "contactsOnly").onTap { lockdown.setContactsOnly(!privacy.contactsOnly) }
+            if privacy != nil {
+                SwitchRow(title: l10n("Lockdown.SettingsController.ContactsTitle"), on: contactsOnly(), id: "contactsOnly").onTap { lockdown.setContactsOnly(!contactsOnly()) }
             } else {
                 Row(id: "contactsOnly", enabled: false) { RowTitle(text: l10n("Lockdown.SettingsController.ContactsTitle"), enabled: false); Spacer(); RowLoading() }
             }

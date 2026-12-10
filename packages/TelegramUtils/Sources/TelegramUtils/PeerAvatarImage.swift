@@ -30,6 +30,27 @@ private func isDefaultStatusesPack(_ reference: StickerPackReference?) -> Bool {
     return reference == .iconStatusEmoji
 }
 
+private func emptyAvatarCacheKey(letters: [String], font: NSFont, cornerRadius: CGFloat?, bottomColor: NSColor) -> String {
+    let prefix = letters.isEmpty ? "" : (letters.count == 1 ? letters[0] : letters[0] + letters[1])
+    let radius = cornerRadius.map { String(format: "%.2f", Double($0)) } ?? "c"
+    return "\(prefix)|\(font.fontName)|\(font.pointSize)|\(radius)|\(bottomColor.hashValue)"
+}
+
+public func cachedPeerAvatarImage(peer: Peer, representation: TelegramMediaImageRepresentation?, displayLetters: [String], displayDimensions: CGSize, scale: CGFloat, font: NSFont, disableForum: Bool = false, forceForum: Bool = false) -> CGImage? {
+    let isForum: Bool = ((peer.isForumOrMonoForum || (peer is TelegramCommunity)) || forceForum) && !disableForum
+    let isMonoforum: Bool = peer.isMonoForum
+    if let representation = representation {
+        return cachedPeerPhotoImage(peer.id, representation: representation, peerNameColor: nil, size: displayDimensions, scale: scale, isForum: isForum, isMonoforum: isMonoforum)
+    }
+    let forcedCommunityCornerRadius: CGFloat = floor(min(displayDimensions.width, displayDimensions.height) * 0.176)
+    let number = peer.id.id._internalGetInt64Value()
+    let index = Int(abs(number % 7))
+    let color = theme.colors.peerColors(index)
+    let cornerRadius: CGFloat? = forceForum ? forcedCommunityCornerRadius : (isForum ? floor(displayDimensions.height / 3) : nil)
+    let symbol = emptyAvatarCacheKey(letters: displayLetters, font: font, cornerRadius: cornerRadius, bottomColor: color.bottom)
+    return cachedEmptyPeerPhotoImage(peer.id, symbol: symbol, color: color.top, size: displayDimensions, scale: scale, isForum: isForum, isMonoforum: isMonoforum)
+}
+
 private func peerImage(account: Account, peer: Peer, displayDimensions: NSSize, representation: TelegramMediaImageRepresentation?, message: Message? = nil, displayLetters: [String], font: NSFont, scale: CGFloat, genCap: Bool, synchronousLoad: Bool, disableForum: Bool = false, cornerRadius: CGFloat? = nil, forceForum: Bool = false) -> Signal<(CGImage?, Bool), NoError> {
 
     let isForum: Bool = ((peer.isForumOrMonoForum || (peer is TelegramCommunity)) || forceForum) && !disableForum
@@ -195,15 +216,14 @@ private func peerImage(account: Account, peer: Peer, displayDimensions: NSSize, 
         let color = theme.colors.peerColors(index)
 
 
-        let symbol = letters.reduce("", { (current, letter) -> String in
-            return current + letter
-        })
+        let resolvedCornerRadius: CGFloat? = forceForum ? forcedCommunityCornerRadius : (isForum ? floor(displayDimensions.height / 3) : nil)
+        let symbol = emptyAvatarCacheKey(letters: letters, font: font, cornerRadius: resolvedCornerRadius, bottomColor: color.bottom)
 
         return cachedEmptyPeerPhoto(peer.id, symbol: symbol, color: color.top, size: displayDimensions, scale: scale, isForum: isForum, isMonoforum: isMonoforum) |> mapToSignal { cached -> Signal<(CGImage?, Bool), NoError> in
             if let cached = cached {
                 return .single((cached, false))
             } else {
-                let emptyPhoto = generateEmptyPhoto(displayDimensions, type: .peer(colors: color, letter: letters, font: font, cornerRadius: forceForum ? forcedCommunityCornerRadius : (isForum ? floor(displayDimensions.height / 3) : nil)), bubble: isMonoforum)
+                let emptyPhoto = generateEmptyPhoto(displayDimensions, type: .peer(colors: color, letter: letters, font: font, cornerRadius: resolvedCornerRadius), bubble: isMonoforum)
                 return (synchronousLoad ? emptyPhoto : emptyPhoto |> runOn(graphicsThreadPool)) |> mapToSignal { image -> Signal<(CGImage?, Bool), NoError> in
                     if let image = image {
                         return cacheEmptyPeerPhoto(image: image, peerId: peer.id, symbol: symbol, color: color.top, size: displayDimensions, scale: scale, isForum: isForum, isMonoforum: isMonoforum) |> map {

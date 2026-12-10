@@ -9,7 +9,7 @@ LAB = ROOT / 'packages/MediaDecodeXPC/Sources/MediaDecodeLab'
 
 class RoundEightTests(unittest.TestCase):
     def test_thumbnail_pressure_retries_and_webm_renderer_is_preserved(self):
-        source = (ROOT / 'packages/TelegramMedia/Sources/IsolatedMediaInput.swift').read_text()
+        source = (ROOT / 'packages/LottiePlayer/Sources/LottiePlayer/IsolatedMediaInput.swift').read_text()
         thumbnail = source.split('public func isolatedMediaThumbnail(', 1)[1]
         self.assertIn('isolatedWebmThumbnail(path: path', thumbnail)
         self.assertIn('prefetchVideo: true', source.split('private func isolatedWebmThumbnail', 1)[1].split('public func isolatedMediaThumbnail', 1)[0])

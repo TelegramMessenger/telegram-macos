@@ -7,7 +7,7 @@ Task recipes for coding agents. Each one lists the steps, the files to touch, th
 1. Pick the package that owns the feature (`tgdocs modules <word>`, `tgdocs module <Name>`). Create a new package only for a standalone multi-file feature (see "Add a package").
 2. In `packages/<Pkg>/Sources/<Pkg>/Loom/`, run `loom new screen <area>.<name>`. It writes `<area>.<name>.loom` with its `.test.loom` and `.mock.json`. The file name is the screen id.
 3. Write the document with prelude components (`Card`, `Row`, `SwitchRow`, `Header`, `Footer`), theme tokens and `l10n("Key")` for every visible string. `meta presentation = "modal"` makes it a modal.
-4. If it needs app data, declare a library in `packages/LoomTelegram/Sources/LoomTelegram/TelegramLibraries.swift` and implement it in a per-screen `<Feature>LoomLibrary.swift` (see "Add a Loom library function").
+4. If it needs app data, declare a library in `packages/LoomTelegram/Sources/LoomTelegram/Resources/TelegramLibraries.json` and implement it in a per-screen `<Feature>LoomLibrary.swift` (see "Add a Loom library function").
 5. Register the id in the package's `<Feature>LoomScreens` enum with `LoomScreenRegistry.register("<id>", bundle: .module) { context, _ in … }`. Callers open it with `LoomScreens.open("<id>", context:, presentation:)`. The host has no logic.
 6. Add strings, regenerate the accessors and add a flow test.
 
@@ -20,14 +20,14 @@ Prove: a `<Screen>FlowTests.swift` in `packages/LoomTelegram/Tests/LoomTelegramT
 2. Add a `SwitchRow(title: l10n("…"), on: data.<field>, id: "<field>")` in the right `Card`. The page routes taps through `on toggle(id) { generalSettings.toggle(id) }`.
 3. Add the field to the `state data = [...] from generalSettings.state()` default and to the record the source publishes in the library.
 4. Store the value: a preference of this Mac goes in `FastSettings` (`packages/InAppSettings/Sources/InAppSettings/FastSettings.swift`); an account-scoped one in the account's Postbox preferences (`InAppSettings`). Handle the new id in the library's `generalSettings.toggle` action.
-5. Update the function summaries in `TelegramLibraries.swift` (they are the docs), add the string, and make it findable in settings search (`packages/SettingsUI/Sources/SettingsUI/SettingsSearchableItems.swift`) when users would search for it.
+5. Update the function summaries in `TelegramLibraries.json` (they are the docs), add the string, and make it findable in settings search (`packages/SettingsUI/Sources/SettingsUI/SettingsSearchableItems.swift`) when users would search for it.
 
 Prove: extend `packages/LoomTelegram/Tests/LoomTelegramTests/GeneralSettingsFlowTests.swift` (the row exists, a tap calls `generalSettings.toggle` with the id). Other pages: `tgdocs module SettingsUI` lists every `settings.*` document and its library.
 
 ## Add a Loom library function
 
 1. Check that it doesn't exist: `tgdocs search "<what it does>"` ranks `library/<name>` sections, `loom docs libraries` lists every function.
-2. Declare it in `packages/LoomTelegram/Sources/LoomTelegram/TelegramLibraries.swift`: `LoomFunction("name", ["arg"], kind: .source|.action|.async, access: .app, summary: "…")` inside the library, and add a new library, in its own `extension LoomTelegramLibraries { … }` block, to `declarations`. Use the lowest access that works; `public` only for pure, data-free functions.
+2. Add a function record to its library in `packages/LoomTelegram/Sources/LoomTelegram/Resources/TelegramLibraries.json`. Give it a `name`, `kind` (`source`, `action`, `async`, or `pure`), `access`, and `summary`. List any argument names in `parameters`, and use `optional` for the number of trailing arguments callers can omit. Add a new library as a top-level record and look it up in Swift with `LoomTelegramLibraries.library("name")`. Use the lowest access that works. Use `public` only for pure, data-free functions.
 3. Implement it: app-wide functions (`ui.*`, `navigate.*`, `account.*`) in `telegramLoomLibraries` in `Telegram-Mac/packages-integration/hooks/LoomUIInstall.swift`; per-screen ones in the feature's `<Feature>LoomLibrary.swift` with `libraries.implementSource/implementAction/implement("lib.fn")`. A source returns its cancel closure; per-screen state lives in the closures `make` captures (no globals).
 4. Call it from the document after `import <library>`.
 
@@ -37,7 +37,7 @@ Prove: a flow test that stubs the function and asserts the calls.
 ## Add a Telegram API read for Loom (`import telegram`)
 
 1. Bindings are generated. Add the TelegramEngine method to `BINDINGS` in `tools/loom-telegram-gen/surface.py` with `api("<area>.<name>", "<permission>", "live"|"once"|"progressive"|"sync", …)`; record fields come from `MODELS` in the same file; `tools/loom-telegram-gen/classification.py` decides what is read-only, sensitive or excluded.
-2. Run `tools/loom-telegram-gen/run`. It needs TelegramCore sources: initialise `submodules/telegram-ios` or set `TELEGRAM_ENGINE_SOURCES`. It rewrites `packages/LoomTelegramAPI/Sources/LoomTelegramAPI/TelegramReadSource.generated.swift`, `Telegram-Mac/packages-integration/hooks/LoomTelegramReadBackend.generated.swift`, `LoomTelegramReadModels.generated.swift`, the demo manifest and [engine/telegram-api.md](loom/engine/telegram-api.md). Never edit the generated files by hand.
+2. Run `tools/loom-telegram-gen/run`. It needs TelegramCore sources: initialise `submodules/telegram-ios` or set `TELEGRAM_ENGINE_SOURCES`. It rewrites `packages/LoomTelegramAPI/Sources/LoomTelegramAPI/TelegramReadSource.generated.swift`, the generated read backend and models in `packages/LoomTelegramEngineReads`, the generated write dispatch in `Telegram-Mac/packages-integration/hooks`, the demo manifest and [engine/telegram-api.md](loom/engine/telegram-api.md). Never edit the generated files by hand.
 3. Check with `tools/loom-telegram-gen/run --check` and `tools/loom-telegram-gen/test`, then the package tests listed in telegram-api.md "Verification and performance".
 
 Read: [engine/telegram-api.md](loom/engine/telegram-api.md) (delivery modes, source contract, pagination, permissions). Plugins reach these reads only with the matching `*.read` grant ([plugins/permissions.md](loom/plugins/permissions.md)).
@@ -96,7 +96,7 @@ Read: [START_HERE §10](START_HERE.md#10-untrusted-data-and-xpc-services), [engi
 ## Add a package
 
 1. Only for a standalone multi-file feature. Copy `packages/GroupsInCommonUI/Package.swift` (tools 5.9, `.macOS(.v10_13)`, `exclude: ["Loom"]`, the `LoomScreensPlugin`). A package that needs Loom and TGUIKit depends on `SharedCore`.
-2. Declare only the modules whose symbols you use. No screen package depends on another screen package; keep feature code out of the hubs.
+2. Declare only the modules whose symbols you use. No `*UI` package depends on another `*UI` package (only hubs and the shared components in `SHARED_COMPONENTS`); keep feature code out of the hubs.
 3. Add it to the `Packages` group of `Telegram.xcodeproj` and link its product to the `Telegram` target. A hot-path package goes in `buildbox/swift-optimization.xcconfig`.
 4. App-only code goes through a `<Name>Hooks` struct installed from `Telegram-Mac/packages-integration/hooks/` (see "Reach app-only code from a package").
 
@@ -110,7 +110,7 @@ Read: [AGENTS.md](../AGENTS.md) "Adding a feature" and "Dependencies", [ARCHITEC
 4. **Removing one:** delete the imports, run `python3 -B tools/lint-deps --fix-unused` (it edits literal entries only and prints the diff), then `--update-baseline` to drop the debt you fixed. It never removes C libraries or submodule packages (they may be there only for linking); a declaration kept only for linking needs an allow entry with that reason. Prove the removal with the package's tests or one Debug app build.
 5. **Breaking a dependency on another feature** instead of adding it:
    - To show its screen: `LoomScreens.open("<id>", context:, presentation:)` from Swift, `navigate.<x>()` or `ui.open("<id>")` from a document.
-   - To call into it: a `<Name>Hooks` struct of closures in your package, installed from `Telegram-Mac/packages-integration/hooks/` (next recipe), an app action (`AppActions.perform`), or a closure on `FeatureNavigationHooks` in `InputDataUI` when several packages need the same call.
+   - To call into it, use a `<Name>Hooks` struct in your package (next recipe), an app action (`AppActions.perform`), or a shared hook or typed action in `FeatureNavigation`.
    - To share a type: move it down into a small library package that both can import, not into a hub.
 
 Debt that existed when the rules arrived is listed in `tools/lint-deps.baseline.json`; `--all` prints it. `--update-baseline` only ever shrinks it, and `--update-baseline --accept-new` (new debt) needs the owner's review. `--json` gives the full report.
@@ -163,23 +163,6 @@ The command line (`tools/tgdocs/tgdocs <command>`) gives the same answers; the s
 2. Compile the real `.loom` with `LoomTelegramLibraries.registry()` and `trust: .app`, stub every function, call `runtime.flush()` after a source update, find elements by `style.id`, call handlers, assert the calls and state.
 3. Lazy list rows exist only near the viewport: give the runtime a viewport or scroll before looking rows up.
 4. Quick checks without Swift: a `<id>.test.loom` fixture next to the screen, run by `loom test <id>` ([tools/cli.md](loom/tools/cli.md)).
-
-## Prove a screen migration changes nothing
-
-Before editing a presenter, save its commit and run the proof from the worktree. Initialize `packages/Loom` and `submodules/telegram-ios` first. The runner builds a Swift package and uses the pinned SwiftSignalKit from telegram-ios.
-
-```sh
-base=$(git rev-parse HEAD)
-tools/loom-equiv record premium.privacy_upsell business.timezones --base "$base"
-tools/loom-equiv check premium.privacy_upsell business.timezones --base "$base"
-```
-
-`check` also records a missing golden. It compiles the base document, prelude, registry, presenter, localization sources and pinned engine from Git, then checks the working files. It exits nonzero on a difference or a setup failure. JSON lives under `.build/loom-equiv/{goldens,current}`. The tool prints the golden path. Use `record --export tools/loom-equiv-support/goldens` to keep compressed reference JSON in Git. The two pilots include these references. `check` reuses a matching base, fixture, toolchain and macOS version. `tools/loom-equiv diff BEFORE.json AFTER.json` compares plain or gzipped snapshots by fixture, element and argument.
-
-- **Swift text to `l10n()`.** Run the old generated `L` accessor with the same inputs on the base. For text shown by Swift after a tap, record the delivered notice as an effect. The Premium fixture completes the privacy request after the dismissal call.
-- **Derived field to raw model.** Keep model examples common to both sides. Extract a pure presenter with explicit locale, time zone and clock inputs, or invoke the existing production library with model values directly. Register the Swift sources that exist on both revisions in `PRESENTERS` in `tools/loom-equiv`. For example, `business.timezones` uses `("Business", "BusinessUI", ["BusinessTimezonesLoomLibrary.swift"])`. In `tools/loom-equiv-support/Business/Examples.swift`, `businessExamples() -> [ScreenExample]` imports and uses `BusinessFixture`. Sibling Swift files compile with the production presenter and generated strings. The Business adapter invokes the actual source and result callback for each revision. The base supplies formatted zones and the head supplies raw zones. Keep the outward action arguments identical. A typed fixture gets its formatting environment from `ScreenObservations.environment`.
-- **Data-only screens.** Pass `--fixtures DIR` with a `DIR/<screen>.json` array. For `calls.joinvoicechat`, an example is `[{"name":"one","state":{"participants":1},"events":{"primary":[]}}]`. The optional `functions` object maps qualified source, pure or async names to fixture values. For a presenter migration, exercise the production Swift that creates those values. Use `FixtureDomain` for `CaseIterable` enums, booleans, list sizes, text, plural counts and dates across New Year.
-- **Coverage.** Each example runs at 320 and 480 points in Day and Night, in UTC and Los Angeles, in English and Russian. The bundled Russian catalog covers plugin strings. The pilots use English fallback there. Supply a fuller pack with `--russian-strings FILE`. Every tap handler needs a unique id and runs directly in a fresh runtime. Named events cover keyboard and host callbacks. The proof covers the realized document tree, measured frames, action arguments and modeled effects. Native host chrome, animation timing, live services and unscripted gestures need their own flow or lab tests.
 
 ## Profile scrolling or a slow screen
 

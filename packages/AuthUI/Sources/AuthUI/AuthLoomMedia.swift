@@ -1,11 +1,38 @@
 import Cocoa
 import TGUIKit
-import TelegramMedia
-import LocalAnimations
+import SwiftSignalKit
+import LottiePlayer
+import TelegramMediaResources
 import TelegramTheme
 import ColorPalette
 import LoomCore
 import LoomUI
+
+private enum AuthAnimatedSticker: String {
+    case keychain
+    case code_note
+    case email_recovery
+    case qrcode_matrix
+    case login_airplane
+    case login_word
+    case pirate_flag
+
+    private static let cachedData = Atomic<[String: Data]>(value: [:])
+
+    var data: Data? {
+        let name = self.rawValue
+        if let data = Self.cachedData.with({ $0[name] }) {
+            return data
+        }
+        guard let data = LocalBundleResources.bytes(name: name, ext: "tgs") else { return nil }
+        _ = Self.cachedData.modify { current in
+            var current = current
+            current[name] = data
+            return current
+        }
+        return data
+    }
+}
 
 enum AuthLoomMedia {
     static let layers: LoomHostedLayerFactory = { element in
@@ -26,7 +53,7 @@ private final class AuthAnimationLayer: LoomHostedLayer {
 
     let layer = CALayer()
     let playsMedia = true
-    private let sticker: LocalAnimatedSticker
+    private let sticker: AuthAnimatedSticker
     private let policy: LottiePlayPolicy
     private let followsTheme: Bool
     private let colors: () -> [LottieColor]
@@ -37,7 +64,7 @@ private final class AuthAnimationLayer: LoomHostedLayer {
     private var playable = false
     private var playbackRevision = 0
 
-    init(sticker: LocalAnimatedSticker, policy: LottiePlayPolicy, followsTheme: Bool, colors: @escaping () -> [LottieColor]) {
+    init(sticker: AuthAnimatedSticker, policy: LottiePlayPolicy, followsTheme: Bool, colors: @escaping () -> [LottieColor]) {
         self.sticker = sticker
         self.policy = policy
         self.followsTheme = followsTheme
@@ -47,7 +74,7 @@ private final class AuthAnimationLayer: LoomHostedLayer {
 
     static func lottie(_ source: String) -> AuthAnimationLayer? {
         let parts = source.dropFirst(lottiePrefix.count).split(separator: ":")
-        guard let name = parts.first, let sticker = LocalAnimatedSticker(rawValue: String(name)) else { return nil }
+        guard let name = parts.first, let sticker = AuthAnimatedSticker(rawValue: String(name)) else { return nil }
         let themed = sticker == .code_note
         return AuthAnimationLayer(sticker: sticker, policy: parts.dropFirst().contains("once") ? .onceEnd : .loop, followsTheme: themed, colors: {
             guard themed else { return [] }

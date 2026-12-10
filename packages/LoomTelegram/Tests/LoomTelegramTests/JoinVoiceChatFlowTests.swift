@@ -21,7 +21,7 @@ final class JoinVoiceChatFlowTests: XCTestCase {
         libraries.implementAction("ui.done") { args, _ in done(args) }
         let document = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
         let runtime = LoomRuntime(document: document, environment: Localization(), libraries: libraries, trust: .app)
-        runtime.set("title", .string(title))
+        runtime.set("peer", .record(["title": .string(title)]))
         runtime.set("participants", .int(participants))
         _ = runtime.flush()
         return (document, runtime)

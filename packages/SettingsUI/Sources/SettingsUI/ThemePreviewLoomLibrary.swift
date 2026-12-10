@@ -90,9 +90,10 @@ private final class ThemePreviewModel: LoomImageSource {
     private func state(status: String) -> Value {
         .record([
             "status": .string(status),
-            "bubbles": .string("\(imagePrefix)bubbles:\(revision)"),
-            "list": .string("\(imagePrefix)list:\(revision)"),
-            "wallpaper": wallpaper(),
+            "imagePrefix": .string(imagePrefix),
+            "revision": .int(revision),
+            "wallpaper": wallpaperData(),
+            "chatBackground": Self.rgb(preview.colors.chatBackground),
             "slug": .string(cloudTheme.slug),
             "glass": .bool(System.liquidGlass),
         ])
@@ -100,35 +101,31 @@ private final class ThemePreviewModel: LoomImageSource {
 
     private var patternPrefix: String { imagePrefix + "pattern:" }
 
-    private static func hex(_ color: NSColor) -> Value {
-        .string(String(format: "#%06x", color.rgb))
+    private static func rgb(_ color: NSColor) -> Value {
+        .int(Int(color.rgb))
     }
 
-    private func wallpaper() -> Value {
-        var bubbles: [String: Value] = ["colors": .list([]), "rotation": .int(0), "pattern": .string(""), "intensity": .int(50)]
+    private func wallpaperData() -> Value {
         patternImage = nil
         switch preview.withUpdatedChatMode(true).controllerBackgroundMode {
         case let .color(color):
-            bubbles["colors"] = .list([Self.hex(color)])
+            return .record(["colors": .list([Self.rgb(color)])])
         case let .gradient(colors, rotation):
-            bubbles["colors"] = .list(colors.map(Self.hex))
-            bubbles["rotation"] = .int(Int(rotation ?? 0))
+            return .record([
+                "colors": .list(colors.map(Self.rgb)),
+                "rotation": rotation.map { .int(Int($0)) } ?? .null,
+            ])
         case let .background(image, intensity, colors, rotation, _):
-            bubbles["colors"] = .list((colors ?? []).map(Self.hex))
-            bubbles["rotation"] = .int(Int(rotation ?? 0))
-            bubbles["intensity"] = .int(Int(intensity ?? 50))
-            if let cgImage = image.cgImage(forProposedRect: nil, context: nil, hints: nil) {
-                patternImage = cgImage
-                bubbles["pattern"] = .string("\(patternPrefix)\(revision)")
-            }
+            patternImage = image.cgImage(forProposedRect: nil, context: nil, hints: nil)
+            return .record([
+                "colors": colors.map { .list($0.map(Self.rgb)) } ?? .null,
+                "rotation": rotation.map { .int(Int($0)) } ?? .null,
+                "intensity": intensity.map { .int(Int($0)) } ?? .null,
+                "hasPattern": .bool(patternImage != nil),
+            ])
         case .plain, .tiled:
-            break
+            return .record([:])
         }
-        if case .list(let colors)? = bubbles["colors"], colors.isEmpty, patternImage == nil {
-            bubbles["colors"] = .list([.string("card")])
-        }
-        let list: [String: Value] = ["colors": .list([Self.hex(preview.colors.chatBackground)]), "rotation": .int(0), "pattern": .string(""), "intensity": .int(50)]
-        return .record(["bubbles": .record(bubbles), "list": .record(list)])
     }
 
     func load(_ update: @escaping (Value) -> Void) -> () -> Void {
@@ -236,8 +233,8 @@ private final class ThemePreviewModel: LoomImageSource {
             return ThemePreviewRowsControl(control: control) { [weak self] source in
                 guard let self else { return }
                 let bubbled = source.hasPrefix(imagePrefix + "bubbles:")
-                let entries = AppearancePreviewRows.entries(context: context, bubbled: bubbled, sampleAuthor: true)
-                preview.update(entries: entries, presentation: self.preview.withUpdatedChatMode(bubbled))
+                let messages = AppearancePreviewRows.messages(context: context, sampleAuthor: true)
+                preview.update(messages: messages, bubbled: bubbled, presentation: self.preview.withUpdatedChatMode(bubbled))
             }
         }
     }
@@ -281,21 +278,16 @@ public func loadCloudPaletteAndWallpaper(context: any AccountContextProtocol, fi
                 case let .url(url):
                     let link = AppActions.perform(.settingsInAppLink, context, url as NSString) ?? .other
                     switch link {
-                    case let .wallpaper(_, _, preview):
-                        switch preview {
-                        case let .slug(slug, settings):
-                            return getWallpaper(network: context.account.network, slug: slug)
-                                |> mapToSignal { cloud in
-                                    return moveWallpaperToCache(postbox: context.account.postbox, wallpaper: Wallpaper(cloud).withUpdatedSettings(settings)) |> map { wallpaper in
-                                        return (palette, wallpaper, cloud)
-                                    } |> castError(GetWallpaperError.self)
-                                }
-                                |> `catch` { _ in
-                                    return .single((palette, .none, nil))
+                    case let .wallpaperSlug(slug, settings):
+                        return getWallpaper(network: context.account.network, slug: slug)
+                            |> mapToSignal { cloud in
+                                return moveWallpaperToCache(postbox: context.account.postbox, wallpaper: Wallpaper(cloud).withUpdatedSettings(settings)) |> map { wallpaper in
+                                    return (palette, wallpaper, cloud)
+                                } |> castError(GetWallpaperError.self)
                             }
-                        default:
-                            break
-                        }
+                            |> `catch` { _ in
+                                return .single((palette, .none, nil))
+                            }
                     default:
                         break
                     }

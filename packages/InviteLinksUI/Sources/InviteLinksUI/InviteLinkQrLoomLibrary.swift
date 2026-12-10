@@ -1,6 +1,7 @@
 import Cocoa
 import ColorPalette
-import FilePanels
+import FilePanelHooks
+import InputDataUI
 import LoomCore
 import LoomTelegram
 import LoomUI
@@ -8,7 +9,6 @@ import QRCodeUtils
 import SwiftSignalKit
 import TGUIKit
 import TelegramContext
-import TelegramMedia
 import TelegramTheme
 
 final class InviteLinkQrLoomLibrary: LoomImageSource {
@@ -49,7 +49,7 @@ final class InviteLinkQrLoomLibrary: LoomImageSource {
         libraries.implementAction("inviteQr.saveImage") { _, _ in
             qr.withExport { image in
                 guard let file = writePNG(image) else { return }
-                savePanel(file: file.path, ext: "png", for: context.window, defaultName: "qr-code.png", completion: { _ in
+                FeatureFilePanelsHooks.savePanel(file: file.path, ext: "png", for: context.window, defaultName: "qr-code.png", completion: { _ in
                     try? FileManager.default.removeItem(at: file)
                 })
             }

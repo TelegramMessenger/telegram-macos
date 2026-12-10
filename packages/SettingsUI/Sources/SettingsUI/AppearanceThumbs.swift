@@ -17,10 +17,6 @@ import LocalAnimations
 import TelegramIconsTheme
 import FoundationUtils
 import TelegramMediaUtils
-import TelegramLinks
-import ChatHistoryModel
-import FilePanels
-import WallpaperUI
 
 private func cloudThemeData(context: any AccountContextProtocol, theme: TelegramTheme, file: TelegramMediaFile) -> Signal<(ColorPalette, Wallpaper, TelegramWallpaper?), NoError> {
     return Signal { subscriber in
@@ -44,14 +40,9 @@ private func cloudThemeData(context: any AccountContextProtocol, theme: Telegram
                 case let .url(string):
                     let link = AppActions.perform(.settingsInAppLink, context, string as NSString) ?? .other
                     switch link {
-                    case let .wallpaper(_, _, preview):
-                        switch preview {
-                        case let .slug(slug, settings):
-                            wallpaper = getWallpaper(network: context.account.network, slug: slug) |> map(Optional.init)
-                            newSettings = settings
-                        default:
-                            break
-                        }
+                    case let .wallpaperSlug(slug, settings):
+                        wallpaper = getWallpaper(network: context.account.network, slug: slug) |> map(Optional.init)
+                        newSettings = settings
                     default:
                         break
                     }

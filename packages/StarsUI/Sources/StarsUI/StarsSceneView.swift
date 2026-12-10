@@ -1,11 +1,11 @@
 import AppKit
 import LoomCore
 import LoomUI
-import PremiumUI
 import SceneEffects
 import TelegramContext
 import TelegramTheme
 import LoomNative
+import TGUIKit
 
 private protocol StarsSceneStar: AnyObject {
     func showStar()
@@ -47,7 +47,8 @@ final class StarsSceneView: NSView, LoomNativeControl {
     private let placement: Placement
     private let interactive: Bool
     private weak var fallbackContext: (any AccountContextProtocol)?
-    private var scene: (NSView & PremiumSceneView)?
+    private var scene: NSView?
+    private var setSceneBackground: ((NSColor) -> Void)?
     private var appliedStar: Bool?
     private var appliedBackground: NSColor?
     private var lastTheme: LoomTheme?
@@ -122,29 +123,38 @@ final class StarsSceneView: NSView, LoomNativeControl {
         guard let frame = sceneFrame() else { return }
         scene?.removeFromSuperview()
         scene = nil
+        setSceneBackground = nil
         appliedStar = nil
         appliedBackground = nil
         let origin = CGRect(origin: .zero, size: frame.size)
-        let mounted: NSView & PremiumSceneView
+        let mounted: NSView
+        let applyBg: (NSColor) -> Void
+        let updateLayout: (CGSize, ContainedViewLayoutTransition) -> Void
         switch kind {
         case .goldenStar:
-            mounted = GoldenStarSceneView(frame: origin)
+            let view = GoldenStarSceneView(frame: origin)
+            mounted = view
+            applyBg = { [weak view] in view?.sceneBackground = $0 }
+            updateLayout = { [weak view] in view?.updateLayout(size: $0, transition: $1) }
         case .premiumStar:
-            mounted = PremiumStarSceneView(frame: origin)
+            let view = PremiumStarSceneView(frame: origin)
+            mounted = view
+            applyBg = { [weak view] in view?.sceneBackground = $0 }
+            updateLayout = { [weak view] in view?.updateLayout(size: $0, transition: $1) }
         case .diamond:
-            let diamond = PremiumDiamondSceneView(frame: origin)
-            if let fallbackContext {
-                diamond.initFallbackView(context: fallbackContext)
-            }
-            mounted = diamond
+            guard let built = StarsHooks.installed?.makePremiumDiamondSceneView(origin, fallbackContext) else { return }
+            mounted = built.view
+            applyBg = built.setBackground
+            updateLayout = built.updateLayout
         }
         if case .centered = placement {
-            mounted.updateLayout(size: frame.size, transition: .immediate)
+            updateLayout(frame.size, .immediate)
         }
         mounted.layer?.isOpaque = false
         mounted.setFrameOrigin(frame.origin)
         addSubview(mounted)
         scene = mounted
+        setSceneBackground = applyBg
         applyConfiguredStar()
         applyBackground(lastTheme)
     }
@@ -199,9 +209,9 @@ final class StarsSceneView: NSView, LoomNativeControl {
             guard let resolved = loomTheme?.colors[name].flatMap(NSColor.init(cgColor:)) else { return }
             color = resolved
         }
-        guard var current = scene, appliedBackground != color else { return }
+        guard let setSceneBackground, appliedBackground != color else { return }
         appliedBackground = color
-        current.sceneBackground = color
+        setSceneBackground(color)
     }
 }
 

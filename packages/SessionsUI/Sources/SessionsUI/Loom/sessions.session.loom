@@ -121,7 +121,7 @@ component SessionDetail(title, value, id, accessory = "", help = "", loading = f
                 .id("location-preview").accessibility(help)
                 .onTap { emit("location", value) }
         }
-    }.padding(h: 14).frame(minHeight: 40).fillWidth().id(id).accessibility(title, role: "group", value: value, help: help)
+    }.padding(h: rowInset).frame(minHeight: 40).fillWidth().id(id).accessibility(title, role: "group", value: value, help: help)
 }
 
 Screen {

@@ -1,8 +1,7 @@
 import AudioPlayerCore
-import ChatUI
 import Cocoa
-import FilePanels
-import HiddenChats
+import HiddenChatHooks
+import InputDataUI
 import InputView
 import LoomCore
 import LoomTelegram
@@ -12,8 +11,9 @@ import SwiftSignalKit
 import TGUIKit
 import TelegramContext
 import TelegramCore
-import TelegramMediaUtils
-import TelegramUtils
+import TelegramMediaImages
+import MediaFetchPolicy
+import MediaFileSaving
 
 enum SendAudioLoomLibrary {
     private enum Section: String {
@@ -25,26 +25,37 @@ enum SendAudioLoomLibrary {
 
         func records(_ messages: [Message], section: Section) -> [Value] {
             var tracks: [String: Message] = [:]
-            let records: [Value] = messages.compactMap { message in
+            let records: [Value] = messages.compactMap { (message: Message) -> Value? in
                 guard let file = message.media.first as? TelegramMediaFile else { return nil }
                 let id = "\(section.rawValue)_\(message.id.namespace)_\(message.id.id)_\(message.id.peerId.toInt64())"
                 guard tracks[id] == nil else { return nil }
                 tracks[id] = message
-                let (title, performer) = file.musicText
-                let artwork = peerMediaMusicArtworkResource(file).map { "send-audio-artwork:\(id):\($0.id.stringRepresentation)" } ?? ""
-                let subtitle: String
-                if performer.isEmpty {
-                    subtitle = file.size.map { String.prettySized(with: $0) } ?? ""
-                } else {
-                    subtitle = file.duration.map { timerText(Int($0)) + " • " + performer } ?? performer
+                var title: String?
+                var performer: String?
+                for attribute in file.attributes {
+                    if case let .Audio(_, _, audioTitle, audioPerformer, _) = attribute {
+                        title = audioTitle
+                        performer = audioPerformer
+                        break
+                    }
                 }
-                return .record([
+                let titleValue: Value = title.map(Value.string) ?? .null
+                let performerValue: Value = performer.map(Value.string) ?? .null
+                let fileNameValue: Value = file.fileName.map(Value.string) ?? .null
+                let sizeValue: Value = file.size.map { Value.int(Int($0)) } ?? .null
+                let durationValue: Value = file.duration.map(Value.double) ?? .null
+                let artworkValue: Value = peerMediaMusicArtworkResource(file).map { Value.string($0.id.stringRepresentation) } ?? .null
+                let fields: [String: Value] = [
                     "id": .string(id),
-                    "title": .string(title),
-                    "subtitle": .string(subtitle),
+                    "title": titleValue,
+                    "performer": performerValue,
+                    "fileName": fileNameValue,
+                    "size": sizeValue,
+                    "duration": durationValue,
                     "resource": .string(file.resource.id.stringRepresentation),
-                    "artwork": .string(artwork)
-                ])
+                    "artworkResource": artworkValue
+                ]
+                return .record(fields)
             }
             sections[section] = tracks
             return records
@@ -67,7 +78,7 @@ enum SendAudioLoomLibrary {
         }
     }
 
-    static func make(context: any AccountContextProtocol, chatInteraction: ChatInteraction, audioPlayer: Signal<APController?, NoError>, fixture: SendAudioFixture? = nil) -> (libraries: LoomLibraries, media: LoomNativeControlFactory, images: LoomImagePipeline, onResult: (Value) -> Void) {
+    static func make(context: any AccountContextProtocol, chatInteraction: any PeerMediaChatInteraction, audioPlayer: Signal<APController?, NoError>, fixture: SendAudioFixture? = nil) -> (libraries: LoomLibraries, media: LoomNativeControlFactory, images: LoomImagePipeline, onResult: (Value) -> Void) {
         let libraries = LoomLibraries([LoomTelegramLibraries.sendAudio])
         let tracks = Tracks()
         let localMessages = LocalMessages()
@@ -76,28 +87,24 @@ enum SendAudioLoomLibrary {
         let searchLoadMore = ValuePipe<Void>()
 
         libraries.implementSource("sendAudio.browse") { _, _, update in
-            func publish(saved: [Message], shared: [Message], loaded: Bool) {
+            func publish(saved: [Message], shared: [Message]?, savedLoading: Bool) {
+                let sharedTracks = tracks.records(shared ?? [], section: .shared)
                 update(.record([
                     "saved": .list(tracks.records(saved, section: .saved)),
-                    "shared": .list(tracks.records(shared, section: .shared)),
-                    "loaded": .bool(loaded)
+                    "shared": shared == nil ? .null : .list(sharedTracks),
+                    "savedLoading": .bool(savedLoading)
                 ]))
             }
             if let fixture {
-                publish(saved: fixture.saved, shared: fixture.shared, loaded: fixture.loaded)
+                publish(saved: fixture.saved, shared: fixture.shared, savedLoading: !fixture.loaded)
                 return {}
             }
             let savedMusic = ProfileSavedMusicContext(account: context.account, peerId: context.account.peerId)
             let shared = visibleMessages(context: context, query: "", loadMore: sharedLoadMore.signal())
             let loadMore = savedLoadMore.signal().start(next: { savedMusic.loadMore() })
             let disposable = (combineLatest(savedMusic.state, shared) |> deliverOnMainQueue).start(next: { saved, shared in
-                let loaded: Bool
-                switch saved.dataState {
-                case .loading: loaded = false
-                case .ready: loaded = shared != nil
-                }
                 let messages = saved.files.map { localMessages.message($0, peerId: context.account.peerId, tags: []) }
-                publish(saved: messages, shared: shared ?? [], loaded: loaded)
+                publish(saved: messages, shared: shared, savedLoading: saved.dataState == .loading)
             })
             return {
                 disposable.dispose()
@@ -163,7 +170,7 @@ enum SendAudioLoomLibrary {
             }
         }
         libraries.implementAction("sendAudio.pickFiles") { _, call in
-            filePanel(with: ["mp3", "m4a", "aac", "flac", "ogg", "wav", "opus"], allowMultiple: true, for: context.window) { paths in
+            PeerMediaUIHooks.shared.openAudioFilesPanel(["mp3", "m4a", "aac", "flac", "ogg", "wav", "opus"], true, context.window) { paths in
                 if let paths, !paths.isEmpty {
                     call.send("filesSelected", [.list(paths.map(Value.string))])
                 }
@@ -191,7 +198,7 @@ enum SendAudioLoomLibrary {
             if let paths = fields["paths"]?.asList {
                 chatInteraction.showPreviewSender(paths.map { URL(fileURLWithPath: $0.text) }, true, nil)
             } else if let id = fields["track"]?.asString, let file = tracks.message(id)?.media.first as? TelegramMediaFile {
-                chatInteraction.sendMedias([file], ChatTextInputState(), false, nil, false, nil, false, nil, false)
+                chatInteraction.sendMedias([file])
             }
         }
         return (libraries, media, images, onResult)
@@ -201,7 +208,7 @@ enum SendAudioLoomLibrary {
         let messages = peerMediaSearchMessages(loadMore: loadMore, request: { state in
             context.engine.messages.searchMessages(location: .general(scope: .everywhere, groupId: nil, tags: [.music], minDate: nil, maxDate: nil, folderId: nil, communityId: nil), query: query, state: state)
         })
-        return combineLatest(messages, HiddenChatsContext.context(for: context.account).visibility) |> map { messages, visibility in
+        return combineLatest(messages, FeatureHiddenChatsHooks.context(for: context.account).visibility) |> map { messages, visibility in
             messages?.filter { $0.media.first is TelegramMediaFile && visibility.isVisible($0) }
         }
     }
@@ -256,10 +263,16 @@ private final class SendAudioPlaybackObserver: NSObject, APDelegate {
 
     private func publish() {
         let value: Value
-        if let song = player?.currentSong, song.state != .stoped {
-            let playing: Bool
-            if case .playing = song.state { playing = true } else { playing = false }
-            value = .record(["resource": .string(song.resource.id.stringRepresentation), "playing": .bool(playing)])
+        if let song = player?.currentSong {
+            let phase: String
+            switch song.state {
+            case .waiting: phase = "waiting"
+            case .playing: phase = "playing"
+            case .paused: phase = "paused"
+            case .stoped: phase = "stopped"
+            case .fetching: phase = "fetching"
+            }
+            value = .record(["resource": .string(song.resource.id.stringRepresentation), "phase": .string(phase)])
         } else {
             value = .null
         }

@@ -4,6 +4,7 @@ import TGUIKit
 import LoomCore
 import LoomUI
 import TelegramTheme
+import LoomBenchKit
 
 struct ChartDragTarget {
     private let view: NSView
@@ -96,8 +97,8 @@ final class ChartDragBench: NSObject {
             print("chart-drag: no display is available")
             return false
         }
-        guard screen.maximumFramesPerSecond >= 120 else {
-            print("chart-drag: 120 Hz display required; maximum is \(screen.maximumFramesPerSecond) Hz")
+        guard screen.loomMaximumFramesPerSecondValue >= 120 else {
+            print("chart-drag: 120 Hz display required; maximum is \(screen.loomMaximumFramesPerSecondValue) Hz")
             return false
         }
         _ = LabLoom.environment

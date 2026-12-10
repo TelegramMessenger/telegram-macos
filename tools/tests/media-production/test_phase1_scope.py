@@ -65,7 +65,7 @@ class PhaseOneScopeTests(unittest.TestCase):
         self.assertEqual(actual, expected)
 
     def test_synchronous_webm_export_retains_the_beta_renderer(self):
-        path = 'packages/TelegramMedia/Sources/LottiePlayer.swift'
+        path = 'packages/LottiePlayer/Sources/LottiePlayer/LottiePlayer.swift'
         expected = subprocess.check_output(['git', 'show', f'{BASE}:{path}'], cwd=ROOT).decode()
         actual = (ROOT / path).read_text()
         base = expected.split('private final class WebmRenderer : RenderContainer {', 1)[1].split('private final class LottieRenderer', 1)[0]

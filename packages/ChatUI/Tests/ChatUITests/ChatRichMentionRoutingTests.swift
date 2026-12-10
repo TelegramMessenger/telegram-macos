@@ -2,7 +2,7 @@ import AppKit
 import XCTest
 import Postbox
 import TelegramCore
-import InstantPageUI
+import InstantPageRendering
 @testable import ChatUI
 
 final class ChatRichMentionRoutingTests: XCTestCase {

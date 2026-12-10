@@ -19,6 +19,7 @@ func statistics(_ values: [Double]) -> String {
 }
 
 let anonymous = CommandLine.arguments.contains("--anonymous")
+let cacheIdle = CommandLine.arguments.contains("--cache-idle")
 let localOnly = CommandLine.arguments.contains("--local")
 let fuzzOnly = CommandLine.arguments.contains("--fuzz-only")
 let sampleCount = CommandLine.arguments.contains("--quick") ? 8 : 40
@@ -35,9 +36,9 @@ if anonymous {
     let endpoint = endpointListener.endpoint
     service = value
     listener = endpointListener
-    client = CodeHighlightClient(cachesResults: false) { NSXPCConnection(listenerEndpoint: endpoint) }
+    client = CodeHighlightClient(cachesResults: cacheIdle) { NSXPCConnection(listenerEndpoint: endpoint) }
 } else {
-    client = CodeHighlightClient(cachesResults: false) { NSXPCConnection(serviceName: "org.telegram.CodeHighlightBenchmark.Service") }
+    client = CodeHighlightClient(cachesResults: cacheIdle) { NSXPCConnection(serviceName: "org.telegram.CodeHighlightBenchmark.Service") }
 }
 
 func remote(_ fixture: CodeFixture) -> [CodeHighlightSpan]? {
@@ -50,6 +51,43 @@ func remote(_ fixture: CodeFixture) -> [CodeHighlightSpan]? {
     }
     guard finished.wait(timeout: .now() + 25) == .success else { fatalError("completion deadline: \(fixture.name)") }
     return result
+}
+
+func allocatedKiB() -> Int {
+    var stats = malloc_statistics_t()
+    malloc_zone_statistics(nil, &stats)
+    return Int(stats.size_in_use / 1024)
+}
+
+func cacheIdleBenchmark() {
+    let body = Array(repeating: "42", count: 1024).joined(separator: ",")
+    func fixture(_ index: Int) -> CodeFixture {
+        CodeFixture(name: "cached-json", language: "json", text: "{\"item\(index)\":[\(body)]}")
+    }
+    guard remote(fixture(-1)) != nil else { fatalError("warmup failed") }
+    let baseline = allocatedKiB()
+    let hold = TimeInterval(ProcessInfo.processInfo.environment["CODE_HIGHLIGHT_BENCH_HOLD"] ?? "") ?? 0
+    print("phase=baseline pid=\(getpid()) baselineKiB=\(baseline)")
+    fflush(stdout)
+    Thread.sleep(forTimeInterval: hold)
+    var spanCount = 0
+    let openMS = elapsed {
+        for index in 0 ..< 128 {
+            autoreleasepool {
+                guard let spans = remote(fixture(index)) else { fatalError("decode failed") }
+                spanCount += spans.count
+            }
+        }
+    }
+    let open = allocatedKiB()
+    let idle = TimeInterval(ProcessInfo.processInfo.environment["CODE_HIGHLIGHT_BENCH_IDLE"] ?? "") ?? 305
+    print("phase=open openKiB=\(open) spans=\(spanCount) openMS=\(openMS)")
+    fflush(stdout)
+    Thread.sleep(forTimeInterval: idle)
+    let afterIdle = allocatedKiB()
+    print("phase=idle idleSeconds=\(idle) idleKiB=\(afterIdle) idleGrowthKiB=\(afterIdle - baseline)")
+    fflush(stdout)
+    Thread.sleep(forTimeInterval: hold)
 }
 
 func benchmark() {
@@ -158,8 +196,12 @@ func fuzz() {
 }
 
 DispatchQueue.global(qos: .userInitiated).async {
-    if !fuzzOnly { benchmark() }
-    fuzz()
+    if cacheIdle {
+        cacheIdleBenchmark()
+    } else {
+        if !fuzzOnly { benchmark() }
+        fuzz()
+    }
     withExtendedLifetime((service, listener)) { exit(0) }
 }
 dispatchMain()

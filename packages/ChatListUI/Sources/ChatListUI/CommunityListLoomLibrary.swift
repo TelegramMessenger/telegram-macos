@@ -1,11 +1,10 @@
 import ChatHistoryModel
 import FoundationUtils
 import ChatModeTypes
-import ChatUI
 import Cocoa
-import CommunityUI
 import HiddenChats
 import InAppSettings
+import FeatureNavigation
 import InputDataUI
 import LocalAnimations
 import Localization
@@ -23,7 +22,7 @@ import TelegramUtils
 import TGUIKit
 
 public enum CommunityListLoomLibrary {
-    typealias Snapshot = CommunityViewLoomLibrary.Snapshot
+    typealias Snapshot = CommunityViewSnapshot
 
     private final class Session {
         var snapshot: Snapshot?
@@ -73,16 +72,18 @@ public enum CommunityListLoomLibrary {
             if let view = call.origin as? NSView, let screen = LoomScreenController.owner(of: view) {
                 _ = screen.hostObject("communityListSession") { session }
             }
-            let snapshot = CommunityViewLoomLibrary.snapshot(context: context, communityId: communityId)
+            let snapshot = AppActions.perform(.featureCommunityViewSnapshot, context, (communityId, true))
+                ?? .single(CommunityViewSnapshot(community: nil, cachedData: nil, peers: [:], memberCounts: [:], previews: [:]))
             let selection = context.globalPeerHandler.get() |> map { $0?.peerId } |> distinctUntilChanged
             let layout = (.single(context.layout) |> then(context.layoutValue)) |> distinctUntilChanged
-            let foldersSidebar = chatListFilterPreferences(engine: context.engine)
-                |> map { $0.sidebar && !$0.isEmpty }
+            let folders = chatListFilterPreferences(engine: context.engine)
+                |> map { Value.record(["sidebar": .bool($0.sidebar), "hasFilters": .bool(!$0.isEmpty)]) }
                 |> distinctUntilChanged
-            let prepared = combineLatest(snapshot, hiddenChats.visibility, selection, layout, foldersSidebar)
+            let activities = inputActivities(context: context)
+            let prepared = combineLatest(snapshot, hiddenChats.visibility, selection, layout, folders, activities)
                 |> deliverOnPrepareQueue
-                |> map { snapshot, visibility, selection, layout, foldersSidebar in
-                    (snapshot, record(snapshot, context: context, visibility: visibility, selected: selection, layout: layout, foldersSidebar: foldersSidebar))
+                |> map { snapshot, visibility, selection, layout, folders, activities in
+                    (snapshot, record(snapshot, context: context, visibility: visibility, selected: selection, layout: layout, folders: folders, activities: activities))
                 }
                 |> deliverOnMainQueue
             let disposable = prepared.start(next: { snapshot, data in
@@ -99,7 +100,7 @@ public enum CommunityListLoomLibrary {
                 session.searchMessages = nil
                 session.externalResults = nil
                 session.searchPage = 0
-                update(searchRecord([], loading: false, hasMore: false))
+                update(searchRecord(peers: [], messages: [], loading: false, completed: nil))
                 return {}
             }
             let source: SearchControllerMessaagesSourceValue
@@ -131,8 +132,9 @@ public enum CommunityListLoomLibrary {
                 let visiblePeers = peers.filter { visibility.isVisible($0.id) }
                 let visibleMessages = result?.messages?.result.messages.filter { visibility.isVisible($0) } ?? []
                 images.update(visiblePeers.map { $0._asPeer() } + visibleMessages.compactMap { $0.peers[$0.id.peerId] })
-                let rows = visiblePeers.map(searchPeerRecord) + visibleMessages.map { searchMessageRecord($0, context: context) }
-                update(searchRecord(rows, loading: result?.loading == true, hasMore: result?.messages?.result.completed == false))
+                update(searchRecord(peers: visiblePeers.map(searchPeerRecord),
+                                    messages: visibleMessages.map { searchMessageRecord($0, context: context) },
+                                    loading: result?.loading == true, completed: result?.messages?.result.completed))
             })
             return { disposable.dispose() }
         }
@@ -185,12 +187,10 @@ public enum CommunityListLoomLibrary {
                 messageId = nil
             }
             if let messageId, let scope = session.searchScope, scope.searchesPublicPosts || scope.filter == "myMessages",
-               let message = session.searchMessages?.result.messages.first(where: { $0.id == messageId }),
-               let current = context.bindings.rootNavigation().controller as? ChatController<Context> {
+               let message = session.searchMessages?.result.messages.first(where: { $0.id == messageId }) {
                 let hashtag = scope.query.replacingOccurrences(of: "[#$]", with: "", options: .regularExpression)
                 let onlyMy = scope.filter == "myMessages"
-                if case .searchHashtag(hashtag, onlyMy) = current.mode.customChatContents?.kind {
-                    current.focusExistingMessage(message)
+                if AppActions.perform(.chatFocusHashtagSearchMessage, context, (context.bindings.rootNavigation().controller, hashtag, onlyMy, message)) == true {
                     return
                 }
             }
@@ -205,15 +205,8 @@ public enum CommunityListLoomLibrary {
             let query = scope.query.replacingOccurrences(of: "[#$]", with: "", options: .regularExpression)
             let onlyMy = args[1].isTruthy
             let navigation = context.bindings.rootNavigation()
-            let current = navigation.controller as? ChatController<Context>
-            if case .searchHashtag(query, onlyMy) = current?.mode.customChatContents?.kind {
-                current?.navigationController?.view.shake()
-            } else {
-                let initialState = session.searchMessages.map { ($0.result, $0.state) }
-                let contents = HashtagSearchGlobalChatContents(context: context, kind: .searchHashtag(hashtag: query, onlyMy: onlyMy),
-                                                               query: query, onlyMy: onlyMy, initialState: initialState)
-                navigation.push(ChatAdditionController(context: context, chatLocation: .peer(context.peerId), mode: .customChatContents(contents: contents)))
-            }
+            let initialState = session.searchMessages.map { ($0.result, $0.state) }
+            AppActions.perform(.chatShowHashtagSearchMessages, context, (navigation, query, onlyMy, initialState))
         }
         libraries.implementAction("communityList.chatMenu") { args, call in
             guard !context.isFrozen, let id = args.first.flatMap(peerId), let snapshot = session.snapshot,
@@ -256,7 +249,62 @@ public enum CommunityListLoomLibrary {
             session.requests.add((update |> deliverOnMainQueue).start(error: { _ in call.send("communityViewFailed", []) }))
         }
 
-        return .init(libraries: libraries, images: images)
+        let layers: LoomHostedLayerFactory = { element in
+            if element.style.image.hasPrefix(ChatListActivityLayer.prefix) {
+                return ChatListActivityLayer(savedMessages: false)
+            }
+            return nil
+        }
+
+        return .init(libraries: libraries, images: images, layers: layers)
+    }
+
+    private static func inputActivities(context: any AccountContextProtocol) -> Signal<[PeerId: [PeerListState.InputActivities.Activity]], NoError> {
+        let peerCache = Atomic<[PeerId: Peer]>(value: [:])
+        return context.account.allPeerInputActivities()
+            |> mapToSignal { activitiesBySpace -> Signal<[PeerId: [PeerListState.InputActivities.Activity]], NoError> in
+                var missing = Set<PeerId>()
+                let cached = peerCache.with { $0 }
+                for (space, list) in activitiesBySpace where space.category == .global {
+                    for (peerId, _) in list where cached[peerId] == nil {
+                        missing.insert(peerId)
+                    }
+                }
+                let resolve: Signal<[PeerId: Peer], NoError>
+                if missing.isEmpty {
+                    resolve = .single(cached)
+                } else {
+                    resolve = context.engine.data.get(EngineDataMap(missing.map { TelegramEngine.EngineData.Item.Peer.Peer(id: $0) }))
+                        |> map { fetched in
+                            peerCache.modify { current in
+                                var next = current
+                                for (id, peer) in fetched {
+                                    if let peer { next[id] = peer._asPeer() }
+                                }
+                                return next
+                            }
+                        }
+                }
+                return resolve |> map { peers in
+                    var result: [PeerId: [PeerListState.InputActivities.Activity]] = [:]
+                    for (space, list) in activitiesBySpace where space.category == .global {
+                        let entries = list.compactMap { peerId, activity -> PeerListState.InputActivities.Activity? in
+                            peers[peerId].map { PeerListState.InputActivities.Activity($0, activity) }
+                        }
+                        if !entries.isEmpty {
+                            result[space.peerId] = entries
+                        }
+                    }
+                    return result
+                }
+            }
+            |> distinctUntilChanged(isEqual: { lhs, rhs in
+                guard lhs.count == rhs.count else { return false }
+                for (peerId, list) in lhs {
+                    guard let other = rhs[peerId], list == other else { return false }
+                }
+                return true
+            })
     }
 
     public static func openGlobalSearch(in screen: LoomScreenController, context: any AccountContextProtocol, query: String, peer: EnginePeer?, cached: CachedSearchMessages?, isSuperTag: Bool) {
@@ -326,53 +374,65 @@ public enum CommunityListLoomLibrary {
     }
 
     private static func canAdd(_ snapshot: Snapshot, context: any AccountContextProtocol) -> Bool {
-        let limit: Int32 = context.appConfiguration.getGeneralValue("community_peers_limit", orElse: 100)
-        return (snapshot.cachedData?.linkedPeers.count ?? 0) < Int(limit)
+        (snapshot.cachedData?.linkedPeers.count ?? 0) < linkedPeersLimit(context)
             && (isAdmin(snapshot.community) || snapshot.community?.defaultBannedRights?.flags.contains(.banManageLinkedPeers) != true)
     }
 
-    private static func record(_ snapshot: Snapshot, context: any AccountContextProtocol, visibility: HiddenChatsVisibility, selected: PeerId?, layout: SplitViewState, foldersSidebar: Bool) -> Value {
+    private static func linkedPeersLimit(_ context: any AccountContextProtocol) -> Int {
+        let limit: Int32 = context.appConfiguration.getGeneralValue("community_peers_limit", orElse: 100)
+        return Int(limit)
+    }
+
+    private static func record(_ snapshot: Snapshot, context: any AccountContextProtocol, visibility: HiddenChatsVisibility, selected: PeerId?, layout: SplitViewState, folders: Value, activities: [PeerId: [PeerListState.InputActivities.Activity]] = [:]) -> Value {
+        let community = snapshot.community
+        let links = snapshot.cachedData?.linkedPeers ?? []
         let hidden = visibility.hiddenPeerIds.subtracting(visibility.privatePeerIds ?? [])
-        let chats = (snapshot.cachedData?.linkedPeers ?? []).compactMap { link -> Value? in
+        let chats = links.compactMap { link -> Value? in
             guard !hidden.contains(link.peerId), let peer = snapshot.peers[link.peerId] else { return nil }
-            return chatRecord(peer: peer, preview: snapshot.previews[link.peerId], context: context,
-                              members: snapshot.memberCounts[link.peerId] ?? 0, readable: link.canViewHistory || peer.addressName != nil,
-                              hidden: link.visible == false, canUnhide: visibility.privatePeerIds?.contains(link.peerId) == true)
+            return chatRecord(peer: peer, link: link, preview: snapshot.previews[link.peerId], context: context,
+                              members: snapshot.memberCounts[link.peerId] ?? 0, canUnhide: visibility.privatePeerIds?.contains(link.peerId) == true,
+                              activities: activities[link.peerId] ?? [])
         }
         return .record([
-            "title": .string(snapshot.community?.title ?? ""), "ready": .bool(true), "items": .list(chats),
-            "admin": .bool(isAdmin(snapshot.community)), "addAllowed": .bool(canAdd(snapshot, context: context)),
-            "pending": .int(Int(snapshot.cachedData?.pendingRequests ?? 0)), "collapsed": .bool(snapshot.community?.collapsedInDialogs == true),
-            "selected": .string(selected.map { String($0.toInt64()) } ?? ""), "frozen": .bool(context.isFrozen),
-            "compact": .bool(layout == .minimisize), "foldersSidebar": .bool(foldersSidebar),
+            "title": community.map { .string($0.title) } ?? .null, "ready": .bool(true), "items": .list(chats),
+            "isCreator": .bool(community?.flags.contains(.isCreator) == true), "hasAdminRights": .bool(community?.adminRights != nil),
+            "bansLinkManagement": .bool(community?.defaultBannedRights?.flags.contains(.banManageLinkedPeers) == true),
+            "linkedCount": .int(links.count), "linkedLimit": .int(linkedPeersLimit(context)),
+            "pending": snapshot.cachedData?.pendingRequests.map { .int(Int($0)) } ?? .null,
+            "collapsed": community?.collapsedInDialogs.map(Value.bool) ?? .null,
+            "selected": selected.map { .string(String($0.toInt64())) } ?? .null, "frozen": .bool(context.isFrozen),
+            "compact": .bool(layout == .minimisize), "folders": folders,
         ])
     }
 
-    static func chatRecord(peer: EnginePeer, preview: CommunityViewLoomLibrary.Preview?, context: any AccountContextProtocol, members: Int32, readable: Bool, hidden: Bool, canUnhide: Bool = false) -> Value {
+    private static func chatRecord(peer: EnginePeer, link: CachedCommunityData.CommunityLinkedPeer, preview: CommunityViewPreview?, context: any AccountContextProtocol, members: Int32, canUnhide: Bool, activities: [PeerListState.InputActivities.Activity]) -> Value {
         let messages = preview?.messages ?? []
-        let value = ChatListLoomLibrary.savedRecord(peer: peer._asPeer(), peerId: peer.id, messages: messages, renderedPeer: EngineRenderedPeer(peer: peer), pinned: false, muted: false, context: context)
-        guard case var .record(row) = value else { return value }
-        if case let .channel(channel) = peer, case .member = channel.participationStatus {
-            row["joined"] = .bool(true)
-        } else {
-            row["joined"] = .bool(false)
-        }
-        if case let .user(user) = peer { row["bot"] = .bool(user.botInfo != nil) }
         let renderedPeer = peer._asPeer()
-        row["forum"] = .bool(TelegramUtilsHooks.shared.peerIsForum(renderedPeer) && !renderedPeer.displayForumAsTabs(splitState: context.layout))
-        row["readable"] = .bool(readable)
-        row["hidden"] = .bool(hidden)
-        row["canUnhide"] = .bool(canUnhide)
-        row["members"] = .int(Int(members))
-        row["hasPreview"] = .bool(!messages.isEmpty)
-        row["timestamp"] = .int(Int(messages.map(\.timestamp).max() ?? 0))
-        row["unread"] = .int(Int(preview?.readCounters.count ?? 0))
-        row["markedUnread"] = .bool(preview?.readCounters.markedUnread == true)
-        row["badgeMuted"] = .bool(preview?.readCounters.isMuted == true)
-        return .record(row)
+        let value = ChatListLoomLibrary.savedRecord(peer: renderedPeer, peerId: peer.id, messages: messages, renderedPeer: EngineRenderedPeer(peer: peer), pinned: false, muted: false, context: context)
+        guard case let .record(row) = value else { return value }
+        let member: Bool
+        if case let .channel(channel) = peer, case .member = channel.participationStatus {
+            member = true
+        } else {
+            member = false
+        }
+        let activity = ChatListLoomRows.activityRecord(activities, peerId: peer.id, colors: theme.colors)
+        return .record(row.merging([
+            "member": .bool(member), "bot": .bool((renderedPeer as? TelegramUser)?.botInfo != nil),
+            "isForum": .bool(TelegramUtilsHooks.shared.peerIsForum(renderedPeer)),
+            "forumAsTabs": .bool(renderedPeer.displayForumAsTabs(splitState: context.layout)),
+            "canViewHistory": .bool(link.canViewHistory), "hasAddress": .bool(peer.addressName != nil),
+            "linkVisible": link.visible.map(Value.bool) ?? .null, "canUnhide": .bool(canUnhide),
+            "members": .int(Int(members)), "previewCount": .int(messages.count),
+            "timestamp": .int(Int(messages.lazy.map(\.timestamp).max() ?? 0)),
+            "unread": .int(Int(preview?.readCounters.count ?? 0)), "markedUnread": .bool(preview?.readCounters.markedUnread == true),
+            "badgeMuted": .bool(preview?.readCounters.isMuted == true),
+            "activity": activity,
+            "typing": .string(activity == .null ? "" : ChatListLoomRows.activitySignature(activities)),
+        ]))
     }
 
-    static func legacyChat(_ size: NSSize, context: any AccountContextProtocol, peer: EnginePeer, preview: CommunityViewLoomLibrary.Preview?, hidden: Bool) -> ChatListRowItem {
+    static func legacyChat(_ size: NSSize, context: any AccountContextProtocol, peer: EnginePeer, preview: CommunityViewPreview?, hidden: Bool) -> ChatListRowItem {
         let item = ChatListRowItem(size, context: context, stableId: .chatId(.chatList(peer.id), peer.id, -1), mode: .chat,
                                    messages: preview?.messages ?? [], readState: preview?.readCounters, renderedPeer: EngineRenderedPeer(peer: peer))
         item.communityHidden = hidden
@@ -387,9 +447,7 @@ public enum CommunityListLoomLibrary {
             _ = showModalSuccess(for: context.window, icon: theme.icons.successModalProgress, delay: 1.0).start()
             modalAction.afterInvoke()
             navigation.removeModalAction()
-        } else if let messageId, let chat = navigation.controller as? ChatController<Context>,
-                  chat.chatInteraction.peerId == id, chat.mode == .history {
-            chat.chatInteraction.focusMessageId(nil, .init(messageId: messageId, string: nil), .center(id: 0, innerId: nil, animated: false, focus: .init(focus: true), inset: 0))
+        } else if let messageId, AppActions.perform(.chatFocusMessage, context, (navigation.controller, id, .init(messageId: messageId, string: nil), true, false)) == true {
         } else {
             let animated = context.layout == .single
             AppActions.perform(.chatListNavigateToChat, context, (navigation, .peer(id), .init(messageId: messageId), nil, false, animated, animated ? .push : ViewControllerStyle.none, false))
@@ -444,14 +502,13 @@ public enum CommunityListLoomLibrary {
             })
     }
 
-    private static func searchRecord(_ items: [Value], loading: Bool, hasMore: Bool) -> Value {
-        .record(["items": .list(items), "loading": .bool(loading), "hasMore": .bool(hasMore)])
+    private static func searchRecord(peers: [Value], messages: [Value], loading: Bool, completed: Bool?) -> Value {
+        .record(["peers": .list(peers), "messages": .list(messages), "loading": .bool(loading), "completed": completed.map(Value.bool) ?? .null])
     }
 
     private static func searchPeerRecord(_ peer: EnginePeer) -> Value {
-        let id = String(peer.id.toInt64())
-        return .record(["id": .string("peer-\(id)"), "peer": .string(id), "title": .string(peer._asPeer().displayTitle),
-                        "avatar": .string(LoomPeerAvatars.name(peer.id))])
+        .record(["id": .string(String(peer.id.toInt64())), "title": .string(peer._asPeer().displayTitle),
+                 "avatar": .string(LoomPeerAvatars.name(peer.id))])
     }
 
     private static func searchMessageRecord(_ message: Message, context: any AccountContextProtocol) -> Value {
@@ -459,16 +516,10 @@ public enum CommunityListLoomLibrary {
         let peer = message.peers[id.peerId]
         let rendered = EngineRenderedPeer(peerId: id.peerId, peers: peer.map { [id.peerId: EnginePeer($0)] } ?? [:], associatedMedia: [:])
         let value = ChatListLoomLibrary.savedRecord(peer: peer, peerId: id.peerId, messages: [message], renderedPeer: rendered, pinned: false, muted: false, context: context)
-        guard case var .record(row) = value else { return value }
-        row["id"] = .string("message-\(id.peerId.toInt64())-\(id.namespace)-\(id.id)")
-        row["peer"] = .string(String(id.peerId.toInt64()))
-        row["message"] = .int(Int(id.id))
-        row["namespace"] = .int(Int(id.namespace))
-        if let thread = message.threadId, let peer, TelegramUtilsHooks.shared.peerIsForum(peer) {
-            row["thread"] = .string(String(thread))
-        } else {
-            row["thread"] = .null
-        }
-        return .record(row)
+        guard case let .record(row) = value else { return value }
+        return .record(row.merging([
+            "message": .int(Int(id.id)), "namespace": .int(Int(id.namespace)),
+            "isForum": .bool(peer.map { TelegramUtilsHooks.shared.peerIsForum($0) } == true),
+        ]))
     }
 }

@@ -141,6 +141,54 @@ final class GroupCallVideoScrollTests: XCTestCase {
         XCTAssertEqual(try frame("peer-3", in: view).maxY, 198)
     }
 
+    private func makeFullscreenView(tileCount: Int, focusedIndex: Int? = nil) throws -> LoomView {
+        let width = 720, height = 400
+        let stageHeight = height - 59
+        let tiles: [Value] = (0..<tileCount).map { index in
+            .record([
+                "key": .string(String(index)), "endpoint": .string(String(index)), "peerId": .string(String(index)),
+                "x": .int((index % 2) * 252), "y": .int((index / 2) * 140), "w": .int(250), "h": .int(135),
+                "isFocused": .bool(index == focusedIndex),
+            ])
+        }
+        let view = LoomView(document: try document(), initialState: [
+            "width": .int(width),
+            "height": .int(height),
+            "data": .record([
+                "ready": .bool(true), "mode": .string("video"), "hasMainVideo": .bool(true),
+                "hasActiveVideos": .bool(true), "isFullScreen": .bool(true),
+                "videoAreaHeight": .int(stageHeight),
+                "videoTiles": .list(tiles),
+                "members": .list([.record(["key": .string("side"), "peerId": .string("10"), "title": .string("Sidebar"), "isActive": .bool(true)])]),
+            ]),
+        ], frame: CGRect(x: 0, y: 0, width: width, height: height), trust: .app, startsSources: false, rendersInitially: false)
+        view.hostedViewsFollowScroll = true
+        view.updateNow()
+        return view
+    }
+
+    func testFullscreenGridScrollsToTilesBelowTheStage() throws {
+        let view = try makeFullscreenView(tileCount: 6)
+        let scroll = try XCTUnwrap(view.element(id: "video-scroll"))
+        let viewport = view.rect(of: scroll)
+        XCTAssertEqual(viewport.height, 341)
+        XCTAssertEqual(scroll.contentSize.height, 415)
+        let last = try frame("video-tile-5", in: view)
+        XCTAssertGreaterThan(last.maxY, viewport.maxY)
+
+        try wheel(view, delta: -200, y: viewport.midY)
+        XCTAssertEqual(scroll.scrollOffset.y, 74)
+        XCTAssertEqual(try frame("video-tile-5", in: view), last.offsetBy(dx: 0, dy: -74))
+        XCTAssertEqual(try frame("video-tile-5", in: view).maxY, viewport.maxY)
+    }
+
+    func testFullscreenGridThatFitsOrHasAStageDoesNotScroll() throws {
+        for view in [try makeFullscreenView(tileCount: 4), try makeFullscreenView(tileCount: 6, focusedIndex: 2)] {
+            XCTAssertNil(view.element(id: "video-scroll"))
+            XCTAssertNotNil(view.element(id: "video-area"))
+        }
+    }
+
     func testFocusedStageClipsNativeCameraNeighborsAndRestoresTheGrid() throws {
         var cameras: [String: CameraControl] = [:]
         let view = LoomView(document: try document(), frame: CGRect(x: 0, y: 0, width: 720, height: 600),
@@ -174,6 +222,7 @@ final class GroupCallVideoScrollTests: XCTestCase {
                 "ready": true, "mode": "video", "hasMainVideo": true,
                 "hasActiveVideos": true, "isFullScreen": true,
                 "hideParticipants": .bool(!sidebar), "windowIsFullscreen": .bool(!sidebar),
+                "videoAreaHeight": .int(stageHeight),
                 "videoTiles": .list(tiles),
                 "members": [["key": "side", "peerId": "10", "title": "Sidebar", "isActive": true]],
             ])

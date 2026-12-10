@@ -1,6 +1,6 @@
 import Cocoa
 import LoomUI
-import TelegramMedia
+import LottiePlayer
 
 final class ChatListLoomRevealIcon {
     private let layer = CALayer()

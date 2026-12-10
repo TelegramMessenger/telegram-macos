@@ -392,6 +392,7 @@ final class InputContextHelper {
     func context(with result: ChatPresentationInputQueryResult?, for container: NSView, relativeView: NSView, position: InputContextPosition, selectIndex: Int?, animated: Bool, inset: CGFloat) {
         shownResults.append(result)
     }
+    func dismiss() { shownResults.append(nil) }
     func updateLayout(animated: Bool) {}
 }
 
@@ -479,35 +480,27 @@ final class ChatSearchRowLoomView: View {
     func updateLocalizationAndTheme(theme: TelegramPresentationTheme) {}
 
     func update(searchWidth: CGFloat, leading: [ChatSearchRowButton], count: (text: String, width: CGFloat, textSize: NSSize, shown: Bool)?, trailing: [ChatSearchRowButton], tokens: [ChatSearchFieldToken] = [], context: (any AccountContextProtocol)? = nil, countAnimation: ChatSearchCountAnimation = .none) {
-        var buttons: [Value] = []
-        for button in leading + trailing {
+        func record(_ button: ChatSearchRowButton) -> Value {
             let size = button.image?.backingSize ?? NSSize(width: 20, height: 20)
-            buttons.append(.record([
+            return .record([
                 "id": .string(button.id),
                 "icon": .string(""),
                 "w": .double(Double(size.width)),
                 "h": .double(Double(size.height)),
-                "y": .double(10),
                 "enabled": .bool(button.enabled),
                 "label": .string(button.label),
-            ]))
-            if button.id == leading.last?.id, let count, count.width > 0 {
-                buttons.append(.record([
-                    "id": .string("count"),
-                    "w": .double(Double(count.width)),
-                    "h": .double(20),
-                    "fadeIn": .bool(false),
-                ]))
-            }
+            ])
         }
+        let counter: Value = count.map { count in
+            .record(["text": .string(count.text), "width": .double(Double(count.width)), "textWidth": .double(Double(count.textSize.width)),
+                     "textHeight": .double(Double(count.textSize.height)), "shown": .bool(count.shown)])
+        } ?? .null
         pushPanel?(.record([
             "searchWidth": .double(Double(searchWidth)),
-            "buttons": .list(buttons),
-            "count": .string(count?.text ?? ""),
-            "countX": .double(0),
-            "countY": .double(2),
-            "countShown": .bool(count?.shown ?? false),
-            "countTextFade": .bool(false),
+            "scale": .double(2),
+            "leading": .list(leading.map(record)),
+            "trailing": .list(trailing.map(record)),
+            "count": counter,
             "tokens": .list([]),
         ]))
         _ = runtime.flush()
@@ -617,7 +610,7 @@ final class ChatSearchLateResultTests: XCTestCase {
             jump: { message in jumps.append(message.id) },
             cancel: {
                 cancellations += 1
-                controller?.remove(animated: false)
+                controller?.remove()
             },
             calendarAction: { _ in }
         )
@@ -706,6 +699,6 @@ final class ChatSearchLateResultTests: XCTestCase {
         XCTAssertEqual(highlights.last, SearchMessagesResultState("found", messages))
         XCTAssertNotNil(row.element("count"))
         XCTAssertEqual(row.element("count")?.style.accessibilityLabel, "1 of 2")
-        search.remove(animated: false)
+        search.remove()
     }
 }

@@ -31,7 +31,7 @@ final class InstantVideoPIPFlowTests: XCTestCase {
             var box: Harness?
             libraries.implementSource("videoPip.ring") { _, _, update in
                 box?.pushRing = update
-                update(.record(["state": .string("none"), "progress": .double(0), "force": .bool(false)]))
+                update(.null)
                 return {}
             }
             libraries.implementAction("videoPip.place") { args, _ in
@@ -164,22 +164,27 @@ final class InstantVideoPIPFlowTests: XCTestCase {
 
     func testRingFollowsThePlayer() throws {
         let h = try Harness(self)
-        func ring() -> LoomRecord? {
-            if case let .record(r)? = h.runtime.value(of: "ring") { return r }
-            return nil
+        func check(_ value: Value, _ image: String) {
+            h.pushRing?(value)
+            _ = h.runtime.flush()
+            XCTAssertEqual(h.find("video")?.style.image, image)
         }
-        XCTAssertEqual(ring()?["state"]?.text, "none")
-        XCTAssertEqual(h.find("video")?.style.image, "videoPip:video:none:0:false")
-        h.pushRing?(.record(["state": .string("impossible"), "progress": .double(0.35), "force": .bool(false)]))
-        _ = h.runtime.flush()
-        XCTAssertEqual(ring()?["state"]?.text, "impossible")
-        XCTAssertEqual(ring()?["progress"]?.asDouble ?? -1, 0.35, accuracy: 0.001)
-        XCTAssertFalse(ring()?["force"]?.isTruthy ?? true)
-        XCTAssertEqual(h.find("video")?.style.image, "videoPip:video:impossible:0.35:false")
-        h.pushRing?(.record(["state": .string("impossible"), "progress": .double(0.6), "force": .bool(true)]))
-        _ = h.runtime.flush()
-        XCTAssertTrue(ring()?["force"]?.isTruthy ?? false)
-        XCTAssertEqual(h.find("video")?.style.image, "videoPip:video:impossible:0.6:true")
+        check(.null, "videoPip:video:none:0:false")
+        for phase in ["waiting", "fetching", "stopped", "unknown"] {
+            check(.record(["phase": .string(phase), "progress": .double(0.42)]), "videoPip:video:none:0:false")
+        }
+        for (phase, progress, image) in [
+            ("playing", 0, "videoPip:video:impossible:0:false"),
+            ("playing", 0.35, "videoPip:video:impossible:0.35:false"),
+            ("playing", 1, "videoPip:video:impossible:1:false"),
+            ("paused", 0, "videoPip:video:impossible:0:true"),
+            ("paused", 0.6, "videoPip:video:impossible:0.6:true"),
+            ("paused", 1, "videoPip:video:impossible:1:true"),
+            ("playing", .infinity, "videoPip:video:impossible:inf:false"),
+        ] {
+            check(.record(["phase": .string(phase), "progress": .double(progress)]), image)
+        }
+        check(.record(["state": .string("impossible"), "progress": .double(0.6), "force": .bool(true)]), "videoPip:video:impossible:0.6:true")
     }
 
     func testCapabilitiesRequireAppTrust() throws {

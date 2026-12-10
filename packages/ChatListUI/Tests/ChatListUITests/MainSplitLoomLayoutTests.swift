@@ -1,4 +1,6 @@
+import Foundation
 import InputDataUI
+import LoomCompiler
 import LoomCore
 import LoomUI
 import XCTest
@@ -25,6 +27,49 @@ final class MainSplitLoomLayoutTests: XCTestCase {
         XCTAssertEqual(layout.foldersWidth, 104)
         XCTAssertEqual(layout.foldersCollapsedWidth, 104)
         XCTAssertTrue(layout.foldersUnderWindowButtons)
+    }
+
+    func testUserOverrideProvidesMetadataWithoutRunningItsHandler() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let previous = MainSplitLoomLayout.overrides
+        let compile = LoomCompilation.compile
+        LoomCompilation.compile = { source, prelude, libraries, trust in
+            (try Document(data: LoomCompiler.compile(source, prelude: prelude, libraries: libraries, trust: trust).encoded()), [:])
+        }
+        defer {
+            MainSplitLoomLayout.overrides = previous
+            LoomCompilation.compile = compile
+            try? FileManager.default.removeItem(at: directory)
+        }
+
+        let override = """
+        meta layout = "trailing"
+        meta foldersWidth = 104.5
+        on resolveMainSplit(metadata) {
+            emit("mainSplitLayout", ["layout": "leading", "foldersWidth": 200])
+        }
+        Spacer().fillWidth().fillHeight()
+        """
+        try override.write(to: directory.appendingPathComponent("main.split.loom"), atomically: true, encoding: .utf8)
+        MainSplitLoomLayout.overrides = { LoomScreenResolver(directory: directory, prelude: nil) }
+
+        let layout = MainSplitLoomLayout.current
+        XCTAssertEqual(layout.sidebarSide, .trailing)
+        XCTAssertEqual(layout.foldersWidth, 105)
+        XCTAssertEqual(layout.foldersCollapsedWidth, 105)
+    }
+
+    func testLayoutResolutionIsIndependentOfTheActionDebugger() {
+        let diagnostics = LoomDiagnostics()
+        let debugger = LoomActionDebugger()
+        debugger.step()
+        diagnostics.actionDebugger = debugger
+        let document = Document(meta: LoomRecord(["foldersWidth": 104]))
+
+        let layout = diagnostics.withRecording { MainSplitLoomLayout(document: document) }
+        XCTAssertEqual(layout.foldersWidth, 104)
+        XCTAssertNil(debugger.pausedAction)
     }
 
     #if DEBUG

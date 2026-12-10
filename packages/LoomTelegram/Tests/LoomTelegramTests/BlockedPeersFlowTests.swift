@@ -40,7 +40,7 @@ final class BlockedPeersFlowTests: XCTestCase {
     }
 
     private static func state(_ ids: [String], loading: Bool = false, removing: [String] = []) -> Value {
-        .record(["ready": .bool(true), "loading": .bool(loading), "canLoadMore": .bool(true), "ids": .list(ids.map { .string($0) }), "removing": .list(removing.map { .string($0) })])
+        .record(["loading": .bool(loading), "canLoadMore": .bool(true), "ids": .list(ids.map { .string($0) }), "removing": .list(removing.map { .string($0) })])
     }
 
     private final class Harness {

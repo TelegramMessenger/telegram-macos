@@ -3,7 +3,6 @@ import Postbox
 import TGUIKit
 import TelegramCore
 import TelegramMediaResources
-import TelegramMediaUtils
 import TelegramUtils
 
 public func peerMediaMusicArtworkResource(_ file: TelegramMediaFile) -> TelegramMediaResource? {

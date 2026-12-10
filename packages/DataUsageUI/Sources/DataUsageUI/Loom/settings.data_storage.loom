@@ -80,11 +80,11 @@ component CategoryRow(id, title, desc, enabled) {
 }
 
 component TableHeader(text) {
-    Text(text).font(.caption).color(.listGray).markdown().padding(leading: 34, top: 4, bottom: 5, trailing: 20)
+    Text(text).font(.caption).color(.listGray).markdown().padding(leading: headerInset, top: 4, bottom: 5, trailing: pageInset)
 }
 
 component TableFooter(text) {
-    Text(text).font(.caption).color(.listGray).markdown().padding(leading: 34, top: 5, bottom: 0, trailing: 20)
+    Text(text).font(.caption).color(.listGray).markdown().padding(leading: headerInset, top: 5, bottom: 0, trailing: pageInset)
 }
 
 component SpeechSwitch(title, on, id) {
@@ -159,7 +159,7 @@ SettingsScreen {
         }
         if speech.available {
             SectionGap()
-            Text(l10n("DataAndStorage.Speech.Header")).font(.caption).color(.listGray).padding(leading: 34, bottom: 5, trailing: 20)
+            Text(l10n("DataAndStorage.Speech.Header")).font(.caption).color(.listGray).padding(leading: headerInset, bottom: 5, trailing: pageInset)
             Card {
                 SpeechSwitch(title: l10n("DataAndStorage.Speech.AutoDetect"), on: speech.autoDetect, id: "speechAutoDetect")
                     .onTap { dataStorage.setSpeechAutoDetect(!speech.autoDetect) }

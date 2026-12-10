@@ -24,6 +24,14 @@ final class CommunityEditFlowTests: XCTestCase {
         }
     }
 
+    private final class Environment: LoomEnvironment {
+        var deletedUser = "Deleted Account"
+
+        func localized(_ key: String) -> String {
+            key == "Peer.DeletedUser" ? deletedUser : key
+        }
+    }
+
     private final class Screen {
         private final class Recorder {
             var publish: ((Value) -> Void)?
@@ -34,7 +42,7 @@ final class CommunityEditFlowTests: XCTestCase {
         private let recorder: Recorder
         var calls: [Call] { recorder.calls }
 
-        init() throws {
+        init(environment: LoomEnvironment? = nil) throws {
             let recorder = Recorder()
             self.recorder = recorder
             var root = URL(fileURLWithPath: #filePath)
@@ -54,22 +62,28 @@ final class CommunityEditFlowTests: XCTestCase {
             for name in ["ui.done", "ui.shake", "ui.info", "ui.confirm", "ui.menu", "navigate.chat"] {
                 libraries.implementAction(name) { [weak recorder] args, _ in recorder?.calls.append(Call(name, args)) }
             }
-            runtime = LoomRuntime(document: try Document(data: document.encoded()), libraries: libraries, trust: .app)
+            runtime = LoomRuntime(document: try Document(data: document.encoded()), environment: environment, libraries: libraries, trust: .app)
             runtime.activateSources()
         }
 
-        func update(_ fields: [String: Value] = [:]) {
-            let fixture: [String: Value] = [
-                "title": "Design Community", "adminsOnly": .bool(false), "hasCommunity": .bool(true),
-                "avatar": "peer:101", "stackScale": .double(1.5), "hasPhoto": .bool(false), "uploading": .bool(false),
-                "admins": .int(2), "pending": .int(5), "removed": .int(3),
-                "hasLinkedData": .bool(true), "limit": .int(100), "admin": .bool(true), "creator": .bool(true),
-                "chats": .list([
-                    .record(["id": "111", "avatar": "peer:111", "title": "Core Team", "members": .int(48), "hidden": .bool(true)]),
-                    .record(["id": "222", "avatar": "peer:222", "title": "Release Notes", "members": .int(0), "hidden": .bool(false)])
-                ])
+        func update(community: [String: Value] = [:], cached: [String: Value] = [:], limit: Int = 100, upload: Value = .null, localizationRevision: Int = 0) {
+            let peer: [String: Value] = [
+                "title": "Design Community", "avatar": "peer:101", "photoCount": .int(0),
+                "isCreator": .bool(true), "adminRights": .null, "banManageLinkedPeers": .null,
             ]
-            recorder.publish?(.record(fixture.merging(fields) { _, new in new }))
+            let cache: [String: Value] = [
+                "adminsCount": .int(2), "pendingRequests": .int(5), "kickedCount": .int(3),
+                "links": .list([
+                    .record(["id": "111", "avatar": "peer:111", "title": "Core Team", "memberCount": .int(48), "visible": .bool(false)]),
+                    .record(["id": "222", "avatar": "peer:222", "title": "Release Notes", "memberCount": .null, "visible": .null]),
+                ]),
+            ]
+            recorder.publish?(.record([
+                "community": .record(peer.merging(community) { _, new in new }),
+                "cached": .record(cache.merging(cached) { _, new in new }),
+                "stackScale": .double(1.5), "limit": .int(limit), "upload": upload,
+                "localizationRevision": .int(localizationRevision),
+            ]))
             _ = runtime.flush()
         }
 
@@ -134,11 +148,11 @@ final class CommunityEditFlowTests: XCTestCase {
     func testDraftSurvivesRefreshAndSaveCanRetry() throws {
         let screen = try Screen()
         screen.update()
-        screen.update(["title": "Studio"])
+        screen.update(community: ["title": "Studio"])
         XCTAssertEqual(screen.runtime.value(of: "title"), "Studio")
         try screen.tap("mode_admins")
         screen.runtime.set("title", "  Design Studio  ")
-        screen.update(["title": "New Community", "pending": .int(1)])
+        screen.update(community: ["title": "New Community"], cached: ["pendingRequests": .int(1)])
         XCTAssertEqual(screen.runtime.value(of: "title"), "  Design Studio  ")
         XCTAssertEqual(screen.runtime.value(of: "adminsOnly"), .bool(true))
 
@@ -160,9 +174,44 @@ final class CommunityEditFlowTests: XCTestCase {
         XCTAssertEqual(screen.runtime.value(of: "saving"), .bool(false))
     }
 
+    func testEquivalentUpdatesDoNotResyncARestoredDraft() throws {
+        let screen = try Screen()
+        screen.update()
+        screen.runtime.set("title", "Draft")
+        screen.update(community: ["title": "Updated Community", "photoCount": .int(1)])
+        screen.runtime.set("title", "Design Community")
+
+        screen.update(community: ["title": "Updated Community", "photoCount": .int(2)])
+        XCTAssertEqual(screen.runtime.value(of: "title"), "Design Community")
+
+        screen.update(community: ["title": "Updated Community", "photoCount": .int(2)], cached: ["pendingRequests": .int(1)])
+        XCTAssertEqual(screen.runtime.value(of: "title"), "Updated Community")
+    }
+
+    func testFallbackNamesUseTheLocalizationOfTheirSourceUpdate() throws {
+        let environment = Environment()
+        let screen = try Screen(environment: environment)
+        let links = Value.list([.record(["id": "111", "avatar": "peer:111", "user": .record(["anonymous": .bool(false)])])])
+        func chatTexts() -> [String] {
+            var texts: [String] = []
+            screen.row("111")?.forEachDescendant { if $0.kind == .text { texts.append($0.style.text) } }
+            return texts
+        }
+        screen.update(cached: ["links": links])
+        XCTAssertTrue(chatTexts().contains("Deleted Account"))
+
+        environment.deletedUser = "Removed Account"
+        screen.runtime.refreshEnvironment()
+        _ = screen.runtime.flush()
+        XCTAssertTrue(chatTexts().contains("Deleted Account"))
+
+        screen.update(cached: ["links": links], localizationRevision: 1)
+        XCTAssertTrue(chatTexts().contains("Removed Account"))
+    }
+
     func testSavingOneFieldPassesNilForTheOther() throws {
         let screen = try Screen()
-        screen.update(["adminsOnly": .bool(true)])
+        screen.update(community: ["banManageLinkedPeers": .bool(true)])
         try screen.tap("mode_all")
         screen.event("done")
         XCTAssertEqual(screen.calls, [Call("save", [.null, .bool(false)])])
@@ -181,7 +230,7 @@ final class CommunityEditFlowTests: XCTestCase {
             try screen.tap(id)
         }
         screen.event("communityEditChatPicked", ["333"])
-        screen.update(["limit": .int(2), "pending": .int(0)])
+        screen.update(cached: ["pendingRequests": .int(0)], limit: 2)
         XCTAssertNil(screen.row("add_chat"))
         XCTAssertNil(screen.row("pending"))
         screen.event("communityEditChatPicked", ["444"])
@@ -212,7 +261,7 @@ final class CommunityEditFlowTests: XCTestCase {
         XCTAssertEqual(screen.calls.last, Call("ui.info", ["CommunityEdit.SomethingWentWrong"]))
 
         screen.event("chatMenu", ["222"])
-        screen.update(["admin": .bool(false), "creator": .bool(false)])
+        screen.update(community: ["isCreator": .bool(false)])
         screen.event("removeConfirmed")
         try screen.menu("222")
         XCTAssertEqual(screen.calls.count, 5)
@@ -221,7 +270,7 @@ final class CommunityEditFlowTests: XCTestCase {
 
     func testDeleteIsCreatorOnlyAndClosesOnSuccess() throws {
         let screen = try Screen()
-        screen.update(["creator": .bool(false)])
+        screen.update(community: ["isCreator": .bool(false), "adminRights": .int(1)])
         XCTAssertNil(screen.row("delete"))
         screen.event("deleteConfirmed")
         XCTAssertTrue(screen.calls.isEmpty)
@@ -256,7 +305,7 @@ final class CommunityEditFlowTests: XCTestCase {
         XCTAssertEqual(screen.row("photo_stack")?.style.width, 135)
         XCTAssertEqual(all { $0.kind == .image && $0.style.image == "icon.profileEditPhoto" }.count, 1)
         try screen.tap("photo")
-        screen.update(["uploading": .bool(true), "progress": .double(0.25), "upload": "picked:3"])
+        screen.update(upload: .record(["progress": .double(0.25), "image": "picked:3"]))
         XCTAssertEqual(all { $0.kind == .radialProgress }.count, 1)
         XCTAssertEqual(all { $0.kind == .image && $0.style.image == "picked:3" }.count, 1)
         XCTAssertTrue(all { $0.kind == .text && $0.style.text == "CommunityEdit.UpdatingPhoto" }.count == 1)

@@ -12,8 +12,8 @@ import InputDataUI
 import TelegramContext
 import TelegramTheme
 import TelegramUtils
-import AlertsUI
-import LocalAnimations
+import ModalAlerts
+import LockdownDialogs
 import LoomCore
 import LoomTelegram
 import LoomUI
@@ -161,7 +161,7 @@ private final class WebGameSession: NSObject, WKNavigationDelegate, BrowserPage 
         let menu = ContextMenu()
         menu.addItem(ContextMenuItem(L.modal.share, handler: { [weak self] in
             self?.changed?(.string("share_game"))
-        }, itemImage: MenuAnimation.menu_share.value))
+        }, itemImage: BrowserHooks.shared.menuIcon(.share)))
         return menu
     }
 

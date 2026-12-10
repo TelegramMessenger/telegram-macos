@@ -1,11 +1,12 @@
 import Foundation
+import ChatPermissions
 import SwiftSignalKit
 import TGUIKit
 import TelegramCore
 import TelegramMediaUtils
 import Postbox
 import LockdownMode
-import InstantPageUI
+import InstantPageRendering
 import MessageTextUtils
 import MessageUtils
 import TGCurrencyFormatter

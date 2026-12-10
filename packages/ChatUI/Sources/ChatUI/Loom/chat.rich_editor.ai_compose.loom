@@ -22,7 +22,14 @@ state finished = false
 state button = ["title": "RichTextAiCompose.Generate", "enabled": true, "loading": false]
 
 func primaryButton() = ["title": result == nil ? "RichTextAiCompose.Generate" : "RichTextAiCompose.AddToPage", "enabled": !finished, "loading": request != nil]
-func errorKey(error) = error == "limitExceeded" ? "Login.FloodWait" : (error == "textIsEmpty" ? "RichTextAiCompose.ErrorEmpty" : (error == "textTooLong" ? "RichTextAiCompose.ErrorTooLong" : "UnknownError"))
+func errorKey(error) {
+    let keys = [
+        "limitExceeded": "Login.FloodWait",
+        "textIsEmpty": "RichTextAiCompose.ErrorEmpty",
+        "textTooLong": "RichTextAiCompose.ErrorTooLong",
+    ]
+    return keys[error] ?? "UnknownError"
+}
 
 on input(id, text) {
     if id == "prompt" && text != prompt {
@@ -59,10 +66,10 @@ on primary() {
 on change(name) {
     if name == "response" && !finished && request != nil && response.id == request.id {
         request = nil
-        if response.error != "" {
-            ui.info(l10n(errorKey(response.error)))
-        } else {
+        if response.hasPage == true {
             result = response.id
+        } else {
+            ui.info(l10n(errorKey(response.error)))
         }
         button = primaryButton()
     }
@@ -79,7 +86,7 @@ Screen {
         Card(trailing: 0) {
             VStack(spacing: 0) {
                 Media("richTextCompose.preview:\(result)").fillWidth().id("result").accessibility(l10n("RichTextAiCompose.Result"), role: "group")
-            }.padding(h: 14, v: 12).fillWidth()
+            }.padding(h: rowInset, v: 12).fillWidth()
         }
     }
 }

@@ -1,5 +1,5 @@
 import Cocoa
-import TelegramMedia
+import LottiePlayer
 
 public enum LocalTelegramCurrency : String {
     case xtr = "XTR"

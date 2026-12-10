@@ -21,8 +21,8 @@ final class AuthPhoneNumberFlowTests: XCTestCase {
     private var menu: Value?
     private var pick: ((Value) -> Void)?
 
-    private func state(locked: Bool = false, error: String = "", qr: Bool = false, passkey: Bool = false, typed: Bool = false, codeWidth: Double = 24, countryName: String? = nil, countryMenu: [Value] = []) -> Value {
-        .record(["ready": .bool(true), "locked": .bool(locked), "error": .string(error), "qrEnabled": .bool(qr), "passkeyAvailable": .bool(passkey), "appName": .string("Telegram"), "typed": .bool(typed), "codeWidth": .double(codeWidth), "countryName": countryName.map(Value.string) ?? .null, "countryMenu": .list(countryMenu)])
+    private func state(locked: Bool = false, error: String? = nil, qr: Bool = false, passkey: Bool = false, typed: Bool = false, codeWidth: Double = 24, country: Value? = nil, countries: [Value] = []) -> Value {
+        .record(["ready": .bool(true), "locked": .bool(locked), "error": .string(error ?? ""), "qrEnabled": .bool(qr), "passkeyAvailable": .bool(passkey), "appName": .string("Telegram"), "typed": .bool(typed), "codeWidth": .double(codeWidth), "country": country ?? .null, "countryResolved": .bool(country != nil), "countries": .list(countries)])
     }
 
     private func makeRuntime(_ initial: Value) throws -> LoomRuntime {
@@ -136,7 +136,15 @@ final class AuthPhoneNumberFlowTests: XCTestCase {
     }
 
     func testEveryErrorKindHasItsText() throws {
-        let expected = ["invalid": "PHONE_NUMBER_INVALID", "flood": "Login.FloodWait", "banned": "Login.New.PhoneBannedError", "generic": "Login.Error.Undefined", "timeout": "Login.Error.Timeout", "appOutdated": "Login.Error.AppOutdated"]
+        let expected = [
+            "invalidPhoneNumber": "PHONE_NUMBER_INVALID",
+            "limitExceeded": "Login.FloodWait",
+            "phoneBanned": "Login.New.PhoneBannedError",
+            "generic": "Login.Error.Undefined",
+            "phoneLimitExceeded": "Login.Error.Undefined",
+            "timeout": "Login.Error.Timeout",
+            "appOutdated": "Login.Error.AppOutdated",
+        ]
         for (kind, text) in expected {
             let runtime = try makeRuntime(state(error: kind))
             XCTAssertTrue(texts(runtime).contains(text), kind)
@@ -150,23 +158,36 @@ final class AuthPhoneNumberFlowTests: XCTestCase {
     }
 
     func testCountryPickerUsesTheLatestChoicesAndReportsTheSelection() throws {
-        let gb: Value = .record(["id": .string("GB"), "title": .string("United Kingdom +44")])
-        let us: Value = .record(["id": .string("US"), "title": .string("United States +1")])
-        let runtime = try makeRuntime(state(countryName: "United Kingdom", countryMenu: [gb]))
-        XCTAssertTrue(texts(runtime).contains("United Kingdom"))
+        let gb: Value = ["id": "GB", "name": "United Kingdom", "flag": "🇬🇧", "dialingCodes": ["44"], "hidden": false]
+        let us: Value = ["id": "US", "name": "United States", "flag": "🇺🇸", "dialingCodes": ["1"], "hidden": false]
+        let runtime = try makeRuntime(state(country: gb, countries: [gb]))
+        XCTAssertTrue(texts(runtime).contains("🇬🇧 United Kingdom"))
         try tap(runtime, "country")
-        XCTAssertEqual(menu, .list([gb]))
+        XCTAssertEqual(menu, [["id": "GB", "title": "🇬🇧 United Kingdom +44"]])
 
-        update?(state(countryName: "United States", countryMenu: [us]))
+        update?(state(country: us, countries: [us]))
         _ = runtime.flush()
-        XCTAssertTrue(texts(runtime).contains("United States"))
+        XCTAssertTrue(texts(runtime).contains("🇺🇸 United States"))
         try tap(runtime, "country")
-        XCTAssertEqual(menu, .list([us]))
+        XCTAssertEqual(menu, [["id": "US", "title": "🇺🇸 United States +1"]])
         try XCTUnwrap(pick)(.string("US"))
         let delivered = expectation(description: "country selection delivered")
         DispatchQueue.main.async { delivered.fulfill() }
         wait(for: [delivered], timeout: 1)
         _ = runtime.flush()
         XCTAssertEqual(calls, ["country:US"])
+    }
+
+    func testCountryMenuSortsByTheFoldedLocalizedName() throws {
+        let zypern: Value = ["id": "CY", "name": "Zypern", "sortName": "zypern", "flag": "🇨🇾", "dialingCodes": ["357"], "hidden": false]
+        let osterreich: Value = ["id": "AT", "name": "Österreich", "sortName": "osterreich", "flag": "🇦🇹", "dialingCodes": ["43"], "hidden": false]
+        let deutschland: Value = ["id": "DE", "name": "Deutschland", "sortName": "deutschland", "flag": "🇩🇪", "dialingCodes": ["49"], "hidden": false]
+        let runtime = try makeRuntime(state(country: deutschland, countries: [zypern, osterreich, deutschland]))
+        try tap(runtime, "country")
+        XCTAssertEqual(menu, [
+            ["id": "DE", "title": "🇩🇪 Deutschland +49"],
+            ["id": "AT", "title": "🇦🇹 Österreich +43"],
+            ["id": "CY", "title": "🇨🇾 Zypern +357"],
+        ])
     }
 }

@@ -4,7 +4,7 @@ import CoreGraphics
 import QuartzCore
 import TelegramCore
 import SwiftSignalKit
-import TelegramMedia
+import LottiePlayer
 import TelegramContext
 import TelegramTheme
 

@@ -1,5 +1,6 @@
 import Cocoa
 import Foundation
+import IdentifiedEquatable
 import TGUIKit
 import SwiftSignalKit
 import Postbox
@@ -48,7 +49,7 @@ public final class GroupCallUIArguments {
     }
 }
 
-public struct PeerGroupCallData: Equatable, Comparable {
+public struct PeerGroupCallData: ValueEquatable, ValueComparable {
     public struct ActiveVideo: Hashable {
         public let endpoint: String
         public let index: Int
@@ -178,7 +179,8 @@ public struct PeerGroupCallData: Equatable, Comparable {
         return (string, color)
     }
 
-    public static func == (lhs: PeerGroupCallData, rhs: PeerGroupCallData) -> Bool {
+    public func isValueEqual(to rhs: PeerGroupCallData) -> Bool {
+        let lhs = self
         if !lhs.peer.isEqual(rhs.peer) { return false }
         if lhs.activityTimestamp != rhs.activityTimestamp { return false }
         if lhs.state != rhs.state { return false }
@@ -200,7 +202,8 @@ public struct PeerGroupCallData: Equatable, Comparable {
         return true
     }
 
-    public static func < (lhs: PeerGroupCallData, rhs: PeerGroupCallData) -> Bool {
+    public func isValueLess(than rhs: PeerGroupCallData) -> Bool {
+        let lhs = self
         if lhs.activityTimestamp != rhs.activityTimestamp {
             return lhs.activityTimestamp > rhs.activityTimestamp
         }

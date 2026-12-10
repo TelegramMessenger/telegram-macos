@@ -2,7 +2,7 @@ import Cocoa
 import TGUIKit
 import LoomCore
 import LoomUI
-import TelegramMedia
+import LottiePlayer
 import TelegramTheme
 
 private let walletCommentLockSize: CGFloat = 24

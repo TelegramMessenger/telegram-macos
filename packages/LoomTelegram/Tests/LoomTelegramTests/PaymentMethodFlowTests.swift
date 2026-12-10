@@ -42,8 +42,8 @@ final class PaymentMethodFlowTests: XCTestCase {
         return (runtime, calls)
     }
 
-    private func method(_ id: Int, _ title: String, _ kind: String) -> Value {
-        .record(["id": .int(id), "title": .string(title), "kind": .string(kind)])
+    private func method(_ title: String, _ kind: String) -> Value {
+        .record(["title": .string(title), "kind": .string(kind)])
     }
 
     private func row(_ id: String, in element: Element) -> Element? {
@@ -60,13 +60,13 @@ final class PaymentMethodFlowTests: XCTestCase {
     }
 
     func testSavedCardDismissesBeforeSelectingItsCredentials() throws {
-        let (runtime, calls) = try makeRuntime(methods: [method(0, "Visa *4242", "savedCard"), method(1, "Visa *4242", "savedCard")])
+        let (runtime, calls) = try makeRuntime(methods: [method("Visa *4242", "savedCredentials"), method("Visa *4242", "savedCredentials")])
         try tap("1", in: runtime)
         XCTAssertEqual(calls.entries, ["dismiss", "select 1"])
     }
 
     func testProviderOpensWithoutDismissalAndWebTokenHasNoAction() throws {
-        let (runtime, calls) = try makeRuntime(methods: [method(0, "Apple Pay", "provider"), method(1, "Web token", "webToken")])
+        let (runtime, calls) = try makeRuntime(methods: [method("Apple Pay", "other"), method("Web token", "webToken")])
         let providerRow = try XCTUnwrap(row("0", in: runtime.root))
         runtime.perform(action: try XCTUnwrap(providerRow.style.onMenu), on: providerRow)
         try tap("1", in: runtime)
@@ -106,9 +106,9 @@ final class PaymentMethodFlowTests: XCTestCase {
         }
 
         let (populated, _) = try makeRuntime(methods: [
-            method(0, "Visa *4242", "savedCard"),
-            method(1, "Mastercard *5555", "savedCard"),
-            method(2, "Apple Pay", "provider"),
+            method("Visa *4242", "savedCredentials"),
+            method("Mastercard *5555", "savedCredentials"),
+            method("Apple Pay", "other"),
         ])
         XCTAssertEqual(ids(populated.root), ["0", "1", "2", "addNew"])
         XCTAssertEqual(texts(populated.root), [

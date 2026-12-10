@@ -47,12 +47,22 @@ final class AnalyticsContext {
     init(privateOrigin: Bool = false) { self.privateOrigin = privateOrigin }
     func beginPresentation() -> Lease { depth += 1; return Lease { self.depth -= 1 } }
 }
-enum Screen { case systemPhotoPicker }
+enum AnalyticsScreen { case systemPhotoPicker, systemFilePicker, systemFolderPicker, systemFileSave }
 final class Screens {
     var shown: [AnalyticsContext] = []
+    var kinds: [AnalyticsScreen] = []
+    var owners: [ObjectIdentifier] = []
+    var hidden: [ObjectIdentifier] = []
     var hides = 0
-    func showStandalone(_ screen: Screen, owner: AnyObject, context: AnalyticsContext) { shown.append(context) }
-    func hideStandalone(owner: AnyObject) { hides += 1 }
+    func showStandalone(_ screen: AnalyticsScreen, owner: AnyObject, context: AnalyticsContext) {
+        shown.append(context)
+        kinds.append(screen)
+        owners.append(ObjectIdentifier(owner))
+    }
+    func hideStandalone(owner: AnyObject) {
+        hides += 1
+        hidden.append(ObjectIdentifier(owner))
+    }
 }
 final class Analytics {
     static let shared = Analytics()
@@ -68,6 +78,7 @@ final class PickerTests: XCTestCase {
         IKPictureTaker.shared.delegates = []
         IKPictureTaker.shared.image = nil
         Analytics.shared.screens = Screens()
+        FilePanelsHooks.install(FilePanelsHooks(showSavedPathSuccess: { _ in }, beginPresentation: filePanelPresentation(nil)))
     }
     override func tearDown() { activePicturePicker = nil }
     private func complete(_ index: Int = 0, code: NSApplication.ModalResponse = .OK) {
@@ -81,11 +92,11 @@ final class PickerTests: XCTestCase {
             var originals = 0
             var denied = 0
             let index = IKPictureTaker.shared.delegates.count
-            pickImage(for: Window(), analyticsContext: origin) { _ in
+            pickImage(for: Window(), presentation: filePanelPresentation(origin)) { _ in
                 originals += 1
                 XCTAssertEqual(origin.depth, 1)
             }
-            pickImage(for: Window(), analyticsContext: competing) { image in
+            pickImage(for: Window(), presentation: filePanelPresentation(competing)) { image in
                 denied += 1
                 XCTAssertNil(image)
                 XCTAssertEqual(competing.depth, 1)
@@ -104,7 +115,7 @@ final class PickerTests: XCTestCase {
     }
     func testDuplicateResultDoesNotCallOrHideAgain() {
         var callbacks = 0
-        pickImage(for: Window(), analyticsContext: AnalyticsContext()) { _ in callbacks += 1 }
+        pickImage(for: Window(), presentation: filePanelPresentation(AnalyticsContext())) { _ in callbacks += 1 }
         complete()
         complete(code: .cancel)
         XCTAssertEqual(callbacks, 1)
@@ -114,9 +125,9 @@ final class PickerTests: XCTestCase {
         let first = AnalyticsContext(privateOrigin: true)
         let second = AnalyticsContext()
         var deliveredSecond = 0
-        pickImage(for: Window(), analyticsContext: first) { _ in
+        pickImage(for: Window(), presentation: filePanelPresentation(first)) { _ in
             XCTAssertEqual(first.depth, 1)
-            pickImage(for: Window(), analyticsContext: second) { _ in deliveredSecond += 1 }
+            pickImage(for: Window(), presentation: filePanelPresentation(second)) { _ in deliveredSecond += 1 }
         }
         complete()
         XCTAssertEqual(IKPictureTaker.shared.delegates.count, 2)
@@ -134,7 +145,7 @@ final class PickerTests: XCTestCase {
             let context = AnalyticsContext()
             var calls = 0
             let index = IKPictureTaker.shared.delegates.count
-            pickImage(for: Window(), analyticsContext: context) { image in calls += 1; XCTAssertNil(image) }
+            pickImage(for: Window(), presentation: filePanelPresentation(context)) { image in calls += 1; XCTAssertNil(image) }
             complete(index, code: code)
             XCTAssertEqual(calls, 1)
             XCTAssertEqual(context.depth, 0)
@@ -144,7 +155,7 @@ final class PickerTests: XCTestCase {
         IKPictureTaker.shared.image = NSImage(size: NSMakeSize(1, 1))
         let context = AnalyticsContext(privateOrigin: true)
         var delivered: NSImage?
-        pickImage(for: Window(), analyticsContext: context) { delivered = $0; XCTAssertEqual(context.depth, 1) }
+        pickImage(for: Window(), presentation: filePanelPresentation(context)) { delivered = $0; XCTAssertEqual(context.depth, 1) }
         complete()
         XCTAssertNotNil(delivered)
         XCTAssertEqual(context.depth, 0)
@@ -153,5 +164,30 @@ final class PickerTests: XCTestCase {
         pickImage(for: Window()) { _ in }
         XCTAssertEqual(Analytics.shared.screens.shown.last?.privateOrigin, true)
         complete()
+    }
+    func testPanelAdapterTracksTheOriginalContextAndOwnerUntilThePresentationEnds() {
+        let context = AnalyticsContext(privateOrigin: true)
+        let owner = NSObject()
+        let screens = Analytics.shared.screens
+        let begin = filePanelPresentation(context)
+        let kinds: [(FilePanelKind, AnalyticsScreen)] = [
+            (.filePicker, .systemFilePicker),
+            (.folderPicker, .systemFolderPicker),
+            (.fileSave, .systemFileSave),
+            (.photoPicker, .systemPhotoPicker),
+        ]
+        for (kind, screen) in kinds {
+            let presentation = begin(kind)
+            XCTAssertEqual(context.depth, 1)
+            presentation.show(owner)
+            XCTAssertTrue(screens.shown.last === context)
+            XCTAssertEqual(screens.kinds.last, screen)
+            XCTAssertEqual(screens.owners.last, ObjectIdentifier(owner))
+            presentation.hide(owner)
+            XCTAssertEqual(screens.hidden.last, ObjectIdentifier(owner))
+            XCTAssertEqual(context.depth, 1)
+            presentation.end()
+            XCTAssertEqual(context.depth, 0)
+        }
     }
 }

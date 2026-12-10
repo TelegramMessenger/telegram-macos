@@ -4,11 +4,10 @@ import TelegramCore
 import Postbox
 import SwiftSignalKit
 import Localization
-import LocalAnimations
 import TelegramTheme
 import TelegramContext
 import TelegramUtils
-import AlertsUI
+import BasicAlerts
 import InputDataUI
 
 private func canModerateChannelParticipant(channel: TelegramChannel, accountPeerId: PeerId, member: Peer, participant: ChannelParticipant?) -> Bool {
@@ -57,8 +56,8 @@ final class ChannelParticipantModerationMenu {
         if let participant, !canModerateChannelParticipant(channel: channel, accountPeerId: accountPeerId, member: member, participant: participant) {
             return []
         }
-        let restrict = ChannelParticipantModerationMenuItem(L.chat.contextRestrict, authorization: self, handler: restrict, itemImage: MenuAnimation.menu_restrict.value)
-        let ban = ChannelParticipantModerationMenuItem(L.chat.contextBan, authorization: self, handler: ban, itemMode: .destruct, itemImage: MenuAnimation.menu_ban.value)
+        let restrict = ChannelParticipantModerationMenuItem(L.chat.contextRestrict, authorization: self, handler: restrict, itemImage: LoomAppMenuHooks.menuAnimationIcon("menu_restrict"))
+        let ban = ChannelParticipantModerationMenuItem(L.chat.contextBan, authorization: self, handler: ban, itemMode: .destruct, itemImage: LoomAppMenuHooks.menuAnimationIcon("menu_ban"))
         disposable.set(authorizedParticipant.start(next: { [weak self, weak restrict, weak ban] participant in
             let isAuthorized = participant != nil
             self?.isAuthorized = isAuthorized

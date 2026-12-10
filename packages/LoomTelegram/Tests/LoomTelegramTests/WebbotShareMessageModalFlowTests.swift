@@ -42,7 +42,7 @@ final class WebbotShareMessageModalFlowTests: XCTestCase {
         }
 
         func showPreview() {
-            publish?(.record(["bot": .string("Share Preview Bot")]))
+            publish?(.record(["user": .record(["firstName": .string("Share Preview Bot"), "anonymous": .bool(false)])]))
             _ = runtime.flush()
         }
 

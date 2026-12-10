@@ -12,10 +12,10 @@ final class AIAssistantTaskFlowTests: XCTestCase {
     }
 
     private static func detail(_ task: Value, prompt: String = "", started: Int = 100, ended: Value = .null, now: Int = 165,
-                               attempts: Int = 1, steps: Int = 0, transcript: [Value] = []) -> Value {
+                               attempts: Int = 1, transcript: [Value] = []) -> Value {
         .record([
             "task": task, "prompt": .string(prompt), "started": .int(started), "ended": ended, "now": .int(now),
-            "attempts": .int(attempts), "steps": .int(steps), "transcript": .list(transcript),
+            "attempts": .int(attempts), "transcript": .list(transcript),
         ])
     }
 
@@ -24,6 +24,10 @@ final class AIAssistantTaskFlowTests: XCTestCase {
             "kind": .string(kind), "emoji": .string("🔎"), "title": .string(title), "text": .string(text),
             "started": .int(started), "ended": ended, "seconds": seconds,
         ])
+    }
+
+    private static func agentError(_ message: String) -> Value {
+        .record(["kind": .string("agent"), "message": .string(message)])
     }
 
     private final class Calls {
@@ -147,7 +151,7 @@ final class AIAssistantTaskFlowTests: XCTestCase {
         XCTAssertNotNil(screen.find("task-loading"))
         XCTAssertEqual(screen.text("task-header"), ["Digest", "Didn’t finish · 45s"])
         XCTAssertEqual(screen.text("task-action"), ["Retry Task"])
-        try screen.update(error: .string("Dictator unavailable"))
+        try screen.update(error: Self.agentError("Dictator unavailable"))
         XCTAssertNil(screen.find("task-loading"))
         XCTAssertEqual(screen.text("task-error"), ["Dictator unavailable"])
         XCTAssertNil(screen.calls.tick)
@@ -166,7 +170,7 @@ final class AIAssistantTaskFlowTests: XCTestCase {
             Self.entry("tool", title: "Read", ended: .int(162), seconds: .int(2)),
         ]
         let running = Self.task("running", result: .string("Partial result"))
-        try screen.update(detail: Self.detail(running, prompt: "Summarize", attempts: 2, steps: 2, transcript: entries))
+        try screen.update(detail: Self.detail(running, prompt: "Summarize", attempts: 2, transcript: entries))
         XCTAssertEqual(screen.text("task-header"), ["Digest", "Running · 1:05 · 2 steps · attempt 2"])
         XCTAssertEqual(screen.text("task-action"), ["Stop Task"])
         XCTAssertEqual(screen.text("task-prompt"), ["Summarize"])
@@ -193,7 +197,7 @@ final class AIAssistantTaskFlowTests: XCTestCase {
         XCTAssertEqual(screen.calls.actions.map { $0.0 }, ["ai.stopTask"])
         XCTAssertEqual(screen.calls.actions.last?.1, [.string("stopResult")])
         XCTAssertNotNil(screen.calls.tick)
-        try screen.stopReply(.string("Could not stop"))
+        try screen.stopReply(Self.agentError("Could not stop"))
         XCTAssertEqual(screen.calls.actions.last?.0, "ui.info")
         XCTAssertEqual(screen.calls.actions.last?.1, [.string("Could not stop")])
         XCTAssertNotNil(screen.calls.tick)
@@ -205,7 +209,7 @@ final class AIAssistantTaskFlowTests: XCTestCase {
         XCTAssertEqual(screen.runtime.value(of: "stopRevision"), .int(1))
         let stopped = Self.task("stopped", seconds: 68, result: .string("Stopped by request"), title: "Updated digest")
         try screen.update(detail: Self.detail(stopped, ended: .int(168), transcript: entries))
-        XCTAssertEqual(screen.text("task-header"), ["Updated digest", "Stopped after 1:08"])
+        XCTAssertEqual(screen.text("task-header"), ["Updated digest", "Stopped after 1:08 · 2 steps"])
         XCTAssertEqual(screen.text("task-entry-2"), ["🔎", "Search", "Unread chats"])
         XCTAssertTrue(screen.text().contains("WHAT HAPPENED"))
         XCTAssertEqual(screen.text("task-result"), ["Stopped by request"])

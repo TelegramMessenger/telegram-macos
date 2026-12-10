@@ -48,6 +48,42 @@ final class ChatHostSelectableTextTests: XCTestCase {
         }
     }
 
+    private func point(at index: Int, in layout: ChatDrawnSelectableText) throws -> CGPoint {
+        let size = layout.layoutSize
+        for y in stride(from: CGFloat(1), through: size.height, by: 1) {
+            for x in stride(from: CGFloat(0), through: size.width, by: 0.5) where layout.drawnCharacterIndex(at: CGPoint(x: x, y: y)) == index {
+                return CGPoint(x: x, y: y)
+            }
+        }
+        throw XCTSkip("no point for character \(index)")
+    }
+
+    func testDragAfterDoubleAndTripleClickExtendsByWordsAndParagraphs() throws {
+        let text = "Hello world, this is a long plain message_with words\nand a second paragraph 123 here"
+        let string = text as NSString
+        let (legacy, host) = try pair(text)
+        XCTAssertEqual(ChatTextSelectionGranularity(clickCount: 1), .character)
+        XCTAssertEqual(ChatTextSelectionGranularity(clickCount: 2), .word)
+        XCTAssertEqual(ChatTextSelectionGranularity(clickCount: 3), .paragraph)
+        for layout in [legacy as ChatDrawnSelectableText, host] {
+            let start = try point(at: 2, in: layout)
+            let end = try point(at: string.range(of: "this").location + 1, in: layout)
+            let words = layout.drawnSelectedRange(startPoint: start, currentPoint: end, granularity: .word, anchor: start)
+            XCTAssertEqual(string.substring(with: words), "Hello world, this")
+            let backwards = layout.drawnSelectedRange(startPoint: end, currentPoint: start, granularity: .word, anchor: end)
+            XCTAssertEqual(string.substring(with: backwards), "Hello world, this")
+            let unmoved = layout.drawnSelectedRange(startPoint: start, currentPoint: start, granularity: .word, anchor: start)
+            XCTAssertEqual(string.substring(with: unmoved), "Hello")
+            XCTAssertEqual(layout.drawnSelectedRange(startPoint: start, currentPoint: end, granularity: .character, anchor: start),
+                           layout.drawnSelectedRange(startPoint: start, currentPoint: end))
+            let second = try point(at: string.range(of: "second").location + 2, in: layout)
+            let paragraphs = layout.drawnSelectedRange(startPoint: start, currentPoint: second, granularity: .paragraph, anchor: start)
+            XCTAssertEqual(string.substring(with: paragraphs), text)
+            let firstParagraph = layout.drawnSelectedRange(startPoint: end, currentPoint: end, granularity: .paragraph, anchor: end)
+            XCTAssertEqual(string.substring(with: firstParagraph), "Hello world, this is a long plain message_with words")
+        }
+    }
+
     func testLinkDateAndCopyMatchTextViewLayout() throws {
         let (legacy, host) = try pair("Open example and meet at noon today please", link: NSRange(location: 5, length: 7), date: NSRange(location: 25, length: 4))
         var links = 0

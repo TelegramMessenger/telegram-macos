@@ -80,8 +80,8 @@ final class ChatHeaderPressFlowTests: XCTestCase {
             ("chat.header.pendingrequests", .record(["avatars": .list([]), "count": .double(0), "title": .string("3 Join Requests"), "titleWidth": .double(100), "dismissWidth": .double(16), "dismissY": .double(10)])),
             ("chat.header.promo", .record(["dismissWidth": .double(16), "dismissY": .double(10), "label": .string("Proxy Sponsor")])),
             ("chat.header.requestchat", .record(["spans": .list([.record(["text": .string("Request")])]), "text": .string("Request"), "dismissWidth": .double(16), "dismissY": .double(10), "overflowY": .double(0)])),
-            ("chat.header.pinned", .record(["dismiss": .string(""), "dismissWidth": .double(16), "dismissHeight": .double(16), "dismissY": .double(12), "dismissLabel": .string("Close"), "showDismiss": .bool(true),
-                                            "button": .string(""), "buttonWidth": .double(0), "buttonHeight": .double(0), "buttonY": .double(0), "tasks": .bool(false), "label": .string("Pinned")])),
+            ("chat.header.pinned", .record(["dismiss": .string(""), "dismissWidth": .double(16), "dismissHeight": .double(16),
+                                            "totalCount": .int(1), "scale": .double(2), "nativeLabel": .string("Pinned"), "items": .list([])])),
         ]
         for (id, panel) in panels {
             let (runtime, _) = try load(id, panel, height: id == "chat.header.pinned" ? 40 : 36)
@@ -125,9 +125,9 @@ final class ChatHeaderPressFlowTests: XCTestCase {
         XCTAssertEqual(clusterCalls.taps, ["search"], legacyBehaviors[3])
 
         let searchButtons: [Value] = ["prev", "next", "from", "calendar", "cancel"].map { id in
-            .record(["id": .string(id), "icon": .string(""), "w": .double(20), "h": .double(20), "y": .double(10), "enabled": .bool(true), "label": .string(id)])
+            .record(["id": .string(id), "icon": .string(""), "w": .double(20), "h": .double(20), "enabled": .bool(true), "label": .string(id)])
         }
-        let (search, _) = try load("chat.header.search", .record(["searchWidth": .double(200), "buttons": .list(searchButtons), "count": .string(""), "countX": .double(0), "countY": .double(0), "countShown": .bool(false)]), width: 400, height: 40)
+        let (search, _) = try load("chat.header.search", .record(["searchWidth": .double(200), "scale": .double(2), "leading": .list([]), "trailing": .list(searchButtons), "tokens": .list([])]), width: 400, height: 40)
         for id in ["prev", "next", "from", "calendar", "cancel"] {
             XCTAssertEqual(try XCTUnwrap(element(id, in: search.root)).style.pressOpacity, 1, "\(id): \(legacyBehaviors[3])")
         }
@@ -165,8 +165,8 @@ final class ChatHeaderPressFlowTests: XCTestCase {
         let avatar = try XCTUnwrap(element("avatar", in: bot.root))
         XCTAssertEqual(avatar.style.pressOpacity, 1, legacyBehaviors[6])
 
-        let pinnedPanel: Value = .record(["dismiss": .string(""), "dismissWidth": .double(16), "dismissHeight": .double(16), "dismissY": .double(12), "dismissLabel": .string("Close"), "showDismiss": .bool(true),
-                                          "button": .string(""), "buttonWidth": .double(0), "buttonHeight": .double(0), "buttonY": .double(0), "tasks": .bool(false), "label": .string("Pinned")])
+        let pinnedPanel: Value = .record(["dismiss": .string(""), "dismissWidth": .double(16), "dismissHeight": .double(16),
+                                          "totalCount": .int(1), "scale": .double(2), "nativeLabel": .string("Pinned"), "items": .list([])])
         let (pinned, pinnedCalls) = try load("chat.header.pinned", pinnedPanel, height: 40)
         let open = try XCTUnwrap(element("open", in: pinned.root))
         try perform(open.style.onMenu, on: open, in: pinned)

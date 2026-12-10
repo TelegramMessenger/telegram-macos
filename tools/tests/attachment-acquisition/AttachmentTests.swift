@@ -59,14 +59,28 @@ var panels: [FileCallbacks] = []
 var pictures: [(NSImage?) -> Void] = []
 var preparedImages: [(String) -> Void] = []
 var sizeAlerts = 0
-func filePanel(with: [String]? = nil, allowMultiple: Bool, canChooseDirectories: Bool, for: Window, analyticsContext: Context?, cancelled: @escaping () -> Void, completion: @escaping ([String]?) -> Void) {
-    panels.append(FileCallbacks(cancel: cancelled, complete: completion))
+enum FeatureFilePanelsHooks {
+    static func filePanel(with: [String]? = nil, allowMultiple: Bool, canChooseDirectories: Bool, for: Window, analyticsContext: Context?, cancelled: @escaping () -> Void, completion: @escaping ([String]?) -> Void) {
+        panels.append(FileCallbacks(cancel: cancelled, complete: completion))
+    }
+    static func pickImage(for: Window, analyticsContext: Context?, completion: @escaping (NSImage?) -> Void) {
+        pictures.append(completion)
+    }
 }
-func pickImage(for: Window, analyticsContext: Context?, completion: @escaping (NSImage?) -> Void) { pictures.append(completion) }
 func putToTemp(image: NSImage) -> Signal<String> { Signal { preparedImages.append($0) } }
 func fileSize(_ path: String) -> Int64? { path == "/missing" ? nil : path == "/large" ? 101 : 10 }
-func fileSizeLimitExceed(context: AccountContext, fileSize: Int64) -> Bool { fileSize <= 100 }
-func showFileLimit(context: AccountContext, fileSize: Int64?) { sizeAlerts += 1 }
+enum AppActions {
+    enum Check { case featureFileSizeLimitExceed }
+    enum Alert { case featureShowFileLimit }
+
+    static func perform(_ action: Check, _ context: AccountContext, _ size: Int64) -> Bool? {
+        return size <= 100
+    }
+
+    static func perform(_ action: Alert, _ context: AccountContext, _ size: Int64?) {
+        sizeAlerts += 1
+    }
+}
 final class Controller {
     let context = AccountContext()
     let analyticsContext: Context? = Context()

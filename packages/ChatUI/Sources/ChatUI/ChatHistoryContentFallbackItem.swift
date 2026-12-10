@@ -11,6 +11,7 @@ import TelegramCore
 import TelegramTheme
 import TelegramUtils
 import TGUIKit
+import Quartz.ImageKit
 
 final class ChatHistoryContentFallbackItem: HostedRowItem, ChatHistoryMessageRow {
     private static let padding: CGFloat = 8
@@ -39,16 +40,18 @@ final class ChatHistoryContentFallbackItem: HostedRowItem, ChatHistoryMessageRow
                     && context.account.viewTracker.pendingMessageReferences.hasLoadingReferences(messageId: message.id)
             } ?? false
             var text = restricted == nil && loadingStory ? L.chat.inlineRequestLoading : summary(for: message, restrictedText: restricted, messagesCount: messages.count)
+            let hasMessageText = restricted == nil && !loadingStory && !message.containsSecretMedia && !message.text.isEmpty && !text.isEmpty
             if restricted == nil, text.isEmpty, message.media.first is TelegramMediaAction || message.media.first is TelegramMediaExpiredContent {
                 text = serviceMessageText(message, account: context.account).0
             }
             if !text.isEmpty {
                 return ChatHistoryContentFallbackItem(size, entry: entry, message: message, text: text, restricted: restricted != nil,
-                                                      interaction: interaction, presentation: presentation, channelCommentButton: channelCommentButton)
+                                                      hasMessageText: hasMessageText, interaction: interaction, presentation: presentation,
+                                                      channelCommentButton: channelCommentButton)
             }
         }
         guard lastResort, let message = messages.first else { return nil }
-        return ChatHistoryContentFallbackItem(size, entry: entry, message: message, text: L.voiceOver.chatMessage, restricted: false,
+        return ChatHistoryContentFallbackItem(size, entry: entry, message: message, text: L.voiceOver.chatMessage, restricted: false, hasMessageText: false,
                                               interaction: interaction, presentation: presentation, channelCommentButton: channelCommentButton)
     }
 
@@ -69,7 +72,7 @@ final class ChatHistoryContentFallbackItem: HostedRowItem, ChatHistoryMessageRow
         return message.text.isEmpty ? preview.string as String : preview.justSpoiled
     }
 
-    private init(_ size: NSSize, entry: ChatHistoryEntry, message: Message, text: String, restricted: Bool, interaction: ChatInteraction,
+    private init(_ size: NSSize, entry: ChatHistoryEntry, message: Message, text: String, restricted: Bool, hasMessageText: Bool, interaction: ChatInteraction,
                  presentation: TelegramPresentationTheme, channelCommentButton: Bool?) {
         self.entry = entry
         self.renderedMessage = message
@@ -83,7 +86,18 @@ final class ChatHistoryContentFallbackItem: HostedRowItem, ChatHistoryMessageRow
         self.bubbleColor = bubbled ? presentation.chat.bubbleBackgroundColor(incoming, true) : .clear
         let font = restricted ? NSFont.italic(presentation.fontSize) : .normal(presentation.fontSize)
         let color = restricted ? presentation.colors.grayText : presentation.chat.textColor(incoming, bubbled)
-        let body = NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: color])
+        let links = hasMessageText && (entry.additionalData.canHighlightLinks || !incoming) ? Self.visibleLinks(in: text, message: message) : []
+        let body: NSAttributedString
+        if links.isEmpty {
+            body = NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: color])
+        } else {
+            body = ChatMessageEntities.applyMessageEntities(with: [TextEntitiesMessageAttribute(entities: links)], for: text, message: message,
+                                                            context: interaction.interactionContext, fontSize: presentation.fontSize, openInfo: interaction.openInfo,
+                                                            botCommand: interaction.sendPlainText, hashtag: interaction.hashtag, applyProxy: interaction.applyProxy,
+                                                            textColor: color, linkColor: presentation.chat.linkColor(incoming, bubbled), openBank: interaction.openBank,
+                                                            isDark: presentation.colors.isDark, bubbled: bubbled,
+                                                            openPhoneNumber: interaction.openPhoneNumberContextMenu, openTonAddress: interaction.openTonAddressContextMenu)
+        }
         if !restricted && ChatMessageEligibility.hasUnsupportedAttachment(message) {
             let action = ChatCompactUnsupportedItem.updateLink(color: presentation.chat.linkColor(incoming, bubbled), font: .medium(presentation.fontSize))
             let layout = TextViewLayout(action, maximumNumberOfLines: 1, alwaysStaticItems: true, mayItems: false)
@@ -95,6 +109,25 @@ final class ChatHistoryContentFallbackItem: HostedRowItem, ChatHistoryMessageRow
         self.textLayout = TextViewLayout(body, alwaysStaticItems: true, mayItems: !message.isCopyProtected(cachedData: interaction.presentation.cachedData))
         self.textLayout.interactions = LinkHooks.shared.globalLinkExecutor()
         super.init(size, stableId: entry.stableId)
+    }
+
+    private static func visibleLinks(in text: String, message: Message) -> [MessageTextEntity] {
+        guard let entities = message.textEntitiesAttribute?.entities, !entities.isEmpty else { return [] }
+        let original = message.text as NSString
+        let visible = text as NSString
+        guard original.length == visible.length else { return [] }
+        let spoilerRanges = entities.filter { $0.type == .Spoiler }.map(\.range)
+        return entities.filter { entity in
+            switch entity.type {
+            case .Url, .TextUrl, .Email, .Mention, .TextMention, .Hashtag, .BotCommand, .BankCard, .PhoneNumber, .TonAddress:
+                guard entity.range.lowerBound >= 0, entity.range.upperBound <= visible.length, !entity.range.isEmpty,
+                      !spoilerRanges.contains(where: { $0.overlaps(entity.range) }) else { return false }
+                let range = NSRange(location: entity.range.lowerBound, length: entity.range.count)
+                return original.substring(with: range).utf16.elementsEqual(visible.substring(with: range).utf16)
+            default:
+                return false
+            }
+        }
     }
 
     override var backdorColor: NSColor { .clear }

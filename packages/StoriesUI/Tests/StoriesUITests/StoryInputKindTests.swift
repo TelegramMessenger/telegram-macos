@@ -74,14 +74,14 @@ final class StoryInputSeenAvatarsTests: XCTestCase {
 
     func testMineModelPublishesCountsAvatarsAndIcons() {
         var model = StoryInputModel(kind: .mine)
-        model.mine = StoryInputMineModel(views: "5 views", viewsEnabled: true, avatars: "storyInput:seen:1", avatarsWidth: 58, likes: "2 likes")
+        model.mine = StoryInputMineModel(hasStory: true, seenCount: 5, reactedCount: 2, avatars: "storyInput:seen:1", avatarsWidth: 58)
         model.icons[.more] = CGSize(width: 18, height: 4)
         guard case let .record(record) = model.value, case let .record(mine)? = record["mine"] else { return XCTFail("mine record expected") }
-        XCTAssertEqual(mine["views"], Value.string("5 views"))
-        XCTAssertEqual(mine["enabled"], Value.bool(true))
+        XCTAssertEqual(mine["hasStory"], Value.bool(true))
+        XCTAssertEqual(mine["seenCount"], Value.int(5))
+        XCTAssertEqual(mine["reactedCount"], Value.int(2))
         XCTAssertEqual(mine["avatars"], Value.string("storyInput:seen:1"))
         XCTAssertEqual(mine["avatarsW"], Value.double(58))
-        XCTAssertEqual(mine["likes"], Value.string("2 likes"))
         guard case let .record(more)? = mine["more"] else { return XCTFail("icon expected") }
         XCTAssertEqual(more["name"], Value.string("storyInput:icon:more"))
         XCTAssertEqual(more["w"], Value.double(18))
@@ -100,31 +100,33 @@ final class StoryInputSeenAvatarsTests: XCTestCase {
 }
 
 final class StoryInputChannelModelTests: XCTestCase {
-    func testGlyphsPickPressedVariants() {
-        XCTAssertEqual(StoryInputLikeGlyph.like.icon, .like)
-        XCTAssertEqual(StoryInputLikeGlyph.like.pressedIcon, .likePressed)
-        XCTAssertEqual(StoryInputLikeGlyph.emoji.pressedIcon, .emojiPressed)
-        XCTAssertEqual(StoryInputLikeGlyph.stickers.pressedIcon, .stickersPressed)
-    }
-
     func testIconsAreInstalledPerKind() {
         XCTAssertEqual(Set(StoryInputIcon.icons(for: .mine)), [.more, .delete, .likeCount])
         XCTAssertTrue(StoryInputIcon.icons(for: .channel).contains(.viewers))
+        for kind in [StoryInputKind.channel, .reply] {
+            XCTAssertTrue(Set(StoryInputIcon.reactionIcons).isSubset(of: Set(StoryInputIcon.icons(for: kind))))
+        }
         XCTAssertTrue(StoryInputIcon.icons(for: .unavailable).isEmpty)
     }
 
-    func testChannelModelPublishesCountsGlyphAndReaction() {
+    func testChannelModelPublishesRawCountsInputModeAndReaction() {
         var model = StoryInputModel(kind: .channel)
-        model.channel = StoryInputChannelModel(views: "1.2K", sharable: true, likeCount: "4", shareCount: "2", hasReaction: true, glyph: .emoji)
+        model.channel = StoryInputChannelModel(hasStory: true, seenCount: 1200, reactedCount: 4, forwardCount: 2, sharable: true, hasOwnReaction: true, hasReaction: true, wideInput: true, emojiState: 0)
         model.icons[.emoji] = CGSize(width: 22, height: 22)
         model.icons[.emojiPressed] = CGSize(width: 22, height: 22)
         guard case let .record(record) = model.value, case let .record(channel)? = record["channel"] else { return XCTFail("channel record expected") }
-        XCTAssertEqual(channel["views"], Value.string("1.2K"))
+        XCTAssertEqual(channel["hasStory"], Value.bool(true))
+        XCTAssertEqual(channel["seenCount"], Value.int(1200))
+        XCTAssertEqual(channel["reactedCount"], Value.int(4))
+        XCTAssertEqual(channel["forwardCount"], Value.int(2))
         XCTAssertEqual(channel["sharable"], Value.bool(true))
-        XCTAssertEqual(channel["likeCount"], Value.string("4"))
-        XCTAssertEqual(channel["shareCount"], Value.string("2"))
+        XCTAssertEqual(channel["hasOwnReaction"], Value.bool(true))
         XCTAssertEqual(channel["hasReaction"], Value.bool(true))
-        guard case let .record(like)? = channel["like"], case let .record(pressed)? = channel["likePressed"] else { return XCTFail("icons expected") }
+        XCTAssertEqual(channel["wideInput"], Value.bool(true))
+        XCTAssertEqual(channel["emojiState"], Value.int(0))
+        guard case let .record(icons)? = record["reactionIcons"],
+              case let .record(like)? = icons["emoji"],
+              case let .record(pressed)? = icons["emojiPressed"] else { return XCTFail("icons expected") }
         XCTAssertEqual(like["name"], Value.string("storyInput:icon:emoji"))
         XCTAssertEqual(pressed["name"], Value.string("storyInput:icon:emojiPressed"))
     }
@@ -215,13 +217,15 @@ final class StoryInputGeometryTests: XCTestCase {
         XCTAssertTrue(StoryInputIcon.icons(for: .liveStream).contains(.toggleRevealUnread))
     }
 
-    func testNotReadyBarPublishesAnEmptyKind() {
+    func testBarPublishesReadinessAlongsideItsKind() {
         var model = StoryInputModel(kind: .reply)
         model.isReady = false
         guard case let .record(record) = model.value else { return XCTFail("record expected") }
-        XCTAssertEqual(record["kind"], Value.string(""))
+        XCTAssertEqual(record["kind"], Value.string("reply"))
+        XCTAssertEqual(record["ready"], Value.bool(false))
         model.isReady = true
         guard case let .record(ready) = model.value else { return XCTFail("record expected") }
         XCTAssertEqual(ready["kind"], Value.string("reply"))
+        XCTAssertEqual(ready["ready"], Value.bool(true))
     }
 }

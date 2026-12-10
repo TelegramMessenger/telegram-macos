@@ -48,7 +48,8 @@ final class PeerMediaGroupMembersFlowTests: XCTestCase {
             var update: ((Value) -> Void)?
         }
 
-        init(rows: [Value], editing: Bool = false, removing: [String: Value] = [:], memberCount: Int = 0, membersHidden: Bool = false) throws {
+        init(rows: [Value], editing: Bool = false, removing: [String: Value] = [:], memberCount: Int = 0,
+             membersHidden: Bool = false, accountId: String = "0", channelRights: [String: Value] = [:]) throws {
             let libraries = LoomTelegramLibraries.registry()
             let log = self.log
             libraries.implementSource("groupMembers.state") { _, _, update in
@@ -56,6 +57,7 @@ final class PeerMediaGroupMembersFlowTests: XCTestCase {
                 update(.record([
                     "rows": .list(rows), "editing": .bool(editing),
                     "removing": .record(removing), "memberCount": .int(memberCount), "membersHidden": .bool(membersHidden),
+                    "accountId": .string(accountId), "channelRights": .record(LoomRecord(channelRights)),
                     "isAdmin": false, "highlightAdmins": true, "ownerColor": "accent", "adminColor": "green",
                     "background": "card", "text": "text", "secondary": "secondary", "border": "separator", "accent": "accent",
                     "horizontalInset": .int(0), "maxWidth": .null, "radius": .int(10),
@@ -120,10 +122,10 @@ final class PeerMediaGroupMembersFlowTests: XCTestCase {
             .record(["separator": true]), menu("remove", "PeerInfo.Group.Menu.Delete", "menu_delete", destructive: true),
         ]
         let harness = try Harness(rows: [
-            row("1", ["story": .bool(true), "activity": .bool(true), "channelParticipant": true, "restrict": true, "promote": true, "remove": true]),
+            row("1", ["story": true, "activity": true, "channelParticipant": true]),
             row("2", ["rank": "Founder", "role": "owner", "channelParticipant": true]),
-            row("3", ["rank": "Helper", "channelParticipant": true, "editTag": true, "remove": true]),
-        ])
+            row("3", ["rank": "Helper", "channelParticipant": true]),
+        ], accountId: "3", channelRights: ["banMembers": true, "addAdmins": true, "editRank": true])
 
         try harness.act("1") { $0.style.onTap }
         try harness.act("story:1") { $0.style.onChange }
@@ -167,6 +169,7 @@ final class PeerMediaGroupMembersFlowTests: XCTestCase {
         }
 
         let initial = try XCTUnwrap(activityMedia())
+        XCTAssertGreaterThan(initial.frame.width, 200)
         try update(member(4, "choosing a sticker"))
         XCTAssertTrue(activityMedia() === initial)
         try update(member(4, "watching 👩🏽‍💻"))
@@ -240,9 +243,9 @@ final class PeerMediaGroupMembersFlowTests: XCTestCase {
 
     func testMetaDisabledRowsPlainRanksAndEmptyMenus() throws {
         let harness = try Harness(rows: [
-            row("1", ["remove": true]),
+            row("1", ["channelParticipant": true]),
             row("2", ["rank": "Admin", "role": "admin"]),
-        ], removing: ["1": true])
+        ], removing: ["1": true], channelRights: ["banMembers": true])
         XCTAssertEqual(harness.document.meta["analytics"], .string("peer_info.media.members"))
         XCTAssertEqual(harness.document.meta["background"], .string("clear"))
 

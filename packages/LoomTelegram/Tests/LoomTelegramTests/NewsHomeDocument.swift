@@ -10,20 +10,21 @@ enum NewsHomeDocument {
             update(.record(["mode": .int(0)]))
             return {}
         }
-        for name in ["selectTab", "reloadFeed", "markAllRead", "setMode", "search", "searchState", "searchResponder", "pinchBegin", "pinchStep"] {
+        for name in ["selectTab", "reloadFeed", "markAllRead", "setMode", "search", "searchState", "searchResponder"] {
             libraries.implementAction("newsHome.\(name)") { _, _ in }
         }
-        libraries.implement("newsHome.pinchScale") { args in .double(args[0].asDouble ?? 1) }
+        libraries.implement("newsHome.pinchMath") { pinchMath($0, reduceMotion: false) }
         libraries.implementSource("newsList.pill") { _, _, update in
-            update(pill(title: nil))
+            update(pill(unreadAbove: nil))
             return {}
         }
+        libraries.implement("newsList.pillAccessibilityLabel") { args in .string(args[0].text) }
         libraries.implementSource("newsList.chrome") { _, _, update in
             update(chrome())
             return {}
         }
         libraries.implementSource("newsList.edge") { _, _, update in
-            update(.record(["visible": .double(0), "animated": .bool(false)]))
+            update(edge())
             return {}
         }
         libraries.implementSource("newsList.refresh") { _, _, update in
@@ -60,22 +61,33 @@ enum NewsHomeDocument {
         libraries.implementAction("ui.menu") { _, _ in }
     }
 
-    static func pill(title: String?, animated: Bool = false, refreshing: Bool = false) -> Value {
-        .record(["title": title.map(Value.string) ?? .null, "label": .string(title ?? ""), "refreshing": .bool(refreshing), "animated": .bool(animated)])
+    static func pinchMath(_ args: [Value], reduceMotion: Bool) -> Value {
+        guard let ratio = args.first?.asFiniteDouble, ratio > 0 else { return .null }
+        let progress = log(ratio) / -log(0.8)
+        return ["progress": .double(progress), "tangent": .double(tanh(progress)), "reduceMotion": .bool(reduceMotion)]
     }
 
-    static func chrome(top: Double = 0, bottom: Double = 0, jumpSkeleton: Value = .null, jumpActive: Bool = false, distance: Double = 0, fades: [Value] = []) -> Value {
-        .record([
+    static func pill(unreadAbove: Int?, animated: Bool = false, refreshing: Bool = false) -> Value {
+        ["unreadAbove": unreadAbove.map(Value.int) ?? .null, "phase": refreshing ? "pull" : "idle", "animated": .bool(animated)]
+    }
+
+    static func chrome(top: Double = 0, bottom: Double = 0, jumpSkeleton: Value = .null, jumpActive: Bool = false, height: Double = 0, cut: Double = 0) -> Value {
+        [
             "top": .double(top),
             "bottom": .double(bottom),
-            "blur": .bool(false),
-            "jump": .record(["active": .bool(jumpActive), "animated": .bool(false), "distance": .double(distance), "skeleton": jumpSkeleton]),
-            "fades": .list(fades),
-        ])
+            "blur": false,
+            "jump": jumpSkeleton.isNull ? .null : ["active": .bool(jumpActive), "height": .double(height), "cut": .double(cut), "skeleton": jumpSkeleton],
+            "fades": [],
+            "offset": 0,
+        ]
     }
 
-    static func refresh(phase: String) -> Value {
-        .record(["phase": .string(phase), "progress": .double(0), "ring": .double(0), "scale": .double(1), "opacity": .double(1), "at": .double(0), "bob": .bool(false), "wobble": .bool(false)])
+    static func edge(distance: Double = 0, previous: Double = 0, canAnimate: Bool = false) -> Value {
+        ["distance": .double(distance), "previous": .double(previous), "extent": 20, "canAnimate": .bool(canAnimate)]
+    }
+
+    static func refresh(phase: String, gap: Double = 0) -> Value {
+        ["phase": .string(phase), "gap": .double(gap), "threshold": 13.5, "at": 0, "bob": false, "wobble": false]
     }
 
     static func loomRoot(file: StaticString = #filePath) -> URL {

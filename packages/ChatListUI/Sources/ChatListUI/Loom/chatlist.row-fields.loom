@@ -1,0 +1,29 @@
+func selfTitle(myNotes) = myNotes == nil ? "" : (myNotes ? l10n("Peer.MyNotes") : l10n("Peer.SavedMessages"))
+
+func label(title, badge, peerless) =
+    badge == "" || badge == " " ? title : (peerless ? badge : title + ", " + badge)
+
+func psa(type) {
+    let key = "psa.chatlist." + type
+    let caption = l10n(key, "")
+    return caption == key ? l10n("psa.chatlist", "") : caption
+}
+
+func dateOverride(context, date) = context.sponsored ? l10n("ChatList.SponsoredChannel")
+    : context.psaType != nil ? psa(context.psaType)
+    : context.hasDraft ? "" : date
+
+func shortTimer(seconds) {
+    let weeks = floor(seconds / 604800)
+    return seconds < 60 ? l10n("MessageTimer.ShortSeconds", str(max(1, seconds)))
+        : seconds < 3600 ? l10n("MessageTimer.ShortMinutes", str(floor(seconds / 60)))
+        : seconds < 86400 ? l10n("MessageTimer.ShortHours", str(floor(seconds / 3600)))
+        : seconds <= 604800 ? l10n("MessageTimer.ShortDays", str(floor(seconds / 86400)))
+        : weeks < 4 ? l10n("MessageTimer.ShortWeeks", str(weeks))
+        : l10n("MessageTimer.ShortMonths", str(floor(weeks / 4)))
+}
+
+func timer(chat) {
+    let seconds = chat.timer.seconds
+    return seconds == nil ? chat.timer : (chat.community || chat.live || chat.topicIcon != "" ? "" : shortTimer(seconds))
+}

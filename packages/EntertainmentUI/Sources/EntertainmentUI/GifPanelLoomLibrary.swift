@@ -1,4 +1,5 @@
 import Cocoa
+import ChatPermissions
 import TGUIKit
 import Postbox
 import TelegramCore
@@ -9,7 +10,7 @@ import TelegramUtils
 import TelegramMediaUtils
 import FoundationUtils
 import InlineMediaGrid
-import MessageTextUtils
+import FeatureNavigation
 import InputDataUI
 import ChatModeTypes
 import LoomCore

@@ -6,21 +6,16 @@ import LoomTelegram
 
 enum AIAssistantAgentEditorLoomLibrary {
     static func state(for agent: LocalAgentCustomAgent?, callNotesSupported: Bool = AIAssistantCallRecorder.isSupported) -> [String: Value] {
-        let otherCallAgent = AIAssistantCallListener.agentId.map { $0 != agent?.id } ?? false
-        if let agent {
-            let isCallAgent = AIAssistantCallListener.agentId == agent.id
-            return [
-                "name": .string(agent.name),
-                "instructions": .string(agent.instructions),
-                "callNotes": .bool(isCallAgent),
-                "showsCallNotes": .bool(callNotesSupported && isCallAgent),
-                "otherCallAgent": .bool(otherCallAgent),
-            ]
-        }
-        return [
+        var state: [String: Value] = [
             "callNotesSupported": .bool(callNotesSupported),
-            "otherCallAgent": .bool(otherCallAgent),
+            "callAgentId": AIAssistantCallListener.agentId.map(Value.int) ?? .null,
         ]
+        if let agent {
+            state["agentId"] = .int(agent.id)
+            state["name"] = .string(agent.name)
+            state["instructions"] = .string(agent.instructions)
+        }
+        return state
     }
 
     static func make(save: @escaping AIAssistantAgentSave) -> LoomLibraries {

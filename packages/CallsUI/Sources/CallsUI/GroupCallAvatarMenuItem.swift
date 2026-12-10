@@ -8,8 +8,7 @@ import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
-import TelegramMedia
-import TelegramMediaUtils
+import MediaPlayerCore
 import TelegramTheme
 import TelegramUtils
 
@@ -83,7 +82,7 @@ private final class ParticipantPhotoMediaView: View {
         let image = photo?.image ?? TelegramMediaImage(imageId: MediaId(namespace: 0, id: MediaId.Id(id)), representations: representations, immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
         let arguments = TransformImageArguments(corners: ImageCorners(), imageSize: dimensions, boundingSize: frame.size, intrinsicInsets: NSEdgeInsets())
         imageView.setSignal(signal: cachedMedia(media: image, arguments: arguments, scale: backingScaleFactor), clearInstantly: false)
-        imageView.setSignal(chatMessagePhoto(account: account, imageReference: ImageMediaReference.standalone(media: image), peer: peer, scale: backingScaleFactor), clearInstantly: false, animate: true, cacheImage: { result in
+        imageView.setSignal(CallSettingsHooks.shared.chatMessagePhoto(account, ImageMediaReference.standalone(media: image), peer, backingScaleFactor), clearInstantly: false, animate: true, cacheImage: { result in
             cacheMedia(result, media: image, arguments: arguments, scale: System.backingScale)
         })
         imageView.set(arguments: arguments)

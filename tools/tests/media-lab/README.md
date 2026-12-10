@@ -20,6 +20,22 @@ The runner additionally typechecks the client/server/lab and exact modified inpu
 
 Signed latency, pixel parity, first-frame crash recovery and RSS measurements remain driver validation. Real chat/grid/gallery capture and broad color/HDR/aspect-ratio fixtures remain coverage gaps. The 4K throughput and combined-memory gates must pass before this slice can ship.
 
+## Finished frame cache memory
+
+Set `MEDIA_FRAME_CACHE_BENCH_BINARY` when running the offline renderer test to save a Release executable with the checkout's frame cache, buffer pool, image conversion and cache constructors. Prepare the fixture directory once per layout. Each measured process reopens the finished caches twice, checks every BGRA frame and CGImage against the original decoded sticker, and reports live malloc bytes before opening, during playback and after the pool's idle trim.
+
+```sh
+scratch=$(mktemp -d)
+MEDIA_FRAME_CACHE_BENCH_BINARY="$scratch/renderer" python3 -B tools/tests/media-lab/test_renderer.py
+"$scratch/renderer" prepare "$scratch/cache" grid
+/usr/bin/time -l "$scratch/renderer" playback "$scratch/cache" grid
+/usr/bin/time -l "$scratch/renderer" display "$scratch/cache" grid
+/usr/bin/time -l "$scratch/renderer" export "$scratch/cache" grid
+/usr/bin/time -l "$scratch/renderer" duplicate "$scratch/cache" grid
+```
+
+`grid` exercises 30 stickers at 192 × 192 pixels. Repeat with `emoji` for 20 at 72 × 72 pixels. The `playback` case samples mid-playback after the player's refill queue releases each frame's raw data and retains its CGImage. The direct `display` and `export` controls also verify the raw decoder bytes. The `duplicate` control checks consecutive equal frames, changed pixels, mixed read overloads and fallback after a cache miss.
+
 ## Existing WebM lab
 
 The following describes the earlier WebM-only profile; the received-thumbnail additions and gates above supersede its thumbnail exclusions.

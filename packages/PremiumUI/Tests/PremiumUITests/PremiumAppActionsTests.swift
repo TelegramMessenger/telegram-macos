@@ -2,6 +2,8 @@ import XCTest
 import AppAnalytics
 import ChatModeTypes
 import InAppSettings
+import FeatureNavigation
+import InputDataUI
 import Postbox
 import SwiftSignalKit
 import TelegramContext
@@ -17,6 +19,23 @@ final class PremiumAppActionsTests: XCTestCase {
         AppActions.unregister(.premiumPreloadVideo)
         AppActions.unregister(.premiumOpenLink)
         super.tearDown()
+    }
+
+    func testBoardingSourcePreservesAnalyticsSource() {
+        let peerId = PeerId(namespace: PeerId.Namespace._internalFromInt32Value(0), id: PeerId.Id._internalFromInt64Value(21))
+        XCTAssertEqual(PremiumBoardingSource.channelBoost(peerId).logSource, .channel_boost(peerId))
+        XCTAssertEqual(PremiumBoardingSource.storiesSaveToGallery.logSource, .stories__save_to_gallery)
+        XCTAssertEqual(PremiumBoardingSource.settings.logSource, .settings)
+    }
+
+    func testLimitPreservesUploadSize() {
+        for size in [nil, 123] as [Int?] {
+            guard case let .uploadFile(result) = PremiumLimitKind.uploadFile(size).limitType else {
+                return XCTFail("Expected upload limit")
+            }
+            XCTAssertEqual(result, size)
+        }
+        XCTAssertEqual(PremiumLimitKind.publicLink.limitType.eventSource, .double_limits(.channels_public))
     }
 
     func testPremiumAppActionsRegisterByTypedKey() {

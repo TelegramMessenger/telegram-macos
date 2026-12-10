@@ -27,17 +27,6 @@ final class AgentPickerSession {
         var saving = false
         var saveError: AgentServiceError?
 
-        var selectedModelId: String? {
-            if case let .model(id) = draft { return id }
-            return configuration.modelId
-        }
-
-        var selectedEffort: EngineAgentEffort? {
-            guard configuration.effortSupported else { return nil }
-            if case let .effort(effort) = draft { return effort }
-            return configuration.displayEffort
-        }
-
         var canSave: Bool {
             guard active, ready, !saving, let draft else { return false }
             switch draft {

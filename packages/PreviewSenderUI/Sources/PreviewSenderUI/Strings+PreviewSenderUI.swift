@@ -90,6 +90,7 @@ enum L {
     enum voiceOver {
         static var commonCancel: String { Localization.translate(key: "VoiceOver.Common.Cancel", hash: 0x80d05453abbc7f4d) }
         static var commonClose: String { Localization.translate(key: "VoiceOver.Common.Close", hash: 0x1d6595888f81ea45) }
+        static var commonCrop: String { Localization.translate(key: "VoiceOver.Common.Crop", hash: 0xa082b611cf9e57e6) }
         static var commonDelete: String { Localization.translate(key: "VoiceOver.Common.Delete", hash: 0x3498d28c1a529313) }
         static var commonDraw: String { Localization.translate(key: "VoiceOver.Common.Draw", hash: 0x829ad2e280acd248) }
         static var commonEdit: String { Localization.translate(key: "VoiceOver.Common.Edit", hash: 0xad7e1f22bfa8834f) }

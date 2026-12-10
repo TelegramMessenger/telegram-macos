@@ -6,7 +6,7 @@ import InputDataUI
 import LoomCompiler
 import LoomTelegram
 import LoomUI
-import PhoneInputUI
+import PhoneInputComponents
 import TelegramCore
 @testable import AuthUI
 

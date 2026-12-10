@@ -71,7 +71,7 @@ component ReviewTable(table) {
             }.fillWidth()
             Rect().fill(.clear).border("separator", 1).cornerRadius(20).fillWidth().fillHeight()
         }.cornerRadius(20).clip().fillWidth().accessibility(table.spoken, role: "group")
-    }.padding(h: 20).fillWidth()
+    }.padding(h: pageInset).fillWidth()
 }
 
 ScrollView {
@@ -88,7 +88,7 @@ ScrollView {
                     .markdown("bold")
                     .selectable()
                     .id("info")
-            }.pixelCenter(infoCentering).padding(h: 20).fillWidth()
+            }.pixelCenter(infoCentering).padding(h: pageInset).fillWidth()
             Spacer().frame(height: 20)
         }
         if table != nil || note != nil {

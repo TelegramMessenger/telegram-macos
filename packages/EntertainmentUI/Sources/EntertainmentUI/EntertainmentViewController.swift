@@ -1,4 +1,5 @@
 import Cocoa
+import ChatPermissions
 import TGUIKit
 import SwiftSignalKit
 import TelegramCore
@@ -13,7 +14,7 @@ import TelegramUtils
 import TelegramMediaUtils
 import ChatModeTypes
 import InlineStickerLayer
-import PremiumStatusUI
+import FeatureNavigation
 import InputDataUI
 import AppAnalytics
 import LoomCore
@@ -129,7 +130,7 @@ public class EntertainmentViewController<Context: AccountContextProtocol>: Teleg
     private let tabsState = ValuePromise<Value>(ignoreRepeated: true)
     private let shellState = ValuePromise<Value>(ignoreRepeated: true)
     private let premiumState = ValuePromise<Value>(ignoreRepeated: true)
-    private lazy var premiumPreview = StickerPremiumPreview(account: context.account)
+    private lazy var premiumPreview: (any EntertainmentStickerPremiumPreview)? = EntertainmentUIHooks.shared.makeStickerPremiumPreview(context.account)
     private var premiumShown = false
     private var panelScreen: LoomScreenController?
     private var glassSettingObserver: NSObjectProtocol?
@@ -611,7 +612,7 @@ public class EntertainmentViewController<Context: AccountContextProtocol>: Teleg
 
     private func previewPremium(_ file: TelegramMediaFile) {
         premiumShown = true
-        premiumState.set(premiumPreview.rawRecord(file: file, width: genericView.frame.width, dark: theme.colors.isDark))
+        premiumState.set(premiumPreview?.rawRecord(file: file, width: genericView.frame.width, dark: theme.colors.isDark) ?? .null)
     }
 
     private func closePremium() {
@@ -620,7 +621,7 @@ public class EntertainmentViewController<Context: AccountContextProtocol>: Teleg
         }
         premiumShown = false
         premiumState.set(.null)
-        premiumPreview.reset()
+        premiumPreview?.reset()
     }
 
     private func updateShellState() {
@@ -676,7 +677,7 @@ public class EntertainmentViewController<Context: AccountContextProtocol>: Teleg
         })
         let libraries = EntertainmentPanelLoomLibrary.make(state: tabsState.get(), shell: shellState.get(), premium: premiumState.get(), actions: actions)
         let layers: LoomHostedLayerFactory = { [weak self] element in
-            self?.premiumPreview.hostedLayer(for: element)
+            self?.premiumPreview?.hostedLayer(for: element)
         }
         let initial = EntertainmentPanelLoomLibrary.initialState(index: lifecycle.selectedIndex)
         guard let screen = EntertainmentPanelLoomController(context: context, libraries: libraries, layers: layers, state: initial, page: { [weak self] name in

@@ -9,7 +9,6 @@ import TelegramContext
 import TelegramUtils
 import InputDataUI
 import LocalAnimations
-import FilePanels
 import TelegramMediaUtils
 import AppAnalytics
 import ShortPeerRow
@@ -496,7 +495,7 @@ enum SelectivePrivacyLoomLibrary {
         libraries.implementAction("selectivePrivacy.photo") { args, _ in
             switch args.first?.text {
             case "file":
-                filePanel(with: photoExts + videoExts, allowMultiple: false, canChooseDirectories: false, for: context.window, completion: { paths in
+                SettingsHooks.shared.openMediaFilePanel(context.window) { paths in
                     guard let path = paths?.first else { return }
                     isolatedImage(contentsOf: URL(fileURLWithPath: path)) { image in
                         if let image {
@@ -507,7 +506,7 @@ enum SelectivePrivacyLoomLibrary {
                             }))
                         }
                     }
-                })
+                }
             case "customize":
                 AppActions.perform(.settingsShowAvatarConstructor, context, (context.window, { selection in
                     selection.apply(editPhoto, uploadVideo)
@@ -521,9 +520,9 @@ enum SelectivePrivacyLoomLibrary {
             _ = showModalProgress(signal: signal, for: context.window).start()
         }
         libraries.implementAction("selectivePrivacy.birthday") { _, _ in
-            guard let controller = AppActions.perform(.settingsMakeBirthdayCalendarController, context, { date in
+            guard let controller = AppActions.perform(.settingsMakeBirthdayCalendarController, context, (Date(), { date in
                 AppActions.perform(.settingsUpdateBirthday, context, date)
-            }) ?? nil else { return }
+            })) ?? nil else { return }
             showModal(with: controller, for: context.window)
         }
         libraries.implementAction("selectivePrivacy.save") { args, _ in
@@ -545,7 +544,7 @@ enum SelectivePrivacyLoomLibrary {
             let phoneDiscoveryChanged = phoneDiscoveryEnabled != initialPhoneDiscovery
             let globalSettingsChanged = updatedGlobalSettings != globalSettings
 
-            if settingsChanged || phoneDiscoveryChanged || globalSettingsChanged {
+            if settingsChanged || callSettingsChanged || phoneDiscoveryChanged || globalSettingsChanged {
                 var updatePhoneDiscoverySignal: Signal<Void, NoError> = .complete()
                 if let phoneDiscoveryEnabled, phoneDiscoveryChanged {
                     updatePhoneDiscoverySignal = context.engine.privacy.updatePhoneNumberDiscovery(value: phoneDiscoveryEnabled)
@@ -554,14 +553,15 @@ enum SelectivePrivacyLoomLibrary {
                 if settingsChanged {
                     basic = context.engine.privacy.updateSelectiveAccountPrivacySettings(type: updateType(kind), settings: settings)
                 }
+                var callP2P: Signal<Void, NoError> = .complete()
+                if let callSettings, callSettingsChanged {
+                    callP2P = context.engine.privacy.updateSelectiveAccountPrivacySettings(type: .voiceCallsP2P, settings: callSettings)
+                }
                 var global: Signal<Never, NoError> = .complete()
                 if let updatedGlobalSettings, globalSettingsChanged {
                     global = context.engine.privacy.updateGlobalPrivacySettings(settings: updatedGlobalSettings)
                 }
-                _ = combineLatest(queue: .mainQueue(), updatePhoneDiscoverySignal, basic, global).start()
-            }
-
-            if settingsChanged || callSettingsChanged || phoneDiscoveryChanged || globalSettingsChanged {
+                _ = combineLatest(queue: .mainQueue(), updatePhoneDiscoverySignal, basic, callP2P, global).start()
                 updated(settings, callSettingsChanged ? callSettings : nil, phoneDiscoveryEnabled, globalSettingsChanged ? updatedGlobalSettings : nil)
                 if settingsChanged, let change = analyticsSettingChange(kind: kind, mode: mode) {
                     Analytics.shared.send(AnalyticsEvents.settingsChange(change))

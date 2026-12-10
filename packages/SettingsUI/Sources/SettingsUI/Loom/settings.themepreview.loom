@@ -8,7 +8,10 @@ import themePreview
 import ui
 
 state bubbled = true
-state preview = ["status": "loading", "bubbles": "", "list": "", "wallpaper": "", "slug": "", "glass": true] from themePreview.load()
+state preview = ["status": "loading", "wallpaper": nil, "slug": "", "glass": true] from themePreview.load()
+
+func rgbHex(rgb) = "#" + padStart(hex(rgb), 6, "0")
+func previewImageName(mode) = "\(preview.imagePrefix)\(mode):\(preview.revision)"
 
 on change(name) {
     if name == "preview" && preview.status == "failed" {
@@ -39,12 +42,15 @@ component PreviewBubbles() {
 
 FillScreen(bottom: 0) {
     ZStack(alignment: .topLeading) {
-        if preview.wallpaper != "" {
-            let spec = bubbled ? preview.wallpaper.bubbles : preview.wallpaper.list
-            Wallpaper(colors: spec.colors, rotation: spec.rotation, pattern: spec.pattern, intensity: spec.intensity, invert: false)
+        if preview.wallpaper != nil {
+            let wallpaper = bubbled ? preview.wallpaper : ["colors": [preview.chatBackground]]
+            let colors = map(wallpaper.colors ?? [], rgb => rgbHex(rgb))
+            let pattern = wallpaper.hasPattern ? previewImageName("pattern") : ""
+            let fill = count(colors) == 0 && pattern == "" ? ["card"] : colors
+            Wallpaper(colors: fill, rotation: wallpaper.rotation ?? 0, pattern: pattern, intensity: wallpaper.intensity ?? 50, invert: false)
                 .frame(height: 350).fillWidth()
                 .accessibility("", role: "none")
-            Media(bubbled ? preview.bubbles : preview.list).frame(height: 286).fillWidth()
+            Media(previewImageName(bubbled ? "bubbles" : "list")).frame(height: 286).fillWidth()
         }
         HStack { PreviewBubbles() }.justify(.center).pixelCenter("round").fillWidth().padding(top: 16).aboveNatives()
         HStack {

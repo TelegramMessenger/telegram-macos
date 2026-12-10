@@ -1,15 +1,16 @@
 import Cocoa
+import IdentifiedEquatable
 import TelegramCore
 import Postbox
 import TelegramContext
 
-public enum GiftCraftingState: Equatable {
+public enum GiftCraftingState: ValueEquatable {
     case idle
     case crafting
     case failed(gifts: [ProfileGiftsContext.State.StarGift])
 
-    public static func == (lhs: GiftCraftingState, rhs: GiftCraftingState) -> Bool {
-        switch (lhs, rhs) {
+    public func isValueEqual(to other: GiftCraftingState) -> Bool {
+        switch (self, other) {
         case (.idle, .idle), (.crafting, .crafting):
             return true
         case (.failed(let lhsGifts), .failed(let rhsGifts)):

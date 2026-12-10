@@ -4,7 +4,7 @@ import TGUIKit
 import SwiftSignalKit
 import TelegramCore
 import Postbox
-import RichTextEditorUI
+import RichTextEditorViews
 import RichTextEditorCore
 import struct RichTextEditorCore.Document
 import InAppSettings
@@ -15,7 +15,7 @@ import MessageUtils
 import ChatHistoryModel
 import AlertsUI
 import InputDataUI
-import InstantPageUI
+import InstantPageRendering
 import InputView
 import LoomCore
 import LoomTelegram
@@ -181,7 +181,20 @@ private func composerEditorController(chatInteraction: ChatInteraction, initialD
 
 @available(macOS 12, *)
 public func showRichTextEditor(chatInteraction: ChatInteraction, seeding document: Document) {
-    guard let controller = composerEditorController(chatInteraction: chatInteraction, initialDocument: document, initialDraft: nil, analyticsContext: Analytics.shared.unresolvedContext()) else { return }
+    let surrounding = RichTextComposerPasteMerge.surroundingBlocks(chatInteraction.presentation.effectiveInput)
+    var seeded = document
+    seeded.blocks = RichTextComposerPasteMerge.merge(fragment: document.blocks, before: surrounding.before, after: surrounding.after)
+    if let editState = chatInteraction.presentation.interfaceState.editState {
+        showRichTextEditor(chatInteraction: chatInteraction, editing: editState.message, seeding: seeded)
+        return
+    }
+    guard chatInteraction.richTextDraft == nil else {
+        guard let controller = composerEditorController(chatInteraction: chatInteraction, initialDocument: document, initialDraft: nil, analyticsContext: Analytics.shared.unresolvedContext()) else { return }
+        showModal(with: controller, for: chatInteraction.interactionContext.window)
+        return
+    }
+    guard let controller = composerEditorController(chatInteraction: chatInteraction, initialDocument: seeded, initialDraft: nil, analyticsContext: Analytics.shared.unresolvedContext()) else { return }
+    RichTextComposerPasteMerge.clearComposer(chatInteraction)
     showModal(with: controller, for: chatInteraction.interactionContext.window)
 }
 
@@ -189,20 +202,37 @@ public func showRichTextEditor(chatInteraction: ChatInteraction, seeding documen
 public func showRichTextEditor(chatInteraction: ChatInteraction, refetching messageId: MessageId) {
     let analyticsContext = chatInteraction.captureAnalyticsContext(sourcePeerId: messageId.peerId)
     let context = chatInteraction.interactionContext
+    let editedMessageId = chatInteraction.presentation.interfaceState.editState?.message.id
     _ = analyticsContext.preservingPresentation(context.account.postbox.messagesAtIds([messageId]) |> deliverOnMainQueue).start(next: { messages in
         guard let message = messages.first, message.id == messageId,
               let rich = message.attributes.compactMap({ $0 as? RichTextMessageAttribute }).first else { return }
+        guard chatInteraction.presentation.interfaceState.editState?.message.id == editedMessageId else { return }
         let origin = message.containsSecretMedia ? Analytics.shared.unresolvedContext() : chatInteraction.captureAnalyticsContext(inherited: analyticsContext).restricting(peerId: message.id.peerId)
         let analyticsPresentation = origin.beginPresentation()
         defer { analyticsPresentation.end() }
-        let draft = richTextOutgoing(from: rich.instantPage)
+        if let editState = chatInteraction.presentation.interfaceState.editState {
+            let surrounding = RichTextComposerPasteMerge.surroundingBlocks(chatInteraction.presentation.effectiveInput)
+            var seeded = richTextDocument(from: rich.instantPage)
+            seeded.blocks = RichTextComposerPasteMerge.merge(fragment: seeded.blocks, before: surrounding.before, after: surrounding.after)
+            showRichTextEditor(chatInteraction: chatInteraction, editing: editState.message, seeding: seeded)
+            return
+        }
+        var draft = richTextOutgoing(from: rich.instantPage)
+        let keepsComposer = chatInteraction.richTextDraft == nil
+        if keepsComposer {
+            let surrounding = RichTextComposerPasteMerge.surroundingBlocks(chatInteraction.presentation.effectiveInput)
+            draft.blocks = outgoingBlocks(fromSelection: surrounding.before) + draft.blocks + outgoingBlocks(fromSelection: surrounding.after)
+        }
         guard let controller = composerEditorController(chatInteraction: chatInteraction, initialDocument: nil, initialDraft: draft, analyticsContext: origin) else { return }
+        if keepsComposer {
+            RichTextComposerPasteMerge.clearComposer(chatInteraction)
+        }
         showModal(with: controller, for: context.window)
     })
 }
 
 @available(macOS 12, *)
-public func showRichTextEditor(chatInteraction: ChatInteraction, editing message: Message) {
+public func showRichTextEditor(chatInteraction: ChatInteraction, editing message: Message, seeding seededDocument: Document? = nil) {
     let analyticsContext = message.containsSecretMedia ? Analytics.shared.unresolvedContext() : chatInteraction.captureAnalyticsContext(sourcePeerId: message.id.peerId)
     let context = chatInteraction.interactionContext
     let messageId = message.id
@@ -211,7 +241,9 @@ public func showRichTextEditor(chatInteraction: ChatInteraction, editing message
         : nil
     var initialDocument: Document?
     var initialDraft: (blocks: [RichTextOutgoingBlock], media: [String: Media])?
-    if let rich = message.attributes.compactMap({ $0 as? RichTextMessageAttribute }).first {
+    if let seededDocument {
+        initialDocument = seededDocument
+    } else if let rich = message.attributes.compactMap({ $0 as? RichTextMessageAttribute }).first {
         initialDraft = richTextOutgoing(from: rich.instantPage)
     } else {
         initialDocument = richTextDocument(from: message)
@@ -228,7 +260,13 @@ public func showRichTextEditor(chatInteraction: ChatInteraction, editing message
         defer { analyticsPresentation.end() }
         let entities = attributes.compactMap { $0 as? TextEntitiesMessageAttribute }.first
         let richText = attributes.compactMap { $0 as? RichTextMessageAttribute }.first
-        _ = origin.preservingPresentation(context.engine.messages.requestEditMessage(messageId: messageId, text: text, media: .keep, entities: entities, richText: richText, inlineStickers: [:], scheduleInfoAttribute: scheduleInfo) |> deliverOnMainQueue).start(error: { _ in
+        _ = origin.preservingPresentation(context.engine.messages.requestEditMessage(messageId: messageId, text: text, media: .keep, entities: entities, richText: richText, inlineStickers: [:], scheduleInfoAttribute: scheduleInfo) |> deliverOnMainQueue).start(next: { [weak chatInteraction] progress in
+            guard case .done(true) = progress, let chatInteraction else { return }
+            chatInteraction.update { current in
+                guard current.interfaceState.editState?.message.id == messageId else { return current }
+                return current.updatedInterfaceState { $0.withoutEditMessage() }
+            }
+        }, error: { _ in
             showModalText(for: context.window, text: L.unscoped.unknownError)
         })
     }) else { return }
@@ -495,8 +533,10 @@ public enum RichTextEditorLoomLibrary {
             }
             call.send(event, [])
         }
-        libraries.implementAction("richTextEditor.handleReturn") { _, _ in
-            session.handleReturnKey()
+        libraries.implementAction("richTextEditor.handleReturn") { _, call in
+            session.handleReturnKey { id, kind in
+                call.send("sendReady", [.int(id), .string(kind)])
+            }
         }
         libraries.implementAction("richTextEditor.showMenu") { args, call in
             guard let kind = args.first?.text, let view = call.origin as? LoomView else { return }

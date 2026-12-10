@@ -1,4 +1,5 @@
 import Cocoa
+import IdentifiedEquatable
 import libphonenumber
 import TelegramCore
 
@@ -104,7 +105,7 @@ public func formatPhoneNumberToMask(_ string: String, mask: String) -> String {
 
 
 
-public class ParsedPhoneNumber: Equatable {
+public final class ParsedPhoneNumber: ValueEquatable {
     public let rawPhoneNumber: NBPhoneNumber?
     
     public init?(string: String) {
@@ -116,9 +117,9 @@ public class ParsedPhoneNumber: Equatable {
         }
     }
     
-    public static func == (lhs: ParsedPhoneNumber, rhs: ParsedPhoneNumber) -> Bool {
+    public func isValueEqual(to rhs: ParsedPhoneNumber) -> Bool {
         var error: NSError?
-        let result = phoneNumberUtil.isNumberMatch(lhs.rawPhoneNumber, second: rhs.rawPhoneNumber, error: &error)
+        let result = phoneNumberUtil.isNumberMatch(self.rawPhoneNumber, second: rhs.rawPhoneNumber, error: &error)
         if error != nil {
             return false
         }

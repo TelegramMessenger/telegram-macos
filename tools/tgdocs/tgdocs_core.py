@@ -518,7 +518,7 @@ def build_index():
     modules = modules_data()
     for card in tm.module_sections(modules):
         sections.append(card)
-    libraries_path = "packages/LoomTelegram/Sources/LoomTelegram/TelegramLibraries.swift"
+    libraries_path = tm.LIBRARIES_PATH
     for section in tm.library_sections(ROOT, libraries_path, modules):
         sections.append(section)
     files.append(libraries_path)

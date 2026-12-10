@@ -19,6 +19,9 @@ swift = r'''
 import Foundation
 
 enum Wallpaper: Equatable { case image(String), file(String), custom(String), emoticon, builtin }
+extension String {
+    var isDark: Bool { self == "night" }
+}
 struct ThemeWallpaper: Equatable { let wallpaper: Wallpaper }
 enum TableBackgroundMode: Equatable { case pixels(Int), placeholder }
 func fallbackBackgroundMode(_ palette: String) -> TableBackgroundMode { .placeholder }
@@ -82,6 +85,7 @@ swift += r'''
         return ""
     }
     var loaded: TableBackgroundMode? { backgroundModeLock.lock(); defer { backgroundModeLock.unlock() }; return _backgroundMode }
+    var provisional: TableBackgroundMode? { backgroundModeLock.lock(); defer { backgroundModeLock.unlock() }; return provisionalBackground }
     var revision: UInt64 { backgroundRevision }
     var isIdle: Bool { backgroundModeLock.lock(); defer { backgroundModeLock.unlock() }; return !backgroundLoading }
     func retryNow() { backgroundModeLock.lock(); backgroundRetryAfter = 0; backgroundModeLock.unlock() }
@@ -90,6 +94,10 @@ swift += r'''
     }
     func preview(_ size: CGSize) -> TelegramPresentationTheme {
         inheritingBackground(TelegramPresentationTheme(resource, palette: colors, size: size))
+    }
+    func withUpdatedWallpaper(_ wallpaper: ThemeWallpaper) -> TelegramPresentationTheme {
+        guard case let .image(name) = wallpaper.wallpaper else { fatalError() }
+        return inheritingBackground(TelegramPresentationTheme(name, palette: colors, size: backgroundSize))
     }
 }
 func check(_ value: @autoclosure () -> Bool, _ label: String) {
@@ -139,7 +147,29 @@ func spin(_ condition: () -> Bool) {
         spin { failed.isIdle && records.refreshed == 2 }
         check(failed.backgroundMode == .pixels(99), "retry success missing")
         check(records.count() == 3, "retry count")
-        print("wallpaper isolation: 19 checks passed")
+        let largerSize = CGSize(width: 200, height: 200)
+        let base = TelegramPresentationTheme("global", size: largerSize)
+        let larger = base.withUpdatedWallpaper(original.wallpaper, retainingBackgroundFrom: original)
+        decode = { _ in ready.signal(); release.wait(); return .pixels(128) }
+        check(larger.backgroundMode == .pixels(42), "same peer wallpaper flashed during a larger decode")
+        check(ready.wait(timeout: .now() + 2) == .success, "the larger decode did not start")
+        check(larger.loaded == nil, "the temporary image became the final image")
+        let next = base.withUpdatedWallpaper(original.wallpaper, retainingBackgroundFrom: larger)
+        check(next.loaded == nil && next.provisional == .pixels(42), "a second rebuild dropped the visible image")
+        let changed = base.withUpdatedWallpaper(ThemeWallpaper(wallpaper: .image("another peer")), retainingBackgroundFrom: larger)
+        check(changed.loaded == nil && changed.provisional == nil, "a different wallpaper inherited the old image")
+        let dark = TelegramPresentationTheme("global", palette: "night", size: largerSize).withUpdatedWallpaper(original.wallpaper, retainingBackgroundFrom: original)
+        check(dark.loaded == nil && dark.provisional == nil, "a different darkness inherited the old image")
+        release.signal()
+        spin { larger.isIdle && records.refreshed == 3 }
+        check(larger.backgroundMode == .pixels(128) && larger.provisional == nil, "the larger image did not replace the temporary image")
+        check(next.backgroundMode == .pixels(128), "the exact cache entry lost to the temporary image")
+        let largest = larger.withUpdatedBackgroundSize(CGSize(width: 400, height: 400))
+        decode = { _ in nil }
+        check(largest.backgroundMode == .pixels(128), "a retryable resize dropped the visible wallpaper")
+        spin { largest.isIdle }
+        check(largest.loaded == nil && largest.backgroundMode == .pixels(128), "a failed decode replaced the visible wallpaper")
+        print("wallpaper isolation: all checks passed")
     }
 }
 '''

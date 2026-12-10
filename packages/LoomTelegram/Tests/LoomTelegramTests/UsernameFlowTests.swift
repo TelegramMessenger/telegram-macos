@@ -12,15 +12,15 @@ final class UsernameFlowTests: XCTestCase {
     }
 
     private func item(_ name: String, active: Bool, editable: Bool = false) -> Value {
-        .record(["id": .string(name), "username": .string(name), "active": .bool(active), "editable": .bool(editable)])
+        .record(["username": .string(name), "active": .bool(active), "editable": .bool(editable)])
     }
 
     private func list(_ username: String, _ items: [Value]) -> Value {
-        .record(["ready": .bool(true), "username": .string(username), "items": .list(items)])
+        .record(["username": .string(username), "items": .list(items)])
     }
 
-    private func state(_ state: String, _ name: String, format: String = "", availability: String = "") -> Value {
-        .record(["state": .string(state), "username": .string(name), "format": .string(format), "availability": .string(availability)])
+    private func status(_ kind: String, _ name: String, format: String = "", availability: String = "") -> Value {
+        .record(["kind": .string(kind), "username": .string(name), "format": .string(format), "availability": .string(availability)])
     }
 
     private func screen(_ calls: Calls) throws -> LoomRuntime {
@@ -34,12 +34,12 @@ final class UsernameFlowTests: XCTestCase {
         }
         libraries.implementSource("usernames.check") { args, _, update in
             guard let name = args.first?.asString else {
-                update(.record(["state": .string("none")]))
+                update(.null)
                 return {}
             }
             calls.checked.append(name)
             calls.check = update
-            update(.record(["state": .string("none"), "username": .string(name), "format": .string(""), "availability": .string("")]))
+            update(.record(["username": .string(name)]))
             return {}
         }
         libraries.implement("usernames.filter") { args in
@@ -131,7 +131,7 @@ final class UsernameFlowTests: XCTestCase {
         try edit(runtime, " @new-name! ")
         XCTAssertEqual(runtime.value(of: "name"), .string("new-name"))
         XCTAssertEqual(calls.checked.last, "new-name")
-        try push(calls.check, state("fail", "new-name", format: "invalidCharacters", availability: "invalid"), runtime)
+        try push(calls.check, status("invalidFormat", "new-name", format: "invalidCharacters"), runtime)
         XCTAssertTrue(texts(runtime).contains("Error.Username.Invalid"))
         XCTAssertEqual(runtime.value(of: "canSave"), .bool(false))
         XCTAssertTrue(runtime.handle("done"))
@@ -143,9 +143,9 @@ final class UsernameFlowTests: XCTestCase {
         let calls = Calls()
         let runtime = try seeded(calls)
         try edit(runtime, "new_name")
-        try push(calls.check, state("progress", "new_name"), runtime)
+        try push(calls.check, status("checking", "new_name"), runtime)
         XCTAssertEqual(runtime.value(of: "canSave"), .bool(false))
-        try push(calls.check, state("success", "new_name", availability: "available"), runtime)
+        try push(calls.check, status("availability", "new_name", availability: "available"), runtime)
         XCTAssertTrue(texts(runtime).contains("UsernameSettings.available"))
         XCTAssertEqual(runtime.value(of: "canSave"), .bool(true))
         XCTAssertTrue(runtime.handle("done"))
@@ -157,10 +157,10 @@ final class UsernameFlowTests: XCTestCase {
         let calls = Calls()
         let runtime = try seeded(calls)
         try edit(runtime, "taken")
-        try push(calls.check, state("fail", "taken", availability: "taken"), runtime)
+        try push(calls.check, status("availability", "taken", availability: "taken"), runtime)
         XCTAssertTrue(texts(runtime).contains("Error.Username.AlreadyTaken"))
         try edit(runtime, "forsale")
-        try push(calls.check, state("fail", "forsale", availability: "purchaseAvailable"), runtime)
+        try push(calls.check, status("availability", "forsale", availability: "purchaseAvailable"), runtime)
         XCTAssertTrue(texts(runtime).contains("Username.UsernamePurchaseAvailable"))
         XCTAssertFalse(texts(runtime).contains("Error.Username.AlreadyTaken"))
         XCTAssertTrue(runtime.handle("link", [.string("fragment.com")]))
@@ -172,10 +172,10 @@ final class UsernameFlowTests: XCTestCase {
         let calls = Calls()
         let runtime = try seeded(calls)
         try edit(runtime, "ab")
-        try push(calls.check, state("fail", "ab", format: "tooShort", availability: "invalid"), runtime)
+        try push(calls.check, status("invalidFormat", "ab", format: "tooShort"), runtime)
         XCTAssertTrue(texts(runtime).contains("Error.Username.MinimumLength"))
         try edit(runtime, "alice_main")
-        try push(calls.check, state("success", "alice_main", availability: "available"), runtime)
+        try push(calls.check, status("availability", "alice_main", availability: "available"), runtime)
         XCTAssertFalse(texts(runtime).contains("UsernameSettings.available"))
         XCTAssertFalse(texts(runtime).contains("Error.Username.MinimumLength"))
     }
@@ -184,7 +184,7 @@ final class UsernameFlowTests: XCTestCase {
         let calls = Calls()
         let runtime = try seeded(calls)
         try edit(runtime, "")
-        try push(calls.check, state("none", ""), runtime)
+        try push(calls.check, status("invalidFormat", "", format: "tooShort"), runtime)
         XCTAssertEqual(runtime.value(of: "canSave"), .bool(true))
         XCTAssertTrue(runtime.handle("done"))
         _ = runtime.flush()

@@ -6,13 +6,11 @@ let package = Package(
     platforms: [.macOS(.v10_13)],
     products: [
         .library(name: "LoomTelegram", targets: ["LoomTelegram"]),
-        .executable(name: "loomc-telegram", targets: ["loomc-telegram"]),
         .executable(name: "loom-screens", targets: ["loom-screens"]),
         .plugin(name: "LoomScreensPlugin", targets: ["LoomScreensPlugin"]),
     ],
     dependencies: [
         .package(name: "Loom", path: "../Loom"),
-        .package(path: "../LoomDeveloperBridge"),
     ],
     targets: [
         .target(
@@ -20,15 +18,7 @@ let package = Package(
             dependencies: [
                 .product(name: "LoomCore", package: "Loom"),
             ],
-            resources: [.copy("Resources/prelude.loom"), .copy("Resources/prelude.md"), .copy("Resources/design.md")]),
-        .executableTarget(
-            name: "loomc-telegram",
-            dependencies: [
-                "LoomTelegram",
-                .product(name: "LoomDeveloperClient", package: "LoomDeveloperBridge"),
-                .product(name: "LoomCommandLine", package: "Loom"),
-                .product(name: "LoomCore", package: "Loom"),
-            ]),
+            resources: [.copy("Resources/prelude.loom"), .copy("Resources/prelude.md"), .copy("Resources/design.md"), .copy("Resources/TelegramLibraries.json")]),
         .executableTarget(
             name: "loom-screens",
             dependencies: [

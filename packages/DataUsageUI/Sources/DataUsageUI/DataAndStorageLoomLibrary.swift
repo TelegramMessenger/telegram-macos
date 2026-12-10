@@ -1,10 +1,11 @@
 import Cocoa
-import AlertsUI
+import BasicAlerts
 import AppAnalytics
-import FilePanels
 import FoundationUtils
 import GraphCore
 import InAppSettings
+import FilePanelHooks
+import FeatureNavigation
 import InputDataUI
 import Localization
 import LoomCore
@@ -224,7 +225,7 @@ enum DataAndStorageLoomLibrary {
             updateSettings { _ in AutomaticMediaDownloadSettings.defaultSettings }
         }
         libraries.implementAction("dataStorage.selectFolder") { _, _ in
-            selectFolder(for: context.window, completion: { path in
+            FeatureFilePanelsHooks.selectFolder(for: context.window, completion: { path in
                 updateSettings { $0.withUpdatedDownloadFolder(path) }
             })
         }

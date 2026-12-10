@@ -40,7 +40,7 @@ class GeneratorGoldenTests(unittest.TestCase):
         self.assertIn('return .init(rawValue: "messages.read")', declaration)
         self.assertIn("return .live", declaration)
         generated_host = host([read])
-        self.assertIn("visibility: HiddenChatsVisibility", generated_host)
+        self.assertIn("visibility: LoomTelegramReadVisibility", generated_host)
         self.assertIn("engine.messages.search((arguments.peerId(0).map(peerID))!, query: arguments.string(1))", generated_host)
         data = json.loads(manifest([read]))["functions"][0]
         self.assertEqual(data["optional"], 1)
@@ -131,6 +131,7 @@ class WriteGeneratorTests(unittest.TestCase):
         self.assertIn('return .init(rawValue: "contacts.write")', declaration)
         self.assertIn('"Move {chat} to the archive"', declaration)
         generated_host = write_host(self.bound)
+        self.assertIn("import LoomTelegramEngineReads", generated_host)
         archive = generated_host.split("case .archiveChat:", 1)[1].split("case .", 1)[0]
         self.assertIn("guard let peerId = arguments.peerId(0).map(peerID) else {", archive)
         self.assertIn("engine.peers.updatePeersGroupIdInteractively(peerIds: [peerId], groupId: .archive)", archive)

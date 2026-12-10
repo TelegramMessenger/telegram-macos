@@ -10,21 +10,15 @@ let deps: [(String, String)] = [
     ("SharedCore", "../SharedCore"),
     ("TelegramContext", "../TelegramContext"),
     ("TelegramUtils", "../TelegramUtils"),
-    ("TelegramMediaUtils", "../TelegramMediaUtils"),
     ("TelegramTheme", "../TelegramTheme"),
     ("InputDataUI", "../InputDataUI"),
-    ("AlertsUI", "../AlertsUI"),
+    ("BasicAlerts", "../BasicAlerts"),
     ("ChatModeTypes", "../ChatModeTypes"),
-    ("LocalAgent", "../LocalAgent"),
+    ("LocalAgent", "../../tools/agent-harness/Packages/LocalAgent"),
     ("LockdownMode", "../LockdownMode"),
-    ("LocalAnimations", "../LocalAnimations"),
-    ("AvatarUI", "../AvatarUI"),
     ("ShortPeerRow", "../ShortPeerRow"),
     ("InlineStickerLayer", "../InlineStickerLayer"),
-    ("DiceCache", "../DiceCache"),
-    ("NeuralActivityUI", "../NeuralActivityUI"),
     ("LoomWidgets", "../LoomWidgets"),
-    ("HTMLBubbles", "../HTMLBubbles"),
 ]
 
 let package = Package(

@@ -1,6 +1,5 @@
 import Cocoa
 import AppAnalytics
-import HostedRows
 import InputDataUI
 import LoomCore
 import LoomUI
@@ -184,8 +183,70 @@ public protocol BrowserInstantViewSession: AnyObject {
     func viewDidDisappear(_ animated: Bool)
 }
 
+public enum BrowserMediaPermission {
+    case video
+    case audio
+}
+
+public protocol BrowserSharePreviewMessage: AnyObject {
+    var height: CGFloat { get }
+    var accessibilityLabel: String? { get }
+    func makeSize(_ width: CGFloat)
+}
+
+public protocol BrowserSharePreviewHost: NSView {
+    func host(_ item: any BrowserSharePreviewMessage)
+    func placeRow()
+}
+
+public protocol BrowserPeerAvatars: AnyObject, LoomImageSource {
+    func update(_ peers: [Peer])
+}
+
+private final class EmptyBrowserPeerAvatars: BrowserPeerAvatars {
+    private let fallback: LoomImageSource?
+
+    init(fallback: LoomImageSource?) {
+        self.fallback = fallback
+    }
+
+    func handles(_ name: String) -> Bool {
+        fallback?.handles(name) == true
+    }
+
+    func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
+        fallback?.loadImage(name, size: size, scale: scale, update: update)
+    }
+
+    func inlineMedia(_ id: String, size: CGSize, tint: CGColor) -> LoomInlineMedia? {
+        fallback?.inlineMedia(id, size: size, tint: tint)
+    }
+
+    func update(_ peers: [Peer]) {
+    }
+}
+
+public protocol BrowserToolbarLottieHost: AnyObject {
+    func hostedLayer(_ element: Element) -> LoomHostedLayer?
+}
+
+public enum BrowserMenuIcon {
+    case checkSelected
+    case share
+    case clearHistory
+    case apps
+    case closeMultiple
+    case expand
+    case collapse
+    case reload
+    case gear
+    case plus
+    case delete
+}
+
 public struct BrowserHooks {
-    public let makeSharePreviewMessageItem: (NSSize, any AccountContextProtocol, Message, @escaping () -> Void) -> HostedRowItem
+    public let makeSharePreviewMessage: (NSSize, any AccountContextProtocol, Message, @escaping () -> Void) -> any BrowserSharePreviewMessage
+    public let makeSharePreviewHost: () -> any BrowserSharePreviewHost
     public let makeInstantViewSession: (any AccountContextProtocol, TelegramMediaWebpage, String, String?) -> (any BrowserInstantViewSession)?
     public var importFavicon: (Data, CGSize, CGFloat, Bool) -> Signal<NSImage?, NoError> = { _, _, _, _ in .single(nil) }
     public var hiddenChatsActivityFilter: (Account) -> Signal<(PeerId) -> Bool, NoError> = { _ in .single({ _ in true }) }
@@ -193,10 +254,25 @@ public struct BrowserHooks {
     public var loadInlineEmoji: (any AccountContextProtocol, Int64) -> Signal<TelegramMediaFile?, NoError> = { _, _ in .single(nil) }
     public var markFileQuarantine: (String) -> Void = { _ in }
     public var presentBotInvitePicker: (any AccountContextProtocol, Window, TelegramUser) -> Void = { _, _, _ in }
+    public var openFilePanel: (Bool, Bool, Window, @escaping ([String]?) -> Void) -> Void = { _, _, _, completion in completion(nil) }
+    public var saveFilePanel: (String, String, Window, @escaping (String) -> Void) -> Void = { _, _, _, _ in }
+    public var requestMediaPermission: (BrowserMediaPermission) -> Signal<Bool, NoError> = { _ in .single(false) }
+    public var premiumStatusControlSize: (Peer, Bool, Bool) -> NSSize? = { _, _, _ in nil }
+    public var makeEmojiStatusLayer: (Element, any BrowserPeerAvatars, any AccountContextProtocol) -> LoomHostedLayer? = { _, _, _ in nil }
+    public var makePeerAvatars: (Account, LoomImageSource?, @escaping (CGSize) -> NSFont) -> any BrowserPeerAvatars = { _, fallback, _ in EmptyBrowserPeerAvatars(fallback: fallback) }
+    public var peerAvatarName: (PeerId) -> String = { "peer:\($0.toInt64())" }
+    public var makeToolbarLottieHost: () -> (any BrowserToolbarLottieHost)? = { nil }
+    public var menuIcon: (BrowserMenuIcon) -> ((NSColor, ContextMenuItem) -> AppMenuItemImageDrawable)? = { _ in nil }
+    public var menuIconByName: (String) -> ((NSColor, ContextMenuItem) -> AppMenuItemImageDrawable)? = { _ in nil }
+    public var folderBotThumbFile: () -> TelegramMediaFile? = { nil }
+    public var urlWithoutScheme: (URL) -> (url: String, host: String)? = { _ in nil }
+    public var explicitUrl: (String) -> String = { $0 }
 
-    public init(makeSharePreviewMessageItem: @escaping (NSSize, any AccountContextProtocol, Message, @escaping () -> Void) -> HostedRowItem,
+    public init(makeSharePreviewMessage: @escaping (NSSize, any AccountContextProtocol, Message, @escaping () -> Void) -> any BrowserSharePreviewMessage,
+                makeSharePreviewHost: @escaping () -> any BrowserSharePreviewHost,
                 makeInstantViewSession: @escaping (any AccountContextProtocol, TelegramMediaWebpage, String, String?) -> (any BrowserInstantViewSession)? = { _, _, _, _ in nil }) {
-        self.makeSharePreviewMessageItem = makeSharePreviewMessageItem
+        self.makeSharePreviewMessage = makeSharePreviewMessage
+        self.makeSharePreviewHost = makeSharePreviewHost
         self.makeInstantViewSession = makeInstantViewSession
     }
 

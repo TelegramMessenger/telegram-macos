@@ -47,7 +47,7 @@ SettingsScreen {
         VStack(spacing: 0, alignment: .center) {
             Text(total == 0 ? l10n("NetworkUsage.NetworkUsage.Reset") : l10n("NetworkUsage.NetworkUsage")).font(size: 15, weight: .medium).color(.text).padding(leading: 1, top: 3, bottom: 3)
             Text(data.since == "" ? l10n("NetworkUsage.NetworkUsageSinceNever") : l10n("NetworkUsage.NetworkUsageSince", data.since)).font(.caption).color(.listGray).padding(leading: 1)
-        }.padding(h: 20).fillWidth()
+        }.padding(h: pageInset).fillWidth()
         SectionGap()
         Card {
             for r, i in list key r.key {

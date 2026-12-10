@@ -1,6 +1,5 @@
 import Cocoa
 import TelegramContext
-import BoostUI
 import ColorPalette
 import LocalAnimations
 import Localization
@@ -137,10 +136,6 @@ enum ChatLoomDrawnGiveaway {
         let winner: ChatDrawnSelectableText
         let learnMore: NSColor?
         let scale: CGFloat
-    }
-
-    static func channels(_ channels: [GiveawayChannel], context: any AccountContextProtocol) -> [Channel] {
-        channels.map { Channel(peer: $0.peer, text: $0.text, rect: $0.rect, color: context.peerNameColors.get($0.peer.namePeerColor ?? .blue).main) }
     }
 
     private static func addChannels(_ channels: [Channel], top: CGFloat, originX: CGFloat, chrome: inout ChatLoomDrawnChrome) -> Bool {

@@ -3,7 +3,7 @@ import Cocoa
 import TGUIKit
 import SwiftSignalKit
 import InputDataUI
-import AlertsUI
+import BasicAlerts
 import TelegramTheme
 import ApiCredentials
 import ExportArchive

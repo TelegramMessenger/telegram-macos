@@ -23,7 +23,6 @@ final class ExportedInvitationFlowTests: XCTestCase {
         var menuEvent = ""
         var confirmation: [Value] = []
         var effects: [String] = []
-        var revenueInput: [Value] = []
     }
 
     private func make(_ calls: Calls) throws -> LoomRuntime {
@@ -39,10 +38,6 @@ final class ExportedInvitationFlowTests: XCTestCase {
             return {}
         }
         libraries.implement("inviteDetails.dateTime") { .string("Date \($0[0].text)") }
-        libraries.implement("inviteDetails.monthlyRevenue") { args in
-            calls.revenueInput = args
-            return .string("~$6.5")
-        }
         for action in ["loadMore", "copy", "share", "showQR", "edit", "openProfile", "revoke"] {
             libraries.implementAction("inviteDetails." + action) { args, _ in
                 calls.effects.append(([action] + args.map(\.text)).joined(separator: " "))
@@ -78,9 +73,9 @@ final class ExportedInvitationFlowTests: XCTestCase {
 
     private func details(_ changes: [String: Value] = [:]) -> Value {
         .record([
-            "ready": .bool(true), "link": .string("https://t.me/+example"), "revoked": .bool(false),
+            "link": .string("https://t.me/+example"), "revoked": .bool(false),
             "permanent": .bool(false), "expiresAt": .null, "usageLimit": .null, "usedCount": .null,
-            "admin": .null, "adminIsBot": .bool(false), "price": .null, "wholeStars": .null,
+            "admin": .null, "pricing": .null,
             "joinedCount": .int(0), "requestedCount": .int(0), "joined": .list([]), "requested": .list([]),
             "moreJoined": .bool(false), "moreRequested": .bool(false),
         ].merging(changes) { _, value in value })
@@ -159,7 +154,7 @@ final class ExportedInvitationFlowTests: XCTestCase {
         XCTAssertTrue(runtime.handle("linkAction", [.string("qr")]))
         XCTAssertTrue(calls.effects.isEmpty)
 
-        calls.data?(details(["adminIsBot": .bool(true), "permanent": .bool(true), "usageLimit": .int(12), "usedCount": .int(0)]))
+        calls.data?(details(["admin": ["id": "10", "user": ["firstName": "Bot", "isBot": true]], "permanent": .bool(true), "usageLimit": .int(12), "usedCount": .int(0)]))
         _ = runtime.flush()
         XCTAssertNil(element(runtime.root, id: "usageLimit"))
         try tap(runtime, "more")
@@ -180,7 +175,7 @@ final class ExportedInvitationFlowTests: XCTestCase {
         let populated: [String: Value] = [
             "admin": peer("10"), "requested": .list([peer("11")]), "requestedCount": .int(7),
             "joined": .list([peer("11", viaFolder: true)]), "joinedCount": .int(1),
-            "price": .string("500"), "wholeStars": .int(500), "moreJoined": .bool(true), "moreRequested": .bool(true),
+            "pricing": ["stars": 500, "nanos": 0, "usdPerStar": 0.013], "moreJoined": .bool(true), "moreRequested": .bool(true),
         ]
         calls.data?(details(populated))
         _ = runtime.flush()
@@ -188,7 +183,6 @@ final class ExportedInvitationFlowTests: XCTestCase {
         for text in ["Date 123", "7 JOIN REQUESTS", "1 PEOPLE JOINED", "joined via folder invite link", "500 / month x 1", "You get approximately ~$6.5 monthly"] {
             XCTAssertTrue(shown.contains(text), "\(shown)")
         }
-        XCTAssertEqual(calls.revenueInput, [.int(1), .int(500)])
         XCTAssertNotNil(element(runtime.root, id: "admin"))
 
         XCTAssertTrue(runtime.handle("scrollEnd"))

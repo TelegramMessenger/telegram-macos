@@ -11,25 +11,13 @@ final class PeerInfoHeadRingLoomTests: XCTestCase {
         PeerInfoHeadRingInput(ring: 120, story: story, ringVisible: true, loading: true, animated: true)
     }
 
-    func testColours() {
-        let main = NSColor(rgb: 0x336699)
-        let accent = NSColor(rgb: 0x0000ff), muted = NSColor(rgb: 0x777777)
-        let profile = PeerInfoHeadRingLoomLibrary.colors(profile: (main, nil), monochrome: false, accent: accent, muted: muted)
-        XCTAssertEqual(profile.basic, [main.lighter(), main.lighter().withAlphaComponent(0.8)])
-        XCTAssertEqual(profile.close, profile.basic)
-        XCTAssertEqual(profile.stream, PeerInfoHeadRingColors.default.stream)
-        let secondary = NSColor(rgb: 0x993366)
-        XCTAssertEqual(PeerInfoHeadRingLoomLibrary.colors(profile: (main, secondary), monochrome: false, accent: accent, muted: muted).basic, [main.lighter(), secondary])
-        XCTAssertEqual(PeerInfoHeadRingLoomLibrary.colors(profile: nil, monochrome: false, accent: accent, muted: muted), .default)
-        let mono = PeerInfoHeadRingLoomLibrary.colors(profile: (main, nil), monochrome: true, accent: accent, muted: muted)
-        XCTAssertEqual(mono.basic, [accent, muted])
-        XCTAssertEqual(mono.close, [muted, accent])
-        XCTAssertEqual(mono.stream, [accent, accent])
-    }
-
     func testStoryFromComponent() {
+        let main = NSColor(rgb: 0x336699)
+        let secondary = NSColor(rgb: 0x993366)
+        let accent = NSColor(rgb: 0x0000ff)
+        let muted = NSColor(rgb: 0x777777)
         let component = AvatarStoryIndicatorComponent(hasUnseen: true, hasUnseenCloseFriendsItems: true, hasLiveItems: false, theme: theme, activeLineWidth: 2, inactiveLineWidth: 1, counters: .init(totalCount: 5, unseenCount: 2), isRoundedRect: true)
-        let story = PeerInfoHeadRingLoomLibrary.story(component, colors: .default)
+        let story = PeerInfoHeadRingLoomLibrary.story(component, profile: (main, secondary), monochrome: false, accent: accent, muted: muted)
         XCTAssertEqual(story.count, 5)
         XCTAssertEqual(story.unseen, 2)
         XCTAssertTrue(story.active)
@@ -38,31 +26,40 @@ final class PeerInfoHeadRingLoomTests: XCTestCase {
         XCTAssertTrue(story.rounded)
         XCTAssertEqual(story.lineWidth, 2)
         XCTAssertEqual(story.seenWidth, 1)
-        let colors = theme.colors
-        let seen = colors.isDark ? colors.grayText.withAlphaComponent(0.5) : NSColor(rgb: 0xD8D8E1)
-        XCTAssertEqual(story.seen, [seen, seen])
+        XCTAssertFalse(story.monochrome)
+        XCTAssertEqual(story.accent, accent)
+        XCTAssertEqual(story.muted, muted)
+        XCTAssertEqual(story.profileMain, main.lighter())
+        XCTAssertEqual(story.profileSecondary, secondary)
+        XCTAssertEqual(story.profileFallback, main.lighter().withAlphaComponent(0.8))
+        XCTAssertEqual(story.dark, theme.colors.isDark)
+        XCTAssertEqual(story.dimmedGray, theme.colors.grayText.withAlphaComponent(0.5))
     }
 
     func testRecord() {
-        let story = PeerInfoHeadRingStory(count: 3, unseen: 1, active: true, close: false, live: true, rounded: false, colors: .default, seen: [NSColor(rgb: 0xD8D8E1), NSColor(rgb: 0xD8D8E1)], lineWidth: 2, seenWidth: 1)
+        let story = PeerInfoHeadRingStory(count: 3, unseen: nil, active: true, close: false, live: true, rounded: false,
+                                         monochrome: true, accent: .white, muted: .black, profileMain: nil, profileSecondary: nil,
+                                         profileFallback: nil, dark: true, dimmedGray: .white, lineWidth: 2, seenWidth: 1)
         guard case let .record(record) = PeerInfoHeadRingLoomLibrary.record(input(story: story)) else {
             return XCTFail("Missing ring record")
         }
         XCTAssertEqual(record["ring"], .double(120))
-        XCTAssertEqual(record["story"], .bool(true))
         XCTAssertEqual(record["ringVisible"], .bool(true))
-        XCTAssertEqual(record["count"], .double(3))
-        XCTAssertEqual(record["unseen"], .double(1))
-        XCTAssertEqual(record["active"], .bool(true))
-        XCTAssertEqual(record["live"], .bool(true))
         XCTAssertEqual(record["loading"], .bool(true))
         XCTAssertEqual(record["animated"], .bool(true))
-        XCTAssertEqual(record["colors"], .list([.string("#34c76fff"), .string("#3da1fdff")]))
-        XCTAssertEqual(record["closeColors"], .list([.string("#7cd636ff"), .string("#26b470ff")]))
-        XCTAssertEqual(record["liveColors"], .list([.string("#ff3777ff"), .string("#ff2d55ff")]))
-        XCTAssertEqual(record["seen"], .list([.string("#d8d8e1ff"), .string("#d8d8e1ff")]))
+        guard case let .record(story) = record["story"] else { return XCTFail("Missing story record") }
+        XCTAssertEqual(story["count"], .double(3))
+        XCTAssertEqual(story["unseen"], .null)
+        XCTAssertEqual(story["active"], .bool(true))
+        XCTAssertEqual(story["live"], .bool(true))
+        XCTAssertEqual(story["monochrome"], .bool(true))
+        XCTAssertEqual(story["accent"], "#ffffffff")
+        XCTAssertEqual(story["muted"], "#000000ff")
+        XCTAssertEqual(story["profileMain"], .null)
+        XCTAssertEqual(story["dark"], .bool(true))
+        XCTAssertEqual(story["dimmedGray"], "#ffffffff")
         guard case let .record(empty) = PeerInfoHeadRingLoomLibrary.record(input(story: nil)) else { return XCTFail("Missing ring record") }
-        XCTAssertEqual(empty["story"], .bool(false))
+        XCTAssertEqual(empty["story"], .null)
         XCTAssertEqual(PeerInfoHeadRingLoomLibrary.hex(NSColor(srgbRed: 1, green: 0, blue: 0.5, alpha: 0.8)), "#ff0080cc")
     }
 

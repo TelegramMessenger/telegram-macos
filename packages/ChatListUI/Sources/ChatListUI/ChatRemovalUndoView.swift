@@ -3,7 +3,7 @@ import TGUIKit
 import SwiftSignalKit
 import TelegramTheme
 import TelegramContext
-import ChatUI
+import ChatHistoryModel
 import InputDataUI
 import LoomCore
 import LoomUI

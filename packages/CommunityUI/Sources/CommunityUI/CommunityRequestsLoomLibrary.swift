@@ -1,46 +1,65 @@
 import Cocoa
+import PeerAvatarHooks
 import InputDataUI
 import LoomCore
 import LoomTelegram
 import Postbox
-import ShortPeerRow
 import SwiftSignalKit
 import TGUIKit
 import TelegramContext
 import TelegramCore
-import TelegramUtils
 
 enum CommunityRequestsLoomLibrary {
     struct Snapshot {
-        var requests: [CommunityPeerRequest]?
+        var requests: [CommunityPeerRequest] = []
         var peers: [PeerId: EnginePeer] = [:]
         var memberCounts: [PeerId: Int32] = [:]
-        var approvalRequired = false
+        var hasLoadedOnce = false
+        var banManageLinkedPeers = false
 
         var record: Value {
-            let rows = requests.map { requests in
-                requests.map { request -> Value in
-                    let chat = peers[request.peerId]?._asPeer()
-                    let requester = peers[request.requestedBy]?._asPeer()
-                    return .record([
+            .record([
+                "hasLoadedOnce": .bool(hasLoadedOnce),
+                "banManageLinkedPeers": .bool(banManageLinkedPeers),
+                "requests": .list(requests.map { request in
+                    .record([
                         "id": .string(String(request.peerId.toInt64())),
-                        "title": chat.map { .string($0.displayTitle) } ?? .null,
-                        "requester": requester.map { .string($0.compactDisplayTitle) } ?? .null,
-                        "avatar": .string(LoomPeerAvatars.name(request.peerId)),
+                        "peer": Self.peerNameFields(peers[request.peerId]),
+                        "requester": Self.peerNameFields(peers[request.requestedBy]),
                         "members": memberCounts[request.peerId].map { .int(Int($0)) } ?? .null,
                         "visible": .bool(request.isVisible),
                     ])
-                }
-            }
-            return .record([
-                "approvalRequired": .bool(approvalRequired),
-                "requests": rows.map(Value.list) ?? .null,
+                }),
             ])
+        }
+
+        private static func peerNameFields(_ peer: EnginePeer?) -> Value {
+            switch peer {
+            case .none:
+                return .null
+            case let .user(user):
+                var fields: [String: Value] = ["user": .bool(true)]
+                if user.id.isAnonymousSavedMessages {
+                    fields["anonymous"] = .bool(true)
+                }
+                fields["firstName"] = user.firstName.map(Value.string)
+                fields["lastName"] = user.lastName.map(Value.string)
+                fields["phone"] = user.phone.map(Value.string)
+                return .record(fields)
+            case let .legacyGroup(group):
+                return .record(["title": .string(group.title)])
+            case let .channel(channel):
+                return .record(["title": .string(channel.title)])
+            case let .community(community):
+                return .record(["title": .string(community.title)])
+            case .secretChat:
+                return .record([:])
+            }
         }
     }
 
-    static func avatarSource(context: any AccountContextProtocol) -> LoomPeerAvatars {
-        LoomPeerAvatars(account: context.account, fallback: (context as? LoomUIContextProviding)?.loomImages) { _ in
+    static func avatarSource(context: any AccountContextProtocol) -> any FeaturePeerAvatarSource {
+        FeaturePeerAvatars.make(account: context.account, fallback: (context as? LoomUIContextProviding)?.loomImages) { _ in
             .avatar(14)
         }
     }
@@ -55,7 +74,7 @@ enum CommunityRequestsLoomLibrary {
             if let view = call.origin as? NSView, let screen = LoomScreenController.owner(of: view) {
                 screen.images = images
             }
-            let approvalRequired = context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: communityId))
+            let banManageLinkedPeers = context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: communityId))
             |> map { peer in
                 guard case let .community(community) = peer else { return false }
                 return community.defaultBannedRights?.flags.contains(.banManageLinkedPeers) == true
@@ -85,9 +104,9 @@ enum CommunityRequestsLoomLibrary {
                 }
             }
 
-            let disposable = (combineLatest(approvalRequired, requests.state, memberCounts) |> deliverOnMainQueue).start(next: { approval, state, counts in
-                snapshot = Snapshot(requests: state.hasLoadedOnce ? state.requests : nil,
-                                    peers: state.peers, memberCounts: counts, approvalRequired: approval)
+            let disposable = (combineLatest(banManageLinkedPeers, requests.state, memberCounts) |> deliverOnMainQueue).start(next: { banned, state, counts in
+                snapshot = Snapshot(requests: state.requests, peers: state.peers, memberCounts: counts,
+                                    hasLoadedOnce: state.hasLoadedOnce, banManageLinkedPeers: banned)
                 images.update(state.peers.values.map { $0._asPeer() })
                 update(snapshot.record)
             })
@@ -95,8 +114,8 @@ enum CommunityRequestsLoomLibrary {
         }
 
         libraries.implementAction("communityRequests.update") { args, _ in
-            guard let id = Int64(args[0].text),
-                  let request = snapshot.requests?.first(where: { $0.peerId == PeerId(id) }) else { return }
+            guard snapshot.hasLoadedOnce, let id = Int64(args[0].text),
+                  let request = snapshot.requests.first(where: { $0.peerId == PeerId(id) }) else { return }
             requests.update(request, action: args[1].isTruthy ? .approve : .deny)
         }
         libraries.implementAction("communityRequests.updateAll") { args, _ in
@@ -106,8 +125,8 @@ enum CommunityRequestsLoomLibrary {
             requests.loadMore()
         }
         libraries.implementAction("communityRequests.previewPrivate") { args, call in
-            guard let id = Int64(args[0].text),
-                  let request = snapshot.requests?.first(where: { $0.peerId == PeerId(id) && !$0.isVisible }) else { return }
+            guard snapshot.hasLoadedOnce, let id = Int64(args[0].text),
+                  let request = snapshot.requests.first(where: { $0.peerId == PeerId(id) && !$0.isVisible }) else { return }
             let event = args[1].text
             guard let preview = CommunityPrivateChatController(
                 context: context,

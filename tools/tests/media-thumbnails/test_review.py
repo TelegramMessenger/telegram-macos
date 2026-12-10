@@ -17,7 +17,7 @@ class ReviewTests(unittest.TestCase):
         self.assertIn('configuration.decode()', source)
 
     def test_thumbnail_does_not_retain_a_stream(self):
-        source = (ROOT / 'packages/TelegramMedia/Sources/IsolatedMediaInput.swift').read_text().split('public func isolatedMediaThumbnail', 1)[1]
+        source = (ROOT / 'packages/LottiePlayer/Sources/LottiePlayer/IsolatedMediaInput.swift').read_text().split('public func isolatedMediaThumbnail', 1)[1]
         self.assertIn('firstFrame', source)
         self.assertNotIn('openIsolatedMedia', source)
 

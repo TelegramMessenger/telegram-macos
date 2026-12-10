@@ -1,0 +1,35 @@
+title "AIAssistant.DesignHistory.Title"
+meta presentation = "modal"
+meta closeButton = true
+meta width = 400
+
+import format
+import ui
+
+state history = ["title": "", "current": 0, "versions": []]
+
+func label(v) = v.version == 0 ? l10n("AIAssistant.DesignHistory.Original") : v.request != "" ? v.request : v.summary
+func detail(v) = v.version == 0 ? l10n("AIAssistant.DesignHistory.OriginalDetail") : l10n("AIAssistant.DesignHistory.Version", v.version, format.dateTime(v.date))
+
+on open(id) {
+    for v in history.versions {
+        if id == "version-\(v.version)" && v.version != history.current { ui.done(v.version) }
+    }
+}
+
+Screen {
+    SectionGap().frame(height: 10)
+    if history.title != "" {
+        Header(text: history.title)
+    }
+    Card {
+        for v, i in reverse(history.versions) key v.version {
+            if i > 0 { RowSeparator() }
+            Row(id: "version-\(v.version)", height: 54) {
+                RowTitleDesc(title: label(v), desc: detail(v)).lineLimit(1).fillWidth()
+                RowCheck(on: v.version == history.current).padding(leading: 10)
+            }
+        }
+    }
+    Footer(text: l10n("AIAssistant.DesignHistory.Footer"))
+}

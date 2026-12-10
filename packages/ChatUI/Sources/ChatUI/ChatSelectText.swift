@@ -476,6 +476,7 @@ public class ChatSelectText : NSObject {
     private var locationInWindow: NSPoint? = nil
     private var reversible: Bool = false
     private var isDragConfirmed: Bool = false
+    private var granularity: ChatTextSelectionGranularity = .character
 
     private func confirmDragIfNeeded(_ location: NSPoint) -> Bool {
         if isDragConfirmed {
@@ -582,6 +583,7 @@ public class ChatSelectText : NSObject {
             self?.inPressedState = false
             self?.isDragConfirmed = false
             self?.locationInWindow = event.locationInWindow
+            self?.granularity = ChatTextSelectionGranularity(clickCount: event.clickCount)
 
             if let table = self?.table, let documentView = table.selectionDocumentView {
                 let documentPoint = documentView.convert(event.locationInWindow, from: nil)
@@ -682,7 +684,7 @@ public class ChatSelectText : NSObject {
             if self.started {
                 self.started = !hasPopover(window) && self.beginInnerLocation != NSZeroPoint
             }
-            if event.clickCount > 1 {
+            if event.clickCount > 1, chatInteraction.presentation.isSelecting {
                 self.started = false
             }
 
@@ -746,6 +748,9 @@ public class ChatSelectText : NSObject {
         let beginRow = table.selectionRow(at: beginInnerLocation)
         if let view = chatRow(at: beginRow), let document = table.selectionDocumentView, let inBubble = view.selectTextBubbleContains(windowPoint: document.convert(beginInnerLocation, to: nil)), selectingText, table.selectionMouseInside() {
             if (!inBubble && theme.bubbled) {
+                if granularity != .character {
+                    return
+                }
                 if startIndex != endIndex || abs(beginInnerLocation.y - endInnerLocation.y) > 10 {
                     for i in max(0,startIndex) ... min(endIndex,table.selectionRowCount - 1)  {
                         if let view = chatRow(at: i) {
@@ -897,7 +902,8 @@ public class ChatSelectText : NSObject {
                             }
                             
                             
-                            selectableView.select(layout: layout, start: startPoint, end: endPoint, manager: selectManager, header: j == 0 ? header : nil, stableId: table.selectionStableId(at: i), index: j)
+                            let anchor = selectableView.selectionFrame(in: table.selectionDocumentView).contains(beginInnerLocation) ? beginViewLocation : nil
+                            selectableView.select(layout: layout, start: startPoint, end: endPoint, granularity: granularity, anchor: anchor, manager: selectManager, header: j == 0 ? header : nil, stableId: table.selectionStableId(at: i), index: j)
 
                         }
                     }

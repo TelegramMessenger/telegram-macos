@@ -29,18 +29,18 @@ ScrollView {
         Spacer().frame(height: 1)
         VStack(spacing: 0, alignment: .center) {
             Text(l10n("Gift.MoveToWallet.Text")).font(size: 13).color("moveGiftGray").textAlign("center").id("intro")
-        }.padding(h: 20).fillWidth()
+        }.padding(h: pageInset).fillWidth()
         Spacer().frame(height: 16)
         VStack(spacing: 0) {
             VStack(spacing: 0, alignment: .center) {
                 Text(spans: addressSpans).textAlign("center").padding(h: 16, v: 12).fillWidth()
             }.fillWidth().background("card").cornerRadius(10).pressScale(1.03).pressOpacity(1)
                 .accessibility(l10n("VoiceOver.Common.Copy"), value: address, role: "button").onTap { emit("copy") }.id("address")
-        }.padding(h: 20).fillWidth()
+        }.padding(h: pageInset).fillWidth()
         Spacer().frame(height: 16)
         VStack(spacing: 0, alignment: .center) {
             Text(l10n("Gift.MoveToWallet.Location")).font(size: 13).color(.text).textAlign("center").id("appear")
-        }.padding(h: 20).fillWidth()
+        }.padding(h: pageInset).fillWidth()
         Spacer().frame(height: 4)
         let titles = [l10n("AccountViewController.Title"), l10n("Wallet.Controller.Money"), l10n("Wallet.Controller.Collectibles")]
         let path = walletMoveGift.path(titles, width)

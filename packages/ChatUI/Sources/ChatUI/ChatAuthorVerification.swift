@@ -1,7 +1,7 @@
 import Cocoa
 import Postbox
 import TelegramCore
-import PremiumStatusUI
+import PremiumStatusViews
 import TelegramTheme
 
 struct ChatAuthorVerification {

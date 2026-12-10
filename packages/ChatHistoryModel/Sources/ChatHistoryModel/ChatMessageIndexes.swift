@@ -1,4 +1,5 @@
 import Cocoa
+import IdentifiedEquatable
 import Postbox
 import TelegramCore
 import TGUIKit
@@ -36,7 +37,7 @@ public struct CodeSyntaxThemeKey: Hashable {
     }
 }
 
-public struct CodeSyntaxKey: Hashable {
+public struct CodeSyntaxKey: Hashable, ValueEquatable {
     public let messageId: MessageId
     public let range: NSRange
     public let language: String
@@ -59,7 +60,9 @@ public struct CodeSyntaxKey: Hashable {
         hasher.combine(theme.textColor.hexString)
     }
 
-    public static func ==(lhs: CodeSyntaxKey, rhs: CodeSyntaxKey) -> Bool {
+    public func isValueEqual(to other: CodeSyntaxKey) -> Bool {
+        let lhs = self
+        let rhs = other
         if lhs.messageId != rhs.messageId {
             return false
         }
@@ -91,7 +94,7 @@ public struct CodeSyntaxKey: Hashable {
     }
 }
 
-public struct CodeSyntaxResult : Equatable {
+public struct CodeSyntaxResult : ValueEquatable {
     public let resut: NSAttributedString?
     public let estimatedBytes: Int
 
@@ -104,20 +107,12 @@ public struct CodeSyntaxResult : Equatable {
         self.estimatedBytes = (resut?.length ?? 0) * 2 + attributeRuns * 128 + 256
     }
 
-    /// `NSAttributedString` is a class produced once by the syntax loader
-    /// and stored in state. The same reference flows through every state
-    /// emit until the loader regenerates highlighting for that code block,
-    /// so identity (`===`) is a perfect equality signal — and avoids the
-    /// expensive value-based `isEqual(_:)` walk over the entire attributed
-    /// string (which would touch every glyph + every attribute span).
-    /// This `==` is hit per-entry per-diff via the `codeSyntaxData`
-    /// dictionary on `MessageEntryAdditionalData`.
-    public static func ==(lhs: CodeSyntaxResult, rhs: CodeSyntaxResult) -> Bool {
-        return lhs.resut === rhs.resut
+    public func isValueEqual(to other: CodeSyntaxResult) -> Bool {
+        return self.resut === other.resut
     }
 }
 
-public struct CodeSyntaxCache: Equatable {
+public struct CodeSyntaxCache: ValueEquatable {
     public private(set) var values: [CodeSyntaxKey: CodeSyntaxResult] = [:]
     public private(set) var byteCount = 0
     private var costs: [CodeSyntaxKey: Int] = [:]
@@ -170,7 +165,7 @@ public struct CodeSyntaxCache: Equatable {
         _ = touch(key)
     }
 
-    public static func == (lhs: CodeSyntaxCache, rhs: CodeSyntaxCache) -> Bool {
-        lhs.values == rhs.values
+    public func isValueEqual(to other: CodeSyntaxCache) -> Bool {
+        self.values == other.values
     }
 }

@@ -10,8 +10,8 @@ parser.add_argument('--repeat', type=int, default=1)
 parser.add_argument('--scratch', type=Path)
 parser.add_argument('--filter')
 args = parser.parse_args()
-sources = root / 'packages/LocalAgent/Sources/LocalAgent'
-tests = root / 'packages/LocalAgent/Tests/LocalAgentTests'
+sources = root / 'tools/agent-harness/Packages/LocalAgent/Sources/LocalAgent'
+tests = root / 'tools/agent-harness/Packages/LocalAgent/Tests/LocalAgentTests'
 with tempfile.TemporaryDirectory(prefix='assistant-storage-tests-') as temporary:
     package = args.scratch or Path(temporary)
     (package / 'Sources/LocalAgent').mkdir(parents=True, exist_ok=True)

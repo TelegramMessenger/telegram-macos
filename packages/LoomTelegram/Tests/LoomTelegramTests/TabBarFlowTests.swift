@@ -17,31 +17,54 @@ final class TabBarFlowTests: XCTestCase {
         "The Loom capsule keeps the glass when there are no tabs and drops it, with the fade, while the tab bar is hidden",
         "Tab icons sit where TabBarView's center() put them: rounded half-free offsets, negative when the icon is wider than the item",
         "The selection pill lies on the capsule glass under the tab items, which carry their own layers for the group's transforms",
+        "Clicks, repeat clicks, reorders and hovers name tabs by key, so a document that hides or reorders tabs still reaches the right page",
     ]
 
-    private func document(onSelect: @escaping ([Value]) -> Void = { _ in }, onAction: @escaping (String, [Value]) -> Void = { _, _ in }) throws -> (Document, LoomLibraries) {
+    private func bundledSource() throws -> String {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0..<4 { root.deleteLastPathComponent() }
         let file = root.appendingPathComponent("ChatListUI/Sources/ChatListUI/Loom/main.tabbar.loom")
-        let source = try String(contentsOf: file, encoding: .utf8)
+        return try String(contentsOf: file, encoding: .utf8)
+    }
+
+    private func withoutContacts() throws -> String {
+        let source = try bundledSource()
+        let shown = "func shownTabs(items) = items"
+        XCTAssertTrue(source.contains(shown))
+        return source.replacingOccurrences(of: shown, with: "func shownTabs(items) = filter(items, tab => tab.id != \"contacts\")")
+    }
+
+    private func document(source custom: String? = nil, onSelect: @escaping ([Value]) -> Void = { _ in }, onAction: @escaping (String, [Value]) -> Void = { _, _ in }) throws -> (Document, LoomLibraries) {
+        let source = try custom ?? bundledSource()
         let libraries = LoomTelegramLibraries.registry()
         libraries.implementAction("mainTabBar.select") { args, _ in onSelect(args) }
-        for name in ["ui.menu", "mainTabBar.menuPick", "mainTabBar.menuHover"] {
+        for name in ["ui.menu", "mainTabBar.menuPick", "mainTabBar.menuHover", "mainTabBar.selectKey"] {
             libraries.implementAction(name) { args, _ in onAction(name, args) }
         }
         let document = try LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app)
         return (try Document(data: document.encoded()), libraries)
     }
 
-    private func runtime(onSelect: @escaping ([Value]) -> Void = { _ in }, onAction: @escaping (String, [Value]) -> Void = { _, _ in }) throws -> LoomRuntime {
-        let (document, libraries) = try document(onSelect: onSelect, onAction: onAction)
+    private func runtime(source: String? = nil, onSelect: @escaping ([Value]) -> Void = { _ in }, onAction: @escaping (String, [Value]) -> Void = { _, _ in }) throws -> LoomRuntime {
+        let (document, libraries) = try document(source: source, onSelect: onSelect, onAction: onAction)
         return LoomRuntime(document: document, libraries: libraries, trust: .app)
     }
 
     private func tab(_ key: String, icon: String = "image", width: Double = 30, height: Double = 30) -> Value {
-        .record(["key": .string(key), "title": .string(key), "icon": .string(icon), "image": .string("normal." + key), "selectedImage": .string("selected." + key),
-                 "lottie": .string("lottie." + key), "avatar": .string("avatar." + key), "iconWidth": .double(width), "iconHeight": .double(height),
-                 "badge": .string(""), "badgeFill": .string(""), "badgeInk": .string("")])
+        var fields: [String: Value] = ["key": .string(key), "id": .string(key), "title": .string(key),
+                                        "unreadCount": .int(0), "globalBadge": .bool(false)]
+        switch icon {
+        case "lottie":
+            fields["lottie"] = .string("lottie." + key)
+        case "avatar":
+            fields["avatar"] = .string("avatar." + key)
+        default:
+            fields["image"] = .string("normal." + key)
+            fields["selectedImage"] = .string("selected." + key)
+            fields["iconWidth"] = .double(width)
+            fields["iconHeight"] = .double(height)
+        }
+        return .record(fields)
     }
 
     private func pushTabs(_ handle: ([Value]) -> Bool, _ tabs: [Value], selected: Int = 0, reorder: Bool = true, hidden: Bool = false) {
@@ -66,12 +89,26 @@ final class TabBarFlowTests: XCTestCase {
     }
 
     private func layout(_ runtime: LoomRuntime, _ size: CGSize, hidden: Bool = false, empty: Bool = false, scale: CGFloat = 2) {
-        XCTAssertTrue(runtime.handle("layout", [.double(Double(size.width)), .double(Double(size.height)), .bool(hidden), .bool(empty)]))
+        XCTAssertTrue(runtime.handle("layout", [.double(Double(size.width)), .double(Double(size.height)), .bool(hidden), .int(empty ? 0 : 1)]))
         _ = runtime.flush()
         let engine = LayoutEngine(measurer: FixedMeasurer())
         engine.scale = scale
         runtime.root.invalidateSubtreeLayout()
         engine.layout(runtime.root, in: size)
+    }
+
+    func testOlderTabBarOverridesKeepTheirStateContract() throws {
+        let (override, _) = try document(source: """
+            state viewport = ["width": 0, "height": 0, "hidden": false, "empty": true]
+            state loomCapsule = false
+            state tabs = []
+            state scale = 2
+            state group = ["selected": 0, "reorder": false, "hidden": false]
+            state preview = -1
+            Spacer()
+            """)
+        let (bundled, _) = try document()
+        XCTAssertNil(LoomScreenResolver.contractViolation(override, against: bundled))
     }
 
     func testProgrammaticSelectionValidatesAndRepairsMissingCurrentPage() throws {
@@ -196,7 +233,7 @@ final class TabBarFlowTests: XCTestCase {
         defer { window.contentView = nil; window.close() }
 
         pushTabs({ view.runtime.handle("tabs", $0) }, [tab("calls", icon: "lottie"), tab("chats", icon: "lottie")], selected: 1)
-        XCTAssertTrue(view.runtime.handle("layout", [.double(380), .double(700), .bool(false), .bool(false)]))
+        XCTAssertTrue(view.runtime.handle("layout", [.double(380), .double(700), .bool(false), .int(2)]))
         view.updateNow()
         let selectedHost = try XCTUnwrap(selected.layer.superlayer)
         let unselectedHost = try XCTUnwrap(unselected.layer.superlayer)
@@ -226,7 +263,7 @@ final class TabBarFlowTests: XCTestCase {
         window.contentView = view
         defer { window.contentView = nil; window.close() }
         pushTabs({ view.runtime.handle("tabs", $0) }, ["a", "b", "c", "d"].map { tab($0) }, selected: 2)
-        XCTAssertTrue(view.runtime.handle("layout", [.double(380), .double(700), .bool(false), .bool(false)]))
+        XCTAssertTrue(view.runtime.handle("layout", [.double(380), .double(700), .bool(false), .int(4)]))
         view.updateNow()
         let plugin = try XCTUnwrap(view.plugin(LoomTabGroupPlugin.self))
         XCTAssertEqual(plugin.count, 4)
@@ -273,7 +310,7 @@ final class TabBarFlowTests: XCTestCase {
             moves.append(args)
             _ = view?.handle("tabs", [.list(reordered)] + selection)
         }
-        XCTAssertTrue(view.handle("layout", [.int(380), .int(340), .bool(false), .bool(false)]))
+        XCTAssertTrue(view.handle("layout", [.int(380), .int(340), .bool(false), .int(4)]))
         XCTAssertTrue(view.handle("tabs", [.list(tabs), .int(1), .bool(true), .bool(false), .double(Double(window.backingScaleFactor))]))
 
         func item(_ key: String) throws -> Element { try XCTUnwrap(view.element(withId: "tabs.item." + key)) }
@@ -298,7 +335,7 @@ final class TabBarFlowTests: XCTestCase {
         }
 
         view.mouseUp(with: try event(.leftMouseUp, end))
-        XCTAssertEqual(moves, [[.int(1), .int(2)]])
+        XCTAssertEqual(moves, [[.string("chats"), .string("news")]], legacyBehaviors[9])
         let animationKey = "loom.tabGroup.transform"
         let chatsLayer = try layer("chats")
         let newsLayer = try layer("news")
@@ -342,7 +379,8 @@ final class TabBarFlowTests: XCTestCase {
         }
 
         var selected: [[Value]] = []
-        let runtime = try runtime(onSelect: { selected.append($0) })
+        var selectedKeys: [[Value]] = []
+        let runtime = try runtime(onSelect: { selected.append($0) }, onAction: { name, args in if name == "mainTabBar.selectKey" { selectedKeys.append(args) } })
         let spy = Spy()
         runtime.delegate = spy
         let items = [tab("contacts", icon: "lottie"), tab("calls", icon: "lottie"), tab("chats", icon: "lottie"), tab("settings", icon: "avatar")]
@@ -355,8 +393,10 @@ final class TabBarFlowTests: XCTestCase {
         XCTAssertEqual(spy.emitted.last?.1, [.string("lottie.calls")])
 
         XCTAssertTrue(runtime.handle("tabSelect", [.int(1), .bool(true)]))
+        _ = runtime.flush()
         XCTAssertEqual(runtime.value(of: "preview"), .int(-1))
-        XCTAssertEqual(selected, [[.int(1)]])
+        XCTAssertEqual(selected, [])
+        XCTAssertEqual(selectedKeys, [[.string("calls")]], legacyBehaviors[9])
         XCTAssertEqual(spy.emitted.last?.0, "play")
         XCTAssertEqual(spy.emitted.last?.1, [.string("lottie.calls")])
 
@@ -366,7 +406,7 @@ final class TabBarFlowTests: XCTestCase {
 
         XCTAssertTrue(runtime.handle("tabReorder", [.int(1), .int(3)]))
         XCTAssertEqual(spy.emitted.last?.0, "moveTab")
-        XCTAssertEqual(spy.emitted.last?.1, [.int(1), .int(3)])
+        XCTAssertEqual(spy.emitted.last?.1, [.string("calls"), .string("settings")], legacyBehaviors[9])
         if case let .record(group)? = runtime.value(of: "group") {
             XCTAssertEqual(group["selected"], .int(3))
         } else {
@@ -377,5 +417,69 @@ final class TabBarFlowTests: XCTestCase {
             return record["key"]?.asString
         }
         XCTAssertEqual(keys, ["contacts", "chats", "settings", "calls"])
+    }
+
+    func testADocumentThatHidesContactsSelectsMovesAndHoversTabsByKey() throws {
+        final class Spy: LoomRuntimeDelegate {
+            var emitted: [(String, [Value])] = []
+            func loomRuntime(_ runtime: LoomRuntime, emitted name: String, args: [Value]) {
+                emitted.append((name, args))
+            }
+            func loomRuntimeNeedsFlush(_ runtime: LoomRuntime) {}
+        }
+
+        var indexes: [[Value]] = []
+        var keys: [[Value]] = []
+        let runtime = try runtime(source: try withoutContacts(), onSelect: { indexes.append($0) }, onAction: { name, args in
+            if name == "mainTabBar.selectKey" { keys.append(args) }
+        })
+        let spy = Spy()
+        runtime.delegate = spy
+        func shown() -> [String] {
+            runtime.value(of: "tabs")?.asList?.compactMap { item -> String? in
+                guard case let .record(record) = item else { return nil }
+                return record["key"]?.asString
+            } ?? []
+        }
+        func selected() -> Value? {
+            guard case let .record(group)? = runtime.value(of: "group") else { return nil }
+            return group["selected"]
+        }
+        let items = ["contacts", "calls", "chats", "settings"].map { tab($0) }
+        pushTabs({ runtime.handle("tabs", $0) }, items, selected: 2)
+        layout(runtime, CGSize(width: 380, height: 700))
+        XCTAssertEqual(shown(), ["calls", "chats", "settings"], legacyBehaviors[9])
+        XCTAssertEqual(selected(), .int(1), legacyBehaviors[9])
+        XCTAssertNil(element("tabs.item.contacts", in: runtime.root))
+
+        for (position, key) in ["calls", "chats", "settings"].enumerated() {
+            XCTAssertTrue(runtime.handle("tabSelect", [.int(position), .bool(false)]))
+            _ = runtime.flush()
+            XCTAssertEqual(keys.last, [.string(key)], legacyBehaviors[9])
+            XCTAssertEqual(selected(), .int(position))
+        }
+        XCTAssertEqual(indexes, [], legacyBehaviors[9])
+
+        XCTAssertTrue(runtime.handle("select", [.int(0), .int(4), .int(3), .bool(true), .string("contacts")]))
+        _ = runtime.flush()
+        XCTAssertEqual(indexes, [[.int(0)]], legacyBehaviors[9])
+        XCTAssertEqual(selected(), .int(-1), legacyBehaviors[9])
+        XCTAssertTrue(runtime.handle("tabRepeat", [.int(0)]))
+        _ = runtime.flush()
+        XCTAssertEqual(keys.last, [.string("calls")], legacyBehaviors[9])
+        XCTAssertNotEqual(spy.emitted.last?.0, "repeatTab")
+        XCTAssertTrue(runtime.handle("tabRepeat", [.int(0)]))
+        XCTAssertEqual(spy.emitted.last?.0, "repeatTab")
+
+        XCTAssertTrue(runtime.handle("select", [.int(3), .int(4), .int(1), .bool(true), .string("settings")]))
+        _ = runtime.flush()
+        XCTAssertEqual(indexes.last, [.int(3)])
+        XCTAssertEqual(selected(), .int(2))
+
+        XCTAssertTrue(runtime.handle("tabReorder", [.int(2), .int(0)]))
+        XCTAssertEqual(spy.emitted.last?.0, "moveTab")
+        XCTAssertEqual(spy.emitted.last?.1, [.string("settings"), .string("calls")], legacyBehaviors[9])
+        XCTAssertEqual(shown(), ["settings", "calls", "chats"])
+        XCTAssertEqual(selected(), .int(0))
     }
 }

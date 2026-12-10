@@ -14,9 +14,24 @@ state initialized = false
 state invalid = false
 state submittedName = ""
 state attempt = 0
-state suggestedName = "" from newTheme.suggestedName()
+state suggestedName = nil from newTheme.suggestedName()
 state creation = "idle" from newTheme.create(submittedName, attempt)
 state closeReady = false from ui.after(creation == "created" ? 0.2 : 0)
+
+func colorDistance(accent, candidate) {
+    let redMean = floor((accent.r + candidate.r) / 2)
+    let red = accent.r - candidate.r
+    let green = accent.g - candidate.g
+    let blue = accent.b - candidate.b
+    let redDistance = floor((512 + redMean) * red * red / 256)
+    let blueDistance = floor((767 - redMean) * blue * blue / 256)
+    return redDistance + 4 * green * green + blueDistance
+}
+
+func themeName(input) {
+    let nearest = minBy(input.colors, candidate => colorDistance(input.accent, candidate))
+    return nearest == nil ? "" : input.adjective + " " + nearest.name
+}
 
 on input(id, value) { invalid = false }
 on submit(id) { emit("primary") }
@@ -36,7 +51,7 @@ on primary() {
 
 on change(slot) {
     if slot == "suggestedName" && !initialized {
-        name = suggestedName
+        name = themeName(suggestedName)
         initialized = true
     }
     if slot == "creation" {

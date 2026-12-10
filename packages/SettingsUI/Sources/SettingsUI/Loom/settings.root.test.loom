@@ -1,0 +1,282 @@
+test "keeps rows hidden while loading" {
+    set(data: [
+        "ready": false, "g": 1, "rounded": true, "showsPremium": true,
+        "header": nil,
+        "accounts": [],
+        "addAccountCount": nil,
+        "language": "English", "version": "Telegram"
+    ])
+    expect(!element("info").exists)
+    expect(!element("setProfileColor").exists)
+    expect(!element("addAccount").exists)
+    expect(!element("account:9007199254740991").exists)
+    expect(!element("stories").exists)
+}
+
+test "keeps profile and account rows hidden without a user or accounts" {
+    set(data: [
+        "ready": true, "g": 1, "rounded": true, "showsPremium": true,
+        "header": nil,
+        "accounts": [],
+        "addAccountCount": nil,
+        "language": "English", "version": "Telegram"
+    ])
+    expect(!element("info").exists)
+    expect(!element("setProfileColor").exists)
+    expect(!element("addAccount").exists)
+    expect(!element("account:9007199254740991").exists)
+    expect(element("stories").exists)
+}
+
+test "preserves the phone fallback and zero add-account count" {
+    set(data: [
+        "ready": true, "g": 1, "rounded": true, "showsPremium": true,
+        "header": ["user": ["firstName": "", "phone": "123"], "avatar": "avatar", "video": "", "markWidth": 0],
+        "accounts": [["id": "9007199254740992", "user": ["firstName": "", "phone": "123"], "avatar": "avatar"]],
+        "addAccountCount": 0,
+        "language": "English", "version": "Telegram"
+    ])
+    expect(element("info-name").text == "123")
+    expect(element("info-details").text == "123")
+    expect(element("account:9007199254740992").text == "123")
+    tap("account:9007199254740992")
+    expectCall("settingsRoot.open", args: ["account:9007199254740992"])
+    menu("account:9007199254740992")
+    expectCall("settingsRoot.menu", args: ["account:9007199254740992"])
+    expect(element("addAccount").exists)
+    tap("addAccount")
+    expectCall("settingsRoot.open", args: ["addAccount"])
+}
+
+test "preserves the space between empty names and a fractional zero balance" {
+    set(data: [
+        "ready": true, "g": 1, "rounded": true, "showsPremium": true,
+        "header": ["user": ["firstName": "", "lastName": "", "phone": "123"], "avatar": "avatar", "video": "", "markWidth": 0],
+        "accounts": [["id": "9007199254740993", "user": ["firstName": "", "lastName": "", "phone": "123"], "avatar": "avatar"]],
+        "addAccountCount": nil,
+        "stars": ["units": 0, "nanos": 125000000],
+        "language": "English", "version": "Telegram"
+    ])
+    expect(element("info-name").text == " ")
+    expect(element("info-details").text == "123")
+    expect(element("account:9007199254740993").text == "123")
+    expect(!element("addAccount").exists)
+    scroll(460)
+    expect(element("stars").text == "My Stars")
+}
+
+test "preserves the single-space fallback and a whole Stars balance" {
+    set(data: [
+        "ready": true, "g": 1, "rounded": true, "showsPremium": true,
+        "header": ["user": ["lastName": ""], "avatar": "avatar", "video": "", "markWidth": 0],
+        "accounts": [["id": "9007199254740994", "user": ["lastName": ""], "avatar": "avatar"]],
+        "addAccountCount": nil,
+        "stars": ["units": 4, "nanos": 0],
+        "language": "English", "version": "Telegram"
+    ])
+    expect(element("info-name").text == " ")
+    expect(element("info-details").text == "")
+    expect(element("account:9007199254740994").text == " ")
+    expect(!element("addAccount").exists)
+    scroll(460)
+    expect(element("stars").text == "My Stars 4")
+}
+
+test "preserves a leading space and a username without a phone" {
+    set(data: [
+        "ready": true, "g": 1, "rounded": true, "showsPremium": true,
+        "header": ["user": ["firstName": "", "lastName": "Lovelace"], "avatar": "avatar", "video": "", "markWidth": 0, "username": "ada"],
+        "accounts": [["id": "9007199254740995", "user": ["firstName": "", "lastName": "Lovelace"], "avatar": "avatar"]],
+        "addAccountCount": nil,
+        "stars": ["units": 5, "nanos": 125000000],
+        "language": "English", "version": "Telegram"
+    ])
+    expect(element("info-name").text == " Lovelace")
+    expect(element("info-details").text == "@ada")
+    expect(element("account:9007199254740995").text == "Lovelace")
+    expect(!element("addAccount").exists)
+    scroll(460)
+    expect(element("stars").text == "My Stars 5.12")
+}
+
+test "preserves a trailing space and a phone without a username" {
+    set(data: [
+        "ready": true, "g": 1, "rounded": true, "showsPremium": true,
+        "header": ["user": ["firstName": "Ada", "lastName": "", "phone": "456"], "avatar": "avatar", "video": "", "markWidth": 0],
+        "accounts": [["id": "9007199254740996", "user": ["firstName": "Ada", "lastName": "", "phone": "456"], "avatar": "avatar"]],
+        "addAccountCount": nil,
+        "stars": ["units": 6, "nanos": 125000000],
+        "language": "English", "version": "Telegram"
+    ])
+    expect(element("info-name").text == "Ada ")
+    expect(element("info-details").text == "456")
+    expect(element("account:9007199254740996").text == "Ada")
+    expect(!element("addAccount").exists)
+    scroll(460)
+    expect(element("stars").text == "My Stars 6.12")
+}
+
+test "joins the full name and stacks the phone and username" {
+    set(data: [
+        "ready": true, "g": 1, "rounded": true, "showsPremium": true,
+        "header": ["user": ["firstName": "Ada", "lastName": "Lovelace", "phone": "456"], "avatar": "avatar", "video": "", "markWidth": 0, "username": "ada"],
+        "accounts": [["id": "9007199254740997", "user": ["firstName": "Ada", "lastName": "Lovelace", "phone": "456"], "avatar": "avatar"]],
+        "addAccountCount": nil,
+        "stars": ["units": 7, "nanos": 125000000],
+        "language": "English", "version": "Telegram"
+    ])
+    expect(element("info-name").text == "Ada Lovelace")
+    expect(element("info-details").text == "456\n@ada")
+    expect(element("account:9007199254740997").text == "Ada")
+    expect(!element("addAccount").exists)
+    scroll(460)
+    expect(element("stars").text == "My Stars 7.12")
+}
+
+test "preserves long RTL names, account and bot order, and exact action IDs" {
+    set(data: [
+        "ready": true, "g": 1, "rounded": true, "showsPremium": true,
+        "header": [
+            "user": ["firstName": "اسم عربي طويل جداً للاختبار", "lastName": "משפחה עם שם ארוך"],
+            "avatar": "avatar", "video": "", "markWidth": 0, "username": "rtl"
+        ],
+        "accounts": [["id": "-9007199254740999", "title": "Other", "avatar": "avatar"]],
+        "currentAccount": [
+            "id": "9007199254740998", "testing": true, "avatar": "avatar",
+            "user": ["firstName": "اسم عربي طويل جداً للاختبار", "lastName": "משפחה עם שם ארוך"]
+        ],
+        "bots": [
+            ["id": "bot:9", "title": "اسم عربي طويل جداً للاختبار", "icon": "bot:cap", "notActivated": true],
+            ["id": "bot:-9007199254740999", "title": "Other bot", "icon": "bot:cap"]
+        ],
+        "addAccountCount": nil,
+        "stars": ["units": 8, "nanos": 125000000],
+        "language": "English", "version": "Telegram"
+    ])
+    expect(element("info-name").text == "اسم عربي طويل جداً للاختبار משפחה עם שם ארוך")
+    expect(element("info-details").text == "@rtl")
+    expect(element("account:9007199254740998").text == "اسم عربي طويل جداً للاختبار [🤖]")
+    tap("account:9007199254740998")
+    expectCall("settingsRoot.open", args: ["account:9007199254740998"])
+    menu("account:9007199254740998")
+    expectCall("settingsRoot.menu", args: ["account:9007199254740998"])
+    expect(!element("addAccount").exists)
+    expect(element("setProfileColor").frame.y < element("account:9007199254740998").frame.y)
+    expect(element("account:9007199254740998").frame.y < element("account:-9007199254740999").frame.y)
+    expect(element("account:-9007199254740999").frame.y < element("stories").frame.y)
+    expect(element("stories").frame.y < element("bot:9").frame.y)
+    expect(element("bot:9").frame.y < element("bot:-9007199254740999").frame.y)
+    expect(element("bot:-9007199254740999").frame.y < element("general").frame.y)
+    expect(element("bot:9").text == "اسم عربي طويل جداً للاختبار NEW")
+    tap("bot:9")
+    expectCall("settingsRoot.open", args: ["bot:9"])
+    expect(element("bot:-9007199254740999").text == "Other bot")
+    tap("bot:-9007199254740999")
+    expectCall("settingsRoot.open", args: ["bot:-9007199254740999"])
+    scroll(460)
+    expect(element("stars").text == "My Stars 8.12")
+}
+
+test "uses the localized anonymous author title" {
+    set(data: [
+        "ready": true, "g": 1, "rounded": true, "showsPremium": true,
+        "header": ["user": ["firstName": "Anonymous", "anonymous": true], "avatar": "avatar", "video": "", "markWidth": 0],
+        "accounts": [["id": "9007199254740999", "user": ["firstName": "Anonymous", "anonymous": true], "avatar": "avatar"]],
+        "addAccountCount": nil,
+        "stars": ["units": 9, "nanos": 125000000],
+        "language": "English", "version": "Telegram"
+    ])
+    expect(element("info-name").text == "Author Hidden")
+    expect(element("info-details").text == "")
+    expect(element("account:9007199254740999").text == "Author Hidden")
+    expect(!element("addAccount").exists)
+    scroll(460)
+    expect(element("stars").text == "My Stars 9.12")
+}
+
+
+test "matches the update row status and action" {
+    set(data: ["ready": true])
+    expect(!element("update").exists)
+    set(data: ["ready": true, "update": ["status": "idle"]])
+    expect(element("update").text == "Update")
+    set(data: ["ready": true, "update": ["status": "unknown"]])
+    expect(element("update").text == "Update")
+    set(data: ["ready": true, "update": ["status": "failed"]])
+    expect(element("update").text == "Update failed")
+    set(data: ["ready": true, "update": ["status": "downloading", "percent": 33]])
+    expect(element("update").text == "Update 33%")
+    set(data: ["ready": true, "update": ["status": "downloading", "percent": 47]])
+    expect(element("update").text == "Update 47%")
+    set(data: ["ready": true, "update": ["status": "downloading", "percent": 110]])
+    expect(element("update").text == "Update 110%")
+    set(data: ["ready": true, "update": ["status": "version", "displayVersion": "12.7", "buildVersion": "204219"]])
+    expect(element("update").text == "Update 12.7.204219")
+    set(data: ["ready": true, "update": ["status": "version", "displayVersion": "12.7", "buildVersion": "204219"]])
+    expect(element("update").text == "Update 12.7.204219")
+    set(data: ["ready": true, "update": ["status": "version", "displayVersion": "", "buildVersion": ""]])
+    expect(element("update").text == "Update .")
+    scroll(300)
+    tap("update")
+    expectCall("settingsRoot.open", args: ["update"])
+}
+
+
+test "matches the dictator row status and action" {
+    set(data: ["ready": true])
+    expect(!element("dictator").exists)
+    set(data: ["ready": true, "dictator": ["task": "checking", "installed": false, "enabled": false]])
+    expect(element("dictator").text == "Dictator Preparing…")
+    set(data: ["ready": true, "dictator": ["task": "downloading", "percent": 47, "installed": false, "enabled": false]])
+    expect(element("dictator").text == "Dictator Downloading 47%")
+    set(data: ["ready": true, "dictator": ["task": "installing", "installed": false, "enabled": true]])
+    expect(element("dictator").text == "Dictator Installing…")
+    set(data: ["ready": true, "dictator": ["task": "quitting", "installed": false, "enabled": true]])
+    expect(element("dictator").text == "Dictator Install")
+    set(data: ["ready": true, "dictator": ["task": "checking", "installed": true, "enabled": false, "connection": ["kind": "notRunning"]]])
+    expect(element("dictator").text == "Dictator Open")
+    set(data: ["ready": true, "dictator": ["installed": true, "enabled": true, "connection": ["kind": "notRunning"]]])
+    expect(element("dictator").text == "Dictator Off")
+    set(data: ["ready": true, "dictator": ["installed": true, "enabled": true, "connection": ["kind": "unreachable"]]])
+    expect(element("dictator").text == "Dictator Offline")
+    set(data: ["ready": true, "dictator": ["installed": true, "enabled": true, "connection": ["kind": "connected", "paired": false]]])
+    expect(element("dictator").text == "Dictator Not connected")
+    set(data: ["ready": true, "dictator": [
+        "installed": true, "enabled": true,
+        "connection": ["kind": "connected", "paired": true, "hasKey": false, "signInEnded": true]
+    ]])
+    expect(element("dictator").text == "Dictator Sign In Again")
+    set(data: ["ready": true, "dictator": [
+        "installed": true, "enabled": true,
+        "connection": ["kind": "connected", "paired": true, "hasKey": false, "signInEnded": false]
+    ]])
+    expect(element("dictator").text == "Dictator Choose a Model")
+    set(data: ["ready": true, "dictator": [
+        "installed": true, "enabled": true,
+        "connection": ["kind": "connected", "paired": true, "hasKey": true, "phase": "ready", "ready": true]
+    ]])
+    expect(element("dictator").text == "Dictator Online")
+    set(data: ["ready": true, "dictator": [
+        "installed": true, "enabled": true,
+        "connection": ["kind": "connected", "paired": true, "hasKey": true, "phase": "ready", "ready": false]
+    ]])
+    expect(element("dictator").text == "Dictator Connecting")
+    scroll(300)
+    tap("dictator")
+    expectCall("settingsRoot.open", args: ["dictator"])
+}
+
+test "puts the QR button beside the title only with a nonempty folder sidebar" {
+    set(folders: ["sidebar": true, "count": 0, "firstIsAllChats": false])
+    expect(element("account-qr-code").frame.y > element("title").frame.y)
+    set(folders: ["sidebar": true, "count": 1, "firstIsAllChats": true])
+    expect(element("account-qr-code").frame.y > element("title").frame.y)
+    set(folders: ["sidebar": false, "count": 2, "firstIsAllChats": true])
+    expect(element("account-qr-code").frame.y > element("title").frame.y)
+    set(folders: ["sidebar": true, "count": 1, "firstIsAllChats": false])
+    expect(element("account-qr-code").frame.y < element("search").frame.y)
+    set(folders: ["sidebar": true, "count": 2, "firstIsAllChats": true])
+    expect(element("account-qr-code").frame.y < element("search").frame.y)
+    tap("account-qr-code")
+    expectCall("settingsRoot.open", args: ["headerQr"])
+}

@@ -12,7 +12,6 @@ import SwiftSignalKit
 import TelegramTheme
 import TelegramUtils
 import InputTextView
-import AvatarEditorUI
 import Localization
 
 final class PeerInfoLoomPage: View, PeerInfoScrollHost, HostedRowOwner {
@@ -132,7 +131,7 @@ final class PeerInfoLoomPage: View, PeerInfoScrollHost, HostedRowOwner {
         }
         _ = refreshCards()
         guard let screen = LoomScreens.make(Self.source, environment: cardsEnvironment(environment), account: account, state: ["rows": rowsValue(), "header": headerValue(),
-                                                   "inlineHeaderIdentity": pendingInlineHeaderIdentity, "pinnedHeaderIdentity": pendingPinnedHeaderIdentity, "hasPinnedHeader": .bool(pendingPinnedHeaderIdentity != .null),
+                                                   "inlineHeaderIdentity": pendingInlineHeaderIdentity, "pinnedHeaderIdentity": pendingPinnedHeaderIdentity,
                                                    "pinnedHeaderVisible": .bool(pinnedHeaderIdentityVisible), "headerAvatar": headerAvatar, "headerPills": headerPills, "headerTooltip": headerTooltip,
                                                    "profileBackdrop": headerCover, "navigationBackdrop": headerNavigationCover, "topicBackdrop": headerTopicCover], libraries: cardLibraries(), media: media,
                                             layers: layers, images: images, hostTextRegistry: cardText, aboveNativesInScrolls: true) as? LoomScreenController else {
@@ -213,21 +212,24 @@ final class PeerInfoLoomPage: View, PeerInfoScrollHost, HostedRowOwner {
     }
 
     private func rowsValue() -> Value {
-        let scale = window?.backingScaleFactor ?? System.backingScale
+        let viewportWidth = Value.double(Double(bounds.width))
+        let backingScale = Value.double(Double(window?.backingScaleFactor ?? System.backingScale))
         return .list(items.map { item in
             let key = key(for: item.stableId)
             var fields: [String: Value] = ["id": .int(key), "media": .string(Self.media(key)), "height": .double(Double(item.height))]
             if let card = cards[key], card.item === item {
                 fields["card"] = card.record
-                fields["x"] = .double(Double(floorToScreenPixels(scale, (bounds.width - card.width) / 2)))
+                fields["viewportWidth"] = viewportWidth
+                fields["backingScale"] = backingScale
                 fields["ax"] = card.accessibility
             } else if let card = editCards[key], card.item === item {
                 fields["edit"] = card.record
-                fields["x"] = .double(Double(floorToScreenPixels(scale, (bounds.width - card.width) / 2)))
+                fields["viewportWidth"] = viewportWidth
+                fields["backingScale"] = backingScale
                 fields["ax"] = card.accessibility
-            } else if type(of: item) == PeerInfoRowItem.self, let spacer = item as? PeerInfoRowItem,
-                      spacer.viewType == .separator, spacer.backgroundColor == .clear {
-                fields["gap"] = .bool(true)
+            } else if type(of: item) == PeerInfoRowItem.self, let spacer = item as? PeerInfoRowItem, spacer.viewType == .separator {
+                fields["separator"] = .bool(true)
+                fields["clearBackground"] = .bool(spacer.backgroundColor == .clear)
             }
             return .record(fields)
         })
@@ -292,7 +294,7 @@ final class PeerInfoLoomPage: View, PeerInfoScrollHost, HostedRowOwner {
                 "x": .double(Double(frame.minX)), "y": .double(Double(frame.minY)),
                 "w": .double(Double(outerSize.width)), "h": .double(Double(outerSize.height)),
                 "viewportW": .double(Double(bounds.width)), "viewportH": .double(Double(bounds.height)),
-                "pattern": .bool(pattern && coverPattern != nil), "nativeLighting": .bool(nativeLighting),
+                "pattern": .bool(pattern), "hasPatternLayer": .bool(coverPattern != nil), "nativeLighting": .bool(nativeLighting),
             ])
         } else {
             next = .null
@@ -416,9 +418,6 @@ final class PeerInfoLoomPage: View, PeerInfoScrollHost, HostedRowOwner {
                                           subtitleOpacity: subtitleOpacity, subtitleOffset: subtitleOffset, animateSubtitle: animateSubtitle) { [weak self] in
             self?.selectedHeaderSubtitleSnapshot()
         }
-        if pendingPinnedHeaderIdentity == .null {
-            screen?.set("hasPinnedHeader", .bool(true))
-        }
         pendingPinnedHeaderIdentity = result.record
         retireHeaderSubtitleSlide(in: result.record)
         screen?.set("pinnedHeaderIdentity", result.record)
@@ -460,7 +459,6 @@ final class PeerInfoLoomPage: View, PeerInfoScrollHost, HostedRowOwner {
         subtitleSlideSerial = nil
         headerIdentity.clearSubtitleSlide()
         screen?.set("pinnedHeaderIdentity", .null)
-        screen?.set("hasPinnedHeader", .bool(false))
     }
 
     func setPinnedHeaderIdentityVisible(_ visible: Bool) {
@@ -1357,9 +1355,11 @@ extension PeerInfoLoomPage {
     }
 
     fileprivate func editValue() -> Value {
-        let cards = orderedEditCards.filter { !$0.fields.isEmpty }
-        guard let first = cards.first else { return .null }
-        return .record(["session": .int(first.item.session), "fields": .list(cards.flatMap(\.fields))])
+        let cards = orderedEditCards
+        guard !cards.isEmpty else { return .null }
+        return .record(["cards": .list(cards.map { card in
+            .record(["session": .int(card.item.session), "fieldGroups": .list(card.fieldGroups)])
+        })])
     }
 
     fileprivate func applyEditPalette(_ screen: LoomScreenController) {

@@ -1,4 +1,5 @@
-import AlertsUI
+import BasicAlerts
+import FeatureNavigation
 import InputDataUI
 import LoomCore
 import LoomTelegram

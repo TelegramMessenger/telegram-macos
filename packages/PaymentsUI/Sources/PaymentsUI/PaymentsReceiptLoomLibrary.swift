@@ -7,7 +7,7 @@ import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
-import TelegramMediaUtils
+import TelegramMediaImages
 import TelegramTheme
 import TelegramUtils
 
@@ -31,12 +31,6 @@ enum PaymentsReceiptLoomLibrary {
         let origin = Analytics.shared.captureContext(engine: context.engine, peerId: messageId.peerId, inherited: analyticsContext ?? Analytics.shared.unresolvedContext())
         var links: [String: Any] = [:]
 
-        func publish(botTitle: String, receipt: PaymentsReceiptDetails?, update: (Value) -> Void) {
-            let (value, detectedLinks) = record(invoice: invoice, botTitle: botTitle, receipt: receipt, context: context)
-            links = detectedLinks
-            update(value)
-        }
-
         libraries.implementSource("paymentsReceipt.state") { args, call, update in
             guard args[0].isTruthy else { return {} }
             if let view = call.origin as? NSView, let screen = LoomScreenController.owner(of: view) {
@@ -45,7 +39,7 @@ enum PaymentsReceiptLoomLibrary {
             }
             let presentation = origin.beginPresentation()
             defer { presentation.end() }
-            publish(botTitle: "", receipt: nil, update: update)
+            update(record(invoice: invoice, botTitle: "", receipt: nil))
             return loadReceipt(context: context, messageId: messageId, origin: origin) { receipt, peer in
                 let details = PaymentsReceiptDetails(
                     invoice: receipt.invoice,
@@ -54,8 +48,19 @@ enum PaymentsReceiptLoomLibrary {
                     credentialsTitle: receipt.credentialsTitle,
                     tipAmount: receipt.tipAmount
                 )
-                publish(botTitle: peer?.displayTitle ?? "", receipt: details, update: update)
+                update(record(invoice: invoice, botTitle: peer?.displayTitle ?? "", receipt: details))
             }
+        }
+        libraries.implementSource("paymentsReceipt.preview") { args, _, update in
+            guard let lines = args[0].asList else { return {} }
+            let (value, detectedLinks) = PaymentsReceiptLoomLibrary.linkRuns(lines)
+            links = detectedLinks
+            update(value)
+            return {}
+        }
+        libraries.implement("paymentsReceipt.formatPhone") { args in
+            let number = args[0].text
+            return .string(AppActions.perform(.paymentsFormatPhoneNumber, context, number) ?? number)
         }
         libraries.implementAction("paymentsReceipt.openLink") { args, _ in
             guard let link = links[args[0].text] else { return }
@@ -75,7 +80,8 @@ enum PaymentsReceiptLoomLibrary {
             let peerOrigin = origin.restricting(peerId: value.botPaymentId)
             let delivery = peerOrigin.beginPresentation()
             defer { delivery.end() }
-            return peerOrigin.preservingPresentation(context.account.postbox.transaction { $0.getPeer(value.botPaymentId) }) |> map { (value, $0) }
+            let peer = context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: value.botPaymentId))
+            return peerOrigin.preservingPresentation(peer) |> map { (value, $0?._asPeer()) }
         }
         let disposable = origin.preservingPresentation(receiptAndPeer |> deliverOnMainQueue).start(next: { receipt, peer in
             update(receipt, peer)
@@ -105,77 +111,75 @@ enum PaymentsReceiptLoomLibrary {
         "invoice-\(photo.resource.id.hashValue)"
     }
 
-    static func record(invoice: TelegramMediaInvoice, botTitle: String, receipt: PaymentsReceiptDetails?, context: any AccountContextProtocol) -> (Value, [String: Any]) {
+    static func linkRuns(_ lines: [Value]) -> (Value, [String: Any]) {
         var links: [String: Any] = [:]
         let executor = LinkHooks.shared.globalLinkExecutor()
-        let spans = [
-            (invoice.title + "\n", "medium", "text"),
-            (invoice.description + "\n", "regular", "text"),
-            (botTitle, "regular", "secondary"),
-        ].flatMap { text, weight, color -> [Value] in
-            let attributed = NSMutableAttributedString(string: text)
+        let runs = lines.map { line -> Value in
+            let attributed = NSMutableAttributedString(string: line.text)
             LinkHooks.shared.detectLinks(attributed, [.Links])
             let string = attributed.string as NSString
-            var spans: [Value] = []
+            var runs: [Value] = []
             attributed.enumerateAttribute(.link, in: NSRange(location: 0, length: string.length)) { link, range, _ in
-                var span: [String: Value] = ["text": .string(string.substring(with: range)), "weight": .string(weight), "color": .string(color)]
+                var run: [String: Value] = ["text": .string(string.substring(with: range))]
                 if let link, let url = executor.resolveLink(link), !url.isEmpty {
                     links[url] = link
-                    span["link"] = .string(url)
+                    run["link"] = .string(url)
                 }
-                spans.append(.record(span))
+                runs.append(.record(run))
             }
-            return spans
+            return .list(runs)
         }
-
-        let photo: Value = invoice.photo.map { photo in
-            let size = photo.dimensions?.size ?? CGSize(width: 200, height: 200)
-            return .record(["image": .string(LoomMediaImages.name(photoKey(photo))), "width": .double(Double(size.width)), "height": .double(Double(size.height))])
-        } ?? .null
-
-        return (.record([
-            "spans": .list(spans),
-            "photo": photo,
-            "receipt": receipt.map { receiptRecord($0, context: context) } ?? .null,
-        ]), links)
+        return (.list(runs), links)
     }
 
-    private static func receiptRecord(_ receipt: PaymentsReceiptDetails, context: any AccountContextProtocol) -> Value {
+    static func record(invoice: TelegramMediaInvoice, botTitle: String, receipt: PaymentsReceiptDetails?) -> Value {
+        let photo: Value = invoice.photo.map { photo in
+            let size = photo.dimensions?.size
+            return .record([
+                "image": .string(LoomMediaImages.name(photoKey(photo))),
+                "width": size.map { .double(Double($0.width)) } ?? .null,
+                "height": size.map { .double(Double($0.height)) } ?? .null,
+            ])
+        } ?? .null
+
+        return .record([
+            "title": .string(invoice.title),
+            "description": .string(invoice.description),
+            "botTitle": .string(botTitle),
+            "photo": photo,
+            "receipt": receipt.map(receiptRecord) ?? .null,
+        ])
+    }
+
+    private static func receiptRecord(_ receipt: PaymentsReceiptDetails) -> Value {
+        func prices(_ prices: [BotPaymentPrice]) -> Value {
+            .list(prices.map { .record(["label": .string($0.label), "amount": .int(Int($0.amount))]) })
+        }
         let fields = receipt.invoice.requestedFields
-        let info = receipt.info
-        var details: [Value] = []
-
-        func append(_ id: String, _ titleKey: String, _ value: String) {
-            details.append(.record(["id": .string(id), "titleKey": .string(titleKey), "value": .string(value)]))
+        let info = receipt.info.map { info in
+            Value.record([
+                "address": info.shippingAddress.map { address in
+                    .record([
+                        "city": .string(address.city), "streetLine1": .string(address.streetLine1),
+                        "streetLine2": .string(address.streetLine2), "state": .string(address.state),
+                    ])
+                } ?? .null,
+                "name": info.name.map(Value.string) ?? .null,
+                "email": info.email.map(Value.string) ?? .null,
+                "phone": info.phone.map(Value.string) ?? .null,
+            ])
         }
-
-        append("checkout_payment_method", "Checkout.PaymentMethod", receipt.credentialsTitle)
-        if fields.contains(.shippingAddress) {
-            let address = info?.shippingAddress.map {
-                [$0.city, $0.streetLine1, $0.streetLine2, $0.state].filter { !$0.isEmpty }.joined(separator: ", ")
-            }
-            append("checkout_shipping_info", "Checkout.ShippingAddress", address ?? "")
-        }
-        if let shipping = receipt.shippingOption {
-            append("checkout_flex_shipping", "Checkout.ShippingMethod", shipping.title)
-        }
-        if fields.contains(.name) {
-            append("checkout_name", "Checkout.Name", info?.name ?? "")
-        }
-        if fields.contains(.email) {
-            append("checkout_email", "Checkout.Email", info?.email ?? "")
-        }
-        if fields.contains(.phone) {
-            let phone = info?.phone ?? ""
-            append("checkout_phone_number", "Checkout.Phone", AppActions.perform(.paymentsFormatPhoneNumber, context, phone) ?? phone)
-        }
-
-        let prices = receipt.invoice.prices + (receipt.shippingOption?.prices ?? [])
         return .record([
             "currency": .string(receipt.invoice.currency),
-            "prices": .list(prices.map { .record(["label": .string($0.label), "amount": .int(Int($0.amount))]) }),
+            "prices": prices(receipt.invoice.prices),
+            "shipping": receipt.shippingOption.map { .record(["title": .string($0.title), "prices": prices($0.prices)]) } ?? .null,
             "tip": receipt.tipAmount.map { .int(Int($0)) } ?? .null,
-            "details": .list(details),
+            "credentialsTitle": .string(receipt.credentialsTitle),
+            "requested": .record([
+                "address": .bool(fields.contains(.shippingAddress)), "name": .bool(fields.contains(.name)),
+                "email": .bool(fields.contains(.email)), "phone": .bool(fields.contains(.phone)),
+            ]),
+            "info": info ?? .null,
         ])
     }
 }

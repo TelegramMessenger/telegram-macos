@@ -1,6 +1,5 @@
 import AppAnalytics
 import Cocoa
-import HTMLBubbles
 import InputDataUI
 import LoomCore
 import LoomTelegram
@@ -10,7 +9,6 @@ import TelegramContext
 import TelegramCore
 import TelegramTheme
 import TelegramUtils
-import HostedRows
 import TGUIKit
 
 enum WebbotShareMessageModalLoomLibrary {
@@ -54,7 +52,25 @@ enum WebbotShareMessageModalLoomLibrary {
 
     static func previewLibraries(bot: EnginePeer) -> LoomLibraries {
         let libraries = LoomTelegramLibraries.registry()
-        let data: Value = .record(["bot": .string(bot._asPeer().displayTitle)])
+        var fields: [String: Value] = [:]
+        switch bot {
+        case let .user(user):
+            fields["user"] = .record([
+                "firstName": user.firstName.map(Value.string) ?? .null,
+                "lastName": user.lastName.map(Value.string) ?? .null,
+                "phone": user.phone.map(Value.string) ?? .null,
+                "anonymous": .bool(user.id.isAnonymousSavedMessages),
+            ])
+        case let .legacyGroup(group):
+            fields["title"] = .string(group.title)
+        case let .channel(channel):
+            fields["title"] = .string(channel.title)
+        case let .community(community):
+            fields["title"] = .string(community.title)
+        case .secretChat:
+            break
+        }
+        let data: Value = .record(fields)
         libraries.implementSource("webbotShareMessage.preview") { _, _, update in
             update(data)
             return {}
@@ -230,7 +246,7 @@ final class WebbotShareMessagePreview {
     private let initialSize: NSSize
     private let context: any AccountContextProtocol
     private(set) var width: CGFloat
-    fileprivate lazy var messageItem = BrowserHooks.shared.makeSharePreviewMessageItem(initialSize, context, message) { [weak self] in
+    fileprivate lazy var messageItem = BrowserHooks.shared.makeSharePreviewMessage(initialSize, context, message) { [weak self] in
         guard let self else { return }
         self.heightDidChange(self)
     }
@@ -245,7 +261,7 @@ final class WebbotShareMessagePreview {
 
     func makeSize(_ width: CGFloat) {
         self.width = width
-        _ = messageItem.makeSize(max(1, width - Self.inset * 2))
+        messageItem.makeSize(max(1, width - Self.inset * 2))
     }
 
     var height: CGFloat {
@@ -266,7 +282,7 @@ private final class WebbotShareMessagePreviewView: View {
     private let containerView = View()
     private let maskLayer = CAShapeLayer()
     private let backgroundView = BackgroundView(frame: .zero)
-    private let messageView = WebbotShareMessagePreviewHost(frame: .zero)
+    private let messageView = BrowserHooks.shared.makeSharePreviewHost()
     private(set) var preview: WebbotShareMessagePreview?
 
     required init(frame frameRect: NSRect) {
@@ -313,87 +329,4 @@ private final class WebbotShareMessagePreviewView: View {
         messageView.frame = containerView.bounds
         messageView.placeRow()
     }
-}
-
-private final class WebbotShareMessagePreviewHost: View, HostedRowOwner, HTMLTwidgetHistory {
-    private static let spacing: CGFloat = 10
-    private var item: HostedRowItem?
-    private var row: HostedRowView?
-
-    override var isFlipped: Bool { false }
-
-    func host(_ item: HostedRowItem) {
-        guard self.item !== item else {
-            return
-        }
-        self.item?.owner = nil
-        self.item?._index = nil
-        row?.removeFromSuperview()
-        row = nil
-        self.item = item
-        item._index = 0
-        item.owner = self
-        guard let cls = item.viewClass() as? HostedRowView.Type else {
-            return
-        }
-        let row = cls.init(frame: rowFrame(item).size.bounds)
-        self.row = row
-        addSubview(row)
-        row.frame = rowFrame(item)
-        row.set(item: item, animated: false)
-        row.updateLayout(size: row.frame.size, transition: .immediate)
-    }
-
-    func placeRow() {
-        guard let item, let row else {
-            return
-        }
-        let frame = rowFrame(item)
-        if row.frame != frame {
-            row.frame = frame
-            row.updateLayout(size: frame.size, transition: .immediate)
-        }
-    }
-
-    private func rowFrame(_ item: HostedRowItem) -> NSRect {
-        return NSMakeRect(0, Self.spacing, bounds.width, item.height)
-    }
-
-    var rowOwnerWidth: CGFloat { bounds.width }
-
-    func rowOwnerVisibleRows() -> NSRange {
-        return NSMakeRange(0, item == nil ? 0 : 1)
-    }
-
-    func rowOwnerRect(of item: HostedRowItem) -> NSRect {
-        return item === self.item ? rowFrame(item) : .zero
-    }
-
-    func rowOwnerReload(_ item: HostedRowItem, animated: Bool, options: NSTableView.AnimationOptions, presentAsNew: Bool) {
-        guard item === self.item, let row else {
-            return
-        }
-        placeRow()
-        row.set(item: item, animated: animated)
-    }
-
-    func rowOwnerNoteHeight(of item: HostedRowItem, animated: Bool) {
-        guard item === self.item else {
-            return
-        }
-        placeRow()
-    }
-
-    func rowOwnerView(for item: HostedRowItem, makeIfNecessary: Bool) -> HostedRowView? {
-        return item === self.item ? row : nil
-    }
-
-    var twidgetClip: NSView { self }
-    var twidgetViewport: CGRect { bounds }
-    var twidgetWindow: NSWindow? { window }
-    var twidgetDocument: NSView? { self }
-    var twidgetCount: Int { item == nil ? 0 : 1 }
-    func twidgetVisibleRows(_ inset: CGFloat) -> NSRange { rowOwnerVisibleRows() }
-    func twidgetItem(at index: Int) -> HostedRowItem { item! }
-    func twidgetRect(of item: HostedRowItem) -> CGRect { rowOwnerRect(of: item) }
 }

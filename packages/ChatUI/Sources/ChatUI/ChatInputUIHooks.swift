@@ -9,7 +9,7 @@ import TelegramContext
 import TelegramTheme
 import AudioPlayerCore
 import ChatHistoryModel
-import RichTextEditorUI
+import RichTextEditorViews
 import RichTextEditorCore
 import TelegramMedia
 

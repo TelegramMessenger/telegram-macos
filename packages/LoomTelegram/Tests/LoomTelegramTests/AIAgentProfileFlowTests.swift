@@ -266,13 +266,13 @@ final class AIAgentProfileFlowTests: XCTestCase {
             if !nextError.isEmpty {
                 let err = nextError
                 nextError = ""
-                call.send(args[0].text, [.string(err), .null])
+                call.send(args[0].text, [.record(["kind": "agent", "message": .string(err)]), .null])
             } else {
                 call.send(args[0].text, [.string(""), .record(["id": args[1], "name": args[2], "instructions": args[3]])])
             }
         }
 
-        let doc = try Document(data: LoomCompiler.compile(try source("ai.agent.instructions"), prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
+        let doc = try Document(data: LoomCompiler.compile(try source("ai.agent.instructions"), prelude: LoomPrelude.telegram, libraries: libraries, trust: .app, modules: aiAssistantLoomModules).encoded())
         XCTAssertEqual(doc.title, "AIAgent.ProfileController.Instructions")
         let runtime = LoomRuntime(document: doc, initialState: ["agentId": .int(7), "name": .string("Researcher"), "instructions": .string("   ")], libraries: libraries, trust: .app)
         runtime.activateSources()

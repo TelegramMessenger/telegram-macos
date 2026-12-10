@@ -11,7 +11,7 @@ import SwiftSignalKit
 import TGUIKit
 import TelegramContext
 import TelegramCore
-import TelegramMediaUtils
+import TelegramMediaImages
 import TelegramTheme
 import TelegramUtils
 

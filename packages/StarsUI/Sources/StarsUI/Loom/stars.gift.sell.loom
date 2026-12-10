@@ -83,7 +83,7 @@ ScrollView {
                     Text(quote.usd).font(.subheadline).color(.secondary).lineLimit(1).padding(leading: 8, trailing: 10).priority(1).id("usd")
                 }
             }.pixelCenter("round").frame(height: 40).background(.card).cornerRadius(10, curve: "continuous").clip().fillWidth()
-        }.padding(h: 20).fillWidth().id("inputCard")
+        }.padding(h: pageInset).fillWidth().id("inputCard")
         Footer(text: l10n("Star.Nft.Sell.Info", quote.proceeds)).id("commission")
         if !restrictsTrading {
             SectionGap()

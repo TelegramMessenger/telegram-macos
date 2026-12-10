@@ -31,6 +31,8 @@ screen-lab: Release performance of a Loom screen against its legacy screen (E-10
   screen-lab --chat-input-growth-checks [--shots <dir>]   (the composer text field and its glass grow together on the first and second paste, and a long draft shows at its height when a chat opens)
   screen-lab --chat-input-accessory-checks   (the edit header opens and closes: the glass grows and shrinks without a snap, the bottom edge stays and the header never shows outside the glass)
   screen-lab --chat-input-typing-checks   (typing new lines and deleting them, fast and one by one: the text keeps its last line at the bottom, the text clip, its glass and the attach button move together in every frame)
+  screen-lab --chat-composer-send-bench    (instructions to find literal ranges and prepare the text and entities for sending)
+  screen-lab --chat-input-typing-bench [--formatted]   (synchronous main-thread instructions per keystroke in the chat composer)
   screen-lab --chat-search-checks [--shots <dir>] [--cycles 5]   (in-chat search opened, with a member token and the From: token, closed: instructions, footprint, views and shots)
   screen-lab --navigation-passcode-checks   (lock and unlock a window mid-push on both navigation backends)
   screen-lab --navigation-gallery-checks   (open and close Gallery mid-push on both navigation backends)
@@ -38,11 +40,16 @@ screen-lab: Release performance of a Loom screen against its legacy screen (E-10
   screen-lab --navigation-stories-checks   (open and close the Stories viewer document mid-push on both backends)
   screen-lab --navigation-link-checks   (parsed routes and history viewport restoration on both navigation backends)
   screen-lab --nav-bench <count>   (push and pop of a Loom page in a NavigationViewController, main-thread instructions)
-  screen-lab --profile-photos-bench <photos> <opens>
+  screen-lab --profile-photos-bench <photos> <opens>   (profile media grid and avatar gallery, PROFILE_PHOTOS_INCLUDE_PROFILE=1 also opens the peer profile, SCREENLAB_HOLD=<seconds> holds each open and closed state)
   screen-lab --chat-list-mode-checks [--shots <dir>]   (group, private and gift-preview channel histories in list mode, SCREENLAB_LIST_MODE=0 for bubbles: no unsupported rows, every new author starts with a header)
+  screen-lab --chat-projection-bench [--rows]   (instructions to project opening history windows, optionally print row and bubble boundaries)
   screen-lab --chat-update-bench [<messages>] [--window <count>] [--suite standard|sparse|parity|burst|day-boundary|open|reopen|send|send-media|avatars|idle|position|blink|kinds]
     [--opens <count>] [--fixture ordinary|alternating|service-media|idle-control] [--timing-only]
   screen-lab --chat-pagination-glide <fast|insert|settle|trim|edge|handoff>
+  screen-lab --news-scroll-jump [--out <file.json>]   (the News reader keeps the reading post still through edits above, at and below it and For You prepends; the Latest pill moves the sidebar without a snap; sidebar flings; NEWS_SCROLL_JUMP_ONLY=still,latest,fling picks parts)
+  screen-lab --news-reading [--out <file.json>]   (the News sidebar reading pill against the reader: 800 px/s scroll then a 6k px/s fling, per-frame deviation from the ideal pill, stalls, back-steps, jumps, rail fill, auto-follow; channel click jumps near/mid/far; NEWS_READING_FRAMES=<csv> dumps every frame)
+  screen-lab --news-edge [--loom <NewsUI Loom folder>] [--label <name>] [--out <dir>] [--seconds 3] [--speeds 800,3000]   (News reader edges: the reader scrolled at constant speeds by the display link and one 6k px/s fling; per frame CA commits, hitches, main, process, WindowServer and GPU time; --loom compiles that folder and serves its documents in place of the bundled ones)
+  screen-lab --news-gate [--velocity 6000,12000,20000] [--out <file.json>] [--news-only|--chat-only]   (News feed gate: 400 fixture posts through NewsController + news.reader; open cold/warm, tab and mode switches, a fling through 300 rows with a page arriving, per-post prepare; the same open/fling/page script on chat history)
 """
 
 let args = Array(CommandLine.arguments.dropFirst())
@@ -117,6 +124,30 @@ if let i = args.firstIndex(of: "--textmorph-bench") {
     exit(0)
 }
 
+if args.first == "--news-scroll-jump" {
+    exit(NewsScrollJump.run(out: option("--out")) ? 0 : 1)
+}
+
+if args.first == "--news-reading" {
+    exit(NewsReadingProgress.run(out: option("--out")) ? 0 : 1)
+}
+
+if args.first == "--news-edge" {
+    exit(NewsEdgeBench.run(loom: option("--loom"), label: option("--label") ?? "bundled", out: option("--out"), seconds: option("--seconds").flatMap(Double.init) ?? 3, speeds: (option("--speeds") ?? "800,3000").split(separator: ",").compactMap { Double($0) }) ? 0 : 1)
+}
+
+if args.first == "--news-long" {
+    exit(NewsLongSession.run(sizes: (option("--sizes") ?? "300,600,900").split(separator: ",").compactMap { Int($0) }) ? 0 : 1)
+}
+
+if args.first == "--news-docs" {
+    exit(NewsDocumentMemory.run() ? 0 : 1)
+}
+
+if args.first == "--news-gate" {
+    exit(NewsGateScene.run(out: option("--out"), peaks: (option("--velocity") ?? "6000,12000,20000").split(separator: ",").compactMap { Double($0) }, chatOnly: args.contains("--chat-only"), newsOnly: args.contains("--news-only")) ? 0 : 1)
+}
+
 if args.first == "--normal-use" {
     exit(NormalUseScene.run() ? 0 : 1)
 }
@@ -159,8 +190,12 @@ if args.first == "--chat-search-checks" {
     exit(ChatOpenScene.searchChecks(shots: option("--shots"), cycles: option("--cycles").flatMap(Int.init) ?? 5) ? 0 : 1)
 }
 
-if args.first == "--chat-input-typing-checks" {
-    exit(ChatInputTypingScene.run() ? 0 : 1)
+if args.first == "--chat-composer-send-bench" {
+    exit(ChatComposerSendBench.run() ? 0 : 1)
+}
+
+if args.first == "--chat-input-typing-checks" || args.first == "--chat-input-typing-bench" {
+    exit(ChatInputTypingScene.run(benchmark: args.first == "--chat-input-typing-bench", formatted: args.contains("--formatted")) ? 0 : 1)
 }
 
 if args.first == "--chat-input-accessory-checks" {
@@ -227,6 +262,10 @@ if args.first == "--chat-pagination-glide" {
         exit(1)
     }
     exit(ChatPaginationGlide.run(pagination) ? 0 : 1)
+}
+
+if args.first == "--chat-projection-bench" {
+    exit(ChatHistoryScene.projectionBench(printRows: args.contains("--rows")) ? 0 : 1)
 }
 
 if let i = args.firstIndex(of: "--chat-update-bench") {

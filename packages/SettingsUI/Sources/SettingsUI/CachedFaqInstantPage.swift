@@ -110,11 +110,7 @@ func faqSearchableItems<Context: AccountContextProtocol>(context: Context) -> Si
                                             let item = SettingsSearchableItem<Context>(id: .faq(index), title: text.plainText, alternate: [], icon: .faq, breadcrumbs: [L.accountSettings.faq, currentSection], present: { context, _, present in
                                                 AppActions.perform(.settingsOpenInstantView, context, (url, webPage, anchor))
                                             })
-                                            if index == 1 {
-                                                results.insert(item, at: 0)
-                                            } else {
-                                                results.append(item)
-                                            }
+                                            results.append(item)
                                         }
                                     }
                                 }

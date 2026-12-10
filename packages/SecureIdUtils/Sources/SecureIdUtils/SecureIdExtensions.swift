@@ -1,13 +1,14 @@
 import Foundation
 import Cocoa
+import IdentifiedEquatable
 import TelegramCore
 import Postbox
 import SwiftSignalKit
 import Localization
 
-extension UpdateTwoStepVerificationPasswordResult : @retroactive Equatable {
-    public static func ==(lhs: UpdateTwoStepVerificationPasswordResult, rhs: UpdateTwoStepVerificationPasswordResult) -> Bool {
-        switch lhs {
+extension UpdateTwoStepVerificationPasswordResult : @retroactive Equatable, @retroactive ValueEquatable {
+    public func isValueEqual(to rhs: UpdateTwoStepVerificationPasswordResult) -> Bool {
+        switch self {
         case .none:
             if case .none = rhs {
                 return true

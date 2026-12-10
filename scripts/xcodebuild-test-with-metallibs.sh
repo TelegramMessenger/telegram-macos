@@ -18,7 +18,20 @@ for index in "${!arguments[@]}"; do
         -workspace) workspace="${arguments[$((index + 1))]}" ;;
     esac
 done
-xcodebuild build-for-testing ${plugin_flags[@]+"${plugin_flags[@]}"} ${resolution_flags[@]+"${resolution_flags[@]}"} "$@"
+build_arguments=()
+skip_value=false
+for argument in "$@"; do
+    if $skip_value; then
+        skip_value=false
+        continue
+    fi
+    if [[ "$argument" = "-resultBundlePath" ]]; then
+        skip_value=true
+        continue
+    fi
+    build_arguments+=("$argument")
+done
+xcodebuild build-for-testing ${plugin_flags[@]+"${plugin_flags[@]}"} ${resolution_flags[@]+"${resolution_flags[@]}"} ${build_arguments[@]+"${build_arguments[@]}"}
 if [[ -z "$derived_data" && -n "$workspace" ]]; then
     [[ "$workspace" = /* ]] || workspace="$(pwd)/$workspace"
     root="$(defaults read com.apple.dt.Xcode IDECustomDerivedDataLocation 2>/dev/null || echo "$HOME/Library/Developer/Xcode/DerivedData")"

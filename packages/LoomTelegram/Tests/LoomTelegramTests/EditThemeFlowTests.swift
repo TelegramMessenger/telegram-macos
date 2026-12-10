@@ -12,7 +12,7 @@ final class EditThemeFlowTests: XCTestCase {
             "ready": .bool(true),
             "title": .string("Evening Theme"),
             "slug": .string("evening"),
-            "prefix": .string("t.me/addtheme/"),
+            "linkPrefix": .string("t.me/"),
             "hasFile": .bool(false),
             "revision": .int(0),
             "dark": .bool(false)
@@ -20,6 +20,7 @@ final class EditThemeFlowTests: XCTestCase {
         var updateData: ((Value) -> Void)?
         var checks: [String: (Value) -> Void] = [:]
         var cancelledChecks: [String] = []
+        var incomingPreviewText: String?
 
         init() throws {
             let libraries = LoomTelegramLibraries.registry()
@@ -33,6 +34,13 @@ final class EditThemeFlowTests: XCTestCase {
                 guard let self else { return {} }
                 updateData = update
                 update(.record(data))
+                return {}
+            }
+            libraries.implementSource("editTheme.preparePreview") { [weak self] args, _, update in
+                if case let .record(copy) = args[0] {
+                    self?.incomingPreviewText = copy["incoming"]?.asString
+                }
+                update(.bool(!args[0].isNull))
                 return {}
             }
             libraries.implementSource("editTheme.checkSlug") { [weak self] args, _, update in
@@ -104,7 +112,10 @@ final class EditThemeFlowTests: XCTestCase {
     func testOpensWithCloudValuesAndLivePreviewRows() throws {
         let editor = try Editor()
         XCTAssertEqual(editor.find("input_title")?.style.text, "Evening Theme")
-        XCTAssertEqual(editor.find("input_slug")?.style.text, "evening")
+        let slug = try XCTUnwrap(editor.find("input_slug"))
+        XCTAssertEqual(slug.style.text, "evening")
+        XCTAssertEqual(slug.style.prefix, "t.me/addtheme/")
+        XCTAssertEqual(slug.style.limit, 64 - "t.me/addtheme/".utf16.count)
         XCTAssertEqual(editor.find("editorPreview")?.kind, .media)
         XCTAssertEqual(editor.find("editorPreview")?.style.image, "editThemePreview:0")
         XCTAssertEqual(editor.runtime.document.meta["headerContentInset"], .int(56))
@@ -168,6 +179,12 @@ final class EditThemeFlowTests: XCTestCase {
 
     func testPaletteResultRefreshesPreviewWithoutDisplayingThePathOrReseedingDraft() throws {
         let editor = try Editor()
+        let previewKey = "AppearanceSettings.ChatPreview.FirstText"
+        XCTAssertEqual(editor.incomingPreviewText, previewKey)
+        editor.runtime.environment = DefaultEnvironment(strings: [previewKey: "Updated translation"])
+        editor.runtime.refreshEnvironment()
+        editor.flush()
+        XCTAssertEqual(editor.incomingPreviewText, previewKey)
         try editor.edit("title", "")
         try editor.edit("slug", "custom")
         try editor.tap("uploadFile")
@@ -178,6 +195,7 @@ final class EditThemeFlowTests: XCTestCase {
         try XCTUnwrap(editor.updateData)(.record(editor.data))
         try editor.reply("palettePicked", "applied")
         XCTAssertEqual(editor.find("editorPreview")?.style.image, "editThemePreview:1")
+        XCTAssertEqual(editor.incomingPreviewText, "Updated translation")
         func texts(in element: Element) -> [String] {
             (element.kind == .text ? [element.style.text] : []) + element.children.flatMap { texts(in: $0) }
         }

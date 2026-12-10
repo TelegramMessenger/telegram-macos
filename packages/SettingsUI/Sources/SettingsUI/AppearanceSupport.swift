@@ -16,10 +16,6 @@ import LocalAnimations
 import TelegramIconsTheme
 import FoundationUtils
 import TelegramMediaUtils
-import TelegramLinks
-import ChatHistoryModel
-import FilePanels
-import WallpaperUI
 import AppAnalytics
 
 public func generateSingleColorImage(size: CGSize, color: NSColor) -> CGImage? {

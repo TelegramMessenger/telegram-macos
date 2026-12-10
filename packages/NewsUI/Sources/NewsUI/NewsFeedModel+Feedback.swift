@@ -31,7 +31,13 @@ extension NewsFeedModel {
     func postSwipeAction(_ action: NewsPostSwipeAction, post: NewsPost) {
         switch action {
         case .interesting:
+            if updateFeedback({ $0.unlike(post.identity) }) {
+                NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .default)
+                return
+            }
+            guard updateFeedback({ $0.like(post.identity) }) else { return }
             castVote(.like, messageId: post.messageId)
+            NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .default)
             showModalText(for: context.window, text: L.news.controllerMoreSimilar)
         case .notInterested:
             notInterested(post)
@@ -39,13 +45,17 @@ extension NewsFeedModel {
     }
 
     func notInterested(_ post: NewsPost) {
-        guard updateFeedback({ $0.beginNotInterested(post.identity) }) else {
+        guard updateFeedback({ state in
+            guard state.beginNotInterested(post.identity) else { return false }
+            _ = state.unlike(post.identity)
+            return true
+        }) else {
             return
         }
         dislikedMessageIds[post.identity] = post.messageId
         castVote(.dislike, messageId: post.messageId)
         NSHapticFeedbackManager.defaultPerformer.perform(.generic, performanceTime: .default)
-        afterFeedbackDelay(NewsFeedbackTiming.fadeOut, { [weak self] in
+        let showPanel: () -> Void = { [weak self] in
             let now = CACurrentMediaTime()
             self?.updateState { current in
                 var current = current
@@ -55,27 +65,42 @@ extension NewsFeedModel {
                 }
                 return current
             }
-        })
+        }
+        if post.isReaderPresentation {
+            showPanel()
+        } else {
+            afterFeedbackDelay(NewsFeedbackTiming.fadeOut, showPanel)
+        }
     }
 
-    func undoFeedback(_ post: NewsPost) {
+    func undoFeedback(_ post: NewsPost, appears: Bool = true) {
         guard updateFeedback({ $0.beginUndo(post.identity) }) else {
             return
         }
         if let messageId = dislikedMessageIds.removeValue(forKey: post.identity) {
             castVote(.like, messageId: messageId)
         }
-        afterFeedbackDelay(NewsFeedbackTiming.fadeOut, { [weak self] in
+        let restorePost: () -> Void = { [weak self] in
             let now = CACurrentMediaTime()
             self?.updateState { current in
                 var current = current
                 if current.feedback.finishUndo(post.identity, channel: post.peer.id) {
                     current.postAppearTimes = NewsFeedbackTiming.pruned(current.postAppearTimes, now: now)
                     current.postAppearTimes[post.identity] = now
+                    if appears {
+                        current.morphRestored.remove(post.identity)
+                    } else {
+                        current.morphRestored.insert(post.identity)
+                    }
                 }
                 return current
             }
-        })
+        }
+        if post.isReaderPresentation {
+            restorePost()
+        } else {
+            afterFeedbackDelay(NewsFeedbackTiming.fadeOut, restorePost)
+        }
     }
 
     func chooseFeedback(_ post: NewsPost, choice: NewsPostFeedbackChoice) {

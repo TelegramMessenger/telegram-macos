@@ -1,5 +1,6 @@
 import Cocoa
 import FoundationUtils
+import IdentifiedEquatable
 import TGUIKit
 import TelegramCore
 import SwiftSignalKit
@@ -9,9 +10,7 @@ import TelegramTheme
 import TelegramUtils
 import Localization
 import InputDataUI
-import AlertsUI
-import LocalAnimations
-import ChatUI
+import ModalAlerts
 import InlineStickerLayer
 import AppAnalytics
 import LoomCore
@@ -239,15 +238,15 @@ public final class StoryMediaView : View {
     }
 }
 
-private struct StoryReferenceEntry : Comparable, Identifiable {
+private struct StoryReferenceEntry : ValueComparable, Identifiable {
     var index: Int
     var story: EngineStoryItem
     
     var stableId: AnyHashable {
         return story.id
     }
-    static func <(lhs: StoryReferenceEntry, rhs: StoryReferenceEntry) -> Bool {
-        return lhs.index < rhs.index
+    func isValueLess(than rhs: StoryReferenceEntry) -> Bool {
+        return self.index < rhs.index
     }
 }
 
@@ -325,14 +324,14 @@ public final class StoryMediaController<Context: AccountContextProtocol> : Teleg
         let isArchived = self.isArchived
         let accountPeerId = context.peerId
         let panel = statePromise.get() |> map { state in
-            let selection = state.selected?.map(\.id).sorted() ?? []
-            return StoryMediaLoomLibrary.panelRecord(selection: selection, archived: isArchived, onStage: state.onStage, access: state.access(accountPeerId), album: state.selectedCollection != State.Collection.all.stableId, hasItems: state.state.map { !$0.items.isEmpty } ?? false, ink: state.profileTheme?.textColor, tint: state.profileTheme?.backgroundColor)
+            let selection = state.selected?.map(\.id) ?? []
+            return StoryMediaLoomLibrary.panelRecord(selection: selection, archived: isArchived, onStage: state.onStage, access: state.access(accountPeerId), selectedCollection: state.selectedCollection, itemCount: state.state?.items.count, ink: state.profileTheme?.textColor, tint: state.profileTheme?.backgroundColor)
         } |> distinctUntilChanged
         let bar = statePromise.get() |> map { state in
-            return StoryMediaLoomLibrary.barRecord(selecting: state.selected != nil, archived: isArchived, hasItems: state.state.map { !$0.items.isEmpty } ?? true)
+            return StoryMediaLoomLibrary.barRecord(selecting: state.selected != nil, archived: isArchived, itemCount: state.state?.items.count)
         } |> distinctUntilChanged
         let albums = statePromise.get() |> map { state in
-            let chips: [StoryMediaLoomLibrary.AlbumChip] = state.collections.map { collection in
+            let collections: [StoryMediaLoomLibrary.Collection] = state.collections.map { collection in
                 switch collection {
                 case .all:
                     return .all(selected: state.selectedCollection == collection.stableId)
@@ -342,7 +341,7 @@ public final class StoryMediaController<Context: AccountContextProtocol> : Teleg
                     return .add
                 }
             }
-            return StoryMediaLoomLibrary.albumsRecord(chips: chips, access: state.access(accountPeerId), shareable: state.peer?.addressName != nil, ink: state.profileTheme?.textColor)
+            return StoryMediaLoomLibrary.albumsRecord(collections: collections, access: state.access(accountPeerId), hasAddress: state.peer?.addressName != nil, ink: state.profileTheme?.textColor)
         } |> distinctUntilChanged
         var actions = StoryMediaLoomLibrary.Actions(showPanel: { [weak self] visible in
             guard let self else { return }
@@ -706,7 +705,7 @@ public final class StoryMediaController<Context: AccountContextProtocol> : Teleg
         
         let foldersLimit = context.appConfiguration.getGeneralValue("stories_albums_limit", orElse: 16)
         
-        items.append(ContextMenuItem(L.chat.contextEdit1, handler: select, itemImage: MenuAnimation.menu_edit.value))
+        items.append(ContextMenuItem(L.chat.contextEdit1, handler: select, itemImage: LoomAppMenuHooks.menuAnimationIcon("menu_edit")))
         
         if state.access(context.peerId), !self.isArchived, foldersLimit > state.folderCount {
             items.append(ContextSeparatorItem())
@@ -715,7 +714,7 @@ public final class StoryMediaController<Context: AccountContextProtocol> : Teleg
                 handler: { [weak self] in
                     self?.addCollection(nil)
                 },
-                itemImage: MenuAnimation.menu_add.value
+                itemImage: LoomAppMenuHooks.menuAnimationIcon("menu_add")
             ))
         }
 
@@ -835,178 +834,17 @@ public final class StoryMediaController<Context: AccountContextProtocol> : Teleg
         }
 
         let maxPinLimit = context.appConfiguration.getGeneralValue("stories_pinned_to_top_count_max", orElse: 3)
-        
-        
-        let renameCollection:(State.Collection)->Void = { [weak self] collection in
-        
-            guard let self else {
-                return
-            }
-            
-            switch collection {
-            case let .collection(value):
-                guard self.acceptsCollectionMutation, self.collectionMutationOperationId == nil, let window = self.window else { return }
-                let generation = self.collectionMutationGeneration
-                guard let environment = (context as? LoomUIContextProviding)?.loomUI, let controller = StoryAlbumNamePrompt.controller(StoryAlbumNamePrompt.rename, text: value.title, environment: environment, account: context, completion: { [weak self, weak window] text in
-                    guard let self, window != nil, self.collectionMutationGeneration == generation else {
-                        return
-                    }
-                    self.updateCollection(id: value.id, title: text)
-                }) else { return }
-                showModal(with: controller, for: window, animationType: .scaleCenter)
-
-            default:
-                break
-            }
-        }
-        
-        let share:(State.Collection)->Void = { [weak self] collection in
-            guard let self else {
-                return
-            }
-            switch collection {
-            case let .collection(value):
-                let peer = self.stateValue.with { $0.peer }
-                if let address = peer?._asPeer().addressName, let window = self.window {
-                    AppActions.perform(.storiesShowShareLink, context, (context.meUrlPrefix + "\(address)/a/\(value.id)", window))
-                }
-            default:
-                break
-            }
-        }
-        
-        
-        let addToCollection:(State.Collection, StoryListContextState.Item?)->Void = { [weak self] collection, story in
-            guard let self, self.acceptsCollectionMutation, self.collectionMutationOperationId == nil, let window = self.window else { return }
-            switch collection {
-            case let .collection(value):
-                guard self.collectionsContexts[value.id] != nil else { return }
-                if let story {
-                    guard story.id.peerId == peerId, story.id.id == story.storyItem.id else {
-                        alert(for: window, info: L.unscoped.unknownError)
-                        return
-                    }
-                    let contains = self.stateValue.with { $0.contains(collectionId: value.id, story: story.storyItem) }
-                    self.updateCollectionStories(id: value.id, added: contains ? [] : [story.storyItem], removed: contains ? [story.id.id] : [], successText: contains ? L.storyMedia.albumAlertRemoved(value.title) : L.storyMedia.albumAlertAdded(value.title))
-                } else {
-                    let generation = self.collectionMutationGeneration
-                    var submitted = false
-                    guard let controller = SelectStoryModalController(context: context, window: window, folderId: value.id, peerId: peerId, listContext: self.peerListContext, albumContext: self.collectionsContexts[value.id], callback: { [weak self] selected, unselected in
-                        guard let self, self.acceptsCollectionMutation, self.collectionMutationGeneration == generation, !submitted else { return }
-                        submitted = true
-                        self.updateCollectionStories(id: value.id, added: selected, removed: unselected.map(\.id), successText: nil)
-                    }) else { return }
-                    showModal(with: controller, for: window)
-                }
-            default:
-                break
-            }
-        }
 
         self.setCenterTitle(isArchived ? L.storyMedia.titleArchive : peerId == context.peerId ? L.storyMedia.titleMyStories : "")
-        
+
         let setProfileStories: ([Int32: EngineStoryItem], Set<StoryId>?, Bool) -> Void = { [weak self] stories, selected, single in
-            guard let self, self.acceptsStoryProfileChanges, self.profileStoriesOperationId == nil,
-                  self.pinStoriesOperationId == nil, self.deleteStoriesOperationId == nil, !stories.isEmpty else { return }
-            let operationId = UUID()
-            self.profileStoriesOperationId = operationId
-            let requestDisposable = MetaDisposable()
-            self.profileStoriesDisposable.set(requestDisposable)
-            let signal = context.engine.messages.updateStoriesArePinned(peerId: peerId, ids: stories, isPinned: isArchived)
-            |> deliverOnMainQueue
-            |> afterDisposed { [weak self] in
-                if self?.profileStoriesOperationId == operationId { self?.profileStoriesOperationId = nil }
-            }
-            requestDisposable.set(showModalProgress(signal: signal, for: context.window).start(error: { [weak self] _ in
-                guard let self, self.acceptsStoryProfileChanges, self.profileStoriesOperationId == operationId else { return }
-                alert(for: context.window, info: L.unscoped.unknownError)
-            }, completed: { [weak self] in
-                guard let self, self.acceptsStoryProfileChanges, self.profileStoriesOperationId == operationId else { return }
-                if let selected {
-                    self.updateState { current in
-                        var current = current
-                        if let currentSelection = current.selected {
-                            current.selected = currentSelection.subtracting(selected)
-                        }
-                        return current
-                    }
-                    guard self.acceptsStoryProfileChanges, self.profileStoriesOperationId == operationId else { return }
-                    if self.stateValue.with({ $0.selected?.isEmpty == true }) {
-                        self.toggleSelection()
-                    }
-                }
-                guard self.acceptsStoryProfileChanges, self.profileStoriesOperationId == operationId else { return }
-                let text: String
-                let title: String?
-                if isArchived {
-                    text = peerId.namespace == Namespaces.Peer.CloudChannel ? L.story.tooltipSavedToProfileChannel : L.story.tooltipSavedToProfile
-                    title = single ? L.story.tooltipSavedTitle : nil
-                } else {
-                    text = peerId.namespace == Namespaces.Peer.CloudChannel ? L.story.tooltipRemovedFromProfileChannel : L.story.tooltipRemovedFromProfile
-                    title = single ? L.story.tooltipRemovedTitle : nil
-                }
-                showModalText(for: context.window, text: text, title: title)
-            }))
+            self?.applyProfileStories(stories, selected: selected, single: single)
         }
-
         let pinStories: ([Int32], String, Set<StoryId>?) -> Void = { [weak self] ids, text, selected in
-            guard let self, self.acceptsStoryPinning, self.pinStoriesOperationId == nil, self.profileStoriesOperationId == nil, self.deleteStoriesOperationId == nil else { return }
-            guard ids.count <= maxPinLimit else {
-                showModalText(for: context.window, text: L.storyMedia.tooltipLimit(Int(maxPinLimit)))
-                return
-            }
-            let operationId = UUID()
-            self.pinStoriesOperationId = operationId
-            let requestDisposable = MetaDisposable()
-            self.pinStoriesDisposable.set(requestDisposable)
-            let signal = context.engine.messages.updatePinnedToTopStories(peerId: peerId, ids: ids)
-            |> deliverOnMainQueue
-            |> afterDisposed { [weak self] in
-                if self?.pinStoriesOperationId == operationId { self?.pinStoriesOperationId = nil }
-            }
-            requestDisposable.set(showModalProgress(signal: signal, for: context.window).start(error: { [weak self] _ in
-                guard let self, self.acceptsStoryPinning, self.pinStoriesOperationId == operationId else { return }
-                alert(for: context.window, info: L.unscoped.unknownError)
-            }, completed: { [weak self] in
-                guard let self, self.acceptsStoryPinning, self.pinStoriesOperationId == operationId else { return }
-                self.updateState { current in
-                    var current = current
-                    for collectionId in current.collectionStates.keys {
-                        current.collectionStates[collectionId]?.pinnedIds = ids
-                    }
-                    if let selected, let currentSelection = current.selected {
-                        current.selected = currentSelection.subtracting(selected)
-                    }
-                    return current
-                }
-                guard self.acceptsStoryPinning, self.pinStoriesOperationId == operationId else { return }
-                if selected != nil, self.stateValue.with({ $0.selected?.isEmpty == true }) {
-                    self.toggleSelection()
-                }
-                guard self.acceptsStoryPinning, self.pinStoriesOperationId == operationId else { return }
-                showModalText(for: context.window, text: text)
-            }))
+            self?.applyPinStories(ids, text: text, selected: selected, maxPinLimit: maxPinLimit)
         }
-
         let deleteStories: ([Int32], (() -> Void)?) -> Void = { [weak self] ids, completion in
-            guard let self, self.acceptsStoryDeletion, self.deleteStoriesOperationId == nil, self.profileStoriesOperationId == nil, self.pinStoriesOperationId == nil, !ids.isEmpty else { return }
-            let operationId = UUID()
-            self.deleteStoriesOperationId = operationId
-            let requestDisposable = MetaDisposable()
-            self.deleteStoriesDisposable.set(requestDisposable)
-            let signal = context.engine.messages.deleteStories(peerId: peerId, ids: ids)
-            |> deliverOnMainQueue
-            |> afterDisposed { [weak self] in
-                if self?.deleteStoriesOperationId == operationId { self?.deleteStoriesOperationId = nil }
-            }
-            requestDisposable.set(showModalProgress(signal: signal, for: context.window).start(error: { [weak self] _ in
-                guard let self, self.acceptsStoryDeletion, self.deleteStoriesOperationId == operationId else { return }
-                alert(for: context.window, info: L.unscoped.unknownError)
-            }, completed: { [weak self] in
-                guard let self, self.acceptsStoryDeletion, self.deleteStoriesOperationId == operationId else { return }
-                _ = showModalSuccess(for: context.window, icon: theme.icons.successModalProgress, delay: 3).startStandalone()
-                completion?()
-            }))
+            self?.applyDeleteStories(ids, completion: completion)
         }
 
         let arguments = Arguments(context: context, standalone: standalone, isArchive: isArchived, isMy: peerId == context.peerId || isArchived, openStory: { [weak self] initialId in
@@ -1016,12 +854,10 @@ public final class StoryMediaController<Context: AccountContextProtocol> : Teleg
                 StoriesAppActions.showListStoryObserved(context, list, peerId, initialId, analyticsContext: origin)
             }
         }, toggleSelected: { [weak self] storyId in
-            
             let value = self?.stateValue.with { $0.selected != nil }
             if value == false {
                 self?.parentToggleSelection?()
             }
-            
             self?.updateState { current in
                 var current = current
                 if var selected = current.selected {
@@ -1039,20 +875,7 @@ public final class StoryMediaController<Context: AccountContextProtocol> : Teleg
         }, showArchive: { [weak self] in
             self?.openArchive()
         }, archiveSelected: { [weak self] in
-            guard let self, self.acceptsStoryProfileChanges, self.profileStoriesOperationId == nil,
-                  self.pinStoriesOperationId == nil, self.deleteStoriesOperationId == nil else { return }
-            let state = self.stateValue.with { $0 }
-            guard let selected = state.selected, !selected.isEmpty else { return }
-            let list = (state.state?.items ?? []) + (state.mainState?.items ?? [])
-            var stories: [Int32: EngineStoryItem] = [:]
-            for selectedId in selected {
-                guard selectedId.peerId == peerId, let story = list.first(where: { $0.id == selectedId }) else {
-                    alert(for: context.window, info: L.unscoped.unknownError)
-                    return
-                }
-                stories[story.storyItem.id] = story.storyItem
-            }
-            setProfileStories(stories, selected, false)
+            self?.archiveSelectedStories()
         }, toggleStory: { story in
             setProfileStories([story.id: story], nil, true)
         }, deleteStory: { story in
@@ -1060,25 +883,7 @@ public final class StoryMediaController<Context: AccountContextProtocol> : Teleg
                 deleteStories([story.id], nil)
             })
         }, deleteSelected: { [weak self] ids, message, button in
-            guard let self, self.acceptsStoryDeletion, !ids.isEmpty else { return }
-            let generation = self.deleteStoriesConfirmationGeneration
-            verifyAlert_button(for: context.window, information: message, ok: button, successHandler: { [weak self] _ in
-                guard let self, self.deleteStoriesConfirmationGeneration == generation else { return }
-                deleteStories(ids, { [weak self] in
-                    guard let self else { return }
-                    self.updateState { current in
-                        var current = current
-                        if let selected = current.selected {
-                            current.selected = Set(selected.filter { !ids.contains($0.id) })
-                        }
-                        return current
-                    }
-                    if self.stateValue.with({ $0.selected?.isEmpty == true }) {
-                        self.toggleSelection()
-                    }
-                })
-            })
-
+            self?.confirmDeleteSelectedStories(ids: ids, message: message, button: button, deleteStories: deleteStories)
         }, togglePinned: { [weak self] story in
             guard let self, let state = self.stateValue.with({ $0.mainState }) else { return }
             var pinned = state.pinnedIds
@@ -1111,107 +916,26 @@ public final class StoryMediaController<Context: AccountContextProtocol> : Teleg
                     return current
                 }
             }
-            
             self?.parentController?.currentMainPage?(self?.parentController?.genericView.mainTable, true, true)
-        }, addToCollection: { collection, story in
-    //        let state = stateValue.with { $0 }
-    //        let collection = state.collections.first(where: { $0.stableId == state.selectedCollection }) ?? .all
-            addToCollection(collection, story)
-        }, renameCollection: { collection in
-            renameCollection(collection)
-        }, shareCollection: { collection in
-            share(collection)
+        }, addToCollection: { [weak self] collection, story in
+            self?.handleAddToCollection(collection, story: story)
+        }, renameCollection: { [weak self] collection in
+            self?.handleRenameCollection(collection)
+        }, shareCollection: { [weak self] collection in
+            self?.handleShareCollection(collection)
         }, state: { [weak self] in
             let state = self?.stateValue.with { $0 }
             return state
         })
-        
+
         let foldersLimit = context.appConfiguration.getGeneralValue("stories_albums_limit", orElse: 16)
 
-        let stateSignal = listContext.state |> deliverOnMainQueue
-        let peer = context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId))
-        
-        
-        actionsDisposable.add(combineLatest(queue: .mainQueue(), stateSignal, peer).start(next: { [weak self] state, peer in
-            
-            guard let self else {
-                return
-            }
-            
-            let prevCollections = self.stateValue.with { $0.collections }
-            
-            self.updateState { current in
-                var current = current
-                current.collectionStates[State.Collection.all.stableId] = state
-                current.peer = peer
-                if !isArchived {
-                    let validFolderIds = Set(state.availableFolders.map(\.id))
-                    current.collectionStates = current.collectionStates.filter { key, _ in
-                        key == State.Collection.all.stableId || validFolderIds.contains(key)
-                    }
-                    current.collections = []
-                    if !state.availableFolders.isEmpty {
-                        current.collections = [.all] + state.availableFolders.map { .collection(value: $0) }
-                        if current.access(context.peerId), current.folderCount < foldersLimit  {
-                            current.collections.append(.add)
-                        }
-                    }
-                    if !current.collections.contains(where: { $0.stableId == current.selectedCollection }) {
-                        current.selectedCollection = State.Collection.all.stableId
-                    }
-                }
-                return current
-            }
-            let currentCollections = self.stateValue.with { $0.collections }
+        let stateSignal: Signal<StoryListContextState, NoError> = listContext.state |> deliverOnMainQueue
+        let peerSignal: Signal<EnginePeer?, NoError> = context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId))
+        let combinedState = combineLatest(queue: .mainQueue(), stateSignal, peerSignal)
 
-            if prevCollections != currentCollections {
-                let previewsSignal = PeerStoryListContext.folderPreviews(peerId: peerId, account: context.account) |> deliverOnPrepareQueue
-                self.actionsDisposable.add(previewsSignal.startStrict(next: { [weak self] value in
-                    self?.updateState { current in
-                        var current = current
-                        current.previews = .init(peer: value.peer, folder: value.1.map {
-                            .init(folder: $0.folder, item: $0.item)
-                        })
-                        return current
-                    }
-                }))
-            }
-            
-            if state.totalCount > 0 {
-                self.setCenterStatus(L.chatList.archiveStoryCount(state.totalCount).lowercased())
-            } else {
-                self.setCenterStatus(nil)
-            }
-            
-            var validKeys:Set<Int64> = Set()
-            
-            for collection in state.availableFolders {
-                if self.collectionsContexts[collection.id] == nil {
-                    let value = PeerStoryListContext(account: context.account, peerId: peerId, isArchived: self.isArchived, folderId: collection.id)
-                    
-                    self.collectionsContexts[collection.id] = value
-                    self.collectionsDisposable.set(value.state.start(next: { [weak self] state in
-                        self?.updateState { current in
-                            var current = current
-                            current.collectionStates[collection.id] = state
-                            return current
-                        }
-                    }), forKey: collection.id)
-                }
-                validKeys.insert(collection.id)
-            }
-            
-            var removeKeys:Set<Int64> = Set()
-            for (key, _) in self.collectionsContexts {
-                if !validKeys.contains(key) {
-                    removeKeys.insert(key)
-                }
-            }
-            for key in removeKeys {
-                self.collectionsContexts.removeValue(forKey: key)
-                self.collectionsDisposable.set(nil, forKey: key)
-            }
-            
+        actionsDisposable.add(combinedState.start(next: { [weak self] state, peer in
+            self?.applyStoryMediaListUpdate(state: state, peer: peer, foldersLimit: foldersLimit)
         }))
 
 
@@ -1241,7 +965,8 @@ public final class StoryMediaController<Context: AccountContextProtocol> : Teleg
             self.gridController = controller
         }
 
-        actionsDisposable.add((statePromise.get() |> deliverOnMainQueue).start(next: { [weak self] state in
+        let mainStatePromise: Signal<State, NoError> = statePromise.get() |> deliverOnMainQueue
+        actionsDisposable.add(mainStatePromise.start(next: { [weak self] state in
             if state.state?.isCacheRead == true {
                 self?.gridController?.loomView?.updateNow()
                 self?.readyOnce()
@@ -1250,6 +975,295 @@ public final class StoryMediaController<Context: AccountContextProtocol> : Teleg
             self?.onSelectionChanged?(state.selected != nil)
         }))
         
+    }
+
+    private func handleRenameCollection(_ collection: State.Collection) {
+        let context = self.context
+        switch collection {
+        case let .collection(value):
+            guard self.acceptsCollectionMutation, self.collectionMutationOperationId == nil, let window = self.window else { return }
+            let generation = self.collectionMutationGeneration
+            guard let environment = (context as? LoomUIContextProviding)?.loomUI, let controller = StoryAlbumNamePrompt.controller(StoryAlbumNamePrompt.rename, text: value.title, environment: environment, account: context, completion: { [weak self, weak window] text in
+                guard let self, window != nil, self.collectionMutationGeneration == generation else {
+                    return
+                }
+                self.updateCollection(id: value.id, title: text)
+            }) else { return }
+            showModal(with: controller, for: window, animationType: .scaleCenter)
+        default:
+            break
+        }
+    }
+
+    private func handleShareCollection(_ collection: State.Collection) {
+        let context = self.context
+        switch collection {
+        case let .collection(value):
+            let peer = self.stateValue.with { $0.peer }
+            if let address = peer?._asPeer().addressName, let window = self.window {
+                AppActions.perform(.storiesShowShareLink, context, (context.meUrlPrefix + "\(address)/a/\(value.id)", window))
+            }
+        default:
+            break
+        }
+    }
+
+    private func handleAddToCollection(_ collection: State.Collection, story: StoryListContextState.Item?) {
+        let context = self.context
+        let peerId = self.peerId
+        guard self.acceptsCollectionMutation, self.collectionMutationOperationId == nil, let window = self.window else { return }
+        switch collection {
+        case let .collection(value):
+            guard self.collectionsContexts[value.id] != nil else { return }
+            if let story {
+                guard story.id.peerId == peerId, story.id.id == story.storyItem.id else {
+                    alert(for: window, info: L.unscoped.unknownError)
+                    return
+                }
+                let contains = self.stateValue.with { $0.contains(collectionId: value.id, story: story.storyItem) }
+                self.updateCollectionStories(id: value.id, added: contains ? [] : [story.storyItem], removed: contains ? [story.id.id] : [], successText: contains ? L.storyMedia.albumAlertRemoved(value.title) : L.storyMedia.albumAlertAdded(value.title))
+            } else {
+                let generation = self.collectionMutationGeneration
+                var submitted = false
+                guard let controller = SelectStoryModalController(context: context, window: window, folderId: value.id, peerId: peerId, listContext: self.peerListContext, albumContext: self.collectionsContexts[value.id], callback: { [weak self] selected, unselected in
+                    guard let self, self.acceptsCollectionMutation, self.collectionMutationGeneration == generation, !submitted else { return }
+                    submitted = true
+                    self.updateCollectionStories(id: value.id, added: selected, removed: unselected.map(\.id), successText: nil)
+                }) else { return }
+                showModal(with: controller, for: window)
+            }
+        default:
+            break
+        }
+    }
+
+    private func applyProfileStories(_ stories: [Int32: EngineStoryItem], selected: Set<StoryId>?, single: Bool) {
+        let context = self.context
+        let peerId = self.peerId
+        let isArchived = self.isArchived
+        guard self.acceptsStoryProfileChanges, self.profileStoriesOperationId == nil,
+              self.pinStoriesOperationId == nil, self.deleteStoriesOperationId == nil, !stories.isEmpty else { return }
+        let operationId = UUID()
+        self.profileStoriesOperationId = operationId
+        let requestDisposable = MetaDisposable()
+        self.profileStoriesDisposable.set(requestDisposable)
+        let updateSignal = context.engine.messages.updateStoriesArePinned(peerId: peerId, ids: stories, isPinned: isArchived)
+        let mainSignal = updateSignal |> deliverOnMainQueue
+        let signal = mainSignal |> afterDisposed { [weak self] in
+            if self?.profileStoriesOperationId == operationId { self?.profileStoriesOperationId = nil }
+        }
+        requestDisposable.set(showModalProgress(signal: signal, for: context.window).start(error: { [weak self] _ in
+            guard let self, self.acceptsStoryProfileChanges, self.profileStoriesOperationId == operationId else { return }
+            alert(for: context.window, info: L.unscoped.unknownError)
+        }, completed: { [weak self] in
+            guard let self, self.acceptsStoryProfileChanges, self.profileStoriesOperationId == operationId else { return }
+            if let selected {
+                self.updateState { current in
+                    var current = current
+                    if let currentSelection = current.selected {
+                        current.selected = currentSelection.subtracting(selected)
+                    }
+                    return current
+                }
+                guard self.acceptsStoryProfileChanges, self.profileStoriesOperationId == operationId else { return }
+                if self.stateValue.with({ $0.selected?.isEmpty == true }) {
+                    self.toggleSelection()
+                }
+            }
+            guard self.acceptsStoryProfileChanges, self.profileStoriesOperationId == operationId else { return }
+            let text: String
+            let title: String?
+            if isArchived {
+                text = peerId.namespace == Namespaces.Peer.CloudChannel ? L.story.tooltipSavedToProfileChannel : L.story.tooltipSavedToProfile
+                title = single ? L.story.tooltipSavedTitle : nil
+            } else {
+                text = peerId.namespace == Namespaces.Peer.CloudChannel ? L.story.tooltipRemovedFromProfileChannel : L.story.tooltipRemovedFromProfile
+                title = single ? L.story.tooltipRemovedTitle : nil
+            }
+            showModalText(for: context.window, text: text, title: title)
+        }))
+    }
+
+    private func applyPinStories(_ ids: [Int32], text: String, selected: Set<StoryId>?, maxPinLimit: Int32) {
+        let context = self.context
+        let peerId = self.peerId
+        guard self.acceptsStoryPinning, self.pinStoriesOperationId == nil, self.profileStoriesOperationId == nil, self.deleteStoriesOperationId == nil else { return }
+        guard ids.count <= maxPinLimit else {
+            showModalText(for: context.window, text: L.storyMedia.tooltipLimit(Int(maxPinLimit)))
+            return
+        }
+        let operationId = UUID()
+        self.pinStoriesOperationId = operationId
+        let requestDisposable = MetaDisposable()
+        self.pinStoriesDisposable.set(requestDisposable)
+        let updateSignal = context.engine.messages.updatePinnedToTopStories(peerId: peerId, ids: ids)
+        let mainSignal = updateSignal |> deliverOnMainQueue
+        let signal = mainSignal |> afterDisposed { [weak self] in
+            if self?.pinStoriesOperationId == operationId { self?.pinStoriesOperationId = nil }
+        }
+        requestDisposable.set(showModalProgress(signal: signal, for: context.window).start(error: { [weak self] _ in
+            guard let self, self.acceptsStoryPinning, self.pinStoriesOperationId == operationId else { return }
+            alert(for: context.window, info: L.unscoped.unknownError)
+        }, completed: { [weak self] in
+            guard let self, self.acceptsStoryPinning, self.pinStoriesOperationId == operationId else { return }
+            self.updateState { current in
+                var current = current
+                for collectionId in current.collectionStates.keys {
+                    current.collectionStates[collectionId]?.pinnedIds = ids
+                }
+                if let selected, let currentSelection = current.selected {
+                    current.selected = currentSelection.subtracting(selected)
+                }
+                return current
+            }
+            guard self.acceptsStoryPinning, self.pinStoriesOperationId == operationId else { return }
+            if selected != nil, self.stateValue.with({ $0.selected?.isEmpty == true }) {
+                self.toggleSelection()
+            }
+            guard self.acceptsStoryPinning, self.pinStoriesOperationId == operationId else { return }
+            showModalText(for: context.window, text: text)
+        }))
+    }
+
+    private func applyDeleteStories(_ ids: [Int32], completion: (() -> Void)?) {
+        let context = self.context
+        let peerId = self.peerId
+        guard self.acceptsStoryDeletion, self.deleteStoriesOperationId == nil, self.profileStoriesOperationId == nil, self.pinStoriesOperationId == nil, !ids.isEmpty else { return }
+        let operationId = UUID()
+        self.deleteStoriesOperationId = operationId
+        let requestDisposable = MetaDisposable()
+        self.deleteStoriesDisposable.set(requestDisposable)
+        let deleteSignal = context.engine.messages.deleteStories(peerId: peerId, ids: ids)
+        let mainSignal = deleteSignal |> deliverOnMainQueue
+        let signal = mainSignal |> afterDisposed { [weak self] in
+            if self?.deleteStoriesOperationId == operationId { self?.deleteStoriesOperationId = nil }
+        }
+        requestDisposable.set(showModalProgress(signal: signal, for: context.window).start(error: { [weak self] _ in
+            guard let self, self.acceptsStoryDeletion, self.deleteStoriesOperationId == operationId else { return }
+            alert(for: context.window, info: L.unscoped.unknownError)
+        }, completed: { [weak self] in
+            guard let self, self.acceptsStoryDeletion, self.deleteStoriesOperationId == operationId else { return }
+            _ = showModalSuccess(for: context.window, icon: theme.icons.successModalProgress, delay: 3).startStandalone()
+            completion?()
+        }))
+    }
+
+    private func archiveSelectedStories() {
+        let context = self.context
+        let peerId = self.peerId
+        guard self.acceptsStoryProfileChanges, self.profileStoriesOperationId == nil,
+              self.pinStoriesOperationId == nil, self.deleteStoriesOperationId == nil else { return }
+        let state = self.stateValue.with { $0 }
+        guard let selected = state.selected, !selected.isEmpty else { return }
+        let list = (state.state?.items ?? []) + (state.mainState?.items ?? [])
+        var stories: [Int32: EngineStoryItem] = [:]
+        for selectedId in selected {
+            guard selectedId.peerId == peerId, let story = list.first(where: { $0.id == selectedId }) else {
+                alert(for: context.window, info: L.unscoped.unknownError)
+                return
+            }
+            stories[story.storyItem.id] = story.storyItem
+        }
+        self.applyProfileStories(stories, selected: selected, single: false)
+    }
+
+    private func confirmDeleteSelectedStories(ids: [Int32], message: String, button: String, deleteStories: @escaping ([Int32], (() -> Void)?) -> Void) {
+        let context = self.context
+        guard self.acceptsStoryDeletion, !ids.isEmpty else { return }
+        let generation = self.deleteStoriesConfirmationGeneration
+        verifyAlert_button(for: context.window, information: message, ok: button, successHandler: { [weak self] _ in
+            guard let self, self.deleteStoriesConfirmationGeneration == generation else { return }
+            deleteStories(ids, { [weak self] in
+                guard let self else { return }
+                self.updateState { current in
+                    var current = current
+                    if let selected = current.selected {
+                        current.selected = Set(selected.filter { !ids.contains($0.id) })
+                    }
+                    return current
+                }
+                if self.stateValue.with({ $0.selected?.isEmpty == true }) {
+                    self.toggleSelection()
+                }
+            })
+        })
+    }
+
+    private func applyStoryMediaListUpdate(state: StoryListContextState, peer: EnginePeer?, foldersLimit: Int32) {
+        let context = self.context
+        let peerId = self.peerId
+        let isArchived = self.isArchived
+        let prevCollections = self.stateValue.with { $0.collections }
+
+        self.updateState { current in
+            var current = current
+            current.collectionStates[State.Collection.all.stableId] = state
+            current.peer = peer
+            if !isArchived {
+                let validFolderIds = Set(state.availableFolders.map(\.id))
+                current.collectionStates = current.collectionStates.filter { key, _ in
+                    key == State.Collection.all.stableId || validFolderIds.contains(key)
+                }
+                current.collections = []
+                if !state.availableFolders.isEmpty {
+                    current.collections = [.all] + state.availableFolders.map { .collection(value: $0) }
+                    if current.access(context.peerId), current.folderCount < foldersLimit {
+                        current.collections.append(.add)
+                    }
+                }
+                if !current.collections.contains(where: { $0.stableId == current.selectedCollection }) {
+                    current.selectedCollection = State.Collection.all.stableId
+                }
+            }
+            return current
+        }
+        let currentCollections = self.stateValue.with { $0.collections }
+
+        if prevCollections != currentCollections {
+            let previewsSignal = PeerStoryListContext.folderPreviews(peerId: peerId, account: context.account) |> deliverOnPrepareQueue
+            self.actionsDisposable.add(previewsSignal.startStrict(next: { [weak self] value in
+                self?.updateState { current in
+                    var current = current
+                    current.previews = .init(peer: value.peer, folder: value.1.map {
+                        .init(folder: $0.folder, item: $0.item)
+                    })
+                    return current
+                }
+            }))
+        }
+
+        if state.totalCount > 0 {
+            self.setCenterStatus(L.chatList.archiveStoryCount(state.totalCount).lowercased())
+        } else {
+            self.setCenterStatus(nil)
+        }
+
+        var validKeys: Set<Int64> = Set()
+        for collection in state.availableFolders {
+            if self.collectionsContexts[collection.id] == nil {
+                let value = PeerStoryListContext(account: context.account, peerId: peerId, isArchived: self.isArchived, folderId: collection.id)
+                self.collectionsContexts[collection.id] = value
+                self.collectionsDisposable.set(value.state.start(next: { [weak self] state in
+                    self?.updateState { current in
+                        var current = current
+                        current.collectionStates[collection.id] = state
+                        return current
+                    }
+                }), forKey: collection.id)
+            }
+            validKeys.insert(collection.id)
+        }
+
+        var removeKeys: Set<Int64> = Set()
+        for (key, _) in self.collectionsContexts {
+            if !validKeys.contains(key) {
+                removeKeys.insert(key)
+            }
+        }
+        for key in removeKeys {
+            self.collectionsContexts.removeValue(forKey: key)
+            self.collectionsDisposable.set(nil, forKey: key)
+        }
     }
     
     public override func escapeKeyAction() -> KeyHandlerResult {

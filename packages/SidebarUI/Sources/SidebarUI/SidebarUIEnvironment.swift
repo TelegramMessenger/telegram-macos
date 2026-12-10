@@ -4,6 +4,15 @@ import TelegramContext
 import TelegramCore
 import Postbox
 import SwiftSignalKit
+import LoomUI
+
+public typealias SidebarFolderDropAppearance = (identity: AnyObject, selected: Bool, images: () -> [(CGImage?, CGImage?, CGImage?)])
+
+public protocol SidebarFolderDropTarget: AnyObject {
+    func update(_ sender: NSDraggingInfo) -> NSDragOperation
+    func perform(_ sender: NSDraggingInfo) -> Bool
+    func exit()
+}
 
 public struct SidebarState {
     public let tabs: [ChatListFilter]
@@ -34,6 +43,8 @@ public protocol SidebarUIEnvironment: AnyObject {
     var limits: SidebarLimits { get }
     var filterPredicates: Signal<(ChatListFilter?) -> ChatListFilterPredicate?, NoError> { get }
     func navigateToFilter(_ id: Int32)
+    var folderDropTypes: [NSPasteboard.PasteboardType] { get }
+    func makeFolderDropTarget(view: LoomView, targets: @escaping () -> [(ChatListFilter, String, [String])], appearance: @escaping (String, () -> [CGImage?]) -> SidebarFolderDropAppearance?, selectionFrame: @escaping () -> (ChatListFilter, NSRect)?) -> any SidebarFolderDropTarget
     func openPeerInfo(_ id: PeerId)
     func shareFolder(_ filter: ChatListFilter)
     func deleteSharedFolder(_ filter: ChatListFilter)

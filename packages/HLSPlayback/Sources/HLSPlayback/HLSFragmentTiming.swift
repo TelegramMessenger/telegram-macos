@@ -54,33 +54,27 @@ public enum HLSFragmentTiming {
 
     // `data`: the init segment followed by one media segment.
     public static func parse(_ data: Data) -> Info? {
-        return data.withUnsafeBytes { (buffer: UnsafeRawBufferPointer) -> Info? in
-            var reader = BoxReader(bytes: buffer)
-            return reader.parsePart()
-        }
+        return BoxReader(bytes: data).parsePart()
     }
 
     private struct BoxReader {
-        let bytes: UnsafeRawBufferPointer
-
-        init(bytes: UnsafeRawBufferPointer) {
-            self.bytes = bytes
-        }
+        let bytes: Data
 
         func u8(_ offset: Int) -> UInt8? {
             guard offset >= 0, offset < self.bytes.count else {
                 return nil
             }
-            return self.bytes[offset]
+            return self.bytes[self.bytes.startIndex + offset]
         }
 
         func u32(_ offset: Int) -> UInt32? {
-            guard offset >= 0, offset + 4 <= self.bytes.count else {
+            guard offset >= 0, offset <= self.bytes.count - 4 else {
                 return nil
             }
+            let index = self.bytes.startIndex + offset
             var value: UInt32 = 0
             for i in 0 ..< 4 {
-                value = (value << 8) | UInt32(self.bytes[offset + i])
+                value = (value << 8) | UInt32(self.bytes[index + i])
             }
             return value
         }
@@ -93,10 +87,11 @@ public enum HLSFragmentTiming {
         }
 
         func fourCC(_ offset: Int) -> String? {
-            guard offset >= 0, offset + 4 <= self.bytes.count else {
+            guard offset >= 0, offset <= self.bytes.count - 4 else {
                 return nil
             }
-            return String(bytes: self.bytes[offset ..< offset + 4], encoding: .isoLatin1)
+            let index = self.bytes.startIndex + offset
+            return String(bytes: self.bytes[index ..< index + 4], encoding: .isoLatin1)
         }
 
         // The boxes directly inside `range`, as (type, body range); nil when one runs past it.
@@ -130,7 +125,7 @@ public enum HLSFragmentTiming {
             return self.children(range)?.first(where: { $0.0 == type })?.1
         }
 
-        mutating func parsePart() -> Info? {
+        func parsePart() -> Info? {
             guard let top = self.children(0 ..< self.bytes.count) else {
                 return nil
             }
@@ -437,13 +432,13 @@ public enum HLSFragmentTiming {
 
     // Reads big-endian bits within a byte range.
     private struct BitReader {
-        let bytes: UnsafeRawBufferPointer
+        let bytes: Data
         let range: Range<Int>
         private var bitPosition = 0
 
-        init(bytes: UnsafeRawBufferPointer, range: Range<Int>) {
+        init(bytes: Data, range: Range<Int>) {
             self.bytes = bytes
-            self.range = range
+            self.range = (bytes.startIndex + range.lowerBound) ..< (bytes.startIndex + range.upperBound)
         }
 
         var remaining: Int {

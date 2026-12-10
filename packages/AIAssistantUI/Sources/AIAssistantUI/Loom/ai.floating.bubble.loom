@@ -1,18 +1,48 @@
 meta background = "clear"
 meta analytics = "ai.floating_bubble"
 meta acceptsFocus = false
+meta chrome = true
 
 import aiFloating
 
-state bubble = ["duck": false, "deform": false, "face": 0, "eager": false, "ring": false, "live": false, "unread": 0, "selected": 0, "snap": false, "busyHold": false] from aiFloating.bubble()
+enum Face { duck, sparkles, avatar, reply, busy }
+
+state bubble = [
+    "duck": false, "deform": false, "eagerness": 0, "live": false, "unread": 0, "selected": 0, "busyHold": false,
+    "faceInputs": ["duck": false, "eagerness": 0, "hasAvatar": false, "busy": false, "finishing": false, "hasBusyIndicator": false, "animated": true],
+    "ringInputs": ["duck": false, "busy": false, "hasBusyIndicator": false, "live": false],
+] from aiFloating.bubble()
+state lastNonDuckFace: Face = .sparkles
+state snap = false
 
 let ringPath = "M26 52 C40.3594 52 52 40.3594 52 26 C52 11.6406 40.3594 0 26 0 C11.6406 0 0 11.6406 0 26 C0 40.3594 11.6406 52 26 52"
 let ringArc = [0.05, 0.0501, 0.0509, 0.0529, 0.0569, 0.0634, 0.0732, 0.0868, 0.105, 0.1283, 0.1574, 0.193, 0.2356, 0.286, 0.3448, 0.4125, 0.49, 0.5675, 0.6352, 0.694, 0.7444, 0.787, 0.8226, 0.8517, 0.875, 0.8932, 0.9068, 0.9166, 0.9231, 0.9271, 0.9291, 0.9299, 0.93, 0.9299, 0.9291, 0.9271, 0.9231, 0.9166, 0.9068, 0.8932, 0.875, 0.8517, 0.8226, 0.787, 0.7444, 0.694, 0.6352, 0.5675, 0.49, 0.4125, 0.3448, 0.286, 0.2356, 0.193, 0.1574, 0.1283, 0.105, 0.0868, 0.0732, 0.0634, 0.0569, 0.0529, 0.0509, 0.0501, 0.05]
 let ringTurn = [0, 4.95, 9.9, 14.85, 19.8, 24.75, 29.7, 34.65, 39.6, 44.55, 49.5, 54.45, 59.4, 64.35, 69.3, 74.25, 79.2, 84.15, 89.1, 94.05, 99, 103.95, 108.9, 113.85, 118.8, 123.75, 128.7, 133.65, 138.6, 143.55, 148.5, 153.45, 158.4, 163.3113, 167.9906, 172.2059, 175.725, 178.316, 179.7469, 179.7855, 178.2, 174.7582, 169.2281, 161.3777, 150.975, 137.7879, 121.5844, 102.1324, 79.2, 56.2676, 36.8156, 20.6121, 7.425, -2.9777, -10.8281, -16.3582, -19.8, -21.3855, -21.3469, -19.916, -17.325, -13.8059, -9.5906, -4.9113, 0]
 
 func label(n) { n > 99 ? "99+" : "" + n }
+func faceFor(inputs) -> Face = inputs.duck ? Face.duck
+    : inputs.eagerness == 2 ? Face.reply
+    : (inputs.busy || inputs.finishing) && inputs.hasBusyIndicator ? Face.busy
+    : inputs.hasAvatar ? Face.avatar : Face.sparkles
+func showsRing(inputs) = inputs.busy && (inputs.live || (!inputs.duck && !inputs.hasBusyIndicator))
+
+on change(name) {
+    if name == "bubble" {
+        let nextFace = faceFor(bubble.faceInputs)
+        if nextFace == Face.duck {
+            snap = true
+        } else if nextFace != lastNonDuckFace || !bubble.faceInputs.animated {
+            lastNonDuckFace = nextFace
+            snap = !bubble.faceInputs.animated
+        }
+    }
+}
 
 ZStack(alignment: .center) {
+    let face = faceFor(bubble.faceInputs)
+    let stiffness = snap ? 1000000 : 320
+    let damping = snap ? 2000 : 22
+    let faceDuration = snap ? 0 : 0.22
     Rect().frame(width: 56, height: 56).cornerRadius(28)
         .glass(radius: 28, tint: "card@0.82", tintAlpha: 0, customTint: true)
         .hidden(bubble.duck)
@@ -33,47 +63,47 @@ ZStack(alignment: .center) {
         ZStack(alignment: .center) {
             Image("sparkles").font(size: 22, weight: .semibold).color(.text)
         }.frame(width: 56, height: 56)
-            .scale(bubble.face == 0 ? 1 : 0.4)
-            .animation(mass: 1, stiffness: bubble.snap ? 1000000 : 320, damping: bubble.snap ? 2000 : 22)
+            .scale(face == Face.sparkles ? 1 : 0.4)
+            .animation(mass: 1, stiffness: stiffness, damping: damping)
     }.frame(width: 56, height: 56)
-        .opacity(bubble.face == 0 ? 1 : 0)
-        .animation(duration: bubble.snap ? 0 : 0.22, curve: "easeInOut")
+        .opacity(face == Face.sparkles ? 1 : 0)
+        .animation(duration: faceDuration, curve: "easeInOut")
         .accessibility(role: "none").id("icon")
     ZStack(alignment: .center) {
         ZStack(alignment: .center) {
             Media("bubble.avatar").frame(width: 40, height: 40)
         }.frame(width: 56, height: 56)
-            .scale(bubble.face == 1 ? 1 : 0.4)
-            .animation(mass: 1, stiffness: bubble.snap ? 1000000 : 320, damping: bubble.snap ? 2000 : 22)
+            .scale(face == Face.avatar ? 1 : 0.4)
+            .animation(mass: 1, stiffness: stiffness, damping: damping)
     }.frame(width: 56, height: 56)
-        .opacity(bubble.face == 1 ? 1 : 0)
-        .animation(duration: bubble.snap ? 0 : 0.22, curve: "easeInOut")
+        .opacity(face == Face.avatar ? 1 : 0)
+        .animation(duration: faceDuration, curve: "easeInOut")
         .accessibility(role: "none").id("avatar")
     ZStack(alignment: .center) {
         ZStack(alignment: .center) {
             Image("arrowshape.turn.up.left.fill").font(size: 22, weight: .semibold).color(.text)
-                .keyframes(scale: bubble.eager ? [1, 1.12, 1] : [], times: [0, 0.5, 1], duration: 1.2, delay: 0.35, repeat: true, curve: "easeInOut")
+                .keyframes(scale: bubble.eagerness == 2 ? [1, 1.12, 1] : [], times: [0, 0.5, 1], duration: 1.2, delay: 0.35, repeat: true, curve: "easeInOut")
         }.frame(width: 56, height: 56)
-            .scale(bubble.face == 2 ? 1 : 0.4)
-            .animation(mass: 1, stiffness: bubble.snap ? 1000000 : 320, damping: bubble.snap ? 2000 : 22)
+            .scale(face == Face.reply ? 1 : 0.4)
+            .animation(mass: 1, stiffness: stiffness, damping: damping)
     }.frame(width: 56, height: 56)
-        .opacity(bubble.face == 2 ? 1 : 0)
-        .animation(duration: bubble.snap ? 0 : 0.22, curve: "easeInOut")
+        .opacity(face == Face.reply ? 1 : 0)
+        .animation(duration: faceDuration, curve: "easeInOut")
         .accessibility(role: "none").id("reply")
     ZStack(alignment: .center) {
         ZStack(alignment: .center) {
             Media("bubble.busy").frame(width: 48, height: 48).id("busy")
         }.frame(width: 56, height: 56)
-            .scale(bubble.face == 2 ? 0.6 : 1)
-            .animation(mass: 1, stiffness: bubble.snap ? 1000000 : 320, damping: bubble.snap ? 2000 : 22)
+            .scale(face == Face.reply ? 0.6 : 1)
+            .animation(mass: 1, stiffness: stiffness, damping: damping)
     }.frame(width: 56, height: 56)
-        .opacity(bubble.face == 3 || bubble.busyHold ? 1 : 0)
-        .animation(duration: bubble.snap ? 0 : 0.22, curve: "easeInOut")
+        .opacity(face == Face.busy || bubble.busyHold ? 1 : 0)
+        .animation(duration: faceDuration, curve: "easeInOut")
         .accessibility(role: "none").id("busyFace")
     Media("bubble.frost").frame(width: 121, height: 121).accessibility(role: "none").id("frost")
     ZStack(alignment: .center) {
         Media("bubble.duck").frame(width: 121, height: 121).id("duck")
-        if bubble.ring {
+        if showsRing(bubble.ringInputs) {
             ZStack(alignment: .center) {
                 Path(ringPath).frame(width: 52, height: 52)
                     .border(bubble.live ? "red" : "text", 2.5).lineCap("round")

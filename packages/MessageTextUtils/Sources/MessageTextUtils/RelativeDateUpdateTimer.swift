@@ -1,4 +1,5 @@
 import AppKit
+import MessageDateFormatting
 import TelegramUtils
 
 public final class RelativeDateUpdateTimer {

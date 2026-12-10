@@ -112,7 +112,7 @@ final class WallpaperPickerFlowTests: XCTestCase {
         try XCTUnwrap(reply)()
         drainRuntime()
         XCTAssertTrue(runtime?.handle("close") == true)
-        XCTAssertEqual(calls, ["delete:other", "preview:selected", "cancelImport", "close", "apply:default", "import", "Appearance.CustomBackground.FileError", "cancelImport", "close"])
+        XCTAssertEqual(calls, ["delete:other", "preview:selected", "cancelImport", "close", "apply:default", "import", "Appearance.CustomBackground.ImageError", "cancelImport", "close"])
 
         runtime = nil
         XCTAssertEqual(cancels, 1)

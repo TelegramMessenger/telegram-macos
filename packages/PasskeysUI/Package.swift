@@ -8,7 +8,7 @@ let deps: [(String, String)] = [
     ("InputDataUI", "../InputDataUI"),
     ("TelegramContext", "../TelegramContext"),
     ("TelegramUtils", "../TelegramUtils"),
-    ("AlertsUI", "../AlertsUI"),
+    ("ModalAlerts", "../ModalAlerts"),
 ]
 
 let package = Package(

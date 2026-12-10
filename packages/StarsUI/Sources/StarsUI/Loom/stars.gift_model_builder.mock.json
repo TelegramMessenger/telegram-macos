@@ -1,0 +1,229 @@
+{
+  "width": 380,
+  "height": 654,
+  "scenarios": {
+    "empty": {
+      "libraries": {
+        "giftModelBuilder.state": {
+          "value": {
+            "initialSection": 0,
+            "isLoading": false,
+            "modeOverride": null,
+            "onlyCraftedModels": false,
+            "ready": true,
+            "seed": 1,
+            "title": "Empty",
+            "attributes": [],
+            "overrides": null,
+            "preset": null
+          }
+        }
+      }
+    },
+    "explicit": {
+      "libraries": {
+        "giftModelBuilder.state": {
+          "value": {
+            "initialSection": 2,
+            "isLoading": false,
+            "modeOverride": "custom",
+            "onlyCraftedModels": true,
+            "ready": true,
+            "seed": 1,
+            "title": "Explicit",
+            "attributes": [
+              { "assetIndex": 0, "kind": "pattern", "name": "Star", "rarity": "uncommon", "crafted": null, "tint": null },
+              { "assetIndex": 1, "kind": "model", "name": "Amber", "rarity": 0, "crafted": false, "tint": null },
+              { "assetIndex": 2, "kind": "originalInfo", "name": "", "rarity": 0, "crafted": null, "tint": null },
+              { "assetIndex": 3, "kind": "backdrop", "name": "Peach", "rarity": "legendary", "crafted": null, "tint": "#AB4444" },
+              { "assetIndex": 4, "kind": "model", "name": "Café", "rarity": "rare", "crafted": true, "tint": null },
+              { "assetIndex": 5, "kind": "model", "name": "Café", "rarity": "epic", "crafted": false, "tint": null },
+              { "assetIndex": 6, "kind": "pattern", "name": "Moon", "rarity": 1000, "crafted": null, "tint": null },
+              { "assetIndex": 7, "kind": "model", "name": "السلسلة الطويلة بأي حروف عربية لاختبار التفاف النص", "rarity": -1, "crafted": false, "tint": null },
+              { "assetIndex": 8, "kind": "backdrop", "name": "أزرق", "rarity": 23, "crafted": null, "tint": "#4455FF" },
+              { "assetIndex": 9, "kind": "model", "name": "Amber", "rarity": 0, "crafted": false, "tint": null }
+            ],
+            "overrides": {
+              "model": 5,
+              "backdrop": 8,
+              "pattern": 6
+            },
+            "preset": [
+              { "kind": "model", "name": "Café" },
+              { "kind": "model", "name": "السلسلة الطويلة بأي حروف عربية لاختبار التفاف النص" },
+              { "kind": "model", "name": "Café" },
+              { "kind": "backdrop", "name": "أزرق" },
+              { "kind": "pattern", "name": "Moon" },
+              { "kind": "model", "name": "Unknown" },
+              { "kind": "originalInfo", "name": "" }
+            ]
+          }
+        }
+      }
+    },
+    "loading": {
+      "libraries": {
+        "giftModelBuilder.state": {
+          "value": {
+            "isLoading": true,
+            "ready": true,
+            "title": "Loading"
+          }
+        }
+      }
+    },
+    "noMatches": {
+      "libraries": {
+        "giftModelBuilder.state": {
+          "value": {
+            "initialSection": 0,
+            "isLoading": false,
+            "modeOverride": null,
+            "onlyCraftedModels": false,
+            "ready": true,
+            "seed": 1,
+            "title": "No matches",
+            "attributes": [
+              { "assetIndex": 0, "kind": "model", "name": "Amber", "rarity": 0, "crafted": false, "tint": null },
+              { "assetIndex": 1, "kind": "originalInfo", "name": "", "rarity": 0, "crafted": null, "tint": null }
+            ],
+            "overrides": null,
+            "preset": [
+              { "kind": "model", "name": "Unknown" }
+            ]
+          }
+        }
+      }
+    },
+    "one": {
+      "libraries": {
+        "giftModelBuilder.state": {
+          "value": {
+            "initialSection": 0,
+            "isLoading": false,
+            "modeOverride": null,
+            "onlyCraftedModels": false,
+            "ready": true,
+            "seed": 1,
+            "title": "Single",
+            "attributes": [
+              { "assetIndex": 0, "kind": "pattern", "name": "Star", "rarity": "uncommon", "crafted": null, "tint": null },
+              { "assetIndex": 1, "kind": "model", "name": "Amber", "rarity": 0, "crafted": false, "tint": null },
+              { "assetIndex": 2, "kind": "backdrop", "name": "Peach", "rarity": "legendary", "crafted": null, "tint": "#AB4444" }
+            ],
+            "overrides": null,
+            "preset": null
+          }
+        }
+      }
+    },
+    "random": {
+      "libraries": {
+        "giftModelBuilder.state": {
+          "value": {
+            "initialSection": 2,
+            "isLoading": false,
+            "modeOverride": null,
+            "onlyCraftedModels": false,
+            "ready": true,
+            "seed": 1,
+            "title": "Random",
+            "attributes": [
+              { "assetIndex": 0, "kind": "pattern", "name": "Star", "rarity": "uncommon", "crafted": null, "tint": null },
+              { "assetIndex": 1, "kind": "model", "name": "Amber", "rarity": 0, "crafted": false, "tint": null },
+              { "assetIndex": 2, "kind": "originalInfo", "name": "", "rarity": 0, "crafted": null, "tint": null },
+              { "assetIndex": 3, "kind": "backdrop", "name": "Peach", "rarity": "legendary", "crafted": null, "tint": "#AB4444" },
+              { "assetIndex": 4, "kind": "model", "name": "Café", "rarity": "rare", "crafted": true, "tint": null },
+              { "assetIndex": 5, "kind": "model", "name": "Café", "rarity": "epic", "crafted": false, "tint": null },
+              { "assetIndex": 6, "kind": "pattern", "name": "Moon", "rarity": 1000, "crafted": null, "tint": null },
+              { "assetIndex": 7, "kind": "model", "name": "السلسلة الطويلة بأي حروف عربية لاختبار التفاف النص", "rarity": -1, "crafted": false, "tint": null },
+              { "assetIndex": 8, "kind": "backdrop", "name": "أزرق", "rarity": 23, "crafted": null, "tint": "#4455FF" },
+              { "assetIndex": 9, "kind": "model", "name": "Amber", "rarity": 0, "crafted": false, "tint": null }
+            ],
+            "overrides": null,
+            "preset": null
+          }
+        }
+      }
+    },
+    "unique": {
+      "direction": "rtl",
+      "libraries": {
+        "giftModelBuilder.state": {
+          "value": {
+            "initialSection": 0,
+            "isLoading": false,
+            "modeOverride": null,
+            "onlyCraftedModels": false,
+            "ready": true,
+            "seed": 1,
+            "title": "هدية بنص عربي طويل لاختبار اتجاه العرض وترتيب محتوى الشاشة",
+            "attributes": [
+              { "assetIndex": 0, "kind": "pattern", "name": "Star", "rarity": "uncommon", "crafted": null, "tint": null },
+              { "assetIndex": 1, "kind": "model", "name": "Amber", "rarity": 0, "crafted": false, "tint": null },
+              { "assetIndex": 2, "kind": "originalInfo", "name": "", "rarity": 0, "crafted": null, "tint": null },
+              { "assetIndex": 3, "kind": "backdrop", "name": "Peach", "rarity": "legendary", "crafted": null, "tint": "#AB4444" },
+              { "assetIndex": 4, "kind": "model", "name": "Café", "rarity": "rare", "crafted": true, "tint": null },
+              { "assetIndex": 5, "kind": "model", "name": "Café", "rarity": "epic", "crafted": false, "tint": null },
+              { "assetIndex": 6, "kind": "pattern", "name": "Moon", "rarity": 1000, "crafted": null, "tint": null },
+              { "assetIndex": 7, "kind": "model", "name": "السلسلة الطويلة بأي حروف عربية لاختبار التفاف النص", "rarity": -1, "crafted": false, "tint": null },
+              { "assetIndex": 8, "kind": "backdrop", "name": "أزرق", "rarity": 23, "crafted": null, "tint": "#4455FF" },
+              { "assetIndex": 9, "kind": "model", "name": "Amber", "rarity": 0, "crafted": false, "tint": null }
+            ],
+            "overrides": null,
+            "preset": [
+              { "kind": "model", "name": "Café" },
+              { "kind": "model", "name": "السلسلة الطويلة بأي حروف عربية لاختبار التفاف النص" },
+              { "kind": "model", "name": "Café" },
+              { "kind": "backdrop", "name": "أزرق" },
+              { "kind": "pattern", "name": "Moon" },
+              { "kind": "model", "name": "Unknown" },
+              { "kind": "originalInfo", "name": "" }
+            ]
+          }
+        }
+      }
+    },
+    "unknownOverride": {
+      "libraries": {
+        "giftModelBuilder.state": {
+          "value": {
+            "initialSection": 1,
+            "isLoading": false,
+            "modeOverride": "unknown",
+            "onlyCraftedModels": false,
+            "ready": true,
+            "seed": 1,
+            "title": "Unknown override",
+            "attributes": [
+              { "assetIndex": 0, "kind": "pattern", "name": "Star", "rarity": "uncommon", "crafted": null, "tint": null },
+              { "assetIndex": 1, "kind": "model", "name": "Amber", "rarity": 0, "crafted": false, "tint": null },
+              { "assetIndex": 2, "kind": "originalInfo", "name": "", "rarity": 0, "crafted": null, "tint": null },
+              { "assetIndex": 3, "kind": "backdrop", "name": "Peach", "rarity": "legendary", "crafted": null, "tint": "#AB4444" },
+              { "assetIndex": 4, "kind": "model", "name": "Café", "rarity": "rare", "crafted": true, "tint": null },
+              { "assetIndex": 5, "kind": "model", "name": "Café", "rarity": "epic", "crafted": false, "tint": null },
+              { "assetIndex": 6, "kind": "pattern", "name": "Moon", "rarity": 1000, "crafted": null, "tint": null },
+              { "assetIndex": 7, "kind": "model", "name": "السلسلة الطويلة بأي حروف عربية لاختبار التفاف النص", "rarity": -1, "crafted": false, "tint": null },
+              { "assetIndex": 8, "kind": "backdrop", "name": "أزرق", "rarity": 23, "crafted": null, "tint": "#4455FF" },
+              { "assetIndex": 9, "kind": "model", "name": "Amber", "rarity": 0, "crafted": false, "tint": null }
+            ],
+            "overrides": {
+              "model": null,
+              "backdrop": null,
+              "pattern": null
+            },
+            "preset": [
+              { "kind": "model", "name": "Café" },
+              { "kind": "model", "name": "السلسلة الطويلة بأي حروف عربية لاختبار التفاف النص" },
+              { "kind": "model", "name": "Café" },
+              { "kind": "backdrop", "name": "أزرق" },
+              { "kind": "pattern", "name": "Moon" },
+              { "kind": "model", "name": "Unknown" },
+              { "kind": "originalInfo", "name": "" }
+            ]
+          }
+        }
+      }
+    }
+  }
+}

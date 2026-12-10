@@ -13,10 +13,23 @@ state reader = ["id": "", "websiteName": nil, "stackDepth": 0, "scrolled": false
 state pages = [] from instantView.pages()
 state serif = false from instantView.serif()
 state closing = false
+state findOpen = false
+state findQuery = ""
+state findFocused = false
+state findPage = ""
+state found = ["status": "idle", "index": nil, "count": 0] from instantView.findResult()
 
 func contentWidth() = windowed ? min(width, 720) : width
 func contentHeight() = windowed ? max(0, height - 50) : height
+func findBarHeight() = findOpen ? 44 : 0
+func pageTop() = (windowed ? 50 : 0) + findBarHeight()
+func pageHeight() = max(0, contentHeight() - findBarHeight())
 func gutter() = floor((width - contentWidth()) / 2)
+func findHasMatches() = findQuery != "" && found.status == "complete" && found.count > 0
+func findSummary() = findQuery == "" || found.status == "idle" || found.status == "searching" ? ""
+    : found.status == "incomplete" ? l10n("PageFind.Unavailable")
+    : found.count == 0 ? l10n("PageFind.NoResults")
+    : l10n("Chat.SearchCount", (found.index ?? 0) + 1, found.count)
 func pageX(side) = side == 2 ? contentWidth() : (side == 1 ? -round(contentWidth() / 3) : 0)
 func canGoBack() = reader.stackDepth > 1
 
@@ -44,10 +57,48 @@ on closeWindow() {
 
 on change(slot) {
     if slot == "reader" && closing && !reader.fullScreen { ui.done() }
+    if slot == "reader" && findOpen && reader.id != findPage { emit("closeFind") }
+}
+
+on openFind() {
+    if !closing {
+        findOpen = true
+        findPage = reader.id
+        ui.focus("findField", true)
+    }
+}
+
+on findFocus(focused) {
+    findFocused = focused
+}
+
+on closeFind() {
+    if findOpen {
+        findOpen = false
+        findQuery = ""
+        findFocused = false
+        instantView.closeFind()
+    }
+}
+
+on findMove(backwards) {
+    if findOpen && findQuery != "" {
+        instantView.findNext(backwards)
+    }
 }
 
 on key(name) {
-    if name == "up" || name == "down" {
+    if name == "search" {
+        emit("openFind")
+    } else if name == "findNext" || name == "findPrevious" {
+        if findOpen { emit("findMove", name == "findPrevious") } else { emit("openFind") }
+    } else if name == "findReturn" || name == "findShiftReturn" {
+        if findOpen && findFocused { emit("findMove", name == "findShiftReturn") } else { ui.pass() }
+    } else if name == "escape" && findOpen {
+        emit("closeFind")
+    } else if findFocused && (name == "space" || name == "shiftSpace" || name == "up" || name == "down") {
+        ui.pass()
+    } else if name == "up" || name == "down" {
         instantView.scroll(name)
     } else if name == "escape" && !windowed {
         if canGoBack() { instantView.back() }
@@ -58,7 +109,7 @@ on key(name) {
             else { ui.done() }
         }
     } else if reader.spaceScroll && (name == "space" || name == "shiftSpace") {
-        if !reader.fullScreen { instantView.scroll(name == "space" ? "down" : "up") }
+        instantView.scroll(name == "space" ? "down" : "up")
     } else {
         ui.pass()
     }
@@ -71,22 +122,66 @@ on browserOpened(id) {
     }
 }
 
+component PageFindBar(query, searching, summary, canMove) {
+    VStack(spacing: 0) {
+        HStack(spacing: 4, alignment: .center) {
+            SearchField(l10n("SearchField.Search"), text: query)
+                .loading(searching)
+                .fillWidth()
+                .onChange { instantView.find(newValue) }
+                .onFocus { emit("findFocus", focused) }
+                .id("findField")
+            if summary != "" {
+                Text(summary).font(size: 12).color(.secondary).lineLimit(1).margin(leading: 6, trailing: 4).priority(1).contentTransition("textMorph").id("findSummary")
+            }
+            ImageButton(image: "icon.chatSearchUp", width: 30, height: 30)
+                .opacity(canMove ? 1 : 0.4)
+                .disabled(!canMove)
+                .pressScale(1.03)
+                .accessibility(l10n("VoiceOver.Common.Previous"), role: "button")
+                .onTap { emit("findMove", true) }
+                .id("findPrevious")
+            ImageButton(image: "icon.chatSearchDown", width: 30, height: 30)
+                .opacity(canMove ? 1 : 0.4)
+                .disabled(!canMove)
+                .pressScale(1.03)
+                .accessibility(l10n("VoiceOver.Common.Next"), role: "button")
+                .onTap { emit("findMove", false) }
+                .id("findNext")
+            ImageButton(image: "icon.chatInlineDismiss", width: 30, height: 30)
+                .pressScale(1.03)
+                .accessibility(l10n("VoiceOver.Common.Close"), role: "button")
+                .onTap { emit("closeFind") }
+                .id("findClose")
+        }.padding(leading: 10, trailing: 6).frame(height: 43).fillWidth()
+        Divider()
+    }.frame(height: 44).fillWidth().background(.background)
+}
+
 ZStack(alignment: .topLeading) {
     ZStack(alignment: .topLeading) {
         for p in slice(pages, 0, 2) key p.key {
             ZStack(alignment: .topLeading) {
-                Media("instantView:page:\(p.key)").frame(width: contentWidth(), height: contentHeight())
+                Media("instantView:page:\(p.key)").frame(width: contentWidth(), height: pageHeight())
             }.frame(width: 0, height: 0).offset(x: pageX(p.side))
                 .animation(mass: 3, stiffness: 1000, damping: 500, springDuration: 0.5, duration: 0.4)
                 .id("page-\(p.key)")
         }
-    }.frame(width: 0, height: 0).offset(x: windowed ? gutter() : 0, y: windowed ? 50 : 0).id("pages")
+    }.frame(width: 0, height: 0).offset(x: windowed ? gutter() : 0, y: pageTop()).id("pages")
 
     if windowed && width > 720 {
-        Rect().fill(.background).frame(width: gutter(), height: contentHeight())
-            .offset(y: 50).aboveNatives().id("gutterLeading")
-        Rect().fill(.background).frame(width: width - contentWidth() - gutter(), height: contentHeight())
-            .offset(x: gutter() + contentWidth(), y: 50).aboveNatives().id("gutterTrailing")
+        Rect().fill(.background).frame(width: gutter(), height: pageHeight())
+            .offset(y: pageTop()).aboveNatives().id("gutterLeading")
+        Rect().fill(.background).frame(width: width - contentWidth() - gutter(), height: pageHeight())
+            .offset(x: gutter() + contentWidth(), y: pageTop()).aboveNatives().id("gutterTrailing")
+    }
+
+    if findOpen {
+        PageFindBar(query: $findQuery, searching: found.status == "searching", summary: findSummary(), canMove: findHasMatches())
+            .offset(y: windowed ? 50 : 0)
+            .aboveNatives()
+            .transition(.fade)
+            .id("findBar")
     }
 
     if windowed {

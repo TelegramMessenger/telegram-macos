@@ -5,10 +5,8 @@ import Postbox
 import TelegramCore
 import ColorPalette
 import InputView
-import TelegramMedia
 import TelegramMediaResources
 import FoundationUtils
-import ChatUI
 import InputTextView
 import ShortPeerRow
 import TelegramTheme
@@ -33,7 +31,7 @@ protocol StoryInput {
     func updateInputState(animated: Bool)
     func installInputStateUpdate(_ f: ((StoryInputState)->Void)?) -> Void
     func resetInputView()
-    func updateInputContext(with result:ChatPresentationInputQueryResult?, context: InputContextHelper, animated:Bool)
+    func updateInputContext(chatSession: any StoryChatSession, animated: Bool)
     func like(_ like: StoryReactionAction, resetIfNeeded: Bool)
 
     func update(_ story: StoryContentItem, animated: Bool)

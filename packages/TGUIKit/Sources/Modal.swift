@@ -62,6 +62,10 @@ public func isNativeModalOverlayRoot(_ view: NSView) -> Bool {
     return visualEffect.subviews.contains { ($0 as? ModalBackground)?.isOverlay == true }
 }
 
+public extension Notification.Name {
+    static let modalStackDidChange = Notification.Name("ModalStackDidChange")
+}
+
 private var activeModals:[WeakReference<Modal>] = []
 
 public enum ModalCancelButtonStyle {
@@ -963,7 +967,7 @@ public struct ModalPresentationSurface {
 }
 
 public class Modal: NSObject {
-    private let visualEffectView: NSVisualEffectView?
+    fileprivate let visualEffectView: NSVisualEffectView?
     fileprivate let background:ModalBackground
     fileprivate func isPresented(in window: Window) -> Bool {
         return self.window === window || overlayPresentation?.contains(window) == true
@@ -1080,11 +1084,17 @@ public class Modal: NSObject {
         
         self.interactions = controller.modalInteractions
         if controller.isVisualEffectBackground {
-            self.visualEffectView = NSVisualEffectView(frame: NSZeroRect)
-            self.visualEffectView!.material = .ultraDark
-            self.visualEffectView!.blendingMode = .withinWindow
-            self.visualEffectView!.state = .active
-            self.visualEffectView?.wantsLayer = true
+            let effectView = NSVisualEffectView(frame: NSZeroRect)
+            if #available(macOS 10.14, *) {
+                effectView.appearance = NSAppearance(named: .darkAqua)
+            } else {
+                effectView.appearance = NSAppearance(named: .vibrantDark)
+            }
+            effectView.material = .ultraDark
+            effectView.blendingMode = .withinWindow
+            effectView.state = .active
+            effectView.wantsLayer = true
+            self.visualEffectView = effectView
         } else {
             self.visualEffectView = nil
         }
@@ -1114,17 +1124,19 @@ public class Modal: NSObject {
         container.background = controller.containerBackground
                 
         
-        self.container.layer?.shouldRasterize = true
-        self.container.layer?.rasterizationScale = CGFloat(System.backingScale)
-        self.container.layer?.isOpaque = false
+        let rasterizeContainer = !controller.isVisualEffectBackground && controller.containerBackground != .clear
+        self.container.layer?.shouldRasterize = rasterizeContainer
+        if rasterizeContainer {
+            self.container.layer?.rasterizationScale = CGFloat(System.backingScale)
+            self.container.layer?.isOpaque = false
 
-        
-        let shadow = NSShadow()
-        shadow.shadowBlurRadius = 20
-        shadow.shadowColor = NSColor.black.withAlphaComponent(0.3)
-        shadow.shadowOffset = NSMakeSize(0, 0)
-        
-        self.container.shadow = shadow
+            let shadow = NSShadow()
+            shadow.shadowBlurRadius = 20
+            shadow.shadowColor = NSColor.black.withAlphaComponent(0.3)
+            shadow.shadowOffset = NSMakeSize(0, 0)
+
+            self.container.shadow = shadow
+        }
         
         container.layer?.masksToBounds = false
         container.container.layer?.masksToBounds = true
@@ -1243,6 +1255,7 @@ public class Modal: NSObject {
         
         window.closeModalPresentations = closeWindowModals
         activeModals.append(WeakReference(value: self))
+        NotificationCenter.default.post(name: .modalStackDidChange, object: window)
     }
     
 
@@ -1469,9 +1482,11 @@ public class Modal: NSObject {
         for i in stride(from: activeModals.count - 1, to: -1, by: -1) {
             if activeModals[i].value == self {
                 activeModals.remove(at: i)
+                NotificationCenter.default.post(name: .modalStackDidChange, object: window)
                 break
             }
         }
+        syncVisualEffectBackdrops(in: window)
 
         if wasDimOwner {
             let duration: Double
@@ -1654,9 +1669,11 @@ public class Modal: NSObject {
         for i in stride(from: activeModals.count - 1, to: -1, by: -1) {
             if activeModals[i].value == self {
                 activeModals.remove(at: i)
+                NotificationCenter.default.post(name: .modalStackDidChange, object: window)
                 break
             }
         }
+        syncVisualEffectBackdrops(in: window)
 
     }
     
@@ -1811,6 +1828,7 @@ public class Modal: NSObject {
                         } else {
                             view.addSubview(background)
                         }
+                        syncVisualEffectBackdrops(in: strongSelf.window)
                     }
                     if controller.isFullScreen, case .animateBackground = strongSelf.animationType {
                         strongSelf.visualEffectView?.layer?.animateAlpha(from: 0, to: 1, duration: 0.2)
@@ -2078,6 +2096,14 @@ public func showModal(with controller: NavigationViewController, for window:Wind
 
 private func lastDimModal(in window: Window, except: Modal? = nil) -> Modal? {
     return activeModals.compactMap { $0.value }.last(where: { $0 !== except && $0.window === window && $0.dimColor != nil })
+}
+
+private func syncVisualEffectBackdrops(in window: Window) {
+    let visualEffectModals = activeModals.compactMap { $0.value }.filter { $0.window === window && $0.visualEffectView != nil }
+    let topmost = visualEffectModals.last
+    for modal in visualEffectModals {
+        modal.visualEffectView?.isHidden = modal !== topmost
+    }
 }
 
 private func hideBelowModalsIfNeeded(except: Modal) -> Bool {

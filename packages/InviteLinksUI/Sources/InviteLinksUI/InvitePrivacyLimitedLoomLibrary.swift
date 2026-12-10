@@ -17,14 +17,16 @@ public enum InvitePrivacyLimitedLoomLibrary {
         let account = context.account
         var availableLink: String?
         var allowedRecipients: Set<PeerId> = []
-        let peers = account.postbox.transaction { transaction in
-            (ids.compactMap { transaction.getPeer($0) }, transaction.getPeer(peerId)?.addressName)
-        }
+        let peers = context.engine.data.get(
+            EngineDataList(ids.map { TelegramEngine.EngineData.Item.Peer.Peer(id: $0) }),
+            TelegramEngine.EngineData.Item.Peer.Peer(id: peerId)
+        )
+        let exportedInvitation = context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.ExportedInvitation(id: peerId))
         let meUrlPrefix = context.meUrlPrefix
-        let invitation = combineLatest(peers, getCachedDataView(peerId: peerId, postbox: account.postbox))
-            |> map { peers, data -> ([Peer], String?) in
-                let exported = (data as? CachedGroupData)?.exportedInvitation?.link ?? (data as? CachedChannelData)?.exportedInvitation?.link
-                return (peers.0, exported ?? peers.1.map { meUrlPrefix + $0 })
+        let invitation = combineLatest(peers, exportedInvitation)
+            |> map { peers, exported -> ([Peer], String?) in
+                let username = peers.1?._asPeer().addressName
+                return (peers.0.compactMap { $0?._asPeer() }, exported?.link ?? username.map { meUrlPrefix + $0 })
             }
         let libraries = make(account: account, invitation: invitation, forbidden: forbidden) { link, recipients in
             availableLink = link
@@ -68,22 +70,33 @@ public enum InvitePrivacyLimitedLoomLibrary {
                 let uniquePeers = peers.filter { seen.insert($0.id).inserted }
                 images.rowAvatars.update(uniquePeers)
                 updateRecipients(link, Set(uniquePeers.map(\.id)).subtracting(blocked))
-                update(.record([
-                    "ready": .bool(true),
-                    "hasLink": .bool(link != nil),
-                    "peers": .list(uniquePeers.map { peer in
-                        .record(["id": .string(String(peer.id.toInt64())), "title": .string(peer.displayTitle),
-                                 "name": .string(peer.compactDisplayTitle), "avatar": .string(LoomPeerAvatars.name(peer.id)),
-                                 "requiresPremium": .bool(blocked.contains(peer.id))])
-                    }),
-                    "premiumPeers": .list(premiumPeers.enumerated().map { index, peer in
-                        .record(["id": .int(index), "name": .string(peer.compactDisplayTitle), "avatar": .string(InvitePrivacyLimitedImages.prefix + String(index))])
-                    }),
-                ]))
+                update(record(peers: peers, link: link, forbidden: forbidden, blocked: blocked))
             })
             return { disposable.dispose() }
         }
         return libraries
+    }
+
+    private static func record(peers: [Peer], link: String?, forbidden: [TelegramForbiddenInvitePeer], blocked: Set<PeerId>) -> Value {
+        .record([
+            "ready": .bool(true),
+            "hasLink": .bool(link != nil),
+            "peers": .list(peers.map { peer in
+                .record([
+                    "id": .string(String(peer.id.toInt64())),
+                    "title": .string(peer.displayTitle),
+                    "name": .string(peer.compactDisplayTitle),
+                    "avatar": .string(LoomPeerAvatars.name(peer.id)),
+                    "premiumRequiredToContact": .bool(blocked.contains(peer.id)),
+                ])
+            }),
+            "forbidden": .list(forbidden.map { value in
+                .record([
+                    "name": .string(value.peer._asPeer().compactDisplayTitle),
+                    "canInviteWithPremium": .bool(value.canInviteWithPremium),
+                ])
+            }),
+        ])
     }
 }
 

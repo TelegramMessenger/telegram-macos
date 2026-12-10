@@ -10,16 +10,15 @@ import InAppSettings
 import TelegramTheme
 import TelegramContext
 import TelegramUtils
+import FeatureNavigation
 import InputDataUI
 import AvatarUI
-import AlertsUI
+import ModalAlerts
 import TelegramMediaUtils
 import TelegramMedia
-import LocalAnimations
 import CurrencyFormat
 import SceneEffects
 import InAppPurchaseManager
-import PremiumUI
 import DateUtils
 import FoundationUtils
 import InputView
@@ -234,12 +233,12 @@ public enum PreviewStarGiftLoomLibrary {
                 if let avatarItem = AppActions.perform(.starsMakeAvatarMenuItem, context, peer._asPeer()) ?? nil {
                     items.append(avatarItem)
                 }
-                items.append(ContextMenuItem(peer._asPeer().displayTitle, handler: openPeer, itemImage: MenuAnimation.menu_open_profile.value))
+                items.append(ContextMenuItem(peer._asPeer().displayTitle, handler: openPeer, itemImage: LoomAppMenuHooks.menuAnimationIcon("menu_open_profile")))
                 if let username = peer.addressName {
-                    items.append(ContextMenuItem("\(username)", handler: openPeer, itemImage: MenuAnimation.menu_atsign.value))
+                    items.append(ContextMenuItem("\(username)", handler: openPeer, itemImage: LoomAppMenuHooks.menuAnimationIcon("menu_atsign")))
                 }
                 if case let .known(about) = data.1, let about, !about.isEmpty {
-                    items.append(ContextMenuItem(about, handler: openPeer, itemImage: MenuAnimation.menu_bio.value, removeTail: false, overrideWidth: 200))
+                    items.append(ContextMenuItem(about, handler: openPeer, itemImage: LoomAppMenuHooks.menuAnimationIcon("menu_bio"), removeTail: false, overrideWidth: 200))
                 }
                 let menu = ContextMenu()
                 for item in items {
@@ -487,9 +486,9 @@ public enum PreviewStarGiftLoomLibrary {
             stickerFile = starOption.media
         case let .premium(premiumOption, _):
             switch premiumOption.months {
-            case 3: stickerFile = LocalAnimatedSticker.premium_gift_3.file
-            case 6: stickerFile = LocalAnimatedSticker.premium_gift_6.file
-            default: stickerFile = LocalAnimatedSticker.premium_gift_12.file
+            case 3: stickerFile = starsBundleStickerFile("premium_gift_3")
+            case 6: stickerFile = starsBundleStickerFile("premium_gift_6")
+            default: stickerFile = starsBundleStickerFile("premium_gift_12")
             }
         }
 
@@ -1035,7 +1034,7 @@ private final class PreviewStarGiftImages: LoomImageSource {
         }
         if name == "emoji:giftPreviewStar" {
             guard let context else { update(nil, true); return nil }
-            let file = LocalAnimatedSticker.star_currency_new.file
+            let file = starsBundleStickerFile("star_currency_new")
             var holder: InlineStickerItemLayer?
             holder = InlineStickerItemLayer(
                 account: context.account,

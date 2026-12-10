@@ -47,7 +47,8 @@ extension ChatHistoryMediaModeTests {
     }
 
     private func pollRow(poll: TelegramMediaPoll, text: String = "", attributes: [MessageAttribute] = [], revealed: Bool = false, incoming: Bool = true,
-                         bubble: Bool = true, bot: Bool = false, timestamp: Int32 = 1_800_000_000, id: Int32 = 1, flags: MessageFlags = [], translate: ChatLiveTranslateContext.State.Result? = nil, in context: MediaModeTestContext) throws -> PollRow {
+                         bubble: Bool = true, bot: Bool = false, timestamp: Int32 = 1_800_000_000, id: Int32 = 1, flags: MessageFlags = [],
+                         translate: ChatLiveTranslateContext.State.Result? = nil, quoteRevealed: Set<Int> = [], in context: MediaModeTestContext) throws -> PollRow {
         let plain = user(PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2)), name: "Alice")
         let peer = bot ? TelegramUser(id: plain.id, accessHash: nil, firstName: "Quizzer", lastName: nil, username: nil, phone: nil, photo: [],
                                       botInfo: BotUserInfo(flags: [], inlinePlaceholder: nil), restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [],
@@ -59,7 +60,7 @@ extension ChatHistoryMediaModeTests {
                               groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: timestamp, flags: incoming ? flags.union(.Incoming) : flags, tags: [], globalTags: [],
                               localTags: [], customTags: [], forwardInfo: nil, author: peer, text: text, attributes: attributes, media: [poll], peers: peers,
                               associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
-        let data = ChatHistoryEntryData(nil, MessageEntryAdditionalData(translate: translate, solutionRevealed: revealed))
+        let data = ChatHistoryEntryData(nil, MessageEntryAdditionalData(translate: translate, solutionRevealed: revealed, quoteRevealed: quoteRevealed))
         let entry = ChatHistoryEntry.MessageEntry(message, message.index, true, bubble ? .bubble : .list, .Full(rank: nil, rankType: .none, header: .normal), nil, data)
         let interaction = ChatInteraction(chatLocation: .peer(peer.id), context: context, mode: .history)
         let item = try XCTUnwrap(ChatCompactCardItem.make(CGSize(width: 460, height: 0), entry: entry, interaction: interaction, presentation: theme))
@@ -134,6 +135,41 @@ extension ChatHistoryMediaModeTests {
                 if value != nil { linked.append((description.string as NSString).substring(with: range)) }
             }
             XCTAssertEqual(linked, ["Alice"])
+        }
+    }
+
+    func testExpandableQuoteInDrawnPollDescription() throws {
+        try withContext { context in
+            let poll = quiz(solution: nil)
+            let text = "First line\nSecond line\nThird line\nFourth line\nFifth line"
+            let attributes = TextEntitiesMessageAttribute(entities: [
+                MessageTextEntity(range: 0 ..< text.utf16.count, type: .BlockQuote(isCollapsed: true))
+            ])
+            var revealed: Set<Int> = []
+            func row() throws -> (PollRow, ChatLoomDrawnTextRun) {
+                let row = try pollRow(poll: poll, text: text, attributes: [attributes], quoteRevealed: revealed, in: context)
+                let bubble = try XCTUnwrap(row.item.drawnBubble(width: 460, textOffset: 0, backingScale: 2))
+                let owner = ChatLoomDrawnRows(textOffset: 0)
+                owner.begin(row.item, key: 1, revision: 1, palette: LoomTheme.light.identity, candidate: .bubble(bubble))
+                defer { owner.end(row.item) }
+                let layout = try XCTUnwrap(owner.registration(for: 1))
+                let run = try XCTUnwrap(layout.textRuns.first { $0.kind == .quoteExpand(block: 0) })
+                XCTAssertEqual(run.part, "pd0")
+                XCTAssertTrue(layout.regions.contains { $0.region == .quoteExpand && $0.frame == run.frame })
+                XCTAssertEqual(registeredQuoteHeight(layout.value, block: 0), Double(run.frame.height))
+                return (row, run)
+            }
+            let (collapsed, run) = try row()
+            XCTAssertEqual(run.layout.lines.count, 5)
+            XCTAssertLessThan(run.frame.height, run.layout.layoutSize.height)
+            collapsed.interaction.toggleQuote = { [messageId = collapsed.message.id] index in
+                XCTAssertEqual(index, QuoteMessageIndex(messageId: messageId, index: 0))
+                revealed.insert(index.index)
+            }
+            XCTAssertTrue(run.perform(item: collapsed.item, window: nil))
+            let (expanded, expandedRun) = try row()
+            XCTAssertEqual(expandedRun.frame.height, expandedRun.layout.layoutSize.height)
+            XCTAssertGreaterThan(expanded.item.height, collapsed.item.height)
         }
     }
 

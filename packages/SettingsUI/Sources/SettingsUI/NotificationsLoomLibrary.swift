@@ -1,15 +1,12 @@
-import Cocoa
 import TGUIKit
 import SwiftSignalKit
 import TelegramCore
 import Postbox
 import InAppSettings
 import TelegramContext
-import TelegramMediaUtils
 import InputDataUI
 import LoomCore
 import LoomTelegram
-import SystemPermissions
 
 enum NotificationsLoomLibrary {
     private final class Holder {
@@ -26,12 +23,7 @@ enum NotificationsLoomLibrary {
         let holder = Holder(context)
         libraries.implementSource("notifications.reactions") { _, _, update in
             let disposable = combineLatest(queue: .mainQueue(), reactionSettings(context), appNotificationSettings(accountManager: context.sharedContext.accountManager), context.engine.peers.notificationSoundList()).start(next: { settings, inApp, list in
-                update(.record([
-                    "loaded": .bool(true),
-                    "messages": .string(name(settings.messages)),
-                    "showSender": .bool(settings.hideSender != .hide),
-                    "sound": .string(localizedPeerNotificationSoundString(sound: effectiveCategorySound(settings.sound), default: inApp.tone, list: list?.sounds)),
-                ]))
+                update(reactionRecord(settings: settings, inApp: inApp, soundList: list))
             })
             return { disposable.dispose() }
         }
@@ -95,24 +87,43 @@ enum NotificationsLoomLibrary {
             _ = resetPeerNotificationSettings(network: context.account.network).start()
         }
         libraries.implementAction("notifications.openSystemSettings") { _, _ in
-            openSystemSettings(.notifications)
+            SettingsHooks.shared.openNotificationSystemSettings()
         }
         return libraries
     }
 
+    static func reactionRecord(settings: PeerReactionNotificationSettings, inApp: InAppNotificationSettings, soundList: NotificationSoundList?) -> Value {
+        .record([
+            "loaded": .bool(true),
+            "messages": .string(name(settings.messages)),
+            "hideSender": .string(String(describing: settings.hideSender)),
+            "sound": .string(NotificationSoundLoomLibrary.id(settings.sound)),
+            "appTone": .string(NotificationSoundLoomLibrary.id(inApp.tone)),
+            "defaultCloud": .string(NotificationSoundLoomLibrary.id(defaultCloudPeerNotificationSound)),
+            "file": soundFile(settings.sound, in: soundList),
+        ])
+    }
+
+    static func soundFile(_ sound: PeerMessageSound, in soundList: NotificationSoundList?) -> Value {
+        guard case let .cloud(id) = sound, let file = soundList?.sounds.first(where: { $0.file.fileId.id == id }) else {
+            return .null
+        }
+        return NotificationLoomModel.cloudFile(file)
+    }
+
     private static func reactionSettings(_ context: any AccountContextProtocol) -> Signal<PeerReactionNotificationSettings, NoError> {
-        return globalNotificationSettings(postbox: context.account.postbox) |> map { $0.reactionSettings } |> distinctUntilChanged
+        return context.engine.notificationPreferences() |> map { $0.reactionSettings } |> distinctUntilChanged
     }
 
     private static func updateReactions(_ context: any AccountContextProtocol, _ f: @escaping (PeerReactionNotificationSettings) -> PeerReactionNotificationSettings) {
-        _ = updateGlobalNotificationSettingsInteractively(postbox: context.account.postbox, { settings in
+        _ = context.engine.updateNotificationPreferences { settings in
             var settings = settings
             settings.reactionSettings = f(settings.reactionSettings)
             return settings
-        }).start()
+        }.start()
     }
 
-    private static func name(_ source: PeerReactionNotificationSettings.Sources) -> String {
+    fileprivate static func name(_ source: PeerReactionNotificationSettings.Sources) -> String {
         switch source {
         case .everyone:
             return "everyone"
@@ -175,52 +186,84 @@ private final class NotificationPreferencesStore {
 
     var preferences: Signal<Value, NoError> {
         let accountManager = context.sharedContext.accountManager
-        let accounts = context.sharedContext.activeAccountsWithInfo |> map { $0.accounts.count > 1 } |> distinctUntilChanged
-        let denied = (AppActions.perform(.notificationAuthorizationStatus, context) ?? .single(.authorized)) |> map { $0 == .denied } |> distinctUntilChanged
-        let base = combineLatest(queue: .mainQueue(), appNotificationSettings(accountManager: accountManager), globalNotificationSettings(postbox: context.account.postbox), exceptions.exceptions, accounts, denied, context.engine.peers.notificationSoundList())
-        return combineLatest(queue: .mainQueue(), base, session.get(), inAppSounds.get()) |> map { base, session, inAppSounds -> Value in
-            let (settings, global, exceptions, accounts, denied, soundList) = base
-            func category(_ category: NotificationSettingsCategory) -> Value {
-                let count = exceptions.filter { $0.hasCustomSettings(for: category) }.count
-                if case .stories = category {
-                    let mute: String
-                    switch global.privateChats.storySettings.mute {
-                    case .default: mute = "default"
-                    case .muted: mute = "muted"
-                    case .unmuted: mute = "unmuted"
-                    }
-                    return .record(["mute": .string(mute), "exceptions": .int(count)])
-                }
-                return .record(["on": .bool(category.messageSettings(global).enabled), "exceptions": .int(count)])
+        let accounts = context.sharedContext.activeAccountsWithInfo |> map { $0.accounts.count } |> distinctUntilChanged
+        let authorization = (AppActions.perform(.notificationAuthorizationStatus, context) ?? .single(.authorized)) |> distinctUntilChanged
+        let base = combineLatest(queue: .mainQueue(), appNotificationSettings(accountManager: accountManager), context.engine.notificationPreferences(), exceptions.exceptions, accounts, authorization, context.engine.peers.notificationSoundList())
+        return combineLatest(queue: .mainQueue(), base, session.get(), inAppSounds.get()) |> map { base, session, inAppSounds in
+            let (settings, global, exceptions, accountCount, authorization, soundList) = base
+            return Self.preferencesRecord(
+                settings: settings, global: global, exceptions: exceptions, accountCount: accountCount,
+                authorization: authorization, soundList: soundList, session: session, inAppSounds: inAppSounds
+            )
+        }
+    }
+
+    private static func preferencesRecord(
+        settings: InAppNotificationSettings, global: GlobalNotificationSettingsSet, exceptions: [NotificationException],
+        accountCount: Int, authorization: NotificationAuthorizationStatus, soundList: NotificationSoundList?,
+        session: Session, inAppSounds: Bool
+    ) -> Value {
+        let unreadTags = settings.totalUnreadCountIncludeTags.compactMap { tag -> Value? in
+            switch tag {
+            case .group: return .string("group")
+            case .channel: return .string("channel")
+            default: return nil
             }
-            return .record([
-                "loaded": .bool(true),
-                "denied": .bool(denied),
-                "accounts": .bool(accounts),
-                "allAccounts": .bool(settings.notifyAllAccounts),
-                "enabled": .bool(settings.enabled),
-                "previews": .bool(settings.displayPreviews),
-                "tone": .string(localizedPeerNotificationSoundString(sound: settings.tone, list: soundList?.sounds)),
-                "attention": .bool(settings.requestUserAttention),
-                "inFocus": .bool(!settings.showNotificationsOutOfFocus),
-                "inAppSounds": .bool(inAppSounds),
-                "badge": .bool(settings.badgeEnabled),
-                "groups": .bool(settings.totalUnreadCountIncludeTags.contains(.group)),
-                "channels": .bool(settings.totalUnreadCountIncludeTags.contains(.channel)),
-                "countMessages": .bool(settings.totalUnreadCountDisplayCategory == .messages),
-                "contactsJoined": .bool(global.contactsJoined),
-                "session": .bool(session.session != nil),
-                "secretChats": .bool(session.acceptSecretChats),
-                "calls": .bool(session.acceptCalls),
-                "categories": .record([
-                    "privateChats": category(.privateChats),
-                    "groupChats": category(.groupChats),
-                    "channels": category(.channels),
-                    "stories": category(.stories),
-                    "reactions": .record(["on": .bool(global.reactionSettings.messages != .nobody)]),
-                ]),
+        }
+        let currentSession = session.session.map { _ in
+            Value.record([
+                "acceptsSecretChats": .bool(session.acceptSecretChats),
+                "acceptsIncomingCalls": .bool(session.acceptCalls),
             ])
         }
+        return .record([
+            "loaded": .bool(true),
+            "authorization": .string(String(describing: authorization)),
+            "accountCount": .int(accountCount),
+            "allAccounts": .bool(settings.notifyAllAccounts),
+            "enabled": .bool(settings.enabled),
+            "previews": .bool(settings.displayPreviews),
+            "tone": .string(NotificationSoundLoomLibrary.id(settings.tone)),
+            "file": NotificationsLoomLibrary.soundFile(settings.tone, in: soundList),
+            "attention": .bool(settings.requestUserAttention),
+            "showNotificationsOutOfFocus": .bool(settings.showNotificationsOutOfFocus),
+            "inAppSounds": .bool(inAppSounds),
+            "badge": .bool(settings.badgeEnabled),
+            "unreadTags": .list(unreadTags),
+            "unreadCountCategory": .string(String(describing: settings.totalUnreadCountDisplayCategory)),
+            "contactsJoined": .bool(global.contactsJoined),
+            "session": currentSession ?? .null,
+            "privateChatsEnabled": .bool(global.privateChats.enabled),
+            "groupChatsEnabled": .bool(global.groupChats.enabled),
+            "channelsEnabled": .bool(global.channels.enabled),
+            "storiesMute": .string(NotificationLoomModel.name(global.privateChats.storySettings.mute)),
+            "reactionMessages": .string(NotificationsLoomLibrary.name(global.reactionSettings.messages)),
+            "exceptions": .list(exceptions.map(exceptionRecord)),
+        ])
+    }
+
+    private static func exceptionRecord(_ exception: NotificationException) -> Value {
+        let kind: String
+        switch exception.peer {
+        case .user: kind = "user"
+        case .secretChat: kind = "secretChat"
+        case .legacyGroup: kind = "legacyGroup"
+        case let .channel(channel):
+            if case .broadcast = channel.info {
+                kind = "broadcast"
+            } else {
+                kind = "supergroup"
+            }
+        case .community: kind = "community"
+        }
+        let settings = exception.settings
+        return .record([
+            "kind": .string(kind),
+            "mute": .string(NotificationLoomModel.mute(settings.muteState).name),
+            "sound": .string(NotificationSoundLoomLibrary.id(settings.messageSound)),
+            "storyMute": .string(NotificationLoomModel.name(settings.storySettings.mute)),
+            "storyHideSender": .string(NotificationLoomModel.name(settings.storySettings.hideSender)),
+        ])
     }
 
     func toggle(_ key: String) {
@@ -263,11 +306,11 @@ private final class NotificationPreferencesStore {
             FastSettings.toggleInAppSouds(value)
             inAppSounds.set(value)
         case "contactsJoined":
-            _ = updateGlobalNotificationSettingsInteractively(postbox: context.account.postbox, { settings in
+            _ = context.engine.updateNotificationPreferences { settings in
                 var settings = settings
                 settings.contactsJoined = !settings.contactsJoined
                 return settings
-            }).start()
+            }.start()
         case "secretChats":
             updateSession { current in
                 var current = current
@@ -291,5 +334,15 @@ private final class NotificationPreferencesStore {
         default:
             break
         }
+    }
+}
+
+private extension TelegramEngine {
+    func notificationPreferences() -> Signal<GlobalNotificationSettingsSet, NoError> {
+        globalNotificationSettings(postbox: account.postbox)
+    }
+
+    func updateNotificationPreferences(_ update: @escaping (GlobalNotificationSettingsSet) -> GlobalNotificationSettingsSet) -> Signal<Void, NoError> {
+        updateGlobalNotificationSettingsInteractively(postbox: account.postbox, update)
     }
 }

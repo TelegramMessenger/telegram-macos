@@ -94,10 +94,17 @@ public enum TelegramReadRecords {
     }
 
     public static func media(kind: String, id: Value, resourceId: String?, image: String?, mimeType: String? = nil,
-                             representations: Value = .list([])) -> Value {
-        .record(["kind": .string(kind), "id": id, "resourceId": resourceId.map(Value.string) ?? .null,
-                 "image": image.map(Value.string) ?? .null, "mimeType": mimeType.map(Value.string) ?? .null,
-                 "representations": representations])
+                             representations: Value = .list([]), fileKind: String? = nil, fileName: String? = nil,
+                             duration: Int? = nil) -> Value {
+        var fields: LoomRecord = ["kind": .string(kind), "id": id, "resourceId": resourceId.map(Value.string) ?? .null,
+                                  "image": image.map(Value.string) ?? .null, "mimeType": mimeType.map(Value.string) ?? .null,
+                                  "representations": representations]
+        if kind == "file" {
+            fields["fileKind"] = .string(fileKind ?? "document")
+            fields["fileName"] = fileName.map { Value.string(String($0.prefix(256))) } ?? .null
+            fields["duration"] = duration.map(Value.int) ?? .null
+        }
+        return .record(fields)
     }
 
     public static func pack(id: String, title: String, name: String, count: Int) -> Value {

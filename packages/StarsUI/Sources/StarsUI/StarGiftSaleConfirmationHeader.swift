@@ -1,4 +1,4 @@
-import AlertsUI
+import ModalAlerts
 import Foundation
 import InputDataUI
 import Localization

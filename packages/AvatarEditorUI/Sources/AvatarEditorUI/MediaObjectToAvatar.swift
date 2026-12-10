@@ -8,8 +8,9 @@ import Postbox
 import ColorPalette
 import ThemeSettings
 import ObjcUtils
-import TelegramMedia
-import TelegramMediaUtils
+import LottiePlayer
+import TelegramMediaImages
+import WallpaperMedia
 import TelegramContext
 import AppKit
 

@@ -36,5 +36,5 @@ Screen {
     HStack(spacing: 40) {
         TimeColumn(label: fromLabel, time: from, id: "from")
         TimeColumn(label: toLabel, time: to, id: "to")
-    }.padding(h: 20).fillWidth()
+    }.padding(h: pageInset).fillWidth()
 }

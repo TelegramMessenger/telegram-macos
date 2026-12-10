@@ -7,11 +7,20 @@ import WallpaperUI
 import ChatHistoryModel
 import ChatUI
 import ColorPalette
+import InAppSettings
 import ThemeSettings
 import TelegramTheme
+import FeatureBadgeArtwork
 import DiceCache
 
-extension ChatLoomAppearancePreview: @retroactive WallpaperChatPreview {}
+extension ChatLoomAppearancePreview: @retroactive WallpaperChatPreview {
+    public func update(messages: [Message], presentation: TelegramPresentationTheme) {
+        let entries: [ChatHistoryEntry] = messages.map { message in
+            .MessageEntry(message, MessageIndex(message), true, .bubble, .Full(rank: nil, rankType: .none, header: .normal), nil, ChatHistoryEntryData(nil, MessageEntryAdditionalData(), AutoplayMediaPreferences.defaultSettings))
+        }
+        self.update(entries: entries, presentation: presentation)
+    }
+}
 
 extension PremiumConfiguration: WallpaperPremiumConfiguration {
 

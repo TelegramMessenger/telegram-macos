@@ -4,7 +4,7 @@ import TelegramCore
 
 import SwiftSignalKit
 
-public enum PeerChannelMemberContextKey: Equatable, Hashable {
+enum PeerChannelMemberContextKey: Equatable, Hashable {
     case recent
     case recentSearch(String)
     case mentions(threadId: MessageId?, query: String?)

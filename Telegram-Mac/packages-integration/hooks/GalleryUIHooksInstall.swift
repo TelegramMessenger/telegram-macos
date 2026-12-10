@@ -1,4 +1,15 @@
 import Cocoa
+import AlertsUI
+import LockdownDialogs
+import AudioPlayerCore
+import CaptureExclusion
+import DocumentXPC
+import FilePanels
+import HiddenChats
+import InstantPageRendering
+import LockdownMode
+import SecureIdUtils
+import ShortPeerRow
 import SwiftSignalKit
 import TGUIKit
 import GalleryUI
@@ -6,8 +17,24 @@ import LocalAnimations
 import AudioPlayerUI
 import ExternalVideoUtils
 
+extension MediaPlaybackControlCenter: @retroactive GalleryMediaPlaybackControl {}
+extension LoomPeerAvatars: @retroactive GalleryPeerAvatars {}
+
+func galleryInstantMedia(_ media: InstantPageMedia) -> GalleryInstantMedia {
+    return GalleryInstantMedia(index: media.index, media: media.media, webpage: media.webpage, url: media.url.map(AnyHashable.init), caption: media.caption, credit: media.credit)
+}
+
+func gallerySecureIdDocument(_ value: SecureIdDocumentValue) -> GallerySecureIdDocument {
+    return GallerySecureIdDocument(resource: value.document.resource, documentIdHashValue: value.document.id.hashValue, context: value.context, stableId: value.stableId, rawDocument: value.document, isRawEqual: { other in
+        guard let other = other as? SecureIdVerificationDocument else {
+            return false
+        }
+        return value.document.isEqual(to: other)
+    })
+}
+
 func installGalleryUIHooks() {
-    GalleryHooks.install(GalleryHooks(executeLink: { link, afterComplete in
+    var hooks = GalleryHooks(executeLink: { link, afterComplete in
         if let link = link as? inAppLink {
             execute(inapp: link, afterComplete: afterComplete)
         }
@@ -37,5 +64,55 @@ func installGalleryUIHooks() {
             }
             return .complete()
         }
-    }))
+    })
+    hooks.makeMediaPlaybackControl = {
+        MediaPlaybackControlCenter()
+    }
+    hooks.documentPreviewFormat = { ext, mimeType in
+        DocumentFilePreview.format(extension: ext, mimeType: mimeType)
+    }
+    hooks.prepareDocumentPreview = { url, format, completion in
+        let cancellation = DocumentFilePreview.prepareDocument(at: url, formatHint: format, completion: completion)
+        return { cancellation.cancel() }
+    }
+    hooks.riskyFilesLockdownAllows = {
+        LockdownMode.effectiveRule(for: .riskyFiles) == .allow
+    }
+    hooks.riskyFilesLockdownBlocks = {
+        LockdownMode.effectiveRule(for: .riskyFiles) == .never
+    }
+    hooks.confirmRiskyFilesLockdown = { window, title, information, action, blockedInformation, completion in
+        confirmLockdownCategory(for: window, category: .riskyFiles, title: title, information: information, action: action, blockedInformation: blockedInformation, useLoomCaption: true, completion: completion)
+    }
+    hooks.instantPageMedias = { webpage in
+        instantPageMedias(for: webpage).map(galleryInstantMedia)
+    }
+    hooks.savePanel = { file, ext, window in
+        savePanel(file: file, ext: ext, for: window)
+    }
+    hooks.opensWithoutHistory = { context, peerId in
+        HiddenChatsContext.context(for: context.account).current.opensWithoutHistory(peerId)
+    }
+    hooks.addCaptureExclusion = { context, window, view in
+        guard let manager = accountCaptureExclusionManager(for: context) else {
+            return nil
+        }
+        let token = manager.addExclusion(for: window, view: view)
+        return { [weak window] in
+            guard let window else {
+                return
+            }
+            manager.removeExclusion(token, for: window)
+        }
+    }
+    hooks.reapplyCaptureExclusion = { context, window in
+        accountCaptureExclusionManager(for: context)?.forceReapply(for: window)
+    }
+    hooks.makePeerAvatars = { account, fallback, placeholderFont in
+        LoomPeerAvatars(account: account, fallback: fallback, placeholderFont: placeholderFont)
+    }
+    hooks.peerAvatarName = { peerId in
+        LoomPeerAvatars.name(peerId)
+    }
+    GalleryHooks.install(hooks)
 }

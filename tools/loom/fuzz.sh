@@ -6,8 +6,8 @@ OUT="${2:-${TMPDIR:-/tmp}/loom-fuzz}"
 SEED="${3:-$(date +%s)}"
 if [[ -z "${LOOMC:-}" ]]; then
   sh "$ROOT/tools/loom/require-engine.sh" "$ROOT"
-  swift build --package-path "$ROOT/packages/LoomTelegram" -c release --product loomc-telegram >/dev/null
-  LOOMC="$(swift build --package-path "$ROOT/packages/LoomTelegram" -c release --show-bin-path)/loomc-telegram"
+  swift build --package-path "$ROOT/packages/LoomTelegramCLI" -c release --product loomc-telegram >/dev/null
+  LOOMC="$(swift build --package-path "$ROOT/packages/LoomTelegramCLI" -c release --show-bin-path)/loomc-telegram"
 fi
 cd "$ROOT"
 mkdir -p "$OUT"

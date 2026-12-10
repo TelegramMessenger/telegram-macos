@@ -250,7 +250,7 @@ Screen {
             Text(spans: previewSpans()).font(.body).selectable().onLink { navigate.link(url) }
                 .padding(trailing: photo == nil ? 0 : 14)
             Spacer()
-        }.padding(h: 14, v: 12).fillWidth()
+        }.padding(h: rowInset, v: 12).fillWidth()
     }
     SectionGap()
     if form.status == "loading" {
@@ -284,7 +284,7 @@ Screen {
                                 }
                             }
                         }
-                    }.padding(h: 14, bottom: count(rows) > 1 ? 12 : 0)
+                    }.padding(h: rowInset, bottom: count(rows) > 1 ? 12 : 0)
                 }
                 PriceLine(label: l10n("Checkout.TotalAmount"), price: money(total()), bottom: 14, weight: "medium", color: "text")
             }

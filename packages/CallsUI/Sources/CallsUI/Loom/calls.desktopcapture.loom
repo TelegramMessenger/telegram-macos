@@ -2,14 +2,22 @@ meta ready = "data"
 
 import desktopCapture
 
-state data = ["ready": false, "tiles": [], "selected": "", "accent": "#ffffff", "secondary": "#ffffff"] from desktopCapture.state()
+state data = ["ready": false, "cameras": [], "screens": [], "windows": [], "cameraAccess": false, "sharingAccess": false,
+              "selected": "", "accent": [1, 1, 1, 1], "secondary": [1, 1, 1, 1]] from desktopCapture.state()
 state hovered = ""
 
-component Tile(t) {
+func colorByte(channel) = round(min(max(channel, 0), 1) * 255)
+
+func ringColor(rgba) {
+    let rgb = (colorByte(rgba[0]) * 256 + colorByte(rgba[1])) * 256 + colorByte(rgba[2])
+    return "#" + padStart(hex(rgb * 256 + colorByte(rgba[3])), 8, "0")
+}
+
+component Tile(t, available, accent, secondary) {
     let on = t.id == data.selected
     ZStack(alignment: .topLeading) {
         ZStack(alignment: .topLeading) {
-            if t.available {
+            if available {
                 Media("desktopCapture:\(t.id)").fillWidth().fillHeight().accessibility(role: "none")
             } else {
                 Rect().background("#000000e6").fillWidth().fillHeight()
@@ -20,7 +28,7 @@ component Tile(t) {
                 }.fillWidth().fillHeight().pixelCenter("round")
             }
         }.frame(width: 127, height: 82).cornerRadius(6).clip().margin(leading: 4, top: 4)
-        Rect().frame(width: 135, height: 90).border(on ? data.accent : data.secondary, 2.5).cornerRadius(10)
+        Rect().frame(width: 135, height: 90).border(on ? accent : secondary, 2.5).cornerRadius(10)
             .opacity(on || hovered == t.id ? 1 : 0).animation(duration: 0.2, curve: "easeOut").accessibility(role: "none")
     }.frame(width: 135, height: 90).cornerRadius(10).margin(leading: 5, trailing: 5)
         .accessibility(t.title, role: "radioButton", value: on)
@@ -30,9 +38,13 @@ component Tile(t) {
 }
 
 ScrollView(.horizontal) {
+    let accent = ringColor(data.accent)
+    let secondary = ringColor(data.secondary)
     HList(spacing: 0) {
         Spacer().frame(width: 15)
-        for t in data.tiles key t.id { Tile(t: t) }
+        for t, i in data.cameras + data.screens + data.windows key t.id {
+            Tile(t: t, available: i < count(data.cameras) ? data.cameraAccess : data.sharingAccess, accent: accent, secondary: secondary)
+        }
         Spacer().frame(width: 15)
     }
 }.fillWidth().fillHeight().background("clear")

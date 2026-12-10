@@ -5,7 +5,7 @@ import TGUIKit
 import InputView
 import ColorPalette
 import SwiftSignalKit
-import TelegramMedia
+import LottiePlayer
 import TelegramCore
 import Postbox
 import Localization
@@ -487,6 +487,12 @@ public final class UITextView : View, ChatInputTextViewDelegate {
     }
     
     public var context: (any AccountContextProtocol)?
+    public var knownEmojiFile: ((Int64) -> TelegramMediaFile?)?
+
+    private func withKnownFile(_ attachment: TextInputTextCustomEmojiAttribute) -> TextInputTextCustomEmojiAttribute {
+        guard attachment.file == nil, let file = knownEmojiFile?(attachment.fileId) else { return attachment }
+        return TextInputTextCustomEmojiAttribute(collectionId: attachment.collectionId, fileId: attachment.fileId, file: file, emoji: attachment.emoji, color: attachment.color)
+    }
     public var isSecretChat: Bool = false
     public var analyticsContextProvider: (() -> AnalyticsContext)?
 
@@ -509,11 +515,10 @@ public final class UITextView : View, ChatInputTextViewDelegate {
         view.delegate = self
         
         self.view.emojiViewProvider = { [weak self] attachment, size, theme in
+            guard let self, let context = self.context else { return nil }
             let rect = size.bounds.insetBy(dx: -1.5, dy: -1.5)
             let view = InputAnimatedEmojiAttach(frame: rect)
-            if let context = self?.context, let interactions = self?.interactions {
-                view.set(attachment, size: rect.size, context: context, textColor: theme.textColor, playPolicy: interactions.emojiPlayPolicy)
-            }
+            view.set(self.withKnownFile(attachment), size: rect.size, context: context, textColor: theme.textColor, playPolicy: self.interactions.emojiPlayPolicy)
             return view
         }
     }

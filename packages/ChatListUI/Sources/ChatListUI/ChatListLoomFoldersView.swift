@@ -17,6 +17,7 @@ final class ChatListLoomFoldersView: View, HorizontalScrollConsuming {
     private var didLayout = false
     private var lastFolders: ChatListChromeLoomLibrary.Folders?
     private var lastSelection: ChatListRevealItem.SelectedFolder?
+    private var folderDrop: ChatListFolderDropTarget?
 
     required init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -47,6 +48,13 @@ final class ChatListLoomFoldersView: View, HorizontalScrollConsuming {
             configuration.configure?(screen)
             self.screen = screen
             addSubview(screen.view)
+            registerForDraggedTypes([ChatListFolderDrop.pasteboardType])
+            if let view = screen.loomView {
+                folderDrop = ChatListFolderDropTarget(context: context, view: view, scrollId: "folderStrip", horizontal: true, targets: { [weak self, weak view] in
+                    guard let self, let view, let item = self.item else { return [] }
+                    return ChatListFolderDropTarget.stripTargets(item.tabs, in: view)
+                })
+            }
             screen.loomView?.shouldScroll = { [weak self] event in
                 self?.handleStripScroll(event) != true
             }
@@ -113,7 +121,24 @@ final class ChatListLoomFoldersView: View, HorizontalScrollConsuming {
         return true
     }
 
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation { folderDrop?.update(sender) ?? [] }
+    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation { folderDrop?.update(sender) ?? [] }
+    override func draggingExited(_ sender: NSDraggingInfo?) { folderDrop?.exit() }
+    override func draggingEnded(_ sender: NSDraggingInfo) { folderDrop?.exit() }
+    override func prepareForDragOperation(_ sender: NSDraggingInfo) -> Bool { !(folderDrop?.update(sender).isEmpty ?? true) }
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool { folderDrop?.perform(sender) ?? false }
+
+    override var isHidden: Bool {
+        didSet { if isHidden { folderDrop?.exit() } }
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if window == nil { folderDrop?.exit() }
+    }
+
     deinit {
+        folderDrop?.exit()
         menuDisposable.dispose()
     }
 }

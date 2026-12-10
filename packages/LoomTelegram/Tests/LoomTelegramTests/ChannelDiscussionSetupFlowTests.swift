@@ -50,7 +50,7 @@ final class ChannelDiscussionSetupFlowTests: XCTestCase {
         }
 
         func update(_ runtime: LoomRuntime, linked id: String, channel: Bool = false, canUnlink: Bool = true) {
-            linked?(.record(["id": .string(id), "channel": .bool(channel), "canUnlink": .bool(canUnlink)]))
+            linked?(.record(["id": .string(id), "channel": .bool(channel), "mainCanPin": .bool(canUnlink && !channel), "linkedCanPin": .bool(canUnlink && channel)]))
             _ = runtime.flush()
         }
     }

@@ -11,12 +11,18 @@ meta analytics = "app.about"
 import about
 import ui
 
-state info = ["name": "", "version": "", "year": ""]
+state info = ["name": "", "shortVersion": nil, "buildNumber": nil, "channel": nil, "year": ""]
+
+func versionText(info) {
+    let version = info.shortVersion ?? "1"
+    let build = info.buildNumber ?? "0"
+    return info.channel == nil ? "" : "\(version).\(build) \(info.channel)"
+}
 
 VStack(spacing: 0, alignment: .center) {
     Text {
         Span(info.name).font(size: 15, weight: .medium).color(.text).link("copy")
-        Span("\n" + info.version).font(size: 13, weight: .medium).link("copy")
+        Span("\n" + versionText(info)).font(size: 13, weight: .medium).link("copy")
         Span("\n\n").font(size: 13, weight: .regular)
         Span(l10n("About.Description")).font(size: 13, weight: .regular).color(.text)
     }.font("aboutText").font(size: 15, weight: .medium).textAlign(.center).frame(maxWidth: 260).id("description")

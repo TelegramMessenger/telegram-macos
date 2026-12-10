@@ -1,6 +1,6 @@
 # Neural sphere lab
 
-A standalone window that shows the assistant's neural sphere (`packages/NeuralActivityUI/Sources/NeuralActivityUI/ChatNeuralActivityView.swift`) next to avatar-based variants, to choose a look before changing the app. It needs no Telegram account or app build.
+A standalone window that shows the assistant's neural sphere (`packages/NeuralActivityViews/Sources/NeuralActivityViews/ChatNeuralActivityView.swift`) next to avatar-based variants, to choose a look before changing the app. It needs no Telegram account or app build.
 
 ```sh
 tools/perflab/NeuralSphereLab/run.sh                      # live window

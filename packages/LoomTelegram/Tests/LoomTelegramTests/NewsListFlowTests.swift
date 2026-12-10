@@ -37,9 +37,9 @@ final class NewsListFlowTests: XCTestCase {
         let pageSize = CGSize(width: 520, height: 600)
         LayoutEngine(measurer: FixedMeasurer()).layout(flow.runtime.root, in: pageSize)
         XCTAssertEqual(feed.frame, CGRect(origin: .zero, size: pageSize))
-        flow.update(title: "↑ New posts", animated: true)
-        flow.update(title: "↑ New posts", refreshing: true)
-        flow.update(title: nil)
+        flow.update(unreadAbove: 0, animated: true)
+        flow.update(unreadAbove: 0, refreshing: true)
+        flow.update(unreadAbove: nil)
         XCTAssertTrue(try flow.feed() === feed)
         XCTAssertEqual(flow.opens, 0)
     }
@@ -68,7 +68,7 @@ final class NewsListFlowTests: XCTestCase {
         XCTAssertEqual(flow.rowSources, ["news-row:3", "news-row:1", "news-row:2"])
         flow.publishRows([5, 3, 1, 2])
         XCTAssertEqual(flow.rowSources, ["news-row:5", "news-row:3", "news-row:1", "news-row:2"])
-        flow.update(title: "↑ New posts", animated: true)
+        flow.update(unreadAbove: 0, animated: true)
         flow.publishRows([5, 1])
         XCTAssertEqual(flow.rowSources, ["news-row:5", "news-row:1"])
         XCTAssertEqual(flow.rowSubscriptions, 1)
@@ -175,7 +175,7 @@ final class NewsListFlowTests: XCTestCase {
         XCTAssertEqual(flow.element("news_feedback_text_4_fewerLikeThis")?.style.text, "Show fewer posts like this")
         XCTAssertNotNil(flow.element("news_feedback_undo_4"))
         let hide = try XCTUnwrap(flow.element("news_feedback_4_hideChannel"))
-        XCTAssertEqual(hide.style.pressScale, 1.03)
+        XCTAssertEqual(hide.style.pressScale, 0.98)
         XCTAssertEqual(hide.style.accessibilityLabel, "Hide all posts from Channel")
         var images: [String] = []
         hide.forEachDescendant { if !$0.style.image.isEmpty { images.append($0.style.image) } }
@@ -453,6 +453,75 @@ final class NewsListFlowTests: XCTestCase {
         XCTAssertEqual(row.style.keyframes?.duration, 0.16)
     }
 
+    func testDrawnLinkPreviewRoutesAnchorsAndLinksAndAStarChipSendsAStar() throws {
+        func box(_ w: Double, _ h: Double) -> Value {
+            .record(["k": .string("rb"), "i": .string("webpageBox"), "x": .double(0), "y": .double(0), "w": .double(w), "h": .double(h), "c": .string("#3478f61a"),
+                     "r": .double(4), "bn": .string(""), "bx": .double(0), "by": .double(0), "bbw": .double(3), "bbh": .double(h)])
+        }
+        func details(hasMore: Bool) -> Value {
+            .record([
+                "nameH": .double(16), "columnW": .double(446), "body": .null,
+                "preview": .record(["parts": .list([.record(["s": .list([.record(["text": .string("Example Domain")])]), "x": .double(10), "y": .double(6)])]),
+                                    "under": .list([box(300, 80)]), "over": .list([]),
+                                    "anchors": .list([.record(["id": .string("webpage"), "x": .double(0), "y": .double(0), "w": .double(300), "h": .double(80)])]),
+                                    "ox": .double(0), "oy": .double(11), "y": .double(34), "w": .double(446), "h": .double(97)]),
+                "hasMore": .bool(hasMore), "moreTitle": .string("Show more"), "moreY": .double(0), "moreClip": .double(0), "statusW": .double(16),
+                "galleryY": .double(131), "galleryH": .double(0), "galleryW": .double(0), "tiles": .list([]),
+                "selection": .string("#00000010"), "avatarMode": .string("own"), "avatarX": .double(0),
+                "reactions": .record(["y": .double(140), "chips": .list([.record(["id": .string("s"), "count": .string("12"), "chosen": .bool(false), "w": .double(60), "h": .double(28),
+                                                                                 "stars": .bool(true), "starIcon": .string("icon.newsReactionStar"), "chipBg": .string("#ffc00033"),
+                                                                                 "chipFg": .string("#ffc000"), "selection": .string("#ffc000")])]),
+                                      "canReact": .bool(false), "canAdd": .bool(false), "add": .list([]), "motion": .bool(false)]),
+            ])
+        }
+        let flow = try Flow()
+        flow.publish([Flow.post(key: 7, mode: "expanded", x: details(hasMore: false))])
+        let preview = try XCTUnwrap(flow.element("news_post_preview_7"))
+        XCTAssertNotEqual(preview.kind, .media)
+        XCTAssertTrue(preview.style.clip)
+        XCTAssertEqual(flow.element("news_post_preview_text_7_0")?.kind, .text)
+        flow.runtime.perform(action: try XCTUnwrap(preview.style.onLink), on: preview, arguments: [.string("wp.wpt#0")])
+        _ = flow.runtime.flush()
+        XCTAssertEqual(flow.postActions.last, [.string("menuPick"), .int(7), .string("link:wp.wpt#0")])
+        try flow.tap("news_reaction_7_s")
+        XCTAssertEqual(flow.postActions.last, [.string("menuPick"), .int(7), .string("stars:send")])
+
+        flow.publish([Flow.post(key: 7, mode: "expanded", x: details(hasMore: true))])
+        let collapsed = try XCTUnwrap(flow.element("news_post_preview_7"))
+        flow.runtime.perform(action: try XCTUnwrap(collapsed.style.onLink), on: collapsed, arguments: [.string("wp.wpt#0")])
+        _ = flow.runtime.flush()
+        XCTAssertEqual(flow.postActions.last, [.string("open"), .int(7)])
+    }
+
+    func testExpandedPostDrawsItsBodyAsClippedTextAndRoutesItsLinks() throws {
+        func details(hasMore: Bool, h: Double) -> Value {
+            .record([
+                "nameH": .double(16), "columnW": .double(446),
+                "body": .record(["s": .list([.record(["text": .string("Mars rover finds water")])]), "tx": .double(0), "ty": .double(4), "y": .double(34), "w": .double(446), "h": .double(h)]),
+                "preview": .null, "hasMore": .bool(hasMore), "moreTitle": .string("Show more"), "moreY": .double(34 + h), "moreClip": .double(hasMore ? 26 : 0), "statusW": .double(16),
+                "galleryY": .double(34 + h), "galleryH": .double(0), "galleryW": .double(0), "tiles": .list([]),
+                "selection": .string("#00000010"), "avatarMode": .string("own"), "avatarX": .double(0),
+            ])
+        }
+        let flow = try Flow()
+        flow.publish([Flow.post(key: 7, mode: "expanded", x: details(hasMore: true, h: 60))])
+        let body = try XCTUnwrap(flow.element("news_post_body_7"))
+        XCTAssertNotEqual(body.kind, .media)
+        XCTAssertTrue(body.style.clip)
+        XCTAssertEqual(body.style.height, 60)
+        XCTAssertEqual(flow.element("news_post_body_text_7")?.kind, .text)
+        flow.runtime.perform(action: try XCTUnwrap(body.style.onLink), on: body, arguments: [.string("news#0")])
+        _ = flow.runtime.flush()
+        XCTAssertEqual(flow.postActions.last, [.string("open"), .int(7)])
+
+        flow.publish([Flow.post(key: 7, mode: "expanded", x: details(hasMore: false, h: 300))])
+        let expanded = try XCTUnwrap(flow.element("news_post_body_7"))
+        XCTAssertEqual(expanded.style.height, 300)
+        flow.runtime.perform(action: try XCTUnwrap(expanded.style.onLink), on: expanded, arguments: [.string("news#0")])
+        _ = flow.runtime.flush()
+        XCTAssertEqual(flow.postActions.last, [.string("menuPick"), .int(7), .string("link:news#0")])
+    }
+
     func testExpandedPostIsDrawnInLoomWithHostedSlotsAndAGalleryOfKeyedTiles() throws {
         func slot(_ source: String, y: Double, h: Double) -> Value {
             .record(["source": .string(source), "y": .double(y), "w": .double(446), "h": .double(h)])
@@ -482,8 +551,10 @@ final class NewsListFlowTests: XCTestCase {
             if $0.style.image.hasPrefix("newsmedia:") { tileImages.append($0.style.image) }
             if $0.style.image == "icon.newsThumbPlay" { playBadges += 1 }
         }
-        XCTAssertEqual(tileImages, ["newsmedia:0", "newsmedia:1"])
+        XCTAssertEqual(tileImages, ["newsmedia:0", "newsmedia:1/blur", "newsmedia:1"])
         XCTAssertEqual(playBadges, 1)
+        XCTAssertNil(flow.element("news_tile_fill_7_0"))
+        XCTAssertEqual(flow.element("news_tile_fill_7_1")?.style.image, "newsmedia:1/blur")
         try flow.tap("news_tile_7_1")
         XCTAssertEqual(flow.postActions.last, [.string("openTile"), .int(7), .int(1)])
         try flow.tap("news_post_avatar_7")
@@ -494,6 +565,151 @@ final class NewsListFlowTests: XCTestCase {
         XCTAssertNil(flow.element("news_post_body_7"))
         XCTAssertNil(flow.element("news_post_more_7"))
         XCTAssertNil(flow.element("news_gallery_7"))
+    }
+
+    func testReaderPostHasAnActionBarAndAMoreButtonThatActThroughTheFeed() throws {
+        func bar(share: Bool = true, feedback: Bool = true, liked: Bool = false, burst: Value = .null, motion: Bool = true, views: Value = .null, forwards: Value = .null) -> Value {
+            .record(["y": .double(80), "share": .bool(share), "feedback": .bool(feedback), "liked": .bool(liked), "burst": burst, "motion": .bool(motion), "views": views, "forwards": forwards])
+        }
+        func texts(_ id: String) -> [String] {
+            var found: [String] = []
+            flow.element(id)?.forEachDescendant { if $0.kind == .text { found.append($0.style.text) } }
+            return found
+        }
+        func details(_ bar: Value) -> Value {
+            .record(["nameH": .double(16), "columnW": .double(446), "body": .null, "preview": .null, "hasMore": .bool(false), "moreTitle": .string(""), "moreY": .double(0), "moreClip": .double(0), "statusW": .double(16), "galleryY": .double(34), "galleryH": .double(0), "galleryW": .double(0), "tiles": .list([]), "selection": .string("#00000010"), "avatarMode": .string("own"), "avatarX": .double(0), "bar": bar])
+        }
+        let flow = try Flow()
+        func icon(_ id: String) -> String? {
+            var name: String?
+            flow.element(id)?.forEachDescendant { if $0.kind == .image, name == nil { name = $0.style.image } }
+            return name
+        }
+        flow.publish([Flow.post(key: 7, mode: "expanded", x: details(.null))])
+        XCTAssertNil(flow.element("news_post_bar_capsule_7"))
+        XCTAssertNil(flow.element("news_post_bar_forward_7"))
+
+        flow.publish([Flow.post(key: 7, mode: "expanded", x: details(bar()))])
+        flow.realizeRows()
+        LayoutEngine(measurer: FixedMeasurer()).layout(flow.runtime.root, in: CGSize(width: 520, height: 800))
+        let capsule = try XCTUnwrap(flow.element("news_post_bar_capsule_7"))
+        let name = try XCTUnwrap(flow.element("news_post_name_7"))
+        XCTAssertEqual(capsule.frame.height, 28)
+        XCTAssertLessThanOrEqual(name.frame.maxX, capsule.frame.minX)
+        XCTAssertEqual(icon("news_post_bar_forward_7"), "icon.newsBarForward")
+        XCTAssertNil(flow.element("news_post_bar_interesting_7"))
+        XCTAssertNil(flow.element("news_post_bar_notInterested_7"))
+        XCTAssertNil(flow.element("news_post_burst_7"))
+        XCTAssertNil(flow.element("news_post_bar_views_7"))
+        XCTAssertEqual(texts("news_post_bar_forward_7"), [])
+        try flow.tap("news_post_bar_forward_7")
+        XCTAssertEqual(flow.postActions.last, [.string("menuPick"), .int(7), .string("forward")])
+
+        flow.publish([Flow.post(key: 7, mode: "expanded", x: details(bar(share: false)))])
+        XCTAssertNil(flow.element("news_post_bar_forward_7"))
+        XCTAssertEqual(icon("news_post_bar_interesting_7"), "icon.newsBarInteresting")
+        XCTAssertEqual(icon("news_post_bar_notInterested_7"), "icon.newsBarNotInterested")
+        XCTAssertEqual(texts("news_post_bar_interesting_7"), [])
+        XCTAssertEqual(texts("news_post_bar_notInterested_7"), [])
+        try flow.tap("news_post_bar_interesting_7")
+        XCTAssertEqual(flow.postActions.last, [.string("swipe"), .int(7), .string("interesting")])
+        try flow.tap("news_post_bar_notInterested_7")
+        XCTAssertEqual(flow.postActions.last, [.string("swipe"), .int(7), .string("notInterested")])
+        guard case var .record(narrow) = Flow.post(key: 7, mode: "expanded", x: details(bar(views: .string("9.2K"), forwards: .string("1.2K")))), case var .record(narrowDetails) = narrow["x"] ?? .null else { return XCTFail("no record") }
+        narrowDetails["columnW"] = .double(240)
+        narrow["x"] = .record(narrowDetails)
+        narrow["name"] = .string("Escape from Tarkov | Официальный канал проекта и его новостей")
+        flow.publish([.record(narrow)])
+        flow.realizeRows()
+        LayoutEngine(measurer: FixedMeasurer()).layout(flow.runtime.root, in: CGSize(width: 520, height: 800))
+        let narrowCapsule = try XCTUnwrap(flow.element("news_post_bar_capsule_7"))
+        let narrowName = try XCTUnwrap(flow.element("news_post_name_7"))
+        let narrowTime = try XCTUnwrap(flow.element("news_post_time_7"))
+        XCTAssertLessThanOrEqual(narrowName.frame.maxX, narrowTime.frame.minX)
+        XCTAssertLessThanOrEqual(narrowTime.frame.maxX, narrowCapsule.frame.minX)
+        XCTAssertLessThanOrEqual(narrowCapsule.frame.maxX, 240.5)
+        XCTAssertGreaterThan(narrowName.frame.width, 0)
+        XCTAssertEqual(narrowCapsule.frame.height, 28)
+        flow.publish([Flow.post(key: 7, mode: "expanded", x: details(bar()))])
+
+        let block = try XCTUnwrap(flow.element("news_post_block_7"))
+        runtimePerform(flow, try XCTUnwrap(block.style.onMenu), block)
+        XCTAssertEqual(flow.postActions.last, [.string("menu"), .int(7)])
+        XCTAssertEqual(flow.menuEvents.last, "postMenu")
+
+        let row = try XCTUnwrap(flow.element("news_row_7"))
+        guard case let .record(readerReveal) = row.style.reveal else { return XCTFail("no reveal") }
+        XCTAssertEqual(readerReveal["edge"]?.asDouble, 0)
+        runtimePerform(flow, try XCTUnwrap(row.style.onReveal), row, [.string("swipeNotInterested")])
+        XCTAssertEqual(flow.postActions.last, [.string("swipe"), .int(7), .string("swipeNotInterested")])
+
+        flow.publish([Flow.post(key: 7, mode: "expanded", x: details(bar(views: .string("9.2K"), forwards: .string("1.2K"))))])
+        XCTAssertEqual(texts("news_post_bar_views_7"), ["9.2K"])
+        XCTAssertEqual(texts("news_post_bar_forward_7"), [])
+        XCTAssertNil(flow.element("news_post_glow_7"))
+
+        flow.publish([Flow.post(key: 7, mode: "expanded", x: details(bar(share: false, liked: true, burst: .record(["kind": .string("interesting"), "at": .double(1)]))))])
+        XCTAssertEqual(icon("news_post_bar_interesting_7"), "icon.newsBarInterestingActive")
+        XCTAssertNotNil(flow.element("news_post_glow_7"))
+        var sparks = 0
+        flow.element("news_post_burst_7")?.forEachDescendant { if $0.kind == .text { sparks += 1 } }
+        XCTAssertEqual(sparks, 12)
+
+        flow.publish([Flow.post(key: 7, fading: true, mode: "expanded", x: details(bar(share: false, burst: .record(["kind": .string("notInterested"), "at": .double(2)]))))])
+        XCTAssertEqual(icon("news_post_bar_notInterested_7"), "icon.newsBarNotInterestedActive")
+        XCTAssertNotNil(flow.element("news_post_burst_7"))
+
+        flow.publish([Flow.post(key: 7, mode: "expanded", x: details(bar(feedback: false, burst: .record(["kind": .string("interesting"), "at": .double(3)]), motion: false)))])
+        XCTAssertNil(flow.element("news_post_bar_interesting_7"))
+        XCTAssertNil(flow.element("news_post_bar_notInterested_7"))
+        XCTAssertNil(flow.element("news_post_burst_7"))
+        XCTAssertNil(flow.element("news_post_glow_7"))
+        XCTAssertNotNil(flow.element("news_post_bar_forward_7"))
+    }
+
+    func testReaderPostReactionsAreChipsThatToggleThroughTheFeed() throws {
+        func chip(_ id: String, emoji: Value = .null, file: Value = .null, count: String, chosen: Bool = false, stars: Bool = false) -> Value {
+            .record(["id": .string(id), "emoji": emoji, "file": file, "count": .string(count), "chosen": .bool(chosen), "stars": .bool(stars), "w": .double(60)])
+        }
+        func details(canReact: Bool) -> Value {
+            let chips: Value = .list([
+                chip("s", count: "12", stars: true),
+                chip("b:👍", emoji: .string("👍"), count: "1.2K", chosen: true),
+                chip("c:42", file: .string("emoji:42"), count: "8"),
+            ])
+            let add: Value = .list(canReact ? [
+                .record(["title": .string("👍"), "id": .list([.string("react:b:👍"), .int(7)]), "checked": .bool(true)]),
+                .record(["title": .string("❤️"), "id": .list([.string("react:b:❤️"), .int(7)]), "checked": .bool(false)]),
+            ] : [])
+            let reactions: Value = .record(["y": .double(80), "chips": chips, "canReact": .bool(canReact), "canAdd": .bool(canReact), "add": add])
+            return .record(["nameH": .double(18), "columnW": .double(446), "body": .null, "preview": .null, "hasMore": .bool(false), "moreTitle": .string(""), "moreY": .double(0), "moreClip": .double(0), "statusW": .double(16), "galleryY": .double(34), "galleryH": .double(0), "galleryW": .double(0), "tiles": .list([]), "selection": .string("#00000010"), "avatarMode": .string("own"), "avatarX": .double(0), "bar": .null, "reactions": reactions])
+        }
+        let flow = try Flow()
+        flow.publish([Flow.post(key: 7, mode: "expanded", x: details(canReact: true))])
+        XCTAssertNotNil(flow.element("news_post_reactions_7"))
+        XCTAssertNotNil(flow.element("news_reaction_7_s"))
+        var media: [String] = []
+        flow.element("news_reaction_7_c:42")?.forEachDescendant { if $0.kind == .media { media.append($0.style.image) } }
+        XCTAssertEqual(media, ["emoji:42"])
+        var texts: [String] = []
+        flow.element("news_reaction_7_b:👍")?.forEachDescendant { if $0.kind == .text { texts.append($0.style.text) } }
+        XCTAssertEqual(texts, ["👍", "1.2K"])
+
+        try flow.tap("news_reaction_7_b:👍")
+        XCTAssertEqual(flow.postActions.last, [.string("menuPick"), .int(7), .string("react:b:👍")])
+        try flow.tap("news_reaction_7_c:42")
+        XCTAssertEqual(flow.postActions.last, [.string("menuPick"), .int(7), .string("react:c:42")])
+        try flow.tap("news_reaction_7_s")
+        XCTAssertEqual(flow.postActions.last, [.string("menuPick"), .int(7), .string("stars:send")])
+
+        XCTAssertNil(flow.element("news_reaction_add_7"))
+
+        flow.publish([Flow.post(key: 7, mode: "expanded", x: details(canReact: false))])
+        XCTAssertNotNil(flow.element("news_reaction_7_b:👍"))
+        XCTAssertNil(flow.element("news_reaction_add_7"))
+        let disallowed = flow.postActions.count
+        try flow.tap("news_reaction_7_b:👍")
+        XCTAssertEqual(flow.postActions.count, disallowed)
     }
 
     func testExpandedAvatarIsDrawnWhereItsRunPhasePutsIt() throws {
@@ -539,47 +755,47 @@ final class NewsListFlowTests: XCTestCase {
         XCTAssertNil(flow.element("news_sticky_avatar_7"))
     }
 
-    private func runtimePerform(_ flow: Flow, _ action: Int32, _ element: Element) {
-        flow.runtime.perform(action: action, on: element)
+    private func runtimePerform(_ flow: Flow, _ action: Int32, _ element: Element, _ arguments: [Value] = []) {
+        flow.runtime.perform(action: action, on: element, arguments: arguments)
         _ = flow.runtime.flush()
     }
 
-    func testPillIsPresentOnlyWhileATitleIsSetAndNoPullOverlayCoversIt() throws {
+    func testPillIsPresentOnlyWhenThereAreNewPostsAndNoPullOverlayCoversIt() throws {
         let flow = try Flow()
         XCTAssertNil(flow.element("news_pill0"))
-        flow.update(title: "↑ New posts")
+        flow.update(unreadAbove: 0)
         XCTAssertNotNil(flow.element("news_pill0"))
-        flow.update(title: "↑ 4 new posts")
+        flow.update(unreadAbove: 4)
         XCTAssertNotNil(flow.element("news_pill0"))
-        flow.update(title: "↑ 4 new posts", refreshing: true)
+        flow.update(unreadAbove: 4, refreshing: true)
         XCTAssertNil(flow.element("news_pill0"))
-        flow.update(title: "↑ 4 new posts")
+        flow.update(unreadAbove: 4)
         XCTAssertNotNil(flow.element("news_pill0"))
-        flow.update(title: nil)
+        flow.update(unreadAbove: nil)
         XCTAssertNil(flow.element("news_pill0"))
-        XCTAssertEqual(flow.runtime.value(of: "pill0"), Flow.pill(title: nil))
+        XCTAssertEqual(flow.runtime.value(of: "pill0"), Flow.pill(unreadAbove: nil))
     }
 
     func testPillFadesOnlyWhenTheRecordIsAnimated() throws {
         let flow = try Flow()
-        flow.update(title: "↑ New posts", animated: true)
+        flow.update(unreadAbove: 0, animated: true)
         XCTAssertEqual(flow.element("news_pill_slot0")?.style.transition, "fade")
         XCTAssertEqual(flow.element("news_pill_slot0")?.style.animation, 0.2)
-        flow.update(title: "↑ New posts", animated: false)
+        flow.update(unreadAbove: 0, animated: false)
         XCTAssertEqual(flow.element("news_pill_slot0")?.style.transition, "none")
-        flow.update(title: "↑ New posts", animated: true, refreshing: false)
+        flow.update(unreadAbove: 0, animated: true, refreshing: false)
         XCTAssertEqual(flow.element("news_pill_slot0")?.style.transition, "fade")
     }
 
     func testPullOverlayHidesThePillAndItsTapDoesNothingUntilTheOverlayLeaves() throws {
         let flow = try Flow()
-        flow.update(title: "↑ New posts")
-        flow.update(title: "↑ New posts", refreshing: true)
+        flow.update(unreadAbove: 0)
+        flow.update(unreadAbove: 0, refreshing: true)
         try flow.activate("new-posts")
-        flow.update(title: "↑ 4 new posts", refreshing: true)
+        flow.update(unreadAbove: 4, refreshing: true)
         try flow.activate("new-posts")
         XCTAssertEqual(flow.opens, 0)
-        flow.update(title: "↑ 4 new posts")
+        flow.update(unreadAbove: 4)
         try flow.activate("new-posts")
         XCTAssertEqual(flow.opens, 1)
     }
@@ -595,10 +811,42 @@ final class NewsListFlowTests: XCTestCase {
         XCTAssertNil(flow.element("news_refresh_drop0"))
     }
 
+    func testPullDropScaleAndOpacityFollowTheGap() throws {
+        let flow = try Flow()
+        flow.publishRefresh(phase: "pull", gap: 1.35)
+        let drop = try XCTUnwrap(flow.element("news_refresh_drop0")?.children.first)
+        XCTAssertEqual(drop.style.scale, 0.89794, accuracy: 0.000001)
+        XCTAssertEqual(drop.style.opacity, 0.352, accuracy: 0.000001)
+
+        flow.publishRefresh(phase: "pull", gap: 20)
+        XCTAssertEqual(drop.style.scale, 1)
+        XCTAssertEqual(drop.style.opacity, 1)
+    }
+
+    func testEdgeOpacityAndAnimationFollowTheScrollDistances() throws {
+        let flow = try Flow()
+        flow.publishChrome(Flow.chrome(top: 136))
+        let edge = try XCTUnwrap(flow.element("news_edge0"))
+        flow.runtime.set("edge0", NewsHomeDocument.edge(distance: 10, previous: 0, canAnimate: true))
+        _ = flow.runtime.flush()
+        XCTAssertEqual(edge.style.opacity, 0.5)
+        XCTAssertEqual(edge.style.animation, 0)
+
+        flow.runtime.set("edge0", NewsHomeDocument.edge(distance: 15, previous: 0, canAnimate: true))
+        _ = flow.runtime.flush()
+        XCTAssertEqual(edge.style.opacity, 0.75)
+        XCTAssertEqual(edge.style.animation, 0.2)
+
+        flow.runtime.set("edge0", NewsHomeDocument.edge(distance: 0, previous: 15, canAnimate: false))
+        _ = flow.runtime.flush()
+        XCTAssertEqual(edge.style.opacity, 0)
+        XCTAssertEqual(edge.style.animation, 0)
+    }
+
     func testJumpSlideDrawsTheSkeletonAndSlidesTheFeed() throws {
         let flow = try Flow()
         XCTAssertNil(flow.element("news_jump_skeleton0"))
-        flow.publishChrome(Flow.chrome(top: 100, jumpSkeleton: Flow.skeleton(width: 520, height: 300), jumpActive: true, distance: 240))
+        flow.publishChrome(Flow.chrome(top: 100, jumpSkeleton: Flow.skeleton(width: 520, height: 300), jumpActive: true, height: 600, cut: 360))
         LayoutEngine(measurer: FixedMeasurer()).layout(flow.runtime.root, in: CGSize(width: 520, height: 600))
         let overlay = try XCTUnwrap(flow.element("news_jump_skeleton0"))
         XCTAssertEqual(overlay.frame.size, CGSize(width: 520, height: 300))
@@ -613,10 +861,10 @@ final class NewsListFlowTests: XCTestCase {
         for tab in [0, 1] {
             let flow = try Flow()
             try flow.activate("new-posts", tab: tab)
-            flow.update(title: "↑ New posts", tab: tab)
+            flow.update(unreadAbove: 0, tab: tab)
             try flow.activate("unknown")
             try flow.activate("new-posts", tab: tab)
-            flow.update(title: nil, tab: tab)
+            flow.update(unreadAbove: nil, tab: tab)
             try flow.activate("new-posts", tab: tab)
             XCTAssertEqual(flow.openedTabs, [tab])
         }
@@ -624,15 +872,15 @@ final class NewsListFlowTests: XCTestCase {
 
     func testEachTabHasItsOwnStateAndPill() throws {
         let flow = try Flow()
-        flow.update(title: "↑ New posts", tab: 0)
-        flow.update(title: "↑ 4 new posts", refreshing: true, tab: 1)
+        flow.update(unreadAbove: 0, tab: 0)
+        flow.update(unreadAbove: 4, refreshing: true, tab: 1)
         try flow.activate("new-posts", tab: 0)
         try flow.activate("new-posts", tab: 1)
         XCTAssertEqual(flow.opens, 1)
         XCTAssertEqual(flow.openedTabs, [0])
-        XCTAssertEqual(flow.runtime.value(of: "pill0"), Flow.pill(title: "↑ New posts"))
-        XCTAssertEqual(flow.runtime.value(of: "pill1"), Flow.pill(title: "↑ 4 new posts", refreshing: true))
-        flow.update(title: "↑ 4 new posts", tab: 1)
+        XCTAssertEqual(flow.runtime.value(of: "pill0"), Flow.pill(unreadAbove: 0))
+        XCTAssertEqual(flow.runtime.value(of: "pill1"), Flow.pill(unreadAbove: 4, refreshing: true))
+        flow.update(unreadAbove: 4, tab: 1)
         try flow.activate("new-posts", tab: 1)
         XCTAssertEqual(flow.openedTabs, [0, 1])
     }
@@ -660,7 +908,7 @@ final class NewsListFlowTests: XCTestCase {
             libraries.implementSource("newsList.pill") { args, _, update in
                 let tab = args[0].asInt ?? 0
                 stub.pills[tab] = update
-                update(Self.pill(title: nil))
+                update(Self.pill(unreadAbove: nil))
                 return tab == 0 ? onCancel : { stub.pills[tab] = nil }
             }
             libraries.implementSource("newsList.chrome") { args, _, update in
@@ -749,25 +997,25 @@ final class NewsListFlowTests: XCTestCase {
             _ = runtime.flush()
         }
 
-        static func pill(title: String?, animated: Bool = false, refreshing: Bool = false) -> Value {
-            NewsHomeDocument.pill(title: title, animated: animated, refreshing: refreshing)
+        static func pill(unreadAbove: Int?, animated: Bool = false, refreshing: Bool = false) -> Value {
+            NewsHomeDocument.pill(unreadAbove: unreadAbove, animated: animated, refreshing: refreshing)
         }
 
-        static func chrome(top: Double = 0, bottom: Double = 0, jumpSkeleton: Value = .null, jumpActive: Bool = false, distance: Double = 0, fades: [Value] = []) -> Value {
-            NewsHomeDocument.chrome(top: top, bottom: bottom, jumpSkeleton: jumpSkeleton, jumpActive: jumpActive, distance: distance, fades: fades)
+        static func chrome(top: Double = 0, bottom: Double = 0, jumpSkeleton: Value = .null, jumpActive: Bool = false, height: Double = 0, cut: Double = 0) -> Value {
+            NewsHomeDocument.chrome(top: top, bottom: bottom, jumpSkeleton: jumpSkeleton, jumpActive: jumpActive, height: height, cut: cut)
         }
 
-        static func refresh(phase: String) -> Value {
-            NewsHomeDocument.refresh(phase: phase)
+        static func refresh(phase: String, gap: Double = 0) -> Value {
+            NewsHomeDocument.refresh(phase: phase, gap: gap)
         }
 
-        func publishRefresh(phase: String) {
-            stub.refresh?(Self.refresh(phase: phase))
+        func publishRefresh(phase: String, gap: Double = 0) {
+            stub.refresh?(Self.refresh(phase: phase, gap: gap))
             _ = runtime.flush()
         }
 
-        func update(title: String?, animated: Bool = false, refreshing: Bool = false, tab: Int = 0) {
-            stub.pills[tab]?(Self.pill(title: title, animated: animated, refreshing: refreshing))
+        func update(unreadAbove: Int?, animated: Bool = false, refreshing: Bool = false, tab: Int = 0) {
+            stub.pills[tab]?(Self.pill(unreadAbove: unreadAbove, animated: animated, refreshing: refreshing))
             _ = runtime.flush()
         }
 

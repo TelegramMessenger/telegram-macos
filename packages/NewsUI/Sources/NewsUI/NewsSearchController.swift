@@ -90,6 +90,7 @@ struct NewsSearchPresentation: Equatable {
     var rowModes: [String: NewsDisplayMode] = [:]
     var expandedText = Set<String>()
     var scope = 2
+    var locksDisplayMode = false
 }
 
 struct NewsSearchItems {
@@ -119,6 +120,7 @@ func newsSearchItems(results: Signal<NewsSearchResults?, NoError>, presentation:
             post.presentationScope = presentation.scope
             post.surface = .search
             post.displayMode = presentation.rowModes[post.identity] ?? presentation.mode
+            post.locksDisplayMode = presentation.locksDisplayMode
             post.isTextExpanded = presentation.expandedText.contains(post.identity)
             let wrapped = AppearanceWrapperEntry(entry: NewsSearchEntry.post(index: index, post: post), appearance: appearance)
             let item: NewsRow

@@ -7,13 +7,13 @@ parser.add_argument("--scratch", type=Path, required=True)
 args = parser.parse_args()
 repo = Path(__file__).resolve().parents[2]
 args.scratch.mkdir(parents=True, exist_ok=True)
-bridge = (repo / "Telegram-Mac/packages-integration/bridges/CodeSyntaxKeyBridge.swift").read_text()
-apply = bridge[bridge.index("    static func apply("):bridge.index("\nextension CodeSyntaxThemeKey")]
-instant = (repo / "packages/InstantPageUI/Sources/InstantPageUI/InstantPageHooks.swift").read_text()
+bridge = (repo / "packages/InstantPageRendering/Sources/InstantPageRendering/CodeSyntax.swift").read_text()
+apply = bridge[bridge.index("    public static func apply("):]
+instant = (repo / "packages/InstantPageRendering/Sources/InstantPageRendering/InstantPageHooks.swift").read_text()
 instant = instant[instant.index("public func applyHighlightedCode("):]
 protocol = (repo / "packages/CodeHighlightXPC/Sources/CodeHighlightXPC/CodeHighlightProtocol.swift").read_text()
 kinds = protocol[protocol.index("public enum CodeHighlightTokenKind"):protocol.index("public enum CodeHighlightLimits")]
-palette = bridge[bridge.index("final class SyntaxterTheme"):bridge.index("final class CodeSyntax")]
+palette = bridge[bridge.index("public final class SyntaxterTheme"):bridge.index("public final class CodeSyntax")]
 source = "import Cocoa\nimport CoreText\n" + kinds + palette + "\nfinal class CodeSyntax {\n" + apply + "\n" + instant + r'''
 func lineRanges(_ text: NSAttributedString) -> [NSRange] {
     let typesetter = CTTypesetterCreateWithAttributedString(text)
@@ -74,11 +74,13 @@ precondition(chatPalette.color(for: .variable) == .green)
 precondition(chatPalette.color(for: .important) == .orange)
 print("6 palette alias checks passed")
 '''
-presentation = (repo / "packages/InstantPageUI/Sources/InstantPageUI/InstantPageCodeHighlight.swift").read_text()
+presentation = (repo / "packages/InstantPageRendering/Sources/InstantPageRendering/InstantPageCodeHighlight.swift").read_text()
 view = (repo / "packages/ChatUI/Sources/ChatUI/InstantPageV2View.swift").read_text()
 fields = view[view.index("    private var codeHighlights:"):view.index("    private var codeHighlightObserver:")]
 refresh = view[view.index("    private func refreshCodeHighlights("):view.index("    public func update(layout: InstantPageV2Layout")]
-source += "\n" + presentation + "\nfinal class SyntheticHighlightRow: NSTableCellView {\n" + fields + refresh + r'''
+value_equatable = (repo / "packages/IdentifiedEquatable/Sources/IdentifiedEquatable/ValueEquatable.swift").read_text()
+presentation = presentation.replace("import IdentifiedEquatable\n", "")
+source += "\n" + value_equatable + "\n" + presentation + "\nfinal class SyntheticHighlightRow: NSTableCellView {\n" + fields + refresh + r'''
     var invalidations = 0
     func invalidateCodeHighlightPresentation() { self.needsDisplay = true }
     override var needsDisplay: Bool {
@@ -306,7 +308,7 @@ for sample in 0 ..< 40 {
 let sorted = submissions.sorted()
 print(String(format: "SYNTHETIC_TABLE rows=60 linesPerRow=%d updatedRows=1 batches=40 mainSubmit p50=%.3fms p95=%.3fms max=%.3fms", ranges.count, sorted[20], sorted[38], sorted[39]))
 '''
-admission_fields = bridge[bridge.index("    private static let attemptLock"):bridge.index("    static func language")].replace("static ", "")
+admission_fields = bridge[bridge.index("    private static let attemptLock"):bridge.index("    public static func language")].replace("static ", "")
 admission = bridge[bridge.index("        attemptLock.lock()"):bridge.index("        attemptLock.unlock()") + len("        attemptLock.unlock()")]
 source += "\nfinal class LayoutAttemptGate {\n" + admission_fields + "\n    func admit(_ attempt: String, now: TimeInterval) -> Bool {\n" + admission + "\n        return admitted\n    }\n}\n" + r'''
 let attemptGate = LayoutAttemptGate()

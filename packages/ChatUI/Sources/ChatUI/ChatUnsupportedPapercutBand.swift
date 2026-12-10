@@ -1,5 +1,5 @@
 import Cocoa
-import InstantPageUI
+import InstantPageRendering
 
 extension ChatUnsupportedPapercutLayout: InstantPageV2UnsupportedBandLayout {
 

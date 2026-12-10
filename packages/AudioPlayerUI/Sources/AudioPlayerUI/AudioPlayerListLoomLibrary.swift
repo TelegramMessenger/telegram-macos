@@ -1,20 +1,17 @@
 import AudioPlayerCore
-import ChatHistoryModel
-import ChatModeTypes
 import Cocoa
 import InAppSettings
 import LocalAnimations
 import LoomCore
 import LoomTelegram
 import LoomUI
-import MessageUtils
 import Postbox
 import SwiftSignalKit
 import TGUIKit
 import TelegramContext
 import TelegramCore
-import TelegramMedia
-import TelegramMediaUtils
+import LottiePlayer
+import TelegramMediaImages
 import TelegramMediaResources
 import TelegramUtils
 
@@ -86,7 +83,7 @@ enum AudioPlayerListLoomLibrary {
                 player.nextRepeatState()
                 return
             case "track":
-                if let id = args[1].asString, let file = session.messages[id]?.file {
+                if let id = args[1].asString, let message = session.messages[id], let file = audioMessageFile(message) {
                     _ = player.playOrPause(profileFileId: file.fileId)
                 }
                 return
@@ -127,8 +124,8 @@ enum AudioPlayerListLoomLibrary {
             session.setSaved(id: args[0].text, add: args[1].isTruthy, fromRow: args[2].isTruthy)
         }
         libraries.implementAction("audioPlaylist.sendToSelf") { args, _ in
-            guard let id = args.first?.asString, let file = session.messages[id]?.file else { return }
-            _ = Sender.enqueue(media: file, context: context, peerId: context.peerId, replyId: nil, threadId: nil).start()
+            guard let id = args.first?.asString, let message = session.messages[id], let file = audioMessageFile(message) else { return }
+            AudioPlayerUIHooks.shared.enqueueMedia(file, context, context.peerId)
         }
         libraries.implementAction("audioPlaylist.move") { args, _ in
             session.move(track: args[0].text, after: args[1].asString)
@@ -136,14 +133,16 @@ enum AudioPlayerListLoomLibrary {
         let images = LoomImagePipeline()
         LoomMessageImages.register(images, prefix: "playlist-artwork:") { name, scale in
             let id = String(name.dropFirst("playlist-artwork:".count))
-            guard let message = session.messages[id], let file = message.file,
+            guard let message = session.messages[id], let file = audioMessageFile(message),
                   let resource = peerMediaMusicArtworkResource(file) else { return .single(nil) }
             let reference = peerMediaMusicArtworkReference(file, message: message, resource: resource)
             return .single(LoomMessageImages.file(account: context.account, reference: reference, scale: scale))
         }
         LoomMessageImages.register(images, prefix: "playlist-cover:") { name, scale in
-            guard let song = player?.currentSong,
-                  name == coverId(song), let reference = song.coverFileMediaReference else { return .single(nil) }
+            guard let song = player?.currentSong else { return .single(nil) }
+            if case .savedMusic = song.entry { return .single(nil) }
+            guard let resource = song.coverResource, name == "playlist-cover:\(resource.id.stringRepresentation)",
+                  let reference = song.coverFileMediaReference else { return .single(nil) }
             return .single(LoomMessageImages.file(account: song.account, reference: reference, scale: scale))
         }
         LoomMessageImages.register(images, prefix: "profile-artwork:") { name, scale in
@@ -204,7 +203,7 @@ enum AudioPlayerListLoomLibrary {
             "top": .string(String(format: "#%06x", top.rgb)),
             "bottom": .string(String(format: "#%06x", bottom.rgb)),
             "control": .string(String(format: "#%06x", (NSColor.white.blended(withFraction: 0.17, of: top) ?? .white).rgb)),
-            "pattern": .string(pattern.map { "music-pattern:\($0)" } ?? "")
+            "patternId": pattern.map { .string(String($0)) } ?? .null
         ])
     }
 
@@ -212,17 +211,10 @@ enum AudioPlayerListLoomLibrary {
         "\(file.fileId.namespace)_\(file.fileId.id)"
     }
 
-    private static func coverId(_ song: APSongItem) -> String {
-        if case let .savedMusic(reference, _) = song.entry {
-            return "profile-artwork:" + profileKey(reference.media)
-        }
-        return song.coverResource.map { "playlist-cover:\($0.id.stringRepresentation)" } ?? ""
-    }
-
     private static func savedReference(_ song: APSongItem) -> FileMediaReference? {
         switch song.entry {
         case let .song(message):
-            return message.file.map { .message(message: MessageReference(message), media: $0) }
+            return audioMessageFile(message).map { .message(message: MessageReference(message), media: $0) }
         case let .savedMusic(reference, _):
             return reference
         case .single:
@@ -231,14 +223,19 @@ enum AudioPlayerListLoomLibrary {
     }
 
     private final class Session {
+        private struct PageRequest: Equatable {
+            let index: MessageIndex
+            let side: TableSavingSide
+        }
+
         let context: any AccountContextProtocol
         let player: APController?
         let source: AudioPlayerListSource
-        private let location = ValuePromise<ChatHistoryLocation>(ignoreRepeated: true)
+        private let location = ValuePromise<PageRequest>(ignoreRepeated: true)
         private let movablePeer: PeerReference?
         private var earlier: MessageIndex?
         private var later: MessageIndex?
-        private var request: ChatHistoryLocation?
+        private var request: PageRequest?
         private(set) var messages: [String: Message] = [:]
 
         init(context: any AccountContextProtocol, player: APController?, source: AudioPlayerListSource) {
@@ -257,7 +254,7 @@ enum AudioPlayerListLoomLibrary {
                 return reference
             }
             guard case let .profile(peer, selected, _, _) = source,
-                  let file = messages[id]?.file ?? (profileKey(selected) == id ? selected : nil) else { return nil }
+                  let file = messages[id].flatMap(audioMessageFile) ?? (profileKey(selected) == id ? selected : nil) else { return nil }
             return PeerReference(peer).map { .savedMusic(peer: $0, media: file) } ?? .standalone(media: file)
         }
 
@@ -272,21 +269,21 @@ enum AudioPlayerListLoomLibrary {
                 let initialAnchor = LoomMediaImages.key(index.id)
                 requestPage(index, side: .upper)
                 return location.get()
-                |> mapToSignal { location in
-                    chatHistoryViewForLocation(location, context: context, chatLocation: .peer(peerId), fixedCombinedReadStates: nil, tag: .tag(.music), additionalData: [], chatLocationInput: chatLocationInput)
+                |> mapToSignal { page in
+                    AudioPlayerUIHooks.shared.musicHistoryView(context, peerId, page.index, 50, page.side, chatLocationInput)
                 }
                 |> deliverOnMainQueue
                 |> map { [weak self] update in
                     guard let self else { return .null }
                     switch update {
-                    case .Loading:
+                    case .loading:
                         self.earlier = nil
                         self.later = nil
                         return self.record([], mode: "chat", anchor: "")
-                    case let .HistoryView(view, _, _, _):
-                        self.earlier = view.earlierId
-                        self.later = view.laterId
-                        let messages = view.entries.map(\.message).filter { messageFilter?($0) ?? true }
+                    case let .history(earlierId, laterId, rawMessages):
+                        self.earlier = earlierId
+                        self.later = laterId
+                        let messages = rawMessages.filter { messageFilter?($0) ?? true }
                         return self.record(messages, mode: "chat", anchor: initialAnchor)
                     }
                 }
@@ -299,7 +296,7 @@ enum AudioPlayerListLoomLibrary {
                     let files = state.files.isEmpty && state.count == nil ? [selected] : state.files
                     let messages = files.enumerated().map { index, file in
                         let id = Self.profileMessageId(peer: peer.id, file: file)
-                        return Message(file, stableId: UInt32(bitPattern: id.id), messageId: id, timestamp: Int32(index))
+                        return Message(stableId: UInt32(bitPattern: id.id), stableVersion: 0, id: id, globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: Int32(index), flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: nil, text: "", attributes: [], media: [file], peers: SimpleDictionary(), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
                     }
                     return self.record(messages, mode: mode, title: title, anchor: anchor, profile: true)
                 }
@@ -313,7 +310,7 @@ enum AudioPlayerListLoomLibrary {
         private func record(_ items: [Message], mode: String, title: String = "", anchor: String, profile: Bool = false) -> Value {
             messages.removeAll(keepingCapacity: true)
             var tracks: [Value] = []
-            let expanded = profile ? items : expandSharedMediaMessages(items, where: sharedMediaPredicate(for: .music))
+            let expanded = profile ? items : expandSharedMusicMessages(items)
                 .sorted { MessageIndex($0) < MessageIndex($1) }
             for message in expanded {
                 guard let file = message.media.first as? TelegramMediaFile, file.isMusic else { continue }
@@ -321,34 +318,28 @@ enum AudioPlayerListLoomLibrary {
                 guard messages[id] == nil else { continue }
                 messages[id] = message
                 let (title, artist) = file.musicText
+                let length = file.duration.flatMap { Int(exactly: $0.rounded(.towardZero)) }.map { timerText($0) } ?? ""
                 let subtitle: String
                 if artist.isEmpty {
                     subtitle = file.size.map { String.prettySized(with: $0) } ?? ""
                 } else {
-                    let duration = file.duration.flatMap { Int(exactly: $0.rounded(.towardZero)) }
-                    subtitle = duration.map { timerText($0) + " • " + artist } ?? artist
+                    subtitle = length.isEmpty ? artist : length + " • " + artist
                 }
                 tracks.append(.record([
                     "id": .string(id),
-                    "index": .int(tracks.count),
                     "saveId": .string(String(file.fileId.id)),
                     "title": .string(title),
                     "artist": .string(artist),
                     "subtitle": .string(subtitle),
-                    "length": .string(file.duration.flatMap { Int(exactly: $0.rounded(.towardZero)) }.map { timerText($0) } ?? ""),
+                    "length": .string(length),
                     "artwork": .string(profile ? "profile-artwork:\(id)" : (peerMediaMusicArtworkResource(file) == nil ? "" : "playlist-artwork:\(id)"))
                 ]))
-            }
-            let anchorIndex = tracks.firstIndex { track in
-                guard case let .record(fields) = track else { return false }
-                return fields["id"]?.asString == anchor
             }
             return .record([
                 "items": .list(tracks),
                 "mode": .string(mode),
                 "title": .string(title),
                 "anchor": .string(anchor),
-                "anchorIndex": anchorIndex.map(Value.int) ?? .null,
                 "movable": .bool(movablePeer != nil),
                 "hasEarlier": .bool(earlier != nil),
                 "hasLater": .bool(later != nil)
@@ -369,8 +360,7 @@ enum AudioPlayerListLoomLibrary {
         }
 
         private func requestPage(_ index: MessageIndex, side: TableSavingSide) {
-            let anchor = MessageHistoryAnchorIndex.message(index)
-            let next = ChatHistoryLocation.Navigation(index: anchor, anchorIndex: anchor, count: 50, side: side)
+            let next = PageRequest(index: index, side: side)
             guard request != next else { return }
             request = next
             location.set(next)
@@ -379,7 +369,7 @@ enum AudioPlayerListLoomLibrary {
         func setSaved(id: String, add: Bool, fromRow: Bool) {
             let reference: FileMediaReference?
             if fromRow {
-                reference = profileReference(id) ?? messages[id]?.file.map { .standalone(media: $0) }
+                reference = profileReference(id) ?? messages[id].flatMap(audioMessageFile).map { .standalone(media: $0) }
             } else if let song = player?.currentSong, let current = savedReference(song), String(current.media.fileId.id) == id {
                 reference = current
             } else {
@@ -401,10 +391,10 @@ enum AudioPlayerListLoomLibrary {
 
         func move(track: String, after: String?) {
             guard case let .profile(_, _, _, music) = source, let movablePeer,
-                  let file = messages[track]?.file, track != after else { return }
+                  let file = messages[track].flatMap(audioMessageFile), track != after else { return }
             let afterFile: FileMediaReference?
             if let after {
-                guard let file = messages[after]?.file else { return }
+                guard let file = messages[after].flatMap(audioMessageFile) else { return }
                 afterFile = .savedMusic(peer: movablePeer, media: file)
             } else {
                 afterFile = nil
@@ -452,14 +442,19 @@ enum AudioPlayerListLoomLibrary {
                 return
             }
             let trackId: String
+            let profileCover: Bool
             switch song.entry {
             case let .song(message):
                 trackId = LoomMediaImages.key(message.id)
+                profileCover = false
             case let .savedMusic(reference, _):
                 trackId = profileKey(reference.media)
+                profileCover = true
             case .single:
                 trackId = ""
+                profileCover = false
             }
+            let cover = profileCover ? trackId : song.coverResource?.id.stringRepresentation
             let status = song.status
             let snapshot = AudioPlaybackSnapshot(
                 state: song.state,
@@ -481,19 +476,20 @@ enum AudioPlayerListLoomLibrary {
             }
             update(.record([
                 "trackId": .string(trackId),
-                "hasBars": .bool(song.state != .stoped),
+                "stopped": .bool(song.state == .stoped),
                 "playing": .bool(snapshot.playing),
                 "canPause": .bool(playPause?.showsPause ?? (player.state.status == .playing)),
-                "title": .string(song.songName.isEmpty ? song.performerName : song.songName),
+                "title": .string(song.songName),
                 "artist": .string(song.performerName),
-                "cover": .string(coverId(song)),
+                "cover": cover.map(Value.string) ?? .null,
+                "profileCover": .bool(profileCover),
                 "saveId": savedReference(song).map { .string(String($0.media.fileId.id)) } ?? .null,
                 "progress": .double(snapshot.progress),
                 "clock": snapshot.clock?.value ?? .null,
                 "volume": .double(Double(player.volume)),
                 "ranges": .list(ranges),
-                "played": .string(snapshot.played.map { timerText($0) } ?? " "),
-                "remaining": .string(snapshot.remaining.map { timerText($0) } ?? " "),
+                "played": snapshot.played.map(Value.int) ?? .null,
+                "remaining": snapshot.remaining.map(Value.int) ?? .null,
                 "previous": .bool(player.prevEnabled),
                 "next": .bool(player.nextEnabled),
                 "order": .string(order),

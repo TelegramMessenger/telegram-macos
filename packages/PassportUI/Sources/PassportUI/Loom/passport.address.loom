@@ -143,7 +143,7 @@ component LegacyField(label, text, id, placeholder, limit = 255, error = "") {
         if error != "" {
             Text(error).font(.body).color(.red).padding(leading: 20, bottom: 6, trailing: 20).fillWidth()
         }
-        Divider().padding(h: 20)
+        Divider().padding(h: pageInset)
     }.fillWidth()
 }
 
@@ -161,7 +161,7 @@ component DocumentRow(doc, header, slot) {
                 Text(doc.uploading ? l10n("SecureId.FileUpload.Progress", str(doc.uploadPercent) + "%") : doc.status).font(.body).color(doc.isError ? "red" : "secondary").lineLimit(1)
             }.fillWidth()
             ImageButton(image: "icon.stickerPackDelete", scale: 1.03).onTap { passport.removeDocument(slot, doc.id) }.id("delete_" + doc.id).accessibility(l10n("VoiceOver.Common.Delete")).padding(leading: 10)
-        }.pixelCenter().padding(h: 20).frame(height: 60).fillWidth().id("row_" + doc.id)
+        }.pixelCenter().padding(h: pageInset).frame(height: 60).fillWidth().id("row_" + doc.id)
         Divider().padding(leading: 90, trailing: 20)
     }.fillWidth()
 }
@@ -180,11 +180,11 @@ ScrollView {
                     HStack(spacing: 0) {
                         Text(l10n("SecureId.Address.Country.Placeholder")).font(.body).color(.text).lineLimit(1).frame(width: 104)
                         Text(countryName != "" ? countryName : l10n("SecureId.Address.Country.Placeholder")).font(.body).color(countryName != "" ? "text" : "secondary").lineLimit(1).fillWidth()
-                    }.pixelCenter().padding(h: 20).frame(height: 41).fillWidth().pressColor(.highlight).onTap { emit("pickCountry") }.id("country")
+                    }.pixelCenter().padding(h: pageInset).frame(height: 41).fillWidth().pressColor(.highlight).onTap { emit("pickCountry") }.id("country")
                     if fieldError("country") != "" {
                         Text(fieldError("country")).font(.body).color(.red).padding(leading: 20, bottom: 6, trailing: 20).fillWidth()
                     }
-                    Divider().padding(h: 20)
+                    Divider().padding(h: pageInset)
                 }.fillWidth()
                 LegacyField(label: l10n("SecureId.Address.Postcode.Placeholder"), text: $postcode, id: "postcode", placeholder: l10n("SecureId.Address.Postcode.InputPlaceholder"), limit: 10, error: fieldError("postcode"))
                 SectionGap()
@@ -202,8 +202,8 @@ ScrollView {
                         HStack(spacing: 0) {
                             RowTitle(text: count(data.files) > 0 ? l10n("SecureId.UploadAdditionalScan") : l10n("SecureId.UploadScan"), color: "accent")
                             Spacer()
-                        }.padding(h: 20).frame(height: 40).fillWidth().pressColor(.highlight).onTap { passport.uploadDocuments("file") }.id("uploadScan")
-                        Divider().padding(h: 20)
+                        }.padding(h: pageInset).frame(height: 40).fillWidth().pressColor(.highlight).onTap { passport.uploadDocuments("file") }.id("uploadScan")
+                        Divider().padding(h: pageInset)
                     }.fillWidth()
                 }
                 Text(l10n("SecureId.IdentityScan.Description")).font(.caption).color(.listGray).padding(leading: 20, top: 4, bottom: 2, trailing: 20).fillWidth()
@@ -221,8 +221,8 @@ ScrollView {
                             HStack(spacing: 0) {
                                 RowTitle(text: count(data.translations) > 0 ? l10n("SecureId.UploadAdditionalScan") : l10n("SecureId.UploadScan"), color: "accent")
                                 Spacer()
-                            }.padding(h: 20).frame(height: 40).fillWidth().pressColor(.highlight).onTap { passport.uploadDocuments("translation") }.id("uploadTranslation")
-                            Divider().padding(h: 20)
+                            }.padding(h: pageInset).frame(height: 40).fillWidth().pressColor(.highlight).onTap { passport.uploadDocuments("translation") }.id("uploadTranslation")
+                            Divider().padding(h: pageInset)
                         }.fillWidth()
                     }
                     Text(l10n("SecureId.Translation.Desc")).font(.caption).color(.listGray).padding(leading: 20, top: 4, bottom: 2, trailing: 20).fillWidth()
@@ -234,8 +234,8 @@ ScrollView {
                     HStack(spacing: 0) {
                         RowTitle(text: data.hasSavedDocument ? l10n("SecureId.DeleteIdentity") : l10n("SecureId.DeleteAddress"), color: "red")
                         Spacer()
-                    }.padding(h: 20).frame(height: 40).fillWidth().pressColor(.highlight).onTap { emit("deleteTap") }.id("delete")
-                    Divider().padding(h: 20)
+                    }.padding(h: pageInset).frame(height: 40).fillWidth().pressColor(.highlight).onTap { emit("deleteTap") }.id("delete")
+                    Divider().padding(h: pageInset)
                 }.fillWidth()
                 SectionGap()
             }

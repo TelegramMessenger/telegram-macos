@@ -43,6 +43,15 @@ enum NewsFeedScroll {
     case saveVisible
     case top
     case bottom(AnyHashable)
+
+    var keepsPosition: Bool {
+        switch self {
+        case .keep, .saveVisible:
+            return true
+        case .top, .bottom:
+            return false
+        }
+    }
 }
 
 struct NewsFeedUpdate {
@@ -50,4 +59,16 @@ struct NewsFeedUpdate {
     let inserted: [(Int, NewsRow)]
     let updated: [(Int, NewsRow)]
     let scroll: NewsFeedScroll
+}
+
+extension NewsRow {
+    var feedPost: NewsPost? {
+        if let item = self as? NewsPostRowItem {
+            return item.post
+        }
+        if let panel = self as? NewsPostFeedbackRowItem {
+            return panel.post
+        }
+        return nil
+    }
 }

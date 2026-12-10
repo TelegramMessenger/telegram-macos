@@ -274,10 +274,6 @@ enum L {
         static var widgetOpenGift: String { Localization.translate(key: "Story.Widget.OpenGift", hash: 0xd95587c7fcd09b2a) }
     }
 
-    enum storyChatListView {
-        static var newStory: String { Localization.translate(key: "StoryChatListView.NewStory", hash: 0x612ac8574e37766e) }
-    }
-
     enum storyCreationAdjustmentsView {
         static var adjust: String { Localization.translate(key: "StoryCreationAdjustmentsView.Adjust", hash: 0x00972a7223b0eda6) }
         static var blue: String { Localization.translate(key: "StoryCreationAdjustmentsView.Blue", hash: 0xce5203b6ef450f4b) }
@@ -363,18 +359,6 @@ enum L {
 
     enum storyItem {
         static var textShowMore: String { Localization.translate(key: "StoryItem.Text.ShowMore", hash: 0x310fc9dc7e3e9d7a) }
-    }
-
-    enum storyList {
-        static var contextArchive: String { Localization.translate(key: "StoryList.Context.Archive", hash: 0x872a20e07f1e5635) }
-        static var contextArchivedStories: String { Localization.translate(key: "StoryList.Context.ArchivedStories", hash: 0x17e62e15dd241ccd) }
-        static var contextOpenChannel: String { Localization.translate(key: "StoryList.Context.OpenChannel", hash: 0x8d0b82c6503b0587) }
-        static var contextSavedStories: String { Localization.translate(key: "StoryList.Context.SavedStories", hash: 0x9f601da63f544a2a) }
-        static var contextSendMessage: String { Localization.translate(key: "StoryList.Context.SendMessage", hash: 0xb767ec81502ae8a4) }
-        static var contextUnarchive: String { Localization.translate(key: "StoryList.Context.Unarchive", hash: 0x4bde9d6d524a3ec3) }
-        static var contextViewProfile: String { Localization.translate(key: "StoryList.Context.ViewProfile", hash: 0xab09facbff4e151c) }
-        static func tooltipArchive(_ p1: String) -> String { Localization.translate(key: "StoryList.TooltipArchive", hash: 0x722844ba422d4d04, [p1]) }
-        static func tooltipUnarchive(_ p1: String) -> String { Localization.translate(key: "StoryList.TooltipUnarchive", hash: 0xba19cac8caf30a80, [p1]) }
     }
 
     enum storyListView {
@@ -537,7 +521,6 @@ enum L {
         static var commonShow: String { Localization.translate(key: "VoiceOver.Common.Show", hash: 0x1deee0079c6148d3) }
         static var commonSort: String { Localization.translate(key: "VoiceOver.Common.Sort", hash: 0x95fb44833527d7b8) }
         static var commonStars: String { Localization.translate(key: "VoiceOver.Common.Stars", hash: 0xc152b814d0e17735) }
-        static var commonStories: String { Localization.translate(key: "VoiceOver.Common.Stories", hash: 0xa65a1dc21dbeab92) }
         static var commonStory: String { Localization.translate(key: "VoiceOver.Common.Story", hash: 0xb0338633ada8cbbc) }
         static var commonUnmute: String { Localization.translate(key: "VoiceOver.Common.Unmute", hash: 0x5ee547b2d7d04079) }
         static var commonUnread: String { Localization.translate(key: "VoiceOver.Common.Unread", hash: 0x1a7f5ae7e0a4d7c3) }

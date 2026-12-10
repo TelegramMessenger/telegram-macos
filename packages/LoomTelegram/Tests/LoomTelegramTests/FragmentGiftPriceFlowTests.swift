@@ -20,54 +20,17 @@ final class FragmentGiftPriceFlowTests: XCTestCase {
         var result: Value?
     }
 
-    private let minimum: Int64 = 10_000_000
-    private let maximum: Int64 = 1_000_000_000_000_000
-
-    private func nanotons(_ text: String) -> Int64? {
-        let value = text.replacingOccurrences(of: ",", with: ".")
-        let parts = value.split(separator: ".", omittingEmptySubsequences: false)
-        guard let whole = parts.first, !whole.isEmpty, parts.count <= 2,
-              parts.allSatisfy({ $0.utf8.allSatisfy { (48...57).contains($0) } }),
-              let integer = Int64(whole) else { return nil }
-        let fraction = parts.count == 2 ? parts[1] : ""
-        guard fraction.count <= 9 else { return nil }
-        let fractional = Int64(fraction + String(repeating: "0", count: 9 - fraction.count)) ?? 0
-        let (scaled, o1) = integer.multipliedReportingOverflow(by: 1_000_000_000)
-        let (amount, o2) = scaled.addingReportingOverflow(fractional)
-        return !o1 && !o2 && amount > 0 ? amount : nil
-    }
-
-    private func corrected(_ text: String) -> (String, Bool)? {
-        guard text.utf8.allSatisfy({ (48...57).contains($0) || $0 == 46 || $0 == 44 }) else { return nil }
-        guard !text.isEmpty else { return ("", false) }
-        let parts = text.replacingOccurrences(of: ",", with: ".").split(separator: ".", omittingEmptySubsequences: false)
-        guard parts.count <= 2, let integer = parts.first else { return nil }
-        let digits = integer.drop(while: { $0 == "0" })
-        let whole = digits.isEmpty ? "0" : String(digits)
-        let value = parts.count == 2 ? whole + "." + String(parts[1].prefix(2)) : whole
-        if let amount = nanotons(value) {
-            if amount > maximum { return ("1000000", true) }
-        } else if whole != "0" {
-            return ("1000000", true)
-        }
-        return (value, false)
-    }
-
-    private func screen(_ calls: Calls, state: [String: Value] = [:]) throws -> LoomRuntime {
+    private func screen(_ calls: Calls, state: [String: Value] = [:], initialAmount: Value = .null) throws -> LoomRuntime {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0..<4 { root.deleteLastPathComponent() }
         let source = try String(contentsOf: root.appendingPathComponent("StarsUI/Sources/StarsUI/Loom/stars.fragment_price.loom"), encoding: .utf8)
         let libraries = LoomTelegramLibraries.registry()
-        libraries.implement("fragmentPrice.limits") { _ in
-            .record(["min": .int(Int(self.minimum)), "max": .int(Int(self.maximum)), "minText": .string("0.01 TON"), "maxText": .string("1,000,000 TON")])
+        libraries.implementSource("fragmentPrice.model") { _, _, update in
+            update(.record(["min": .null, "max": .null, "initialAmount": initialAmount]))
+            return {}
         }
-        libraries.implement("fragmentPrice.correct") { args in
-            guard let (text, clamped) = self.corrected(args[0].text) else { return .null }
-            return .record(["text": .string(text), "clamped": .bool(clamped)])
-        }
-        libraries.implement("fragmentPrice.valid") { args in
-            guard let amount = self.nanotons(args[0].text), amount >= self.minimum, amount <= self.maximum else { return .null }
-            return .int(Int(amount))
+        libraries.implement("fragmentPrice.displayAmount") { args in
+            args.first == .int(10_000_000) ? .string("0.01") : .string("1,000,000")
         }
         libraries.implement("fragmentPrice.result") { args in
             .record(["amount": args[0], "token": .string("t")])
@@ -152,7 +115,8 @@ final class FragmentGiftPriceFlowTests: XCTestCase {
 
     func testPrefilledSaveAndBelowMinimum() throws {
         let calls = Calls()
-        let runtime = try screen(calls, state: ["changing": .bool(true), "amountText": .string("1234.56")])
+        let runtime = try screen(calls, state: ["changing": .bool(true)], initialAmount: .int(1_234_560_000_000))
+        XCTAssertEqual(runtime.value(of: "amountText"), .string("1234.56"))
         XCTAssertEqual(runtime.value(of: "button"), button("FragmentGift.Price.SavePrice", true))
         XCTAssertTrue(runtime.handle("primary"))
         XCTAssertEqual(calls.result, .record(["amount": .int(1_234_560_000_000), "token": .string("t")]))
@@ -161,7 +125,7 @@ final class FragmentGiftPriceFlowTests: XCTestCase {
         XCTAssertEqual(fresh.value(of: "titleKey"), .string("FragmentGift.Price.ListOnFragment"))
 
         let below = Calls()
-        let low = try screen(below, state: ["amountText": .string("0.005")])
+        let low = try screen(below, initialAmount: .int(5_000_000))
         XCTAssertEqual(low.value(of: "button"), button("Star.Nft.Sell.Button.Sell", false))
         XCTAssertTrue(low.handle("primary"))
         XCTAssertEqual(below.events, ["shake price"])

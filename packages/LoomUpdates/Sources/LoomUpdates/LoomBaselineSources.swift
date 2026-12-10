@@ -31,12 +31,26 @@ public final class LoomBaselineSources {
         public let revision: Int64
         public let commit: String
         public let screens: [UpdatedScreen]
+        public var digests: [String: String] = [:]
     }
 
     public struct Catalog: Equatable {
         public let commit: String
         public let screens: [Screen]
         public var revision: Revision? = nil
+        public var digests: [String: String] = [:]
+
+        public func digest(of url: URL) -> String? {
+            for path in [url.standardizedFileURL.path, url.resolvingSymlinksInPath().standardizedFileURL.path] {
+                if let digest = revision?.digests[path] ?? digests[path] { return digest }
+            }
+            return nil
+        }
+
+        public func verifiedData(_ url: URL) -> Data? {
+            guard let expected = digest(of: url), let data = try? Data(contentsOf: url), LoomUpdateFormat.sha256(data) == expected else { return nil }
+            return data
+        }
 
         public func sources(served: [String: String]) -> [String: URL] {
             var found: [String: URL] = [:]
@@ -66,6 +80,7 @@ public final class LoomBaselineSources {
         let manifest: LoomSourcesManifest
         let target: URL
         let documents: [String: [String]]
+        let digests: [String: String]
     }
 
     private struct Kept {
@@ -374,6 +389,8 @@ public final class LoomBaselineSources {
         let target = folder.appendingPathComponent(name, isDirectory: true)
         let staging = folder.appendingPathComponent(".staging-\(UUID().uuidString)", isDirectory: true)
         var documents: [String: [String]] = [:]
+        var digests: [String: String] = [:]
+        let resolvedTarget = folder.resolvingSymlinksInPath().appendingPathComponent(name, isDirectory: true)
         for item in (try? manager.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [] where item.lastPathComponent.hasPrefix(".staging-") {
             try? manager.removeItem(at: item)
         }
@@ -385,6 +402,9 @@ public final class LoomBaselineSources {
                 let url = staging.appendingPathComponent(path)
                 try manager.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
                 try data.write(to: url)
+                let digest = LoomUpdateFormat.sha256(data)
+                digests[target.appendingPathComponent(path).standardizedFileURL.path] = digest
+                digests[resolvedTarget.appendingPathComponent(path).standardizedFileURL.path] = digest
                 if kind == .document {
                     let id = String((path as NSString).lastPathComponent.dropLast(".loom".count))
                     documents[id, default: []].append(path)
@@ -396,7 +416,7 @@ public final class LoomBaselineSources {
             try? manager.removeItem(at: staging)
             throw LoomUpdateError("can't unpack the sources: \(error.localizedDescription)")
         }
-        return Unpacked(manifest: manifest, target: target, documents: documents)
+        return Unpacked(manifest: manifest, target: target, documents: documents, digests: digests)
     }
 
     private static func path(of id: String, binary: URL, in documents: [String: [String]]) -> String? {
@@ -416,7 +436,7 @@ public final class LoomBaselineSources {
             let matches = recorded[id] != nil && bundled.map(LoomUpdateFormat.sha256) == recorded[id]
             screens.append(Screen(id: id, source: unpacked.target.appendingPathComponent(path), binary: binary, matchesBuild: matches))
         }
-        return Catalog(commit: unpacked.manifest.commit, screens: screens)
+        return Catalog(commit: unpacked.manifest.commit, screens: screens, digests: unpacked.digests)
     }
 
     private func revisionCatalog(_ unpacked: Unpacked) -> Revision {
@@ -426,7 +446,7 @@ public final class LoomBaselineSources {
             guard let binary = bundled[file.id], let path = LoomBaselineSources.path(of: file.id, binary: binary, in: unpacked.documents) else { continue }
             screens.append(UpdatedScreen(id: file.id, source: unpacked.target.appendingPathComponent(path), sha256: file.sha256))
         }
-        return Revision(revision: unpacked.manifest.revision, commit: unpacked.manifest.commit, screens: screens)
+        return Revision(revision: unpacked.manifest.revision, commit: unpacked.manifest.commit, screens: screens, digests: unpacked.digests)
     }
 
     private static func kind(of path: String) -> FileKind? {

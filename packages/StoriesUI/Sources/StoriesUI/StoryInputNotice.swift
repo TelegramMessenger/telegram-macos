@@ -3,13 +3,13 @@ import TGUIKit
 import Postbox
 import TelegramCore
 import SwiftSignalKit
-import ChatUI
 import InputTextView
 import Localization
 import ShortPeerRow
 import TelegramContext
 import TelegramUtils
 import InputView
+import FeatureNavigation
 import InputDataUI
 import LoomCore
 import LoomUI

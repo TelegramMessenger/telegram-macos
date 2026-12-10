@@ -4,9 +4,10 @@ import ui
 
 meta background = "clear"
 meta acceptsFocus = false
+meta chrome = true
 meta structuralAnimation = 0
 
-state update = ["phase": "unavailable", "width": 40] from mainShell.update()
+state update = ["phase": "unavailable"] from mainShell.update()
 state compact = false
 state parentWidth = 400
 state wasInstalling = false
@@ -14,24 +15,35 @@ state springCapsule = false
 state smoothText = false
 state visible = false
 state critical = false
+state lastUpdatePresentation = nil
+state preferredWidth = 40
+state refreshCaption = false
 state run = 0
 state age = 0 from time.tick(86400000, 2, run, visible && !critical && (update.agesUpdate ?? true))
 state shakes = 0 from time.tick(3600000, 0, run, visible && !compact)
 
 on change(slot) {
     if slot == "update" {
-        springCapsule = wasInstalling != installing()
-        wasInstalling = installing()
-        if update.phase == "unavailable" {
-            visible = false
-            critical = false
-        } else if update.phase == "ready" || update.phase == "critical" {
-            if !visible {
-                run += 1
+        let presentation = updatePresentation()
+        if presentation != lastUpdatePresentation {
+            lastUpdatePresentation = presentation
+            springCapsule = wasInstalling != installing()
+            wasInstalling = installing()
+            if update.phase == "unavailable" {
+                visible = false
+                critical = false
+            } else if update.phase == "ready" || update.phase == "critical" {
+                if !visible {
+                    run += 1
+                }
+                critical = critical || update.phase == "critical"
+                visible = true
             }
-            critical = critical || update.phase == "critical"
-            visible = true
+            preferredWidth = capsuleWidth()
         }
+    }
+    if slot == "update" || slot == "age" {
+        refreshCaption = age > 0 && visible && !critical && update.agesUpdate && (update.phase == "ready" || installing())
     }
     if slot == "shakes" && shakes > 0 && visible && !compact {
         ui.shake("install-update", true)
@@ -42,21 +54,30 @@ on layout(isCompact, width) {
     springCapsule = false
     compact = isCompact
     parentWidth = width ?? parentWidth
+    preferredWidth = capsuleWidth()
 }
 
 func tint() {
     return critical || age >= 2 ? "red" : age == 1 ? "green" : "accent"
 }
 
-func foreground() {
-    return critical || age >= 2 ? update.criticalForeground : age == 1 ? update.importantForeground : update.commonForeground
+func foregroundFor(rgb) {
+    let lightness = 0.2126 * rgb.red + 0.7152 * rgb.green + 0.0722 * rgb.blue
+    return rgb == nil ? nil : lightness > 0.8 ? "#000000" : "#ffffff"
 }
+
+func foreground() = foregroundFor(critical || age >= 2 ? update.redRGB : age == 1 ? update.greenRGB : update.accentRGB)
 
 func titleSpans() = foreground() == "#000000" ? update.blackTitle : update.whiteTitle
 
 func installing() = update.phase == "installing"
 
-func capsuleWidth() = compact ? 40 : installing() ? 60 : update.width
+func expandedWidth() = installing() ? 60 : 40 + (update.titleWidth ?? 0)
+
+func capsuleWidth() = compact ? 40 : expandedWidth()
+
+func updatePresentation() = [update.phase, update.agesUpdate, expandedWidth(), foregroundFor(update.accentRGB), foregroundFor(update.greenRGB),
+                             foregroundFor(update.redRGB), update.titleHeight, update.whiteTitle, update.blackTitle]
 
 func capsuleLeft() = round((parentWidth - capsuleWidth()) / 2) - floor((parentWidth - 400) / 2)
 
@@ -72,11 +93,11 @@ if visible {
                     } else {
                         if update.titleHeight != nil {
                             Text(spans: titleSpans() ?? []).smoothFonts(smoothText)
-                                .frame(width: update.width - 40, height: update.titleHeight)
+                                .frame(width: capsuleWidth() - 40, height: update.titleHeight)
                                 .accessibilityRole("none").id("title")
                         } else {
                             Text(l10n("Update.UpdateTelegram")).font(size: 14, weight: .medium)
-                                .color(foreground()).lineLimit(1).textAlign(.leading).frame(width: update.width - 40)
+                                .color(foreground()).lineLimit(1).textAlign(.leading).frame(width: capsuleWidth() - 40)
                                 .accessibilityRole("none").id("title")
                         }
                     }

@@ -489,6 +489,8 @@ screens:
     description: "A received or sent gift: convert, upgrade, show on profile."
   gifts.marketplace:
     description: "Gifts of a collection on sale."
+  gifts.marketplace.picker:
+    description: "Gift Market choice of collections, models, backdrops or symbols to show."
   gifts.offer:
     description: "Offer to buy a unique gift."
   gifts.preview:
@@ -1043,6 +1045,10 @@ screens:
     description: "Replace the wallet with another one."
   wallet.settings:
     description: "Wallet keys and backup."
+  wallet.stake:
+    description: "Enter an amount to stake."
+  wallet.staking:
+    description: "View the staking pool, position or withdrawal status."
   wallet.ton_connect.confirmation:
     description: "Confirm an app's transaction."
   wallet.ton_connect.connect:
@@ -1061,6 +1067,8 @@ screens:
     description: "Confirm a transfer."
   wallet.transfer.recipient:
     description: "Choose who to send funds to."
+  wallet.unstake:
+    description: "Enter an amount to unstake."
 
 menus:
   chat_list.item:

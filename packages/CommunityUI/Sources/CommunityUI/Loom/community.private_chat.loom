@@ -9,21 +9,34 @@ meta height = 400
 
 import ui
 
-state chatTitle = nil
-state avatar = ""
-state memberCount = 0
-state hasOwner = false
+state chat = nil
+state memberCount = nil
+state requestedById = nil
 state button = []
 state finished = false
 
+func userTitle(user) {
+    let separator = user.firstName != nil && user.lastName != nil ? " " : ""
+    let name = (user.firstName ?? "") + separator + (user.lastName ?? "")
+    let fallback = user.phone ?? ""
+    let title = name == "" ? fallback : name
+    let deleted = user.firstName == nil && user.lastName == nil
+    return user.anonymous ? l10n("ChatList.AuthorHidden") : deleted ? l10n("Peer.DeletedUser") : title == "" ? " " : title
+}
+
+func displayTitle(peer) {
+    let title = peer.title ?? ""
+    return peer == nil ? l10n("Community.Group") : peer.user != nil ? userTitle(peer.user) : peer.syntheticTitle ?? (title == "" ? " " : title)
+}
+
 on appear() {
-    if !hasOwner { button = ["title": "Modal.Cancel"] }
+    if requestedById == nil { button = ["title": "Modal.Cancel"] }
 }
 
 on primary() {
     if !finished {
         finished = true
-        if hasOwner { ui.done("messageOwner") } else { ui.done() }
+        if requestedById != nil { ui.done("messageOwner") } else { ui.done() }
     }
 }
 
@@ -35,12 +48,13 @@ on cancel() {
 }
 
 Screen {
-    let title = chatTitle ?? l10n("Community.Group")
-    let subtitle = memberCount > 0 ? l10n("Community.Members_other", memberCount) : ""
+    let title = displayTitle(chat)
+    let members = memberCount ?? 0
+    let subtitle = members > 0 ? l10n("Community.Members_other", members) : ""
     SectionGap()
     VStack(spacing: 0, alignment: .center) {
-        if avatar != "" {
-            Image(avatar).frame(width: 80, height: 80).accessibility(role: "none")
+        if chat != nil {
+            Image("peer:" + chat.id).frame(width: 80, height: 80).accessibility(role: "none")
         } else {
             Spacer().frame(width: 80, height: 80)
         }
@@ -51,5 +65,5 @@ Screen {
     }.pixelCenter("round").padding(h: 30, top: 20, bottom: 8).fillWidth().accessibility(title, role: "group", value: subtitle).id("header")
     VStack(spacing: 0, alignment: .center) {
         Text(l10n("Community.InviteOnlyInfo")).font(.caption).color(.secondary).textAlign(.center).markdown()
-    }.pixelCenter("round").padding(h: 20, v: 3).fillWidth().id("notice")
+    }.pixelCenter("round").padding(h: pageInset, v: 3).fillWidth().id("notice")
 }

@@ -54,6 +54,7 @@ public final class CodeHighlightClient {
     private let cacheLock = NSLock()
     private var cache: [String: (spans: [CodeHighlightSpan], cost: Int, accessed: TimeInterval)] = [:]
     private var cacheBytes = 0
+    private var cacheExpiryTimer: DispatchSourceTimer?
     private var failurePolicy: CodeHighlightFailurePolicy
     private var state = State.stopped
     private var connection: NSXPCConnection?
@@ -69,6 +70,7 @@ public final class CodeHighlightClient {
     private var recoveryDeadline: TimeInterval?
     var relaunchPatience: TimeInterval = 15
     var cacheLimitBytes = 8 * 1024 * 1024
+    var cacheLifetime: TimeInterval = 300
     var responseTimeout: TimeInterval = 2
     var startupTimeout: TimeInterval = 3
     var backoffBase: TimeInterval = 0.25
@@ -96,6 +98,7 @@ public final class CodeHighlightClient {
         timeout?.cancel()
         reconnect?.cancel()
         idleClose?.cancel()
+        cacheExpiryTimer?.cancel()
         connection?.invalidate()
         for request in requests.values {
             for completion in request.completions {
@@ -171,7 +174,7 @@ public final class CodeHighlightClient {
         defer { cacheLock.unlock() }
         let now = ProcessInfo.processInfo.systemUptime
         guard let value = cache[key] else { return nil }
-        guard now - value.accessed < 300 else {
+        guard now - value.accessed < cacheLifetime else {
             cacheBytes -= value.cost
             cache.removeValue(forKey: key)
             return nil
@@ -183,19 +186,48 @@ public final class CodeHighlightClient {
     private func store(_ spans: [CodeHighlightSpan], key: String) {
         guard cachesResults else { return }
         cacheLock.lock()
-        defer { cacheLock.unlock() }
         let now = ProcessInfo.processInfo.systemUptime
         let cost = spans.count * MemoryLayout<CodeHighlightSpan>.stride + key.utf8.count + 128
         cacheBytes -= cache[key]?.cost ?? 0
         cache[key] = (spans, cost, now)
         cacheBytes += cost
-        for key in cache.keys.filter({ now - cache[$0]!.accessed >= 300 }) {
-            cacheBytes -= cache.removeValue(forKey: key)!.cost
-        }
         while cacheBytes > cacheLimitBytes {
             guard let oldest = cache.min(by: { $0.value.accessed < $1.value.accessed })?.key else { break }
             cacheBytes -= cache.removeValue(forKey: oldest)!.cost
         }
+        let needsTimer = !cache.isEmpty && cacheExpiryTimer == nil
+        cacheLock.unlock()
+        if needsTimer {
+            let timer = DispatchSource.makeTimerSource(queue: queue)
+            timer.schedule(deadline: .now() + cacheLifetime, leeway: .seconds(1))
+            timer.setEventHandler { [weak self] in self?.expireCache() }
+            cacheExpiryTimer = timer
+            timer.resume()
+        }
+    }
+
+    private func expireCache() {
+        let now = ProcessInfo.processInfo.systemUptime
+        cacheLock.lock()
+        let expired = cache.compactMap { now - $0.value.accessed >= cacheLifetime ? $0.key : nil }
+        for key in expired {
+            cacheBytes -= cache.removeValue(forKey: key)!.cost
+        }
+        let oldest = cache.values.lazy.map(\.accessed).min()
+        cacheLock.unlock()
+        if let oldest {
+            let delay = max(min(1, cacheLifetime), oldest + cacheLifetime - now)
+            cacheExpiryTimer?.schedule(deadline: .now() + delay, leeway: .seconds(1))
+        } else {
+            cacheExpiryTimer?.cancel()
+            cacheExpiryTimer = nil
+        }
+    }
+
+    var cachedByteCount: Int {
+        cacheLock.lock()
+        defer { cacheLock.unlock() }
+        return cacheBytes
     }
 
     private func connect() {

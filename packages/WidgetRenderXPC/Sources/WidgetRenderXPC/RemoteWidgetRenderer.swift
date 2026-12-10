@@ -1185,6 +1185,7 @@ final class Receiver: NSObject, WidgetRenderClientXPC {
             overload()
             return
         }
+        WidgetSurfaceColor.adopt(surface)
         guard !orphaned else {
             return
         }

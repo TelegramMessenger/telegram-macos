@@ -1,0 +1,7 @@
+test "picks folders or all channels" {
+    set(folders: [["id": 2, "title": "Work"], ["id": 3, "title": "News"]], selected: [])
+    tap("folder_3")
+    expect(state("selected") == [3])
+    tap("all")
+    expect(state("selected") == [])
+}

@@ -1,4 +1,5 @@
 import AlertsUI
+import ChatPermissions
 import AppAnalytics
 import Cocoa
 import InputDataUI
@@ -70,26 +71,25 @@ enum DeleteGroupMessagesLoomLibrary {
             }
             let rights = allGroupPermissionList(peer: input.channel).map { $0.0 }
             let media = banSendMediaSubList().map { $0.0 }
-            let allRights = rights + media
             let defaultBans = input.channel.defaultBannedRights?.flags
             func permission(_ right: TelegramChatBannedRightsFlags) -> Value {
                 let dependencies = ChatPanelsHooks.shared.groupPermissionDependencies(right)
                 return .record([
                     "id": .int(Int(right.rawValue)),
                     "titleKey": .string(ChatPanelsHooks.shared.groupPermissionTitleKey(right)),
-                    "dependencies": .list(allRights.filter(dependencies.contains).map { .int(Int($0.rawValue)) }),
+                    "dependencyMask": .int(Int(dependencies.rawValue)),
                 ])
             }
             update(.record([
                 "ready": .bool(true),
                 "reactionAuthor": input.reactionAuthor.map { .string(String($0.toInt64())) } ?? .null,
                 "messageCount": .int(input.messages.count),
-                "groupTitle": .string(input.channel.compactDisplayTitle),
+                "groupTitle": .string(input.channel.title),
                 "peerIds": .list(input.allPeers.map { .string(String($0.toInt64())) }),
-                "firstPeerCompactTitle": peers.first.map { .string($0.compactDisplayTitle) } ?? .null,
                 "peers": .list(peers.map { .record([
                     "id": .string(String($0.id.toInt64())),
                     "title": .string($0.displayTitle),
+                    "compactTitle": .string($0.compactDisplayTitle),
                 ]) }),
                 "canBan": .bool(input.channel.hasPermission(.banMembers)),
                 "canDeleteReactions": .bool(input.channel.hasPermission(.deleteAllMessages)),
@@ -97,7 +97,7 @@ enum DeleteGroupMessagesLoomLibrary {
                 "mediaRight": .int(Int(TelegramChatBannedRightsFlags.banSendMedia.rawValue)),
                 "rights": .list(rights.map(permission)),
                 "mediaRights": .list(media.map(permission)),
-                "defaultBans": defaultBans.map { bans in .list(allRights.filter(bans.contains).map { .int(Int($0.rawValue)) }) } ?? .null,
+                "defaultBanMask": defaultBans.map { .int(Int($0.rawValue)) } ?? .null,
             ]))
             return {}
         }

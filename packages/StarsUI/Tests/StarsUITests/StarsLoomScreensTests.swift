@@ -1,7 +1,9 @@
 import AppKit
 import XCTest
+import FeatureNavigation
 import InputDataUI
 import LoomCore
+import TelegramContext
 @testable import StarsUI
 
 final class StarsLoomScreensTests: XCTestCase {
@@ -21,6 +23,14 @@ final class StarsLoomScreensTests: XCTestCase {
 
     override func tearDown() {
         screenIds.forEach(LoomScreenRegistry.unregister)
+        AppActions.unregister(.featureMakeStarReactionsModal)
+        AppActions.unregister(.featureMakeGiftingModal)
+        AppActions.unregister(.featureMakeStarPurchasePaidMediaModal)
+        AppActions.unregister(.featureMakeStarPurchaseMessageModal)
+        AppActions.unregister(.featureMakeStarTransactionModal)
+        AppActions.unregister(.featureMakeStarAuctionBidModal)
+        AppActions.unregister(.featureShowMultigift)
+        AppActions.unregister(.featureShowStarsProlongSubscriptionTopup)
         super.tearDown()
     }
 
@@ -37,5 +47,13 @@ final class StarsLoomScreensTests: XCTestCase {
             XCTAssertEqual(bundledId, id)
             XCTAssertNotNil(bundle.url(forResource: id, withExtension: "loomb", subdirectory: "Loom"), id)
         }
+        XCTAssertTrue(AppActions.isRegistered(.featureMakeStarReactionsModal))
+        XCTAssertTrue(AppActions.isRegistered(.featureMakeGiftingModal))
+        XCTAssertTrue(AppActions.isRegistered(.featureMakeStarPurchasePaidMediaModal))
+        XCTAssertTrue(AppActions.isRegistered(.featureMakeStarPurchaseMessageModal))
+        XCTAssertTrue(AppActions.isRegistered(.featureMakeStarTransactionModal))
+        XCTAssertTrue(AppActions.isRegistered(.featureMakeStarAuctionBidModal))
+        XCTAssertTrue(AppActions.isRegistered(.featureShowMultigift))
+        XCTAssertTrue(AppActions.isRegistered(.featureShowStarsProlongSubscriptionTopup))
     }
 }

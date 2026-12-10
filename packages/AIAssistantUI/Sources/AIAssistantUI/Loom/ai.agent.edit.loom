@@ -1,5 +1,6 @@
 title "AIAgent.EditController.Title"
 
+import "./ai.error.loom"
 import ui
 import ai
 meta priority = "medium"
@@ -28,7 +29,11 @@ on open(id) {
         ai.saveAgent("saved", agentId, trim(name), trim(instructions), emoji != initial.emoji || palette != initial.palette || shape != initial.shape ? ["emoji": emoji, "palette": palette, "shape": shape] : nil)
     }
 }
-on saved(error, agent) { saving = false; if error == "" { ui.done(agent) } else { ui.info(error) } }
+on saved(error, agent) {
+    saving = false
+    let message = assistantErrorText(error)
+    if message == "" { ui.done(agent) } else { ui.info(message) }
+}
 
 component AvatarCell(image, side, chosen, label) {
     ZStack { Image(image).frame(width: side, height: side).cornerRadius(side / 2).clip() }.frame(width: 36, height: 36).cornerRadius(18).borderColor(.accent).borderWidth(chosen ? 2 : 0).pressScale(1.03).accessibility(label, role: "radioButton", value: chosen ? 1 : 0)

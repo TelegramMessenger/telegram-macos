@@ -2,20 +2,22 @@ import Cocoa
 import ChatHistoryModel
 import TGUIKit
 import SwiftSignalKit
-import TelegramMediaUtils
+import TelegramMediaImages
+import MediaFetchPolicy
+import MediaFileSaving
 import LoomCore
 import LoomTelegram
 import LoomUI
 
 final class GalleryThumbsLoomLibrary {
     let images = LoomMediaImages()
-    private let state = ValuePromise<Value>(.record(["items": .list([]), "selected": .string(""), "revision": .int(0), "animated": .bool(false)]))
+    private let state = ValuePromise<Value>(.record(["items": .list([]), "selectedKey": .null, "revision": .int(0), "animated": .bool(false)]))
     private var keys: [AnyHashable: String] = [:]
     private var itemsByKey: [String: MGalleryItem] = [:]
     private var imageKeys: Set<String> = []
     private var nextKey = 0
     private var revision = 0
-    private var selected = ""
+    private var selectedKey: String?
     private var records: [Value] = []
     private var loomViewProvider: (() -> LoomView?)?
     private(set) var items: [MGalleryItem] = []
@@ -35,7 +37,7 @@ final class GalleryThumbsLoomLibrary {
 
     private func publish(_ records: [Value], animated: Bool) {
         self.records = records
-        state.set(.record(["items": .list(records), "selected": .string(selected), "revision": .int(revision), "animated": .bool(animated)]))
+        state.set(.record(["items": .list(records), "selectedKey": selectedKey.map(Value.string) ?? .null, "revision": .int(revision), "animated": .bool(animated)]))
     }
 
     func install(into libraries: LoomLibraries, interactions: GalleryInteractions) {
@@ -96,12 +98,12 @@ final class GalleryThumbsLoomLibrary {
             }
             return .record([
                 "id": .string(key),
-                "image": .string(imageKeys.contains(key) ? LoomMediaImages.name(key) : ""),
+                "hasImage": .bool(imageKeys.contains(key)),
                 "protected": .bool(item.entry.isProtected),
             ])
         }
         images.update(newImages)
-        selected = galleryItems.indices.contains(index) ? keys[galleryItems[index].stableId] ?? "" : ""
+        selectedKey = galleryItems.indices.contains(index) ? keys[galleryItems[index].stableId] : nil
         revision += 1
         publish(records, animated: animated)
         if animated {

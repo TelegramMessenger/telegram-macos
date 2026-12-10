@@ -10,20 +10,23 @@ import LoomTelegram
 
 public enum FactCheckLoomLibrary {
     static func state(context: any AccountContextProtocol, message: Message) -> [String: Value] {
-        var text = ""
-        var entities: Value = .list([])
-        if let factCheck = message.factCheckAttribute, case let .Loaded(savedText, savedEntities, _) = factCheck.content {
-            text = savedText
-            entities = LoomRichText.records(savedEntities, associatedMedia: message.associatedMedia)
-        }
-        return [
-            "originalText": .string(text),
-            "originalEntities": entities,
-            "text": .string(text),
-            "entities": entities,
-            "linkHosts": .list([.string(AppActions.perform(.chatPanelsMeUrlHost, context) ?? "")]),
-            "limit": .int(Int(context.appConfiguration.getGeneralValue("factcheck_length_limit", orElse: 1024))),
+        let linkHost = AppActions.perform(.chatPanelsMeUrlHost, context)
+        let lengthLimit = (context.appConfiguration.data?["factcheck_length_limit"] as? Double).map { Int(Int32($0)) }
+        var state: [String: Value] = [
+            "configuration": .record([
+                "linkHost": linkHost.map(Value.string) ?? .null,
+                "lengthLimit": lengthLimit.map(Value.int) ?? .null,
+            ]),
         ]
+        if let factCheck = message.factCheckAttribute, case let .Loaded(savedText, savedEntities, _) = factCheck.content {
+            let text = Value.string(savedText)
+            let entities = LoomRichText.records(savedEntities, associatedMedia: message.associatedMedia)
+            state["originalText"] = text
+            state["originalEntities"] = entities
+            state["text"] = text
+            state["entities"] = entities
+        }
+        return state
     }
 
     public static func make(context: any AccountContextProtocol, messageId: MessageId) -> LoomLibraries {

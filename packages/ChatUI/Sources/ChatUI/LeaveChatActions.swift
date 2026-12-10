@@ -11,6 +11,8 @@ import TelegramTheme
 import TelegramContext
 import TelegramUtils
 import AlertsUI
+import LockdownDialogs
+import ChatHistoryModel
 import InputDataUI
 
 public func removeChatInteractively<Context: AccountContextProtocol>(context: Context, peerId:PeerId, threadId: Int64? = nil, userId: PeerId? = nil, deleteGroup: Bool = false, forceRemoveGlobally: Bool = false, offerDeleteForAll: Bool = false) -> Signal<Bool, NoError> {
@@ -398,6 +400,13 @@ private func showStandardLeaveDialog(context: any AccountContextProtocol, peer: 
 
                     if let threadId = threadId, peerId == context.peerId {
                         SavedChatControllerRegistry.shared.remove(accountId: context.account.id, peerId: peerId, threadId: threadId)
+                        return true
+                    }
+
+                    if let threadId, let controller = context.bindings.rootNavigation().controller as? ChatControllerKind, controller.chatInteraction.chatLocation.peerId == peerId, controller.chatInteraction.presentation.monoforumState != nil {
+                        if controller.chatInteraction.chatLocation.threadId == threadId {
+                            controller.chatInteraction.updateChatLocationThread(nil)
+                        }
                         return true
                     }
 

@@ -51,7 +51,7 @@ public extension AppAction where Input == (PeerId, Bool, GroupCallSummary), Outp
     static var chatInterfaceMakeGroupCallPanelData: Self { .init("chatInterface.makeGroupCallPanelData") }
 }
 
-public extension AppAction where Input == (ChatInterfaceTempState, PeerId), Output == Void {
+public extension AppAction where Input == (ChatInterfaceTempState, PeerId, Int64?), Output == Void {
     static var chatInterfaceSetTempState: Self { .init("chatInterface.setTempState") }
 }
 

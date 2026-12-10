@@ -1,0 +1,51 @@
+test "empty search shows only the field" {
+    fixture("empty")
+    expect(element("field").frame == ["x": 5.0, "y": 5.0, "width": 200.0, "height": 30.0])
+    expect(!element("prev").exists && !element("next").exists)
+    expect(!element("count").exists && !element("tokens").exists)
+}
+
+test "one result puts the count and member tokens in their original positions" {
+    fixture("one-rtl")
+    expect(element("prev").disabled)
+    expect(element("prev").frame == ["x": 213.0, "y": 5.0, "width": 30.0, "height": 30.0])
+    expect(element("count").frame == ["x": 251.0, "y": 10.0, "width": 60.0, "height": 20.0])
+    expect(element("count").visible && element("count").text == "1 of 1")
+    expect(element("next").frame.x == 319 && element("from").frame.x == 357)
+    expect(element("calendar").frame.x == 395 && element("cancel").frame.x == 433)
+    expect(element("token.from").text == "from:" && element("token.from.box").frame.width == 38)
+    expect(element("token.peer").text == "\nاسم طويل جدا \n")
+    expect(element("token.peer").frame == ["x": 81.0, "y": 12.0, "width": 50.0, "height": 16.0])
+    tap("next")
+    tap("from")
+    tap("calendar")
+    tap("cancel")
+    expectCall("chatHeader.nextSearchResult", args: [""])
+    expectCall("chatHeader.searchFrom", args: [""])
+    expectCall("chatHeader.searchCalendar", args: [""])
+    expectCall("chatHeader.cancelSearch", args: [""])
+    expectCall("chatHeader.previousSearchResult", count: 0)
+}
+
+test "multiple results reserve count width while hidden and ignore unknown actions" {
+    fixture("many-hidden")
+    expect(element("count").exists && !element("count").visible)
+    expect(element("count").text == "3 of 12" && element("count").frame.width == 60)
+    expect(element("next").frame.x == 319 && element("next").disabled)
+    expect(element("unknown").frame.x == 357 && element("cancel").frame.x == 395)
+    expect(element("token.tag").frame == ["x": 40.0, "y": 10.0, "width": 36.0, "height": 21.0])
+    expect(!element("token.from").exists && !element("token.peer").exists)
+    tap("prev")
+    tap("unknown")
+    expectCall("chatHeader.previousSearchResult", args: [""])
+    expectCall("chatHeader.nextSearchResult", count: 0)
+    expectCall("chatHeader.searchFrom", count: 0)
+    expectCall("chatHeader.searchCalendar", count: 0)
+    expectCall("chatHeader.cancelSearch", count: 0)
+}
+
+test "zero available count width leaves the buttons adjacent" {
+    fixture("no-count-space")
+    expect(!element("count").exists && !element("tokens").exists)
+    expect(element("prev").frame.x == 213 && element("next").frame.x == 251)
+}

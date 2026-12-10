@@ -5,7 +5,6 @@ import Postbox
 import TelegramCore
 import SwiftSignalKit
 import LocalAgent
-import LocalAnimations
 
 public struct AIAssistantChatListRow: Equatable {
     public let id: Int32

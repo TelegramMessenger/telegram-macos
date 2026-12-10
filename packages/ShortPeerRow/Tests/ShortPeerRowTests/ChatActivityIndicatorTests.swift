@@ -1,4 +1,5 @@
 import XCTest
+import ChatActivityDrawing
 import AppKit
 import TGUIKit
 import TelegramTheme

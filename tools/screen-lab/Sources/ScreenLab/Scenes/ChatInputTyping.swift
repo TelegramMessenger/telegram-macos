@@ -104,7 +104,7 @@ enum ChatInputTypingScene {
         return checks.allSatisfy { $0.1 <= $0.2 }
     }
 
-    static func run() -> Bool {
+    static func run(benchmark: Bool = false, formatted: Bool = false) -> Bool {
         Bootstrap.install()
         _ = LabLoom.environment
         LabAccount.seed([ChatHistoryScene.peer, ChatHistoryScene.other])
@@ -167,6 +167,29 @@ enum ChatInputTypingScene {
             let text = input.textView.inputView
             let probe = Probe(field: field, text: text, element: element, attachIconId: attachIconId)
             window.makeFirstResponder(text)
+            if benchmark {
+                let draft = "Meet me at the west-side entrance after work."
+                guard text.string.isEmpty else { return false }
+                let prefix = formatted ? "Meet Alice at noon. Read the link and bring notes. " : ""
+                let attributes: [ChatTextInputAttribute] = formatted ? [.bold(5 ..< 10), .spoiler(14 ..< 18), .url(29 ..< 33, "https://example.org"), .italic(44 ..< 49)] : []
+                if formatted {
+                    let state = ChatTextInputState(inputText: prefix, selectionRange: prefix.utf16.count ..< prefix.utf16.count, attributes: attributes)
+                    text.insertText(state.attributedString(), replacementRange: text.selectedRange())
+                    Measure.pump(0.2)
+                    guard text.string == prefix, chatTextAttributes(from: text.attributedString()).sorted() == attributes.sorted() else { return false }
+                }
+                var instructions = 0.0
+                for character in draft {
+                    let key = String(character)
+                    let selection = text.selectedRange()
+                    let start = Measure.counters().instructions
+                    text.insertText(key, replacementRange: selection)
+                    instructions += Measure.counters().instructions - start
+                    Measure.pump(0.04)
+                }
+                print("typing mainMInstrPerKey=\(instructions / Double(draft.count)) keys=\(draft.count)")
+                return instructions > 0 && text.string == prefix + draft && chatTextAttributes(from: text.attributedString()).sorted() == attributes.sorted()
+            }
             func insert(_ string: String) -> () -> Void {
                 { text.insertText(string, replacementRange: text.selectedRange()) }
             }

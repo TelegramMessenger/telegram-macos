@@ -60,7 +60,7 @@ component TonInfo(title, text) {
         } else {
             Text(text).font(size: 13).color(.text).markdown("regular").textAlign(.center).onLink { emit("link", url) }.fillWidth().id("ton-text")
         }
-    }.padding(h: 20, v: 10).fillWidth().background(.background).cornerRadius(10, curve: "continuous")
+    }.padding(h: pageInset, v: 10).fillWidth().background(.background).cornerRadius(10, curve: "continuous")
 }
 
 ScrollView {
@@ -82,5 +82,5 @@ ScrollView {
         }.padding(top: 20, bottom: 20).fillWidth()
         TonInfo(title: l10n("Monetization.Intro.Info.Title", "#"), text: l10n("Monetization.Intro.Info.Text"))
         SectionGap().frame(height: 5)
-    }.padding(h: 20).fillWidth().pixelCenter("round")
+    }.padding(h: pageInset).fillWidth().pixelCenter("round")
 }.background(.card).fillHeight()

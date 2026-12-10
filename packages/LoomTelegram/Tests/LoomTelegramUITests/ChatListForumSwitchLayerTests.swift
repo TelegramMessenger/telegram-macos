@@ -76,14 +76,16 @@ final class ChatListForumSwitchLayerTests: XCTestCase {
     private func checkForumSwitch(layerBacked: Bool) throws {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0..<4 { root.deleteLastPathComponent() }
-        let source = try String(contentsOf: root.appendingPathComponent("ChatListUI/Sources/ChatListUI/Loom/chatlist.list.loom"), encoding: .utf8)
+        let url = root.appendingPathComponent("ChatListUI/Sources/ChatListUI/Loom/chatlist.list.loom")
+        let source = try String(contentsOf: url, encoding: .utf8)
         let libraries = LoomTelegramLibraries.registry()
         libraries.implementSource("chatList.rows") { [weak self] _, _, update in
             self?.push = update
             update(self?.rows(hidden: false) ?? .null)
             return {}
         }
-        let doc = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
+        let doc = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app,
+                                                     modules: LoomScreenBuild.moduleFiles(root: url.deletingLastPathComponent())).encoded())
         var context = LoomUIContext(theme: .light, localize: { $0 })
         context.libraries = libraries
         let view = LoomView(document: doc, context: context, frame: NSRect(x: 0, y: 0, width: 380, height: 700))

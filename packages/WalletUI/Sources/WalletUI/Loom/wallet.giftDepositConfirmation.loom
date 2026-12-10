@@ -72,7 +72,7 @@ ScrollView {
                         .transition("fade").animation(duration: 0.2, curve: "easeOut").id("fee")
                 }.frame(height: 16).fillWidth()
             }
-        }.padding(h: 20).fillWidth()
+        }.padding(h: pageInset).fillWidth()
             .accessibility(intro + ", " + contact + ", " + location + ", " + path + feeLabel, role: "group")
     }.fillWidth()
 }.fillHeight()

@@ -1,8 +1,70 @@
 import AppAnalytics
 import Cocoa
+import Postbox
+import RichTextEditorCore
+import SwiftSignalKit
 import TGUIKit
 import TelegramContext
 import TelegramCore
+import TelegramTheme
+
+public struct TranslateAIEditorSettings: Equatable {
+    public enum Kind: Int32 {
+        case translate = 0
+        case style = 1
+        case fix = 2
+    }
+
+    public let kind: Kind
+    public let language: String?
+    public let emojify: Bool
+    public let style: TelegramComposeAIMessageMode.CloudStyle.Reference?
+
+    public init(kind: Kind, language: String? = nil, emojify: Bool = false, style: TelegramComposeAIMessageMode.CloudStyle.Reference? = nil) {
+        self.kind = kind
+        self.language = language
+        self.emojify = emojify
+        self.style = style
+    }
+}
+
+public protocol TranslateRichLayout: AnyObject {
+    var fullHeight: CGFloat { get }
+    var collapsedHeight: CGFloat { get }
+}
+
+public protocol TranslateRichPreviewSurface: AnyObject {
+    var view: NSView { get }
+    var canCopy: Bool { get set }
+    func update(layout: any TranslateRichLayout)
+}
+
+public struct TranslateHooks {
+    public var aiEditorCloudStyle: (TranslateAIEditorSettings) -> AiComposeChatStyle? = { _ in nil }
+    public var clearAIEditorSettings: (Postbox, PeerId) -> Void = { _, _ in }
+    public var observeAIEditorSettings: (TelegramEngine, PeerId) -> Signal<TranslateAIEditorSettings?, NoError> = { _, _ in .single(nil) }
+    public var applyMessageEntities: ([TextEntitiesMessageAttribute], String, any AccountContextProtocol, CGFloat, Bool, Bool) -> NSAttributedString = { _, text, _, _, _, _ in NSAttributedString(string: text) }
+    public var richTextInstantPageFromBlocks: ([Block]) -> InstantPage? = { _ in nil }
+    public var richTextPlainPreview: (InstantPage) -> (String, [MessageTextEntity]) = { _ in ("", []) }
+    public var richTextCoreBlocks: (InstantPage) -> [Block] = { _ in [] }
+    public var layoutRichPage: (InstantPage, CGFloat, CGFloat, TelegramPresentationTheme) -> (any TranslateRichLayout)? = { _, _, _, _ in nil }
+    public var makeRichPreviewSurface: (any AccountContextProtocol) -> (any TranslateRichPreviewSurface)? = { _ in nil }
+
+    public init() {}
+
+    private static var _shared: TranslateHooks?
+
+    public static var shared: TranslateHooks {
+        if let value = _shared {
+            return value
+        }
+        return TranslateHooks()
+    }
+
+    public static func install(_ hooks: TranslateHooks) {
+        _shared = hooks
+    }
+}
 
 public extension AppAction where Input == AnalyticsContext, Output == Void {
     static var translateShowAboutCocoonModal: Self { .init("translate.showAboutCocoonModal") }

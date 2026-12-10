@@ -29,7 +29,7 @@ component PreviewRow(id, icon, title, subtitle, failed = false, amount = nil, di
             }.fillWidth()
         }.frame(minHeight: 40).padding(leading: 14, top: 10, trailing: 14).fillWidth().id(id)
         if comment != "" {
-            Text(comment).font(.body).color(.text).padding(h: 14, v: 8).background(.surface).cornerRadius(16).padding(leading: 66, top: 8, trailing: 14).id(id + ".comment")
+            Text(comment).font(.body).color(.text).padding(h: rowInset, v: 8).background(.surface).cornerRadius(16).padding(leading: 66, top: 8, trailing: 14).id(id + ".comment")
         }
         Spacer().frame(height: 10)
         if !last { RowSeparator(inset: 66) }

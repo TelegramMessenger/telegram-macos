@@ -15,28 +15,6 @@ private struct AccountTasks {
     let backgroundAudio: Bool
     let activeCalls: Bool
     let userInterfaceInUse: Bool
-    
-    var isEmpty: Bool {
-        if self.stateSynchronization {
-            return false
-        }
-        if !self.importantTasks.isEmpty {
-            return false
-        }
-        if self.backgroundDownloads {
-            return false
-        }
-        if self.backgroundAudio {
-            return false
-        }
-        if self.activeCalls {
-            return false
-        }
-        if self.userInterfaceInUse {
-            return false
-        }
-        return true
-    }
 }
 
 
@@ -131,10 +109,11 @@ class SharedWakeupManager {
         for account in accounts {
             if self.ringingStatesDisposables[account.id] == nil {
                 let hiddenChats = HiddenChatsContext.context(for: account)
-                let combine = combineLatest(account.stateManager.isUpdating, account.callSessionManager.ringingStates()) |> mapToSignal { loading, states -> Signal<(Bool, CallSessionRingingState, PCallSession.InitialData, Bool)?, NoError> in
+                let combine = combineLatest(account.stateManager.isUpdating, account.callSessionManager.ringingStates()) |> mapToSignal { loading, states -> Signal<(Bool, CallSessionRingingState, PCallSession.InitialData, Bool, Bool)?, NoError> in
                     if let state = states.first {
-                        return combineLatest(getPrivateCallSessionData(account, accountManager: accountManager, peerId: state.peerId), hiddenChats.currentWhenLoaded) |> map { data, visibility in
-                            (loading, state, data, visibility.allowsActivity(from: state.peerId))
+                        let acceptedOnThisDevice: Signal<Bool, NoError> = state.conferenceSource != nil ? currentSessionAcceptsIncomingCalls(TelegramEngine(account: account)) : .single(true)
+                        return combineLatest(getPrivateCallSessionData(account, accountManager: accountManager, peerId: state.peerId), hiddenChats.currentWhenLoaded, acceptedOnThisDevice) |> map { data, visibility, accepted in
+                            (loading, state, data, visibility.allowsActivity(from: state.peerId), accepted)
                         }
                     } else {
                         return .single(nil)
@@ -147,9 +126,10 @@ class SharedWakeupManager {
                     let state = data.1
                     let initialData = data.2
                     let allowedByHiddenChats = data.3
+                    let acceptedOnThisDevice = data.4
                     
                     let conferenceSourceId = (self.sharedContext.getCrossAccountGroupCall()?.call as? PresentationGroupCallImpl)?.conferenceSource
-                    switch incomingRingingAction(state.id, hasActiveCall: self.sharedContext.hasActiveCall, activeCallId: self.sharedContext.p2pCall?.internalId, activeConferenceSourceId: conferenceSourceId, presentingId: self.presentingIncomingCallId) {
+                    switch incomingRingingAction(state.id, hasActiveCall: self.sharedContext.hasActiveCall, activeCallId: self.sharedContext.p2pCall?.internalId, activeConferenceSourceId: conferenceSourceId, presentingId: self.presentingIncomingCallId, acceptedOnThisDevice: acceptedOnThisDevice) {
                     case .dropAsMissed:
                         account.callSessionManager.drop(internalId: state.id, reason: .missed, debugLog: .single(nil))
                     case .ignore:

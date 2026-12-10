@@ -25,6 +25,7 @@ final class PluginModelAssetsTests: XCTestCase {
         version: String = "1.0.0",
         assetHashes: [String: String]? = nil,
         background: Bool = false,
+        engine: String = "1.0.0",
         permissions: [JSON] = [["id": "assets.3d", "required": false, "reason": "Show the bundled animated character."]]
     ) throws -> Data {
         let entry: JSON = background
@@ -36,7 +37,7 @@ final class PluginModelAssetsTests: XCTestCase {
             "name": "3D Models Test",
             "version": version,
             "author": "Tests",
-            "minimumEngineVersion": "1.0.0",
+            "minimumEngineVersion": engine,
             "documents": ["main": "documents/main.loom"],
             "permissions": permissions,
             "extensions": [entry]
@@ -274,6 +275,40 @@ final class PluginModelAssetsTests: XCTestCase {
             "assets/hero.usdz": usdz
         ]
         XCTAssertThrowsError(try LoomPluginPackage(files: bgFiles, importModel: { _, _, _ in payloadData }))
+    }
+
+    func testEngineOneEightDoublesModelsAndClips() throws {
+        let base = DemoCharacter3D.payload()
+        let clip = base.animations[0]
+        func payload(clips: Int) -> Data {
+            var model = base
+            model.animations = (0..<clips).map { ModelPreviewPayload.AnimationClip(name: "clip\($0)", duration: clip.duration, tracks: [clip.tracks[0]]) }
+            return model.encoded()
+        }
+        func package(engine: String, models: Int, clips: Int) throws -> LoomPluginPackage {
+            var hashes: [String: String] = [:]
+            var files: [String: Data] = ["documents/main.loom": Data(sceneSource.utf8)]
+            for index in 0..<models {
+                let bytes = fakeObjBytes() + Data("o m\(index)\n".utf8)
+                hashes["assets/m\(index).obj"] = LoomPluginPackage.sha256Hex(bytes)
+                files["assets/m\(index).obj"] = bytes
+            }
+            files["plugin.json"] = try makeManifest(assetHashes: hashes, engine: engine)
+            let reply = payload(clips: clips)
+            return try LoomPluginPackage(files: files, importModel: { _, _, _ in reply })
+        }
+        func suggestsEngineOneEight(_ error: Error) -> Bool { error.localizedDescription.contains("\"minimumEngineVersion\": \"1.8.0\"") }
+
+        XCTAssertNoThrow(try package(engine: "1.0.0", models: 16, clips: 32))
+        XCTAssertThrowsError(try package(engine: "1.0.0", models: 17, clips: 1)) { XCTAssertTrue(suggestsEngineOneEight($0), "\($0)") }
+        XCTAssertThrowsError(try package(engine: "1.0.0", models: 1, clips: 33)) { XCTAssertTrue(suggestsEngineOneEight($0), "\($0)") }
+        let large = try package(engine: "1.8.0", models: 32, clips: 64)
+        XCTAssertEqual(large.importedModels.count, 32)
+        XCTAssertEqual(LoomPluginEngine.required(large), LoomPluginEngine.characters)
+        XCTAssertThrowsError(try package(engine: "1.8.0", models: 33, clips: 1)) { XCTAssertFalse(suggestsEngineOneEight($0), "\($0)") }
+        XCTAssertThrowsError(try package(engine: "1.8.0", models: 1, clips: 65)) { error in
+            guard case LoomPluginError.budget = error else { return XCTFail("\(error)") }
+        }
     }
 
     func testModelAssetsCannotReachTheImageDecoder() {

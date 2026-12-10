@@ -461,6 +461,34 @@ public enum WidgetEngineXPC {
         return true
     }
 
+    public static func install(resolvingServiceName serviceName: @escaping () -> String) {
+        let name = ResolvedServiceName(serviceName)
+        install(engine: { WidgetEngineXPCChannel(serviceName: name.value, features: $0, backend: $1) },
+                validator: { RemoteWidgetValidator(serviceName: name.value, theme: $0, shared: $1, onDiag: $2) })
+    }
+
+    private final class ResolvedServiceName {
+        private let lock = NSLock()
+        private var resolve: (() -> String)?
+        private var resolved: String?
+
+        init(_ resolve: @escaping () -> String) {
+            self.resolve = resolve
+        }
+
+        var value: String {
+            lock.lock()
+            defer { lock.unlock() }
+            if let resolved {
+                return resolved
+            }
+            let name = resolve?() ?? ""
+            resolved = name
+            resolve = nil
+            return name
+        }
+    }
+
     public static func install(endpoint: NSXPCListenerEndpoint) {
         install(engine: { WidgetEngineXPCChannel(endpoint: endpoint, features: $0, backend: $1) },
                 validator: { RemoteWidgetValidator(endpoint: endpoint, theme: $0, shared: $1, onDiag: $2) })
@@ -480,7 +508,6 @@ public enum WidgetEngineXPC {
     private static func install(engine: @escaping (Set<String>, QuickJSBackend) -> WidgetEngineXPCChannel,
                                 validator: @escaping (String, Bool, @escaping (String, String) -> Void) -> RemoteWidgetValidator) {
         QuickJSBackend.default = .nova
-        EnginePool.shared.backend = .nova
         SandboxEngine.remoteChannelFactory = { features, backend in
             let channel = engine(features, backend)
             if let initial = Thread.current.threadDictionary[initialHTMLKey] as? InitialHTML {
@@ -490,8 +517,6 @@ public enum WidgetEngineXPC {
             return channel
         }
         WidgetValidators.factory = { theme, _, shared, onDiag in validator(theme, shared, onDiag) }
-        EnginePool.shared.drain()
-        ValidatorPool.shared.drain()
         installed = true
     }
 

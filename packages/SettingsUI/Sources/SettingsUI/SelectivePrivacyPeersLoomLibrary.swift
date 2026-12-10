@@ -3,12 +3,11 @@ import TGUIKit
 import SwiftSignalKit
 import Postbox
 import TelegramCore
-import Localization
 import TelegramContext
 import TelegramUtils
+import HiddenChatHooks
 import InputDataUI
 import ShortPeerRow
-import HiddenChats
 import LoomCore
 import LoomTelegram
 
@@ -30,7 +29,7 @@ enum SelectivePrivacyPeersLoomLibrary {
     static func make(context: any AccountContextProtocol, title: String, initialPeers: [PeerId: SelectivePrivacyPeer], premiumUsers: Bool?, enableForBots: Bool?, updated: @escaping ([PeerId: SelectivePrivacyPeer]) -> Void) -> (libraries: LoomLibraries, images: LoomPeerAvatars) {
         let libraries = LoomLibraries(LoomTelegramLibraries.declarations)
         let images = LoomPeerAvatars(account: context.account, fallback: (context as? LoomUIContextProviding)?.loomImages)
-        let visibility = HiddenChatsContext.context(for: context.account).current
+        let visibility = FeatureHiddenChatsHooks.context(for: context.account).current
         let hiddenExceptions = initialPeers.filter { !visibility.allowsActivity(from: $0.key) }
         let store = Store(peers: visiblePeers(initialPeers, visibility: visibility, premiumUsers: premiumUsers, enableForBots: enableForBots))
 
@@ -69,10 +68,7 @@ enum SelectivePrivacyPeersLoomLibrary {
             let selected = (AppActions.perform(.settingsSelectPrivacyPeers, context, (context.window, title, premiumUsers != nil, enableForBots != nil, Set(store.peers.map { $0.peer.id }))) ?? .single([]))
                 |> deliverOnMainQueue
                 |> mapToSignal { peerIds -> Signal<[SelectivePrivacyPeer], NoError> in
-                    let current = store.peers
-                    return context.account.postbox.transaction { transaction in
-                        merged(current, picked: peerIds, transaction: transaction)
-                    }
+                    context.engine.mergePrivacyExceptionPeers(store.peers, picked: peerIds)
                 }
                 |> deliverOnMainQueue
             store.addDisposable.set(selected.start(next: apply))
@@ -84,7 +80,7 @@ enum SelectivePrivacyPeersLoomLibrary {
         return (libraries, images)
     }
 
-    static func visiblePeers(_ peers: [PeerId: SelectivePrivacyPeer], visibility: HiddenChatsVisibility, premiumUsers: Bool?, enableForBots: Bool?) -> [SelectivePrivacyPeer] {
+    static func visiblePeers(_ peers: [PeerId: SelectivePrivacyPeer], visibility: FeatureHiddenChatsVisibility, premiumUsers: Bool?, enableForBots: Bool?) -> [SelectivePrivacyPeer] {
         var result = Array(peers.values).filter { visibility.allowsActivity(from: $0.peer.id) }
         if premiumUsers == true {
             result.insert(SelectivePrivacyPeer(peer: TelegramFilterCategory(category: .premiumUsers), participantCount: nil), at: 0)
@@ -95,38 +91,12 @@ enum SelectivePrivacyPeersLoomLibrary {
         return result
     }
 
-    static func merged(_ current: [SelectivePrivacyPeer], picked peerIds: [PeerId], transaction: Transaction) -> [SelectivePrivacyPeer] {
-        let selectedPeerIds = Set(peerIds)
-        var updatedPeers = current.filter { selectedPeerIds.contains($0.peer.id) }
-        var existingIds = Set(updatedPeers.map { $0.peer.id })
-        for peerId in peerIds {
-            guard existingIds.insert(peerId).inserted else {
-                continue
-            }
-            if let peer = transaction.getPeer(peerId) {
-                var participantCount: Int32?
-                if let channel = peer as? TelegramChannel, case .group = channel.info, let cachedData = transaction.getPeerCachedData(peerId: peerId) as? CachedChannelData {
-                    participantCount = cachedData.participantsSummary.memberCount
-                }
-                updatedPeers.append(SelectivePrivacyPeer(peer: peer, participantCount: participantCount))
-            } else if peerId.namespace._internalGetInt32Value() == ChatListFilterPeerCategories.Namespace {
-                updatedPeers.insert(SelectivePrivacyPeer(peer: TelegramFilterCategory(category: .init(rawValue: Int32(peerId.id._internalGetInt64Value()))), participantCount: nil), at: 0)
-            }
-        }
-        return updatedPeers
-    }
-
     static func record(_ peer: SelectivePrivacyPeer) -> Value {
-        var status = ""
-        if let count = peer.participantCount {
-            let count = Int(count)
-            status = L.privacySettings.groupMembersCount(count).replacingOccurrences(of: "\(count)", with: count.separatedNumber)
-        }
         return .record([
             "id": .string(String(peer.peer.id.toInt64())),
             "title": .string(peer.peer.displayTitle),
             "avatar": .string(LoomPeerAvatars.name(peer.peer.id)),
-            "status": .string(status),
+            "participantCount": peer.participantCount.map { .int(Int($0)) } ?? .null,
         ])
     }
 }

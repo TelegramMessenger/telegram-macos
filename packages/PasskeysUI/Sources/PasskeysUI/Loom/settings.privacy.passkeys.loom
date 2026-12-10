@@ -91,7 +91,7 @@ component PasskeyRow(item, separator) {
                 Text(item.name).font(size: 13, weight: .medium).color(.text).lineLimit(1)
                 Text(item.date).font(size: 12).color(.secondary).lineLimit(1)
             }.fillWidth()
-        }.pixelCenter().padding(h: 14).frame(height: 50).fillWidth()
+        }.pixelCenter().padding(h: rowInset).frame(height: 50).fillWidth()
         if separator { RowSeparator() }
     }.fillWidth().id(item.id)
         .accessibility(item.name, role: "staticText", value: item.date)
@@ -113,7 +113,7 @@ FillScreen {
                         ["image": "icon.auctionBidCarryover", "title": l10n("Passkeys.TouchIDOption.Title"), "text": l10n("Passkeys.TouchIDOption.Text")],
                         ["image": "icon.auctionMissedBidders", "title": l10n("Passkeys.KeychainOption.Title"), "text": l10n("Passkeys.KeychainOption.Text")]
                     ])
-                }.pixelCenter("round").padding(h: 20, bottom: 20).fillWidth()
+                }.pixelCenter("round").padding(h: pageInset, bottom: 20).fillWidth()
             } else {
                 StickerHeaderContent(source: "lottie:keychain", size: 80, bottom: 10) {
                     Text {

@@ -1244,7 +1244,7 @@ def main():
     pkg = swiftgen.patch_package(root, s)
     compiled = "skipped"
     if not a.no_compile:
-        r = subprocess.run(["swift", "run", "--package-path", os.path.join(root, "packages/LoomTelegram"), "loomc-telegram", loom_path, "--prelude-telegram", "--skip-modules"], capture_output=True, text=True)
+        r = subprocess.run(["swift", "run", "--package-path", os.path.join(root, "packages/LoomTelegramCLI"), "loomc-telegram", loom_path, "--prelude-telegram", "--skip-modules"], capture_output=True, text=True)
         compiled = "ok" if r.returncode == 0 else "FAILED:\n" + (r.stderr or r.stdout)[-1500:]
     rel = lambda p: os.path.relpath(p, root)
     meta = {"screen": s.screen_id, "sid": sid, "legacy": path, "rows": s.rows, "rows_todo": s.rows_todo, "todos": s.todos, "files": [rel(p) for p in outputs]}

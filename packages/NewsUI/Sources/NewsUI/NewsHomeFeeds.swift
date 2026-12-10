@@ -18,6 +18,8 @@ final class NewsHomeFeeds {
     private(set) var search: NewsSearchFeed?
     private(set) var searchSession = 0
     var onNewPosts: (Int) -> Void = { _ in }
+    var openPost: ((Int, NewsPostRowItem) -> Bool)?
+    var hasReader: () -> Bool = { false }
 
     init(context: any AccountContextProtocol, arguments: NewsArguments, surface: NewsLoomSurface, pages: [NewsListLoomLibrary.Page], avatars: LoomPeerAvatars, images: NewsRowImages, isActive: @escaping (Int) -> Bool) {
         self.context = context
@@ -28,14 +30,21 @@ final class NewsHomeFeeds {
         self.images = images
         self.isActive = isActive
         for page in pages {
+            let tab = page.tab
             page.feed.rows.animatesMorph = { [weak self] in
-                self?.isActive(page.tab) ?? true
+                self?.isActive(tab) ?? true
             }
         }
     }
 
+    var hostText: LoomHostText {
+        arguments.postContentCache.hostText
+    }
+
+    private lazy var drawnImages: LoomImageSource = NewsDrawnImages(base: images, drawn: AppActions.perform(.newsDrawnImageSource, context))
+
     var imageSource: LoomImageSource {
-        return images
+        return drawnImages
     }
 
     func rows(forKey key: Int) -> NewsFeedRows? {
@@ -60,13 +69,18 @@ final class NewsHomeFeeds {
         }
         search?.rows.view = view
         resizedWidth = view.bounds.width
-        NewsHomeFeeds.installHeightHint(view)
+        installHeightHint(view)
     }
 
-    private static func installHeightHint(_ view: LoomView?) {
-        view?.runtime.rowHeightHint = { _, row in
-            NewsFeedRows.heightHint(row)
+    private func installHeightHint(_ view: LoomView?) {
+        view?.runtime.rowHeightHint = { [weak self] _, row in
+            NewsFeedRows.heightHint(row) ?? NewsReadingChannel.listRowHeight(row) ?? self?.modelHeight(row)
         }
+    }
+
+    private func modelHeight(_ row: Value) -> CGFloat? {
+        guard case let .record(record) = row, record["kind"] != nil, let key = record["key"]?.asInt, let item = rows(forKey: key)?.row(forKey: key) else { return nil }
+        return item.height
     }
 
     private static let offscreenRemeasureDelay: Double = 0.15
@@ -175,6 +189,9 @@ final class NewsHomeFeeds {
         libraries.implementSource("newsList.pill") { [weak self] args, _, update in
             self?.pageSubscription(args) { $0.subscribePill(update) } ?? {}
         }
+        libraries.implement("newsList.pillAccessibilityLabel") { args in
+            NewsListLoomLibrary.pillAccessibilityLabel(args[0].text)
+        }
         libraries.implementSource("newsList.chrome") { [weak self] args, _, update in
             self?.pageSubscription(args) { $0.subscribeChrome(update) } ?? {}
         }
@@ -186,7 +203,7 @@ final class NewsHomeFeeds {
         }
         libraries.implementSource("newsList.rows") { [weak self] args, call, update in
             let view = call.origin as? LoomView
-            NewsHomeFeeds.installHeightHint(view)
+            self?.installHeightHint(view)
             return self?.pageSubscription(args) { $0.feed.subscribe(view: view, update: update) } ?? {}
         }
         libraries.implementSource("newsList.avatars") { [weak self] args, _, update in
@@ -205,8 +222,12 @@ final class NewsHomeFeeds {
             self?.rows(forKey: key)?.feedback(key, action)
         }
         libraries.implementAction("newsList.open") { [weak self] args, _ in
-            guard let key = args[0].asInt else { return }
-            self?.rows(forKey: key)?.open(key)
+            guard let self, let key = args[0].asInt,
+                  let item = self.rows(forKey: key)?.row(forKey: key) as? NewsPostRowItem,
+                  !item.isLeaving else { return }
+            if self.openPost?(NewsFeedRows.scope(of: key), item) != true {
+                item.open()
+            }
         }
         libraries.implement("newsList.menu") { [weak self] args in
             guard let key = args[0].asInt else { return .list([]) }
@@ -277,7 +298,8 @@ final class NewsHomeFeeds {
             let rowModes = Dictionary(uniqueKeysWithValues: overrides.compactMap { id, value in
                 value.asInt.flatMap(NewsDisplayMode.init(rawValue:)).map { (id, $0) }
             })
-            self?.search?.layout(NewsSearchPresentation(mode: mode, rowModes: rowModes, expandedText: Set(expandedText.compactMap(\.asString)), scope: scope))
+            guard let self else { return }
+            self.search?.layout(NewsSearchPresentation(mode: mode, rowModes: rowModes, expandedText: Set(expandedText.compactMap(\.asString)), scope: scope, locksDisplayMode: self.hasReader()))
         }
         libraries.implementAction("newsSearch.track") { [weak self] args, _ in
             self?.search?.track(active: args[0].isTruthy, activity: args[1].isTruthy)

@@ -34,9 +34,9 @@ DICTATOR_FILES = (
     "buildbox/harness-dsyms.sh",
     "buildbox/teleharness-appcast.py",
     "buildbox/ed25519-sign.swift",
-    "packages/LocalAgent/Sources/LocalAgent/Resources/telegram-tools.json",
 )
 DICTATOR_PREFIXES = ("Resources/keys/",)
+TELEGRAM_FROM_DICTATOR = ("Packages/",)
 DICTATOR_SUBMODULES = {
     DICTATOR_ROOT: ("",),
     "third-party/widget-sandbox": ("docs/", "corpus/"),
@@ -234,6 +234,8 @@ def telegram_reasons(repository, base, head, changes):
         if path in BUNDLE_PLISTS:
             if not only_build_number_changed(repository, base, head, path):
                 reasons.append(path)
+        elif path == DICTATOR_ROOT and is_gitlink(change):
+            reasons += submodule_diff(repository, path, change["old"], change["new"], TELEGRAM_FROM_DICTATOR)
         elif not TELEGRAM_IGNORED.match(path):
             reasons.append(path + (" (submodule)" if is_gitlink(change) else ""))
     return reasons

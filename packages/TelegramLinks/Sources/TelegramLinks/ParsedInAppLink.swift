@@ -1,10 +1,6 @@
 import Foundation
-import AppKit
 import Postbox
 import TelegramCore
-import MtProtoKit
-import Colors
-import Strings
 
 public struct inAppSecureIdRequest {
     public let peerId: PeerId
@@ -22,12 +18,6 @@ public struct inAppSecureIdRequest {
         self.nonce = nonce
         self.isModern = isModern
     }
-}
-
-public enum WallpaperPreview {
-    case color(NSColor)
-    case slug(String, WallpaperSettings)
-    case gradient(Int64?, [NSColor], WallpaperSettings)
 }
 
 public enum ParsedInAppLink {
@@ -49,7 +39,7 @@ public enum ParsedInAppLink {
     case requestSecureId(link: String, value: inAppSecureIdRequest)
     case unsupportedScheme(link: String, path: String)
     case applyLocalization(link: String, value: String)
-    case wallpaper(link: String, preview: WallpaperPreview)
+    case wallpaper(link: String, preview: ParsedWallpaperLink)
     case theme(link: String, name: String)
     case tonTransfer(link: String, data: ParsedWalletUrl)
     case sendGrams(link: String, data: ParsedSendGramsLink)

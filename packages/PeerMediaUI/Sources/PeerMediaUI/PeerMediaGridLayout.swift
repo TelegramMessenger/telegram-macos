@@ -2,11 +2,10 @@ import TGUIKit
 import TelegramCore
 import Postbox
 import ChatHistoryModel
-import GalleryUI
 import MessageUtils
 
 enum PeerMediaMonthEntry: Comparable, Identifiable {
-    case line(index: MessageIndex, stableId: MessageIndex, items: [Message], galleryType: GalleryAppearType, gap: Int)
+    case line(index: MessageIndex, stableId: MessageIndex, items: [Message], galleryType: PeerMediaGalleryAppearType, gap: Int)
     case date(index: MessageIndex)
     case section(index: MessageIndex)
 
@@ -105,7 +104,7 @@ struct PeerMediaGridHint {
 }
 
 func peerMediaMonthEntries(messages: [Message], perRowCount: Int, timeDifference: Int32, bounds: PeerMediaGridBounds, hint: PeerMediaGridHint?) -> [PeerMediaMonthEntry] {
-    let galleryType: GalleryAppearType = .history
+    let galleryType: PeerMediaGalleryAppearType = .history
     let perRowCount = max(1, perRowCount)
 
     var months: [(index: MessageIndex, items: [Message])] = []

@@ -1,3 +1,4 @@
+import ui
 component NewsDuration(text) {
     HStack(spacing: 2, alignment: .center) {
         Image("icon.newsThumbPlay")
@@ -7,22 +8,25 @@ component NewsDuration(text) {
 
 component NewsPostThumbnail(row) {
     ZStack(alignment: .bottomLeading) {
+        if row.thumbDuration != "" && row.thumb != "" {
+            Image(row.thumb + "/blur").contentMode("fill").frame(width: 72, height: 72).id("news_post_thumb_fill_\(row.key)")
+        }
         Image(row.thumb).contentMode("fill").frame(width: 72, height: 72)
         if row.thumbDuration != "" {
             NewsDuration(text: row.thumbDuration)
         }
     }.frame(width: 72, height: 72).background(.surface).cornerRadius(10).clip().preventsCapture(row.thumbProtected)
         .accessibility(row.thumbLabel, role: "image")
-        .matchedGeometry(row.thumbMatch).animation(row.morph)
+        .matchedGeometry(row.reader ? "" : row.thumbMatch).animation(row.morph)
 }
 
 component NewsPostStatus(row, w) {
     if row.status != "" {
         Media(row.status).frame(width: w, height: row.statusH).margin(leading: 4)
-            .matchedGeometry("news_status_\(row.key)").animation(row.morph).id("news_post_status_\(row.key)")
+            .matchedGeometry(row.reader ? "" : "news_status_\(row.key)").animation(row.morph).id("news_post_status_\(row.key)")
     } else if row.statusIcon != "" {
         ZStack { Image(row.statusIcon) }.frame(width: w, height: row.statusH).margin(leading: 4)
-            .matchedGeometry("news_status_\(row.key)").animation(row.morph).id("news_post_status_\(row.key)")
+            .matchedGeometry(row.reader ? "" : "news_status_\(row.key)").animation(row.morph).id("news_post_status_\(row.key)")
     }
 }
 
@@ -31,74 +35,525 @@ component NewsPostCompact(row) {
     ZStack(alignment: .topTrailing) {
         VStack(spacing: 0, alignment: .leading) {
             HStack(spacing: 0, alignment: .center) {
-                Image(row.avatar).frame(width: 18, height: 18).matchedGeometry("news_avatar_\(row.key)").animation(row.morph).id("news_post_avatar_\(row.key)")
-                Text(row.name).font(size: 13, weight: "medium").color(row.active ? "listSelectionText" : "text").lineLimit(1).margin(leading: 6)
-                    .matchedGeometry("news_name_\(row.key)").animation(row.morph).id("news_post_name_\(row.key)")
-                NewsPostStatus(row: row, w: row.statusW)
-                Text(row.time).font(size: 13).color(gray).lineLimit(1).margin(leading: 6)
-                    .matchedGeometry("news_time_\(row.key)").animation(row.morph).id("news_post_time_\(row.key)")
+                Image(row.avatar).frame(width: 18, height: 18).matchedGeometry(row.reader ? "" : "news_avatar_\(row.key)").animation(row.morph).id("news_post_avatar_\(row.key)")
+                Text(row.name).font(size: 13, weight: "medium").color(row.active ? "listSelectionText" : "text").lineLimit(1).margin(leading: 6).priority(1)
+                    .matchedGeometry(row.reader ? "" : "news_name_\(row.key)").animation(row.morph).id("news_post_name_\(row.key)")
+                NewsPostStatus(row: row, w: row.statusW).priority(2)
+                Text(row.time).font(size: 13).color(gray).lineLimit(1).margin(leading: 6).priority(2)
+                    .matchedGeometry(row.reader ? "" : "news_time_\(row.key)").animation(row.morph).id("news_post_time_\(row.key)")
                 Spacer()
             }.pixelCenter().frame(height: row.header).fillWidth()
             if count(row.text) > 0 {
                 Text(spans: row.text).font(size: row.fontSize).color(gray).lineLimit(3).margin(top: 4)
-                    .transition(row.quiet ? "" : "fade/0.5+blur8+lift|fade/0.5+blur8+lift").animation(row.morph).id("news_post_text_\(row.key)")
+                    .transition(row.reader || row.quiet ? "" : "fade/0.5+blur8+lift|fade/0.5+blur8+lift").animation(row.morph).id("news_post_text_\(row.key)")
+            } else if row.textPH != nil && row.textPH > 0 {
+                NewsTextPlaceholder(w: max(30, row.width - 28 - (row.thumb != "" ? 84 : 0)), h: row.textPH).margin(top: 4).id("news_post_text_\(row.key)")
+            }
+            if row.files != nil && count(row.files) > 0 {
+                NewsPostFileLine(row: row, gray: gray).margin(top: 4).id("news_post_files_\(row.key)")
             }
         }.margin(trailing: row.thumb != "" ? 84 : 0).fillWidth()
         if row.thumb != "" {
             NewsPostThumbnail(row: row).id("news_post_thumb_\(row.key)")
         }
-    }.padding(horizontal: 6, vertical: 9).fillWidth()
-        .background(row.active ? "listSelection" : "clear").cornerRadius(14, curve: "continuous")
+    }.padding(horizontal: 6, vertical: 9).fillWidth().frame(height: row.height - 6)
+        .background(row.active ? "listSelection" : (row.reader && row.fresh == nil ? "card" : "clear")).cornerRadius(14, curve: "continuous")
         .hoverColor(row.active ? "listSelection" : "highlight@0.5").pressColor(row.active ? "listSelection" : "highlight")
         .accessibility(row.label, role: "button", value: row.value)
         .onTap { emit("newsOpen", row.key) }.onMenu { emit("newsMenu", row.key) }
         .margin(horizontal: 8, vertical: 3)
-        .transition(row.quiet ? "" : "fade|fade/0.2").animation(row.morph)
+        .transition(row.reader ? "|fade/0.04" : (row.quiet ? "" : "fade|fade/0.2")).animation(row.morph)
+        .zIndex(row.reader ? row.switches : 0)
         .id("news_post_block_\(row.key)")
 }
 
 component NewsTile(row, t) {
     ZStack(alignment: .bottomLeading) {
-        Image(t.image).contentMode("fill").frame(width: t.w, height: t.h)
+        if t.blur != nil {
+            Image(t.blur).contentMode("fill").frame(width: t.w, height: t.h)
+            Rect().fill(color(light: "#ffffff", dark: "#000000", opacity: 0.18)).frame(width: t.w, height: t.h)
+        } else if t.duration != "" {
+            Image(t.image + "/blur").contentMode("fill").frame(width: t.w, height: t.h).id("news_tile_fill_\(row.key)_\(t.id)")
+        }
+        Image(t.image).contentMode(t.blur != nil ? "fit" : "fill").frame(width: t.w, height: t.h)
         if t.duration != "" {
             NewsDuration(text: t.duration)
         }
-    }.frame(width: t.w, height: t.h).background(.surface).cornerRadius(8).clip().preventsCapture(t.protected)
+    }.frame(width: t.w, height: t.h).background(.surface).cornerRadius(t.y != nil ? 0 : 14, curve: "continuous").clip().preventsCapture(t.protected)
+        .border(.separator, t.y != nil ? 0 : 1).cornerRadius(t.y != nil ? 0 : 14, curve: "continuous")
         .matchedGeometry(t.match).animation(row.morph)
-        .margin(leading: t.x)
+        .margin(leading: t.x, top: t.y != nil ? t.y : 0)
         .accessibility(t.label, role: "button")
         .onTap { emit("newsTile", row.key, t.id) }
         .id("news_tile_\(row.key)_\(t.id)")
 }
 
-component NewsPostExpanded(row) {
-    let x = row.x
+func newsBurstHappy(i) {
+    let angle = -1.5708 + (i - 5.5) * 0.21 + (random(i * 7) - 0.5) * 0.18
+    let distance = 26 + random(i * 13) * 22
+    let dx = cos(angle) * distance
+    let dy = sin(angle) * distance
+    return [
+        "i": i,
+        "glyph": i % 3 == 0 ? "♥" : "✦",
+        "color": i % 3 == 0 ? "#ff5a7a" : (i % 3 == 1 ? "#ffb21e" : "accent"),
+        "size": 9 + random(i * 5) * 5,
+        "x": [0, dx * 0.7, dx, dx * 1.05],
+        "y": [0, dy * 0.7, dy - 6, dy - 12],
+        "opacity": [0, 1, 1, 0],
+        "scale": [0.3, 1.15, 1, 0.6],
+        "rotation": [0, (random(i * 3) - 0.5) * 60, (random(i * 3) - 0.5) * 90, (random(i * 3) - 0.5) * 110],
+        "delay": random(i * 11) * 0.08
+    ]
+}
+
+func newsBurstSad(i) {
+    let dx = (i - 4) * 4.5 + (random(i * 17) - 0.5) * 6
+    let fall = 34 + random(i * 19) * 22
+    return [
+        "i": i,
+        "size": 3 + random(i * 23) * 3,
+        "x": [0, dx * 0.5, dx * 0.85, dx],
+        "y": [0, -5 - random(i * 29) * 5, fall * 0.35, fall],
+        "opacity": [0, 0.9, 0.8, 0],
+        "delay": 0.1 + random(i * 31) * 0.12
+    ]
+}
+
+component NewsPostBurst(row, b) {
+    ZStack(alignment: .topLeading) {
+        if b.kind == "interesting" {
+            for p in map(range(12), i => newsBurstHappy(i)) key p.i {
+                ZStack {
+                    Text(p.glyph).font(size: p.size, weight: "bold").color(p.color).lineLimit(1)
+                }.frame(width: 16, height: 16).margin(leading: 8, top: 8).opacity(0)
+                    .keyframes(opacity: p.opacity, scale: p.scale, rotation: p.rotation, x: p.x, y: p.y, times: [0, 0.3, 0.75, 1], duration: 0.8, delay: p.delay, since: b.at, curve: "easeOut")
+            }
+        } else {
+            for p in map(range(9), i => newsBurstSad(i)) key p.i {
+                Circle().fill("secondary").frame(width: p.size, height: p.size).margin(leading: 16 - p.size / 2, top: 18).opacity(0)
+                    .keyframes(opacity: p.opacity, x: p.x, y: p.y, times: [0, 0.2, 0.55, 1], duration: 0.75, delay: p.delay, since: b.at, curves: ["easeOut", "easeIn", "easeIn"])
+            }
+        }
+    }.frame(width: 32, height: 32).hitThrough().accessibility(role: "none").id("news_post_burst_\(row.key)")
+}
+
+component NewsPostBarSegment(row, bar, id, icon, label, title, active, color, pad = 12) {
+    let burst = bar.burst != nil && bar.burst.kind == id
+    ZStack(alignment: .topLeading) {
+        HStack(spacing: 5, alignment: .center) {
+            Image(active ? icon + "Active" : icon).contentMode("fit").frame(width: 14, height: 14).hoverTint(color).pressTint(color).crossfade(0.2)
+                .keyframes(scale: burst && id == "interesting" ? [1, 1.35, 0.9, 1] : [], rotation: burst && id == "notInterested" ? [0, -14, 11, -7, 4, 0] : [], duration: 0.5, since: burst ? bar.burst.at : 0, curve: "easeOut")
+            if title != nil {
+                Text(title).font(size: 12, weight: "medium").color(.secondary).lineLimit(1)
+            }
+        }.pixelCenter().padding(horizontal: pad).frame(height: 28)
+            .hoverColor("text@0.06").pressColor("text@0.1").pressScale(0.94).cornerRadius(14, curve: "continuous")
+            .accessibility(label, role: "button", value: active ? "1" : "0")
+            .onTap {
+                if id == "forward" {
+                    emit("postMenu", ["forward", row.key])
+                } else {
+                    emit("newsSwipe", row.key, id)
+                }
+            }
+            .id("news_post_bar_\(id)_\(row.key)")
+        if burst && bar.motion {
+            NewsPostBurst(row: row, b: bar.burst).margin(leading: 3, top: -2)
+        }
+    }
+}
+
+component NewsPostBarDivider() {
+    Rect().fill(.separator).frame(width: 1, height: 14)
+}
+
+component NewsPostActions(row, bar, open = false) {
+    HStack(spacing: 0, alignment: .center) {
+        if bar.feedback && (open || !bar.share) {
+            NewsPostBarSegment(row: row, bar: bar, id: "interesting", icon: "icon.newsBarInteresting", label: l10n("News.PostRowItem.Interesting"), title: nil, active: bar.liked, color: "accent", pad: 9)
+                .transition("fade/0.18|fade/0.12")
+            NewsPostBarSegment(row: row, bar: bar, id: "notInterested", icon: "icon.newsBarNotInterested", label: l10n("News.PostRowItem.NotInterested"), title: nil, active: row.fading || (bar.burst != nil && bar.burst.kind == "notInterested"), color: "red", pad: 9)
+                .transition("fade/0.18|fade/0.12")
+            if bar.share {
+                NewsPostBarDivider().transition("fade/0.18|fade/0.12")
+            }
+        }
+        if bar.share {
+            NewsPostBarSegment(row: row, bar: bar, id: "forward", icon: "icon.newsBarForward", label: l10n("Message.Context.Forward"), title: open ? bar.forwards : nil, active: false, color: "accent", pad: open ? 9 : 7)
+        }
+    }.frame(height: 28).glass(radius: 999, shadow: false, border: true).animation(0.22)
+        .onHover { emit("newsBarHover", row.key, hovering) }
+        .id("news_post_bar_capsule_\(row.key)")
+}
+
+component NewsReactionChip(row, c, enabled, pulse = nil, motion = false) {
+    let big = c.chipBg != nil
+    let h = c.h != nil ? c.h : 26
+    let icon = big ? 20 : 16
+    let pulsed = pulse != nil && pulse.id == c.id
+    let selection = c.selection != nil ? c.selection : "accent"
+    let anchorX = c.w > 0 ? (big ? 19 : 18) / c.w : 0.2
+    ZStack(alignment: .topLeading) {
+    ZStack(alignment: .topLeading) {
+        Rect().fill(c.chipBg != nil ? c.chipBg : "text@0.1").frame(width: c.w, height: h)
+        if c.chosen {
+            Rect().fill(selection).frame(width: c.w, height: h).cornerRadius(h / 2).anchor(x: anchorX, y: 0.5)
+                .keyframes(scale: pulsed && motion ? [0.12, 1.03, 1] : [], times: [0, 0.65, 1], duration: 0.35, since: pulsed ? pulse.at : 0, curve: "easeOut")
+                .id("news_reaction_fill_\(row.key)_\(c.id)")
+        } else if pulsed && motion {
+            Rect().fill(selection).frame(width: c.w, height: h).cornerRadius(h / 2).anchor(x: anchorX, y: 0.5).opacity(0)
+                .keyframes(opacity: [1, 1, 0], scale: [1, 0.4, 0.12], times: [0, 0.6, 1], duration: 0.3, since: pulse.at, curve: "easeIn")
+        }
+        if pulsed && motion && c.chosen {
+            Rect().gradient(colors: ["#ffffff@0", "#ffffff@0.3", "#ffffff@0"], stops: [0, 0.5, 1], start: [0, 0.5], end: [1, 0.5]).frame(width: 28, height: h).opacity(0)
+                .keyframes(opacity: [0, 1, 1, 0], x: [-28, c.w * 0.3, c.w * 0.7, c.w], times: [0, 0.25, 0.75, 1], duration: 0.4, delay: 0.3, since: pulse.at, curve: "easeInOut")
+                .hitThrough().id("news_reaction_sweep_\(row.key)_\(c.id)")
+        }
+        HStack(spacing: 0, alignment: .center) {
+            ZStack(alignment: .center) {
+                if c.file != nil {
+                    Media(c.file).frame(width: icon, height: icon)
+                } else if c.stars && c.starIcon != nil {
+                    Image(c.starIcon).contentMode("fit").frame(width: icon, height: icon)
+                } else if c.stars {
+                    Text("⭐️").font(size: big ? 16 : 13).lineLimit(1)
+                } else {
+                    Text(c.emoji).font(size: big ? 17 : 14).lineLimit(1)
+                }
+            }.frame(width: icon, height: icon).opacity(c.concealed == true ? 0 : 1)
+                .keyframes(scale: pulsed && motion && c.chosen ? [1, 1.3, 0.92, 1] : [], times: [0, 0.4, 0.75, 1], duration: 0.4, since: pulsed ? pulse.at : 0, curve: "easeOut")
+                .id("news_reaction_icon_\(row.key)_\(c.id)")
+            Text(c.count).font(size: 13).color(c.chosen ? (c.fgSelected != nil ? c.fgSelected : "#ffffff") : (c.chipFg != nil ? c.chipFg : "text")).counter().lineLimit(1).margin(leading: big ? 6 : 5)
+        }.pixelCenter().padding(leading: big ? 9 : 10, trailing: big ? 11 : 10).frame(width: c.w, height: h)
+    }.frame(width: c.w, height: h).cornerRadius(h / 2).clip()
+        if c.stars && c.starEffect != nil {
+            Media(c.starEffect).frame(width: c.w + 10, height: h + 10).offset(x: -5, y: -5).hitThrough()
+        }
+    }.frame(width: c.w, height: h)
+        .pressScale(c.stars || enabled ? 0.96 : 1).pressOpacity(1)
+        .accessibility(c.emoji != nil ? "\(c.emoji) \(c.count)" : c.count, role: c.stars || enabled ? "button" : "staticText", value: c.chosen ? "1" : "0")
+        .onTap {
+            if c.stars {
+                emit("postMenu", ["stars:send", row.key])
+            } else if enabled {
+                emit("postMenu", ["react:" + c.id, row.key])
+            }
+        }
+        .onLongPress {
+            if c.stars {
+                emit("postMenu", ["stars:sheet", row.key])
+            }
+        }
+        .transition("springGrow@0.2/0.2|shrink@0.1/0.2").animation(0.2)
+        .id("news_reaction_\(row.key)_\(c.id)")
+}
+
+component NewsReactions(row, r, width) {
+    Wrap(spacing: count(r.chips) > 0 && r.chips[0].chipBg != nil ? 6 : 5) {
+        for c in r.chips key c.id {
+            NewsReactionChip(row: row, c: c, enabled: r.canReact, pulse: r.pulse, motion: r.motion == true)
+        }
+    }.frame(width: width).id("news_post_reactions_\(row.key)")
+}
+
+component NewsPostActionItem(row, x, id, icon, count, active, color, label, tappable = true) {
+    let burst = x.bar != nil && x.bar.burst != nil && x.bar.burst.kind == id
+    ZStack(alignment: .topLeading) {
+        HStack(spacing: 4, alignment: .center) {
+            ZStack(alignment: .center) {
+                Image(active ? icon + "Active" : icon).contentMode("fit").frame(width: 17, height: 17).crossfade(0.2)
+                    .keyframes(scale: burst && id == "interesting" ? [1, 1.35, 0.9, 1] : [], rotation: burst && id == "notInterested" ? [0, -14, 11, -7, 4, 0] : [], duration: 0.5, since: burst ? x.bar.burst.at : 0, curve: "easeOut")
+            }.frame(width: 17, height: 30)
+            if count != nil {
+                Text(count).font(size: 13).color(active ? color : "secondary").counter().lineLimit(1)
+            }
+        }.frame(height: 30)
+            .pressScale(tappable ? 0.94 : 1).pressOpacity(1)
+            .accessibility(count != nil ? "\(label), \(count)" : label, role: tappable ? "button" : "staticText", value: active ? "1" : "0")
+            .onTap {
+                if tappable {
+                    if id == "interesting" || id == "notInterested" {
+                        emit("newsSwipe", row.key, id)
+                    } else if id == "reactions" {
+                        emit("newsMenu", row.key)
+                    } else {
+                        emit("postMenu", [id, row.key])
+                    }
+                }
+            }
+            .id("news_post_action_\(id)_\(row.key)")
+        if burst && x.bar.motion && id == "interesting" {
+            NewsPostBurst(row: row, b: x.bar.burst).margin(leading: -1, top: -1)
+        }
+    }
+}
+
+component NewsPostActionRow(row, x, a) {
+    HStack(spacing: 20, alignment: .center) {
+        if a.comments {
+            NewsPostActionItem(row: row, x: x, id: "comments", icon: "icon.newsActionComments", count: a.commentCount, active: false, color: "accent", label: l10n("VoiceOver.Common.More"))
+        }
+        if a.forward {
+            NewsPostActionItem(row: row, x: x, id: "forward", icon: "icon.newsBarForward", count: a.forwards, active: false, color: "green", label: l10n("Message.Context.Forward"))
+        }
+        if a.views != nil {
+            NewsPostActionItem(row: row, x: x, id: "views", icon: "icon.newsActionViews", count: a.views, active: false, color: "accent", label: a.views, tappable: false)
+        }
+        if a.feedback {
+            NewsPostActionItem(row: row, x: x, id: "interesting", icon: "icon.newsBarInteresting", count: nil, active: a.liked, color: "accent", label: l10n("News.PostRowItem.Interesting"))
+            NewsPostActionItem(row: row, x: x, id: "notInterested", icon: "icon.newsBarNotInterested", count: nil, active: row.fading || (x.bar != nil && x.bar.burst != nil && x.bar.burst.kind == "notInterested"), color: "red", label: l10n("News.PostRowItem.NotInterested"))
+        }
+        Spacer()
+    }.frame(width: x.columnW + 12, height: 30).margin(leading: 52, top: a.y - 3).id("news_post_actions_\(row.key)")
+}
+
+component NewsPostDragChoice(avatar, icon, title) {
+    HStack(spacing: 0, alignment: .center) {
+        ZStack {
+            if avatar != nil {
+                Image(avatar).frame(width: 22, height: 22)
+            } else {
+                Image(icon)
+            }
+        }.frame(width: 24, height: 24).margin(leading: 12)
+        Text(title).font(.body).color(.text).lineLimit(1).margin(leading: 10, trailing: 12)
+        Spacer()
+    }.frame(height: 36).fillWidth().background("text@0.045").cornerRadius(10, curve: "continuous")
+}
+
+component NewsPostDragPanel(row) {
+    VStack(spacing: 8, alignment: .leading) {
+        HStack(spacing: 0, alignment: .center) {
+            Image("icon.newsFeedbackHidden").margin(leading: 4)
+            Text(l10n("News.PostFeedbackRowItem.PostHidden")).font(size: 13, weight: "medium").color(.text).lineLimit(1).margin(leading: 8)
+            Spacer()
+            Text(l10n("Chat.UndoManager.Undo")).font(size: 13, weight: "medium").color(.accent).lineLimit(1).margin(trailing: 8)
+        }.frame(height: 20).fillWidth()
+        NewsPostDragChoice(avatar: row.avatar, icon: nil, title: l10n("News.PostFeedbackRowItem.HideChannel", row.name))
+        NewsPostDragChoice(avatar: nil, icon: "icon.newsFeedbackDislike", title: l10n("News.PostFeedbackRowItem.HideSimilar"))
+    }.padding(12).fillWidth()
+}
+
+component NewsTextPlaceholder(w, h) {
+    ZStack(alignment: .topLeading) {
+        VStack(spacing: 8, alignment: .leading) {
+            for i in range(max(1, min(14, floor((h + 8) / 20)))) key i {
+                Rect().fill("text@0.06").frame(width: i % 4 == 3 ? w * 0.6 : w, height: 10).cornerRadius(5)
+            }
+        }.margin(top: 4)
+    }.frame(width: w, height: h).clip().hitThrough()
+}
+
+component NewsPreviewElement(e) {
+    if e.k == "rb" {
+        ZStack(alignment: .topLeading) {
+            if e.bn != "" {
+                Image(e.bn).contentMode("stretch").frame(width: e.bbw, height: e.bbh).offset(x: e.bx, y: e.by)
+            }
+        }.frame(width: e.w, height: e.h).background(e.c).cornerRadius(e.r, curve: "continuous").clip().offset(x: e.x, y: e.y).id(e.i)
+    } else if e.k == "i" {
+        if e.u {
+            Image(e.n).contentMode(e.m).preventsCapture(e.pc ?? false).frame(width: e.w, height: e.h)
+                .cornerRadius(topLeading: e.tl, topTrailing: e.tr, bottomLeading: e.bl, bottomTrailing: e.br).opacity(e.a).offset(x: e.x, y: e.y).id(e.i)
+        } else {
+            Image(e.n).contentMode(e.m).preventsCapture(e.pc ?? false).frame(width: e.w, height: e.h).cornerRadius(e.r).opacity(e.a).offset(x: e.x, y: e.y).id(e.i)
+        }
+    } else if e.u {
+        Rect().background(e.c).frame(width: e.w, height: e.h)
+            .cornerRadius(topLeading: e.tl, topTrailing: e.tr, bottomLeading: e.bl, bottomTrailing: e.br).border(e.bc, e.bw).opacity(e.a).offset(x: e.x, y: e.y).id(e.i)
+    } else if e.cv {
+        Rect().background(e.c).frame(width: e.w, height: e.h).cornerRadius(e.r, curve: "continuous").border(e.bc, e.bw).opacity(e.a).offset(x: e.x, y: e.y).id(e.i)
+    } else {
+        Rect().background(e.c).frame(width: e.w, height: e.h).cornerRadius(e.r).border(e.bc, e.bw).opacity(e.a).offset(x: e.x, y: e.y).id(e.i)
+    }
+}
+
+func newsPreviewAnchor(p, px, py) {
+    let hits = filter(p.anchors, a => px - p.ox >= a.x && px - p.ox <= a.x + a.w && py - p.oy >= a.y && py - p.oy <= a.y + a.h)
+    return count(hits) > 0 ? hits[count(hits) - 1].id : nil
+}
+
+component NewsPostPreview(row, p, more) {
     ZStack(alignment: .topLeading) {
         ZStack(alignment: .topLeading) {
-            HStack(spacing: 0, alignment: .center) {
-                Text(row.name).font(size: 13, weight: "medium").color(.text).lineLimit(1)
-                    .matchedGeometry("news_name_\(row.key)").animation(row.morph).id("news_post_name_\(row.key)")
-                NewsPostStatus(row: row, w: x.statusW)
-                Text(row.time).font(size: 13).color(.secondary).lineLimit(1).margin(leading: 6)
-                    .matchedGeometry("news_time_\(row.key)").animation(row.morph).id("news_post_time_\(row.key)")
-                Spacer()
-            }.pixelCenter().frame(width: x.columnW, height: x.nameH).margin(leading: 52, top: 9)
-            if x.body != nil {
-                Media(x.body.source).frame(width: x.body.w, height: x.body.h).margin(leading: 52, top: x.body.y - 3)
-                    .opacity(row.fading ? 0 : 1).transition(row.quiet ? "" : "fade|fade/0.2").animation(row.morph).id("news_post_body_\(row.key)")
+            for e in p.under key e.i {
+                NewsPreviewElement(e: e)
             }
-            if x.hasMore {
+            for t, i in p.parts key i {
+                Text(spans: t.s).margin(leading: t.x, top: t.y).id("news_post_preview_text_\(row.key)_\(i)")
+            }
+            for e in p.over key e.i {
+                NewsPreviewElement(e: e)
+            }
+        }.margin(leading: p.ox, top: p.oy)
+    }.frame(width: p.w, height: p.h).clip()
+        .onLink {
+            if more {
+                emit("newsOpen", row.key)
+            } else {
+                emit("postMenu", ["link:" + url, row.key])
+            }
+        }
+        .onTap {
+            let anchor = newsPreviewAnchor(p, x, y)
+            if more || anchor == nil {
+                emit("newsOpen", row.key)
+            } else {
+                emit("postMenu", ["preview:" + anchor, row.key])
+            }
+        }
+}
+
+func newsFileGlyph(it) = it.kind == "voice" ? "🎙" : (it.kind == "music" ? "♫" : (it.badge != "" ? it.badge : "FILE"))
+
+component NewsPostFiles(row, f, w) {
+    VStack(spacing: 4, alignment: .leading) {
+        for it in slice(f.rows, 0, 10) key it.id {
+            HStack(spacing: 10, alignment: .center) {
+                ZStack {
+                    Rect().fill("accent@0.12").cornerRadius(10, curve: "continuous").frame(width: 40, height: 40)
+                    if it.thumb != nil && it.thumb != "" {
+                        Image(it.thumb).contentMode("fill").frame(width: 40, height: 40).cornerRadius(10, curve: "continuous").clip().id("news_post_file_thumb_\(row.key)_\(it.id)")
+                    } else {
+                        Text(newsFileGlyph(it)).font(size: it.kind == "document" ? 10 : 16, weight: "semibold").color(.accent).lineLimit(1)
+                    }
+                    if it.progress != nil && it.progress >= 0 {
+                        RadialProgress("fetching", progress: it.progress).frame(width: 40, height: 40).id("news_post_file_ring_\(row.key)_\(it.id)")
+                    }
+                }.frame(width: 40, height: 40).id("news_post_file_icon_\(row.key)_\(it.id)")
+                VStack(spacing: 2, alignment: .leading) {
+                    Text(it.name).font(size: 14, weight: "medium").color(.text).lineLimit(1).lineBreak(.middle)
+                    if it.progress != nil && it.progress >= 0 {
+                        Text("\(round(it.progress * 100))% · " + it.sub).font(size: 12).color(.accent).lineLimit(1).id("news_post_file_progress_\(row.key)_\(it.id)")
+                    } else if it.sub != "" {
+                        Text(it.sub).font(size: 12).color(.secondary).lineLimit(1)
+                    }
+                }.priority(1)
+                Spacer()
+            }.frame(width: w, height: 44)
+                .accessibility(it.name, role: "button", value: it.sub)
+                .onTap { emit("postMenu", ["file:\(it.id)", row.key]) }
+                .id("news_post_file_\(row.key)_\(it.id)")
+        }
+    }.frame(width: w)
+}
+
+component NewsPostFileLine(row, gray) {
+    let first = row.files[0]
+    HStack(spacing: 6, alignment: .center) {
+        Text(newsFileGlyph(first)).font(size: first.kind == "document" ? 9 : 12, weight: "semibold").color(.accent).lineLimit(1)
+        Text(first.name).font(size: 13, weight: "medium").color(row.active ? "listSelectionText" : "text").lineLimit(1).lineBreak(.middle).priority(1)
+        if first.sub != "" {
+            Text(first.sub).font(size: 12).color(gray).lineLimit(1).priority(2)
+        }
+        if count(row.files) > 1 {
+            Text("+\(count(row.files) - 1)").font(size: 12).color(gray).lineLimit(1).priority(2)
+        }
+    }.frame(height: 20)
+}
+
+component NewsPostExpanded(row, hover = -1, drag = nil) {
+    let x = row.x
+    let dragged = drag != nil && drag.key == row.key ? drag.progress : 0
+    let hiding = dragged < 0 ? min(1, -dragged / 0.2) : 0
+    let fullHeight = row.height - 6
+    let height = fullHeight - max(0, fullHeight - 132) * hiding
+    let reveal = hiding > 0.35 ? min(1, (hiding - 0.35) / 0.55) : 0
+    ZStack(alignment: .topLeading) {
+        if hiding > 0 {
+            Rect().fill(.surface).cornerRadius(18, curve: "continuous").fillWidth().frame(height: height).opacity(hiding).hitThrough().id("news_post_drag_card_\(row.key)")
+        }
+        ZStack(alignment: .topLeading) {
+            if x.bar != nil && x.bar.burst != nil && x.bar.burst.kind == "interesting" && x.bar.motion {
+                Rect().fill("accent@0.08").border(.accent, 1.5).cornerRadius(14, curve: "continuous").fillWidth().frame(height: row.height - 6).opacity(0)
+                    .keyframes(opacity: [0, 1, 0], times: [0, 0.25, 1], duration: 0.65, since: x.bar.burst.at, curve: "easeOut")
+                    .hitThrough().accessibility(role: "none").id("news_post_glow_\(row.key)")
+            }
+            if x.bar != nil {
+                HStack(spacing: 0, alignment: .center) {
+                    Text(row.name).font(size: 15, weight: "semibold").color(.text).lineLimit(1).priority(2)
+                        .matchedGeometry(row.reader ? "" : "news_name_\(row.key)").animation(row.morph).id("news_post_name_\(row.key)")
+                    NewsPostStatus(row: row, w: x.statusW).priority(3)
+                    if x.username != nil {
+                        Text("@" + x.username).font(size: 15).color(.secondary).lineLimit(1).margin(leading: 5).priority(1)
+                            .animation(row.morph).id("news_post_username_\(row.key)")
+                    }
+                    Text("· " + row.time).font(size: 15).color(.secondary).lineLimit(1).margin(leading: 5).priority(3)
+                        .matchedGeometry(row.reader ? "" : "news_time_\(row.key)").animation(row.morph).id("news_post_time_\(row.key)")
+                    if x.actions == nil && x.bar.views != nil {
+                        HStack(spacing: 3, alignment: .center) {
+                            Image("icon.newsBarViews").contentMode("fit").frame(width: 14, height: 14)
+                            Text(x.bar.views).font(size: 12).color(.secondary).lineLimit(1)
+                        }.margin(leading: 10).priority(3).accessibility(x.bar.views, role: "staticText").id("news_post_bar_views_\(row.key)")
+                    }
+                    Spacer()
+                    if x.actions == nil {
+                        NewsPostActions(row: row, bar: x.bar, open: hover == row.key).margin(leading: 8).priority(2)
+                    }
+                }.pixelCenter().frame(width: x.columnW, height: 28).margin(leading: 52, top: 9 + x.nameH / 2 - 14)
+            } else {
+                HStack(spacing: 0, alignment: .center) {
+                    Text(row.name).font(size: 15, weight: "semibold").color(.text).lineLimit(1).priority(1)
+                        .matchedGeometry(row.reader ? "" : "news_name_\(row.key)").animation(row.morph).id("news_post_name_\(row.key)")
+                    NewsPostStatus(row: row, w: x.statusW).priority(2)
+                    Text(row.time).font(size: 15).color(.secondary).lineLimit(1).margin(leading: 6).priority(2)
+                        .matchedGeometry(row.reader ? "" : "news_time_\(row.key)").animation(row.morph).id("news_post_time_\(row.key)")
+                    Spacer()
+                }.pixelCenter().frame(width: x.columnW, height: x.nameH).margin(leading: 52, top: 9)
+            }
+            if x.body != nil && x.body.s != nil {
+                ZStack(alignment: .topLeading) {
+                    Text(spans: x.body.s).margin(leading: x.body.tx, top: x.body.ty).id("news_post_body_text_\(row.key)")
+                }.frame(width: x.body.w, height: x.body.h).clip()
+                    .onLink {
+                        if x.hasMore {
+                            emit("newsOpen", row.key)
+                        } else {
+                            emit("postMenu", ["link:" + url, row.key])
+                        }
+                    }
+                    .margin(leading: 52, top: x.body.y - 3)
+                    .opacity(row.fading ? 0 : 1).transition(row.reader || row.quiet ? "" : "fade|fade/0.2").animation(row.morph).id("news_post_body_\(row.key)")
+            } else if x.body != nil && x.body.ph == true {
+                NewsTextPlaceholder(w: x.body.w, h: x.body.h).margin(leading: 52, top: x.body.y + 1).id("news_post_body_\(row.key)")
+            } else if x.body != nil {
+                Media(x.body.source).frame(width: x.body.w, height: x.body.h).margin(leading: 52, top: x.body.y - 3)
+                    .opacity(row.fading ? 0 : 1).transition(row.reader || row.quiet ? "" : "fade|fade/0.2").animation(row.morph).id("news_post_body_\(row.key)")
+            }
+            if x.hasMore && x.moreInline != nil && x.body != nil {
+                if x.moreInline.x + 4 + x.moreInline.w <= x.body.w {
+                    Text(x.moreInline.title).font(size: 15).color(.accent).lineLimit(1).frame(height: 22)
+                        .margin(leading: 52 + x.moreInline.x + 4, top: x.body.y - 3 + x.moreInline.y - 14)
+                        .accessibility(x.moreTitle, role: "button").onTap { emit("newsOpen", row.key) }
+                        .transition(row.reader ? "fade/0.2|fade/0.15" : (row.quiet ? "" : "fade/0.3|fade/0.2")).animation(row.morph).id("news_post_more_\(row.key)")
+                }
+            } else if x.hasMore {
                 ZStack(alignment: .topLeading) {
                     Text(x.moreTitle).font(size: 13, weight: "medium").color(.accent).lineLimit(1).frame(height: 22).offset(y: 2)
                         .accessibility(x.moreTitle, role: "button").onTap { emit("newsOpen", row.key) }.id("news_post_more_title_\(row.key)")
                 }.frame(width: 100, height: x.moreClip).clip().margin(leading: 52, top: x.moreY - 3)
-                    .transition(row.quiet ? "" : "fade/0.5+blur8+lift|fade/0.5+blur8+lift").animation(row.morph).id("news_post_more_\(row.key)")
+                    .transition(row.reader ? "fade/0.2|fade/0.15" : (row.quiet ? "" : "fade/0.5+blur8+lift|fade/0.5+blur8+lift")).animation(row.morph).id("news_post_more_\(row.key)")
             }
-            if x.preview != nil {
+            if x.preview != nil && x.preview.parts != nil {
+                NewsPostPreview(row: row, p: x.preview, more: x.hasMore).margin(leading: 52, top: x.preview.y - 3)
+                    .opacity(row.fading ? 0 : 1).transition(row.reader || row.quiet ? "" : "fade|fade/0.2").animation(row.morph).id("news_post_preview_\(row.key)")
+            } else if x.preview != nil && x.preview.ph == true {
+                Rect().fill("text@0.05").cornerRadius(4).frame(width: min(x.preview.w, 340), height: max(0, x.preview.h - 13)).margin(leading: 52, top: x.preview.y + 8)
+                    .id("news_post_preview_\(row.key)")
+            } else if x.preview != nil {
                 Media(x.preview.source).frame(width: x.preview.w, height: x.preview.h).margin(leading: 52, top: x.preview.y - 3)
-                    .opacity(row.fading ? 0 : 1).transition(row.quiet ? "" : "fade|fade/0.2").animation(row.morph).id("news_post_preview_\(row.key)")
+                    .opacity(row.fading ? 0 : 1).transition(row.reader || row.quiet ? "" : "fade|fade/0.2").animation(row.morph).id("news_post_preview_\(row.key)")
             }
-            if count(x.tiles) > 0 {
+            if count(x.tiles) > 0 && x.grid == true {
+                ZStack(alignment: .topLeading) {
+                    for t in x.tiles key t.id {
+                        NewsTile(row: row, t: t)
+                    }
+                }.frame(width: x.gridW, height: x.galleryH).cornerRadius(14, curve: "continuous").clip().border(.separator, 1).cornerRadius(14, curve: "continuous")
+                    .margin(leading: 52, top: x.galleryY - 3)
+                    .transition(row.reader || row.quiet ? "" : "fade/0.5+blur8+lift|fade/0.5+blur8+lift").animation(row.morph).id("news_gallery_\(row.key)")
+            } else if count(x.tiles) > 0 {
                 ScrollView(.horizontal, wheel: "horizontal") {
                     ZStack(alignment: .topLeading) {
                         for t in x.tiles key t.id {
@@ -106,7 +561,18 @@ component NewsPostExpanded(row) {
                         }
                     }.frame(width: x.galleryW, height: x.galleryH)
                 }.frame(width: row.width, height: x.galleryH).offset(x: -8, y: x.galleryY - 3)
-                    .transition(row.quiet ? "" : "fade/0.5+blur8+lift|fade/0.5+blur8+lift").animation(row.morph).id("news_gallery_\(row.key)")
+                    .transition(row.reader || row.quiet ? "" : "fade/0.5+blur8+lift|fade/0.5+blur8+lift").animation(row.morph).id("news_gallery_\(row.key)")
+            }
+            if x.files != nil {
+                NewsPostFiles(row: row, f: x.files, w: x.columnW).margin(leading: 52, top: x.files.y - 3)
+                    .opacity(row.fading ? 0 : 1).transition(row.reader || row.quiet ? "" : "fade|fade/0.2").animation(row.morph).id("news_post_files_\(row.key)")
+            }
+            if x.reactions != nil {
+                NewsReactions(row: row, r: x.reactions, width: x.columnW).margin(leading: 52, top: x.reactions.y - 3)
+                    .animation(row.morph)
+            }
+            if x.actions != nil {
+                NewsPostActionRow(row: row, x: x, a: x.actions).animation(row.morph)
             }
             if x.avatarMode != "hidden" {
                 ZStack(alignment: .topLeading) {
@@ -118,13 +584,20 @@ component NewsPostExpanded(row) {
                     .id("news_post_avatar_slot_\(row.key)")
             }
         }.frame(height: row.height - 6)
-    }.fillWidth().frame(height: row.height - 6)
-        .background(row.selected ? x.selection : "clear").cornerRadius(14, curve: "continuous")
-        .hoverColor(row.selected ? x.selection : "highlight@0.5").pressColor(row.selected ? x.selection : "highlight")
+            .blur(6 * hiding)
+            .opacity(max(0, 1 - hiding / 0.55) * (x.bar != nil && x.bar.burst != nil && x.bar.burst.kind == "notInterested" ? 0.6 : 1))
+            .keyframes(opacity: x.bar != nil && x.bar.burst != nil && x.bar.burst.kind == "notInterested" && x.bar.motion ? [1, 0.6] : [], duration: 0.12, since: x.bar != nil && x.bar.burst != nil ? x.bar.burst.at : 0, curve: "easeOut")
+        if hiding > 0 {
+            NewsPostDragPanel(row: row).opacity(reveal).offset(y: 10 * (1 - reveal)).hitThrough().id("news_post_drag_panel_\(row.key)")
+        }
+    }.fillWidth().frame(height: height).background(row.reader && row.fresh == nil ? "card" : "clear").clip()
+        .pressScale(0.985).pressOpacity(1)
         .accessibility(row.label, role: "button", value: row.value)
         .onTap { emit("newsOpen", row.key) }.onMenu { emit("newsMenu", row.key) }
         .margin(horizontal: 8, vertical: 3)
-        .transition(row.quiet ? "" : "fade|fade/0.2").animation(row.morph)
+        .transition(row.reader ? "|fade/0.04" : (row.quiet ? "" : "fade|fade/0.2")).animation(row.morph)
+        .zIndex(row.reader ? row.switches : 0)
+        .matchedGeometry(row.cardMatch != nil ? row.cardMatch : "news_post_card_\(row.key)")
         .id("news_post_block_\(row.key)")
 }
 
@@ -140,15 +613,74 @@ component NewsPostFresh(row) {
     }
 }
 
-component NewsPost(row) {
+func newsPostLands(row) = row.fresh != nil && (row.fresh.kind == "landing" || (row.fresh.kind == nil && row.x != nil && row.x.bar != nil))
+
+func newsEase(t) = t < 0.5 ? 2 * t * t : 1 - 2 * (1 - t) * (1 - t)
+
+func newsCardPath(w, h, r) = "M\(r) 0 H\(w - r) C\(w - r * 0.448) 0 \(w) \(r * 0.448) \(w) \(r) V\(h - r) C\(w) \(h - r * 0.448) \(w - r * 0.448) \(h) \(w - r) \(h) H\(r) C\(r * 0.448) \(h) 0 \(h - r * 0.448) 0 \(h - r) V\(r) C0 \(r * 0.448) \(r * 0.448) 0 \(r) 0 Z"
+
+func newsCometTimes() = map(range(25), i => i / 24 * 0.9 / 1.3) + [1]
+
+func newsCometEnd(len) = map(range(25), i => min(1, newsEase(i / 24) * (1 + len))) + [1]
+
+func newsCometStart(len) = map(range(25), i => clamp(newsEase(i / 24) * (1 + len) - len, 0, 1)) + [1]
+
+component NewsPostComet(row, path, w, h, starts, ends, alpha) {
+    Path(path).border(.accent, 1.5).lineCap("round").stroke(start: 0, end: 0).opacity(alpha).frame(width: w, height: h)
+        .keyframes(strokeStart: starts, strokeEnd: ends, times: newsCometTimes(), duration: 1.3, since: row.fresh.at, curve: "linear")
+        .hitThrough().accessibility(role: "none")
+}
+
+component NewsPostLanding(row) {
+    let gentle = row.x != nil && row.x.bar != nil && row.x.bar.motion == false
+    let w = row.width != nil ? max(0, row.width - 16) : 0
+    let h = max(0, row.height - 6)
+    let band = w * 0.7
+    let path = newsCardPath(w, h, 14)
+    ZStack(alignment: .topLeading) {
+        ZStack(alignment: .topLeading) {
+            Rect().fill("accent@0.08").fillWidth().frame(height: h).opacity(0)
+                .keyframes(opacity: gentle ? [0, 1, 0] : [0, 1, 0], times: gentle ? [0, 0.3, 1] : [0, 0.538, 1], duration: gentle ? 0.6 : 1.3, since: row.fresh.at, curves: ["easeInOut", "easeOut"])
+                .id("news_post_landing_wash_\(row.key)")
+            if !gentle && w > 0 {
+                Rect().gradient(colors: ["accent@0", "accent@0.18", "accent@0"], angle: 0, stops: [0, 0.5, 1]).frame(width: band, height: h).offset(x: -band)
+                    .keyframes(x: [-band, w, w], times: [0, 0.538, 1], duration: 1.3, since: row.fresh.at, curves: ["easeInOut", "linear"])
+                    .id("news_post_landing_wave_\(row.key)")
+            }
+        }.fillWidth().frame(height: h).cornerRadius(14, curve: "continuous").clip()
+        if w > 0 {
+            Path(path).border(.accent, 1.5).frame(width: w, height: h).opacity(0)
+                .shadow(color: .accent, radius: 6, x: 0, y: 0, opacity: 0.35, path: false)
+                .keyframes(opacity: gentle ? [0, 0.3, 0] : [0, 0.3, 0.3, 0], times: gentle ? [0, 0.3, 1] : [0, 0.115, 0.692, 1], duration: gentle ? 0.6 : 1.3, since: row.fresh.at, curves: gentle ? ["easeOut", "easeOut"] : ["easeOut", "linear", "easeOut"])
+                .hitThrough().accessibility(role: "none").id("news_post_landing_border_\(row.key)")
+            if !gentle {
+                ZStack(alignment: .topLeading) {
+                    NewsPostComet(row: row, path: path, w: w, h: h, starts: newsCometStart(0.25), ends: newsCometEnd(0.25), alpha: 0.1)
+                    NewsPostComet(row: row, path: path, w: w, h: h, starts: newsCometStart(0.19), ends: newsCometEnd(0.19), alpha: 0.14)
+                    NewsPostComet(row: row, path: path, w: w, h: h, starts: newsCometStart(0.13), ends: newsCometEnd(0.13), alpha: 0.2)
+                    NewsPostComet(row: row, path: path, w: w, h: h, starts: newsCometStart(0.08), ends: newsCometEnd(0.08), alpha: 0.28)
+                    NewsPostComet(row: row, path: path, w: w, h: h, starts: newsCometStart(0.04), ends: newsCometEnd(0.04), alpha: 0.42)
+                    NewsPostComet(row: row, path: path, w: w, h: h, starts: newsCometStart(0.015), ends: newsCometEnd(0.015), alpha: 1)
+                }.frame(width: w, height: h).shadow(color: .accent, radius: 6, x: 0, y: 0, opacity: 0.35, path: false).hitThrough().id("news_post_landing_comet_\(row.key)")
+            }
+        }
+    }.fillWidth().frame(height: h).margin(horizontal: 8, vertical: 3).hitThrough().id("news_post_landing_\(row.key)")
+}
+
+component NewsPost(row, hover = -1, drag = nil) {
     let m = row.motion
-    let fresh = row.fresh != nil
+    let lands = newsPostLands(row)
+    let fresh = row.fresh != nil && !lands
     ZStack(alignment: .bottomLeading) {
-        NewsPostFresh(row: row)
+        if lands {
+            NewsPostLanding(row: row)
+        } else {
+            NewsPostFresh(row: row)
+        }
         ZStack(alignment: .topLeading) {
             ZStack(alignment: .topLeading) {
                 if row.mode == "expanded" {
-                    NewsPostExpanded(row: row)
+                    NewsPostExpanded(row: row, hover: hover, drag: drag)
                 } else {
                     NewsPostCompact(row: row)
                 }
@@ -156,18 +688,21 @@ component NewsPost(row) {
                 .keyframes(opacity: fresh ? m.fresh.lensOpacity.opacity : [], times: m.fresh.lensOpacity.times, duration: m.fresh.lensOpacity.duration, since: fresh ? row.fresh.at : 0, delay: fresh ? row.fresh.delay : 0, curve: "linear")
         }.fillWidth()
             .keyframes(scale: fresh ? m.fresh.lens.scale : [], times: m.fresh.lens.times, duration: m.fresh.lens.duration, since: fresh ? row.fresh.at : 0, delay: fresh ? row.fresh.delay : 0, curve: "linear")
-        Rect().fill(.separator).frame(height: 1).fillWidth().margin(leading: row.mode == "expanded" ? 60 : 14, trailing: 14).opacity(row.hides ? 0 : 1)
+        Rect().fill(.separator).frame(height: 1).fillWidth().margin(leading: row.mode == "expanded" ? 0 : 14, trailing: row.mode == "expanded" ? 0 : 14).opacity(row.hides && row.mode != "expanded" ? 0 : 1)
             .animation(row.morph).id("news_post_separator_\(row.key)")
     }.fillWidth()
         .keyframes(opacity: row.appearAt > 0 ? m.appear.opacity : [], y: row.appearAt > 0 ? m.appear.y : [], times: m.appear.times, duration: m.appear.duration, since: row.appearAt, delay: row.appearDelay, curve: "linear")
         .id("news_post_\(row.key)")
 }
 
-component NewsPostRow(row) {
+component NewsPostRow(row, hover = -1, drag = nil) {
+    let reader = row.x != nil && row.x.bar != nil
     ZStack(alignment: .topLeading) {
-        NewsPost(row: row)
-    }.fillWidth()
-        .reveal(leading: row.leading, trailing: row.trailing, style: "pills", surface: .separator, surfaceRadius: 14, surfaceInset: 3, edge: max(22, min(80, row.width / 6))) { emit("newsSwipe", row.key, action) }
+        ZStack(alignment: .topLeading) {
+            NewsPost(row: row, hover: hover, drag: reader ? drag : nil)
+        }.fillWidth()
+    }.fillWidth().background(row.reader ? "card" : "clear")
+        .reveal(leading: reader ? [] : row.leading, trailing: reader ? [] : row.trailing, style: "pills", surface: .separator, surfaceRadius: 14, surfaceInset: 3, edge: row.x != nil && row.x.bar != nil ? 0 : max(22, min(80, row.width / 6))) { emit("newsSwipe", row.key, action) }
         .onTap { emit("newsOpen", row.key) }.onMenu { emit("newsMenu", row.key) }.pressOpacity(1)
         .opacity(row.fading ? 0 : 1)
         .keyframes(opacity: row.fadeAt > 0 ? [1, 0] : [], duration: row.motion.fade, since: row.fadeAt, curve: "easeOut")

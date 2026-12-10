@@ -20,6 +20,7 @@ import walletDetails
 import walletHero
 import walletIntro
 import walletTransaction
+import walletStaking
 
 state data = [
     "ready": false,
@@ -85,6 +86,69 @@ func giftOperationTitle(operation, compact) {
 }
 
 func transactionHero(hero) = [...hero, "subtitle": hero.operation == nil ? hero.collectionName : giftOperationTitle(hero.operation, true)]
+
+func collectibleHeroTitle(parts, gift, serialSize) {
+    let prefix = ["text": parts.prefix, "color": gift ? "white" : "text"]
+    let suffix = ["text": parts.suffix, "color": gift ? "white@0.6" : "secondary"]
+    return [prefix] + (parts.suffix == "" ? [] : [serialSize == nil ? suffix : [...suffix, "size": serialSize]])
+}
+
+func collectibleHeroLayout(hero, width) {
+    let gift = hero.gift ? true : false
+    let pill = hero.pill ? true : false
+    let glass = hero.glass ? true : false
+    let multiline = hero.multiline ? true : false
+    let subtitleTap = hero.subtitleTap ? true : false
+    let name = str(hero.name)
+    let subtitle = trim(hero.subtitle)
+    let description = gift ? "" : trim(hero.description)
+    let parts = walletHero.titleParts(name) ?? ["prefix": name, "suffix": ""]
+    let serialSize = gift && (parts.number ?? 0) >= 1000 ? 15 : nil
+    let title = collectibleHeroTitle(parts, gift, serialSize)
+    let subtitleSize = pill ? 12 : 13
+    let subtitleWeight = pill && !glass ? "medium" : "regular"
+    let subtitleColor = pill ? "white" : gift ? "white@0.6" : "secondary"
+    let blockWidth = width - 40
+    let textWidth = max(0, blockWidth - 48)
+    let text = walletHero.textMetrics([
+        "name": name, "serialSize": serialSize, "title": title, "description": description,
+        "subtitle": subtitle, "subtitleSize": subtitleSize, "subtitleWeight": subtitleWeight,
+        "subtitleColor": subtitleColor, "subtitleLines": multiline ? nil : 1
+    ], textWidth, hero.appearanceRevision)
+    let side = min(gift ? (pill ? 122 : 136) : 164, max(0, blockWidth - 64))
+    let centerY = pill ? 83 : 88
+    let mediaY = gift ? centerY - side / 2 : hero.close ? 56 : 0
+    let scale = max(1, text.scale ?? 1)
+    let titleHeight = text.titleHeight ?? 0
+    let titleY = gift ? floor(((pill ? 164 : 190) - titleHeight / 2) * scale) / scale : mediaY + side + 18
+    let subtitleTextHeight = text.subtitleTextHeight ?? 0
+    let subtitleY = subtitle == "" ? 0 : titleY + titleHeight + 6
+    let subtitleHeight = subtitle == "" ? 0 : !pill ? subtitleTextHeight
+        : glass ? max(20, subtitleTextHeight + 4) : subtitleTextHeight + 6
+    let descriptionY = (subtitle == "" ? titleY + titleHeight : subtitleY + subtitleHeight) + 12
+    let plainHeight = side + 18 + titleHeight + (subtitle == "" ? 0 : 6 + subtitleTextHeight)
+        + (description == "" ? 0 : 12 + (text.descriptionHeight ?? 0)) + (hero.close ? 56 : 0)
+    let giftHeight = pill ? max(222, 199 + subtitleTextHeight) : subtitle == "" ? 220 : 248
+    return [
+        "gift": gift, "pill": pill, "glass": glass, "multiline": multiline,
+        "side": side, "mediaY": mediaY, "centerY": centerY, "textWidth": textWidth, "height": gift ? giftHeight : plainHeight,
+        "title": text.title ?? title, "titleSpoken": trim(parts.prefix + parts.suffix), "titleY": titleY,
+        "subtitle": subtitle, "subtitleSpans": text.subtitleSpans ?? [["text": subtitle]], "subtitleSpoken": subtitle,
+        "subtitleY": subtitleY, "subtitleHeight": subtitleHeight, "subtitleWidth": text.subtitleWidth,
+        "subtitleSize": subtitleSize, "subtitleWeight": subtitleWeight, "subtitleColor": subtitleColor, "subtitleTap": subtitleTap,
+        "chevronWidth": subtitleTap ? text.chevronWidth : 0, "chevronHeight": subtitleTap ? text.chevronHeight : 0,
+        "description": description, "descriptionSpans": text.descriptionSpans ?? [["text": description]],
+        "descriptionSpoken": description, "descriptionY": descriptionY
+    ]
+}
+
+func collectibleHeroArtwork(art) = art == nil ? nil : [...art,
+    "art": art.gift && art.hasArt ? "walletHero:art:\(art.rev)" : "",
+    "model": art.gift && art.hasModel,
+    "photo": !art.gift && art.hasPhoto ? "walletHero:photo:\(art.rev)" : "",
+    "lottie": !art.gift && art.hasLottie,
+    "lottieId": "walletHero.lottie:\(art.rev)"
+]
 
 on willAppear() {
     if !data.isPreview { walletIntro.begin() }
@@ -311,7 +375,21 @@ func spokenDetail(row) {
     return count(parts) == 0 ? (title == "" ? nil : title) : (title == "" ? "" : title + ": ") + join(parts, " ")
 }
 
-func detailRow(id) = first(filter(data.detailsRows, row => row.id == id))
+func stakingDetailRows() {
+    let reason = l10n(data.stakingAction == 0 ? "Wallet.Staking.DepositReason" : "Wallet.Staking.WithdrawalReason")
+    let fee = data.stakingFee > 0 ? walletStaking.formatAmount(data.stakingFee, 5) : nil
+    let fiat = fee == nil ? nil : walletStaking.formatFeeFiat(data.stakingFee, data.stakingFiatRate, data.stakingFiatCurrency)
+    return [["id": "stakingReason", "label": l10n("Wallet.Staking.Reason"), "value": reason]]
+        + (fee == nil ? [] : [["id": "fee", "label": l10n("Wallet.TransactionController.NetworkFee"),
+            "value": fee, "icon": "icon.walletTransactionGram", "secondary": fiat == nil ? "" : "~ " + fiat]])
+        + map(filter(data.detailsRows, row => row.id != "fee" && row.id != "counterparty"), row => localizedDetail(row))
+}
+
+func transactionDetailRows() = data.stakingAction == nil ? map(data.detailsRows, row => localizedDetail(row)) : stakingDetailRows()
+
+func transactionAmountFields() = data.stakingAction == nil ? data.amount.fields :
+    [...data.amount.fields, "direction": data.stakingAction == 0 ? "outgoing" : "incoming", "amount": data.stakingAmount]
+func detailRow(id) = first(filter(data.stakingAction == nil ? data.detailsRows : stakingDetailRows(), row => row.id == id))
 
 on detail(id) {
     let row = detailRow(id)
@@ -342,10 +420,10 @@ component TransactionBody() {
                 if data.isKeyChange {
                     KeyUpdateHeader()
                 } else if data.heroCollectible != nil {
-                    WalletCollectibleHero(hero: walletDetails.hero(transactionHero(data.heroCollectible), data.contentWidth), art: artwork, width: data.contentWidth).id("collectible_hero")
+                    WalletCollectibleHero(hero: collectibleHeroLayout(transactionHero(data.heroCollectible), data.contentWidth), art: collectibleHeroArtwork(artwork), width: data.contentWidth).id("collectible_hero")
                 }
                 if data.showsAmount && data.amount != nil {
-                    WalletAmountHero(hero: walletAmount.hero(data.amount.fields, data.contentWidth, [l10n("Wallet.TransactionAmountRowItem.Gram"), l10n("Wallet.TransactionAmountRowItem.Usdt"), l10n("Wallet.TransactionAmountRowItem.Processing"), l10n("Wallet.TransactionAmountRowItem.Failed")]), width: data.contentWidth, intro: intro).id("amount")
+                    WalletAmountHero(hero: walletAmount.hero(transactionAmountFields(), data.contentWidth, [l10n("Wallet.TransactionAmountRowItem.Gram"), l10n("Wallet.TransactionAmountRowItem.Usdt"), l10n("Wallet.TransactionAmountRowItem.Processing"), l10n("Wallet.TransactionAmountRowItem.Failed")]), width: data.contentWidth, intro: intro).id("amount")
                 }
                 if data.commentBubble != nil {
                     SectionGap().frame(height: 16)
@@ -356,7 +434,7 @@ component TransactionBody() {
                     }
                 }
                 SectionGap().frame(height: data.detailsGapHeight)
-                let table = walletDetails.table(map(data.detailsRows, row => localizedDetail(row)), data.contentWidth - 40, data.usesGiftReceipt)
+                let table = walletDetails.table(transactionDetailRows(), data.contentWidth - 40, data.usesGiftReceipt)
                 WalletDetailsTable(
                     table: table,
                     spoken: join(filter(map(table.rows, row => spokenDetail(row)), text => text != nil), ", "),
@@ -374,7 +452,7 @@ component TransactionBody() {
                     SectionGap().frame(height: 16)
                     VStack(spacing: 0) {
                         PreviewCommentInput()
-                    }.padding(h: 20)
+                    }.padding(h: pageInset)
                 }
                 SectionGap().frame(height: data.footerGapHeight)
                 if data.showsWhatsGramLink {

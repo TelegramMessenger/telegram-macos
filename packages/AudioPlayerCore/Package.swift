@@ -6,10 +6,10 @@ let deps: [(String, String)] = [
     ("SharedCore", "../SharedCore"),
     ("TelegramContext", "../TelegramContext"),
     ("TelegramUtils", "../TelegramUtils"),
-    ("TelegramMediaUtils", "../TelegramMediaUtils"),
-    ("TelegramMedia", "../TelegramMedia"),
+    ("MessageMedia", "../MessageMedia"),
+    ("SoundEffects", "../SoundEffects"),
+    ("MediaPlayerCore", "../MediaPlayerCore"),
     ("ChatModeTypes", "../ChatModeTypes"),
-    ("MessageUtils", "../MessageUtils"),
 ]
 
 let package = Package(
@@ -19,6 +19,7 @@ let package = Package(
         .library(name: "AudioPlayerCore", targets: ["AudioPlayerCore"]),
     ],
     dependencies: [
+        .package(name: "ChunkMediaPlayer", path: "../ChunkMediaPlayer"),
         .package(name: "TelegramMediaPlayer", path: "../../submodules/telegram-ios/submodules/MediaPlayer"),
         .package(name: "rnoise", path: "../../submodules/telegram-ios/third-party/rnnoise"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
@@ -32,7 +33,8 @@ let package = Package(
             name: "AudioPlayerCoreTests",
             dependencies: [
                 "AudioPlayerCore",
-                .product(name: "TelegramMedia", package: "TelegramMedia"),
+                .product(name: "MediaPlayerCore", package: "MediaPlayerCore"),
+                .product(name: "ChunkMediaPlayer", package: "ChunkMediaPlayer"),
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "TelegramMediaPlayer", package: "TelegramMediaPlayer"),
                 .product(name: "rnoise", package: "rnoise"),

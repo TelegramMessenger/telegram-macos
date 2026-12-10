@@ -30,16 +30,20 @@ state submitting = false
 
 func singlePeer() = count(options.peerIds) == 1
 func subOptions() = singlePeer() && options.canDeleteReactions
-func authorName() = count(options.peers) == 1 ? options.firstPeerCompactTitle : nil
+func authorName() = count(options.peers) == 1 ? options.peers[0].compactTitle : nil
+func groupName() = options.groupTitle == "" ? " " : options.groupTitle
 func chatCount() = count(unique(community.creatorIds + community.joinedIds))
 func communityAvailable() = community.canBan && (count(community.creatorIds) > 0 || count(community.joinedIds) > 0)
+func rightIds() = map(options.rights + options.mediaRights, right => right.id)
+func hasRight(mask, id) = floor(mask / id) % 2 != 0
+func defaultBanned(id) = hasRight(options.defaultBanMask, id)
 func initialRights() {
     let mediaIds = map(options.mediaRights, item => item.id)
-    let initial = (options.defaultBans ?? []) + [options.textRight, options.mediaRight] + mediaIds
-    return options.defaultBans == nil ? [] : filter(map(options.rights, item => item.id) + mediaIds, id => contains(initial, id))
+    let initial = [options.textRight, options.mediaRight] + mediaIds
+    return options.defaultBanMask == nil ? [] : filter(rightIds(), id => contains(initial, id) || defaultBanned(id))
 }
 func rights() = allowedRights ?? initialRights()
-func permissionEnabled(right) = options.defaultBans != nil && !contains(options.defaultBans, right.id)
+func permissionEnabled(right) = options.defaultBanMask != nil && !defaultBanned(right.id)
 func permissionTitle(right) = right.titleKey == "" ? "" : l10n(right.titleKey)
 func permissionOn(right) = permissionEnabled(right) && contains(rights(), right.id)
 func flip(values, id) = contains(values, id) ? filter(values, item => item != id) : values + [id]
@@ -97,7 +101,7 @@ on expand(id) { expanded[id] = !expanded[id] }
 
 on changePermission(right) {
     if permissionEnabled(right) {
-        let affected = [right.id] + right.dependencies
+        let affected = [right.id] + filter(rightIds(), id => hasRight(right.dependencyMask, id))
         let unaffected = filter(rights(), id => !contains(affected, id))
         allowedRights = permissionOn(right) ? unaffected : unaffected + affected
     }
@@ -126,7 +130,7 @@ on primary() {
         ]
         authorizing = true
         emit("edited")
-        groupMessageModeration.authorize("authorized", modalTitle, options.groupTitle + "\n\n" + l10n(buttonKey()), l10n("Supergroup.DeleteRestriction.Proceed"))
+        groupMessageModeration.authorize("authorized", modalTitle, groupName() + "\n\n" + l10n(buttonKey()), l10n("Supergroup.DeleteRestriction.Proceed"))
     }
 }
 
@@ -238,7 +242,7 @@ component MediaPermission(right) {
         Switch(on: permissionOn(right), enabled: permissionEnabled(right))
             .onChange { if newValue != permissionOn(right) { emit("changePermission", right) } }
             .onTap { emit("changePermission", right) }.id("permission.media.switch")
-    }.padding(h: 14).frame(height: 40).fillWidth().pixelCenter().pressColor(.highlight)
+    }.padding(h: rowInset).frame(height: listRowHeight).fillWidth().pixelCenter().pressColor(.highlight)
         .disabled(!permissionEnabled(right)).onTap { if permissionEnabled(right) { emit("expand", "media") } }.id("permission.media")
         .accessibilityAction(permissionEnabled(right) ? (expanded.media ? l10n("VoiceOver.Common.Collapse") : l10n("VoiceOver.Common.Expand")) : "") { emit("expand", "media") }
 }
@@ -277,14 +281,14 @@ Screen {
                 VStack(spacing: 0) {
                     AuthorRows(section: "history", selection: history, last: true)
                 }.background(.card).cornerRadius(bottomLeading: 20, bottomTrailing: 20).clip().fillWidth()
-            }.padding(h: 20)
+            }.padding(h: pageInset)
         }
         if communityAvailable() {
             SectionGap()
             Card { SwitchRow(title: l10n("DeleteGroupMessages.BanFromCommunity"), on: communityBan, id: "community") }
             Footer(text: l10n("DeleteGroupMessages.RemovedFromChatsCount_other", chatCount()))
         }
-        if options.defaultBans != nil && count(banned) > 0 {
+        if options.defaultBanMask != nil && count(banned) > 0 {
             if !banFully {
                 SectionGap()
                 Header(text: l10n("Chat.ManageMessages.What_other", count(banned)))

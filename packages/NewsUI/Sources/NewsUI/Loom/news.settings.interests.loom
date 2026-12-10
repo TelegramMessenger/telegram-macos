@@ -1,0 +1,19 @@
+title "News.Settings.EditInterests"
+
+import newsSettings
+import ui
+import "./news.settings.parts.loom"
+
+state interests = nil from newsSettings.interests()
+state picked = nil
+
+on interest(id) {
+    let current = newsSettingsSelectedInterests(interests, picked)
+    picked = contains(current, id) ? filter(current, c => c != id) : current + [id]
+    newsSettings.setInterests(picked)
+}
+
+Screen {
+    SectionGap()
+    NewsSettingsInterestsCard(interests: interests, picked: picked)
+}

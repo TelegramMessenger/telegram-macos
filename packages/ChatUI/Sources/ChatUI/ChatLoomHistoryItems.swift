@@ -40,6 +40,7 @@ enum ChatLoomHistoryItems {
     }
 
     static func compact(_ size: NSSize, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme, channelCommentButton: Bool?) -> HostedRowItem? {
+        if let card = ChatCompactEmbeddedCardItem.make(size, entry: entry, interaction: interaction) { return card }
         if let widget = ChatCompactAssistantWidgetItem.make(size, entry: entry, interaction: interaction, presentation: presentation) { return widget }
         if let widget = ChatCompactLoomWidgetItem.make(size, entry: entry, interaction: interaction, presentation: presentation) { return widget }
         if let activity = ChatCompactActivityItem.make(size, entry: entry, interaction: interaction, presentation: presentation) { return activity }
@@ -51,6 +52,7 @@ enum ChatLoomHistoryItems {
         if let media = ChatCompactMediaItem.make(size, entry: entry, interaction: interaction, presentation: presentation) { return media }
         if let attachment = ChatCompactAttachmentItem.make(size, entry: entry, interaction: interaction, presentation: presentation) { return attachment }
         if let story = ChatCompactStoryMentionItem.makeMention(size, entry: entry, interaction: interaction, presentation: presentation, channelCommentButton: channelCommentButton) { return story }
+        if let action = ChatCompactActionCardItem.makeAction(size, entry: entry, interaction: interaction, presentation: presentation, channelCommentButton: channelCommentButton) { return action }
         if ChatLoomHistoryServiceItem.handles(entry),
            let service = ChatLoomHistoryServiceItem.make(size, entry: entry, interaction: interaction, presentation: presentation, channelCommentButton: channelCommentButton) {
             return service

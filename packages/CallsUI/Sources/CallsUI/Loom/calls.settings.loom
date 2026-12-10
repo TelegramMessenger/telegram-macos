@@ -8,15 +8,26 @@ meta priority = "medium"
 import calls
 import ui
 
-state devices = ["ready": false, "camera": [], "input": [], "output": [], "defaultCamera": "", "defaultInput": "", "selected": ["camera": "", "input": "", "output": ""]] from calls.devices()
+state devices = nil from calls.devices()
 state visible = true
 state captions = nil from calls.captionState()
-state level = 0 from calls.inputLevel(visible && devices.ready ? activeDevice(devices.selected.input, devices.defaultInput, first(filterEq(devices.input, "id", devices.selected.input)), first(filterEq(devices.input, "available", true))) : "")
+state level = 0 from calls.inputLevel(visible && devices != nil ? activeInputDevice() : "")
 
-func activeDevice(selected, fallback, match, alt) = match != nil ? (match.available ? match.id : "") : (selected == "" ? fallback : (alt != nil ? alt.id : ""))
+func deviceAvailable(device) = device.isConnected && !device.isSuspended
+func firstAvailable(list) = find(list, device => deviceAvailable(device))
+func activeDevice(selected, fallback, match, alt) = match != nil ? (deviceAvailable(match) ? match.id : "") : (selected == "" ? (fallback ?? "") : (alt != nil ? alt.id : ""))
+func activeInputDevice() {
+    let selected = devices.selected.input ?? ""
+    return activeDevice(selected, devices.defaultInput, first(filterEq(devices.input, "id", selected)), firstAvailable(devices.input))
+}
+func deviceMenu(kind) {
+    let capture = kind == "camera" || kind == "input"
+    let list = kind == "camera" ? devices.camera : (kind == "input" ? devices.input : devices.output)
+    return [["title": l10n("CallSettings.Device.Default"), "id": ""]] + map(list, device => ["id": device.id, "title": device.title, "available": !capture || deviceAvailable(device)])
+}
 
 component Device(kind, list, selected, fallback) {
-    DeviceResolved(kind: kind, selected: selected, fallback: fallback, match: first(filterEq(list, "id", selected)), alt: first(filterEq(list, "available", true)))
+    DeviceResolved(kind: kind, selected: selected, fallback: fallback, match: first(filterEq(list, "id", selected)), alt: firstAvailable(list))
 }
 
 component DeviceResolved(kind, selected, fallback, match, alt) {
@@ -49,37 +60,37 @@ component InputLevel() {
         HStack(spacing: 4) {
             for i in range(20) key i { Image(i < floor(level * 20 / 36) ? "icon.callLevelOn" : "icon.callLevelOff").frame(width: 4, height: 12) }
         }.padding(v: 4, trailing: 4).accessibility(role: "none")
-    }.padding(h: 14).frame(height: 40).fillWidth().accessibility(l10n("CallSettings.InputLevel"), role: "staticText", value: "\(round(level * 100 / 36))%")
+    }.padding(h: rowInset).frame(height: listRowHeight).fillWidth().accessibility(l10n("CallSettings.InputLevel"), role: "staticText", value: "\(round(level * 100 / 36))%")
 }
 
 on appear() { calls.requestAccess() }
 on willAppear() { visible = true }
 on willDisappear() { visible = false }
-on select(id) { ui.menu(id + "Picked", [["title": l10n("CallSettings.Device.Default"), "id": ""]] + (id == "camera" ? devices.camera : (id == "input" ? devices.input : devices.output))) }
+on select(id) { ui.menu(id + "Picked", deviceMenu(id)) }
 on menu(id) {
     if id != "captions" {
-        ui.menu(id + "Picked", [["title": l10n("CallSettings.Device.Default"), "id": ""]] + (id == "camera" ? devices.camera : (id == "input" ? devices.input : devices.output)))
+        ui.menu(id + "Picked", deviceMenu(id))
     }
 }
 on cameraPicked(id) { calls.setDevice("camera", id) }
 on inputPicked(id) { calls.setDevice("input", id) }
 on outputPicked(id) { calls.setDevice("output", id) }
 on toggle(id) {
-    if id == "captions" && captions != nil { calls.setCaptions(!captions) }
+    if id == "captions" && captions.available { calls.setCaptions(!captions.enabled) }
 }
 
 SettingsScreen {
-    if devices.ready {
+    if devices != nil {
         SectionGap().frame(height: 10)
-        Device(kind: "camera", list: devices.camera, selected: devices.selected.camera, fallback: devices.defaultCamera)
+        Device(kind: "camera", list: devices.camera, selected: devices.selected.camera ?? "", fallback: devices.defaultCamera)
         SectionGap()
-        Device(kind: "input", list: devices.input, selected: devices.selected.input, fallback: devices.defaultInput)
+        Device(kind: "input", list: devices.input, selected: devices.selected.input ?? "", fallback: devices.defaultInput)
         SectionGap()
         Header(text: l10n("VoiceChat.Settings.Output"))
-        Card { SelectorRow(title: l10n("VoiceChat.Settings.Output.Device"), value: first(filterEq(devices.output, "id", devices.selected.output)).title ?? l10n("CallSettings.Device.Default"), id: "output") }
-        if captions != nil {
+        Card { SelectorRow(title: l10n("VoiceChat.Settings.Output.Device"), value: first(filterEq(devices.output, "id", devices.selected.output ?? "")).title ?? l10n("CallSettings.Device.Default"), id: "output") }
+        if captions.available {
             SectionGap()
-            Card { SwitchRow(title: l10n("GroupCall.TitleView.LiveCaptions"), on: captions, id: "captions") }
+            Card { SwitchRow(title: l10n("GroupCall.TitleView.LiveCaptions"), on: captions.enabled, id: "captions") }
         }
     }
 }

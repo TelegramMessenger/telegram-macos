@@ -25,7 +25,6 @@ final class WebbotEmojiSetFlowTests: XCTestCase {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0..<4 { root.deleteLastPathComponent() }
         let file = root.appendingPathComponent("WebAppUI/Sources/WebAppUI/Loom/webapp.emojiset.loom")
-        let source = try String(contentsOf: file, encoding: .utf8)
         let libraries = LoomTelegramLibraries.registry()
         libraries.implementSource("webApp.emojiStatusPreview") { args, _, update in
             XCTAssertTrue(args.isEmpty)
@@ -41,7 +40,9 @@ final class WebbotEmojiSetFlowTests: XCTestCase {
             flow.results.append(args)
             flow.onDone?()
         }
-        let document = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
+        let prelude = try LoomCompiler.PreparedPrelude(LoomPrelude.telegram)
+        let compiled = try LoomScreenBuild.compile(file: file, prelude: prelude, libraries: libraries)
+        let document = try Document(data: XCTUnwrap(compiled.binary))
         XCTAssertEqual(document.meta["analytics"], .string("bot.mini_app.emoji_status_request"))
         XCTAssertEqual(document.meta["presentation"], .string("modal"))
         XCTAssertEqual(document.meta["button"], .string("Webapp.SetEmoji.Confirm"))
@@ -60,10 +61,9 @@ final class WebbotEmojiSetFlowTests: XCTestCase {
 
     private func preview(hasProfile: Bool = true) -> Value {
         .record([
-            "bot": .string("Example Bot"),
-            "emoji": .string("emoji:42"),
-            "name": hasProfile ? .string("Sam") : .null,
-            "avatar": hasProfile ? .string("emojiStatusPreview:avatar") : .null,
+            "bot": .record(["user": .record(["firstName": .string("Example"), "lastName": .string("Bot")])]),
+            "emojiFileId": .int(42),
+            "account": hasProfile ? .record(["user": .record(["firstName": .string("Sam")])]) : .null,
         ])
     }
 

@@ -16,6 +16,7 @@ public extension AppAction where Input == (String, () -> Void), Output == Void {
 
 public extension AppAction where Input == Void, Output == Void {
     static var widgetOpenAppearance: Self { .init("widget.openAppearance") }
+    static var widgetOpenQuickSwitcher: Self { .init("widget.openQuickSwitcher") }
 }
 
 public extension AppAction where Input == (Bool, ColorPalette, ThemeSource), Output == Signal<TransformImageResult, NoError> {

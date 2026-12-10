@@ -57,5 +57,19 @@ final class ChatHeaderPromoFlowTests: XCTestCase {
         runtime.perform(action: try XCTUnwrap(dismiss.style.onTap), on: dismiss)
         _ = runtime.flush()
         XCTAssertEqual(calls.taps, ["openPromo", "dismissPromo"], legacyBehaviors[1])
+
+        let longText = "تنبيه للقناة والمشتركين عند فتح الرسائل أو مشاركة المنشورات عبر الأجهزة المتصلة"
+        for (title, text, label) in [
+            ("", "", ""),
+            ("Proxy Sponsor", "", "Proxy Sponsor"),
+            ("", "A sponsor message", "A sponsor message"),
+            ("Proxy Sponsor", "This channel is shown by your proxy server", "Proxy Sponsor. This channel is shown by your proxy server"),
+            ("Public Service Announcement", "psa.chat.text", "Public Service Announcement. psa.chat.text"),
+            ("تنبيه", longText, "تنبيه. " + longText),
+        ] {
+            runtime.set("panel", .record(["title": .string(title), "text": .string(text), "headerHeight": .int(16)]))
+            _ = runtime.flush()
+            XCTAssertEqual(element("open", in: runtime.root)?.style.accessibilityLabel, label)
+        }
     }
 }

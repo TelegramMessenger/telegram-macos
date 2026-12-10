@@ -14,7 +14,6 @@ final class BoostReassignFlowTests: XCTestCase {
 
     private func slot(_ id: Int, peer: String, cooldownUntil: Int = 0) -> Value {
         .record([
-            "id": .string("boost.\(id)"),
             "slot": .int(id),
             "peerId": .string(peer),
             "title": .string("Channel \(peer)"),

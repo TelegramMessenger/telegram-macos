@@ -17,11 +17,15 @@ final class AutoremoveMessagesFlowTests: XCTestCase {
             chat?(.record([
                 "ready": .bool(true),
                 "timeout": .int(timeout),
-                "canSetTimer": .bool(timer),
+                "canManageDestructTimer": .bool(timer),
                 "canClearHistory": .bool(clear),
-                "canClearForEveryone": .bool(everyone),
-                "kind": .string(kind),
-                "title": .string("Ada"),
+                "isSelf": .bool(kind == "saved"),
+                "isSecretChat": .bool(kind == "secret"),
+                "isCloudUser": .bool(kind == "user" || kind == "saved"),
+                "isAccountPeer": .bool(kind == "saved"),
+                "isBot": .bool(false),
+                "revokeInterval": .int(everyone ? Int(Int32.max) : 172800),
+                "user": kind == "user" || kind == "saved" ? .record(["firstName": .string("Ada")]) : .null,
             ]))
         }
     }
@@ -169,7 +173,6 @@ final class AutoremoveMessagesFlowTests: XCTestCase {
         let source = try String(contentsOf: root.appendingPathComponent("SettingsUI/Sources/SettingsUI/Loom/settings.autoremove.loom"), encoding: .utf8)
         let libraries = LoomTelegramLibraries.registry()
         var current: ((Value) -> Void)?
-        var timers: ((Value) -> Void)?
         var selected: [Value] = []
         var menus: [[Value]] = []
         var commits: [Value] = []
@@ -179,12 +182,6 @@ final class AutoremoveMessagesFlowTests: XCTestCase {
             current = update
             return { current = nil }
         }
-        libraries.implementSource("globalAutoremove.timers") { _, _, update in
-            timers = update
-            return { timers = nil }
-        }
-        libraries.implement("globalAutoremove.title") { args in .string(args.first == .int(86400) ? "1 day" : "") }
-        libraries.implement("globalAutoremove.customTimers") { _ in .list([.record(["title": .string("2 days"), "id": .string("172800")])]) }
         libraries.implementAction("globalAutoremove.select") { args, _ in selected.append(args[0]) }
         libraries.implementAction("globalAutoremove.applyToExisting") { _, _ in applied += 1 }
         libraries.implementAction("globalAutoremove.commit") { args, _ in commits.append(args[0]) }
@@ -194,12 +191,7 @@ final class AutoremoveMessagesFlowTests: XCTestCase {
         XCTAssertEqual(doc.meta["analytics"], .string("settings.privacy.auto_delete"))
         let runtime = LoomRuntime(document: doc, libraries: libraries, trust: .app)
         runtime.activateSources()
-        timers?(.list([
-            .record(["value": .int(0), "title": .string("")]),
-            .record(["value": .int(86400), "title": .string("1 day")]),
-            .record(["value": .int(604800), "title": .string("1 week")]),
-        ]))
-        current?(.int(0))
+        current?(.record(["seconds": .int(0)]))
         _ = runtime.flush()
         func allElements(_ e: Element) -> [Element] { [e] + e.children.flatMap(allElements) }
 
@@ -207,8 +199,8 @@ final class AutoremoveMessagesFlowTests: XCTestCase {
         let offTexts = offElements.compactMap { $0.kind == .text ? $0.style.text : nil }
         XCTAssertTrue(offTexts.contains("GlobalTimer.Block.Header"))
         XCTAssertTrue(offTexts.contains("GlobalTimer.Off"))
-        XCTAssertTrue(offTexts.contains("1 day"))
-        XCTAssertTrue(offTexts.contains("1 week"))
+        XCTAssertTrue(offTexts.contains("Timer.Days_other"))
+        XCTAssertTrue(offTexts.contains("Timer.Weeks_other"))
         XCTAssertTrue(offTexts.contains("GlobalTimer.SetCustomTime"))
         XCTAssertTrue(offTexts.contains("GlobalTimer.Block.Info"))
         XCTAssertFalse(offTexts.contains("GlobalTimer.Block.Enabled.Info"))
@@ -225,7 +217,7 @@ final class AutoremoveMessagesFlowTests: XCTestCase {
         XCTAssertTrue(runtime.handle("customPicked", [.string("172800")]))
         XCTAssertEqual(selected.last, .string("172800"))
 
-        current?(.int(86400))
+        current?(.record(["seconds": .int(86400)]))
         _ = runtime.flush()
         let onTexts = allElements(runtime.root).compactMap { $0.kind == .text ? $0.style.text : nil }
         XCTAssertTrue(onTexts.contains("GlobalTimer.Block.Enabled.Info"))

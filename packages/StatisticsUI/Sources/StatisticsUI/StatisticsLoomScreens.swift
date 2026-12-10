@@ -1,8 +1,10 @@
 import AppAnalytics
 import CoreGraphics
 import Foundation
+import FeatureNavigation
 import InputDataUI
 import LoomCore
+import LoomUI
 import Postbox
 import TGUIKit
 import TelegramContext
@@ -14,6 +16,8 @@ public struct StatisticsBoostHooks {
     public var counterBadgeWidth: (String) -> CGFloat = { _ in 0 }
     public var lightningIcon: () -> CGImage? = { nil }
     public var giveawayTypeImage: (Int) -> CGImage? = { _ in nil }
+    public var pullMessageText: (Message) -> String = { _ in "" }
+    public var makeStoryRingLayer: (Bool) -> (any LoomHostedLayer)? = { _ in nil }
 
     public init() {}
 
@@ -49,7 +53,22 @@ public extension AppAction where Input == String, Output == Void {
     static var statisticsOpenGiftSlug: Self { .init("statistics.openGiftSlug") }
 }
 
-enum StatisticsAppActions {
+public enum StatisticsAppActions {
+    public static func installStoryStatsAction() {
+        AppActions.register(.featureOpenStoryStats) { context, input in
+            let (item, peer, analyticsContext) = input
+            let controller: ViewController?
+            if let analyticsContext {
+                controller = MessageStatsController(context, subject: .story(item, peer), analyticsContext: analyticsContext)
+            } else {
+                controller = MessageStatsController(context, subject: .story(item, peer))
+            }
+            if let controller {
+                context.bindings.rootNavigation().push(controller)
+            }
+        }
+    }
+
     static func openPeerInfo(_ context: any AccountContextProtocol, _ peerId: PeerId, analyticsContext: AnalyticsContext) {
         let origin = Analytics.shared.captureContext(engine: context.engine, peerId: peerId, inherited: analyticsContext)
         let lifetime = origin.beginPresentation()

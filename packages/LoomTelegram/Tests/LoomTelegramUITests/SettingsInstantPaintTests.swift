@@ -119,12 +119,12 @@ final class SettingsInstantPaintTests: XCTestCase {
                 initialRowId: "theme_preview",
                 loadedRowId: "theme.dayClassic",
                 payload: .record([
-                    "ready": true, "preview": 1, "bubbled": false, "backdrop": "#ffffffff", "background": .record(["kind": "plain"]),
+                    "ready": true, "preview": 1, "bubbled": false, "backdrop": .int(0xffffffff), "background": .record(["kind": "plain"]),
                     "parent": "dayClassic", "activeParent": "dayClassic", "customAccent": false, "triedMonochrome": true,
-                    "localThemes": .list([.record(["id": "dayClassic", "parent": "dayClassic", "image": "theme:dayClassic"])]),
+                    "localThemes": .record(["dayClassic": .record(["id": "dayClassic", "parent": "dayClassic"])]),
                     "cloudThemes": .list([]),
-                    "accents": .list([.record(["id": "a0", "color": "#3e88f7ff", "messages": .list([]), "hue": "VoiceOver.Color.Blue"])]),
-                    "currentAccent": "#3e88f7ff", "currentHue": "VoiceOver.Color.Blue", "ring": "#ffffffff", "dark": false,
+                    "paletteAccents": .list([.record(["color": .int(0xff3e88f7), "messages": .list([]), "hsb": .record(["hue": .int(215), "saturation": .double(0.75), "brightness": .double(0.97)])])]),
+                    "currentAccent": .int(0xff3e88f7), "ring": .int(0xffffffff), "dark": false,
                     "nameColor": "appearance.nameColor:1", "nameColorWidth": 24, "saturation": 1,
                     "fontSize": 13, "families": .list(["system"]), "fontFamily": "system", "dock": .list([]),
                 ])

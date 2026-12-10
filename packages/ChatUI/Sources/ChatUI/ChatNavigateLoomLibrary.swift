@@ -11,11 +11,15 @@ enum ChatNavigateLoom {
         scroller.attachLoom(environment: environment)
     }
 
-    static func badgeSize(_ text: String) -> (badge: NSSize, x: CGFloat) {
+    static func badgeMetrics(_ count: Int32) -> Value {
+        guard count > 0 else { return .null }
+        let text = Int(count).prettyNumber
         let layout = TextNode.layoutText(maybeNode: nil, .initialize(string: text, color: .white, font: .bold(.small)), nil, 1, .middle, NSMakeSize(.greatestFiniteMagnitude, .greatestFiniteMagnitude), nil, false, .left)
-        let size = NSMakeSize(layout.0.size.width + 8, layout.0.size.height + 7)
-        let badge = NSMakeSize(max(size.height, size.width), size.height)
-        return (badge, floorToScreenPixels(System.backingScale, (64 - badge.width) / 2))
+        return .record([
+            "text": .string(text),
+            "textW": .double(Double(layout.0.size.width)),
+            "textH": .double(Double(layout.0.size.height)),
+        ])
     }
 }
 
@@ -49,18 +53,15 @@ final class ChatNavigateLoomContent {
             ChatHeaderClusterButton(id: "icon", image: icon, label: "", value: ""),
             ChatHeaderClusterButton(id: "active", image: active, label: "", value: ""),
         ])
-        let badge = count > 0 ? Int(count).prettyNumber : ""
-        let size = badge.isEmpty ? (badge: NSSize.zero, x: CGFloat(0)) : ChatNavigateLoom.badgeSize(badge)
         return .record([
             "icon": .string(names[0]),
             "active": .string(names[1]),
             "pressed": .bool(pressed),
             "w": .double(Double(icon.backingSize.width)),
             "h": .double(Double(icon.backingSize.height)),
-            "badge": .string(badge),
-            "badgeWidth": .double(Double(size.badge.width)),
-            "badgeHeight": .double(Double(size.badge.height)),
-            "badgeX": .double(Double(size.x)),
+            "count": .int(Int(count)),
+            "badge": ChatNavigateLoom.badgeMetrics(count),
+            "scale": .double(Double(System.backingScale)),
         ])
     }
 

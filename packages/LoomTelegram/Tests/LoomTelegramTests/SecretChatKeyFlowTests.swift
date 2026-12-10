@@ -15,13 +15,14 @@ final class SecretChatKeyFlowTests: XCTestCase {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0..<4 { root.deleteLastPathComponent() }
         let path = root.appendingPathComponent("PeerInfoUI/Sources/PeerInfoUI/Loom/peerinfo.secretkey.loom")
-        let source = try String(contentsOf: path, encoding: .utf8)
         let libraries = LoomTelegramLibraries.registry()
         libraries.implementSource("secretChatKey.state") { _, _, push in
             update(push)
             return {}
         }
-        let document = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
+        let prelude = try LoomCompiler.PreparedPrelude(LoomPrelude.telegram)
+        let binary = try XCTUnwrap(LoomScreenBuild.compile(file: path, prelude: prelude, libraries: libraries).binary)
+        let document = try Document(data: binary)
         XCTAssertEqual(document.meta["analytics"], .string("peer_info.encryption_key"))
         XCTAssertEqual(document.title, "Telegram.SecretChatKeyViewController")
         let runtime = LoomRuntime(document: document, libraries: libraries, trust: .app)
@@ -41,10 +42,15 @@ final class SecretChatKeyFlowTests: XCTestCase {
         var push: ((Value) -> Void)?
         let runtime = try runtime(update: { push = $0 })
         XCTAssertNil(element(runtime, "identicon"))
-        push?(.record(["ready": .bool(true), "image": .string("secretChatKey:identicon:ab"), "hex": .string("a\nb\nc\nd"), "title": .string("Alice")]))
+        push?(.record([
+            "sha1": .list((0 ..< 16).map(Value.int)),
+            "sha256": .list((240 ..< 272).map { .int($0 % 256) }),
+            "peer": .record(["firstName": .string("Alice")]),
+            "scale": .double(2),
+        ]))
         _ = runtime.flush()
-        XCTAssertEqual(element(runtime, "identicon")?.style.image, "secretChatKey:identicon:ab")
-        XCTAssertEqual(element(runtime, "hex")?.style.text, "a\nb\nc\nd")
+        XCTAssertEqual(element(runtime, "identicon")?.style.image, "secretChatKey:identicon:00 01 02 03 04 05 06 07F0 F1 F2 F3 F4 F5 F6 F7:2")
+        XCTAssertEqual(element(runtime, "hex")?.style.text, "00 01 02 03 04 05 06 07\n08 09 0A 0B 0C 0D 0E 0F\nF0 F1 F2 F3 F4 F5 F6 F7\nF8 F9 FA FB FC FD FE FF")
         XCTAssertEqual(element(runtime, "description")?.style.text, "EncryptionKey.Description")
     }
 }

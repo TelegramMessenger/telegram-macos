@@ -6,7 +6,7 @@ import Postbox
 import SwiftSignalKit
 import Localization
 import TelegramUtils
-import AlertsUI
+import ModalAlerts
 import BuildConfig
 
 final class ColdStartLock {

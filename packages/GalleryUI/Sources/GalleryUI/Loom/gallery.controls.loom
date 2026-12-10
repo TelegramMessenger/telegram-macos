@@ -4,50 +4,50 @@ import galleryThumbs
 meta background = "clear"
 meta acceptsFocus = false
 
-state data = ["phase": "hidden", "entry": ["kind": "keep", "noSave": false, "photoVideo": false], "canShare": true, "hasPeer": false, "avatar": "", "name": "", "author": "", "date": "", "zoomIn": true, "zoomOut": true] from galleryControls.state()
-state strip = ["items": [], "selected": "", "revision": 0, "animated": false] from galleryThumbs.state()
+state data = ["phase": "hidden", "entry": nil, "entryCanShare": true, "galleryCanShare": true, "author": nil, "zoom": nil] from galleryControls.state()
+state strip = ["items": [], "selectedKey": nil, "revision": 0, "animated": false] from galleryThumbs.state()
 state shown = ["zoom": true, "rotate": true, "fastSave": true]
 state hover = ""
 
-on change(name) {
-    if name == "data" {
-        if data.entry.kind == "all" {
-            shown["zoom"] = true
-            shown["rotate"] = true
-            shown["fastSave"] = true
-        } else if data.entry.kind == "ad" || data.entry.kind == "none" {
-            shown["zoom"] = false
-            shown["rotate"] = false
-            shown["fastSave"] = false
-        } else if data.entry.kind == "image" || data.entry.kind == "video" || data.entry.kind == "graphic" {
-            shown["zoom"] = true
-            shown["rotate"] = true
-            shown["fastSave"] = !data.entry.noSave
-        } else if data.entry.kind == "file" {
-            shown["zoom"] = true
-            shown["rotate"] = false
-            shown["fastSave"] = !data.entry.noSave
-        } else if data.entry.kind == "webVideo" {
-            shown["zoom"] = true
-            shown["rotate"] = false
-            shown["fastSave"] = false
-        } else if data.entry.kind == "photo" {
-            shown["zoom"] = true
-            shown["rotate"] = !data.entry.photoVideo
-            shown["fastSave"] = true
-        } else if data.entry.kind == "mediaRotate" {
-            shown["zoom"] = true
-            shown["rotate"] = true
-            shown["fastSave"] = false
-        } else if data.entry.kind == "media" {
-            shown["zoom"] = true
-            shown["fastSave"] = false
+func isImageOrVideo(media) = media.kind == "image" || media.video == true
+
+func showButtons(zoom, rotate, fastSave) {
+    shown = ["zoom": zoom, "rotate": rotate, "fastSave": fastSave]
+}
+
+func updateButtons(entry) {
+    let media = entry.media
+    if entry.kind == "message" {
+        if entry.ad {
+            showButtons(false, false, false)
+        } else if media.kind == "image" || media.kind == "file" {
+            let canRotate = isImageOrVideo(media) || media.graphic == true
+            let canSave = !entry.secret && !entry.copyProtected && !media.hls
+            showButtons(true, canRotate, canSave)
+        } else if media.kind == "webpage" {
+            if media.playable { showButtons(true, false, false) }
+        } else {
+            showButtons(false, false, false)
         }
+    } else if entry.kind == "photo" {
+        showButtons(true, entry.videoCount == 0, true)
+    } else if entry.kind == "media" {
+        showButtons(true, isImageOrVideo(media) || shown.rotate, false)
+    } else if entry.kind == "secureIdDocument" || (entry.kind == "instantMedia" && isImageOrVideo(media)) {
+        showButtons(true, true, true)
     }
 }
 
+on change(name) {
+    if name == "data" { updateButtons(data.entry) }
+}
+
 func onScreen() = data.phase == "in"
-func ad() = data.entry.kind == "ad"
+func ad() = data.entry.ad == true
+func canShare() = data.entryCanShare && data.galleryCanShare && !ad()
+func canZoomIn() = data.zoom == nil || data.zoom.value < data.zoom.max
+func canZoomOut() = data.zoom == nil || data.zoom.value > data.zoom.min
+func shortName(name) = count(name) > 30 ? substring(name, 0, 27) + "..." : name
 func hovered(part) = data.phase != "hidden" && hover == part
 func textColor(part) = hovered(part) ? "#ffffff" : "#999999"
 
@@ -57,9 +57,9 @@ component GalleryButton(icon, id, label, enabled = true) {
 }
 
 component NameText() {
-    Text(data.name).font(size: 18, weight: "medium").color(textColor("name")).lineLimit(1)
+    Text(shortName(data.author.title ?? "")).font(size: 18, weight: "medium").color(textColor("name")).lineLimit(1)
         .onHover { hover = hovering ? "name" : (hover == "name" ? "" : hover) }
-        .onTap { if data.hasPeer { galleryControls.openInfo() } }
+        .onTap { if data.author != nil { galleryControls.openInfo() } }
         .accessibility("", role: "none").id("name")
 }
 
@@ -69,15 +69,15 @@ component Thumbs() {
             if count(strip.items) > 1 {
                 for item in strip.items key item.id {
                     ZStack {
-                        Image(item.image).frame(width: 80, height: 80).contentMode("fill").preventsCapture(item.protected)
-                            .offset(x: item.id == strip.selected ? 0 : -20)
+                        Image(item.hasImage ? "media:" + item.id : "").frame(width: 80, height: 80).contentMode("fill").preventsCapture(item.protected)
+                            .offset(x: item.id == strip.selectedKey ? 0 : -20)
                             .animation(strip.animated ? "snappy" : 0)
-                        Rect().frame(width: 80, height: 80).color("#000000").opacity(item.id == strip.selected ? 0 : 0.35)
-                        if item.id == strip.selected {
+                        Rect().frame(width: 80, height: 80).color("#000000").opacity(item.id == strip.selectedKey ? 0 : 0.35)
+                        if item.id == strip.selectedKey {
                             Spacer().frame(width: 80, height: 80).id("selection.\(strip.revision)")
                         }
                     }
-                    .frame(width: item.id == strip.selected ? 80 : 40, height: 80)
+                    .frame(width: item.id == strip.selectedKey ? 80 : 40, height: 80)
                     .cornerRadius(5, curve: "continuous").clip()
                     .id(item.id).pressOpacity(1).transition(.fade)
                     .animation(strip.animated ? "snappy" : 0)
@@ -86,7 +86,7 @@ component Thumbs() {
                 }
             }
         }.fillWidth().frame(height: 80).cornerRadius(4, curve: "continuous").clip()
-    }.frame(width: count(strip.items) > 1 ? min(400, count(strip.items) * 44 + (strip.selected == "" ? 0 : 40)) : 0, height: 80)
+    }.frame(width: count(strip.items) > 1 ? min(400, count(strip.items) * 44 + (strip.selectedKey == nil ? 0 : 40)) : 0, height: 80)
         .animation(duration: strip.animated ? 0.2 : 0, curve: "easeOut")
 }
 
@@ -97,19 +97,20 @@ ZStack(alignment: .topLeading) {
         .onTap { galleryControls.close() }
         .accessibility(l10n("VoiceOver.Common.Close"), role: "button").id("close")
 
-    Image(data.avatar).frame(width: 60, height: 60).opacity(hovered("photo") ? 1 : 0.7).margin(leading: 80, top: 45)
+    Image(data.author.avatar ?? "").frame(width: 60, height: 60).opacity(hovered("photo") ? 1 : 0.7).margin(leading: 80, top: 45)
         .onHover { hover = hovering ? "photo" : (hover == "photo" ? "" : hover) }
-        .onTap { if data.hasPeer { galleryControls.openInfo() } }
-        .accessibility(data.author, role: "button").id("photo")
+        .onTap { if data.author != nil { galleryControls.openInfo() } }
+        .accessibility(data.author.title ?? "", role: "button").id("photo")
 
-    if data.date != "" {
+    let date = data.author.date ?? ""
+    if date != "" {
         VStack(spacing: 4, alignment: .leading) {
             ZStack(alignment: .bottomLeading) { NameText() }.frame(height: 73)
             ZStack(alignment: .topLeading) {
-                Text(data.date).font(size: 14).color(textColor("date")).lineLimit(1)
+                Text(date).font(size: 14).color(textColor("date")).lineLimit(1)
                     .onHover { hover = hovering ? "date" : (hover == "date" ? "" : hover) }
                     .onTap { galleryControls.openMessage() }
-                    .accessibility(data.date, role: "button").id("date")
+                    .accessibility(date, role: "button").id("date")
             }.frame(height: 73)
         }.margin(leading: 150)
     } else {
@@ -121,8 +122,8 @@ ZStack(alignment: .topLeading) {
     HStack(spacing: 0) {
         Spacer()
         if shown.zoom {
-            GalleryButton(icon: "ZoomOut", id: "zoomOut", label: "VoiceOver.Common.ZoomOut", enabled: data.zoomOut).onTap { galleryControls.zoomOut() }
-            GalleryButton(icon: "ZoomIn", id: "zoomIn", label: "VoiceOver.Common.ZoomIn", enabled: data.zoomIn).onTap { galleryControls.zoomIn() }
+            GalleryButton(icon: "ZoomOut", id: "zoomOut", label: "VoiceOver.Common.ZoomOut", enabled: canZoomOut()).onTap { galleryControls.zoomOut() }
+            GalleryButton(icon: "ZoomIn", id: "zoomIn", label: "VoiceOver.Common.ZoomIn", enabled: canZoomIn()).onTap { galleryControls.zoomIn() }
         }
         if shown.rotate {
             GalleryButton(icon: "Rotate", id: "rotate", label: "VoiceOver.Common.Rotate").onTap { galleryControls.rotate() }
@@ -133,7 +134,7 @@ ZStack(alignment: .topLeading) {
         if shown.fastSave {
             GalleryButton(icon: "FastSave", id: "fastSave", label: "VoiceOver.Common.Save").onTap { galleryControls.fastSave() }
         }
-        if data.canShare && !ad() {
+        if canShare() {
             GalleryButton(icon: "Share", id: "share", label: "VoiceOver.Common.Share").onTap { galleryControls.share("share") }
         }
         if !ad() {

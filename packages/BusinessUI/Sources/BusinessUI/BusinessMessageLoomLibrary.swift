@@ -1,15 +1,14 @@
 import AppAnalytics
 import ChatModeTypes
 import Foundation
-import HiddenChats
+import HiddenChatHooks
+import PeerAvatarHooks
+import FeatureNavigation
 import InputDataUI
 import Localization
 import LoomCore
 import LoomTelegram
-import MessageTextUtils
 import Postbox
-import PremiumStatusUI
-import ShortPeerRow
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -43,12 +42,12 @@ enum BusinessMessageLoomLibrary {
         (.nonContacts, .nonContacts),
     ]
 
-    static func make(context: any AccountContextProtocol, type: BusinessMessageType) -> (LoomLibraries, LoomPeerAvatars) {
+    static func make(context: any AccountContextProtocol, type: BusinessMessageType) -> (LoomLibraries, any FeaturePeerAvatarSource) {
         let libraries = LoomLibraries([LoomTelegramLibraries.businessMessage])
-        let images = LoomPeerAvatars(account: context.account, fallback: (context as? LoomUIContextProviding)?.loomImages, placeholderFont: { size in
+        let images = FeaturePeerAvatars.make(account: context.account, fallback: (context as? LoomUIContextProviding)?.loomImages, placeholderFont: { size in
             size.width == 50 ? .avatar(15) : .avatar(.text)
         })
-        let visibility = HiddenChatsContext.context(for: context.account)
+        let visibility = FeatureHiddenChatsHooks.context(for: context.account)
         let contacts = context.engine.data.get(TelegramEngine.EngineData.Item.Contacts.List(includePresences: false))
         var contactIds: Set<PeerId> = []
 
@@ -193,10 +192,11 @@ enum BusinessMessageLoomLibrary {
 
     static func preview(_ shortcut: ShortcutMessageList.Item?, peer: Peer?, context: any AccountContextProtocol) -> Value {
         guard let shortcut else { return .null }
-        let preview = chatListText(account: context.account, for: shortcut.topMessage._asMessage())
+        let topMessage = shortcut.topMessage._asMessage()
+        let preview = AppActions.perform(.featureChatListMessagePreview, context, topMessage) ?? NSAttributedString(string: topMessage.text)
         return .record([
             "id": shortcut.id.map { .int(Int($0)) } ?? .null,
-            "avatar": .string(peer.map { LoomPeerAvatars.name($0.id) } ?? ""),
+            "avatar": .string(peer.map { FeaturePeerAvatars.name($0.id) } ?? ""),
             "title": .string(peer?.displayTitle ?? ""),
             "spans": .list(BusinessQuickReplyLoomLibrary.previewSpans(preview)),
             "count": .int(shortcut.totalCount),
@@ -205,18 +205,47 @@ enum BusinessMessageLoomLibrary {
 
     static func recipient(_ peer: Peer, contacts: Set<PeerId>) -> Value {
         let id = String(peer.id.toInt64())
-        let markSize = PremiumStatusControl.controlSize(peer, false, left: false)
-        let hasLeftMark = PremiumStatusControl.hasControl(peer, left: true)
+        let markSize = peerStatusControlSize(peer, left: false)
+        let hasLeftMark = hasPeerStatusControl(peer, left: true)
         return .record([
             "id": .string(id),
             "title": .string(peer.displayTitle),
-            "avatar": .string(LoomPeerAvatars.name(peer.id)),
+            "avatar": .string(FeaturePeerAvatars.name(peer.id)),
             "isContact": peer is TelegramFilterCategory ? .null : .bool(contacts.contains(peer.id)),
             "mark": .string(markSize == nil ? "" : "peerStatus:\(id)"),
             "markWidth": .int(Int(markSize?.width ?? 16)),
             "leftMark": .string(hasLeftMark ? "peerStatus:\(id):left" : ""),
-            "trust": .string(PremiumStatusControl.accessibilityTrustLabel(peer) ?? ""),
+            "trust": .string(peerTrustLabel(peer) ?? ""),
         ])
+    }
+
+    private static func hasPeerStatusControl(_ peer: Peer, left: Bool) -> Bool {
+        (peer.isVerified || peer.isScam || peer.isFake || peer.isPremium || peer.emojiStatus != nil) && !left || (left && peer.verificationIconFileId != nil)
+    }
+
+    private static func peerStatusControlSize(_ peer: Peer, left: Bool) -> NSSize? {
+        guard hasPeerStatusControl(peer, left: left) else { return nil }
+        var addition: NSSize = .zero
+        if peer.isScam || peer.isFake {
+            addition.width += 20
+        }
+        if peer.isVerified && peer.emojiStatus != nil, !left {
+            addition.width += 18
+        }
+        return NSMakeSize(16 + addition.width, 16 + addition.height)
+    }
+
+    private static func peerTrustLabel(_ peer: Peer) -> String? {
+        if peer.isScam {
+            return L.voiceOver.commonScam
+        }
+        if peer.isFake {
+            return L.voiceOver.commonFake
+        }
+        if peer.isVerified || peer.verificationIconFileId != nil {
+            return L.voiceOver.commonVerified
+        }
+        return nil
     }
 
     private static func save(_ draft: Value, shortcutId: Int32?, type: BusinessMessageType, context: any AccountContextProtocol) {

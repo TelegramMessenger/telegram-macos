@@ -106,6 +106,7 @@ struct ChatHeaderDocumentBar: Equatable {
     var avatar: NSRect = .zero
     var pillAccessibility = PillAccessibility()
     var cluster: NSRect?
+    var plugin: NSRect?
     var badge: ChatHeaderDocumentBadge?
 
     var hitRegions: [String: NSRect] {
@@ -114,6 +115,7 @@ struct ChatHeaderDocumentBar: Equatable {
         regions["edge"] = edge
         regions["pill"] = pill
         regions["cluster"] = cluster
+        regions["plugin"] = plugin
         return regions
     }
 
@@ -148,6 +150,7 @@ struct ChatHeaderDocumentBar: Equatable {
                 "ah": .double(Double(avatar.height)),
             ]),
             "cluster": Self.frame(cluster),
+            "plugin": Self.frame(plugin),
             "badge": Self.frame(badge?.frame, ["text": .string(badge?.text ?? ""), "color": .string(badge?.color ?? "")]),
         ])
     }

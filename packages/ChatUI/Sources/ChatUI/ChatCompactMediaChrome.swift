@@ -3,7 +3,7 @@ import Postbox
 import TelegramCore
 import TelegramTheme
 import TGUIKit
-import PremiumStatusUI
+import PremiumStatusViews
 
 protocol ChatCompactMediaChromeRow: ChatFloatingAvatarRow, ChatCompactVerifiedRow {
     var mediaChrome: ChatCompactChrome.Layout? { get }
@@ -123,6 +123,9 @@ extension ChatCompactMediaChromeRow {
             let y = ChatCompactRowGeometry.topOffset - 1
             let origin = CGPoint(x: chromeContent.minX + chromeHeaderLeading + header.verificationInset, y: y)
             if header.author.layoutSize.width > 0 {
+                if let used = ChatLoomTextBubble.textFamilies(header.author) {
+                    chrome.families.formUnion(used)
+                }
                 let name = add("ln", header.author, at: origin)
                 chrome.regions.append((.senderName, name))
             }
@@ -142,6 +145,9 @@ extension ChatCompactMediaChromeRow {
                 chrome.marks += boostMarks
             }
             if let badge = header.badge {
+                if let used = ChatLoomTextBubble.textFamilies(badge) {
+                    chrome.families.formUnion(used)
+                }
                 let rect = add("lb", badge, at: CGPoint(x: chromeBubble.maxX - ChatCompactRowGeometry.bubbleInset - badge.layoutSize.width - header.boostWidth, y: y))
                 if let color = header.badgeBox {
                     let padding = ChatRowGeometry.adminBadgePadding

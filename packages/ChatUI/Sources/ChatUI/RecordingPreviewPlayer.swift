@@ -7,7 +7,7 @@ import SwiftSignalKit
 import TelegramMedia
 import ObjcUtils
 import AVFoundation
-import MediaRecorderUI
+import MediaRecorder
 
 public final class RecordingPreviewPlayer {
     private let player: MediaPlayer

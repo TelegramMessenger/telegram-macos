@@ -1,4 +1,4 @@
-import AlertsUI
+import BasicAlerts
 import Localization
 import Postbox
 import SwiftSignalKit

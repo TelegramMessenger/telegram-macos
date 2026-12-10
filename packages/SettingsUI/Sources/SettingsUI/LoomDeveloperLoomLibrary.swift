@@ -62,6 +62,7 @@ public enum LoomDeveloperHooks {
     public static var screens: (() -> LoomDeveloperScreenHost?)?
     public static var screenCompletion: (() -> LoomCompletionData)?
     public static var fetchScreens: ((@escaping () -> Void) -> Void)?
+    public static var screenTool: ((String, [String: Any], @escaping ([String: Any]) -> Void) -> Void)?
     public static var root: () -> URL = {
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first ?? URL(fileURLWithPath: NSTemporaryDirectory())
         let profile = ProcessInfo.processInfo.environment["TG_ISOLATED_PROFILE"].map { "-" + $0 } ?? ""
@@ -145,8 +146,8 @@ final class LoomDeveloperWorkspace {
     var previewKey: String?
     var libraryQuery = ""
     var libraryFilter = LoomBrowserFilter.all
-    var librarySelection = ""
-    var libraryActive = false
+    private var libraryRevision = 0
+    private var libraryValue: Value = .record(["items": .list([]), "revision": .int(0)])
     var libraryEntries: [(entry: LoomDocEntry, library: String?)] = []
     var dictator: LoomDeveloperDictatorState?
     let dictatorDisposable = MetaDisposable()
@@ -554,24 +555,25 @@ final class LoomDeveloperWorkspace {
     }
 
     func state() -> Value {
-        let projectList = projects.list()
         let templates = LoomDeveloperProjects.templates.map { template -> Value in
             .record(["kind": .string(template.kind), "title": .string(template.title), "summary": .string(template.summary)])
         }
-        let list = projectList.map { item -> Value in
+        let list = projects.list().map { item -> Value in
             .record([
                 "key": .string(item.key), "name": .string(item.name), "pluginID": .string(item.pluginID), "linked": .bool(item.linked),
-                "installed": .bool(runner.record(item.key) != nil), "running": .bool(runner.runningKey == item.key && runner.phase == .running),
+                "installed": .bool(runner.record(item.key) != nil),
                 "access": .string(projects.access(item.key).rawValue),
             ])
         }
+        let active = self.active
         var root: [String: Value] = [
             "templates": .list(templates),
             "projects": .list(list),
             "project": .record([:]),
             "diagnostics": .list([]),
-            "runError": .string(active?.phase == .failed ? active?.log.last(where: { $0.isError })?.text ?? "" : ""),
-            "log": .list((active?.log ?? []).suffix(80).reversed().map { line in
+            "runnerPhase": active.map { .string($0.phase.rawValue) } ?? .null,
+            "addonRunner": .record(["key": runner.runningKey.map(Value.string) ?? .null, "phase": .string(runner.phase.rawValue)]),
+            "log": .list((active?.log ?? []).map { line in
                 .record(["time": .string(Self.time.string(from: line.time)), "text": .string(line.text), "error": .bool(line.isError)])
             }),
             "journal": .list([]),
@@ -581,10 +583,9 @@ final class LoomDeveloperWorkspace {
             "history": .record(["canUndo": .bool(history.canUndo), "canRedo": .bool(history.canRedo),
                                 "undoTitle": .string(history.undoTitle), "redoTitle": .string(history.redoTitle)]),
             "screens": screenListValue(),
-            "screenGroups": screenGroupsValue(),
             "screensAvailable": .bool(screens != nil),
             "demos": demosValue(),
-            "library": libraryValue(),
+            "library": libraryValue,
             "preview": previewValue(),
             "assistant": dictator?.value ?? .null,
         ]
@@ -594,7 +595,6 @@ final class LoomDeveloperWorkspace {
         if kind == .screen, let key {
             root["project"] = screenProject(key)
             root["diagnostics"] = diagnosticsValue()
-            root["issues"] = issuesValue()
             syncDiagnostics()
             return .record(LoomRecord(root))
         }
@@ -604,58 +604,43 @@ final class LoomDeveloperWorkspace {
         }
         guard let project else { return .record(LoomRecord(root)) }
         let record = runner.record(project.key)
-        let denied = runner.deniedGrants(project.key)
         let form = try? projects.manifestForm(project.key)
         let grants = (form?.permissions ?? []).map { permission -> Value in
-            .record(["id": .string(permission.id), "required": .bool(permission.required), "reason": .string(permission.reason),
-                     "allowed": .bool(!denied.contains(permission.id)),
-                     "granted": .bool(record?.grants.contains(permission.id) == true)])
+            .record(["id": .string(permission.id), "required": .bool(permission.required), "reason": .string(permission.reason)])
         }
-        let declared = Set((form?.permissions ?? []).map(\.id))
         let entries = (form?.entries ?? []).map { entry -> Value in
             .record(["id": .string(entry["id"] as? String ?? ""), "point": .string(entry["point"] as? String ?? ""), "title": .string(entry["title"] as? String ?? "")])
         }
-        let files: [Value] = projects.paths(project.key).map { file -> Value in
-            .record(["path": .string(file), "current": .bool(file == path)])
-        }
-        let catalogEntries: [(id: String, summary: String)] = StudioManifestForm.catalog.filter { !declared.contains($0.id) }
-        let catalog: [Value] = catalogEntries.map { entry -> Value in
+        let catalog: [Value] = StudioManifestForm.catalog.map { entry in
             .record(["id": .string(entry.id), "summary": .string(entry.summary)])
         }
-        let phase: String = runner.runningKey == project.key ? runner.phase.rawValue : "stopped"
-        let manifestID: String = (form?.object["id"] as? String) ?? project.pluginID
         let author: String = (form?.object["author"] as? String) ?? ""
         var fields: [String: Value] = [:]
         fields["key"] = .string(project.key)
         fields["kind"] = .string(LoomDeveloperKind.addon.rawValue)
         fields["name"] = .string(project.name)
         fields["pluginID"] = .string(project.pluginID)
-        fields["folder"] = .string(project.folder.path)
-        fields["linked"] = .bool(project.linked)
-        fields["files"] = .list(files)
+        fields["tree"] = Self.fileTree(projects.paths(project.key))
         fields["file"] = .string(path)
         fields["dirty"] = .bool(dirty)
         fields["installed"] = .bool(record != nil)
-        fields["enabled"] = .bool(record?.enabled == true)
-        fields["phase"] = .string(phase)
         fields["access"] = .string(runner.access(project.key).rawValue)
         do { fields["toolManaged"] = .bool(try projects.checkedRunSettings(project.key).toolManaged) }
         catch { root["notice"] = .string(describe(error)) }
         fields["appAvailable"] = .bool(LoomPluginRecord.allowsAppTrust)
         fields["grants"] = .list(grants)
+        fields["denied"] = .list(runner.deniedGrants(project.key).sorted().map(Value.string))
         fields["manifestName"] = .string(form?.name ?? "")
         fields["version"] = .string(form?.version ?? "")
-        fields["manifestID"] = .string(manifestID)
+        fields["manifestID"] = (form?.object["id"] as? String).map(Value.string) ?? .null
         fields["author"] = .string(author)
-        fields["tree"] = .list(Self.tree(projects.paths(project.key), current: path, dirty: dirty))
         fields["entries"] = .list(entries)
         fields["points"] = .list(StudioManifestForm.points.map(Value.string))
         fields["catalog"] = .list(catalog)
         fields["recordNotice"] = .string(record?.notice ?? "")
         root["project"] = .record(LoomRecord(fields))
         root["diagnostics"] = diagnosticsValue()
-        root["issues"] = issuesValue()
-        root["journal"] = .list(runner.journal(project.key).suffix(60).reversed().map { access in
+        root["journal"] = .list(runner.journal(project.key).map { access in
             .record(["time": .string(Self.time.string(from: access.time)), "permission": .string(access.permission),
                      "operation": .string(access.operation), "allowed": .bool(access.allowed)])
         })
@@ -666,18 +651,7 @@ final class LoomDeveloperWorkspace {
     func diagnosticsValue() -> Value {
         .list((active?.diagnostics ?? []).enumerated().map { index, item in
             .record(["index": .int(index), "file": .string(item.file), "line": .int(item.line), "column": .int(item.column),
-                     "message": .string(item.message), "location": .string(item.location)])
-        })
-    }
-
-    func issuesValue() -> Value {
-        let grouped = Dictionary(grouping: (active?.diagnostics ?? []).enumerated(), by: { $0.element.file })
-        return .list(grouped.keys.sorted().map { file in
-            .record(["file": .string(file), "name": .string((file as NSString).lastPathComponent), "icon": .string(Self.icon(file)),
-                     "count": .int(grouped[file]?.count ?? 0),
-                     "items": .list((grouped[file] ?? []).map { index, item in
-                         .record(["index": .int(index), "line": .int(item.line), "column": .int(item.column), "message": .string(item.message)])
-                     })])
+                     "message": .string(item.message)])
         })
     }
 
@@ -685,74 +659,42 @@ final class LoomDeveloperWorkspace {
         if let screenList { return screenList }
         let value = Value.list((screens?.host.screens() ?? []).map { screen in
             .record(["id": .string(screen.id), "key": .string(LoomDeveloperScreenRunner.key(screen.id)), "group": .string(screen.group),
-                     "note": .string(screen.note ?? ""), "overridden": .bool(screen.overridden), "locked": .bool(screen.refusal != nil)])
+                     "note": screen.note.map(Value.string) ?? .null, "overridden": .bool(screen.overridden), "refusal": screen.refusal.map(Value.string) ?? .null])
         })
         screenList = value
         return value
     }
 
-    func screenGroupsValue() -> Value {
-        guard case let .list(items) = screenListValue() else { return .list([]) }
-        var order: [String] = []
-        var groups: [String: [Value]] = [:]
-        for item in items {
-            guard case let .record(record) = item, case let .string(group)? = record["group"] else { continue }
-            if groups[group] == nil { order.append(group) }
-            groups[group, default: []].append(item)
-        }
-        let current = kind == .screen ? key : nil
-        return .list(order.sorted().map { group in
-            let members = groups[group] ?? []
-            let containsCurrent = members.contains { value in
-                if case let .record(record) = value, case let .string(key)? = record["key"] { return key == current }
-                return false
-            }
-            return .record(["group": .string(group.isEmpty ? "Telegram" : group), "count": .int(members.count), "current": .bool(containsCurrent), "items": .list(members)])
-        })
-    }
-
     func demosValue() -> Value {
-        var sections: [String] = []
-        var items: [String: [Value]] = [:]
-        for page in demos.pages {
-            if items[page.section] == nil { sections.append(page.section) }
-            items[page.section, default: []].append(.record(["id": .string(page.id), "key": .string(LoomDeveloperDemoRunner.key(page.id)),
-                                                             "title": .string(page.title), "summary": .string(page.summary)]))
+        let pages = demos.pages.map { page -> Value in
+            .record(["id": .string(page.id), "key": .string(LoomDeveloperDemoRunner.key(page.id)), "section": .string(page.section),
+                     "title": .string(page.title), "summary": .string(page.summary)])
         }
-        var record: [String: Value] = [
-            "phase": .string(demos.pages.isEmpty ? "empty" : "ready"), "stale": .bool(demos.isStale),
-            "source": .string("github.com/" + LoomDemoCatalog.repository), "done": .int(0), "total": .int(0),
-            "sections": .list(sections.map { .record(["section": .string($0.isEmpty ? "Demos" : $0), "items": .list(items[$0] ?? [])]) }),
-        ]
+        let download: String
+        let done: Int
+        let total: Int
         switch demos.download {
-        case .idle: break
-        case let .loading(done, total):
-            record["phase"] = .string("loading")
-            record["done"] = .int(done)
-            record["total"] = .int(total)
-        case .failed:
-            record["phase"] = .string("failed")
+        case .idle: (download, done, total) = ("idle", 0, 0)
+        case let .loading(completed, count): (download, done, total) = ("loading", completed, count)
+        case .failed: (download, done, total) = ("failed", 0, 0)
         }
-        return .record(LoomRecord(record))
+        return .record([
+            "download": .string(download), "done": .int(done), "total": .int(total),
+            "pages": .list(pages), "stale": .bool(demos.isStale), "repository": .string(LoomDemoCatalog.repository),
+        ])
     }
 
     func demoProject(_ key: String) -> Value {
         let page = demos.page(key)
         return .record([
-            "key": .string(key), "kind": .string(LoomDeveloperKind.demo.rawValue), "kindTitle": .string(L.loomDeveloper.kindDemo),
-            "name": .string(page?.title ?? LoomDeveloperKind.id(key)), "pluginID": .string(page?.section ?? ""), "summary": .string(page?.summary ?? ""),
-            "folder": .string(""), "linked": .bool(false),
-            "files": .list([.record(["path": .string(path), "current": .bool(true)])]),
-            "file": .string(path), "dirty": .bool(false), "installed": .bool(false), "enabled": .bool(false),
-            "readOnly": .bool(true), "phase": .string(demos.phase(of: key).rawValue), "access": .string(LoomDeveloperAccess.full.rawValue),
-            "appAvailable": .bool(false), "grants": .list([]), "manifestName": .string(""), "version": .string(""), "manifestID": .string(""),
-            "author": .string(""), "tree": .list(Self.tree([path], current: path)), "entries": .list([]), "points": .list([]), "catalog": .list([]),
-            "recordNotice": .string(""),
+            "key": .string(key), "kind": .string(LoomDeveloperKind.demo.rawValue), "id": .string(LoomDeveloperKind.id(key)),
+            "name": page.map { .string($0.title) } ?? .null,
+            "tree": Self.fileTree([path]), "file": .string(path), "dirty": .bool(false),
+            "phase": .string(demos.phase(of: key).rawValue), "access": .string(LoomDeveloperAccess.full.rawValue),
         ])
     }
 
     func searchLibrary() {
-        libraryActive = true
         let sections = LoomCompletion.browserSections(source: editor.text, data: editor.completion, query: libraryQuery, filter: libraryFilter)
         var entries: [(entry: LoomDocEntry, library: String?)] = []
         for section in sections {
@@ -761,9 +703,16 @@ final class LoomDeveloperWorkspace {
             }
         }
         libraryEntries = entries
-        if !entries.contains(where: { $0.entry.qualifiedName == librarySelection }) {
-            librarySelection = entries.first?.entry.qualifiedName ?? ""
+        libraryRevision += 1
+        let items = entries.map { item -> Value in
+            let entry = item.entry
+            return .record([
+                "id": .string(entry.qualifiedName), "name": .string(entry.name), "kind": .string(entry.kind.rawValue),
+                "category": .string(entry.category), "summary": .string(entry.summary), "signature": .string(entry.signature),
+                "example": entry.example.map(Value.string) ?? .null,
+            ])
         }
+        libraryValue = .record(["items": .list(items), "revision": .int(libraryRevision)])
         publish()
     }
 
@@ -771,89 +720,41 @@ final class LoomDeveloperWorkspace {
 
     func insertLibrary(_ id: String) {
         guard let item = libraryEntries.first(where: { $0.entry.qualifiedName == id }) else { return }
-        librarySelection = id
         editor.insert(item.entry.insertTemplate ?? item.entry.qualifiedName, importing: item.library)
         publish()
     }
 
-    func libraryValue() -> Value {
-        guard libraryActive else { return .record(["items": .list([]), "selected": .record([:]), "filter": .string(libraryFilter.rawValue)]) }
-        let selected = libraryEntries.first { $0.entry.qualifiedName == librarySelection }?.entry
-        let selection = librarySelection
-        let items: [Value] = libraryEntries.map { item -> Value in
-            var row: [String: Value] = [:]
-            row["id"] = .string(item.entry.qualifiedName)
-            row["name"] = .string(item.entry.name)
-            row["kind"] = .string(item.entry.kind.badgeText)
-            row["category"] = .string(item.entry.category)
-            row["summary"] = .string(item.entry.summary)
-            row["selected"] = .bool(item.entry.qualifiedName == selection)
-            return .record(LoomRecord(row))
-        }
-        var chosen: [String: Value] = [:]
-        if let entry = selected {
-            chosen["id"] = .string(entry.qualifiedName)
-            chosen["name"] = .string(entry.name)
-            chosen["signature"] = .string(entry.signature)
-            chosen["summary"] = .string(entry.summary)
-            chosen["example"] = .string(entry.example ?? "")
-            chosen["trust"] = .string(entry.trustDisplay ?? "")
-        }
-        var fields: [String: Value] = [:]
-        fields["filter"] = .string(libraryFilter.rawValue)
-        fields["items"] = .list(items)
-        fields["selected"] = .record(LoomRecord(chosen))
-        return .record(LoomRecord(fields))
-    }
-
     func screenProject(_ key: String) -> Value {
-        let id = LoomDeveloperKind.id(key)
         let screen = self.screen
-        let draft = screens?.hasDraft(key) ?? false
-        let phase = screens?.phase(of: key) ?? .stopped
         return .record([
-            "key": .string(key), "kind": .string(LoomDeveloperKind.screen.rawValue), "kindTitle": .string(L.loomDeveloper.kindScreen),
-            "name": .string(id), "pluginID": .string(screen?.group ?? ""), "folder": .string(""), "linked": .bool(false),
-            "files": .list([.record(["path": .string(path), "current": .bool(true)])]),
-            "file": .string(path), "dirty": .bool(dirty),
-            "installed": .bool(screen?.overridden == true), "enabled": .bool(screen?.overridden == true),
-            "overridden": .bool(screen?.overridden == true), "draft": .bool(draft),
-            "canRevert": .bool(screen?.refusal == nil && (screen?.overridden == true || draft)),
-            "readOnly": .bool(screen?.refusal != nil),
-            "phase": .string(phase.rawValue), "access": .string(LoomDeveloperAccess.full.rawValue), "appAvailable": .bool(false),
-            "grants": .list([]), "manifestName": .string(""), "version": .string(""), "manifestID": .string(""), "author": .string(""),
-            "tree": .list(Self.tree([path], current: path)), "entries": .list([]), "points": .list([]), "catalog": .list([]),
-            "recordNotice": .string(screen?.refusal ?? ""),
+            "key": .string(key), "kind": .string(LoomDeveloperKind.screen.rawValue), "name": .string(LoomDeveloperKind.id(key)),
+            "tree": Self.fileTree([path]), "file": .string(path), "dirty": .bool(dirty),
+            "overridden": .bool(screen?.overridden == true), "draft": .bool(screens?.hasDraft(key) ?? false),
+            "refusal": screen?.refusal.map(Value.string) ?? .null,
+            "phase": .string((screens?.phase(of: key) ?? .stopped).rawValue), "access": .string(LoomDeveloperAccess.full.rawValue),
         ])
     }
 
-    static func icon(_ path: String) -> String {
-        if path == "plugin.json" { return "gearshape.fill" }
-        if path.hasSuffix(".test.loom") { return "checkmark.diamond" }
-        if path.hasSuffix(".loom") { return "chevron.left.forwardslash.chevron.right" }
-        if path.hasSuffix(".mock.json") { return "testtube.2" }
-        if path.hasSuffix(".json") { return "curlybraces" }
-        if path.hasPrefix("assets/") { return "photo" }
-        return "doc"
-    }
-
-    static func tree(_ paths: [String], current: String, dirty: Bool = false) -> [Value] {
+    private static func fileTree(_ paths: [String]) -> Value {
         var rows: [Value] = []
-        var groups: [String] = []
+        var groups: Set<String> = []
         for path in paths {
             let parts = path.split(separator: "/").map(String.init)
             for depth in 0..<max(0, parts.count - 1) {
                 let group = parts[0...depth].joined(separator: "/")
-                if !groups.contains(group) {
-                    groups.append(group)
-                    rows.append(.record(["kind": .string("group"), "id": .string("group:" + group), "path": .string(group), "name": .string(parts[depth]),
-                                         "depth": .int(depth + 1), "icon": .string("folder.fill"), "current": .bool(false)]))
+                if groups.insert(group).inserted {
+                    rows.append(.record([
+                        "kind": .string("group"), "id": .string("group:" + group), "path": .string(group),
+                        "name": .string(parts[depth]), "depth": .int(depth + 1),
+                    ]))
                 }
             }
-            rows.append(.record(["kind": .string("file"), "id": .string("file:" + path), "path": .string(path), "name": .string(parts.last ?? path),
-                                 "depth": .int(parts.count), "icon": .string(icon(path)), "current": .bool(path == current), "dirty": .bool(dirty && path == current)]))
+            rows.append(.record([
+                "kind": .string("file"), "id": .string("file:" + path), "path": .string(path),
+                "name": .string(parts.last ?? path), "depth": .int(parts.count),
+            ]))
         }
-        return rows
+        return .list(rows)
     }
 
     static let time: DateFormatter = {
@@ -1086,10 +987,6 @@ enum LoomDeveloperLoomLibrary {
             workspace.libraryQuery = args.first?.text ?? ""
             if args.count > 1, let filter = LoomBrowserFilter(rawValue: args[1].text) { workspace.libraryFilter = filter }
             workspace.searchLibrary()
-        }
-        libraries.implementAction("loomdev.selectLibrary") { args, _ in
-            workspace.librarySelection = args[0].text
-            workspace.publish()
         }
         libraries.implementAction("loomdev.insertLibrary") { args, _ in
             workspace.insertLibrary(args[0].text)

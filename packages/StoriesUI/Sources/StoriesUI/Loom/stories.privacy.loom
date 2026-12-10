@@ -270,7 +270,7 @@ Screen {
                     Image(repostIcon).frame(width: 14, height: 14).margin(trailing: 4)
                     Image(previewAuthor.avatar).frame(width: 16, height: 16).margin(trailing: 5)
                     Text(previewAuthor.title).font(.body).color(.listGray).lineLimit(1)
-                }.padding(leading: 34, trailing: 16).frame(height: 24).fillWidth()
+                }.padding(leading: headerInset, trailing: 16).frame(height: 24).fillWidth()
                     .accessibility(l10n("VoiceOver.Chat.ForwardedFrom", previewAuthor.title))
             }
             Card(trailing: 0) {

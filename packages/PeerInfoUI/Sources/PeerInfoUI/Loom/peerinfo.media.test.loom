@@ -1,0 +1,397 @@
+test "empty availability" {
+    set(model: ["observedAt": 2, "openingTab": nil, "profile": false, "requestedTab": nil, "tabCandidates": []])
+    handle("change", args: ["model"])
+    expect(state("data").ids == [] && state("data").loaded == false)
+    expect(state("data").initial == nil && state("data").fallback == nil)
+    expect(state("tabs") == ["titles": [], "ids": [], "selected": 0, "label": "PeerMedia.SharedMedia"])
+    expect(state("loaded") == false)
+    expect(!element("empty").exists)
+    expect(state("bar")[1].hidden == true)
+    expectCall("peerMedia.select", count: 0)
+}
+
+test "empty loaded standalone" {
+    set(model: [
+        "observedAt": 2,
+        "openingTab": nil,
+        "profile": false,
+        "requestedTab": nil,
+        "tabCandidates": [["exists": false, "id": -6, "loaded": true], ["exists": false, "id": 1, "loaded": true]]
+    ])
+    handle("change", args: ["model"])
+    expect(state("data").ids == [] && state("data").loaded == true)
+    expect(state("data").initial == nil && state("data").fallback == nil)
+    expect(state("tabs") == ["titles": [], "ids": [], "selected": 0, "label": "PeerMedia.SharedMedia"])
+    expect(state("loaded") == true)
+    expect(element("empty").exists)
+    expect(state("bar")[1].hidden == true)
+    expectCall("peerMedia.select", count: 0)
+}
+
+test "empty loaded profile" {
+    set(model: [
+        "observedAt": 2,
+        "openingTab": nil,
+        "profile": true,
+        "requestedTab": nil,
+        "tabCandidates": [["exists": false, "id": -6, "loaded": true]]
+    ])
+    handle("change", args: ["model"])
+    expect(state("data").ids == [] && state("data").loaded == true)
+    expect(state("data").initial == nil && state("data").fallback == nil)
+    expect(state("tabs") == ["titles": [], "ids": [], "selected": 0, "label": "PeerMedia.SharedMedia"])
+    expect(state("loaded") == true)
+    expect(!element("empty").exists)
+    expect(state("bar")[1].hidden == true)
+    expectCall("peerMedia.select", count: 0)
+}
+
+test "single tab" {
+    set(model: [
+        "observedAt": 2,
+        "openingTab": nil,
+        "profile": false,
+        "requestedTab": nil,
+        "tabCandidates": [["exists": false, "id": -3, "loaded": true], ["exists": true, "id": 1, "loaded": false]]
+    ])
+    handle("change", args: ["model"])
+    expect(state("data").ids == [1] && state("data").loaded == true)
+    expect(state("data").initial == nil && state("data").fallback == 1)
+    expect(state("tabs") == ["titles": ["PeerMedia.Files"], "ids": ["1"], "selected": 0, "label": "PeerMedia.SharedMedia"])
+    expect(state("loaded") == true)
+    expect(!element("empty").exists)
+    expect(state("bar")[1].hidden == false)
+    expectCall("peerMedia.select", args: [1])
+}
+
+test "loading retains opening preference" {
+    set(model: [
+        "observedAt": 4,
+        "openingTab": ["deadline": 3, "id": 1],
+        "profile": false,
+        "requestedTab": nil,
+        "tabCandidates": [["exists": false, "id": -1, "loaded": false], ["exists": true, "id": 1, "loaded": true]]
+    ])
+    handle("change", args: ["model"])
+    expect(state("data").ids == [1] && state("data").loaded == false)
+    expect(state("data").initial == 1 && state("data").fallback == 1)
+    expect(state("tabs") == ["titles": [], "ids": [], "selected": 0, "label": "PeerMedia.SharedMedia"])
+    expect(state("loaded") == false)
+    expect(!element("empty").exists)
+    expect(state("bar")[1].hidden == false)
+    expectCall("peerMedia.select", count: 0)
+}
+
+test "opening tab arrives" {
+    set(model: [
+        "observedAt": 2,
+        "openingTab": ["deadline": 3, "id": 2],
+        "profile": false,
+        "requestedTab": nil,
+        "tabCandidates": [
+            ["exists": false, "id": 1, "loaded": true],
+            ["exists": true, "id": -1, "loaded": false],
+            ["exists": true, "id": 2, "loaded": true]
+        ]
+    ])
+    handle("change", args: ["model"])
+    expect(state("data").ids == [-1, 2] && state("data").loaded == true)
+    expect(state("data").initial == 2 && state("data").fallback == -1)
+    expect(state("tabs") == [
+        "titles": ["PeerMedia.Media", "PeerMedia.Links"],
+        "ids": ["-1", "2"],
+        "selected": 1,
+        "label": "PeerMedia.SharedMedia"
+    ])
+    expect(state("loaded") == true)
+    expect(!element("empty").exists)
+    expect(state("bar")[1].hidden == false)
+    expectCall("peerMedia.select", args: [2])
+}
+
+test "opening tab arrives at the deadline" {
+    set(model: [
+        "observedAt": 3,
+        "openingTab": ["deadline": 3, "id": 2],
+        "profile": false,
+        "requestedTab": nil,
+        "tabCandidates": [["exists": true, "id": -1, "loaded": true], ["exists": true, "id": 2, "loaded": true]]
+    ])
+    handle("change", args: ["model"])
+    expect(state("data").ids == [-1, 2] && state("data").loaded == true)
+    expect(state("data").initial == 2 && state("data").fallback == -1)
+    expect(state("tabs") == [
+        "titles": ["PeerMedia.Media", "PeerMedia.Links"],
+        "ids": ["-1", "2"],
+        "selected": 1,
+        "label": "PeerMedia.SharedMedia"
+    ])
+    expect(state("loaded") == true)
+    expect(!element("empty").exists)
+    expect(state("bar")[1].hidden == false)
+    expectCall("peerMedia.select", args: [2])
+}
+
+test "opening tab arrives after the deadline" {
+    set(model: [
+        "observedAt": 4,
+        "openingTab": ["deadline": 3, "id": 2],
+        "profile": false,
+        "requestedTab": nil,
+        "tabCandidates": [["exists": true, "id": -1, "loaded": true], ["exists": true, "id": 2, "loaded": true]]
+    ])
+    handle("change", args: ["model"])
+    expect(state("data").ids == [-1, 2] && state("data").loaded == true)
+    expect(state("data").initial == nil && state("data").fallback == -1)
+    expect(state("tabs") == [
+        "titles": ["PeerMedia.Media", "PeerMedia.Links"],
+        "ids": ["-1", "2"],
+        "selected": 0,
+        "label": "PeerMedia.SharedMedia"
+    ])
+    expect(state("loaded") == true)
+    expect(!element("empty").exists)
+    expect(state("bar")[1].hidden == false)
+    expectCall("peerMedia.select", args: [-1])
+}
+
+test "missing opening tab" {
+    set(model: [
+        "observedAt": 2,
+        "openingTab": ["deadline": 3, "id": 2],
+        "profile": false,
+        "requestedTab": nil,
+        "tabCandidates": [["exists": true, "id": -1, "loaded": true], ["exists": false, "id": 2, "loaded": true]]
+    ])
+    handle("change", args: ["model"])
+    expect(state("data").ids == [-1] && state("data").loaded == true)
+    expect(state("data").initial == nil && state("data").fallback == -1)
+    expect(state("tabs") == ["titles": ["PeerMedia.Media"], "ids": ["-1"], "selected": 0, "label": "PeerMedia.SharedMedia"])
+    expect(state("loaded") == true)
+    expect(!element("empty").exists)
+    expect(state("bar")[1].hidden == false)
+    expectCall("peerMedia.select", args: [-1])
+}
+
+test "profile preferred order and fallback" {
+    set(model: [
+        "observedAt": 2,
+        "openingTab": nil,
+        "profile": true,
+        "requestedTab": 3,
+        "tabCandidates": [
+            ["exists": true, "id": 5, "loaded": true],
+            ["exists": true, "id": -6, "loaded": false],
+            ["exists": true, "id": -2, "loaded": false],
+            ["exists": true, "id": -4, "loaded": false],
+            ["exists": true, "id": -3, "loaded": false],
+            ["exists": true, "id": -1, "loaded": false],
+            ["exists": false, "id": 0, "loaded": false],
+            ["exists": true, "id": 1, "loaded": false],
+            ["exists": true, "id": 2, "loaded": false],
+            ["exists": false, "id": 3, "loaded": false],
+            ["exists": true, "id": 4, "loaded": false],
+            ["exists": true, "id": 9, "loaded": false],
+            ["exists": true, "id": 6, "loaded": false],
+            ["exists": true, "id": 7, "loaded": false],
+            ["exists": true, "id": 8, "loaded": false],
+            ["exists": true, "id": -5, "loaded": false]
+        ]
+    ])
+    handle("change", args: ["model"])
+    expect(state("data").ids == [5, -6, -2, -4, -3, -1, 1, 2, 4, 9, 6, 7, 8, -5] && state("data").loaded == true)
+    expect(state("data").initial == nil && state("data").fallback == 2)
+    expect(state("tabs") == [
+        "titles": [
+            "PeerMedia.Gifs", "PeerMedia.Stories", "PeerMedia.ArchivePosts",
+            "PeerMedia.SavedMessages", "PeerMedia.Members", "PeerMedia.Media",
+            "PeerMedia.Files", "PeerMedia.Links", "PeerMedia.Voice",
+            "PeerMedia.Polls", "PeerMedia.CommonGroups", "PeerMedia.SimilarChannels",
+            "PeerMedia.SimilarBots", "PeerMedia.Gifts"
+        ],
+        "ids": ["5", "-6", "-2", "-4", "-3", "-1", "1", "2", "4", "9", "6", "7", "8", "-5"],
+        "selected": 7,
+        "label": "PeerMedia.SharedMedia"
+    ])
+    expect(state("loaded") == true)
+    expect(!element("empty").exists)
+    expect(state("bar")[1].hidden == false)
+    expectCall("peerMedia.select", count: 0)
+}
+
+test "fallback has no predecessor" {
+    set(model: [
+        "observedAt": 2,
+        "openingTab": nil,
+        "profile": false,
+        "requestedTab": -4,
+        "tabCandidates": [
+            ["exists": true, "id": 2, "loaded": true],
+            ["exists": true, "id": 5, "loaded": true],
+            ["exists": true, "id": -5, "loaded": true]
+        ]
+    ])
+    handle("change", args: ["model"])
+    expect(state("data").ids == [2, 5, -5] && state("data").loaded == true)
+    expect(state("data").initial == nil && state("data").fallback == -5)
+    expect(state("tabs") == [
+        "titles": ["PeerMedia.Links", "PeerMedia.Gifs", "PeerMedia.Gifts"],
+        "ids": ["2", "5", "-5"],
+        "selected": 2,
+        "label": "PeerMedia.SharedMedia"
+    ])
+    expect(state("loaded") == true)
+    expect(!element("empty").exists)
+    expect(state("bar")[1].hidden == false)
+    expectCall("peerMedia.select", args: [-5])
+}
+
+test "fallback keeps available mode" {
+    set(model: [
+        "observedAt": 2,
+        "openingTab": nil,
+        "profile": false,
+        "requestedTab": 5,
+        "tabCandidates": [
+            ["exists": true, "id": 2, "loaded": true],
+            ["exists": true, "id": 5, "loaded": true],
+            ["exists": true, "id": -5, "loaded": true]
+        ]
+    ])
+    handle("change", args: ["model"])
+    expect(state("data").ids == [2, 5, -5] && state("data").loaded == true)
+    expect(state("data").initial == nil && state("data").fallback == 5)
+    expect(state("tabs") == [
+        "titles": ["PeerMedia.Links", "PeerMedia.Gifs", "PeerMedia.Gifts"],
+        "ids": ["2", "5", "-5"],
+        "selected": 1,
+        "label": "PeerMedia.SharedMedia"
+    ])
+    expect(state("loaded") == true)
+    expect(!element("empty").exists)
+    expect(state("bar")[1].hidden == false)
+    expectCall("peerMedia.select", args: [5])
+}
+
+test "fallback starts at first tab without a request" {
+    set(model: [
+        "observedAt": 2,
+        "openingTab": nil,
+        "profile": false,
+        "requestedTab": nil,
+        "tabCandidates": [
+            ["exists": true, "id": 5, "loaded": true],
+            ["exists": true, "id": -6, "loaded": false],
+            ["exists": true, "id": -2, "loaded": false],
+            ["exists": true, "id": -4, "loaded": false],
+            ["exists": true, "id": -3, "loaded": false],
+            ["exists": true, "id": -1, "loaded": false],
+            ["exists": false, "id": 0, "loaded": false],
+            ["exists": true, "id": 1, "loaded": false],
+            ["exists": true, "id": 2, "loaded": false],
+            ["exists": false, "id": 3, "loaded": false],
+            ["exists": true, "id": 4, "loaded": false],
+            ["exists": true, "id": 9, "loaded": false],
+            ["exists": true, "id": 6, "loaded": false],
+            ["exists": true, "id": 7, "loaded": false],
+            ["exists": true, "id": 8, "loaded": false],
+            ["exists": true, "id": -5, "loaded": false]
+        ]
+    ])
+    handle("change", args: ["model"])
+    expect(state("data").ids == [5, -6, -2, -4, -3, -1, 1, 2, 4, 9, 6, 7, 8, -5] && state("data").loaded == true)
+    expect(state("data").initial == nil && state("data").fallback == 5)
+    expect(state("tabs") == [
+        "titles": [
+            "PeerMedia.Gifs", "PeerMedia.Stories", "PeerMedia.ArchivePosts",
+            "PeerMedia.SavedMessages", "PeerMedia.Members", "PeerMedia.Media",
+            "PeerMedia.Files", "PeerMedia.Links", "PeerMedia.Voice",
+            "PeerMedia.Polls", "PeerMedia.CommonGroups", "PeerMedia.SimilarChannels",
+            "PeerMedia.SimilarBots", "PeerMedia.Gifts"
+        ],
+        "ids": ["5", "-6", "-2", "-4", "-3", "-1", "1", "2", "4", "9", "6", "7", "8", "-5"],
+        "selected": 0,
+        "label": "PeerMedia.SharedMedia"
+    ])
+    expect(state("loaded") == true)
+    expect(!element("empty").exists)
+    expect(state("bar")[1].hidden == false)
+    expectCall("peerMedia.select", args: [5])
+}
+
+test "fallback is empty when every candidate is unavailable" {
+    set(model: [
+        "observedAt": 2,
+        "openingTab": nil,
+        "profile": false,
+        "requestedTab": 9,
+        "tabCandidates": [["exists": false, "id": 9, "loaded": true]]
+    ])
+    handle("change", args: ["model"])
+    expect(state("data").ids == [] && state("data").loaded == true)
+    expect(state("data").initial == nil && state("data").fallback == nil)
+    expect(state("tabs") == ["titles": [], "ids": [], "selected": 0, "label": "PeerMedia.SharedMedia"])
+    expect(state("loaded") == true)
+    expect(element("empty").exists)
+    expect(state("bar")[1].hidden == true)
+    expectCall("peerMedia.select", count: 0)
+}
+
+test "profile story title and action arguments keep their order" {
+    set(model: [
+        "tabCandidates": [
+            ["id": -6, "exists": true, "loaded": true],
+            ["id": -1, "exists": true, "loaded": true],
+            ["id": 1, "exists": true, "loaded": true]
+        ],
+        "profile": true,
+        "bot": true,
+        "channel": true,
+        "mode": -1,
+        "hasSearchablePage": true,
+        "searching": true
+    ])
+    handle("change", args: ["model"])
+    expect(state("tabs").titles == ["PeerMedia.Preview", "PeerMedia.Media", "PeerMedia.Files"])
+    expect(!state("bar")[0].hidden)
+    handle("section", args: [-1])
+    handle("section", args: [3])
+    expectCall("peerMedia.select", count: 0)
+    handle("section", args: [2])
+    expectCall("peerMedia.select", args: [1])
+    handle("barButton", args: ["search"])
+    expectCall("peerMedia.toggleSearch")
+    handle("search", args: ["A very long search query with mixed-direction text, العربية and English, containing names and spaces"])
+    expectCall("peerMedia.search", args: ["A very long search query with mixed-direction text, العربية and English, containing names and spaces"])
+}
+
+test "selection panel preserves its count and restricted forward tap" {
+    set(model: [
+        "tabCandidates": [["id": -1, "exists": true, "loaded": true]],
+        "mode": -1,
+        "hasMessageSelection": true,
+        "selected": 3,
+        "canDelete": false,
+        "canForward": false
+    ])
+    handle("change", args: ["model"])
+    expect(state("bottom") == 70 && state("bar")[1].id == "select")
+    expect(element("selectionPanel").exists && element("selectedCount").text == "3 messages selected")
+    expect(element("deleteSelected").disabled && !element("forwardSelected").disabled)
+    tap("forwardSelected")
+    expectCall("peerMedia.forwardSelected")
+    handle("barButton", args: ["select"])
+    expectCall("peerMedia.toggleSelection")
+}
+
+test "My Stories synthesizes the only tab before data loads" {
+    set(model: ["tabCandidates": [], "mode": -6, "myStoriesOnly": true, "storySelecting": true])
+    handle("change", args: ["model"])
+    expect(state("loaded") && state("tabs").ids == ["-6"])
+    expect(state("tabs").titles == ["PeerMedia.Stories"])
+    expect(!element("empty").exists && !element("selectionPanel").exists)
+    expect(state("bar")[0].hidden && state("bar")[1].id == "select")
+    expectCall("peerMedia.select", args: [-6])
+    handle("key", args: ["escape"])
+    expectEvent("myStoriesEscape", args: [])
+}

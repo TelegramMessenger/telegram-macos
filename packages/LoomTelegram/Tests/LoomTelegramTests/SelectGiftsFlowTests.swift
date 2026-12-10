@@ -19,15 +19,16 @@ final class SelectGiftsFlowTests: XCTestCase {
         var update: ((Value) -> Void)?
     }
 
-    private func gift(_ key: String, inCollection: Bool) -> Value {
-        ["id": .string("gift." + key), "key": .string(key), "inCollection": .bool(inCollection), "height": 130, "toggle": .null, "label": .string(key), "glass": false, "surface": "#ffffff", "sticker": "", "backdrop": "", "text": .null, "price": .null, "starsLine": .null, "ribbon": .null, "avatar": "", "premiumBorder": "", "priceBadge": .null, "ton": .null]
+    private func gift(_ key: String, collectionIds: Value = .null) -> Value {
+        ["id": .string("gift." + key), "key": .string(key), "collectionIds": collectionIds, "height": 130, "toggle": false, "label": .string(key), "glass": false, "surface": "#ffffff", "sticker": "", "backdrop": "", "text": .null, "price": .null, "starsLine": .null, "ribbon": .null, "avatar": "", "premiumBorder": "", "priceBadge": .null, "ton": .null]
     }
 
     private func state(limit: Int = 500, sorting: String = "date", filter: [String: Value]? = nil) -> Value {
         let all: [String: Value] = ["unlimited": true, "limitedNonUpgradable": true, "limitedUpgradable": true, "unique": true, "displayed": true, "hidden": true]
         return [
             "ready": true,
-            "gifts": .list([gift("a", inCollection: false), gift("b", inCollection: true), gift("c", inCollection: false), gift("d", inCollection: false)]),
+            "gifts": .list([gift("a"), gift("b", collectionIds: [1, 42]), gift("c", collectionIds: []), gift("d", collectionIds: [3])]),
+            "collectionId": 42,
             "sorting": .string(sorting),
             "filter": .record(filter ?? all),
             "limit": .int(limit),

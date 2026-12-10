@@ -101,11 +101,11 @@ func canTransfer() = info.kind == "group"
 func baseRights(drop) = minus(info.creator ? info.baseMask : (info.mine != nil ? within(info.baseMask, info.mine) : []), drop)
 
 component TextTop(text) {
-    Text(text).font(.caption).color(.listGray).markdown().padding(leading: 34, bottom: 5, trailing: 20)
+    Text(text).font(.caption).color(.listGray).markdown().padding(leading: headerInset, bottom: 5, trailing: pageInset)
 }
 
 component TextBottom(text) {
-    Text(text).font(.caption).color(.listGray).markdown().padding(leading: 34, top: 5, trailing: 20)
+    Text(text).font(.caption).color(.listGray).markdown().padding(leading: headerInset, top: 5, trailing: pageInset)
 }
 
 component RightRow(id, title, count, on, enabled, sub) {
@@ -120,7 +120,7 @@ component RightRow(id, title, count, on, enabled, sub) {
         }
         Spacer()
         HStack(spacing: 0) { Toggle(value: on).offTint("red").disabledTint("secondary@0.6").disabled(!enabled) }.onTap { if !enabled { emit("disabled", id) } else if sub { emit("rightGroup", id) } else { emit("right", id) } }.id(id + ".switch")
-    }.padding(h: 14).frame(height: 40).fillWidth().pressColor(.highlight).disabled(!enabled).onTap { if !enabled { emit("disabled", id) } else if sub { emit("expand", id) } else { emit("right", id) } }.id(id)
+    }.padding(h: rowInset).frame(height: listRowHeight).fillWidth().pressColor(.highlight).disabled(!enabled).onTap { if !enabled { emit("disabled", id) } else if sub { emit("expand", id) } else { emit("right", id) } }.id(id)
 }
 
 component SubRightRow(id, title, on, enabled) {
@@ -128,7 +128,7 @@ component SubRightRow(id, title, on, enabled) {
         HStack(spacing: 0) { Checkbox(selected: on).opacity(enabled ? 1 : 0.7); Spacer() }.padding(top: 2).frame(width: 38)
         RowTitle(text: title, enabled: enabled)
         Spacer()
-    }.padding(h: 14).frame(height: 40).fillWidth().pressColor(.highlight).disabled(!enabled).onTap { if enabled { emit("right", id) } else { emit("disabled", id) } }.id("sub." + id)
+    }.padding(h: rowInset).frame(height: listRowHeight).fillWidth().pressColor(.highlight).disabled(!enabled).onTap { if enabled { emit("right", id) } else { emit("disabled", id) } }.id("sub." + id)
 }
 
 component AdminRow(avatar, title, status, statusColor) {

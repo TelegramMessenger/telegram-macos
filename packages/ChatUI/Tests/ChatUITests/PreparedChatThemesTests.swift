@@ -196,6 +196,20 @@ final class PreparedChatThemesTests: XCTestCase {
         XCTAssertNil(cachedBackground(wallpaper.wallpaper, palette: whitePalette, size: NSSize(width: 1040, height: 1580)))
     }
 
+    func testRebuildingPeerWallpaperAfterCacheEvictionKeepsTheDisplayedImage() {
+        let base = Self.presentation()
+        let representation = TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 640, height: 480), resource: LocalFileMediaResource(fileId: 873821), progressiveSizes: [], immediateThumbnailData: nil)
+        let wallpaper = ThemeWallpaper(wallpaper: .custom(representation, blurred: false), associated: nil)
+        let displayed = NSImage(size: NSSize(width: 12, height: 10))
+        let mode = TableBackgroundMode.background(image: displayed, intensity: nil, colors: nil, rotation: nil, metadata: nil)
+        cacheBackground(wallpaper.wallpaper, palette: base.colors, size: base.backgroundSize, background: mode, scaleFactor: base.scaleFactor)
+        let first = base.withUpdatedWallpaper(wallpaper)
+        XCTAssertEqual(first.controllerBackgroundMode, mode)
+        purgeImageCachesForMemoryPressure()
+        let next = base.withUpdatedWallpaper(wallpaper, retainingBackgroundFrom: first)
+        XCTAssertEqual(next.controllerBackgroundMode, mode)
+    }
+
     func testEmoticonBackgroundUsesItsCurrentThemeList() {
         let base = Self.presentation()
         let wallpaper = ThemeWallpaper(wallpaper: .emoticon("🎨"), associated: nil)

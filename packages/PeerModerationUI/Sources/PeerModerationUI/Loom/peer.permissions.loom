@@ -118,7 +118,7 @@ component PermissionRow(p) {
         Toggle(value: p.selected).controlled().id(p.id + ".switch")
             .tint(p.enabled ? "accent" : "accent@0.6").offTint(p.enabled ? "red" : "red@0.6")
             .offset(y: -1).onChange { emit("requestPermission", p.id, p.enabled) }
-    }.padding(h: 14).frame(height: 40).fillWidth().pressColor(.highlight).id(p.id)
+    }.padding(h: rowInset).frame(height: listRowHeight).fillWidth().pressColor(.highlight).id(p.id)
         .onTap {
             if p.reveal { emit("reveal", p.id) } else { emit("requestPermission", p.id, p.enabled) }
         }

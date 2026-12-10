@@ -12,14 +12,64 @@ enum AIAssistantConfirmWidget {
         case expired
     }
 
-    static func data(_ confirmation: LocalAgentConfirmation, state: State, expires: Int32? = nil) -> String {
+    static func data(_ confirmation: LocalAgentConfirmation, state: State, expires: Int32? = nil, always stored: LocalAgentAlwaysStored? = nil) -> String {
+        let always = stored ?? LocalAgentAlwaysStored.of(confirmation)
         return AIAssistantWidgetData.fit(trimming: confirmation.text) { text in
             var object: [String: Any] = ["title": String(confirmation.title.prefix(80)), "text": text, "action": String(confirmation.actionTitle.prefix(24)), "state": state.rawValue]
             if state == .pending, let expires {
                 object["expires"] = Int(expires)
             }
+            if state == .pending, let label = always?.offer?.label {
+                object["always"] = label
+            }
+            if state == .pending, let once = always?.once {
+                object["once"] = once.text
+            }
+            if state == .pending, let reset = always?.reset {
+                object["reset"] = reset.text
+            }
             return object
         }
+    }
+
+    static let alwaysRequest = prefix + "always"
+
+    static func isAlways(_ data: String) -> Bool {
+        return data == alwaysRequest
+    }
+
+    static let dictatorRequest = prefix + "dictator"
+
+    static var dictatorButton: ChatAssistantCard.Button {
+        return .init(L.aiAssistant.setupStageOpenDictator, request: dictatorRequest)
+    }
+
+    static func card(for draft: AIAssistantRecord.Draft, sending: Bool, always: LocalAgentAlwaysStored? = nil) -> ChatAssistantCard {
+        let status: String
+        var buttons: [ChatAssistantCard.Button] = []
+        switch draft.state {
+        case .pending where sending:
+            status = L.aiAssistant.chatContentsSending
+        case .pending:
+            status = L.aiAssistant.builtInCardConfirmWaiting
+            buttons = [.init(L.alert.cancel, request: prefix + "no"), .init(draft.action, request: prefix + "yes")]
+            if let label = always?.offer?.label {
+                buttons.append(.init(label, request: alwaysRequest))
+            }
+            if always?.reset != nil {
+                buttons.append(dictatorButton)
+            }
+        case .sent:
+            status = draft.scheduled == true ? L.aiAssistant.chatContentsScheduled : L.aiAssistant.chatContentsSent
+        case .declined:
+            status = L.aiAssistant.chatContentsNotSent
+        case .expired:
+            status = L.aiAssistant.chatContentsExpired
+        case .opened:
+            status = L.aiAssistant.chatContentsInChat
+        }
+        let notes = draft.state == .pending ? [always?.once?.text, always?.reset?.text].compactMap { $0 }.joined(separator: "\n\n") : ""
+        return ChatAssistantCard(.confirm, badge: "✉", title: L.aiAssistant.chatContentsToChat(draft.chat), subtitle: status, body: notes, buttons: buttons)
     }
 
     static func clock(_ data: [String: Any]) -> ChatAssistantCard.Clock? {
@@ -50,7 +100,7 @@ enum AIAssistantConfirmWidget {
             return nil
         }
         switch data.dropFirst(prefix.count) {
-        case "yes":
+        case "yes", "always":
             return true
         case "no":
             return false
@@ -81,6 +131,9 @@ body { margin: 0; font: 14px/1.35 -apple-system, system-ui, sans-serif; color: v
 .button { flex: 1; text-align: center; padding: 8px 10px; border-radius: 10px; font-weight: 600; cursor: pointer; }
 .cancel { background: var(--tg-theme-bg-color); color: var(--tg-theme-text-color); }
 .ok { background: var(--tg-theme-button-color); color: var(--tg-theme-button-text-color); }
+.always { flex-basis: 100%; background: var(--tg-theme-bg-color); color: var(--tg-theme-link-color); }
+.actions { flex-wrap: wrap; }
+.once { margin-top: 8px; color: var(--tg-theme-hint-color); font-size: 12px; }
 .button.busy { opacity: .5; }
 .result { display: none; margin-top: 12px; color: var(--tg-theme-hint-color); font-size: 13px; }
 .card:not(.pending) .actions { display: none; }
@@ -97,9 +150,11 @@ body { margin: 0; font: 14px/1.35 -apple-system, system-ui, sans-serif; color: v
     </div>
   </div>
   <div id="text" class="text"></div>
+  <div id="once" class="once"></div>
   <div class="actions">
     <div id="cancel" class="button cancel">Cancel</div>
     <div id="ok" class="button ok"></div>
+    <div id="always" class="button always"></div>
   </div>
   <div id="result" class="result"></div>
 </div>
@@ -119,6 +174,12 @@ function render() {
   document.getElementById('title').textContent = state.title;
   document.getElementById('text').textContent = state.text;
   document.getElementById('ok').textContent = state.action;
+  var always = document.getElementById('always');
+  always.textContent = state.always || '';
+  always.style.display = state.always ? '' : 'none';
+  var once = document.getElementById('once');
+  once.textContent = state.once || '';
+  once.style.display = state.once ? '' : 'none';
   var badge = document.getElementById('badge');
   var kicker = document.getElementById('kicker');
   var result = document.getElementById('result');
@@ -140,18 +201,20 @@ function render() {
     busy = false;
     document.getElementById('ok').className = 'button ok';
     document.getElementById('cancel').className = 'button cancel';
+    always.className = 'button always';
   }
 }
 
 function answer(value) {
   if (busy) return;
   busy = true;
-  document.getElementById(value === 'yes' ? 'ok' : 'cancel').className += ' busy';
+  document.getElementById(value === 'yes' ? 'ok' : (value === 'always' ? 'always' : 'cancel')).className += ' busy';
   TelegramWidget.request('confirm:' + value).then(function () {}, function () { busy = false; render(); });
 }
 
 document.getElementById('ok').addEventListener('click', function () { answer('yes'); });
 document.getElementById('cancel').addEventListener('click', function () { answer('no'); });
+document.getElementById('always').addEventListener('click', function () { answer('always'); });
 TelegramWidget.onEvent('chatDataChanged', render);
 render();
 TelegramWidget.ready();

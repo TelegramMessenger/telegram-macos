@@ -20,8 +20,7 @@ struct WidgetCarouselLoomLibrary {
     }
 
     static func make<Context: AccountContextProtocol>(context: Context, leading: [ViewController]) -> Self {
-        let leadingNames = leading.indices.map { "widgetCarousel:leading:\($0)" }
-        var cards = Dictionary(uniqueKeysWithValues: zip(leadingNames, leading))
+        var cards: [String: ViewController] = [:]
         cards["widgetCarousel:appearance"] = WidgetAppearanceController(context)
         if includesAppIcon {
             cards["widgetCarousel:appIcon"] = WidgetAppIconController(context)
@@ -30,7 +29,16 @@ struct WidgetCarouselLoomLibrary {
         cards["widgetCarousel:recentPeers"] = WidgetRecentPeersLoomController(context)
 
         func loadCard(_ name: String) -> ViewController? {
-            guard let card = cards[name] else { return nil }
+            let prefix = "widgetCarousel:leading:"
+            let card: ViewController?
+            if name.hasPrefix(prefix) {
+                let suffix = name.dropFirst(prefix.count)
+                guard let index = Int(suffix), suffix == String(index), leading.indices.contains(index) else { return nil }
+                card = leading[index]
+            } else {
+                card = cards[name]
+            }
+            guard let card else { return nil }
             card.bar = .init(height: 0)
             card.loadViewIfNeeded(NSRect(x: 0, y: 0, width: 320, height: 320))
             return card
@@ -47,7 +55,7 @@ struct WidgetCarouselLoomLibrary {
         }
         return Self(
             state: [
-                "leadingCards": .list(leadingNames.map(Value.string)),
+                "leadingCardCount": .int(leading.count),
                 "includesAppIcon": .bool(includesAppIcon),
             ],
             libraries: libraries,

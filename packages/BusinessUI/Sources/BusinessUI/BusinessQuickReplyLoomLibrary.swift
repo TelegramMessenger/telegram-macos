@@ -6,11 +6,11 @@ import SwiftSignalKit
 import TelegramContext
 import Localization
 import TelegramTheme
+import PeerAvatarHooks
+import FeatureNavigation
 import InputDataUI
 import InputView
 import InlineStickerLayer
-import MessageTextUtils
-import ShortPeerRow
 import LoomCore
 import LoomTelegram
 
@@ -44,8 +44,8 @@ public enum BusinessQuickReplyLoomLibrary {
         return libraries
     }
 
-    public static func images(context: any AccountContextProtocol) -> LoomPeerAvatars {
-        let avatars = LoomPeerAvatars(account: context.account, fallback: (context as? LoomUIContextProviding)?.loomImages, placeholderFont: { _ in .avatar(10) })
+    public static func images(context: any AccountContextProtocol) -> any FeaturePeerAvatarSource {
+        let avatars = FeaturePeerAvatars.make(account: context.account, fallback: (context as? LoomUIContextProviding)?.loomImages, placeholderFont: { _ in .avatar(10) })
         if let peer = context.myPeer {
             avatars.update([peer])
         }
@@ -133,7 +133,8 @@ private final class QuickRepliesStore {
         let configured = context.appConfiguration.getGeneralValue("quick_replies_limit", orElse: 20)
         let limit = BusinessQuickReplyLoomLibrary.limit(items.map(\.shortcut), configured: configured)
         let rows: [Value] = items.map { item in
-            let text = chatListText(account: context.account, for: item.topMessage._asMessage())
+            let topMessage = item.topMessage._asMessage()
+            let text = AppActions.perform(.featureChatListMessagePreview, context, topMessage) ?? NSAttributedString(string: topMessage.text)
             return .record([
                 "id": .string(item.shortcut),
                 "spans": BusinessQuickReplyLoomLibrary.spans(shortcut: item.shortcut, text: text),
@@ -143,7 +144,7 @@ private final class QuickRepliesStore {
         return .record([
             "ready": .bool(true),
             "limit": .int(limit),
-            "avatar": .string(LoomPeerAvatars.name(context.peerId)),
+            "avatar": .string(FeaturePeerAvatars.name(context.peerId)),
             "items": .list(rows),
         ])
     }

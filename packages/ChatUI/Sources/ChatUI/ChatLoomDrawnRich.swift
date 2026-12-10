@@ -549,6 +549,7 @@ enum ChatLoomDrawnGeneratedImages {
     private static var order: [String] = []
     private static var names: [ObjectIdentifier: String] = [:]
     private static var next = 0
+    private static let lock = NSLock()
 
     static func handles(_ name: String) -> Bool {
         name.hasPrefix(prefix)
@@ -556,6 +557,8 @@ enum ChatLoomDrawnGeneratedImages {
 
     static func name(_ image: CGImage) -> String {
         let id = ObjectIdentifier(image)
+        lock.lock()
+        defer { lock.unlock() }
         if let name = names[id], let stored = images[name], stored === image { return name }
         next += 1
         let name = prefix + String(next)
@@ -570,7 +573,9 @@ enum ChatLoomDrawnGeneratedImages {
     }
 
     static func image(_ name: String) -> CGImage? {
-        images[name]
+        lock.lock()
+        defer { lock.unlock() }
+        return images[name]
     }
 
     static func element(_ id: String, _ image: CGImage, _ frame: CGRect, mode: String = "stretch") -> ChatLoomDrawnElement {

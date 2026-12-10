@@ -6,7 +6,7 @@ meta acceptsFocus = false
 meta structuralAnimation = 0
 meta verifyChip = 1
 
-state data = ["w": 0, "h": 40, "ready": false, "spans": [], "label": "", "nameW": 0, "nameH": 0] from peerActions.state()
+state data = ["w": 0, "h": 40, "chip": nil] from peerActions.state()
 
 func chipH() = 26
 func avatarSize() = 26
@@ -14,11 +14,13 @@ func stickerSize() = 20
 func stickerX() = avatarSize() + 6
 func nameX() = stickerX() + stickerSize() + 2
 func chipW(d) = avatarSize() + 10 + d.nameW + stickerSize() + 10
-func chipX(d) = round((d.w - chipW(d)) / 2)
+func chipX(width, chip) = round((width - chipW(chip)) / 2)
 func nameY(d) = round((chipH() - d.nameH) / 2) - 1
+func nameSpans(chip) = chip.nameGeneration == nil ? [] : [["host": "name", "gen": chip.nameGeneration, "text": chip.title]]
 
 ZStack(alignment: .topLeading) {
-    if data.ready {
+    let chip = data.chip
+    if chip != nil {
         ZStack(alignment: .topLeading) {
             Spacer()
                 .frame(width: avatarSize(), height: avatarSize())
@@ -27,18 +29,18 @@ ZStack(alignment: .topLeading) {
                 .frame(width: stickerSize(), height: stickerSize())
                 .margin(leading: stickerX(), top: round((chipH() - stickerSize()) / 2))
                 .id("emoji")
-            Text(spans: data.spans)
+            Text(spans: nameSpans(chip))
                 .font(size: 14, weight: "regular")
                 .lineLimit(1)
-                .frame(width: data.nameW, height: data.nameH)
-                .margin(leading: nameX(), top: nameY(data))
+                .frame(width: chip.nameW, height: chip.nameH)
+                .margin(leading: nameX(), top: nameY(chip))
                 .accessibility(role: "none")
                 .id("name")
         }
-            .frame(width: chipW(data), height: chipH())
+            .frame(width: chipW(chip), height: chipH())
             .cornerRadius(chipH() / 2).clip()
-            .accessibility(data.label, role: "text")
-            .margin(leading: chipX(data))
+            .accessibility(chip.title, role: "text")
+            .margin(leading: chipX(data.w, chip))
             .id("chip")
     }
 }.frame(width: data.w, height: data.h)

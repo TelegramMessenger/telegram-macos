@@ -1,5 +1,6 @@
 import Cocoa
 import AlertsUI
+import LockdownDialogs
 import LoomCore
 import TGUIKit
 import SwiftSignalKit
@@ -78,6 +79,8 @@ extension NewsFeedModel {
             self?.chooseFeedback(post, choice: choice)
         })
         arguments.recordReadActivity = { [weak self] in self?.trackNewsReading(activity: true) }
+        arguments.undoFeedbackMorph = { [weak self] post in self?.undoFeedback(post, appears: false) }
+        arguments.hideFromForYou = { [weak self] post in self?.hideFromForYou(post) }
         arguments.expandText = { [weak self] post in
             self?.updateState { value in var state = value; state.expandedText.insert(post.identity); return state }
         }

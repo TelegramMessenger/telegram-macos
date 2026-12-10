@@ -1,0 +1,158 @@
+title ""
+meta presentation = "modal"
+meta button = "Gift.Market.ShowResults"
+meta buttonState = "button"
+meta returnKey = "primary"
+meta buttonHeight = 50
+meta titleState = "title"
+meta closeButton = true
+meta headerActive = true
+meta width = 380
+meta height = 520
+meta modalBackground = "background"
+meta background = "background"
+meta analytics = "gifts.marketplace.picker"
+
+import ui
+
+state kind = ""
+state title = ""
+state items = []
+state checked = []
+state limit = 0
+state price = false
+state glass = false
+state ink = ""
+state query = ""
+state byPrice = false
+state initial = []
+state started = false
+state button = ["title": "", "enabled": true]
+
+func allIds() = map(items, item => item.id)
+func allChecked() = count(checked) == count(items)
+func changed() = count(checked) != count(initial) || any(checked, id => !contains(initial, id))
+func matches(item) = trim(query) == "" || contains(lower(item.name), lower(trim(query)))
+func visible() = byPrice
+    ? sortBy(filter(items, item => matches(item)), item => item.floorStars ?? 0)
+    : sortBy(filter(items, item => matches(item)), item => -item.count)
+func tenths(permille) = parseInt(permille / 10)
+func rarityText(item) = item.rarityKind == "permille"
+    ? (item.rarity == 0 ? "<0.1%" : (item.rarity == tenths(item.rarity) * 10 ? "\(tenths(item.rarity))%" : "\(tenths(item.rarity)).\(item.rarity - tenths(item.rarity) * 10)%"))
+    : (item.rarityKind == "" ? "" : l10n("Gift.Unique.Rarity.\(item.rarityKind)"))
+
+on appear() {
+    if !started {
+        started = true
+        button = ["title": l10n("Gift.Market.ShowResults"), "enabled": true]
+        if count(checked) == 0 { checked = allIds() }
+        initial = checked
+    }
+}
+
+on toggle(id) {
+    checked = contains(checked, id) ? filter(checked, item => item != id) : checked + [id]
+}
+
+on selectAll() { checked = allChecked() ? [] : allIds() }
+on reset() { checked = initial }
+on sortPrice() { byPrice = !byPrice }
+
+on pill(id) {
+    if id == "reset" { emit("reset") }
+    if id == "selectAll" { emit("selectAll") }
+    if id == "sortPrice" { emit("sortPrice") }
+}
+
+on primary() {
+    let picked = count(checked)
+    let everything = picked == 0 || picked == count(items)
+    if !everything && limit > 0 && picked > limit {
+        ui.toast(l10n("Gift.Market.CollectionsLimit", limit))
+    } else {
+        ui.done(everything ? [] : checked)
+    }
+}
+
+component PillContent(icon, check, label) {
+    HStack(spacing: 6) {
+        if icon != "" {
+            Image(icon).frame(width: 16, height: 16)
+        } else {
+            Checkbox(selected: check).frame(width: 18, height: 18)
+        }
+        Text(label).font(size: 13, weight: .medium).color(.text).lineLimit(1)
+    }.pixelCenter("round").padding(leading: 10, trailing: 12).frame(height: 32)
+}
+
+component Pill(id, icon = "", check = false, label) {
+    Button {
+        if glass {
+            PillContent(icon: icon, check: check, label: label).glass(radius: 16, tintAlpha: 0.4)
+        } else {
+            PillContent(icon: icon, check: check, label: label).background(.card).cornerRadius(16, curve: "continuous").clip()
+        }
+    }.id(id).pressScale(1.03).pressOpacity(1).accessibility(label, role: "button").onTap { emit("pill", id) }
+}
+
+component RarityBadge(text) {
+    Text(text).font(size: 11, weight: .medium).color(.accent).lineLimit(1)
+        .padding(h: 5, v: 1).background(color(.accent, 0.12)).cornerRadius(7, curve: "continuous")
+}
+
+component PickerRow(item, last) {
+    let on = contains(checked, item.id)
+    let rarity = rarityText(item)
+    let sale = l10n("Gift.Market.OnSale", item.countText)
+    VStack(spacing: 0) {
+        HStack(spacing: 0) {
+            Checkbox(selected: on).frame(width: 22, height: 22)
+            Spacer().frame(width: 12)
+            Image(item.image ?? "").frame(width: 36, height: 36).accessibility(role: "none")
+            Spacer().frame(width: 12)
+            VStack(spacing: 2, alignment: .leading) {
+                HStack(spacing: 6) {
+                    Text(item.name).font(size: 14, weight: .medium).color(.text).lineLimit(1)
+                    if rarity != "" { RarityBadge(text: rarity) }
+                }
+                Text(sale).font(size: 12).color(.secondary).lineLimit(1)
+            }
+            Spacer()
+            if item.floor != nil {
+                HStack(spacing: 3) {
+                    Image("marketplaceIcon:balanceStar").frame(width: 13, height: 13).accessibility(role: "none")
+                    Text(item.floor).font(size: 13, weight: .medium).color(.text).lineLimit(1)
+                }.padding(leading: 8)
+            }
+        }.padding(h: 14).frame(height: 58).fillWidth()
+        if !last { Divider().padding(leading: 96) }
+    }.fillWidth().pressColor("highlight").id("item.\(item.id)")
+        .accessibility(item.name, role: "checkBox", value: rarity == "" ? sale : "\(rarity), \(sale)", selected: on)
+        .onTap { emit("toggle", item.id) }
+}
+
+component PickerBody() {
+    let rows = visible()
+    VStack(spacing: 0) {
+        HStack(spacing: 0) {
+            SearchField(l10n("SearchField.Search"), text: $query).id("search").fillWidth().background(.card)
+        }.padding(leading: 14, top: 6, bottom: 12, trailing: 14).fillWidth()
+        HStack(spacing: 10) {
+            if changed() { Pill(id: "reset", icon: "marketplaceIcon:reset:\(ink)", label: l10n("Modal.Reset")) }
+            Pill(id: "selectAll", check: allChecked(), label: l10n("Gift.Marketplace.SelectAll"))
+            if price { Pill(id: "sortPrice", icon: "marketplaceIcon:value:\(ink)", label: l10n("Gift.Marketplace.Attr.Price")) }
+        }.justify(.center).padding(bottom: 14).fillWidth()
+        if count(rows) > 0 {
+            VStack(spacing: 0) {
+                for item, i in rows key item.id { PickerRow(item: item, last: i == count(rows) - 1) }
+            }.background(.card).cornerRadius(12, curve: "continuous").clip().margin(h: 14)
+        } else {
+            Text(l10n("Gift.Marketplace.EmptyFilters")).font(.body).color(.secondary).textAlign(.center).padding(v: 30).fillWidth()
+        }
+        Spacer().frame(height: 14)
+    }.fillWidth()
+}
+
+ScrollView {
+    PickerBody()
+}.background(.background).fillHeight()

@@ -119,6 +119,18 @@ final class ChatHeaderDocumentLayoutTests: XCTestCase {
         XCTAssertEqual(Set(bar.hitRegions.keys), ["edge", "pill"], legacy[0])
     }
 
+    func testPluginButtonGetsItsOwnGlassBubbleAndHitRegion() {
+        var bar = ChatHeaderDocumentBar()
+        bar.plugin = NSMakeRect(900, 12, 120, 40)
+        let record = bar.record(tint: .list([]), appearance: "", motion: .none)
+        let plugin = field(record, "plugin") ?? .null
+        XCTAssertEqual(field(plugin, "shown"), .bool(true))
+        XCTAssertEqual(field(plugin, "x")?.asDouble, 900)
+        XCTAssertEqual(field(plugin, "w")?.asDouble, 120)
+        XCTAssertEqual(bar.hitRegions["plugin"], NSMakeRect(900, 12, 120, 40))
+        XCTAssertEqual(field(field(ChatHeaderDocumentBar().record(tint: .list([]), appearance: "", motion: .none), "plugin") ?? .null, "shown"), .bool(false))
+    }
+
     func testStackedHeightsMatchTheReservedHeight() {
         let states: [ChatHeaderState] = [
             ChatHeaderState(main: .addContact(block: true, autoArchived: false)),
@@ -200,9 +212,10 @@ final class ChatHeaderDocumentLayoutTests: XCTestCase {
 
     func testBarModelKeepsTheLegacyClusterOrder() {
         let model = ChatHeaderBarModel()
-        XCTAssertEqual(model.visible, [.call, .forum, .search, .menu], "RightActionsCluster lays out call, forum, search, menu")
+        XCTAssertEqual(model.visible, [.call, .forum, .panel, .search, .menu], "RightActionsCluster lays out call, forum, the add-on side panel button next to search, search, menu")
         model.update(.call) { $0.hidden = true }
         model.update(.forum) { $0.hidden = true }
+        model.update(.panel) { $0.hidden = true }
         XCTAssertEqual(model.visible, [.search, .menu], "Hidden buttons leave the cluster")
         model.update(.search) { $0.label = "Search" }
         XCTAssertEqual(model.state(.search).label, "Search")

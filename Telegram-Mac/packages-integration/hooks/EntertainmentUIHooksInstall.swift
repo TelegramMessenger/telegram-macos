@@ -10,12 +10,15 @@ import TelegramContext
 import TelegramMediaUtils
 import ChatModeTypes
 import ChatUI
+import ChannelSettingsUI
 import EntertainmentUI
 import EmojiData
 import ForumSettingsUI
 import ImageCanvasUI
+import InputDataUI
 import TextRecognizing
 import FilePanels
+import PremiumStatusViews
 import PreviewSenderUI
 
 private func makeWholeStickerImage(_ image: CGImage) -> Signal<EntertainmentStickerImage?, NoError> {
@@ -37,7 +40,7 @@ private func makeWholeStickerImage(_ image: CGImage) -> Signal<EntertainmentStic
 
 func presentStickerImageEditor(context: any AccountContextProtocol, window: Window, analyticsContext: AnalyticsContext, journey: AnalyticsStickerJourney? = nil, doneMenu: ((EntertainmentStickerImage, @escaping () -> Void) -> [ContextMenuItem])?, completion: @escaping (EntertainmentStickerImage) -> Void) {
     let presentation = analyticsContext.beginPresentation()
-    filePanel(with: photoExts + ["webp"], allowMultiple: false, for: window, analyticsContext: analyticsContext, cancelled: { journey?.cancel() }, completion: { paths in
+    filePanel(with: photoExts + ["webp"], allowMultiple: false, for: window, presentation: filePanelPresentation(analyticsContext), cancelled: { journey?.cancel() }, completion: { paths in
         defer { withExtendedLifetime(presentation) {} }
         guard let paths else {
             journey?.discard()
@@ -148,6 +151,15 @@ func installEntertainmentUIHooks() {
     hooks.emojiPanelCategories = {
         return EmojiPanelStore.shared.panel().categories
     }
+    hooks.makeStickerPremiumPreview = { account in
+        StickerPremiumPreview(account: account)
+    }
+    hooks.makeStarsEffectLayer = { color, effectSize, frame in
+        let starsLayer = StarsEffectLayer()
+        starsLayer.frame = frame
+        starsLayer.update(color: color, size: effectSize)
+        return starsLayer
+    }
     EntertainmentUIHooks.install(hooks)
     AppActions.register(.forumMakeTopicEmojiPicker) { context, input in
         let (peerId, onPick) = input
@@ -168,5 +180,25 @@ func installEntertainmentUIHooks() {
             _ = interactions
             panel.setSelectedItem(.init(source: .custom(fileId), type: .normal))
         })
+    }
+    AppActions.register(.channelSettingsMakeReactionsEmojiPicker) { context, input in
+        let (peerId, initialIds, onPick) = input
+        let panel = EmojiesPanel()
+        panel.setSelectedItems(initialIds.map { .init(source: .custom($0), type: .normal) })
+        guard let created = EmojiesController(context, mode: .channelReactions, panel: panel) else { return nil }
+        let interactions = EntertainmentInteractions(.emoji, peerId: peerId)
+        interactions.sendAnimatedEmoji = { sticker, _, _, _, _ in
+            onPick(sticker)
+        }
+        panel.update(with: interactions, chatInteraction: ChatInteraction(chatLocation: .peer(peerId), context: context))
+        return ChannelReactionsEmojiPicker(controller: created, setSelectedIds: { ids in
+            _ = interactions
+            panel.setSelectedItems(ids.map { .init(source: .custom($0), type: .normal) })
+        })
+    }
+    AppActions.register(.channelSettingsMakeEmojiPackPreviewModal) { context, input in
+        let (reference, remove, onAdd) = input
+        let references: [StickerPackPreviewSource] = [.emoji(reference)]
+        return StickerPackPreviewModalController(context, peerId: nil, references: references, onAdd: onAdd, source: remove ? .removeGroupEmojiPack : .installGroupEmojiPack)
     }
 }

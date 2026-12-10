@@ -79,6 +79,27 @@ final class PluginSurfaceTests: XCTestCase {
         return window
     }
 
+    func testForegroundViewsRunEffectsUnderThePluginBudget() throws {
+        let (_, runtime) = try harness()
+        let panel = try runtime.open(try item(runtime, .floatingPanel), context: .floatingPanel(nil))
+        defer { panel.cancel() }
+        let view = try XCTUnwrap(panel.makeView(theme: .light, frame: CGRect(x: 0, y: 0, width: 300, height: 300)))
+        XCTAssertEqual(view.effectBudget, .plugin)
+        XCTAssertNil(view.effectBudget?.continuous, "panels run one-shot physics only")
+        let page = try runtime.open(try item(runtime, .page), context: .page(nil), gesture: runtime.userGesture(plugin: pluginID))
+        defer { page.cancel() }
+        let pageView = try XCTUnwrap(page.makeView(theme: .light, frame: CGRect(x: 0, y: 0, width: 300, height: 300)))
+        XCTAssertEqual(pageView.effectBudget, .pluginGame, "pages may run continuous game physics")
+        XCTAssertEqual(pageView.effectBudget?.continuous, .plugin)
+        XCTAssertTrue(LoomPluginPoint.tab.hostsGames)
+        XCTAssertTrue(LoomPluginPoint.emptyChat.hostsGames)
+        XCTAssertTrue(LoomPluginPoint.chatListMenu.hostsGames)
+        XCTAssertFalse(LoomPluginPoint.sidePanel.hostsGames)
+        XCTAssertFalse(LoomPluginPoint.floatingPanel.hostsGames)
+        XCTAssertFalse(LoomPluginPoint.modal.hostsGames)
+        XCTAssertFalse(LoomPluginPoint.widget.hostsGames)
+    }
+
     func testManifestDeclaresSurfacePermissions() throws {
         XCTAssertThrowsError(try LoomPluginPackage(files: files(grants: [:])))
         XCTAssertThrowsError(try LoomPluginPackage(files: files(grants: ["ui.page": true], entries: [
@@ -166,13 +187,14 @@ final class PluginSurfaceTests: XCTestCase {
         let surface = modal.surface
         surface.layoutSubtreeIfNeeded()
         XCTAssertEqual(surface.badgeText, "Plugin · Example")
-        XCTAssertNotNil(surface.chrome.element(id: "badge-icon"))
-        XCTAssertTrue(surface.subviews.last === surface.chrome)
-        XCTAssertLessThanOrEqual(surface.content.frame.maxY, surface.chrome.frame.minY)
+        let chrome = try XCTUnwrap(surface.chrome)
+        XCTAssertNotNil(chrome.element(id: "badge-icon"))
+        XCTAssertTrue(surface.subviews.last === chrome)
+        XCTAssertLessThanOrEqual(surface.content.frame.maxY, chrome.frame.minY)
         XCTAssertEqual(surface.content.layer?.masksToBounds, true)
         XCTAssertTrue(surface.pluginView.superview === surface.content)
         surface.addSubview(NSView(frame: surface.bounds))
-        XCTAssertTrue(surface.subviews.last === surface.chrome)
+        XCTAssertTrue(surface.subviews.last === chrome)
         XCTAssertLessThanOrEqual(modal.window.frame.width, LoomPluginModal.maximum.width + 1)
         XCTAssertEqual(modal.window.frame.midX, parent.frame.midX, accuracy: 1)
         XCTAssertTrue(modal.window.parent === parent)
@@ -182,8 +204,19 @@ final class PluginSurfaceTests: XCTestCase {
         now += 2
         interface.present(try item(runtime, .page), context: .page(nil))
         let page = try XCTUnwrap(pushed)
-        XCTAssertEqual(page.view.badgeText, "Plugin · Example")
-        XCTAssertTrue(page.view.subviews.last === page.view.chrome)
+        XCTAssertNil(page.view.chrome, "a page shows the host's navigation bar instead of its own chrome row")
+        page.view.layoutSubtreeIfNeeded()
+        XCTAssertEqual(page.view.content.frame, page.view.bounds)
+        let badge = try XCTUnwrap(page.badge)
+        badge.updateNow()
+        XCTAssertEqual(badge.element(id: "badge-text")?.style.text, "Example")
+        XCTAssertNotNil(badge.element(id: "badge-icon"))
+        XCTAssertFalse(badge.isDescendant(of: page.view), "the badge is app-drawn outside the plugin's clipped view")
+        var details: String?
+        interface.showDetails = { details = $0 }
+        let pill = try XCTUnwrap(badge.element(id: "badge"))
+        badge.runtime.perform(action: try XCTUnwrap(pill.style.onTap), on: pill, directInput: true)
+        XCTAssertEqual(details, pluginID, "tapping the badge opens the plugin's details")
     }
 
     func testRevocationDisableAndRemovalCloseOpenSurfaces() throws {
@@ -288,6 +321,7 @@ final class PluginSurfaceTests: XCTestCase {
         XCTAssertEqual(modal.surface.badgeText, "Plugin · Quick Notes")
         XCTAssertEqual(modal.surface.pluginView.element(id: "preview")?.style.text, "Buy milk")
         XCTAssertEqual(pushed?.title, "All Notes")
-        XCTAssertEqual(pushed?.view.badgeText, "Plugin · Quick Notes")
+        pushed?.badge?.updateNow()
+        XCTAssertEqual(pushed?.badge?.element(id: "badge-text")?.style.text, "Quick Notes")
     }
 }

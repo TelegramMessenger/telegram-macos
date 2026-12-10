@@ -1,0 +1,46 @@
+title "News.Settings.TranslateTo"
+
+import newsSettings
+import ui
+
+state selected = []
+state multiple = false
+state excluded = []
+state query = ""
+
+func languages() = filter(newsSettings.languages(), l => !contains(excluded, l.code))
+
+func needle() = lower(trim(query))
+
+func shown() = needle() == "" ? languages() : filter(languages(), l => contains(lower(l.title), needle()) || contains(lower(l.code), needle()))
+
+func pick(code) = multiple ? (contains(selected, code) ? filter(selected, c => c != code) : selected + [code]) : [code]
+
+on open(id) {
+    if id == "done" {
+        ui.done(selected)
+    } else {
+        let match = filter(languages(), l => "lang_\(l.code)" == id)
+        if count(match) > 0 {
+            selected = pick(match[0].code)
+            if !multiple {
+                ui.done(selected)
+            }
+        }
+    }
+}
+
+Screen {
+    SectionGap()
+    Card { SearchRow(text: $query, id: "search", placeholder: l10n("SearchField.Search")) }
+    SectionGap()
+    Card {
+        for l in slice(shown(), 0, 150) key l.code {
+            Row(id: "lang_\(l.code)") { RowTitle(text: l.title); Spacer(); RowCheck(on: contains(selected, l.code)) }
+        }
+    }
+    if multiple {
+        SectionGap()
+        Card { ActionRow(title: l10n("News.Settings.Done"), id: "done") }
+    }
+}

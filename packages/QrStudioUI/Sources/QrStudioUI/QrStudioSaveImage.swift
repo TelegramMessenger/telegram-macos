@@ -3,7 +3,8 @@ import AppAnalytics
 import AppKit
 import ImageIO
 import TGUIKit
-import FilePanels
+import FilePanelHooks
+import InputDataUI
 
 func qrStudioWriteTemporaryImage(_ image: CGImage, name: String = "qr-code.jpg") -> URL? {
     let url = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent(name)
@@ -25,7 +26,7 @@ func qrStudioSaveImage(_ image: CGImage, window: NSWindow, suggestedName: String
         return
     }
     let name = (suggestedName as NSString).pathExtension.isEmpty ? suggestedName + ".jpg" : suggestedName
-    savePanel(file: url.path, ext: "jpg", for: window, defaultName: name, analyticsContext: analyticsContext, completion: { path in
+    FeatureFilePanelsHooks.savePanel(file: url.path, ext: "jpg", for: window, defaultName: name, analyticsContext: analyticsContext, completion: { path in
         guard let path = path else {
             return
         }

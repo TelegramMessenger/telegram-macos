@@ -1,0 +1,11 @@
+{
+  "state": {"heading": "Uninstall Weather Widget?", "detail": "The plugin and its stored data will be removed from this account.", "primary": "Uninstall", "destructive": true, "grants": []},
+  "width": 380,
+  "height": 260,
+  "scenarios": {
+    "permission": {"state": {"heading": "Allow Weather Widget to read chats?", "detail": "The plugin asked for a permission.", "primary": "Save", "destructive": false, "grants": [
+      {"id": "chats.read", "title": "Read chats", "explanation": "See the list of your chats and their titles.", "reason": "Telegram: Shows the weather for the cities you chat about.", "allowed": false}
+    ]}},
+    "dark": {"theme": "dark"}
+  }
+}

@@ -1,0 +1,415 @@
+{
+  "width": 620,
+  "height": 1050,
+  "state": {
+    "data": {
+      "accentBubbles": false,
+      "activeCloud": null,
+      "activeParent": "dayClassic",
+      "backdrop": 4294967295,
+      "background": {"color": 4293914611, "kind": "color", "palette": 4294967295},
+      "bubbled": false,
+      "cloudThemes": [],
+      "currentAccent": 4280582604,
+      "currentHSB": {"brightness": 0.8, "hue": 206.7857142857143, "saturation": 0.823529411764706},
+      "customAccent": false,
+      "dark": false,
+      "dock": [],
+      "dockSelection": null,
+      "families": ["system", "rounded", "serif", "monospaced", "helveticaNeue", "avenirNext"],
+      "fontFamily": "system",
+      "fontSize": 13,
+      "localThemes": {
+        "day": {"creator": null, "id": "day", "parent": "day"},
+        "dayClassic": {"creator": null, "id": "dayClassic", "parent": "dayClassic"},
+        "monochrome": {"creator": null, "id": "monochrome", "parent": "monochrome"},
+        "nightAccent": {"creator": null, "id": "nightAccent", "parent": "nightAccent"},
+        "system": {"creator": null, "id": "system", "parent": "system"}
+      },
+      "nameColor": "appearance.nameColor:1",
+      "nameColorWidth": 24,
+      "paletteAccents": [
+        {
+          "color": 4280582604,
+          "hsb": {"brightness": 0.8, "hue": 206.7857142857143, "saturation": 0.823529411764706},
+          "messages": [4292671686, 4292671686]
+        },
+        {
+          "color": 4284128809,
+          "hsb": {"brightness": 0.6196078431372549, "hue": 94.87179487179486, "saturation": 0.7405063291139241},
+          "messages": [4292671686, 4292671686]
+        },
+        {
+          "color": 4294268803,
+          "hsb": {"brightness": 0.9607843137254902, "hue": 343.2911392405063, "saturation": 0.6448979591836734},
+          "messages": [4292277759, 4292277759]
+        },
+        {
+          "color": 4286472165,
+          "hsb": {"brightness": 0.8980392156862745, "hue": 253.88059701492537, "saturation": 0.5851528384279476},
+          "messages": [4294304511, 4294304511]
+        },
+        {
+          "color": 4294926249,
+          "hsb": {"brightness": 1, "hue": 332.25, "saturation": 0.6274509803921569},
+          "messages": [4294964439, 4294964439]
+        },
+        {
+          "color": 4279867762,
+          "hsb": {"brightness": 0.6, "hue": 161.71875, "saturation": 0.8366013071895425},
+          "messages": [4294966983, 4294966983]
+        },
+        {
+          "color": 4278230766,
+          "hsb": {"brightness": 0.9333333333333333, "hue": 200.16806722689077, "saturation": 1},
+          "messages": [4287954937, 4287954937]
+        }
+      ],
+      "paletteName": "dayClassic",
+      "parent": "dayClassic",
+      "premium": false,
+      "presentationTheme": null,
+      "preview": 1,
+      "ready": true,
+      "ring": 4294967295,
+      "saturation": 1,
+      "scheduled": false,
+      "systemBased": false,
+      "tint": null,
+      "triedMonochrome": false,
+      "cloudSettings": [],
+      "presentationSettings": null
+    },
+    "monochromeFirst": true
+  },
+  "scenarios": {
+    "dark": {
+      "state": {
+        "data": {
+          "activeParent": "monochromeDark",
+          "backdrop": 4279637526,
+          "background": {"color": 4279374354, "palette": 4280032284},
+          "cloudThemes": [
+            {
+              "cached": null,
+              "creator": false,
+              "hasFile": false,
+              "id": "c20",
+              "title": "Hidden empty settings",
+              "hasSettings": true
+            }
+          ],
+          "currentAccent": 4293322470,
+          "currentHSB": {"brightness": 0.9019607843137255, "hue": 0, "saturation": 0},
+          "dark": true,
+          "fontSize": 18,
+          "localThemes": {"monochromeDark": {"creator": null, "id": "monochromeDark", "parent": "monochromeDark"}, "monochrome": null},
+          "paletteAccents": [],
+          "paletteName": "monochromeDark",
+          "parent": "monochromeDark",
+          "ring": 4280032284,
+          "cloudSettings": [{"id": "c20", "settings": [], "title": "Hidden empty settings"}]
+        },
+        "monochromeFirst": false
+      }
+    },
+    "loading": {
+      "state": {
+        "data": {
+          "activeParent": "system",
+          "backdrop": 4280163870,
+          "background": {"color": 4280032284, "palette": 4280821800},
+          "bubbled": true,
+          "customAccent": true,
+          "dark": true,
+          "fontSize": 20,
+          "nameColor": "",
+          "parent": "system",
+          "ready": false,
+          "paletteAccents": [],
+          "localThemes": null,
+          "cloudThemes": [],
+          "dock": []
+        },
+        "monochromeFirst": false
+      }
+    },
+    "longList": {
+      "state": {
+        "data": {
+          "cloudThemes": [
+            {"cached": false, "creator": false, "hasFile": false, "id": "c101", "title": "Theme 1"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c102", "title": "Theme 2"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c103", "title": "Theme 3"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c104", "title": "Theme 4"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c105", "title": "Theme 5"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c106", "title": "Theme 6"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c107", "title": "Theme 7"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c108", "title": "Theme 8"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c109", "title": "Theme 9"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c110", "title": "Theme 10"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c111", "title": "Theme 11"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c112", "title": "Theme 12"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c113", "title": "Theme 13"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c114", "title": "Theme 14"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c115", "title": "Theme 15"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c116", "title": "Theme 16"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c117", "title": "Theme 17"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c118", "title": "Theme 18"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c119", "title": "Theme 19"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c120", "title": "Theme 20"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c121", "title": "Theme 21"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c122", "title": "Theme 22"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c123", "title": "Theme 23"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c124", "title": "Theme 24"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c125", "title": "Theme 25"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c126", "title": "Theme 26"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c127", "title": "Theme 27"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c128", "title": "Theme 28"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c129", "title": "Theme 29"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c130", "title": "Theme 30"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c131", "title": "Theme 31"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c132", "title": "Theme 32"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c133", "title": "Theme 33"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c134", "title": "Theme 34"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c135", "title": "Theme 35"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c136", "title": "Theme 36"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c137", "title": "Theme 37"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c138", "title": "Theme 38"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c139", "title": "Theme 39"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c140", "title": "Theme 40"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c141", "title": "Theme 41"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c142", "title": "Theme 42"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c143", "title": "Theme 43"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c144", "title": "Theme 44"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c145", "title": "Theme 45"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c146", "title": "Theme 46"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c147", "title": "Theme 47"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c148", "title": "Theme 48"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c149", "title": "Theme 49"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c150", "title": "Theme 50"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c151", "title": "Theme 51"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c152", "title": "Theme 52"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c153", "title": "Theme 53"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c154", "title": "Theme 54"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c155", "title": "Theme 55"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c156", "title": "Theme 56"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c157", "title": "Theme 57"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c158", "title": "Theme 58"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c159", "title": "Theme 59"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c160", "title": "Theme 60"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c161", "title": "Theme 61"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c162", "title": "Theme 62"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c163", "title": "Theme 63"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c164", "title": "Theme 64"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c165", "title": "Theme 65"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c166", "title": "Theme 66"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c167", "title": "Theme 67"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c168", "title": "Theme 68"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c169", "title": "Theme 69"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c170", "title": "Theme 70"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c171", "title": "Theme 71"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c172", "title": "Theme 72"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c173", "title": "Theme 73"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c174", "title": "Theme 74"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c175", "title": "Theme 75"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c176", "title": "Theme 76"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c177", "title": "Theme 77"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c178", "title": "Theme 78"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c179", "title": "Theme 79"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c180", "title": "Theme 80"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c181", "title": "Theme 81"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c182", "title": "Theme 82"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c183", "title": "Theme 83"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c184", "title": "Theme 84"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c185", "title": "Theme 85"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c186", "title": "Theme 86"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c187", "title": "Theme 87"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c188", "title": "Theme 88"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c189", "title": "Theme 89"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c190", "title": "Theme 90"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c191", "title": "Theme 91"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c192", "title": "Theme 92"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c193", "title": "Theme 93"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c194", "title": "Theme 94"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c195", "title": "Theme 95"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c196", "title": "Theme 96"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c197", "title": "Theme 97"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c198", "title": "Theme 98"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c199", "title": "Theme 99"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c200", "title": "Theme 100"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c201", "title": "Theme 101"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c202", "title": "Theme 102"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c203", "title": "Theme 103"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c204", "title": "Theme 104"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c205", "title": "Theme 105"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c206", "title": "Theme 106"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c207", "title": "Theme 107"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c208", "title": "Theme 108"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c209", "title": "Theme 109"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c210", "title": "Theme 110"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c211", "title": "Theme 111"},
+            {"cached": false, "creator": false, "hasFile": false, "id": "c212", "title": "Theme 112"}
+          ]
+        }
+      }
+    },
+    "many": {
+      "state": {
+        "data": {
+          "accentBubbles": true,
+          "background": {"color": 4280501607},
+          "bubbled": true,
+          "cloudThemes": [
+            {
+              "cached": true,
+              "creator": true,
+              "hasFile": true,
+              "id": "c7",
+              "title": "\u0633\u0645\u0629 \u0627\u0644\u0645\u0633\u0627\u0621 \u0627\u0644\u0637\u0648\u064a\u0644\u0629 \u062c\u062f\u064b\u0627 \u0644\u0625\u0639\u062f\u0627\u062f\u0627\u062a \u0627\u0644\u0645\u0638\u0647\u0631 \u2014 \u0645\u0638\u0647\u0631 \u0645\u0638\u0647\u0631 \u0645\u0638\u0647\u0631 \u0645\u0638\u0647\u0631 \u0645\u0638\u0647\u0631 \u0645\u0638\u0647\u0631 \u0645\u0638\u0647\u0631 \u0645\u0638\u0647\u0631 \u0645\u0638\u0647\u0631 \u0645\u0638\u0647\u0631 \u0645\u0638\u0647\u0631 \u0645\u0638\u0647\u0631 \u0645\u0638\u0647\u0631 \u0645\u0638\u0647\u0631 \u0645\u0638\u0647\u0631 \u0645\u0638\u0647\u0631 \u0645\u0638\u0647\u0631 \u0645\u0638\u0647\u0631 "
+            },
+            {"cached": null, "creator": true, "hasFile": false, "id": "c13", "title": "Accent", "hasSettings": true},
+            {
+              "cached": null,
+              "creator": false,
+              "hasFile": false,
+              "id": "c20",
+              "title": "Hidden empty settings",
+              "hasSettings": true
+            },
+            {"cached": false, "creator": false, "hasFile": false, "id": "c5", "title": ""}
+          ],
+          "dock": [
+            {"fileName": "Default.icns", "local": true},
+            {"fileName": "Premium_\u0646\u062c\u0648\u0645.icns", "local": true},
+            {"fileName": null, "local": false},
+            {"fileName": "", "local": true},
+            {"fileName": ".icns", "local": true},
+            {"fileName": "Long_Icon_Name.icns", "local": true}
+          ],
+          "fontFamily": "rounded",
+          "fontSize": 16.8,
+          "localThemes": {"dayClassic": {"creator": true}},
+          "presentationTheme": {
+            "cached": null,
+            "creator": true,
+            "hasFile": false,
+            "id": "c9223372036854775807",
+            "title": "\u0633\u0645\u0629 \u0627\u0644\u0645\u0633\u0627\u0621 \u0627\u0644\u0637\u0648\u064a\u0644\u0629 \u062c\u062f\u064b\u0627 \u0644\u0625\u0639\u062f\u0627\u062f\u0627\u062a \u0627\u0644\u0645\u0638\u0647\u0631 \u2014 \u0645\u0638\u0647\u0631 \u0645\u0638\u0647\u0631 \u0645\u0638\u0647\u0631 \u0645\u0638\u0647\u0631 \u0645\u0638\u0647\u0631 \u0645\u0638\u0647\u0631 \u0645\u0638\u0647\u0631 \u0645\u0638\u0647\u0631 \u0645\u0638\u0647\u0631 \u0645\u0638\u0647\u0631 \u0645\u0638\u0647\u0631 \u0645\u0638\u0647\u0631 \u0645\u0638\u0647\u0631 \u0645\u0638\u0647\u0631 \u0645\u0638\u0647\u0631 \u0645\u0638\u0647\u0631 \u0645\u0638\u0647\u0631 \u0645\u0638\u0647\u0631 ",
+            "hasSettings": true
+          },
+          "scheduled": true,
+          "systemBased": true,
+          "cloudSettings": [
+            {
+              "id": "c13",
+              "settings": [{"base": 2, "color": 4289374890, "messages": []}, {"base": 0, "color": 4278340335, "messages": [4279383126]}],
+              "title": "Accent"
+            },
+            {"id": "c20", "settings": [], "title": "Hidden empty settings"}
+          ],
+          "presentationSettings": {
+            "id": "c9223372036854775807",
+            "settings": [{"base": 0, "color": 4292682308, "messages": [4289335603, 4294932360]}],
+            "title": "\u0633\u0645\u0629 \u0627\u0644\u0645\u0633\u0627\u0621 \u0627\u0644\u0637\u0648\u064a\u0644\u0629 \u062c\u062f\u064b\u0627 \u0644\u0625\u0639\u062f\u0627\u062f\u0627\u062a \u0627\u0644\u0645\u0638\u0647\u0631 \u2014 \u0645\u0638\u0647\u0631 \u0645\u0638\u0647\u0631 \u0645\u0638\u0647\u0631 \u0645\u0638\u0647\u0631 \u0645\u0638\u0647\u0631 \u0645\u0638\u0647\u0631 \u0645\u0638\u0647\u0631 \u0645\u0638\u0647\u0631 \u0645\u0638\u0647\u0631 \u0645\u0638\u0647\u0631 \u0645\u0638\u0647\u0631 \u0645\u0638\u0647\u0631 \u0645\u0638\u0647\u0631 \u0645\u0638\u0647\u0631 \u0645\u0638\u0647\u0631 \u0645\u0638\u0647\u0631 \u0645\u0638\u0647\u0631 \u0645\u0638\u0647\u0631 "
+          }
+        }
+      }
+    },
+    "missing": {
+      "state": {
+        "data": {
+          "activeCloud": "c-11",
+          "activeParent": "nightAccent",
+          "backdrop": 4279771693,
+          "background": {"color": 4279244832, "palette": 4279771693},
+          "cloudThemes": [{"cached": false, "creator": false, "hasFile": false, "id": "c5", "title": ""}],
+          "currentAccent": 4281247487,
+          "currentHSB": {"brightness": 1, "hue": 205.55023923444978, "saturation": 0.8196078431372549},
+          "dark": true,
+          "dock": [{"fileName": "Premium_\u0646\u062c\u0648\u0645.icns", "local": true}],
+          "dockSelection": "Premium_\u0646\u062c\u0648\u0645.icns",
+          "fontSize": 99,
+          "localThemes": {"monochromeDark": {"creator": null, "id": "monochromeDark", "parent": "monochromeDark"}, "monochrome": null},
+          "paletteAccents": [
+            {
+              "color": 4281247487,
+              "hsb": {"brightness": 1, "hue": 205.55023923444978, "saturation": 0.8196078431372549},
+              "messages": []
+            },
+            {
+              "color": 4294458188,
+              "hsb": {"brightness": 0.9725490196078431, "hue": 354.6031746031746, "saturation": 0.7620967741935484},
+              "messages": []
+            },
+            {
+              "color": 4294931737,
+              "hsb": {"brightness": 1, "hue": 23.999999999999993, "saturation": 0.9019607843137255},
+              "messages": []
+            },
+            {
+              "color": 4293632569,
+              "hsb": {"brightness": 0.9215686274509803, "hue": 35.39325842696629, "saturation": 0.7574468085106383},
+              "messages": []
+            },
+            {
+              "color": 4280922919,
+              "hsb": {"brightness": 0.7019607843137254, "hue": 119.14285714285714, "saturation": 0.7821229050279329},
+              "messages": []
+            },
+            {
+              "color": 4278239981,
+              "hsb": {"brightness": 0.9294117647058824, "hue": 190.8860759493671, "saturation": 1},
+              "messages": []
+            },
+            {
+              "color": 4286007551,
+              "hsb": {"brightness": 1, "hue": 255.40983606557378, "saturation": 0.7176470588235294},
+              "messages": []
+            },
+            {
+              "color": 4294925730,
+              "hsb": {"brightness": 1, "hue": 334.44444444444446, "saturation": 0.6352941176470588},
+              "messages": []
+            }
+          ],
+          "paletteName": "nightAccent",
+          "parent": "nightAccent",
+          "premium": true,
+          "presentationTheme": {"cached": true, "creator": false, "hasFile": true, "id": "c-11", "title": "Missing from saved themes"},
+          "ring": 4279771693,
+          "saturation": 0
+        }
+      }
+    },
+    "single": {
+      "state": {
+        "data": {
+          "accentBubbles": true,
+          "activeCloud": "c7",
+          "background": {"color": 4294967295},
+          "bubbled": true,
+          "cloudThemes": [
+            {
+              "cached": true,
+              "creator": true,
+              "hasFile": true,
+              "id": "c7",
+              "title": "\u0633\u0645\u0629 \u0627\u0644\u0645\u0633\u0627\u0621 \u0627\u0644\u0637\u0648\u064a\u0644\u0629 \u062c\u062f\u064b\u0627 \u0644\u0625\u0639\u062f\u0627\u062f\u0627\u062a \u0627\u0644\u0645\u0638\u0647\u0631 \u2014 \u0645\u0638\u0647\u0631 \u0645\u0638\u0647\u0631 \u0645\u0638\u0647\u0631 \u0645\u0638\u0647\u0631 \u0645\u0638\u0647\u0631 \u0645\u0638\u0647\u0631 \u0645\u0638\u0647\u0631 \u0645\u0638\u0647\u0631 \u0645\u0638\u0647\u0631 \u0645\u0638\u0647\u0631 \u0645\u0638\u0647\u0631 \u0645\u0638\u0647\u0631 \u0645\u0638\u0647\u0631 \u0645\u0638\u0647\u0631 \u0645\u0638\u0647\u0631 \u0645\u0638\u0647\u0631 \u0645\u0638\u0647\u0631 \u0645\u0638\u0647\u0631 "
+            }
+          ],
+          "dock": [{"fileName": "Default.icns", "local": true}],
+          "fontSize": 11,
+          "presentationTheme": {
+            "cached": true,
+            "creator": true,
+            "hasFile": true,
+            "id": "c7",
+            "title": "\u0633\u0645\u0629 \u0627\u0644\u0645\u0633\u0627\u0621 \u0627\u0644\u0637\u0648\u064a\u0644\u0629 \u062c\u062f\u064b\u0627 \u0644\u0625\u0639\u062f\u0627\u062f\u0627\u062a \u0627\u0644\u0645\u0638\u0647\u0631 \u2014 \u0645\u0638\u0647\u0631 \u0645\u0638\u0647\u0631 \u0645\u0638\u0647\u0631 \u0645\u0638\u0647\u0631 \u0645\u0638\u0647\u0631 \u0645\u0638\u0647\u0631 \u0645\u0638\u0647\u0631 \u0645\u0638\u0647\u0631 \u0645\u0638\u0647\u0631 \u0645\u0638\u0647\u0631 \u0645\u0638\u0647\u0631 \u0645\u0638\u0647\u0631 \u0645\u0638\u0647\u0631 \u0645\u0638\u0647\u0631 \u0645\u0638\u0647\u0631 \u0645\u0638\u0647\u0631 \u0645\u0638\u0647\u0631 \u0645\u0638\u0647\u0631 "
+          },
+          "scheduled": true
+        }
+      }
+    }
+  }
+}

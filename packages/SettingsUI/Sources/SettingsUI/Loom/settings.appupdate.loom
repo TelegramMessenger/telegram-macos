@@ -7,7 +7,20 @@ meta returnKey = "ignoreReturn"
 
 import appupdate
 
-state update = ["status": "checking", "error": "", "progress": "", "version": "", "text": ""] from appupdate.state()
+state update = ["status": "checking", "error": "", "downloadedBytes": 0, "totalBytes": 0, "version": "", "text": ""] from appupdate.state()
+
+func byteSize(value, unit, forceDecimal) {
+    let units = ["B", "KB", "MB", "GB", "TB"]
+    return value >= 1024 && unit < count(units) - 1
+        ? byteSize(value / 1024.0, unit + 1, forceDecimal)
+        : fixed(value, unit > 0 && (forceDecimal || value != floor(value)) ? 1 : 0) + " " + units[unit]
+}
+
+func noteLines(text) = filter(map(split(text ?? "", "\n") ?? [], l => trim(l)), l => l != "")
+func noteKind(l) = startsWith(l, "•") || startsWith(l, "- ") || startsWith(l, "* ") ? "item" : (endsWith(l, ":") == true && count(l) <= 40 ? "head" : "text")
+func noteBody(l) = noteKind(l) == "item" ? trim(substring(l, 1, count(l))) : (noteKind(l) == "head" ? substring(l, 0, count(l) - 1) : l)
+
+func downloadProgress() = byteSize(update.downloadedBytes * 1.0, 0, true) + " / " + byteSize(update.totalBytes * 1.0, 0, false)
 
 on ignoreReturn() {}
 
@@ -34,7 +47,7 @@ SettingsScreen {
         Card { ActionRow(title: l10n("AppUpdate.DownloadUpdate"), id: "download") }
     }
     if update.status == "downloading" {
-        Card { ActionRow(title: l10n("AppUpdate.Downloading") + "  " + update.progress, id: "downloading", color: "secondary") }
+        Card { ActionRow(title: l10n("AppUpdate.Downloading") + "  " + downloadProgress(), id: "downloading", color: "secondary") }
     }
     if update.status == "unarchiving" {
         Card { ActionRow(title: l10n("AppUpdate.Unarchiving"), id: "unarchiving", color: "secondary") }
@@ -43,8 +56,24 @@ SettingsScreen {
         Card { ActionRow(title: l10n("Update.UpdateTelegram"), id: "install") }
     }
     if update.version != "" && update.status != "failed" && update.status != "uptodate" && update.status != "checking" && update.status != "installing" {
-        Header(text: l10n("AppUpdate.NewestAvailable"))
         SectionGap()
-        Text("**" + update.version + "**\n" + update.text).font(size: 13).color(.listGray).markdown("medium").selectable().padding(leading: 34, bottom: 5, trailing: 20).id("changelog")
+        Header(text: l10n("AppUpdate.NewestAvailable"))
+        Card {
+            VStack(spacing: 0, alignment: .leading) {
+                Text(update.version).font(size: 15, weight: .semibold).color(.text).selectable().fillWidth()
+                for l, i in slice(noteLines(update.text), 0, 80) key i {
+                    if noteKind(l) == "head" {
+                        Text(noteBody(l)).font(size: 13, weight: .semibold).color(.text).selectable().padding(top: 14, bottom: 6).fillWidth()
+                    } else if noteKind(l) == "item" {
+                        HStack(spacing: 8, alignment: .top) {
+                            Text("•").font(size: 13).color(.accent)
+                            Text(noteBody(l)).font(size: 13).color(.text).lineHeight(points: 18).selectable().grow(1)
+                        }.padding(bottom: 6).fillWidth()
+                    } else {
+                        Text(l).font(size: 13).color(.listGray).lineHeight(points: 18).selectable().padding(top: 6, bottom: 4).fillWidth()
+                    }
+                }
+            }.padding(h: rowInset, top: 14, bottom: 10).fillWidth()
+        }.id("changelog")
     }
 }

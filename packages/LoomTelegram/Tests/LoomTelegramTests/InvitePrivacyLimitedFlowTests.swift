@@ -55,8 +55,8 @@ final class InvitePrivacyLimitedFlowTests: XCTestCase {
             _ = runtime.flush()
         }
 
-        func publish(hasLink: Bool, peers: [Value], premiumPeers: [Value] = []) throws {
-            try XCTUnwrap(stubs.updateInvitation)(.record(["ready": .bool(true), "hasLink": .bool(hasLink), "peers": .list(peers), "premiumPeers": .list(premiumPeers)]))
+        func publish(hasLink: Bool, peers: [Value], forbidden: [Value] = []) throws {
+            try XCTUnwrap(stubs.updateInvitation)(.record(["ready": .bool(true), "hasLink": .bool(hasLink), "peers": .list(peers), "forbidden": .list(forbidden)]))
             _ = runtime.flush()
         }
 
@@ -84,14 +84,19 @@ final class InvitePrivacyLimitedFlowTests: XCTestCase {
         }
     }
 
-    private func peer(_ id: String, blocked: Bool = false) -> Value {
-        .record(["id": .string(id), "avatar": .string("peer:" + id), "title": .string(id), "name": .string(id), "requiresPremium": .bool(blocked)])
+    private func peer(_ id: String, contactRequiresPremium: Bool = false) -> Value {
+        .record(["id": .string(id), "avatar": .string("peer:" + id), "title": .string(id), "name": .string(id),
+                 "premiumRequiredToContact": .bool(contactRequiresPremium)])
+    }
+
+    private func forbiddenPeer(_ name: String, inviteRequiresPremium: Bool) -> Value {
+        .record(["name": .string(name), "canInviteWithPremium": .bool(inviteRequiresPremium)])
     }
 
     func testOnlySelectedEligibleRecipientsReceiveTheLinkOnce() throws {
         let flow = try Flow()
         XCTAssertNil(flow.element("alice"))
-        try flow.publish(hasLink: true, peers: [peer("alice"), peer("bob"), peer("carol", blocked: true)])
+        try flow.publish(hasLink: true, peers: [peer("alice"), peer("bob"), peer("carol", contactRequiresPremium: true), peer("bob")])
         XCTAssertEqual(flow.title, .string("InviteFailed.OK"))
         try flow.tap("alice")
         try flow.tap("carol")
@@ -123,7 +128,7 @@ final class InvitePrivacyLimitedFlowTests: XCTestCase {
     func testUnavailableLinkAndAllBlockedBothOfferOK() throws {
         for (hasLink, blocked) in [(false, false), (true, true)] {
             let flow = try Flow()
-            try flow.publish(hasLink: hasLink, peers: [peer("alice", blocked: blocked)])
+            try flow.publish(hasLink: hasLink, peers: [peer("alice", contactRequiresPremium: blocked)])
             XCTAssertEqual(flow.title, .string("Modal.OK"))
             try flow.tap("alice")
             XCTAssertEqual(flow.runtime.value(of: "skipped"), .list([]))
@@ -149,8 +154,8 @@ final class InvitePrivacyLimitedFlowTests: XCTestCase {
 
     func testPremiumOfferOpensPremiumAndDisappearsWhenSubscribed() throws {
         let flow = try Flow()
-        let premiumPeers: [Value] = (0..<5).map { .record(["id": .int($0), "name": .string("User \($0)"), "avatar": .string("avatar:\($0)")]) }
-        try flow.publish(hasLink: false, peers: [peer("alice")], premiumPeers: premiumPeers)
+        let forbidden = (0..<5).map { forbiddenPeer("User \($0)", inviteRequiresPremium: $0 != 1) }
+        try flow.publish(hasLink: false, peers: [peer("alice")], forbidden: forbidden)
         try flow.tap("premium")
         XCTAssertEqual(flow.stubs.calls, ["premium"])
         XCTAssertEqual(flow.runtime.value(of: "finished"), .bool(false))

@@ -60,13 +60,6 @@ func chatHistoryKeepsReadState(peer: Peer?, chatLocation: ChatLocation) -> Bool 
     return channel.flags.contains(.isMonoforum) || channel.participationStatus == .member
 }
 
-func canBypassChatRestrictions(_ cachedData: CachedChannelData) -> Bool {
-    guard let required = cachedData.boostsToUnrestrict, required > 0, let applied = cachedData.appliedBoosts else {
-        return false
-    }
-    return applied >= required
-}
-
 extension ChatHistoryLocation {
     public var isAtUpperBound: Bool {
         switch self {

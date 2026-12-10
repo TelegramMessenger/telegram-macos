@@ -7,7 +7,7 @@ ROOT = Path(__file__).resolve().parents[4]
 class RoundThreeTests(unittest.TestCase):
     def test_history_and_forwarding_do_not_parse_model_text_locally(self):
         for name in ['AIAssistantHistory.swift', 'AIAssistantForwardPlan.swift']:
-            source = (ROOT / 'packages/LocalAgent/Sources/LocalAgent' / name).read_text()
+            source = (ROOT / 'tools/agent-harness/Packages/LocalAgent/Sources/LocalAgent' / name).read_text()
             self.assertNotIn('AIAssistantMarkdown.parse(', source)
         forward = (ROOT / 'packages/AIAssistantUI/Sources/AIAssistantUI/AIAssistantForwardObject.swift').read_text()
         self.assertIn('preparedSteps', forward)
@@ -15,12 +15,12 @@ class RoundThreeTests(unittest.TestCase):
 
     def test_agent_commands_import_markdown_before_mutating_messages(self):
         for path in ['TelegramAgentEnvironment.swift', 'LocalAgentEngineService.swift', 'Areas/StoriesAndStickersActions.swift']:
-            source = (ROOT / 'packages/LocalAgent/Sources/LocalAgent' / path).read_text()
+            source = (ROOT / 'tools/agent-harness/Packages/LocalAgent/Sources/LocalAgent' / path).read_text()
             self.assertNotIn('AIAssistantMarkdown.parse(', source)
             self.assertIn('importMarkdown(', source)
 
     def test_received_formula_never_constructs_a_source_parsing_block(self):
-        source = (ROOT / 'packages/InstantPageUI/Sources/InstantPageUI/MarkdownInstantPage.swift').read_text()
+        source = (ROOT / 'packages/InstantPageRendering/Sources/InstantPageRendering/MarkdownInstantPage.swift').read_text()
         self.assertNotIn('.formula(latex: formula', source)
         self.assertIn('resolveFormula', source)
 

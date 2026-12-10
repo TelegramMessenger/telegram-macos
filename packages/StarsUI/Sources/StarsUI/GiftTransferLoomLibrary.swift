@@ -1,6 +1,6 @@
 import AppKit
 import AppAnalytics
-import HiddenChats
+import HiddenChatHooks
 import InputDataUI
 import LoomCore
 import LoomTelegram
@@ -17,7 +17,7 @@ import TGUIKit
 public enum GiftTransferLoomLibrary {
     static func make(context: any AccountContextProtocol, window: Window, analyticsContext: AnalyticsContext, gift: StarGift.UniqueGift, reference: StarGiftReference, giftsContext: ProfileGiftsContext, canExportDate: Int32?, transferStars: Int64?, transfer: @escaping (EnginePeer, @escaping () -> Void) -> Void) -> (libraries: LoomLibraries, images: LoomImageSource) {
         let libraries = LoomLibraries([LoomTelegramLibraries.giftTransfer])
-        let visibility = HiddenChatsContext.context(for: context.account)
+        let visibility = FeatureHiddenChatsHooks.context(for: context.account)
         let destination = (StarsHooks.shared.restrictGiftResaleToStars ? nil : canExportDate).flatMap { _ in
             AppActions.perform(.starsGiftTransferBlockchainOption, context, (window, gift, reference, giftsContext, analyticsContext)) ?? nil
         }

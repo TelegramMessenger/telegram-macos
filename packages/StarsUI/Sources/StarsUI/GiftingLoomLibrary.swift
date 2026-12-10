@@ -1,5 +1,5 @@
 import AppKit
-import AlertsUI
+import ModalAlerts
 import InAppPurchaseManager
 import InputDataUI
 import Localization
@@ -7,7 +7,6 @@ import LoomCore
 import LoomTelegram
 import LoomUI
 import Postbox
-import PremiumUI
 import ShortPeerRow
 import SwiftSignalKit
 import TelegramContext
@@ -386,7 +385,7 @@ public enum GiftingLoomLibrary {
             guard let option = starGifts[id], let gift = option.native.generic else { return }
             switch destination {
             case "limitedPremium":
-                prem(with: PremiumBoardingController(context: context, source: .limitedGift(gift)), for: window)
+                StarsHooks.shared.openPremiumLimitedGift(context, gift, window)
             case "marketplace":
                 if let marketplace = StarGift_MarketplaceController(context: context, peerId: peerId, gift: gift) { showModal(with: marketplace, for: window) }
             case "unavailable":

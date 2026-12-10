@@ -84,17 +84,21 @@ final class StoryViewersFlowTests: XCTestCase {
     }
 
     private func story(seen: Int = 24, reacted: Int = 12, forwarded: Int = 0, channel: Bool = false, restricted: Bool = false, expired: Bool = false, premium: Bool = false) -> Value {
-        .record(["seen": .int(seen), "reacted": .int(reacted), "forwarded": .int(forwarded), "channel": .bool(channel), "restricted": .bool(restricted), "expired": .bool(expired), "premium": .bool(premium), "hasViews": .bool(true)])
+        .record([
+            "views": .record(["seen": .int(seen), "reacted": .int(reacted), "forwarded": .int(forwarded)]),
+            "channel": .bool(channel), "audience": restricted ? .int(1) : .null,
+            "timestamp": .int(expired ? 86_401 : 86_400), "expiresAt": .int(0), "premium": .bool(premium),
+        ])
     }
 
     private func row(_ kind: String, peer: String, ring: Bool = false, menu: Bool = true) -> Value {
         .record([
             "id": .string("\(kind)-\(peer)"), "kind": .string(kind), "peerId": .string(peer), "name": .string("Alice"),
-            "shortName": .string("Alice"), "date": .string("Today at 09:00"), "avatar": .string("peer:\(peer)"), "ring": .bool(ring),
-            "ringImage": .string("ring"), "repost": .bool(kind == "repost"), "preview": .string(kind == "repost" ? "preview" : ""),
-            "reacted": .bool(false), "reaction": .string(""), "spokenReaction": .string(""), "premium": .bool(false),
-            "mark": .string(""), "markWidth": .int(0), "hasMenu": .bool(menu), "hidesStories": .bool(false),
-            "blocked": .bool(false), "contact": .bool(false),
+            "shortName": .string("Alice"), "date": .string("Today at 09:00"), "avatar": .string("peer:\(peer)"),
+            "ringImage": ring ? .string("storyViewers:ring:\(kind)-\(peer):1:0:false:false") : .null,
+            "preview": kind == "repost" ? .string("preview") : .null,
+            "reaction": .null, "builtinReaction": .bool(false), "premium": .bool(false), "mark": .null, "markWidth": .int(0),
+            "menu": menu ? .record(["hidesStories": .bool(false), "blocked": .bool(false), "contact": .bool(false)]) : .null,
         ])
     }
 

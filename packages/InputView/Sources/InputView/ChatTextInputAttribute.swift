@@ -126,6 +126,8 @@ public protocol EmbeddedCustomEmojiAttributeValue {
     var customEmojiAttribute: TextInputTextCustomEmojiAttribute? { get }
 }
 
+private let composerStateAttributes = Set(TextInputAttributes.allAttributes + [.attachment, chatInputAnalyticsExcludedAttribute])
+
 public func stateAttributedStringForText(_ text: NSAttributedString) -> NSAttributedString {
     let sourceString = NSMutableAttributedString(attributedString: text)
   
@@ -135,7 +137,7 @@ public func stateAttributedStringForText(_ text: NSAttributedString) -> NSAttrib
     
     sourceString.enumerateAttributes(in: fullRange, options: [], using: { attributes, range, _ in
         for (key, value) in attributes {
-            if TextInputAttributes.allAttributes.contains(key) || key == NSAttributedString.Key.attachment || key == chatInputAnalyticsExcludedAttribute {
+            if composerStateAttributes.contains(key) {
                 result.addAttribute(key, value: value, range: range)
             }
         }
@@ -617,30 +619,27 @@ public func refreshTextInputAttributes(textView: NSTextView, primaryTextColor: N
         writingDirection = style.baseWritingDirection
     }
     
-    var text: NSString = initialAttributedText.string as NSString
-    var fullRange = NSRange(location: 0, length: initialAttributedText.length)
+    let text: NSString = initialAttributedText.string as NSString
+    let fullRange = NSRange(location: 0, length: initialAttributedText.length)
     var attributedText = NSMutableAttributedString(attributedString: stateAttributedStringForText(initialAttributedText))
-    refreshTextMentions(text: text, initialAttributedText: initialAttributedText, attributedText: attributedText, fullRange: fullRange)
-    
-    var resultAttributedText = textAttributedStringForStateText(attributedText, fontSize: baseFontSize, textColor: primaryTextColor, accentTextColor: accentTextColor, writingDirection: writingDirection, spoilersRevealed: spoilersRevealed, availableEmojis: availableEmojis)
-    
-    text = resultAttributedText.string as NSString
-    fullRange = NSRange(location: 0, length: text.length)
-    attributedText = NSMutableAttributedString(attributedString: stateAttributedStringForText(resultAttributedText))
-    refreshTextUrls(text: text, initialAttributedText: resultAttributedText, attributedText: attributedText, fullRange: fullRange)
-    
-    resultAttributedText = textAttributedStringForStateText(attributedText, fontSize: baseFontSize, textColor: primaryTextColor, accentTextColor: accentTextColor, writingDirection: writingDirection, spoilersRevealed: spoilersRevealed, availableEmojis: availableEmojis)
-    
-    text = resultAttributedText.string as NSString
-    fullRange = NSRange(location: 0, length: text.length)
-    attributedText = NSMutableAttributedString(attributedString: stateAttributedStringForText(resultAttributedText))
-    refreshBlockQuotes(text: text, initialAttributedText: resultAttributedText, attributedText: attributedText, fullRange: fullRange)
-    
-    resultAttributedText = textAttributedStringForStateText(attributedText, fontSize: baseFontSize, textColor: primaryTextColor, accentTextColor: accentTextColor, writingDirection: writingDirection, spoilersRevealed: spoilersRevealed, availableEmojis: availableEmojis)
+    var firstRun = NSRange()
+    let plainText = attributedText.attributes(at: 0, effectiveRange: &firstRun).isEmpty && firstRun == fullRange
+    if !plainText {
+        refreshTextMentions(text: text, initialAttributedText: initialAttributedText, attributedText: attributedText, fullRange: fullRange)
+
+        let textWithMentions = textAttributedStringForStateText(attributedText, fontSize: baseFontSize, textColor: primaryTextColor, accentTextColor: accentTextColor, writingDirection: writingDirection, spoilersRevealed: spoilersRevealed, availableEmojis: availableEmojis)
+
+        attributedText = NSMutableAttributedString(attributedString: stateAttributedStringForText(textWithMentions))
+        refreshTextUrls(text: text, initialAttributedText: textWithMentions, attributedText: attributedText, fullRange: fullRange)
+
+        let textWithURLs = textAttributedStringForStateText(attributedText, fontSize: baseFontSize, textColor: primaryTextColor, accentTextColor: accentTextColor, writingDirection: writingDirection, spoilersRevealed: spoilersRevealed, availableEmojis: availableEmojis)
+
+        attributedText = NSMutableAttributedString(attributedString: stateAttributedStringForText(textWithURLs))
+        refreshBlockQuotes(text: text, initialAttributedText: textWithURLs, attributedText: attributedText, fullRange: fullRange)
+    }
+    let resultAttributedText = textAttributedStringForStateText(attributedText, fontSize: baseFontSize, textColor: primaryTextColor, accentTextColor: accentTextColor, writingDirection: writingDirection, spoilersRevealed: spoilersRevealed, availableEmojis: availableEmojis)
     
     if !resultAttributedText.isEqual(to: initialAttributedText) {
-        fullRange = NSRange(location: 0, length: textStorage.length)
-        
         textStorage.removeAttribute(NSAttributedString.Key.font, range: fullRange)
         textStorage.removeAttribute(NSAttributedString.Key.foregroundColor, range: fullRange)
         textStorage.removeAttribute(NSAttributedString.Key.backgroundColor, range: fullRange)
@@ -752,7 +751,7 @@ public func refreshTextInputAttributes(textView: NSTextView, primaryTextColor: N
     }
 }
 
-private let markdownRegexFormat = "(^|\\s|\\n)(````?)([\\s\\S]+?)(````?)([\\s\\n\\.,:?!;]|$)|(^|\\s)(`|\\*\\*|__|~~|\\|\\|)([^\\n]+?)\\7([\\s\\.,:?!;]|$)"
+private let markdownRegexFormat = "(^|\\s|\\n|(?<!`))((?>`{5,})|````?)([\\s\\S]+?)(\\2)([\\s\\n\\.,:?!;]|$|(?!`))|(^|\\s)(`|\\*\\*|__|~~|\\|\\|)([^\\n]+?)\\7([\\s\\.,:?!;]|$)"
 private let markdownRegex = try? NSRegularExpression(pattern: markdownRegexFormat, options: [.caseInsensitive, .anchorsMatchLines])
 
 private let numberedListRegex = try? NSRegularExpression(pattern: "^(\\d+)\\. ", options: [])

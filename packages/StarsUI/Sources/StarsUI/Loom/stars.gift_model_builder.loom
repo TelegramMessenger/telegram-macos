@@ -15,9 +15,7 @@ state data = [
     "ready": false,
     "isLoading": true,
     "title": "",
-    "models": [],
-    "backdrops": [],
-    "symbols": []
+    "attributes": []
 ] from giftModelBuilder.state()
 
 state reduce = false from motion.reduced()
@@ -25,6 +23,7 @@ state modelRows = []
 state backdropRows = []
 state symbolRows = []
 state modelGroups = [:]
+state rarityStyles = [:]
 state initialized = false
 state mode = "random"
 state section = 0
@@ -35,81 +34,85 @@ state selectedSymbol = -1
 state rng = 1
 state tickRun = 0
 state swipeDir = 0
+state scrollY = 0
 state tick = 0 from time.tick(2500, 0, tickRun, data.ready && !data.isLoading && mode == "random")
 
-let rarityKeys = [
-    "uncommon": "Gift.Unique.Rarity.Uncommon",
-    "rare": "Gift.Unique.Rarity.Rare",
-    "epic": "Gift.Unique.Rarity.Epic",
-    "legendary": "Gift.Unique.Rarity.Legendary"
-]
-func rarityText(rarity) {
-    let key = rarityKeys[rarity]
-    return key != nil ? l10n(key) : rarity == 0 ? "<0.1%" : "\(rarity / 10)%"
+func rarityLabel(rarity, style) = style.label ?? (rarity == 0 ? "<0.1%" : "\(rarity / 10)%")
+func traitRarity(trait) = trait.rarity == nil ? "" : rarityLabel(trait.rarity, rarityStyles[trait.rarity])
+func traitRow(trait, index) = ["index": index, "trait": trait]
+func promoteTrait(attributes, name) {
+    let index = findIndex(attributes, trait => trait.name == name)
+    return index > 0 ? [attributes[index]] + removeAt(attributes, index) : attributes
 }
-func traitRows(attributes) = map(attributes, trait => [...trait, "rarity": rarityText(trait.rarity)])
+func orderedTraits(attributes, preset) = reduce(preset, attributes, (items, trait) => promoteTrait(items, trait.name))
+func initialSelection(attributes, override, preset) {
+    let presetMatch = count(attributes) > 0 && any(preset, trait => trait.name == attributes[0].name)
+    return override != nil ? findIndex(attributes, trait => trait.assetIndex == override) : (presetMatch ? 0 : -1)
+}
 func effectiveModelIdx() = selectedModel >= 0 ? selectedModel : 0
 func effectiveBackdropIdx() = selectedBackdrop >= 0 ? selectedBackdrop : 0
 func effectiveSymbolIdx() = selectedSymbol >= 0 ? selectedSymbol : 0
-let emptyTrait = ["index": 0, "name": "", "rarity": "", "tint": "#5288C1"]
-func currentTrait(items, index) = items[min(index, count(items) - 1)] ?? emptyTrait
+let emptyRow = ["index": 0, "trait": ["name": "", "rarity": nil, "tint": "#5288C1"]]
+func currentRow(items, index) = items[min(index, count(items) - 1)] ?? emptyRow
 func filteredModels() = modelGroups.craftable != nil ? modelGroups[modelFilter] : modelRows
 func activeItems() = section == 0 ? filteredModels() : (section == 1 ? backdropRows : symbolRows)
+func navEdgeSmootherstep(t) = t * t * t * (t * (t * 6 - 15) + 10)
+let navEdgeColors = [color(.background, opacity: 0.75), color(.background, opacity: 0.75)] + map(range(33), i => color(.background, opacity: 0.75 * (1 - navEdgeSmootherstep(i / 32))))
+let navEdgeStops = [0, 54 / 84] + map(range(33), i => 54 / 84 + 30 / 84 * (i / 32))
 func activePrefix() = section == 0 ? (modelFilter == "craftable" ? "mc." : "mp.") : (section == 1 ? "b." : "s.")
 
 on change(slot) {
     if slot == "data" {
-        modelRows = map(data.models, model => [
-            "badgeColor": model.badgeColor,
-            "crafted": model.crafted,
-            "index": model.index,
-            "name": model.name,
-            "rarity": rarityText(model.rarity)
-        ])
-        backdropRows = traitRows(data.backdrops)
-        symbolRows = traitRows(data.symbols)
-        modelGroups = groupBy(modelRows, m => m.crafted ? "craftable" : "primary")
-    }
-    if slot == "data" && !initialized && !data.isLoading {
-        initialized = true
-        mode = data.modeOverride ?? (data.hasUniquePreset ? "custom" : "random")
-        section = data.initialSection ?? 0
-        modelFilter = data.onlyCraftedModels ? "craftable" : "primary"
-        selectedModel = data.initialModel ?? -1
-        selectedBackdrop = data.initialBackdrop ?? -1
-        selectedSymbol = data.initialSymbol ?? -1
-        rng = data.seed ?? 1
-        if mode == "random" {
-            let mCount = count(data.models)
-            let bCount = count(data.backdrops)
-            let sCount = count(data.symbols)
-            if mCount > 0 { selectedModel = random(rng, mCount) }
-            if bCount > 0 { selectedBackdrop = random(rng + 1, bCount) }
-            if sCount > 0 { selectedSymbol = random(rng + 2, sCount) }
-            rng = rng + 3
+        let attributes = groupBy(data.attributes, "kind")
+        let uniquePreset = data.overrides == nil ? data.preset : nil
+        let preset = groupBy(uniquePreset, "kind")
+        let models = orderedTraits(attributes.model ?? [], preset.model ?? [])
+        let backdrops = orderedTraits(attributes.backdrop ?? [], preset.backdrop ?? [])
+        let symbols = orderedTraits(attributes.pattern ?? [], preset.pattern ?? [])
+        modelRows = map(models, (trait, index) => traitRow(trait, index))
+        backdropRows = map(backdrops, (trait, index) => traitRow(trait, index))
+        symbolRows = map(symbols, (trait, index) => traitRow(trait, index))
+        modelGroups = groupBy(modelRows, m => m.trait.crafted ? "craftable" : "primary")
+        if !data.isLoading {
+            rarityStyles = [
+                "uncommon": ["label": l10n("Gift.Unique.Rarity.Uncommon"), "color": "#22B447"],
+                "rare": ["label": l10n("Gift.Unique.Rarity.Rare"), "color": "#25A3B9"],
+                "epic": ["label": l10n("Gift.Unique.Rarity.Epic"), "color": "#AF52DE"],
+                "legendary": ["label": l10n("Gift.Unique.Rarity.Legendary"), "color": "#D57E32"]
+            ]
+            giftModelBuilder.setAssetOrder(models, backdrops, symbols)
+            if !initialized {
+                initialized = true
+                mode = data.modeOverride ?? (uniquePreset != nil ? "custom" : "random")
+                section = data.initialSection ?? 0
+                modelFilter = data.onlyCraftedModels ? "craftable" : "primary"
+                selectedModel = initialSelection(models, data.overrides.model, preset.model ?? [])
+                selectedBackdrop = initialSelection(backdrops, data.overrides.backdrop, preset.backdrop ?? [])
+                selectedSymbol = initialSelection(symbols, data.overrides.pattern, preset.pattern ?? [])
+                rng = data.seed ?? 1
+                if mode == "random" { randomizeTraits() }
+            }
         }
     }
     if slot == "tick" && tick > 0 && mode == "random" && !data.isLoading {
-        let mCount = count(data.models)
-        let bCount = count(data.backdrops)
-        let sCount = count(data.symbols)
-        if mCount > 0 { selectedModel = random(rng, mCount) }
-        if bCount > 0 { selectedBackdrop = random(rng + 1, bCount) }
-        if sCount > 0 { selectedSymbol = random(rng + 2, sCount) }
-        rng = rng + 3
+        randomizeTraits()
     }
+}
+
+func randomizeTraits() {
+    let mCount = count(modelRows)
+    let bCount = count(backdropRows)
+    let sCount = count(symbolRows)
+    if mCount > 0 { selectedModel = random(rng, mCount) }
+    if bCount > 0 { selectedBackdrop = random(rng + 1, bCount) }
+    if sCount > 0 { selectedSymbol = random(rng + 2, sCount) }
+    rng = rng + 3
 }
 
 on toggleMode() {
     if mode == "custom" {
         mode = "random"
-        let mCount = count(data.models)
-        let bCount = count(data.backdrops)
-        let sCount = count(data.symbols)
-        if mCount > 0 { selectedModel = random(rng, mCount) }
-        if bCount > 0 { selectedBackdrop = random(rng + 1, bCount) }
-        if sCount > 0 { selectedSymbol = random(rng + 2, sCount) }
-        rng = rng + 3
+        randomizeTraits()
         tickRun = tickRun + 1
     } else {
         mode = "custom"
@@ -172,55 +175,56 @@ component BuilderTab(index, title, active, reduced) {
     }.frame(height: 40).pixelCenter().margin(leading: index > 0 ? -8 : 0).pressOpacity(1).onTap { emit("selectSection", index) }.accessibility(title, role: "radioButton", value: active ? "1" : "0").id("tab.\(index)")
 }
 
-component AttrTile(item, tab, selected, modelMedia, backdropKey, symbolKey) {
-    let pillColor = item.badgeColor != "" ? item.badgeColor : (tab == 0 ? "grayIcon" : "white")
+component AttrTile(item, index, tab, selected, modelMedia, backdropKey, symbolKey) {
+    let isModel = tab == 0
+    let isBackdrop = tab == 1
+    let rarityStyle = rarityStyles[item.rarity]
+    let rarity = rarityLabel(item.rarity, rarityStyle)
+    let pillColor = rarityStyle.color ?? (isModel ? "grayIcon" : "white")
     ZStack(alignment: .topLeading) {
-        if tab != 0 {
-            let bKey = tab == 1 ? item.index : backdropKey
-            let sKey = tab == 2 ? item.index : symbolKey
+        if !isModel {
+            let bKey = isBackdrop ? index : backdropKey
+            let sKey = tab == 2 ? index : symbolKey
             Image("giftTileBg:\(bKey):\(sKey)").frame(width: 109, height: 100).accessibility(role: "none")
         }
-        Media(tab == 1 ? modelMedia : (tab == 0 ? "giftTileSticker:m:\(item.index)" : "giftTileSticker:s:\(item.index)")).frame(width: 60, height: 60).margin(leading: 24, top: 15)
+        Media(isBackdrop ? modelMedia : (isModel ? "giftTileSticker:m:\(index)" : "giftTileSticker:s:\(index)")).frame(width: 60, height: 60).margin(leading: 24, top: 15)
         VStack(spacing: 0) {
             Spacer()
             HStack(spacing: 0) {
-                Text(item.name).font(size: 12).color(tab == 0 ? .text : .white).lineLimit(1).lineBreak(.middle).textAlign(.center).frame(maxWidth: 99)
+                Text(item.name).font(size: 12).color(isModel ? .text : .white).lineLimit(1).lineBreak(.middle).textAlign(.center).frame(maxWidth: 99)
             }.justify(.center).pixelCenter().fillWidth().padding(bottom: 8)
         }.frame(width: 109, height: 100)
         HStack(spacing: 0) {
             Spacer()
             HStack(spacing: 0) {
-                Text(item.rarity).font(size: 9, weight: .medium).color(pillColor).lineLimit(1)
+                Text(rarity).font(size: 9, weight: .medium).color(pillColor).lineLimit(1)
             }.padding(leading: 3, trailing: 3, top: 2, bottom: 3).background(color(pillColor, opacity: 0.2)).cornerRadius(999)
         }.padding(top: 5, trailing: 5).frame(width: 109).accessibility(role: "none")
         if selected {
-            Rect().border(tab == 0 ? .accent : .white, 1.5).cornerRadius(12).frame(width: 105, height: 96).margin(2).transition(.fade)
+            Rect().border(isModel ? .accent : .white, 1.5).cornerRadius(12).frame(width: 105, height: 96).margin(2).transition(.fade)
         }
-    }.frame(width: 109, height: 100).background(.card).cornerRadius(14).clip().pressOpacity(1).onTap { emit("selectAttribute", tab, item.index) }.accessibility(item.name, role: "button", value: selected ? "\(item.rarity), \(l10n("VoiceOver.Common.Selected"))" : item.rarity).id("attr.\(tab).\(item.index)")
+    }.frame(width: 109, height: 100).background(.card).cornerRadius(14).clip().pressOpacity(1).onTap { emit("selectAttribute", tab, index) }.accessibility(item.name, role: "button", value: selected ? "\(rarity), \(l10n("VoiceOver.Common.Selected"))" : rarity).id("attr.\(tab).\(index)")
 }
 
-FillScreen(bottom: 0) {
+component BuilderNavEdge(blurVisibility, tintVisibility) {
+    ZStack(alignment: .topLeading) {
+        ZStack {}.frame(width: 380, height: 76).backdrop(material: "variableBlur", blur: 1, fade: "bottom", edgeSize: 26).opacity(blurVisibility)
+        ZStack {}.frame(width: 380, height: 84).gradient(colors: navEdgeColors, stops: navEdgeStops, start: [0.5, 0], end: [0.5, 1]).opacity(tintVisibility)
+    }.frame(width: 380, height: 84).hitThrough().accessibility(role: "none").id("navEdge")
+}
+
+ZStack(alignment: .topLeading) {
     if data.isLoading {
         Card { LoadingRow() }.accessibility(l10n("VoiceOver.Common.Loading")).id("loading")
     } else {
         let gridPrefix = activePrefix()
         let selection = section == 0 ? selectedModel : section == 1 ? selectedBackdrop : selectedSymbol
-        let model = currentTrait(modelRows, effectiveModelIdx())
-        let backdrop = currentTrait(backdropRows, effectiveBackdropIdx())
-        let symbol = currentTrait(symbolRows, effectiveSymbolIdx())
-        VStack(spacing: 0) {
+        let model = currentRow(modelRows, effectiveModelIdx())
+        let backdrop = currentRow(backdropRows, effectiveBackdropIdx())
+        let symbol = currentRow(symbolRows, effectiveSymbolIdx())
+        ScrollView(offset: $scrollY) {
             ZStack(alignment: .topLeading) {
                 Media("giftHeaderBg").value(effectiveBackdropIdx() * 10000 + effectiveSymbolIdx()).frame(width: 380, height: 304).id("headerBg")
-                Button {
-                    ZStack {
-                        Image("icon.pipCloseWhite").contentMode("fit").frame(width: 18, height: 18)
-                    }.frame(width: 36, height: 36).pixelCenter()
-                }.frame(width: 36, height: 36).glass(radius: 18, tint: backdrop.tint, appearance: "light").pressScale(1.03).onTap { ui.done() }.margin(leading: 16, top: 14).accessibility(l10n("VoiceOver.Common.Close"), role: "button").id("dismiss")
-                Button {
-                    ZStack {
-                        Image(mode == "custom" ? "giftBuilderIcon:play" : "giftBuilderIcon:pause").contentMode("fit").crossfade(reduce ? 0.15 : 0.25).frame(width: 14, height: 14)
-                    }.frame(width: 36, height: 36).pixelCenter()
-                }.frame(width: 36, height: 36).glass(radius: 18, tint: backdrop.tint, appearance: "light").pressScale(1.03).onTap { emit("toggleMode") }.margin(leading: 328, top: 14).accessibility(mode == "custom" ? l10n("StarGift.ModelBuilder.RandomizeTraits") : l10n("StarGift.ModelBuilder.SelectedTraits"), role: "button").id("toggleMode")
                 Media("giftHeroSticker").value(effectiveModelIdx()).frame(width: 124, height: 124).margin(leading: 128, top: 26).pressScale(1.03).onTap { }.accessibility(role: "none").id("heroGift")
                 HStack(spacing: 0) {
                     Text(data.title).font(size: 18, weight: .medium).color(.white).lineLimit(1).counter().frame(maxWidth: 340).id("headerTitle")
@@ -229,79 +233,64 @@ FillScreen(bottom: 0) {
                     Text(l10n(mode == "random" ? "StarGift.ModelBuilder.RandomizeTraits" : "StarGift.ModelBuilder.SelectedTraits")).font(size: 13).color("white@0.8").lineLimit(1).counter().frame(maxWidth: 340).id("headerInfo")
                 }.justify(.center).pixelCenter().frame(width: 380).margin(top: 190)
                 HStack(spacing: 8) {
-                    TraitCard(id: "traitModel", title: model.name, subtitle: l10n("StarGift.ModelBuilder.SubtextModel"), rarity: model.rarity, tint: backdrop.tint, target: 0)
-                    TraitCard(id: "traitBackdrop", title: backdrop.name, subtitle: l10n("StarGift.ModelBuilder.SubtextBackdrop"), rarity: backdrop.rarity, tint: backdrop.tint, target: 1)
-                    TraitCard(id: "traitSymbol", title: symbol.name, subtitle: l10n("StarGift.ModelBuilder.SubtextSymbol"), rarity: symbol.rarity, tint: backdrop.tint, target: 2)
+                    TraitCard(id: "traitModel", title: model.trait.name, subtitle: l10n("StarGift.ModelBuilder.SubtextModel"), rarity: traitRarity(model.trait), tint: backdrop.trait.tint, target: 0)
+                    TraitCard(id: "traitBackdrop", title: backdrop.trait.name, subtitle: l10n("StarGift.ModelBuilder.SubtextBackdrop"), rarity: traitRarity(backdrop.trait), tint: backdrop.trait.tint, target: 1)
+                    TraitCard(id: "traitSymbol", title: symbol.trait.name, subtitle: l10n("StarGift.ModelBuilder.SubtextSymbol"), rarity: traitRarity(symbol.trait), tint: backdrop.trait.tint, target: 2)
                 }.padding(h: 16).frame(width: 380, height: 56).margin(top: 232)
             }.frame(width: 380, height: 304).id("header")
 
-            ZStack(alignment: .topLeading) {
-                ZStack {
-                    ScrollView {
-                        Spacer().frame(height: 112)
-                        LazyGrid(columns: 3, spacing: 10, rowSpacing: 10, cellHeight: 100) {
-                            for item in activeItems() key "\(gridPrefix)\(item.index)" {
-                                AttrTile(
-                                    item: item,
-                                    tab: section,
-                                    selected: item.index == selection,
-                                    modelMedia: count(modelRows) > 0 ? "giftTileSticker:m:\(model.index)" : "",
-                                    backdropKey: backdrop.index,
-                                    symbolKey: symbol.index
-                                )
-                            }
-                        }.padding(v: 5).frame(width: 347)
-                        Spacer().frame(height: 20)
-                    }.fillWidth().frame(height: 350).id("grid.\(section)")
-                }.frame(width: 348, height: 350).margin(leading: 16).contentTransition(reduce ? "fade" : (swipeDir > 0 ? "pushFromRight" : (swipeDir < 0 ? "pushFromLeft" : "fade"))).clip()
-
-                ZStack(alignment: .top) {
-                    Rect().gradient(
-                        colors: [
-                            color(.background, opacity: 0.75),
-                            color(.background, opacity: 0.75),
-                            color(.background, opacity: 0.696),
-                            color(.background, opacity: 0.562),
-                            color(.background, opacity: 0.375),
-                            color(.background, opacity: 0.188),
-                            color(.background, opacity: 0)
-                        ],
-                        stops: [0, 0.706, 0.765, 0.824, 0.882, 0.941, 1],
-                        angle: 90
-                    ).frame(width: 380, height: 136).accessibility(role: "none")
-
+            ZStack(alignment: .top) {
+                HStack(spacing: 0) {
                     HStack(spacing: 0) {
-                        HStack(spacing: 0) {
-                            BuilderTab(index: 0, title: l10n("StarGift.ModelBuilder.Models"), active: section == 0, reduced: reduce)
-                            BuilderTab(index: 1, title: l10n("StarGift.ModelBuilder.Backdrops"), active: section == 1, reduced: reduce)
-                            BuilderTab(index: 2, title: l10n("StarGift.ModelBuilder.Symbols"), active: section == 2, reduced: reduce)
-                        }.frame(height: 40).glass(radius: 20).accessibility(role: "group").id("tabs")
-                    }.justify(.center).pixelCenter().frame(width: 380).margin(top: 12)
+                        BuilderTab(index: 0, title: l10n("StarGift.ModelBuilder.Models"), active: section == 0, reduced: reduce)
+                        BuilderTab(index: 1, title: l10n("StarGift.ModelBuilder.Backdrops"), active: section == 1, reduced: reduce)
+                        BuilderTab(index: 2, title: l10n("StarGift.ModelBuilder.Symbols"), active: section == 2, reduced: reduce)
+                    }.frame(height: 40).glass(radius: 20).accessibility(role: "group").id("tabs")
+                }.justify(.center).pixelCenter().frame(width: 380).margin(top: 12)
 
-                    HStack(spacing: 0) {
-                        if modelGroups.craftable != nil {
-                            let countVal = count(modelGroups[modelFilter])
-                            let currentLabel = l10n(modelFilter == "primary" ? "StarGift.ModelBuilder.Primary" : "StarGift.ModelBuilder.Craftable")
-                            let otherLabel = l10n(modelFilter == "primary" ? "StarGift.ModelBuilder.Craftable" : "StarGift.ModelBuilder.Primary")
-                            Text {
-                                Span(trim(l10n("StarGift.ModelBuilder.CollectionFeatures", countVal, currentLabel))).color(.listGray)
-                                Span("\n")
-                                Span(l10n("StarGift.ModelBuilder.ViewOtherModels", otherLabel)).color(.accent).link("toggle://filter")
-                            }.font(size: 13).lineLimit(3).textAlign(.center).contentTransition("fade").onLink { emit("toggleModelFilter") }.frame(maxWidth: 348).id("filterInfo")
-                        } else {
-                            Text(l10n("StarGift.ModelBuilder.CollectionFeatures_other", count(data.models))).font(size: 13).color(.listGray).lineLimit(3).textAlign(.center).frame(maxWidth: 348).id("filterInfo")
-                        }
-                    }.justify(.center).pixelCenter().frame(width: 380).margin(top: 62)
-                }.frame(width: 380, height: 136)
-            }.frame(width: 380, height: 350).background(.background).onSwipe {
-                if direction > 0 && section < 2 {
-                    swipeDir = 1
-                    section = section + 1
-                } else if direction < 0 && section > 0 {
-                    swipeDir = -1
-                    section = section - 1
+                HStack(spacing: 0) {
+                    if modelGroups.craftable != nil {
+                        let countVal = count(modelGroups[modelFilter])
+                        let currentLabel = l10n(modelFilter == "primary" ? "StarGift.ModelBuilder.Primary" : "StarGift.ModelBuilder.Craftable")
+                        let otherLabel = l10n(modelFilter == "primary" ? "StarGift.ModelBuilder.Craftable" : "StarGift.ModelBuilder.Primary")
+                        Text {
+                            Span(trim(l10n("StarGift.ModelBuilder.CollectionFeatures", countVal, currentLabel))).color(.listGray)
+                            Span("\n")
+                            Span(l10n("StarGift.ModelBuilder.ViewOtherModels", otherLabel)).color(.accent).link("toggle://filter")
+                        }.font(size: 13).lineLimit(3).textAlign(.center).contentTransition("fade").onLink { emit("toggleModelFilter") }.frame(maxWidth: 348).id("filterInfo")
+                    } else {
+                        Text(l10n("StarGift.ModelBuilder.CollectionFeatures_other", count(modelRows))).font(size: 13).color(.listGray).lineLimit(3).textAlign(.center).frame(maxWidth: 348).id("filterInfo")
+                    }
+                }.justify(.center).pixelCenter().frame(width: 380).margin(top: 62)
+            }.frame(width: 380, height: 112).id("tabsBand")
+
+            LazyGrid(columns: 3, spacing: 10, rowSpacing: 10, cellHeight: 100) {
+                for row in activeItems() key "\(gridPrefix)\(row.index)" {
+                    AttrTile(
+                        item: row.trait,
+                        index: row.index,
+                        tab: section,
+                        selected: row.index == selection,
+                        modelMedia: count(modelRows) > 0 ? "giftTileSticker:m:\(model.index)" : "",
+                        backdropKey: backdrop.index,
+                        symbolKey: symbol.index
+                    )
                 }
-            }.id("gridArea")
-        }.frame(width: 380, height: 654)
+            }.padding(v: 5).frame(width: 347).margin(leading: 16).id("grid.\(section)")
+            Spacer().frame(height: 20)
+        }.frame(width: 380).fillHeight().id("gridArea")
+
+        BuilderNavEdge(blurVisibility: clamp(scrollY / 24, 0, 1), tintVisibility: clamp((scrollY - 220) / 84, 0, 1))
+
+        Button {
+            ZStack {
+                Image("icon.pipCloseWhite").contentMode("fit").frame(width: 18, height: 18)
+            }.frame(width: 36, height: 36).pixelCenter()
+        }.frame(width: 36, height: 36).glass(radius: 18, tint: backdrop.trait.tint, appearance: "light").pressScale(1.03).onTap { ui.done() }.margin(leading: 16, top: 14).accessibility(l10n("VoiceOver.Common.Close"), role: "button").id("dismiss")
+        Button {
+            ZStack {
+                Image(mode == "custom" ? "giftBuilderIcon:play" : "giftBuilderIcon:pause").contentMode("fit").crossfade(reduce ? 0.15 : 0.25).frame(width: 14, height: 14)
+            }.frame(width: 36, height: 36).pixelCenter()
+        }.frame(width: 36, height: 36).glass(radius: 18, tint: backdrop.trait.tint, appearance: "light").pressScale(1.03).onTap { emit("toggleMode") }.margin(leading: 328, top: 14).accessibility(mode == "custom" ? l10n("StarGift.ModelBuilder.RandomizeTraits") : l10n("StarGift.ModelBuilder.SelectedTraits"), role: "button").id("toggleMode")
     }
-}
+}.frame(width: 380).fillHeight().background(.background)

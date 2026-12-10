@@ -48,18 +48,16 @@ final class ChatInputPaidStarsLoomHost {
 
     private static func record(price: Int64, theme: TelegramPresentationTheme, text: TextViewLayout, size: NSSize, label: String) -> Value {
         let icon = theme.icons.chat_input_star.systemSize
-        let content = icon.width + 4 + text.layoutSize.width
-        let iconX = floorToScreenPixels(System.backingScale, (size.width - content) / 2)
         return .record(LoomRecord([
             "price": .string(price.prettyNumber),
             "icon": .string("chatPaidStars:star"),
             "iconW": .double(Double(icon.width)),
             "iconH": .double(Double(icon.height)),
-            "iconX": .double(Double(iconX)),
-            "iconY": .double(Double(floorToScreenPixels(System.backingScale, (size.height - icon.height) / 2))),
-            "textX": .double(Double(iconX + icon.width + 4)),
-            "textY": .double(Double(floorToScreenPixels(System.backingScale, (size.height - text.layoutSize.height) / 2))),
+            "textW": .double(Double(text.layoutSize.width)),
+            "textH": .double(Double(text.layoutSize.height)),
             "w": .double(Double(size.width)),
+            "h": .double(Double(size.height)),
+            "scale": .double(Double(System.backingScale)),
             "bg": .string(ChatInputAccessoryLoomContent.color(theme.colors.accent)),
             "fg": .string(ChatInputAccessoryLoomContent.color(theme.colors.underSelectedColor)),
             "label": .string(label),

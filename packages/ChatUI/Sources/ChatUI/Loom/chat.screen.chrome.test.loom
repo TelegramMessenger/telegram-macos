@@ -1,0 +1,13 @@
+test "navigation badges preserve button order and tap arguments" {
+    set(nav: [
+        ["id": "scroller", "x": 300, "y": 200, "icon": "bottom", "active": "bottomActive", "iw": 24, "ih": 24, "count": 0, "badge": nil, "scale": 2, "label": "Scroll to bottom", "value": "", "d": 0, "c": "easeOut", "fade": false, "exits": true],
+        ["id": "mentions", "x": 300, "y": 136, "icon": "mentions", "active": "mentionsActive", "iw": 24, "ih": 24, "count": 1901, "badge": ["text": "1.9K", "textW": 23.5, "textH": 13], "scale": 2, "label": "Unread mentions", "value": "1901", "d": 0, "c": "easeOut", "fade": false, "exits": true]
+    ])
+    expect(element("nav.scroller").visible && element("nav.scroller").text == "")
+    expect(element("nav.mentions").visible && element("nav.mentions").text == "1.9K")
+    expect(element("nav.mentions").frame.y < element("nav.scroller").frame.y)
+    tap("nav.mentions")
+    expectCall("chatScreenChrome.tap", args: ["mentions"], count: 1)
+    tap("nav.scroller")
+    expectCall("chatScreenChrome.tap", args: ["scroller"], count: 1)
+}

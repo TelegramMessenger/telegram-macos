@@ -19,23 +19,26 @@ final class PeerInfoPageHeaderFlowTests: XCTestCase {
     ])
 
     private func header(profile: Bool = true, width: Value = 481, block: Value = 465) -> Value {
-        let menu: Value = .list([.record(["id": 4, "title": "Block", "destructive": true])])
-        let tap = button("0:message", index: 0, x: 0, menu: .list([]), tile: !profile)
-        let more = button("1:more", index: 1, x: 90, menu: menu, tile: !profile)
+        let menu: Value = .list([
+            .record(["text": "Copy", "animation": "copy", "destruct": false]),
+            .record(["text": "Block", "animation": "block", "destruct": true]),
+            .record(["text": "Report", "animation": "report", "destruct": true]),
+        ])
+        let tap = button("message", subItems: .list([]), tile: !profile)
+        let more = button("more", subItems: menu, tile: !profile)
         return .record([
             "media": "peerinfo-row:1", "height": 300, "width": width, "blockWidth": block,
             "top": 8, "bodyHeight": 284, "scale": 2, "profile": .bool(profile), "actionsY": 208, "topicBottom": 16,
-            "actions": .record(["w": 164, "h": 78, "buttons": .list([tap, more])]),
+            "actions": .record(["columnWidth": 74, "inset": 16, "h": 78, "ink": "#000000ff",
+                                "tileFill": profile ? .null : "#ffffffff", "buttons": .list([tap, more])]),
         ])
     }
 
-    private func button(_ id: String, index: Int, x: Int, menu: Value, tile: Bool) -> Value {
+    private func button(_ animation: String, subItems: Value, tile: Bool) -> Value {
         .record([
-            "id": .string(id), "index": .int(index), "x": .int(x), "w": 74, "h": 78, "tile": .bool(tile),
-            "title": .string(id), "label": .string(id), "icon": "icon",
-            "circleX": 10, "iconX": 10, "iconY": 10, "iconW": 30, "iconH": 30,
-            "textW": 64, "textH": 16, "textX": 5, "textY": 60, "ink": "#000000ff",
-            "tint": "", "fill": "#ffffffff", "menu": menu,
+            "animation": .string(animation), "label": .string(animation), "icon": "icon",
+            "iconW": 30, "iconH": 30, "textW": 64, "textH": 16, "captionX": 5,
+            "topicInk": tile ? "#000000ff" : .null, "subItems": subItems,
         ])
     }
 
@@ -95,26 +98,35 @@ final class PeerInfoPageHeaderFlowTests: XCTestCase {
 
     func testHeaderActionsAndMoreUseThePageRuntime() throws {
         let libraries = LoomTelegramLibraries.registry()
-        var calls: [[String]] = []
+        var calls: [(String, [Value])] = []
         for function in ["peerActions.tap", "peerActions.menuOpened", "peerActions.pick", "ui.menu"] {
-            libraries.implementAction(function) { args, _ in calls.append([function] + args.map(\.text)) }
+            libraries.implementAction(function) { args, _ in calls.append((function, args)) }
         }
         let runtime = try runtime(header: header(), libraries: libraries)
         layout(runtime)
         let message = try element(runtime, "peerHeader:action:0:message")
         runtime.perform(action: try XCTUnwrap(message.style.onTap), on: message, arguments: [])
-        XCTAssertEqual(calls.first, ["peerActions.tap", "0"])
+        XCTAssertEqual(calls.first?.0, "peerActions.tap")
+        XCTAssertEqual(calls.first?.1, [0])
 
         let more = try element(runtime, "peerHeader:action:1:more")
         for action in [more.style.onTap, more.style.onMenu, more.style.onLongPress] {
             let count = calls.count
             runtime.perform(action: try XCTUnwrap(action), on: more, arguments: [])
-            XCTAssertEqual(calls.dropFirst(count).first, ["peerActions.menuOpened", "1"])
-            XCTAssertEqual(calls.last?.prefix(2), ["ui.menu", "headerPick"])
+            XCTAssertEqual(calls.dropFirst(count).first?.0, "peerActions.menuOpened")
+            XCTAssertEqual(calls.dropFirst(count).first?.1, [1])
+            XCTAssertEqual(calls.last?.0, "ui.menu")
+            XCTAssertEqual(calls.last?.1, ["headerPick", .list([
+                .record(["id": 0, "title": "Copy", "icon": "copy", "destructive": false]),
+                .record(["separator": true]),
+                .record(["id": 1, "title": "Block", "icon": "block", "destructive": true]),
+                .record(["id": 2, "title": "Report", "icon": "report", "destructive": true]),
+            ])])
         }
 
-        XCTAssertTrue(runtime.handle("headerPick", [4]))
-        XCTAssertEqual(calls.last, ["peerActions.pick", "4"])
+        XCTAssertTrue(runtime.handle("headerPick", [2]))
+        XCTAssertEqual(calls.last?.0, "peerActions.pick")
+        XCTAssertEqual(calls.last?.1, [2])
         runtime.set("headerOverlays", .bool(false))
         layout(runtime)
         XCTAssertEqual(try element(runtime, "peerHeader:actions:buttons").style.opacity, 0)
@@ -270,16 +282,18 @@ final class PeerInfoPageHeaderFlowTests: XCTestCase {
         func loomRuntimeNeedsFlush(_ runtime: LoomRuntime) {}
     }
 
+    private func storyRing(story: Value, size: Value = 120, visible: Bool = true, animated: Bool = true, loading: Bool = false) -> Value {
+        .record(["story": story, "ringVisible": .bool(visible), "ring": size, "loading": .bool(loading), "animated": .bool(animated)])
+    }
+
     func testStoryAndPhotoChromeShareTheNativeAvatarFrame() throws {
         let runtime = try runtime(header: header())
         let events = Events()
         runtime.delegate = events
-        let ring: Value = .record([
-            "story": true, "ringVisible": true, "ring": 120, "count": 4, "unseen": 2,
-            "active": true, "close": false, "live": false, "rounded": false, "loading": true, "animated": true,
-            "colors": .list(["#34c76fff", "#3da1fdff"]), "closeColors": .list([]), "liveColors": .list([]), "seen": .list([]),
+        let ring = storyRing(story: .record([
+            "count": 4, "unseen": 2, "active": true, "close": false, "live": false, "rounded": false,
             "lineWidth": 2, "seenWidth": 1,
-        ])
+        ]), loading: true)
         let photo: Value = .record(["size": 120, "radius": 60, "progress": 0.5, "upload": "peerActions:photo:upload:1"])
         runtime.set("headerAvatar", .record(["x": 180.5, "y": 32, "w": 120, "h": 120, "scale": 1.1, "ring": ring, "photo": photo]))
         layout(runtime)
@@ -296,12 +310,10 @@ final class PeerInfoPageHeaderFlowTests: XCTestCase {
     }
     func testAvatarChromeScalesAboutTheAvatarCentre() throws {
         let runtime = try runtime(header: header())
-        let ring: Value = .record([
-            "story": true, "ringVisible": true, "ring": 132, "count": 1, "unseen": 1,
-            "active": true, "close": false, "live": false, "rounded": false, "loading": false, "animated": false,
-            "colors": .list(["#34c76fff", "#3da1fdff"]), "closeColors": .list([]), "liveColors": .list([]), "seen": .list([]),
+        let ring = storyRing(story: .record([
+            "count": 1, "unseen": 1, "active": true, "close": false, "live": false, "rounded": false,
             "lineWidth": 2, "seenWidth": 1,
-        ])
+        ]), size: 132, animated: false)
         let photo: Value = .record(["size": 120, "radius": 60, "progress": .null, "upload": .null])
         let centre = CGPoint(x: 180.5 + 60, y: 32 + 60)
         for scale in [1.0, 0.85, 0.6, 0.3] {
@@ -322,6 +334,71 @@ final class PeerInfoPageHeaderFlowTests: XCTestCase {
         }
     }
 
+    func testStoryRingPalettesAndUnknownCounters() throws {
+        let runtime = try runtime(header: header())
+        func show(_ story: Value, visible: Bool = true) {
+            runtime.set("headerAvatar", .record([
+                "x": 180.5, "y": 32, "w": 120, "h": 120, "scale": 1,
+                "ring": storyRing(story: story, visible: visible, loading: true),
+            ]))
+            layout(runtime)
+        }
+        func style() throws -> LoomRecord {
+            let ring = try element(runtime, "peerHeader:storyRing")
+            guard case let .record(fields) = ring.style.storyRing else {
+                XCTFail("Missing story ring fields")
+                return [:]
+            }
+            return fields
+        }
+        func hasRing() -> Bool {
+            var found = false
+            runtime.root.forEachDescendant { if $0.style.id == "peerHeader:storyRing" { found = true } }
+            return found
+        }
+        var story: LoomRecord = [
+            "count": .null, "unseen": .null, "active": true, "close": true, "live": true, "rounded": true,
+            "lineWidth": 2, "seenWidth": 1, "monochrome": false, "dark": false,
+            "accent": "#0000ffff", "muted": "#777777ff", "dimmedGray": "#99999980",
+        ]
+        show(.record(story))
+        let standard = try style()
+        XCTAssertEqual(standard["count"]?.asInt, 0)
+        XCTAssertEqual(standard["unseen"]?.asInt, 0)
+        for flag in ["active", "close", "live", "rounded", "loading"] { XCTAssertEqual(standard[flag], true, flag) }
+        XCTAssertEqual(standard["colors"], ["#34c76fff", "#3da1fdff"])
+        XCTAssertEqual(standard["closeColors"], ["#7cd636ff", "#26b470ff"])
+        XCTAssertEqual(standard["liveColors"], ["#ff3777ff", "#ff2d55ff"])
+        XCTAssertEqual(standard["seen"], ["#d8d8e1ff", "#d8d8e1ff"])
+
+        story["profileMain"] = "#336699ff"
+        story["profileFallback"] = "#336699cc"
+        story["dark"] = true
+        show(.record(story))
+        let fallback = try style()
+        XCTAssertEqual(fallback["colors"], ["#336699ff", "#336699cc"])
+        XCTAssertEqual(fallback["closeColors"], fallback["colors"])
+        XCTAssertEqual(fallback["liveColors"], standard["liveColors"])
+        XCTAssertEqual(fallback["seen"], ["#99999980", "#99999980"])
+
+        story["profileSecondary"] = "#993366ff"
+        show(.record(story))
+        let profile = try style()
+        XCTAssertEqual(profile["colors"], ["#336699ff", "#993366ff"])
+        XCTAssertEqual(profile["closeColors"], profile["colors"])
+
+        story["monochrome"] = true
+        show(.record(story))
+        let monochrome = try style()
+        XCTAssertEqual(monochrome["colors"], ["#0000ffff", "#777777ff"])
+        XCTAssertEqual(monochrome["closeColors"], ["#777777ff", "#0000ffff"])
+        XCTAssertEqual(monochrome["liveColors"], ["#0000ffff", "#0000ffff"])
+        show(.record(story), visible: false)
+        XCTAssertFalse(hasRing())
+        show(.null)
+        XCTAssertFalse(hasRing())
+    }
+
     func testMusicAndWalletPillsHaveIndependentKeysAndActions() throws {
         let runtime = try runtime(header: header())
         let events = Events()
@@ -329,7 +406,7 @@ final class PeerInfoPageHeaderFlowTests: XCTestCase {
         func pill(_ id: String, y: Int, playing: Bool) -> Value {
             let music: Value = playing ? .record(["x": 14, "y": 8, "color": "text"]) : .null
             return .record([
-                "key": .string("peerHeader:pill:" + id), "x": 155, "y": .int(y),
+                "id": .string(id), "x": 155, "y": .int(y),
                 "data": .record([
                     "w": 170, "h": 24, "outset": 0, "images": .list([]), "texts": .list([]), "media": .list([]),
                     "playingMusic": music, "glass": .record(["radius": 12, "tint": "", "appearance": ""]), "label": .string(id),
@@ -405,8 +482,9 @@ final class PeerInfoPageHeaderFlowTests: XCTestCase {
     func testGiftTooltipAndShimmerAreInTheHeader() throws {
         let runtime = try runtime(header: header())
         let tooltip: Value = .record([
-            "x": 280, "y": 108, "w": 112, "h": 28, "path": "M0 0 L112 0 L112 28 Z",
-            "fill": "#753df5ff", "mask": "peerActions:tooltip:mask:1", "band": 60, "ax": 0.25,
+            "localX": 279.5, "containerX": 0.5, "containerY": 0.5, "anchorTop": 138.75, "anchorBottom": 186.75,
+            "flipped": true, "scale": 2, "arrowX": 28, "w": 112, "h": 28, "path": "M0 0 L112 0 L112 28 Z",
+            "fill": "#753df5ff", "mask": "peerActions:tooltip:mask:1",
             "text": .record(["spans": .list([.record(["text": "Collectible"])]), "label": "Collectible",
                              "size": 11, "weight": "semibold", "x": 11, "y": 3, "w": 90, "h": 15]),
         ])

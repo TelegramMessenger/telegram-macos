@@ -2,7 +2,7 @@ import Cocoa
 import CoreText
 import InAppSettings
 import InlineStickerLayer
-import InstantPageUI
+import InstantPageRendering
 import LoomCore
 import LoomUI
 import MessageUtils
@@ -54,6 +54,8 @@ final class ChatLoomDrawnRichTextHost {
         let vouchedKeys: Set<String>
         let smooth: Bool
         var isListMarker = false
+        var isSelectable = true
+        var excludedRects: [CGRect] = []
 
         init(lines: [CTLine], origins: [CGPoint], size: CGSize, lineHeight: CGFloat, string: NSAttributedString,
              fills: [(rect: CGRect, color: CGColor)] = [], links: [(range: NSRange, value: InstantPageUrlItem)] = [],
@@ -147,11 +149,17 @@ final class ChatLoomDrawnRichTextHost {
 
 enum ChatLoomDrawnRichTextImages {
     private static var cache: [String: CGImage] = [:]
+    private static let lock = NSLock()
     static let limit = 128
 
     private static func cached(_ key: String, _ make: () -> CGImage?) -> CGImage? {
-        if let image = cache[key] { return image }
+        lock.lock()
+        let hit = cache[key]
+        lock.unlock()
+        if let hit { return hit }
         guard let image = make() else { return nil }
+        lock.lock()
+        defer { lock.unlock() }
         if cache.count >= limit { cache.removeAll(keepingCapacity: true) }
         cache[key] = image
         return image
@@ -251,11 +259,17 @@ final class ChatLoomDrawnRichTextCache {
     }
 
     private static let table = NSMapTable<AnyObject, Box>(keyOptions: .weakMemory, valueOptions: .strongMemory)
+    private static let lock = NSLock()
 
     static func image(for owner: AnyObject, key: String, _ make: () -> CGImage?) -> CGImage? {
-        if let box = table.object(forKey: owner), box.key == key { return box.image }
+        lock.lock()
+        let box = table.object(forKey: owner)
+        lock.unlock()
+        if let box, box.key == key { return box.image }
         guard let image = make() else { return nil }
+        lock.lock()
         table.setObject(Box(image, key: key), forKey: owner)
+        lock.unlock()
         return image
     }
 }
@@ -292,9 +306,11 @@ struct ChatLoomDrawnRichTextContent {
     let spoilersRevealed: Bool
     var pieces: [Piece] = []
     var buttons: [InstantPageInlineButtonAttachment] = []
+    var codes: [String] = []
     var thinking: Set<String> = []
     var smoothing = true
     private var buttonBase = 0
+    private var codeBase = 0
     private var scope: String
     private var local = 0
 
@@ -328,7 +344,8 @@ struct ChatLoomDrawnRichTextContent {
     private mutating func appendText(lines: [CTLine], origins: [CGPoint], size: CGSize, lineHeight: CGFloat, string: NSAttributedString,
                                      fills: [(rect: CGRect, color: CGColor)] = [], links: [(range: NSRange, value: InstantPageUrlItem)] = [],
                                      emojis: [ChatLoomDrawnRichTextHost.Emoji] = [], spoilers: [ChatLoomDrawnRichTextHost.Spoiler] = [],
-                                     smooth: Bool = false, isListMarker: Bool = false, at point: CGPoint) {
+                                     excludedRects: [CGRect] = [], smooth: Bool = false, isListMarker: Bool = false,
+                                     isSelectable: Bool = true, at point: CGPoint) {
         let scale = System.backingScale
         let aligned = CGPoint(x: floorToScreenPixels(scale, point.x), y: floorToScreenPixels(scale, point.y))
         let dx = point.x - aligned.x, dy = point.y - aligned.y
@@ -344,6 +361,8 @@ struct ChatLoomDrawnRichTextContent {
                                                     spoilerColor: spoilers.isEmpty ? nil : theme.textCategories.paragraph.color.cgColor,
                                                     onSpoilerReveal: reveal, smooth: smooth)
         entry.isListMarker = isListMarker
+        entry.isSelectable = isSelectable && !isListMarker
+        entry.excludedRects = excludedRects.map { $0.offsetBy(dx: dx, dy: dy) }
         pieces.append(.text(entry, aligned, nextId()))
     }
 
@@ -371,6 +390,7 @@ struct ChatLoomDrawnRichTextContent {
         var content = ChatLoomDrawnRichTextContent(theme: theme, item: item, photo: photo, hostsMedia: false,
                                                   scope: "\(id).", spoilersRevealed: spoilersRevealed)
         content.buttonBase = buttonBase + buttons.count
+        content.codeBase = codeBase + codes.count
         content.smoothing = smoothing
         return content
     }
@@ -466,7 +486,7 @@ struct ChatLoomDrawnRichTextContent {
         }
     }
 
-    private mutating func text(_ item: InstantPageTextItem, at origin: CGPoint) -> Bool {
+    private mutating func text(_ item: InstantPageTextItem, at origin: CGPoint, isSelectable: Bool = true) -> Bool {
         guard !item.lines.isEmpty, item.frame.width.isFinite, item.frame.height.isFinite else { return false }
         var colored: [CTLine]?
         if let highlight = item.codeHighlight {
@@ -482,6 +502,7 @@ struct ChatLoomDrawnRichTextContent {
         var fills: [(rect: CGRect, color: CGColor)] = []
         var emojis: [ChatLoomDrawnRichTextHost.Emoji] = []
         var spoilers: [ChatLoomDrawnRichTextHost.Spoiler] = []
+        var excludedRects: [CGRect] = []
         var inline: [(InstantPageInlineButtonAttachment, CGRect)] = []
         var formulas: [(CGImage, CGRect)] = []
         for (index, line) in item.lines.enumerated() {
@@ -509,7 +530,9 @@ struct ChatLoomDrawnRichTextContent {
                 fills.append((CGRect(x: itemFrame.minX, y: itemFrame.minY + floor(lineFrame.height / 2 + 1), width: itemFrame.width, height: 1), strike.color.cgColor))
             }
             for button in line.buttonItems where !concealed.contains(where: { NSIntersectionRange($0.range, button.range).length > 0 }) {
-                inline.append((button.attachment, button.frame.offsetBy(dx: lineFrame.minX + origin.x, dy: origin.y)))
+                let localFrame = button.frame.offsetBy(dx: lineFrame.minX, dy: 0)
+                excludedRects.append(localFrame)
+                inline.append((button.attachment, localFrame.offsetBy(dx: origin.x, dy: origin.y)))
             }
             for formula in line.formulaItems where !concealed.contains(where: { NSIntersectionRange($0.range, formula.range).length > 0 }) {
                 guard let image = Self.formulaImage(formula.attachment) else { continue }
@@ -524,7 +547,8 @@ struct ChatLoomDrawnRichTextContent {
         }
         let size = CGSize(width: item.frame.width, height: max(item.frame.height, item.lines.last.map { $0.frame.maxY } ?? 0))
         appendText(lines: lines, origins: origins, size: size, lineHeight: item.lines[0].frame.height, string: string,
-                   fills: fills, links: links, emojis: emojis, spoilers: spoilers, at: origin)
+                   fills: fills, links: links, emojis: emojis, spoilers: spoilers, excludedRects: excludedRects,
+                   isSelectable: isSelectable, at: origin)
         smoothing = System.backingScale == 1
         for (attachment, frame) in inline {
             guard button(attachment, frame: frame, isInline: true) else { return false }
@@ -590,12 +614,14 @@ struct ChatLoomDrawnRichTextContent {
             let line = CTLineCreateWithAttributedString(attributed)
             let bounds = CTLineGetBoundsWithOptions(line, .useGlyphPathBounds)
             let baseline = CGPoint(x: 8, y: headerRect.height / 2 + bounds.height / 2 - 1)
-            appendText(lines: [line], origins: [baseline], size: headerRect.size, lineHeight: headerRect.height, string: attributed, smooth: smoothing, at: headerRect.origin)
+            appendText(lines: [line], origins: [baseline], size: headerRect.size, lineHeight: headerRect.height, string: attributed, smooth: smoothing, isSelectable: false, at: headerRect.origin)
             if let icon = ChatLoomDrawnRichTextImages.named("Icon_CopyCode", color: block.headerColor) {
                 let size = icon.backingSize
                 image(icon, frame: CGRect(x: headerRect.maxX - size.width - 6, y: headerRect.minY + (headerRect.height - size.height) / 2,
                                           width: size.width, height: size.height))
             }
+            pieces.append(.anchor("richtext:code:\(codeBase + codes.count)", headerRect))
+            codes.append(block.textItem.attributedString.string)
         }
         return text(block.textItem, at: CGPoint(x: frame.minX + block.textItem.frame.minX, y: frame.minY + block.textItem.frame.minY))
     }
@@ -639,7 +665,7 @@ struct ChatLoomDrawnRichTextContent {
 
     private mutating func details(_ details: InstantPageV2DetailsItem, at origin: CGPoint) -> Bool {
         let base = CGPoint(x: origin.x + details.frame.minX, y: origin.y + details.frame.minY)
-        guard text(details.titleTextItem, at: CGPoint(x: base.x + details.titleTextItem.frame.minX, y: base.y + details.titleTextItem.frame.minY)) else { return false }
+        guard text(details.titleTextItem, at: CGPoint(x: base.x + details.titleTextItem.frame.minX, y: base.y + details.titleTextItem.frame.minY), isSelectable: false) else { return false }
         let header = details.titleFrame.offsetBy(dx: base.x, dy: base.y)
         let inset = details.sideInset + Self.chevronSize.width * 0.5
         let center = CGPoint(x: details.rtl ? details.titleFrame.width - inset : inset,
@@ -681,6 +707,7 @@ struct ChatLoomDrawnRichTextContent {
             guard content.map(title, at: CGPoint(x: base.x + titleFrame.minX, y: base.y + titleFrame.minY)) else { return false }
             pieces += content.pieces
             buttons += content.buttons
+            codes += content.codes
             smoothing = content.smoothing
         }
         let grid = CGPoint(x: base.x, y: base.y + (table.titleFrame?.height ?? 0))
@@ -713,6 +740,7 @@ struct ChatLoomDrawnRichTextContent {
                 guard content.map(sub, at: CGPoint(x: grid.x + cell.frame.minX, y: grid.y + cell.frame.minY)) else { return false }
                 pieces += content.pieces
                 buttons += content.buttons
+                codes += content.codes
                 smoothing = content.smoothing
             }
             return true
@@ -736,6 +764,7 @@ struct ChatLoomDrawnRichTextContent {
             guard cellContent.map(sub, at: CGPoint(x: grid.x + local.x + cell.frame.minX, y: grid.y + local.y + cell.frame.minY)) else { return false }
             content.pieces += cellContent.pieces
             content.buttons += cellContent.buttons
+            content.codes += cellContent.codes
             content.smoothing = cellContent.smoothing
         }
         var scroll = ChatLoomDrawnElement.rect(nextId(), viewport, color: .clear, radius: radius)
@@ -744,6 +773,7 @@ struct ChatLoomDrawnRichTextContent {
         scroll.extra = ["cw": .double(Double(table.contentSize.width - lineWidth))]
         pieces.append(.group(scroll, content.pieces))
         buttons += content.buttons
+        codes += content.codes
         smoothing = content.smoothing
         if table.bordered {
             var border = ChatLoomDrawnElement.rect(nextId(), viewport.insetBy(dx: -0.5, dy: -0.5), color: .clear, radius: radius > 0 ? radius + 0.5 : 0)
@@ -842,7 +872,7 @@ struct ChatLoomDrawnRichTextContent {
                 fills.append((CGRect(x: labelOrigin.x + min(lower, upper) - frame.minX, y: strikeY - frame.minY, width: width, height: 1), colors.label.cgColor))
             }
             target.appendText(lines: [line], origins: [CGPoint(x: labelOrigin.x - frame.minX, y: y - frame.minY)], size: frame.size,
-                              lineHeight: frame.height, string: label, fills: fills, emojis: emojis, smooth: !isInline && smoothing, at: local.origin)
+                              lineHeight: frame.height, string: label, fills: fills, emojis: emojis, smooth: !isInline && smoothing, isSelectable: false, at: local.origin)
         }
         if attachment.presentation.drawsChrome, !isInline, !isDisabled, let icon = instantPageButtonActionIcon(attachment.icon) {
             let size = CGSize(width: CGFloat(icon.width) / System.backingScale, height: CGFloat(icon.height) / System.backingScale)
@@ -1098,9 +1128,10 @@ enum ChatLoomDrawnRichText {
 
     private static func registerText(_ entry: ChatLoomDrawnRichTextHost.Entry, _ placeholder: TextViewLayout, id: String, at origin: CGPoint,
                                      scrolls: [ChatLoomDrawnText.ScrollViewport], chrome: inout ChatLoomDrawnChrome) {
-        guard entry.links.isEmpty ? scrolls.isEmpty && !entry.isListMarker : true else { return }
+        let allowsSelection = scrolls.isEmpty && entry.isSelectable && !entry.isListMarker
+        guard entry.links.isEmpty ? allowsSelection : true else { return }
         let item = chrome.rowItem as? ChatCompactTextItem
-        let selectable = scrolls.isEmpty && !entry.isListMarker ? item?.richSelectable(entry, placeholder: placeholder, id: id) : nil
+        let selectable = allowsSelection ? item?.richSelectable(entry, placeholder: placeholder, id: id) : nil
         if selectable == nil, !entry.links.isEmpty { item?.configureRichTextLinks(placeholder) }
         chrome.extras.texts.append(ChatLoomDrawnText(frame: CGRect(origin: origin, size: entry.size), layout: selectable ?? placeholder,
                                                      role: .other, selectable: selectable != nil, richText: entry, scrolls: scrolls))

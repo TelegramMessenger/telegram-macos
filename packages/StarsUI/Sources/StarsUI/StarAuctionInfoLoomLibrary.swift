@@ -11,7 +11,6 @@ public enum StarAuctionInfoLoomLibrary {
         libraries.implementSource("stars.auctionInfo") { _, _, update in
             update(.record([
                 "roundSize": gift.auctionGiftsPerRound.map { .int(Int($0)) } ?? .null,
-                "sticker": .string("stars:auctionGift"),
             ]))
             return {}
         }

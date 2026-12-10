@@ -1,0 +1,67 @@
+test "price 0 at 2x" {
+    handle("update", args: [["price": "0", "icon": "chatPaidStars:star", "iconW": 14, "iconH": 14, "textW": 8, "textH": 16, "w": 40, "h": 32, "scale": 2, "bg": "#336699", "fg": "#ffffff", "label": ""]])
+    expect(element("price").text == "0")
+    expect(element("star").frame.x - element("paidStars").frame.x == 7 && element("star").frame.y - element("paidStars").frame.y == 9)
+    expect(element("price").frame.x - element("paidStars").frame.x == 25 && element("price").frame.y - element("paidStars").frame.y == 8)
+    expect(element("paidStars").frame.width == 40 && element("paidStars").frame.height == 32)
+}
+
+test "price 7 at 2x" {
+    handle("update", args: [["price": "7", "icon": "chatPaidStars:star", "iconW": 14, "iconH": 14, "textW": 22, "textH": 16, "w": 56, "h": 32, "scale": 2, "bg": "#336699", "fg": "#ffffff", "label": ""]])
+    expect(element("price").text == "7")
+    expect(element("star").frame.x - element("paidStars").frame.x == 8 && element("star").frame.y - element("paidStars").frame.y == 9)
+    expect(element("price").frame.x - element("paidStars").frame.x == 26 && element("price").frame.y - element("paidStars").frame.y == 8)
+    expect(element("paidStars").frame.width == 56 && element("paidStars").frame.height == 32)
+    tap("paidStars")
+    expectCall("chatPaidStars.send", args: [], count: 1)
+}
+
+test "price 999 at 1x" {
+    handle("update", args: [["price": "999", "icon": "chatPaidStars:star", "iconW": 13, "iconH": 15, "textW": 18.5, "textH": 14, "w": 49, "h": 31, "scale": 1, "bg": "#336699", "fg": "#ffffff", "label": ""]])
+    expect(element("price").text == "999")
+    expect(element("star").frame.x - element("paidStars").frame.x == 6 && element("star").frame.y - element("paidStars").frame.y == 8)
+    expect(element("price").frame.x - element("paidStars").frame.x == 23 && element("price").frame.y - element("paidStars").frame.y == 8)
+    expect(element("paidStars").frame.width == 49 && element("paidStars").frame.height == 32)
+}
+
+test "price 1099 at 2x" {
+    handle("update", args: [["price": "1K", "icon": "chatPaidStars:star", "iconW": 14, "iconH": 15, "textW": 22.5, "textH": 14.5, "w": 54.5, "h": 31.5, "scale": 2, "bg": "#336699", "fg": "#ffffff", "label": "إرسال مقابل نجوم"]])
+    expect(element("price").text == "1K")
+    expect(element("star").frame.x - element("paidStars").frame.x == 7 && element("star").frame.y - element("paidStars").frame.y == 8)
+    expect(element("price").frame.x - element("paidStars").frame.x == 25 && element("price").frame.y - element("paidStars").frame.y == 8.5)
+    expect(element("paidStars").frame.width == 54.5 && element("paidStars").frame.height == 32)
+    tap("paidStars")
+    expectCall("chatPaidStars.send", args: [], count: 1)
+}
+
+test "price 1900 at 2x" {
+    handle("update", args: [["price": "1.9K", "icon": "chatPaidStars:star", "iconW": 14, "iconH": 14, "textW": 25, "textH": 15, "w": 56, "h": 32, "scale": 2, "bg": "#336699", "fg": "#ffffff", "label": ""]])
+    expect(element("price").text == "1.9K")
+    expect(element("star").frame.x - element("paidStars").frame.x == 6.5 && element("star").frame.y - element("paidStars").frame.y == 9)
+    expect(element("price").frame.x - element("paidStars").frame.x == 24.5 && element("price").frame.y - element("paidStars").frame.y == 8.5)
+    expect(element("paidStars").frame.width == 56 && element("paidStars").frame.height == 32)
+}
+
+test "price 999999 at 2x" {
+    handle("update", args: [["price": "999.9K", "icon": "chatPaidStars:star", "iconW": 14, "iconH": 14, "textW": 32, "textH": 15, "w": 66, "h": 32, "scale": 2, "bg": "#336699", "fg": "#ffffff", "label": ""]])
+    expect(element("price").text == "999.9K")
+    expect(element("star").frame.x - element("paidStars").frame.x == 8 && element("star").frame.y - element("paidStars").frame.y == 9)
+    expect(element("price").frame.x - element("paidStars").frame.x == 26 && element("price").frame.y - element("paidStars").frame.y == 8.5)
+    expect(element("paidStars").frame.width == 66 && element("paidStars").frame.height == 32)
+}
+
+test "price 1000000 at 2x" {
+    handle("update", args: [["price": "1M", "icon": "chatPaidStars:star", "iconW": 14, "iconH": 14, "textW": 16, "textH": 15, "w": 50, "h": 32, "scale": 2, "bg": "#336699", "fg": "#ffffff", "label": ""]])
+    expect(element("price").text == "1M")
+    expect(element("star").frame.x - element("paidStars").frame.x == 8 && element("star").frame.y - element("paidStars").frame.y == 9)
+    expect(element("price").frame.x - element("paidStars").frame.x == 26 && element("price").frame.y - element("paidStars").frame.y == 8.5)
+    expect(element("paidStars").frame.width == 50 && element("paidStars").frame.height == 32)
+}
+
+test "price -1 at 2x" {
+    handle("update", args: [["price": "-1", "icon": "chatPaidStars:star", "iconW": 15, "iconH": 13, "textW": 19, "textH": 17, "w": 30, "h": 30, "scale": 2, "bg": "#336699", "fg": "#ffffff", "label": ""]])
+    expect(element("price").text == "-1")
+    expect(element("star").frame.x - element("paidStars").frame.x == -4 && element("star").frame.y - element("paidStars").frame.y == 8.5)
+    expect(element("price").frame.x - element("paidStars").frame.x == 15 && element("price").frame.y - element("paidStars").frame.y == 6.5)
+    expect(element("paidStars").frame.width == 30 && element("paidStars").frame.height == 32)
+}

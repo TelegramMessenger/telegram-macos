@@ -11,9 +11,8 @@ import InputTextView
 import LoomCore
 import LoomUI
 import Localization
-import CommunityUI
 import InlineStickerLayer
-import PremiumStatusUI
+import PremiumStatusViews
 import ShortPeerRow
 
 extension PeerInfoLoomRowsItem {
@@ -149,7 +148,8 @@ extension PeerInfoLoomRowsItem {
                 "border": .bool(border),
                 "button": .string(button),
                 "qr": .bool(row.qrCode != nil),
-                "selectable": .bool(row.isTextSelectable && row.canCopy),
+                "isTextSelectable": .bool(row.isTextSelectable),
+                "canCopy": .bool(row.canCopy),
                 "selectAll": .bool(row.selectsWholeText),
                 "plain": .string(row.displayedValueText.string.trimmingCharacters(in: .whitespacesAndNewlines)),
                 "buttonX": .double(Double(buttonX)),
@@ -196,7 +196,8 @@ extension PeerInfoLoomRowsItem {
             } else if index == aboutIndex {
                 record["kind"] = .string("about")
                 record["hasMenu"] = .bool(row.canCopy)
-                record["launchTitle"] = .string(launch == nil ? "" : (row.launchAppTitle ?? L.botInfo.openApp))
+                record["hasLaunch"] = .bool(launch != nil)
+                record["launchAppTitle"] = row.launchAppTitle.map(Value.string)
                 record["launchOnly"] = .bool(row.isProfileLaunchButtonOnly)
             } else if index == notesIndex {
                 let text = row.displayedValueText

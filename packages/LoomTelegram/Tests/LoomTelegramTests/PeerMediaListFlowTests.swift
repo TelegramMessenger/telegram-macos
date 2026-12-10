@@ -68,7 +68,7 @@ final class PeerMediaListFlowTests: XCTestCase {
         try flow.tap("a")
         try flow.tap("thumb_a")
         flow.expect(("cancel", [.string("a"), .bool(false)]), ("cancel", [.string("a"), .bool(false)]))
-        let local = Self.row("a", "file", status: "local", extra: ["canSave": .bool(true), "canFinder": .bool(true)])
+        let local = Self.row("a", "file", status: "local", extra: ["complete": .bool(true)])
         flow.publish(rows: [local])
         try flow.tap("a")
         flow.expect()
@@ -92,11 +92,11 @@ final class PeerMediaListFlowTests: XCTestCase {
             ("fetching", "cancel", [.string("file"), .bool(true)]),
             ("paused", "cancel", [.string("file"), .bool(false)]),
         ] {
-            flow.publish(rows: [Self.row("file", "file", status: status, unsent: true, extra: ["canFinder": .bool(true)])])
+            flow.publish(rows: [Self.row("file", "file", status: status, unsent: true, extra: ["complete": .bool(true)])])
             let row = try flow.element("file")
             XCTAssertEqual(row.style.accessibilityRole, "button")
             XCTAssertEqual(row.style.accessibilityLabel, "file")
-            XCTAssertEqual(row.style.accessibilityValue, .string("Detail"))
+            XCTAssertEqual(row.style.accessibilityValue, .string("0 B • Detail"))
             flow.runtime.perform(action: try XCTUnwrap(row.style.onAccessibilityPress), on: row)
             flow.expect((action, args))
             if status == "local" {
@@ -109,7 +109,7 @@ final class PeerMediaListFlowTests: XCTestCase {
         }
         flow.publish(rows: [Self.row("file", "file", status: "local")])
         XCTAssertTrue(try flow.element("file").style.accessibilityAction.isEmpty)
-        flow.publish(rows: [Self.row("file", "file", status: "local", extra: ["canFinder": .bool(true)]), Self.row("music", "music")], selecting: true)
+        flow.publish(rows: [Self.row("file", "file", status: "local", extra: ["complete": .bool(true)]), Self.row("music", "music")], selecting: true)
         let file = try flow.element("file")
         flow.runtime.perform(action: try XCTUnwrap(file.style.onAccessibilityPress), on: file)
         flow.expect(("messageAction", [.string("file"), .string("select")]))
@@ -120,17 +120,22 @@ final class PeerMediaListFlowTests: XCTestCase {
     func testLinksAndAudio() throws {
         let flow = try Flow()
         let links: [Value] = [
-            .record(["id": .int(0), "url": .string("https://example.org"), "route": .string("web")]),
-            .record(["id": .int(1), "url": .string("https://t.me/telegram"), "route": .string("chat")]),
-            .record(["id": .int(2), "url": .string("https://example.org/article"), "route": .string("instant")]),
+            .record(["id": .int(0), "url": .string("https://example.org"), "webURL": .string("https://example.org")]),
+            .record(["id": .int(1), "url": .string("https://t.me/telegram")]),
         ]
         let spans: [Value] = [.record(["text": .string("@durov"), "link": .string("@durov")])]
-        let rows = [Self.row("a", "link", extra: ["links": .list(links), "spans": .list(spans)]), Self.row("b", "music"), Self.row("c", "voice", status: "local")]
+        let instantLinks: [Value] = [.record(["id": .int(0), "url": .string("https://example.org/article")])]
+        let rows = [
+            Self.row("a", "link", extra: ["links": .list(links), "spans": .list(spans)]),
+            Self.row("instant", "link", extra: ["instant": .bool(true), "links": .list(instantLinks)]),
+            Self.row("b", "music"),
+            Self.row("c", "voice", status: "local"),
+        ]
         flow.publish(rows: rows)
         try flow.tap("link_a_0")
         try flow.tap("link_a_1")
-        try flow.tap("link_a_2")
-        flow.expect(("navigate.link", [.string("https://example.org")]), ("openLink", [.string("a"), .string("https://t.me/telegram")]), ("instant", [.string("a")]))
+        try flow.tap("link_instant_0")
+        flow.expect(("navigate.link", [.string("https://example.org")]), ("openLink", [.string("a"), .string("https://t.me/telegram")]), ("instant", [.string("instant")]))
         try flow.link("@durov")
         flow.expect(("openLink", [.string("a"), .string("@durov")]))
         try flow.menu("link_a_0")
@@ -177,7 +182,7 @@ final class PeerMediaListFlowTests: XCTestCase {
     func testContextMenuPermissionsAndActions() throws {
         let flow = try Flow()
         flow.publish(rows: [Self.row("a", "file", status: "local", extra: [
-            "canSave": .bool(true), "canFinder": .bool(true), "canForward": .bool(true), "canDelete": .bool(true),
+            "complete": .bool(true), "canForward": .bool(true), "canDelete": .bool(true),
         ])])
         try flow.menu("a")
         let items = try XCTUnwrap(flow.calls.last?.1.last?.asList)
@@ -187,10 +192,11 @@ final class PeerMediaListFlowTests: XCTestCase {
             flow.event("rowMenu", [.string(action)])
             flow.expect(("messageAction", [.string("a"), .string(action)]))
         }
-        flow.publish(rows: [Self.row("remote", "file", status: "remote", extra: ["canSave": .bool(true)])])
+        flow.publish(rows: [Self.row("remote", "file", status: "remote")])
         try flow.menu("remote")
         XCTAssertEqual(flow.calls.last?.1.last?.asList?.map(Self.menuId), ["save", "-", "select", "goto"])
-        flow.publish(rows: [Self.row("private", "file", status: "local")])
+        flow.publish(rows: [Self.row("private", "file", status: "local", extra: ["fileProtected": .bool(true), "complete": .bool(true)])])
+        XCTAssertFalse(flow.exists("finder_private"))
         try flow.menu("private")
         XCTAssertEqual(flow.calls.last?.1.last?.asList?.map(Self.menuId), ["select", "goto"])
     }
@@ -208,7 +214,9 @@ final class PeerMediaListFlowTests: XCTestCase {
     private static func row(_ id: String, _ kind: String, status: String = "", unsent: Bool = false, extra: [String: Value] = [:]) -> Value {
         .record(LoomRecord([
             "id": .string(id), "kind": .string(kind), "status": .string(status), "title": .string(id),
-            "subtitle": .string("Detail"), "thumb": .string("media:\(id)"), "unsent": .bool(unsent),
+            "subtitle": .string("Detail"), "date": .string("Detail"), "sizeText": .string("0 B"),
+            "fileProtected": kind == "file" ? .bool(false) : .null,
+            "thumb": .string("media:\(id)"), "uploadFlags": .int(unsent ? 1 : 0),
         ].merging(extra) { _, value in value }))
     }
 
@@ -245,7 +253,7 @@ final class PeerMediaListFlowTests: XCTestCase {
         func publish(rows: [Value] = [], mode: String = "history", loading: Bool = false, reset: Int = 0, selecting: Bool = false) {
             state?(.record([
                 "ready": .bool(true), "rows": .list(rows), "mode": .string(mode),
-                "loading": .bool(loading), "reset": .int(reset), "selecting": .bool(selecting),
+                "loading": .bool(loading), "reset": .int(reset), "selecting": .bool(selecting), "unsentFlag": .int(1),
             ]))
             _ = runtime.flush()
             var lists: [Element] = []

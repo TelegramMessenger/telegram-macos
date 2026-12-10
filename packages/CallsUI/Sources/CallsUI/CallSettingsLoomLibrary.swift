@@ -6,7 +6,6 @@ import SwiftSignalKit
 import TelegramCore
 import InAppSettings
 import TelegramContext
-import TelegramMediaUtils
 import InputDataUI
 import TelegramTheme
 import SystemPermissions
@@ -24,7 +23,7 @@ public enum CallSettingsLoom {
                 return {}
             }
             let disposable = (combineLatest(captions.isAvailable, captions.state) |> deliverOnMainQueue).start(next: { available, state in
-                update(available ? .bool(state.isEnabled) : .null)
+                update(.record(["available": .bool(available), "enabled": .bool(state.isEnabled)]))
             })
             return { disposable.dispose() }
         }
@@ -101,23 +100,22 @@ public enum CallSettingsLoom {
         return account as? any SharedAccountContextProtocol
     }
 
-    private static let deviceShape = LoomShape.builder(["available", "id", "title"])
+    private static let deviceShape = LoomShape.builder(["id", "title", "isConnected", "isSuspended"])
 
     private static func value(_ settings: VoiceCallSettings, _ devices: IODevices) -> Value {
         func capture(_ list: [AVCaptureDevice]) -> Value {
-            .list(list.map { deviceShape.make(.bool($0.isConnected && !$0.isSuspended), .string($0.uniqueID), .string($0.localizedName)) })
+            .list(list.map { deviceShape.make(.string($0.uniqueID), .string($0.localizedName), .bool($0.isConnected), .bool($0.isSuspended)) })
         }
         return .record([
-            "ready": .bool(true),
             "camera": capture(devices.camera),
             "input": capture(devices.audioInput),
-            "output": .list(devices.audioOutput.map { deviceShape.make(.bool(true), .string($0.uniqueID), .string($0.localizedName)) }),
-            "defaultCamera": .string(AVCaptureDevice.default(for: .video)?.uniqueID ?? ""),
-            "defaultInput": .string(AVCaptureDevice.default(for: .audio)?.uniqueID ?? ""),
+            "output": .list(devices.audioOutput.map { .record(["id": .string($0.uniqueID), "title": .string($0.localizedName)]) }),
+            "defaultCamera": AVCaptureDevice.default(for: .video).map { .string($0.uniqueID) } ?? .null,
+            "defaultInput": AVCaptureDevice.default(for: .audio).map { .string($0.uniqueID) } ?? .null,
             "selected": .record([
-                "camera": .string(settings.cameraInputDeviceId ?? ""),
-                "input": .string(settings.audioInputDeviceId ?? ""),
-                "output": .string(settings.audioOutputDeviceId ?? ""),
+                "camera": settings.cameraInputDeviceId.map(Value.string) ?? .null,
+                "input": settings.audioInputDeviceId.map(Value.string) ?? .null,
+                "output": settings.audioOutputDeviceId.map(Value.string) ?? .null,
             ]),
         ])
     }

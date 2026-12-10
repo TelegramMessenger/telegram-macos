@@ -1,8 +1,7 @@
-import GalleryUI
 import Postbox
 import TelegramCore
 
-public func sharedMediaGalleryType(for message: Message, fallback: GalleryAppearType, preparedMessages: @autoclosure () -> [Message]) -> GalleryAppearType {
+public func sharedMediaGalleryType(for message: Message, fallback: PeerMediaGalleryAppearType, preparedMessages: @autoclosure () -> [Message]) -> PeerMediaGalleryAppearType {
     if message.richText != nil {
         return .messages(preparedMessages())
     }

@@ -8,7 +8,9 @@ final class ProfileGiftMusicTests: XCTestCase {
         let music = ProfileGiftMusic()
         let tap = MediaPlayerAudioFeatureTap()
         let received = expectation(description: "The tap extracted timestamped audio features")
+        var replayDecodedFrames: (() -> Void)?
         let audio = (tap.frames |> deliverOnMainQueue).start(next: { frames in
+            replayDecodedFrames = { music.analysis.append(frames) }
             music.analysis.append(frames)
             received.fulfill()
         })
@@ -43,6 +45,7 @@ final class ProfileGiftMusicTests: XCTestCase {
         let dancing = ProfileOrbit(ids: ["gift"])
         var peakRadius: CGFloat = 0
         var peakGlow = 0.0
+        var peakLighting = 0.0
         for tick in 0 ..< 120 {
             let time = 100 + Double(tick) / 60
             var pulse = music.step(dt: 1 / 60, now: time)
@@ -51,16 +54,34 @@ final class ProfileGiftMusicTests: XCTestCase {
             let moved = try XCTUnwrap(dancing.step(dt: 1 / 60, now: time, pulse: pulse).first)
             peakRadius = max(peakRadius, moved.radius - still.radius)
             peakGlow = max(peakGlow, moved.glow)
+            peakLighting = max(peakLighting, music.lightingPulse.bass)
         }
         XCTAssertGreaterThan(peakRadius, 1)
         XCTAssertGreaterThan(peakGlow, 0.05)
         XCTAssertGreaterThan(abs(dancing.satellites[0].angle - idle.satellites[0].angle), 0.02)
+        XCTAssertGreaterThan(peakLighting, 0.05)
 
-        music.updateStatus(status(.paused))
-        for tick in 0 ..< 180 {
+        let steadyClub = music.club
+        let lightingBeforeGap = music.lightingPulse
+        music.analysis.reset()
+        XCTAssertEqual(music.step(dt: 1 / 60, now: 102), .silence)
+        XCTAssertEqual(music.club, steadyClub, accuracy: 0.01)
+        XCTAssertGreaterThanOrEqual(music.lightingPulse.bass, lightingBeforeGap.bass * 0.85)
+        XCTAssertGreaterThanOrEqual(music.lightingPulse.beat, lightingBeforeGap.beat * 0.85)
+        for tick in 1 ..< 12 {
             _ = music.step(dt: 1 / 60, now: 102 + Double(tick) / 60)
         }
+        XCTAssertEqual(music.club, steadyClub, accuracy: 0.01)
+        try XCTUnwrap(replayDecodedFrames)()
+        XCTAssertGreaterThan(music.step(dt: 1 / 60, now: 102.2).on, 0)
+        XCTAssertEqual(music.club, steadyClub, accuracy: 0.01)
+
+        music.updateStatus(status(.paused))
+        for tick in 0 ..< 168 {
+            _ = music.step(dt: 1 / 60, now: 102.2 + Double(tick) / 60)
+        }
         XCTAssertEqual(music.club, 0, accuracy: 0.001)
+        XCTAssertEqual(music.lightingPulse.bass, 0, accuracy: 0.001)
 
         music.updateStatus(status(.playing, generation: 0))
         XCTAssertEqual(music.step(dt: 1 / 60, now: 105).on, 0)

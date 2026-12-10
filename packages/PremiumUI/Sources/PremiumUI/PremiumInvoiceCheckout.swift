@@ -1,4 +1,5 @@
 import AppAnalytics
+import FeatureNavigation
 import InputDataUI
 import Localization
 import SceneEffects

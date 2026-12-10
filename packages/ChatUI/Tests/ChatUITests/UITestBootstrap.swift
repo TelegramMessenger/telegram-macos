@@ -1,5 +1,5 @@
 import AppKit
-import InstantPageUI
+import InstantPageRendering
 import TGUIKit
 import ColorPalette
 import ThemeSettings

@@ -10,7 +10,6 @@ final class AuthAwaitingResetFlowTests: XCTestCase {
         "Reset: grey and inactive while the wait runs; when over it hands off to the sign-in flow (confirm, reset with progress, error alert)",
     ]
     private var calls: [String] = []
-    private var infoText: [String] = []
     private var clock = 1_000_000
     private var clockUpdate: ((Value) -> Void)?
 
@@ -28,15 +27,16 @@ final class AuthAwaitingResetFlowTests: XCTestCase {
             update(.record(["ready": .bool(true), "protectedUntil": .int(protectedUntil), "number": .string("+1 555 123 4567")]))
             return {}
         }
-        libraries.implement("awaitingReset.info") { [unowned self] args in
-            self.infoText.append(args[0].text)
-            return .list([.record(["text": .string(args[0].text)])])
-        }
         libraries.implementAction("awaitingReset.reset") { [unowned self] _, _ in self.calls.append("reset") }
         let doc = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
         XCTAssertEqual(doc.meta["analytics"], .string("auth.reset_wait"))
         XCTAssertEqual(doc.meta["ready"], .string("data"))
-        let runtime = LoomRuntime(document: doc, libraries: libraries, trust: .app)
+        let environment = DefaultEnvironment(strings: [
+            "Login.New.Reset.Info": "**%@** %@",
+            "Login.New.Reset.WillAble": "will be able to reset",
+            "Login.New.Reset.Able": "can reset now",
+        ])
+        let runtime = LoomRuntime(document: doc, environment: environment, libraries: libraries, trust: .app)
         runtime.activateSources()
         _ = runtime.flush()
         return runtime
@@ -47,6 +47,13 @@ final class AuthAwaitingResetFlowTests: XCTestCase {
         func visit(_ e: Element) { if found == nil { if e.style.id == id { found = e } else { e.children.forEach(visit) } } }
         visit(runtime.root)
         return found
+    }
+
+    private func explanationSpans(_ element: Element) -> [Value]? {
+        if let spans = element.style.spans.asList, case let .record(first)? = spans.first, first["text"] == .string("+1 555 123 4567") {
+            return spans
+        }
+        return element.children.lazy.compactMap(explanationSpans).first
     }
 
     private func tap(_ runtime: LoomRuntime, _ id: String) throws {
@@ -60,7 +67,10 @@ final class AuthAwaitingResetFlowTests: XCTestCase {
         let runtime = try makeRuntime(protectedUntil: clock + 3 * 86400 + 7200)
         try tap(runtime, "reset")
         XCTAssertTrue(calls.isEmpty)
-        XCTAssertFalse(infoText.isEmpty)
+        XCTAssertEqual(explanationSpans(runtime.root), [
+            ["text": "+1 555 123 4567", "size": 15.0, "weight": "medium", "color": "secondary"],
+            ["text": " will be able to reset", "size": 13.5, "weight": "regular", "color": "secondary"],
+        ])
         XCTAssertNotEqual(runtime.value(of: "now"), nil)
     }
 
@@ -80,7 +90,8 @@ final class AuthAwaitingResetFlowTests: XCTestCase {
 
     func testResetWhenTheProtectionIsOver() throws {
         let runtime = try makeRuntime(protectedUntil: 0)
-        XCTAssertFalse(infoText.isEmpty)
+        let spans = try XCTUnwrap(explanationSpans(runtime.root))
+        XCTAssertEqual(LoomSpans.plainText(.list(spans)), "+1 555 123 4567 can reset now")
         try tap(runtime, "reset")
         XCTAssertEqual(calls, ["reset"])
     }

@@ -12,7 +12,7 @@ meta structuralAnimation = 0.3
 state hiddenSpace = false
 state prefersTips = true from emptyChat.tipsPreference()
 state carouselReady = false from emptyChat.carouselReady()
-state appearance = ["illustrated": false, "bubbled": false] from emptyChat.appearance()
+state appearance = ["background": "color", "bubbled": false] from emptyChat.appearance()
 state onStage = false from emptyChat.onStage()
 
 func showsTips() = hiddenSpace || prefersTips
@@ -58,7 +58,7 @@ component Placeholder(illustrated, bubbled) {
 }
 
 ZStack {
-    Placeholder(illustrated: appearance.illustrated, bubbled: appearance.bubbled)
+    Placeholder(illustrated: appearance.background == "plain", bubbled: appearance.bubbled)
         .id("emptyPlaceholder").padding(leading: 10, trailing: 10)
         .opacity(showsTips() ? 0 : 1).animation(duration: 0.2, curve: "easeOut")
 

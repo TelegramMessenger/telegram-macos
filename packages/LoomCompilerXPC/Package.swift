@@ -7,6 +7,7 @@ let package = Package(
     products: [
         .library(name: "LoomCompilerXPC", targets: ["LoomCompilerXPC"]),
         .library(name: "LoomCompilerServer", targets: ["LoomCompilerServer"]),
+        .library(name: "LoomTelegramAddons", targets: ["LoomTelegramAddons"]),
     ],
     dependencies: [
         .package(name: "Loom", path: "../Loom"),
@@ -15,6 +16,9 @@ let package = Package(
         .package(name: "LoomTelegramAPI", path: "../LoomTelegramAPI"),
     ],
     targets: [
+        .target(name: "LoomTelegramAddons", dependencies: [
+            .product(name: "LoomTelegram", package: "LoomTelegram"),
+        ]),
         .target(
             name: "LoomCompilerXPC",
             dependencies: [
@@ -31,6 +35,7 @@ let package = Package(
                 .product(name: "LoomCompiler", package: "Loom"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
+                "LoomTelegramAddons",
                 .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"),
                 .product(name: "LoomUI", package: "Loom"),
             ],
@@ -43,6 +48,7 @@ let package = Package(
                 .product(name: "LoomCompiler", package: "Loom"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
+                "LoomTelegramAddons",
                 .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"),
                 .product(name: "LoomTelegramLab", package: "LoomTelegramAPI"),
                 .product(name: "LoomTools", package: "Loom"),

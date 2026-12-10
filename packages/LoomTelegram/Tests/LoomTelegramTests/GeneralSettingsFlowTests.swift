@@ -27,8 +27,8 @@ final class GeneralSettingsFlowTests: XCTestCase {
         runtime.perform(action: try XCTUnwrap(row.style.onTap), on: row)
     }
 
-    private static func state(predict: Bool = true, assistant: Bool = false, forceTouch: String = "reply", sending: String = "enter") -> Value {
-        var fields: [String: Value] = ["ready": .bool(true), "predictEmoji": .bool(predict), "showAssistant": .bool(assistant), "forceTouch": .string(forceTouch), "sending": .string(sending), "liteMode": .bool(true)]
+    private static func state(predict: Bool = true, assistant: Bool = false, forceTouch: Int = 1, sending: String = "enter") -> Value {
+        var fields: [String: Value] = ["ready": .bool(true), "predictEmoji": .bool(predict), "showAssistant": .bool(assistant), "forceTouch": .int(forceTouch), "sending": .string(sending), "liteMode": .bool(true), "plugins": .bool(true)]
         for key in ["spellWhileTyping", "spellGrammar", "spellAuto", "emojiReplacements", "bigEmoji", "contactsTab", "callsTab", "statusBar", "previewChats", "rtf", "largePhotos", "profileId"] {
             fields[key] = .bool(false)
         }

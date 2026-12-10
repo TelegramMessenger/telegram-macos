@@ -82,8 +82,8 @@ final class DiscussionSetFlowTests: XCTestCase {
             "Discussion.Set.Modal.Text.PublicChannelPublicGroup": "**%@** for **%@**"
         ])
         return LoomRuntime(document: document, environment: environment, initialState: [
-            "channel": .record(["title": .string("Release Notes"), "avatar": .string("peer:100"), "public": .bool(channelPublic)]),
-            "group": .record(["title": .string("Design Workshop"), "avatar": .string("peer:200"), "public": .bool(groupPublic)])
+            "channel": .record(["title": .string("Release Notes"), "avatar": .string("peer:100"), "addressName": channelPublic ? .string("release") : .null]),
+            "group": .record(["title": .string("Design Workshop"), "avatar": .string("peer:200"), "addressName": groupPublic ? .string("design") : .null])
         ], libraries: libraries, trust: .app)
     }
 

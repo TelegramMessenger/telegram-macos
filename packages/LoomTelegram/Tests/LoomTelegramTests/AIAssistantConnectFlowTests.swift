@@ -7,7 +7,7 @@ final class AIAssistantConnectFlowTests: XCTestCase {
     static let legacyBehaviour = [
         "the header (AIAssistant.ConnectController.ConnectAIAssistant, ConnectionInfo) with its option rows",
         "Connect (the modal button) pairs through AIAssistantService.pair() behind modal progress: ai.acceptPairing; success closes the modal and opens the AI chat (connected): ui.done + navigate.aiChat",
-        "a failed pairing shows AIAssistantChatContents.describe(error) in red under the header and allows another try; a cancelled progress allows another try",
+        "a failed pairing shows the localized or raw error in red under the header and allows another try; a cancelled progress allows another try",
         "a connection that reports paired while the modal is open closes it and opens the AI chat once (ai.pairingStatus)",
         "closing the modal without pairing declines the pending pairing once: ai.declinePairing",
         "Return doesn't connect (the modal swallows it; the screen passes other keys)",
@@ -23,7 +23,7 @@ final class AIAssistantConnectFlowTests: XCTestCase {
     private func screen(_ calls: Calls) throws -> LoomRuntime {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0..<4 { root.deleteLastPathComponent() }
-        let source = try String(contentsOf: root.appendingPathComponent("AIAssistantUI/Sources/AIAssistantUI/Loom/ai.connect.loom"), encoding: .utf8)
+        let file = root.appendingPathComponent("AIAssistantUI/Sources/AIAssistantUI/Loom/ai.connect.loom")
         let libraries = LoomTelegramLibraries.registry()
         libraries.implementSource("ai.pairingStatus") { _, _, update in
             calls.log.append("observe")
@@ -42,7 +42,8 @@ final class AIAssistantConnectFlowTests: XCTestCase {
         libraries.implementAction("ui.done") { _, _ in calls.log.append("done") }
         libraries.implementAction("navigate.aiChat") { _, _ in calls.log.append("chat") }
         libraries.implementAction("ui.pass") { _, _ in calls.log.append("pass") }
-        let document = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
+        let prelude = try LoomCompiler.PreparedPrelude(LoomPrelude.telegram)
+        let document = try Document(data: XCTUnwrap(LoomScreenBuild.compile(file: file, prelude: prelude, libraries: libraries).binary))
         XCTAssertEqual(document.title, "AIAssistant.ConnectController.AIAssistant")
         XCTAssertEqual(document.meta["presentation"], .string("modal"))
         XCTAssertEqual(document.meta["button"], .string("AIAssistant.ConnectController.Connect"))
@@ -84,8 +85,8 @@ final class AIAssistantConnectFlowTests: XCTestCase {
         XCTAssertEqual(calls.log, ["observe", "accept"])
         XCTAssertEqual(runtime.value(of: "phase"), .string("connecting"))
 
-        XCTAssertTrue(runtime.handle(calls.reply, [.string("failed"), .string("Connection failed")]))
-        XCTAssertEqual(try XCTUnwrap(row("pairingError", in: runtime)).style.text, "Connection failed")
+        XCTAssertTrue(runtime.handle(calls.reply, [.string("failed"), .record(["kind": "unavailable"])]))
+        XCTAssertEqual(try XCTUnwrap(row("pairingError", in: runtime)).style.text, "AIAssistant.ChatContents.DictatorUnavailable")
         XCTAssertEqual(runtime.value(of: "phase"), .string("waiting"))
         XCTAssertTrue(runtime.handle("primary"))
         XCTAssertNil(row("pairingError", in: runtime))
@@ -124,7 +125,7 @@ final class AIAssistantConnectFlowTests: XCTestCase {
         XCTAssertEqual(runtime?.handle("primary"), true)
         XCTAssertEqual(runtime?.handle("close"), true)
         XCTAssertEqual(runtime?.handle("close"), true)
-        XCTAssertEqual(runtime?.handle(calls.reply, [.string("failed"), .string("Late failure")]), true)
+        XCTAssertEqual(runtime?.handle(calls.reply, [.string("failed"), .record(["kind": "agent", "message": "Late failure"])]), true)
         calls.updatePairing?(.bool(true))
         XCTAssertEqual(calls.log, ["observe", "pass", "accept", "decline", "done"])
         XCTAssertEqual(runtime?.value(of: "phase"), .string("finished"))

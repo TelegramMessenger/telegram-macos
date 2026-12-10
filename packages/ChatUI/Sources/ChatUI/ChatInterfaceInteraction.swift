@@ -18,11 +18,10 @@ import MessageUtils
 import AlertsUI
 import LocalAnimations
 import TelegramCallsCore
-import StarsUI
-import BoostUI
 import AudioPlayerCore
 import ShortPeerRow
 import AppAnalytics
+import FeatureNavigation
 import InputDataUI
 import LoomCore
 
@@ -634,14 +633,14 @@ public final class ChatInteraction: NSObject {
         }
     }
     public var sendMedias:([Media], ChatTextInputState, Bool, ChatTextInputState?, Bool, Schedule?, Bool, AvailableMessageEffects.MessageEffect?, Bool) -> Void = {_,_,_,_,_,_,_,_, _ in}
-    public var sendMediasWithAnalytics: (([Media], ChatTextInputState, Bool, ChatTextInputState?, Bool, Schedule?, Bool, AvailableMessageEffects.MessageEffect?, Bool, AnalyticsMediaSubmission?, Int) -> Void)?
-    public func sendMediasObserved(_ medias: [Media], _ caption: ChatTextInputState, _ collage: Bool, _ additionalText: ChatTextInputState?, _ silent: Bool, _ schedule: Schedule?, _ spoiler: Bool, _ effect: AvailableMessageEffects.MessageEffect?, _ leadingText: Bool, submission: AnalyticsMediaSubmission?, part: Int) {
+    public var sendMediasWithAnalytics: (([Media], ChatTextInputState, Bool, ChatTextInputState?, Bool, Schedule?, Bool, AvailableMessageEffects.MessageEffect?, Bool, AnalyticsMediaSubmission?, Int, Set<Int>) -> Void)?
+    public func sendMediasObserved(_ medias: [Media], _ caption: ChatTextInputState, _ collage: Bool, _ additionalText: ChatTextInputState?, _ silent: Bool, _ schedule: Schedule?, _ spoiler: Bool, _ effect: AvailableMessageEffects.MessageEffect?, _ leadingText: Bool, submission: AnalyticsMediaSubmission?, part: Int, spoilerIndices: Set<Int> = []) {
         let origin = captureAnalyticsContext(inherited: submission?.context ?? Analytics.shared.unresolvedContext())
         submission?.restrict(to: origin)
         let presentation = origin.beginPresentation()
         defer { presentation.end() }
         if let sendMediasWithAnalytics = sendMediasWithAnalytics {
-            sendMediasWithAnalytics(medias, caption, collage, additionalText, silent, schedule, spoiler, effect, leadingText, submission, part)
+            sendMediasWithAnalytics(medias, caption, collage, additionalText, silent, schedule, spoiler, effect, leadingText, submission, part, spoilerIndices)
         } else {
             submission?.discard()
             sendMedias(medias, caption, collage, additionalText, silent, schedule, spoiler, effect, leadingText)
@@ -1009,8 +1008,8 @@ public final class ChatInteraction: NSObject {
     public func loadPersistentRichTextDraft() {
         if let composer = mode.customChatContents as? ChatCustomComposer {
             guard richTextDraft == nil, context.appConfiguration.isRichTextEditorEnabled, let data = composer.composerDocument,
-                  let entry = try? JSONDecoder().decode(ChatRichTextDraftEntry.self, from: data) else { return }
-            setRichTextDraft(entry.page, persist: false)
+                  let page = ChatRichTextDraftEntry.assistantPage(from: data) else { return }
+            setRichTextDraft(page, persist: false)
             return
         }
         guard self.hiddenChatsFloor == nil, richTextDraft == nil, let id = persistentRichTextDraftId else {
@@ -1038,7 +1037,7 @@ public final class ChatInteraction: NSObject {
     }
     func storeAssistantDocument(_ page: InstantPage?, in composer: ChatCustomComposer) -> Bool {
         guard let page else { return composer.storeComposerDocument(nil, media: []) }
-        guard let data = try? JSONEncoder().encode(ChatRichTextDraftEntry(page: page)) else { return false }
+        guard let data = ChatRichTextDraftEntry.assistantDocument(page) else { return false }
         if composer.composerDocument == data { return true }
         let media = richTextOutgoing(from: page).media.sorted { $0.key.localizedStandardCompare($1.key) == .orderedAscending }.map(\.value)
         return composer.storeComposerDocument(data, media: media)
@@ -1775,7 +1774,7 @@ public final class ChatInteraction: NSObject {
         let semaphore = DispatchSemaphore(value: 0)
         
         let disposable = s.start(completed: {
-            AppActions.perform(.chatInterfaceSetTempState, context, (ChatInterfaceTempState(editState: interfaceState.editState), peerId))
+            AppActions.perform(.chatInterfaceSetTempState, context, (ChatInterfaceTempState(editState: interfaceState.editState), peerId, threadId))
             if sync {
                 semaphore.signal()
             }
@@ -2035,12 +2034,15 @@ public func sendMessageMenuItems(chatInteraction: ChatInteraction, analyticsCont
     var items:[ContextMenuItem] = []
 
     if peer.id != context.account.peerId {
-        items.append(ContextMenuItem(L.chat.sendWithoutSound, handler: {
+        let item = ContextMenuItem(L.chat.sendWithoutSound, handler: {
             guard deferredSendAction.takeIfCurrent() else { return }
             let presentation = getAnalyticsContext().beginPresentation()
             defer { presentation.end() }
             send(true, nil)
-        }, itemImage: MenuAnimation.menu_mute.value))
+        }, itemImage: MenuAnimation.menu_mute.value)
+        item.keyEquivalent = ChatSilentSendShortcut.keyEquivalent
+        item.keyEquivalentModifierMask = ChatSilentSendShortcut.modifierFlags
+        items.append(item)
     }
 
     switch chatInteraction.mode {

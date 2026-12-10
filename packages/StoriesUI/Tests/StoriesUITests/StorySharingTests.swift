@@ -28,10 +28,10 @@ final class StorySharingTests: XCTestCase {
         StoriesTestTheme.install()
     }
 
-    private func story(isPublic: Bool = true, protected: Bool = false, username: String? = "storyowner", isMy: Bool = false) -> StoryContentItem {
+    private func story(isPublic: Bool = true, protected: Bool = false, username: String? = "storyowner", isMy: Bool = false, views: EngineStoryItem.Views? = nil) -> StoryContentItem {
         let peer = TelegramUser(id: ownerId, accessHash: nil, firstName: "Owner", lastName: nil, username: username, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
         let media = TelegramMediaImage(imageId: MediaId(namespace: 0, id: 1), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
-        let item = EngineStoryItem(id: 1, timestamp: 0, expirationTimestamp: 3600, media: EngineMedia(media), alternativeMediaList: [], mediaAreas: [], text: "", entities: [], views: nil, privacy: nil, isPinned: false, isExpired: false, isPublic: isPublic, isPending: false, isCloseFriends: !isPublic, isContacts: false, isSelectedContacts: false, isForwardingDisabled: protected, isEdited: false, isMy: isMy, myReaction: nil, forwardInfo: nil, music: nil, author: nil, folderIds: [])
+        let item = EngineStoryItem(id: 1, timestamp: 0, expirationTimestamp: 3600, media: EngineMedia(media), alternativeMediaList: [], mediaAreas: [], text: "", entities: [], views: views, privacy: nil, isPinned: false, isExpired: false, isPublic: isPublic, isPending: false, isCloseFriends: !isPublic, isContacts: false, isSelectedContacts: false, isForwardingDisabled: protected, isEdited: false, isMy: isMy, myReaction: nil, forwardInfo: nil, music: nil, author: nil, folderIds: [])
         return StoryContentItem(position: nil, dayCounters: nil, peer: .user(peer), storyItem: item, entityFiles: [:], itemPeer: nil)
     }
 
@@ -67,15 +67,16 @@ final class StorySharingTests: XCTestCase {
     func testChannelForwardAndRepostControlsStartHidden() {
         let model = StoryInputChannelModel()
         XCTAssertFalse(model.sharable)
-        XCTAssertEqual(model.shareCount, "")
+        XCTAssertNil(model.forwardCount)
         XCTAssertFalse(model.hasReaction)
     }
 
-    func testProtectedChannelStoryHidesForwardAndRepostButKeepsReactions() {
-        let model = StoryInputChannelModel.make(story: story(protected: true))
+    func testProtectedChannelStoryPublishesItsRawCountsWithSharingDisabled() {
+        let views = EngineStoryItem.Views(seenCount: 8, reactedCount: 2, forwardCount: 3, seenPeers: [], reactions: [], hasList: false)
+        let model = StoryInputChannelModel.make(story: story(protected: true, views: views))
         XCTAssertFalse(model.sharable)
-        XCTAssertEqual(model.shareCount, "")
-        XCTAssertEqual(model.glyph, .like)
+        XCTAssertEqual(model.forwardCount, 3)
+        XCTAssertEqual(model.reactedCount, 2)
     }
 
     func testPublicUnprotectedChannelStoryShowsBothActions() {

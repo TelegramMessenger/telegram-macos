@@ -1,0 +1,203 @@
+scenario "default" {
+    width(420)
+    height(720)
+    library("groupMessageModeration.options", [
+        "canBan": true,
+        "canDeleteReactions": true,
+        "groupTitle": "مجموعة طويلة جدًا لاختبار اتجاه الكتابة",
+        "mediaRight": 4,
+        "mediaRights": [
+            ["id": 524288, "titleKey": "Channel.EditAdmin.Permission.SendPhotos", "dependencyMask": 0],
+            ["id": 1048576, "titleKey": "Channel.EditAdmin.Permission.SendVideos", "dependencyMask": 0],
+            ["id": 16, "titleKey": "Channel.BanUser.PermissionSendStickersAndGifs", "dependencyMask": 0],
+            ["id": 4194304, "titleKey": "Channel.EditAdmin.Permission.SendMusic", "dependencyMask": 0],
+            ["id": 16777216, "titleKey": "Channel.EditAdmin.Permission.SendFiles", "dependencyMask": 0],
+            ["id": 8388608, "titleKey": "Channel.EditAdmin.Permission.SendVoice", "dependencyMask": 0],
+            ["id": 2097152, "titleKey": "Channel.EditAdmin.Permission.SendInstantVideo", "dependencyMask": 0],
+            ["id": 128, "titleKey": "Channel.BanUser.PermissionEmbedLinks", "dependencyMask": 33554432],
+            ["id": 256, "titleKey": "Channel.BanUser.PermissionSendPolls", "dependencyMask": 0],
+            ["id": 134217728, "titleKey": "ChannelPermissions.SendReactions", "dependencyMask": 0]
+        ],
+        "messageCount": 1,
+        "peerIds": ["90"],
+        "peers": [
+            ["id": "90", "title": "سارة صاحبة الاسم الطويل جدًا العضو", "compactTitle": "سارة صاحبة الاسم الطويل جدًا"]
+        ],
+        "reactionAuthor": nil,
+        "ready": true,
+        "rights": [
+            ["id": 33554432, "titleKey": "Channel.BanUser.PermissionSendMessages", "dependencyMask": 0],
+            ["id": 4, "titleKey": "Channel.BanUser.PermissionSendMedia", "dependencyMask": 167248272],
+            ["id": 32768, "titleKey": "Channel.BanUser.PermissionAddMembers", "dependencyMask": 0],
+            ["id": 131072, "titleKey": "Channel.EditAdmin.Permission.PinMessages", "dependencyMask": 0],
+            ["id": 67108864, "titleKey": "ChannelPermissions.EditOwnTags", "dependencyMask": 0],
+            ["id": 1024, "titleKey": "Channel.BanUser.PermissionChangeGroupInfo", "dependencyMask": 0]
+        ],
+        "textRight": 33554432,
+        "defaultBanMask": 655361
+    ])
+}
+
+scenario "empty" {
+    library("groupMessageModeration.options", [
+        "canBan": false,
+        "canDeleteReactions": false,
+        "groupTitle": "مجموعة طويلة جدًا لاختبار اتجاه الكتابة",
+        "mediaRight": 4,
+        "mediaRights": [
+            ["id": 524288, "titleKey": "Channel.EditAdmin.Permission.SendPhotos", "dependencyMask": 0],
+            ["id": 1048576, "titleKey": "Channel.EditAdmin.Permission.SendVideos", "dependencyMask": 0],
+            ["id": 16, "titleKey": "Channel.BanUser.PermissionSendStickersAndGifs", "dependencyMask": 0],
+            ["id": 4194304, "titleKey": "Channel.EditAdmin.Permission.SendMusic", "dependencyMask": 0],
+            ["id": 16777216, "titleKey": "Channel.EditAdmin.Permission.SendFiles", "dependencyMask": 0],
+            ["id": 8388608, "titleKey": "Channel.EditAdmin.Permission.SendVoice", "dependencyMask": 0],
+            ["id": 2097152, "titleKey": "Channel.EditAdmin.Permission.SendInstantVideo", "dependencyMask": 0],
+            ["id": 128, "titleKey": "Channel.BanUser.PermissionEmbedLinks", "dependencyMask": 33554432],
+            ["id": 256, "titleKey": "Channel.BanUser.PermissionSendPolls", "dependencyMask": 0],
+            ["id": 134217728, "titleKey": "ChannelPermissions.SendReactions", "dependencyMask": 0]
+        ],
+        "messageCount": 0,
+        "peerIds": [],
+        "peers": [],
+        "reactionAuthor": nil,
+        "ready": true,
+        "rights": [
+            ["id": 33554432, "titleKey": "Channel.BanUser.PermissionSendMessages", "dependencyMask": 0],
+            ["id": 4, "titleKey": "Channel.BanUser.PermissionSendMedia", "dependencyMask": 167248272],
+            ["id": 32768, "titleKey": "Channel.BanUser.PermissionAddMembers", "dependencyMask": 0],
+            ["id": 131072, "titleKey": "Channel.EditAdmin.Permission.PinMessages", "dependencyMask": 0],
+            ["id": 67108864, "titleKey": "ChannelPermissions.EditOwnTags", "dependencyMask": 0],
+            ["id": 1024, "titleKey": "Channel.BanUser.PermissionChangeGroupInfo", "dependencyMask": 0]
+        ],
+        "textRight": 33554432,
+        "defaultBanMask": nil
+    ])
+}
+
+scenario "unknown" {
+    library("groupMessageModeration.options", [
+        "canBan": false,
+        "canDeleteReactions": false,
+        "groupTitle": "مجموعة طويلة جدًا لاختبار اتجاه الكتابة",
+        "mediaRight": 4,
+        "mediaRights": [
+            ["id": 524288, "titleKey": "Channel.EditAdmin.Permission.SendPhotos", "dependencyMask": 0],
+            ["id": 1048576, "titleKey": "Channel.EditAdmin.Permission.SendVideos", "dependencyMask": 0],
+            ["id": 16, "titleKey": "Channel.BanUser.PermissionSendStickersAndGifs", "dependencyMask": 0],
+            ["id": 4194304, "titleKey": "Channel.EditAdmin.Permission.SendMusic", "dependencyMask": 0],
+            ["id": 16777216, "titleKey": "Channel.EditAdmin.Permission.SendFiles", "dependencyMask": 0],
+            ["id": 8388608, "titleKey": "Channel.EditAdmin.Permission.SendVoice", "dependencyMask": 0],
+            ["id": 2097152, "titleKey": "Channel.EditAdmin.Permission.SendInstantVideo", "dependencyMask": 0],
+            ["id": 128, "titleKey": "Channel.BanUser.PermissionEmbedLinks", "dependencyMask": 33554432],
+            ["id": 256, "titleKey": "Channel.BanUser.PermissionSendPolls", "dependencyMask": 0],
+            ["id": 134217728, "titleKey": "ChannelPermissions.SendReactions", "dependencyMask": 0]
+        ],
+        "messageCount": 1,
+        "peerIds": ["91"],
+        "peers": [],
+        "reactionAuthor": nil,
+        "ready": true,
+        "rights": [
+            ["id": 33554432, "titleKey": "Channel.BanUser.PermissionSendMessages", "dependencyMask": 0],
+            ["id": 4, "titleKey": "Channel.BanUser.PermissionSendMedia", "dependencyMask": 167248272],
+            ["id": 32768, "titleKey": "Channel.BanUser.PermissionAddMembers", "dependencyMask": 0],
+            ["id": 131072, "titleKey": "Channel.EditAdmin.Permission.PinMessages", "dependencyMask": 0],
+            ["id": 67108864, "titleKey": "ChannelPermissions.EditOwnTags", "dependencyMask": 0],
+            ["id": 1024, "titleKey": "Channel.BanUser.PermissionChangeGroupInfo", "dependencyMask": 0]
+        ],
+        "textRight": 33554432,
+        "defaultBanMask": nil
+    ])
+}
+
+scenario "many" {
+    direction("rtl")
+    library("groupMessageModeration.options", [
+        "canBan": true,
+        "canDeleteReactions": true,
+        "groupTitle": "مجموعة طويلة جدًا لاختبار اتجاه الكتابة",
+        "mediaRight": 4,
+        "mediaRights": [
+            ["id": 524288, "titleKey": "Channel.EditAdmin.Permission.SendPhotos", "dependencyMask": 0],
+            ["id": 1048576, "titleKey": "Channel.EditAdmin.Permission.SendVideos", "dependencyMask": 0],
+            ["id": 16, "titleKey": "Channel.BanUser.PermissionSendStickersAndGifs", "dependencyMask": 0],
+            ["id": 4194304, "titleKey": "Channel.EditAdmin.Permission.SendMusic", "dependencyMask": 0],
+            ["id": 16777216, "titleKey": "Channel.EditAdmin.Permission.SendFiles", "dependencyMask": 0],
+            ["id": 8388608, "titleKey": "Channel.EditAdmin.Permission.SendVoice", "dependencyMask": 0],
+            ["id": 2097152, "titleKey": "Channel.EditAdmin.Permission.SendInstantVideo", "dependencyMask": 0],
+            ["id": 128, "titleKey": "Channel.BanUser.PermissionEmbedLinks", "dependencyMask": 33554432],
+            ["id": 256, "titleKey": "Channel.BanUser.PermissionSendPolls", "dependencyMask": 0],
+            ["id": 134217728, "titleKey": "ChannelPermissions.SendReactions", "dependencyMask": 0]
+        ],
+        "messageCount": 2,
+        "peerIds": ["91", "92", "90"],
+        "peers": [
+            ["id": "92", "title": "Other"],
+            ["id": "90", "title": "سارة صاحبة الاسم الطويل جدًا العضو"]
+        ],
+        "reactionAuthor": nil,
+        "ready": true,
+        "rights": [
+            ["id": 33554432, "titleKey": "Channel.BanUser.PermissionSendMessages", "dependencyMask": 0],
+            ["id": 4, "titleKey": "Channel.BanUser.PermissionSendMedia", "dependencyMask": 167248272],
+            ["id": 32768, "titleKey": "Channel.BanUser.PermissionAddMembers", "dependencyMask": 0],
+            ["id": 131072, "titleKey": "Channel.EditAdmin.Permission.PinMessages", "dependencyMask": 0],
+            ["id": 67108864, "titleKey": "ChannelPermissions.EditOwnTags", "dependencyMask": 0],
+            ["id": 262144, "titleKey": "Channel.EditAdmin.Permission.CreateTopics", "dependencyMask": 0],
+            ["id": 1024, "titleKey": "Channel.BanUser.PermissionChangeGroupInfo", "dependencyMask": 0]
+        ],
+        "textRight": 33554432,
+        "defaultBanMask": 0
+    ])
+}
+
+scenario "reaction" {
+    library("groupMessageModeration.options", [
+        "canBan": true,
+        "canDeleteReactions": true,
+        "groupTitle": "مجموعة طويلة جدًا لاختبار اتجاه الكتابة",
+        "mediaRight": 4,
+        "mediaRights": [
+            ["id": 524288, "titleKey": "Channel.EditAdmin.Permission.SendPhotos", "dependencyMask": 0],
+            ["id": 1048576, "titleKey": "Channel.EditAdmin.Permission.SendVideos", "dependencyMask": 0],
+            ["id": 16, "titleKey": "Channel.BanUser.PermissionSendStickersAndGifs", "dependencyMask": 0],
+            ["id": 4194304, "titleKey": "Channel.EditAdmin.Permission.SendMusic", "dependencyMask": 0],
+            ["id": 16777216, "titleKey": "Channel.EditAdmin.Permission.SendFiles", "dependencyMask": 0],
+            ["id": 8388608, "titleKey": "Channel.EditAdmin.Permission.SendVoice", "dependencyMask": 0],
+            ["id": 2097152, "titleKey": "Channel.EditAdmin.Permission.SendInstantVideo", "dependencyMask": 0],
+            ["id": 128, "titleKey": "Channel.BanUser.PermissionEmbedLinks", "dependencyMask": 33554432],
+            ["id": 256, "titleKey": "Channel.BanUser.PermissionSendPolls", "dependencyMask": 0],
+            ["id": 134217728, "titleKey": "ChannelPermissions.SendReactions", "dependencyMask": 0]
+        ],
+        "messageCount": 1,
+        "peerIds": ["90"],
+        "peers": [
+            ["id": "90", "title": "سارة صاحبة الاسم الطويل جدًا العضو", "compactTitle": "سارة صاحبة الاسم الطويل جدًا"]
+        ],
+        "reactionAuthor": "90",
+        "ready": true,
+        "rights": [
+            ["id": 33554432, "titleKey": "Channel.BanUser.PermissionSendMessages", "dependencyMask": 0],
+            ["id": 4, "titleKey": "Channel.BanUser.PermissionSendMedia", "dependencyMask": 167248272],
+            ["id": 32768, "titleKey": "Channel.BanUser.PermissionAddMembers", "dependencyMask": 0],
+            ["id": 131072, "titleKey": "Channel.EditAdmin.Permission.PinMessages", "dependencyMask": 0],
+            ["id": 67108864, "titleKey": "ChannelPermissions.EditOwnTags", "dependencyMask": 0],
+            ["id": 1024, "titleKey": "Channel.BanUser.PermissionChangeGroupInfo", "dependencyMask": 0]
+        ],
+        "textRight": 33554432,
+        "defaultBanMask": 655361
+    ])
+}
+
+scenario "community" {
+    direction("rtl")
+    library("groupMessageModeration.community", [
+        "canBan": true,
+        "creatorIds": ["901", "902", "903"],
+        "joinedIds": ["903", "904"],
+        "chats": [
+            "901": ["title": "مجموعة", "members": 19],
+            "903": ["title": "Chat", "members": nil]
+        ]
+    ])
+}

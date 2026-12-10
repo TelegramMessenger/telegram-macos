@@ -3,25 +3,24 @@ import TGUIKit
 import SwiftSignalKit
 import TelegramCore
 import Postbox
-import TelegramMedia
+import MediaPlayerCore
 import FoundationUtils
 import AvatarUI
 import ChatHistoryModel
-import ChatUI
-import EntertainmentUI
 import InlineStickers
+import SceneEffectHooks
 import InputDataUI
 import InputTextView
-import LocalAnimations
 import InAppSettings
 import Localization
 import LoomCore
-import SceneEffects
 import TelegramContext
-import Reactions
 import TelegramTheme
 import TelegramUtils
-import TelegramMediaUtils
+import TelegramMediaImages
+import MediaFetchPolicy
+import MediaFileSaving
+import MediaSenderTypes
 import InlineStickerLayer
 
 extension MediaArea {
@@ -41,20 +40,20 @@ extension MediaArea {
             return L.story.widgetOpenGift
         }
     }
-    var menu: MenuAnimation {
+    var menuIconName: String {
         switch self {
         case .venue:
-            return MenuAnimation.menu_location
+            return "menu_location"
         case .reaction:
-            return MenuAnimation.menu_reactions
+            return "menu_reactions"
         case .channelMessage:
-            return MenuAnimation.menu_show_message
+            return "menu_show_message"
         case .link:
-            return MenuAnimation.menu_copy_link
+            return "menu_copy_link"
         case .weather:
-            return MenuAnimation.menu_copy_link
+            return "menu_copy_link"
         case .starGift:
-            return MenuAnimation.menu_show_message
+            return "menu_show_message"
         }
     }
     var canDraw: Bool {
@@ -288,14 +287,14 @@ public final class StoryListView : Control {
             }
         } else {
 
-            var selectedItems: [EmojiesSectionRowItem.SelectedItem] = []
+            var selectedItems: [StorySelectedReaction] = []
 
             if let reaction = story.storyItem.myReaction {
                 switch reaction {
                 case let .builtin(emoji):
-                    selectedItems.append(.init(source: .builtin(emoji), type: .transparent))
+                    selectedItems.append(.builtin(emoji))
                 case let .custom(fileId):
-                    selectedItems.append(.init(source: .custom(fileId), type: .transparent))
+                    selectedItems.append(.custom(fileId))
                 case .stars:
                     break
                 }
@@ -337,7 +336,7 @@ public final class StoryListView : Control {
         let menu = StoryViewerLoomMenus.make(presentation: .current(darkAppearance.colors))
         menu.addItem(ContextMenuItem(mediaArea.title, handler: { [weak self] in
             self?.arguments?.invokeMediaArea(mediaArea)
-        }, itemImage: mediaArea.menu.value))
+        }, itemImage: LoomAppMenuHooks.menuAnimationIcon(mediaArea.menuIconName)))
         
         switch mediaArea {
         case .link(_, let url):
@@ -496,7 +495,7 @@ public final class StoryListView : Control {
         case "mute":
             if let story = story, let arguments = self.arguments {
                 if arguments.interaction.hasNoSound(story.storyItem) {
-                    arguments.showTooltipText(L.story.controlsVideoNoSound, MenuAnimation.menu_speaker_muted)
+                    arguments.showTooltipText(L.story.controlsVideoNoSound, "menu_speaker_muted")
                 } else {
                     arguments.interaction.toggleMuted()
                 }
@@ -1122,13 +1121,13 @@ public final class StoryListView : Control {
             guard let context else { return }
             _ = Sender.enqueue(message: .message(text: "", attributes: [], inlineStickers: [:], mediaReference: .standalone(media: file), threadId: nil, replyToMessageId: nil, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: []), context: context, peerId: context.peerId).start()
             showModalText(for: context.window, text: L.audio.playlistAlertSavedSuccess)
-        }, itemImage: MenuAnimation.menu_bookmark.value))
+        }, itemImage: LoomAppMenuHooks.menuAnimationIcon("menu_bookmark")))
 
         menu.addItem(ContextMenuItem(L.storyListView.addToProfile, handler: { [weak context] in
             guard let context else { return }
             _ = context.engine.peers.addSavedMusic(file: .standalone(media: file)).start()
             showModalText(for: context.window, text: L.audio.playlistAlertAddedToProfile)
-        }, itemImage: MenuAnimation.menu_music_add.value))
+        }, itemImage: LoomAppMenuHooks.menuAnimationIcon("menu_music_add")))
 
         AppMenu.show(menu: menu, event: event, for: anchor)
     }
@@ -1489,7 +1488,7 @@ func playStoryReaction(_ reaction: StoryReactionAction, context: any AccountCont
              effectFileId = fileId
              effectFile = file
          case let .builtin(string):
-             let reaction = context.reactions.available?.reactions.first(where: { $0.value.string.withoutColorizer == string.withoutColorizer })
+             let reaction = (AppActions.perform(.storiesAvailableReactions, context) ?? nil)?.reactions.first(where: { $0.value.string.withoutColorizer == string.withoutColorizer })
              effectFile = reaction?.aroundAnimation?._parse()
          case .stars:
              break
@@ -1501,11 +1500,7 @@ func playStoryReaction(_ reaction: StoryReactionAction, context: any AccountCont
                  return
              }
              if let effectFileId = effectFileId {
-                 let player = CustomReactionEffectView(frame: NSMakeSize(size.width * 2, size.height * 2).bounds, context: context, fileId: effectFileId, file: effectFile)
-                 player.isEventLess = true
-                 player.triggerOnFinish = { [weak player] in
-                     player?.removeFromSuperview()
-                 }
+                 let player = FeatureSceneEffectsHooks.makeCustomReactionEffectView(frame: NSMakeSize(size.width * 2, size.height * 2).bounds, context: context, fileId: effectFileId, file: effectFile, onFinish: {})
                  let rect = player.frame.size.centered(around: NSMakePoint(view.frame.midX, view.frame.midY))
                  player.frame = rect
                  container.addSubview(player)

@@ -4,6 +4,7 @@ import SwiftSignalKit
 import ImageDecodeXPC
 import TGUIKit
 import ColorPalette
+@testable import WallpaperMedia
 @testable import TelegramMediaUtils
 
 private final class WallpaperPreparationFixture {

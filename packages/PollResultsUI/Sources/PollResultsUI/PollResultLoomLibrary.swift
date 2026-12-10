@@ -1,12 +1,11 @@
 import Cocoa
-import FoundationUtils
 import InlineStickerLayer
 import InputDataUI
 import InputView
+import Localization
 import LoomCore
 import LoomTelegram
 import Postbox
-import PremiumStatusUI
 import ShortPeerRow
 import SwiftSignalKit
 import TelegramContext
@@ -66,14 +65,25 @@ enum PollResultLoomLibrary {
         let questionDisplay = NSMutableAttributedString(attributedString: question)
         questionDisplay.detectBoldColorInString(with: .bold(18))
         let questionSpans = spans(questionDisplay)
-        let total = Int(poll.results.totalVoters ?? 0)
+        let total = poll.results.totalVoters
         let counts = poll.options.map { option in
-            Int(poll.results.voters?.first { $0.opaqueIdentifier == option.opaqueIdentifier }?.count ?? 0)
+            poll.results.voters?.first { $0.opaqueIdentifier == option.opaqueIdentifier }?.count
         }
-        let percentages = countNicePercent(votes: counts, total: total)
         let optionText = poll.options.map { attributed($0.text, entities: $0.entities, size: 11.5) }
-        let optionSpans = optionText.map(spans)
         let options = poll.options.map(\.opaqueIdentifier)
+        let optionIds = options.map { $0.base64EncodedString() }
+        let ballot: [Value] = options.indices.map { index in
+            let votes = counts[index]
+            let voteRatio = total.flatMap { total in
+                total > 0 ? votes.map { Double((Float($0) * 100) / Float(total)) } : nil
+            }
+            return [
+                "id": .string(optionIds[index]),
+                "text": spans(optionText[index]),
+                "votes": votes.map { .int(Int($0)) } ?? .null,
+                "voteRatio": voteRatio.map(Value.double) ?? .null
+            ]
+        }
         var copyAllowed = false
         var currentResults: [Data: VoterPage] = [:]
 
@@ -81,31 +91,24 @@ enum PollResultLoomLibrary {
             let disposable = (combineLatest(results, canCopy) |> deliverOnMainQueue).start(next: { results, canCopy in
                 copyAllowed = canCopy
                 currentResults = results
-                let records = options.enumerated().compactMap { index, identifier -> Value? in
-                    guard counts[index] > 0 else { return nil }
-                    let option = results[identifier]
-                    let voters = (option?.peers ?? []).compactMap { voter -> (Peer, Int32)? in
+                let pages = options.indices.reduce(into: [String: Value]()) { pages, index in
+                    guard (counts[index] ?? 0) > 0, let option = results[options[index]] else { return }
+                    let voters = option.peers.compactMap { voter -> (Peer, Int32)? in
                         voter.peer.peer.map { ($0, voter.date) }
                     }
                     images.update(voters.map { $0.0 })
-                    return .record([
-                        "id": .string(identifier.base64EncodedString()),
-                        "first": .bool(index == 0),
-                        "text": optionSpans[index],
-                        "percent": .int(percentages[index]),
-                        "votes": .int(counts[index]),
-                        "count": option?.count.map(Value.int) ?? .null,
-                        "loaded": .bool(option?.loaded == true),
-                        "loading": .bool(option?.loading == true),
-                        "canLoadMore": .bool(option?.canLoadMore == true),
+                    pages[optionIds[index]] = [
+                        "count": option.count.map(Value.int) ?? .null,
+                        "loaded": .bool(option.loaded),
+                        "loading": .bool(option.loading),
+                        "canLoadMore": .bool(option.canLoadMore),
                         "voters": .list(voters.map { voter($0.0, date: $0.1) })
-                    ])
+                    ]
                 }
                 update(.record([
-                    "ready": .bool(true),
                     "question": questionSpans,
                     "canCopy": .bool(canCopy),
-                    "options": .list(records)
+                    "pages": .record(pages)
                 ]))
             })
             return {
@@ -136,8 +139,9 @@ enum PollResultLoomLibrary {
         return Screen(
             state: [
                 "quiz": .bool(poll.isQuiz),
-                "total": .int(total),
-                "focus": .string(scrollToOption.map { "option-\($0.base64EncodedString())" } ?? "")
+                "total": total.map { .int(Int($0)) } ?? .null,
+                "ballot": .list(ballot),
+                "focus": scrollToOption.map { .string($0.base64EncodedString()) } ?? .null
             ],
             libraries: libraries,
             images: images,
@@ -174,29 +178,48 @@ enum PollResultLoomLibrary {
         var badge = ""
         var mark = ""
         var markWidth = 16
-        if PremiumStatusControl.hasControl(peer, left: false) {
-            if let size = PremiumStatusControl.controlSize(peer, false, left: false) {
-                mark = "peerStatus:\(id)"
-                markWidth = Int(size.width)
-            }
+        if let size = peerStatusControlSize(peer, left: false) {
+            markWidth = Int(size.width)
             if peer.isScam {
                 badge = "icon.peerScam"
             } else if peer.isFake {
                 badge = "icon.peerFake"
             } else if peer.emojiStatus == nil {
                 badge = peer.isVerified ? "icon.peerVerified" : "icon.peerPremium"
+            } else {
+                mark = "peerStatus:\(id)"
             }
         }
+        let hasLeftMark = hasPeerStatusControl(peer, left: true)
+        let trustKey = peer.isScam ? "VoiceOver.Common.Scam" :
+            peer.isFake ? "VoiceOver.Common.Fake" :
+            (peer.isVerified || hasLeftMark) ? "VoiceOver.Common.Verified" : ""
         return .record([
             "id": .string(id),
             "name": .string(peer.displayTitle),
             "avatar": .string(LoomPeerAvatars.name(peer.id)),
             "date": .string(stringForMediumDate(timestamp: date)),
             "badge": .string(badge),
-            "mark": .string(badge.isEmpty ? mark : ""),
+            "mark": .string(mark),
             "markWidth": .int(markWidth),
-            "leftMark": .string(PremiumStatusControl.hasControl(peer, left: true) ? "peerStatus:\(id):left" : ""),
-            "trust": .string(PremiumStatusControl.accessibilityTrustLabel(peer) ?? "")
+            "leftMark": .string(hasLeftMark ? "peerStatus:\(id):left" : ""),
+            "trustKey": .string(trustKey)
         ])
+    }
+
+    private static func hasPeerStatusControl(_ peer: Peer, left: Bool) -> Bool {
+        (peer.isVerified || peer.isScam || peer.isFake || peer.isPremium || peer.emojiStatus != nil) && !left || (left && peer.verificationIconFileId != nil)
+    }
+
+    private static func peerStatusControlSize(_ peer: Peer, left: Bool) -> NSSize? {
+        guard hasPeerStatusControl(peer, left: left) else { return nil }
+        var addition: NSSize = .zero
+        if peer.isScam || peer.isFake {
+            addition.width += 20
+        }
+        if peer.isVerified && peer.emojiStatus != nil, !left {
+            addition.width += 18
+        }
+        return NSMakeSize(16 + addition.width, 16 + addition.height)
     }
 }

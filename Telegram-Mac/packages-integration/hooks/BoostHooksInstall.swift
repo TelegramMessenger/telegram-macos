@@ -8,6 +8,7 @@ import BoostUI
 import SelectPeersUI
 import TelegramMediaUtils
 import TelegramTheme
+import FeatureBadgeArtwork
 
 extension PremiumConfiguration: BoostPremiumConfiguration {
 

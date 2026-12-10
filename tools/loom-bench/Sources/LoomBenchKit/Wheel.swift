@@ -293,7 +293,7 @@ enum Wheel {
     }
 }
 
-private extension NSScreen {
+public extension NSScreen {
     var loomMaximumFramesPerSecondValue: Int {
         if #available(macOS 12.0, *) { return maximumFramesPerSecond }
         return 60

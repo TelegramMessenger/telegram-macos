@@ -68,6 +68,22 @@
           ]
         }
       }
+    },
+    "stakingAmount": {
+      "libraries": {
+        "walletStaking.formatAmount": "12.34"
+      }
+    },
+    "stakingSumRTL": {
+      "libraries": {
+        "walletStaking.formatAmount": "15.34"
+      },
+      "direction": "rtl"
+    },
+    "stakingPoolTotal": {
+      "libraries": {
+        "walletStaking.formatAmount": "8"
+      }
     }
   }
 }

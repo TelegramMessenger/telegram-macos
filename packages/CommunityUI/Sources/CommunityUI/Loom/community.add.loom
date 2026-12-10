@@ -13,7 +13,7 @@ import ui
 state communityId = ""
 state peerId = ""
 state chats = [] from peers.get([peerId])
-state memberCount = 0 from community.addChatMemberCount(peerId)
+state memberCount = nil from community.addChatMemberCount(peerId)
 state visible = true
 state phase = "idle"
 
@@ -67,7 +67,8 @@ Screen {
     SectionGap().frame(height: 10)
     if count(chats) > 0 {
         let chat = first(chats)
-        let status = memberCount > 0 ? l10n("CommunityAdd.Members_other", memberCount) : ""
+        let members = memberCount ?? 0
+        let status = members > 0 ? l10n("CommunityAdd.Members_other", members) : ""
         Card {
             PeerRow(id: "chat", avatar: chat.avatar, title: chat.title, status: status, height: 62, photo: 50)
         }

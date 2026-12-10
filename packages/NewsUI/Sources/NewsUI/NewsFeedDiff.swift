@@ -1,0 +1,78 @@
+import Foundation
+
+struct NewsStableDiff<Entry> {
+    let deleted: [Int]
+    let inserted: [(Int, Entry)]
+    let updated: [(Int, Entry)]
+}
+
+func newsStableDiff<Entry: Equatable>(left: [Entry], right: [Entry], id: (Entry) -> AnyHashable) -> NewsStableDiff<Entry> {
+    var leftIndex: [AnyHashable: Int] = [:]
+    leftIndex.reserveCapacity(left.count)
+    for (index, entry) in left.enumerated() {
+        leftIndex[id(entry)] = index
+    }
+    var common: [(right: Int, left: Int)] = []
+    common.reserveCapacity(right.count)
+    for (index, entry) in right.enumerated() {
+        if let previous = leftIndex[id(entry)] {
+            common.append((index, previous))
+        }
+    }
+    let kept = newsLongestIncreasingRun(common.map(\.left))
+    var keptLeft = Set<Int>()
+    var keptRight: [Int: Int] = [:]
+    for position in kept {
+        keptLeft.insert(common[position].left)
+        keptRight[common[position].right] = common[position].left
+    }
+    var deleted: [Int] = []
+    for index in left.indices where !keptLeft.contains(index) {
+        deleted.append(index)
+    }
+    var inserted: [(Int, Entry)] = []
+    var updated: [(Int, Entry)] = []
+    for (index, entry) in right.enumerated() {
+        if let previous = keptRight[index] {
+            if left[previous] != entry {
+                updated.append((index, entry))
+            }
+        } else {
+            inserted.append((index, entry))
+        }
+    }
+    return NewsStableDiff(deleted: deleted, inserted: inserted, updated: updated)
+}
+
+private func newsLongestIncreasingRun(_ values: [Int]) -> [Int] {
+    guard !values.isEmpty else { return [] }
+    var tails: [Int] = []
+    var previous = [Int](repeating: -1, count: values.count)
+    for (position, value) in values.enumerated() {
+        var low = 0
+        var high = tails.count
+        while low < high {
+            let middle = (low + high) / 2
+            if values[tails[middle]] < value {
+                low = middle + 1
+            } else {
+                high = middle
+            }
+        }
+        if low > 0 {
+            previous[position] = tails[low - 1]
+        }
+        if low == tails.count {
+            tails.append(position)
+        } else {
+            tails[low] = position
+        }
+    }
+    var run: [Int] = []
+    var cursor = tails[tails.count - 1]
+    while cursor >= 0 {
+        run.append(cursor)
+        cursor = previous[cursor]
+    }
+    return run.reversed()
+}

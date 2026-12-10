@@ -1,9 +1,10 @@
 import Cocoa
+import InstantPageRendering
 import TGUIKit
 import Postbox
 import TelegramCore
 import SwiftSignalKit
-import RichTextEditorUI
+import RichTextEditorViews
 import RichTextEditorCore
 import ChatUI
 import WalletUI

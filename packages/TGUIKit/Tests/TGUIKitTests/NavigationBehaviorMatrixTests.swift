@@ -472,6 +472,31 @@ final class NavigationBehaviorMatrixTests: XCTestCase {
         }
     }
 
+    func testRightClickDuringSwipeEndsTheSwipe() {
+        runPair { fixture in
+            let nav = fixture.navigation
+            let page = Page()
+            nav.push(page, false)
+            fixture.pump(0.04)
+            fixture.swipe(4, phase: 1)
+            fixture.swipe(4, phase: 2)
+            fixture.swipe(30, phase: 2)
+            fixture.swipe(30, phase: 2)
+            XCTAssertTrue(fixture.window.inLiveSwiping)
+            guard let rightClick = NSEvent.mouseEvent(with: .rightMouseDown, location: NSPoint(x: 600, y: 310), modifierFlags: [],
+                                                      timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: fixture.window.windowNumber,
+                                                      context: nil, eventNumber: 0, clickCount: 1, pressure: 1) else {
+                XCTFail("Could not make right mouse down event")
+                return 0
+            }
+            fixture.window.sendEvent(rightClick)
+            fixture.pump(0.5)
+            XCTAssertFalse(fixture.window.inLiveSwiping)
+            XCTAssertTrue(nav.controller === page)
+            return nav.stackCount
+        }
+    }
+
     func testSwipeReleaseCanUseTheLegacyThresholdOnOnlyTheActivePage() {
         runPair(major: true) { fixture in
             let navigation = fixture.navigation

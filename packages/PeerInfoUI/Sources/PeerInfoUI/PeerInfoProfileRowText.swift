@@ -9,8 +9,10 @@ import LoomUI
 import InlineStickerLayer
 
 final class PeerInfoSectionTextItem: PeerInfoRowItem {
-    let source: NSAttributedString
-    private let content: LoomCaptionContent
+    private let originalSource: NSAttributedString
+    private(set) var source: NSAttributedString
+    private(set) var profileAppearance: PeerInfoCardAppearance?
+    private var content: LoomCaptionContent
     private(set) var layout: LoomHostTextLayout?
     private(set) var codeHeaders: [TextAndLabelItem.CodeHeader] = []
 
@@ -45,14 +47,44 @@ final class PeerInfoSectionTextItem: PeerInfoRowItem {
         return PeerInfoSectionTextItem(size, stableId: stableId, source: source, viewType: viewType, inset: NSEdgeInsets(left: 20, right: 20))
     }
 
-    private init(_ size: NSSize, stableId: AnyHashable, source: NSAttributedString, viewType: PeerInfoViewType, inset: NSEdgeInsets) {
-        self.source = NSAttributedString(attributedString: source)
+    private static func makeContent(_ source: NSAttributedString) -> LoomCaptionContent {
         let linked = NSMutableAttributedString(attributedString: source)
         source.enumerateAttribute(TextInputAttributes.formattedDate, in: source.range) { value, range, _ in
             if let value { linked.addAttribute(.link, value: value, range: range) }
         }
-        content = LoomCaptionContent(linked)
+        return LoomCaptionContent(linked)
+    }
+
+    private init(_ size: NSSize, stableId: AnyHashable, source: NSAttributedString, viewType: PeerInfoViewType, inset: NSEdgeInsets) {
+        let copy = NSAttributedString(attributedString: source)
+        originalSource = copy
+        self.source = copy
+        content = Self.makeContent(copy)
         super.init(size, height: 0, stableId: stableId, viewType: viewType, inset: inset)
+    }
+
+    func updateProfileText(_ appearance: PeerInfoCardAppearance?) {
+        guard profileAppearance != appearance else { return }
+        profileAppearance = appearance
+        let next: NSAttributedString
+        if let appearance {
+            let colored = NSMutableAttributedString(attributedString: originalSource)
+            let full = NSRange(location: 0, length: colored.length)
+            colored.addAttribute(.foregroundColor, value: appearance.label, range: full)
+            colored.enumerateAttribute(.link, in: full) { value, range, _ in
+                if value != nil {
+                    colored.addAttribute(.foregroundColor, value: NSColor.white, range: range)
+                }
+            }
+            next = colored
+        } else {
+            next = originalSource
+        }
+        source = next
+        content = Self.makeContent(next)
+        if width > 0 {
+            _ = makeSize(width, oldWidth: width)
+        }
     }
 
     var textWidth: CGFloat {

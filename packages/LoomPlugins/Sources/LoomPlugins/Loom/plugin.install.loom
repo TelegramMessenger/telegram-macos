@@ -1,6 +1,15 @@
+import "./plugin.parts.loom"
 meta sensitive = true
+meta presentation = "modal"
+meta titleState = "heading"
+meta closeButton = true
+meta button = "Plugins.Install"
+meta buttonState = "button"
+meta buttonEnabled = "accepted"
+meta width = 440
 
 state heading = ""
+state icon = ""
 state identity = ""
 state signer = ""
 state severity = ""
@@ -15,83 +24,92 @@ state phrase = ""
 state accepted = false
 state requiredExplanation = ""
 state warnUnused = false
-state primary = ""
+state update = false
+state button = ["title": "Plugins.Install", "destructive": false]
+
+func installButton() = ["title": update ? "Plugins.Update" : "Plugins.Install", "destructive": severe]
+
+on appear() { button = installButton() }
+on toggle(id) {
+    emit("grant", id)
+    button = installButton()
+}
+on primary() { emit("accept") }
 
 component OperationList(title, operations) {
     if operations.count > 0 {
-        Text(title).font(size: 13, weight: .semibold)
+        Text(title).font(size: 12, weight: .semibold).color(.text).padding(top: 4)
         for operation in operations key operation {
             Text(operation).font(size: 12).color(.secondary).fillWidth()
         }
     }
 }
 
-component PermissionGroup(title, entries) {
+component ReviewPermissions(title, entries) {
     if entries.count > 0 {
-        Text(title).font(size: 15, weight: .semibold)
-        for grant in entries key grant.id {
-            HStack(spacing: 12, alignment: .center) {
-                VStack(spacing: 4, alignment: .leading) {
-                    Text(grant.title).font(size: 13, weight: .semibold)
-                    Text(grant.explanation).font(size: 12).color(.secondary).fillWidth()
-                    Text(grant.reason).font(size: 12).fillWidth()
-                    if grant.unused { Text(l10n("Plugins.Permission.Unused")).font(size: 12).color(.secondary).fillWidth() }
-                }.grow(1)
-                Toggle(value: grant.allowed).onChange { emit("toggle", grant.id) }.onTap { emit("toggle", grant.id) }.id("grant:\(grant.id)").accessibility(grant.title)
-            }.padding(10).fillWidth().background(.surface).cornerRadius(8)
-        }
+        SectionGap()
+        Header(text: title)
+        PluginGrantToggles(entries: entries)
     }
 }
 
-VStack(spacing: 12, alignment: .leading) {
-    VStack(spacing: 4, alignment: .leading) {
-        Text(heading).font(size: 20, weight: .semibold).fillWidth()
-        Text(identity).font(size: 13).color(.secondary).fillWidth()
-        Text(signer).font(size: 12).color(.secondary).fillWidth()
-    }.fillWidth()
-    ScrollView {
-        VStack(spacing: 12, alignment: .leading) {
-            if grants.count == 0 {
-                Text(l10n("Plugins.NoGrants")).font(size: 13).color(.secondary)
-            } else {
-                PermissionGroup(title: l10n("Plugins.RequiredPermissions"), entries: grants.filter(grant => grant.required))
-                PermissionGroup(title: l10n("Plugins.OptionalPermissions"), entries: grants.filter(grant => !grant.required))
+Screen {
+    VStack(spacing: 3, alignment: .center) {
+        if icon != "" {
+            Image(icon).frame(width: 56, height: 56).cornerRadius(13, curve: "continuous").clip().padding(bottom: 8).id("pluginIcon")
+        }
+        Text(identity).font(.body).color(.text).textAlign(.center).fillWidth()
+        Text(signer).font(size: 12).color(.secondary).textAlign(.center).fillWidth()
+    }.padding(h: pageInset, top: 4).fillWidth().id("identity")
+    if grants.count == 0 {
+        SectionGap()
+        Card(trailing: 0) {
+            Text(l10n("Plugins.NoGrants")).font(.body).color(.secondary).padding(h: rowInset, v: 12).fillWidth()
+        }
+    } else {
+        ReviewPermissions(title: l10n("Plugins.RequiredPermissions"), entries: grants.filter(grant => grant.required))
+        ReviewPermissions(title: l10n("Plugins.OptionalPermissions"), entries: grants.filter(grant => !grant.required))
+    }
+    if requiredExplanation != "" {
+        Text(requiredExplanation).font(size: 12).color(.red).padding(h: 34, top: 6).fillWidth().id("requiredExplanation")
+    }
+    SectionGap()
+    Card(trailing: 0) {
+        VStack(spacing: 8, alignment: .leading) {
+            Text(severity).font(size: 14, weight: .medium).color(severe ? .red : .text).fillWidth()
+            if warnUnused {
+                Text(l10n("Plugins.Risk.Unused")).font(.body).color(.secondary).fillWidth()
+            } else if findings.count == 0 {
+                Text(l10n("Plugins.Risk.None")).font(.body).color(.secondary).fillWidth()
             }
-            VStack(spacing: 8, alignment: .leading) {
-                Text(severity).font(size: 15, weight: .semibold).color(severe ? .red : .text)
-                if warnUnused {
-                    Text(l10n("Plugins.Risk.Unused")).font(size: 13).color(.secondary).fillWidth()
-                } else if findings.count == 0 {
-                    Text(l10n("Plugins.Risk.None")).font(size: 13).color(.secondary).fillWidth()
-                }
-                for finding in findings key finding.id {
-                    VStack(spacing: 4, alignment: .leading) {
-                        Text(finding.severity).font(size: 11, weight: .semibold).color(finding.severe ? .red : .secondary)
-                        Text(finding.text).font(size: 13).fillWidth()
-                    }.fillWidth()
-                }
-            }.padding(12).fillWidth().background(.surface).cornerRadius(10)
-            Text(l10n("Plugins.Simulation")).font(size: 15, weight: .semibold)
+            for finding in findings key finding.id {
+                HStack(spacing: 8, alignment: .top) {
+                    Rect().background(finding.severe ? .red : .secondary).frame(width: 6, height: 6).cornerRadius(3).padding(top: 7).accessibility(finding.severity)
+                    Text(finding.text).font(.body).color(.text).fillWidth()
+                }.fillWidth()
+            }
+        }.padding(h: rowInset, v: 12).fillWidth()
+    }
+    SectionGap()
+    Header(text: l10n("Plugins.Simulation"))
+    Card(trailing: 0) {
+        VStack(spacing: 6, alignment: .leading) {
             Text(l10n("Plugins.SimulationScope")).font(size: 12).color(.secondary).fillWidth()
             if points != "" { Text(points).font(size: 12).color(.secondary).fillWidth() }
             if targets != "" { Text(targets).font(size: 12).color(.secondary).fillWidth() }
             OperationList(title: l10n("Plugins.Static"), operations: referenced)
             OperationList(title: l10n("Plugins.Observed"), operations: observed)
-        }.fillWidth().padding(bottom: 6)
-    }.grow(1)
-    if requiredExplanation != "" {
-        Text(requiredExplanation).font(size: 13).color(.red).fillWidth().id("requiredExplanation")
+        }.padding(h: rowInset, v: 12).fillWidth()
     }
     if phrase != "" {
-        VStack(spacing: 6, alignment: .leading) {
-            Text(l10n("Plugins.TypePhrase")).font(size: 13, weight: .semibold).fillWidth()
-            Text(phrase).font(size: 13).color(.secondary).fillWidth().id("phraseHint")
-            Media("plugin:confirmation").frame(height: 52).fillWidth().id("confirmation")
-        }.fillWidth()
+        SectionGap()
+        Header(text: l10n("Plugins.TypePhrase"))
+        Card(trailing: 0) {
+            VStack(spacing: 8, alignment: .leading) {
+                Text(phrase).font(.body).color(.secondary).fillWidth().id("phraseHint")
+                Media("plugin:confirmation").frame(height: 52).fillWidth().id("confirmation")
+            }.padding(h: rowInset, v: 12).fillWidth()
+        }
     }
-    HStack(spacing: 12) {
-        Spacer()
-        Button(l10n("Plugins.Cancel")) { emit("cancel") }.id("cancel")
-        Button(primary) { if accepted { emit("accept") } }.disabled(!accepted).id("accept")
-    }.fillWidth()
-}.padding(20).fillWidth().fillHeight().background(.background)
+    SectionGap()
+}

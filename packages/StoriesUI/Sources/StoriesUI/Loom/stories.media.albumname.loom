@@ -37,7 +37,7 @@ ScrollView {
     VStack(spacing: 0, alignment: .leading) {
         VStack(spacing: 0, alignment: .center) {
             Text(l10n(renaming ? "StoryMedia.Album.Update.Info" : "StoryMedia.Album.New.Info")).font(.body).color(infoColor).textAlign(.center).id("info")
-        }.pixelCenter().padding(h: 20).fillWidth()
+        }.pixelCenter().padding(h: pageInset).fillWidth()
         Spacer().frame(height: 20)
         Card {
             InputRow(text: $name, id: "name", placeholder: l10n(renaming ? "StoryMedia.Album.Update.Placeholder" : "StoryMedia.Album.New.Placeholder"), limit: 16)

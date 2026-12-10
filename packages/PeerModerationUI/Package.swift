@@ -8,13 +8,10 @@ let deps: [(String, String)] = [
     ("TelegramTheme", "../TelegramTheme"),
     ("TelegramContext", "../TelegramContext"),
     ("TelegramUtils", "../TelegramUtils"),
-    ("LocalAnimations", "../LocalAnimations"),
-    ("ChatHistoryModel", "../ChatHistoryModel"),
-    ("ChatUI", "../ChatUI"),
     ("ShortPeerRow", "../ShortPeerRow"),
     ("InputDataUI", "../InputDataUI"),
-    ("AlertsUI", "../AlertsUI"),
-    ("SelectPeersUI", "../SelectPeersUI"),
+    ("FeatureNavigation", "../FeatureNavigation"),
+    ("BasicAlerts", "../BasicAlerts"),
     ("AppAnalytics", "../AppAnalytics"),
 ]
 
@@ -25,14 +22,17 @@ let package = Package(
         .library(name: "PeerModerationUI", targets: ["PeerModerationUI"]),
     ],
     dependencies: [
+        .package(path: "../ChatModeTypes"),
         .package(name: "Loom", path: "../Loom"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
+        .package(name: "ChatUI", path: "../ChatUI"),
         .package(name: "rnoise", path: "../../submodules/telegram-ios/third-party/rnnoise"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
     targets: [
         .target(
             name: "PeerModerationUI",
             dependencies: [
+                .product(name: "ChatPermissions", package: "ChatModeTypes"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
                 .product(name: "LoomUI", package: "Loom")

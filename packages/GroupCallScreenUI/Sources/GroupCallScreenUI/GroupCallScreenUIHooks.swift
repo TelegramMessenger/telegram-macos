@@ -4,12 +4,13 @@ import Postbox
 import TelegramCore
 import SwiftSignalKit
 import TelegramCallsCore
+import LottiePlayer
 import TelegramContext
-import TelegramMediaUtils
 import TelegramTheme
 import InputDataUI
-import ChatModeTypes
+import InputView
 import TelegramUtils
+import TgVoipWebrtc
 
 public extension AppAction where Input == (NavigationViewController, PeerId), Output == Void {
     static var groupCallPushPeerInfo: Self { .init("groupCall.pushPeerInfo") }
@@ -35,6 +36,24 @@ public extension AppAction where Input == Void, Output == AccountGroupCallContex
     static var groupCallCachedGroupCallContexts: Self { .init("groupCall.cachedGroupCallContexts") }
 }
 
+public extension AppAction where Input == (String, TelegramPresentationTheme, Set<PeerId>), Output == ModalViewController? {
+    static var groupCallMakeShareLinkModal: Self { .init("calls.makeShareLinkModal") }
+}
+
+public protocol GroupCallRichInput: AnyObject {
+    var responder: NSResponder? { get }
+    func applyTransform(_ reason: InputViewTransformReason)
+    func insertRichText(_ text: NSAttributedString)
+}
+
+public protocol GroupCallDesktopCapturerPicker: AnyObject {
+    var mode: VideoSourceMacMode { get }
+    var windowLevel: NSWindow.Level { get set }
+    func orderFrontPicker()
+    func orderOutPicker()
+    func updateDefaultMuted(_ muted: Bool)
+}
+
 public struct GroupCallScreenUIHooks {
     public let forceUpdateStatusBarIconByDockTile: (any SharedAccountContextProtocol) -> Void
     public let getCrossAccountGroupCall: (any SharedAccountContextProtocol) -> GroupCallContext?
@@ -53,6 +72,15 @@ public struct GroupCallScreenUIHooks {
     public var premiumStatusControlSize: (Peer, Bool, Bool) -> NSSize? = { _, _, _ in nil }
     public var requestMicrophonePermission: () -> Signal<Bool, NoError> = { .single(true) }
     public var openMicrophoneSystemSettings: () -> Void = {}
+    public var makeCallLevelBarImage: (NSColor) -> CGImage? = { _ in nil }
+    public var makeNewVoiceChatConfirmation: (any AccountContextProtocol, PeerId?) -> Signal<Bool, NoError> = { _, _ in .complete() }
+    public var makeDisplayAsCreateController: (any AccountContextProtocol, PeerId, [FoundPeer], @escaping (PeerId, Date?, Bool) -> Void, Bool, Bool) -> ModalViewController? = { _, _, _, _, _, _ in nil }
+    public var selectGroupCallJoiner: (any AccountContextProtocol, PeerId, @escaping (PeerId, Date?, Bool) -> Void, Bool) -> Void = { _, _, _, _ in }
+    public var applyGroupCallResult: (any SharedAccountContextProtocol, GroupCallContext) -> Void = { _, _ in }
+    public var isCallActionBlockedByPasscodeLock: (Window) -> Bool = { _ in true }
+    public var presentDesktopCapturerWindow: (VideoSourceMacMode, @escaping (VideoSourceMac, Bool) -> Void, DevicesContext, Bool, (any AccountContextProtocol)?) -> (any GroupCallDesktopCapturerPicker)? = { _, _, _, _, _ in nil }
+    public var makeAvatarMenuItem: (Peer, any AccountContextProtocol) -> ContextMenuItem? = { _, _ in nil }
+    public var findRichInput: (NSView, String) -> (any GroupCallRichInput)? = { _, _ in nil }
 
     public init(forceUpdateStatusBarIconByDockTile: @escaping (any SharedAccountContextProtocol) -> Void,
                 getCrossAccountGroupCall: @escaping (any SharedAccountContextProtocol) -> GroupCallContext?,

@@ -1,4 +1,5 @@
 import ImageDecodeXPC
+import ChatPermissions
 import Cocoa
 import Postbox
 import TelegramCore
@@ -7,20 +8,14 @@ import SwiftSignalKit
 import HostedRows
 import TGUIKit
 import AlertsUI
-import AvatarEditorUI
-import ChatUI
-import CommunityUI
-import FilePanels
 import InAppSettings
 import InputDataUI
 import LocalAnimations
 import Localization
-import ReportUI
-import ShareUI
-import SelectPeersUI
 import TelegramContext
-import TelegramMediaUtils
+import TelegramMediaImages
 import TelegramTheme
+import FeatureBadgeArtwork
 import TelegramUtils
 import InlineStickerLayer
 import AppAnalytics
@@ -330,7 +325,7 @@ final class GroupInfoArguments<Context: AccountContextProtocol> : PeerInfoArgume
         }
         if let peer = peer {
             let peerId = peer.id
-            var chatController: ChatController<Context>? = ChatController(context: context, chatLocation: .peer(peerId))
+            var chatController: ViewController? = PeerInfoUIHooks.shared.makeChatController(context, peerId, nil)
             
             navigationController.removeAll()
             
@@ -372,12 +367,12 @@ final class GroupInfoArguments<Context: AccountContextProtocol> : PeerInfoArgume
         let context = self.context
         let peerId = self.peerId
 
-        let report = reportReasonSelector(context: context) |> map { value -> (ChatController<Context>?, ReportReasonValue) in
+        let report = PeerInfoUIHooks.shared.selectReportReason(context) |> map { value -> (ViewController?, ReportReasonValue) in
             switch value.reason {
             case .fake:
                 return (nil, value)
             default:
-                return (ChatController(context: context, chatLocation: .peer(peerId), initialAction: .selectToReport(reason: value)), value)
+                return (PeerInfoUIHooks.shared.makeChatController(context, peerId, .selectToReport(reason: value)), value)
             }
         } |> deliverOnMainQueue
 
@@ -464,7 +459,7 @@ final class GroupInfoArguments<Context: AccountContextProtocol> : PeerInfoArgume
     }
 
     func openCommunity(_ communityId: PeerId) {
-        showCommunityView(context, communityId: communityId)
+        PeerInfoUIHooks.shared.showCommunityView(context, communityId)
     }
 
     func removeFromCommunity(_ communityId: PeerId) {
@@ -575,7 +570,7 @@ final class GroupInfoArguments<Context: AccountContextProtocol> : PeerInfoArgume
         
     }
     
-    func updateVideo(_ signal:Signal<VideoAvatarGeneratorState, NoError>) -> Void {
+    func updateVideo(_ signal:Signal<PeerInfoVideoAvatarState, NoError>) -> Void {
         manageStep?(.changePhoto)
         
         let updateState:((GroupInfoState)->GroupInfoState)->Void = { [weak self] f in
@@ -593,7 +588,7 @@ final class GroupInfoArguments<Context: AccountContextProtocol> : PeerInfoArgume
         let peerId = self.peerId
         
         
-        let updateSignal: Signal<UpdatePeerPhotoStatus, UploadPeerPhotoError> = prepareAvatarVideoImages(signal, includeCompleted: false)
+        let updateSignal: Signal<UpdatePeerPhotoStatus, UploadPeerPhotoError> = peerInfoPrepareAvatarVideoImages(signal, includeCompleted: false)
             |> castError(UploadPeerPhotoError.self)
             |> mapToSignal { state, image in
                 switch state {
@@ -659,7 +654,7 @@ final class GroupInfoArguments<Context: AccountContextProtocol> : PeerInfoArgume
             let signal = context.account.postbox.loadedPeerWithId(upgradedPeerId) |> deliverOnMainQueue
             
             _ = signal.start(next: { [navigationController] peer in
-                var chatController: ChatController<Context>? = ChatController(context: context, chatLocation: .peer(upgradedPeerId))
+                var chatController: ViewController? = PeerInfoUIHooks.shared.makeChatController(context, upgradedPeerId, nil)
                 
                 chatController!.navigationController = navigationController
                 chatController!.loadViewIfNeeded(navigationController.bounds)
@@ -725,7 +720,7 @@ final class GroupInfoArguments<Context: AccountContextProtocol> : PeerInfoArgume
             }
             
             
-            return selectModalPeers(window: context.window, context: context, title: L.peerInfo.addMember, settings: [.contacts, .remote], excludePeerIds:excludePeerIds, limit: peerId.namespace == Namespaces.Peer.CloudGroup ? 1 : 100, confirmation: confirmationImpl, linkInvation: linkInvation)
+            return PeerInfoUIHooks.shared.selectAddMembers(context, L.peerInfo.addMember, excludePeerIds, peerId.namespace == Namespaces.Peer.CloudGroup ? 1 : 100, confirmationImpl, linkInvation)
                 |> deliverOnMainQueue
                 |> mapToSignal { memberIds -> Signal<Result, NoError> in
                     return context.account.postbox.multiplePeersView(memberIds + [peerId])
@@ -860,9 +855,9 @@ final class GroupInfoArguments<Context: AccountContextProtocol> : PeerInfoArgume
                 return putToTemp(image: image, compress: true)
             } |> deliverOnMainQueue
             _ = signal.start(next: { [weak self] path in
-                loadEditImageModalController(URL(fileURLWithPath: path), context: context, settings: .disableSizes(dimensions: .square, circle: true), onResult: { [weak self] url, _ in
+                PeerInfoUIHooks.shared.loadSquareAvatarImageEditor(URL(fileURLWithPath: path), context, nil, { [weak self] url in
                     self?.updatePhoto(url.path)
-                }, onClose: {
+                }, {
                     removeFile(at: path)
                 }) { [weak self] controller in
                     guard self != nil, let controller else { return }
@@ -877,23 +872,18 @@ final class GroupInfoArguments<Context: AccountContextProtocol> : PeerInfoArgume
             let context = self.context
             let updateVideo = self.updateVideo
                         
-            let makeVideo:(MediaObjectToAvatar)->Void = { object in
-                makeAvatarVideo(object, updatePhoto: updatePhoto, updateVideo: updateVideo)
-            }
-
-            
             var items:[ContextMenuItem] = []
             
             items.append(.init(L.editAvatar.photoOrVideo, handler: {
-                filePanel(with: photoExts + videoExts, allowMultiple: false, canChooseDirectories: false, for: context.window, completion: { paths in
+                PeerInfoUIHooks.shared.selectMediaFilePanel(context.window, { paths in
                     if let path = paths?.first {
                         isolatedImage(contentsOf: URL(fileURLWithPath: path)) { image in
                             if let image {
                                 updatePhoto(.single(image))
                             } else {
-                                selectVideoAvatar(context: context, path: path, localize: L.videoAvatar.chooseDescGroup, signal: { signal in
+                                PeerInfoUIHooks.shared.selectVideoAvatar(context, path, L.videoAvatar.chooseDescGroup, { signal in
                                     updateVideo(signal)
-                                })
+                                }, nil)
                             }
                         }
                     }
@@ -901,7 +891,7 @@ final class GroupInfoArguments<Context: AccountContextProtocol> : PeerInfoArgume
             }, itemImage: MenuAnimation.menu_shared_media.value))
             
             items.append(.init(L.editAvatar.customize, handler: {
-                if let controller = AvatarConstructorController(context, target: .avatar, videoSignal: makeVideo) {
+                if let controller = PeerInfoUIHooks.shared.makeAvatarConstructorController(context, updatePhoto, updateVideo) {
                     showModal(with: controller, for: context.window)
                 }
             }, itemImage: MenuAnimation.menu_view_sticker_set.value))
@@ -914,15 +904,15 @@ final class GroupInfoArguments<Context: AccountContextProtocol> : PeerInfoArgume
                 let value = AppMenu(menu: menu)
                 value.show(event: event, view: control)
             } else {
-                filePanel(with: photoExts + videoExts, allowMultiple: false, canChooseDirectories: false, for: context.window, completion: { paths in
+                PeerInfoUIHooks.shared.selectMediaFilePanel(context.window, { paths in
                     if let path = paths?.first {
                         isolatedImage(contentsOf: URL(fileURLWithPath: path)) { image in
                             if let image {
                                 updatePhoto(.single(image))
                             } else {
-                                selectVideoAvatar(context: context, path: path, localize: L.videoAvatar.chooseDescGroup, signal: { signal in
+                                PeerInfoUIHooks.shared.selectVideoAvatar(context, path, L.videoAvatar.chooseDescGroup, { signal in
                                     updateVideo(signal)
-                                })
+                                }, nil)
                             }
                         }
                     }
@@ -975,7 +965,7 @@ class GroupInfoState: PeerInfoState {
     
     func isEqual(to: PeerInfoState) -> Bool {
         if let to = to as? GroupInfoState {
-            return self == to
+            return false
         }
         return false
     }
@@ -1618,19 +1608,19 @@ enum GroupInfoEntry<Context: AccountContextProtocol>: PeerInfoEntry {
             }
             let interactions = TextViewInteractions()
             interactions.processURL = { link in
-                if let link = link as? ChatHistoryInAppLinkValue {
-                    let found = value.first(where: {  $0.username == link.link.replacingOccurrences(of: "@", with: "") })
+                if let linkText = PeerInfoUIHooks.shared.inAppLinkString(link) {
+                    let found = value.first(where: { $0.username == linkText.replacingOccurrences(of: "@", with: "") })
                     if let found {
                         arguments.openFragment(.username(found.username))
                     } else {
-                        arguments.copy(link.link)
+                        arguments.copy(linkText)
                     }
                 }
             }
             interactions.localizeLinkCopy = LinkHooks.shared.globalLinkExecutor().localizeLinkCopy
             
             return  TextAndLabelItem(initialSize, stableId: stableId.hashValue, label: L.peerInfo.sharelink, copyMenuText: L.text.copyLabelShareLink, labelColor: theme.colors.text, text: text, context: arguments.context, viewType: viewType, profileStyle: true, detectLinks: true, isTextSelectable: value.count > 1, callback:{
-                if let modal = ShareModalController(ShareLinkObject(arguments.context, link: link)) {
+                if let modal = PeerInfoUIHooks.shared.makeShareLinkModal(arguments.context, link) {
                     showModal(with: modal, for: arguments.context.window)
                 }
             }, selectFullWord: true, _copyToClipboard: {
@@ -1660,7 +1650,7 @@ enum GroupInfoEntry<Context: AccountContextProtocol>: PeerInfoEntry {
             } else {
                 attr.insertEmbedded(.embedded(name: "Icon_Verified_Telegram", color: theme.colors.grayIcon, resize: false), for: clown)
             }
-            ChatHistoryLink.detectLinks(attr, type: [.Links], color: theme.colors.listGrayText)
+            PeerInfoUIHooks.shared.detectLinksOnly(attr, theme.colors.listGrayText)
 
             return PeerInfoSectionTextItem.make(initialSize, stableId: stableId.hashValue, text: .attributed(attr), viewType: viewType)
         case let .balance(_, stars, canSeeStars, viewType):
@@ -2164,4 +2154,22 @@ func groupInfoEntries<Context: AccountContextProtocol>(view: PeerView, arguments
         if case .section = $0 { return nil }
         return $0.sectionId
     }, supports: { PeerInfoLoomRowsEntry.supports($0, kinds: .all) })
+}
+
+func peerInfoPrepareAvatarVideoImages(_ signal: Signal<PeerInfoVideoAvatarState, NoError>, includeCompleted: Bool = false) -> Signal<(PeerInfoVideoAvatarState, NSImage?), NoError> {
+    return signal |> mapToQueue { state -> Signal<(PeerInfoVideoAvatarState, NSImage?), NoError> in
+        let path: String?
+        switch state {
+        case let .start(value):
+            path = value
+        case let .complete(thumb, _, _) where includeCompleted:
+            path = thumb
+        default:
+            path = nil
+        }
+        if let path {
+            return isolatedImageSignal(URL(fileURLWithPath: path)) |> map { (state, $0) }
+        }
+        return .single((state, nil))
+    }
 }

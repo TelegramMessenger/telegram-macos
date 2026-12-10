@@ -82,7 +82,7 @@ func installLoomStoreHooks() {
         let namespace: LoomStoreNamespace
         switch controller.origin {
         case .override: namespace = .override(screen: id, signer: "local")
-        case .bundled, .rejectedOverride: namespace = .app(screen: id)
+        case .bundled, .rejectedOverride, .userPrelude, .userPreludeFallback: namespace = .app(screen: id)
         }
         let store = context.loomStore
         store.prepare(namespace)

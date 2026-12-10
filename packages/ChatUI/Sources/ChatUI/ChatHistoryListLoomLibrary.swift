@@ -894,7 +894,12 @@ final class ChatLoomHistoryList {
         if item.oldWidth != width { measureCompact(item, width: width) }
         switch item {
         case let text as ChatCompactTextItem:
-            guard let layout = text.textRowLayout(width: width, textOffset: owner.textOffset) else { return .hosted }
+            let layoutStarted = ChatHistoryTrace.enabled ? CACurrentMediaTime() : 0
+            let prepared = text.textRowLayout(width: width, textOffset: owner.textOffset)
+            if ChatHistoryTrace.enabled {
+                ChatHistoryTrace.log("textRowLayout \(text.message.map { "\($0.id.peerId.toInt64()):\($0.id.id)" } ?? "-") chars \(text.text.length) \(String(format: "%.2f", (CACurrentMediaTime() - layoutStarted) * 1000)) ms")
+            }
+            guard let layout = prepared else { return .hosted }
             if layout.hidesBody {
                 ChatCompactThinkingLine.observe(text, key: key, owner: owner, list: self)
             }

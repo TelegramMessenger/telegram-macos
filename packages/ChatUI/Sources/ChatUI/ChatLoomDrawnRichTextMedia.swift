@@ -1,5 +1,5 @@
 import Cocoa
-import InstantPageUI
+import InstantPageRendering
 import LoomCore
 import Postbox
 import TelegramCore

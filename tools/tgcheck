@@ -30,6 +30,8 @@ agent-scratch/*/dd), preferring one built from this checkout. Errors in a depend
 Exit 0 when every target typechecks, 1 on errors, 2 when no DerivedData has the dependencies."""
 
 SKIP_DIRS = {".build", ".swiftpm", "Loom", "Fixtures", "fixtures"}
+DICTATOR = "tools/agent-harness"
+DICTATOR_PACKAGES = DICTATOR + "/Packages"
 FLAVOURS = {"debug": ["DEBUG"], "beta": ["BETA"], "stable": ["STABLE"], "appstore": ["APP_STORE"], "alpha": ["ALPHA"], "harness": ["BETA", "HARNESS"]}
 FLAVOUR_GROUPS = {"release": ["beta", "stable", "appstore"], "all": ["debug", "beta", "stable", "appstore", "alpha", "harness"]}
 DIAGNOSTIC = re.compile(r"^(?:[^\s|`][^:]*:\d+:\d+: |<unknown>:\d+: )?(error|warning): ")
@@ -168,16 +170,33 @@ def resolve(argument):
         if not owning:
             return None, "%s is not in a library target of %s (tests run with swift test)" % (argument, os.path.relpath(package, ROOT))
         return owning, None
-    package = os.path.join(ROOT, "packages", argument)
-    if os.path.isfile(os.path.join(package, "Package.swift")):
-        targets = targets_of(package)
-        named = [t for t in targets if t["name"] == argument]
-        return named or targets[:1], None
-    for manifest in glob.glob(os.path.join(ROOT, "packages", "*", "Package.swift")):
+    for package in (os.path.join(ROOT, "packages", argument), os.path.join(ROOT, DICTATOR_PACKAGES, argument)):
+        if os.path.isfile(os.path.join(package, "Package.swift")):
+            targets = targets_of(package)
+            named = [t for t in targets if t["name"] == argument]
+            return named or targets[:1], None
+    for manifest in package_manifests():
         for target in targets_of(os.path.dirname(manifest)):
             if target["name"] == argument:
                 return [target], None
     return None, "no package, target or file named %r" % argument
+
+
+def package_manifests():
+    return glob.glob(os.path.join(ROOT, "packages", "*", "Package.swift")) + glob.glob(os.path.join(ROOT, DICTATOR_PACKAGES, "*", "Package.swift"))
+
+
+def dictator_changed_files(base):
+    pin = subprocess.run(["git", "-C", ROOT, "rev-parse", "%s:%s" % (base, DICTATOR)], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL).stdout.decode().strip()
+    checkout = os.path.join(ROOT, DICTATOR)
+    if not pin or not os.path.exists(os.path.join(checkout, ".git")):
+        return set()
+    names = set()
+    folder = os.path.relpath(DICTATOR_PACKAGES, DICTATOR)
+    for command in (["git", "-C", checkout, "diff", "--name-only", pin, "--", folder], ["git", "-C", checkout, "ls-files", "--others", "--exclude-standard", "--", folder]):
+        output = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL).stdout.decode()
+        names.update(DICTATOR + "/" + line for line in output.split("\n") if line.endswith(".swift") and os.path.isfile(os.path.join(checkout, line)))
+    return names
 
 
 def changed_files(base):
@@ -188,6 +207,7 @@ def changed_files(base):
     for command in (["git", "-C", ROOT, "diff", "--name-only", base, "--"], ["git", "-C", ROOT, "ls-files", "--others", "--exclude-standard"]):
         output = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL).stdout.decode()
         names.update(line for line in output.split("\n") if line.endswith(".swift"))
+    names.update(dictator_changed_files(base))
     return sorted(names)
 
 
@@ -237,7 +257,7 @@ def known_modules():
     global _module_targets
     if _module_targets is None:
         names = set()
-        manifests = glob.glob(os.path.join(ROOT, "packages", "*", "Package.swift")) + glob.glob(os.path.join(ROOT, "packages", "Loom", "Package.swift"))
+        manifests = package_manifests() + glob.glob(os.path.join(ROOT, "packages", "Loom", "Package.swift"))
         for manifest in manifests:
             names.update(re.findall(r'\.(?:target|executableTarget|systemLibrary|binaryTarget)\(\s*name:\s*"([^"]+)"', read(manifest)))
         _module_targets = names

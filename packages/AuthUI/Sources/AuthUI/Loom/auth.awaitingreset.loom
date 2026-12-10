@@ -6,22 +6,29 @@ meta analytics = "auth.reset_wait"
 import time
 import awaitingReset
 
-state data = ["ready": false, "protectedUntil": 0, "number": ""] from awaitingReset.state()
-state now = 0 from time.now(1000, data.ready && data.protectedUntil > now)
+state data = ["ready": false, "protectedUntil": nil, "number": ""] from awaitingReset.state()
+state now = 0 from time.now(1000, data.ready && deadline() > now)
 
-func remaining() = max(0, data.protectedUntil - floor(now))
+func deadline() = data.protectedUntil ?? 0
+func remaining() = max(0, deadline() - floor(now))
 func days(r) = floor(r / 86400)
 func hours(r) = floor((r % 86400) / 3600)
 func minutes(r) = days(r) == 0 && hours(r) == 0 && floor((r % 3600) / 60) == 0 && r > 0 ? 1 : floor((r % 3600) / 60)
 func part(text) = [["text": text, "size": 13, "weight": "semibold", "color": "secondary"]]
 func gap() = [["text": " ", "size": 14, "weight": "medium", "mono": true, "color": "secondary"]]
 func timer(r) = (days(r) > 0 ? part(l10n("Timer.Days_other", days(r))) + gap() : []) + (hours(r) > 0 || days(r) > 0 ? part(l10n("Timer.Hours_other", hours(r))) + gap() : []) + part(l10n("Timer.Minutes_other", minutes(r)))
+func infoSpan(text, emphasized) = ["text": text, "size": emphasized ? 15.0 : 13.5, "weight": emphasized ? "medium" : "regular", "color": "secondary"]
+func infoSpans(text) {
+    let parts = split(text, "**")
+    let spans = map(parts, (part, index) => infoSpan(part, index % 2 == 1 && index < count(parts) - 1))
+    return filter(spans, span => span.text != "")
+}
 
 VStack(spacing: 0) {
     if data.ready {
         Media("lottie:keychain:once").frame(width: 140, height: 140).accessibility(role: "none")
         Text(l10n("Login.New.Reset.Header")).font(size: 22, weight: .medium).color(.text).textAlign(.center).padding(top: 20)
-        Text(spans: awaitingReset.info(l10n("Login.New.Reset.Info", data.number, l10n(remaining() > 0 ? "Login.New.Reset.WillAble" : "Login.New.Reset.Able")))).textAlign(.center).padding(top: 10)
+        Text(spans: infoSpans(l10n("Login.New.Reset.Info", data.number, l10n(remaining() > 0 ? "Login.New.Reset.WillAble" : "Login.New.Reset.Able")))).textAlign(.center).padding(top: 10)
         Text(spans: timer(remaining())).opacity(remaining() > 0 ? 1 : 0).padding(top: 20).id("countdown")
         Button {
             Text(l10n("Login.New.Reset.Button")).font(size: 14, weight: .medium).color(.accentText).lineLimit(1).textAlign(.center).offsetY(-1)

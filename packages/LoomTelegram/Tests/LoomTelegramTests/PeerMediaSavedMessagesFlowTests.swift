@@ -10,7 +10,7 @@ final class PeerMediaSavedMessagesFlowTests: XCTestCase {
         "scrolling to the end loads older messages, back to the top newer ones; never while loading or searching: testHistoryPagingAndHostedRowActions, testSearchHeaderEventsLoadingResultsAndClear",
         "Cmd+F / the header search button toggles search; typing searches the thread (searchMessages), clearing restores the history: testSearchHeaderEventsLoadingResultsAndClear (peerMediaSavedMessages.search)",
         "poll voting (select, submit, retract), closing a poll and revealing media in a row: testHistoryPagingAndHostedRowActions (vote, closePoll, revealMedia)",
-        "a generic vote error, or a subscribers-only error without restriction text, shows the UnknownError alert; with pollVoteRestrictionText it shows that text as a toast: testHistoryPagingAndHostedRowActions (ui.info UnknownError, ui.toast)",
+        "testHistoryPagingAndHostedRowActions checks that a generic vote error or an unrestricted poll shows the UnknownError alert and that a poll restriction shows a localized toast",
         "reactions in a row play their effect through EmojiScreenEffect (runReactionEffect, the effects follow scrolling) in PeerMediaSavedMessagesLoomLibrary, as legacy",
         "the peer's chat wallpaper behind bubbles outside the profile: testHistoryPagingAndHostedRowActions (wallpaper)",
         "rows keep their identity across pages; the history subscription stops with the screen: testHistoryPagingAndHostedRowActions",
@@ -38,7 +38,7 @@ final class PeerMediaSavedMessagesFlowTests: XCTestCase {
             let calls = self.calls
             libraries.implementSource("peerMediaSavedMessages.state") { _, _, update in
                 calls.publish = update
-                update(Self.data(loading: true))
+                update(Self.data(hasHistory: false))
                 return { calls.stopped = true }
             }
             for name in ["search", "page", "vote", "closePoll", "revealMedia"].map({ "peerMediaSavedMessages.\($0)" }) + ["ui.info", "ui.toast"] {
@@ -54,8 +54,10 @@ final class PeerMediaSavedMessagesFlowTests: XCTestCase {
             _ = runtime.flush()
         }
 
-        static func data(loading: Bool = false, wallpaper: Bool = false, rows: [Value] = []) -> Value {
-            ["ready": true, "loading": .bool(loading), "wallpaper": .bool(wallpaper), "rows": .list(rows)]
+        static func data(query: String = "", hasHistory: Bool = true, hasSearchResult: Bool = false,
+                         embedded: Bool = false, bubbled: Bool = false, rows: [Value] = []) -> Value {
+            ["ready": true, "query": .string(query), "hasHistory": .bool(hasHistory), "hasSearchResult": .bool(hasSearchResult),
+             "isEmbeddedInProfile": .bool(embedded), "bubbled": .bool(bubbled), "rows": .list(rows)]
         }
 
         func setData(_ data: Value) {
@@ -99,7 +101,7 @@ final class PeerMediaSavedMessagesFlowTests: XCTestCase {
         screen.send("savedScrollTop")
         XCTAssertTrue(screen.calls.actions.isEmpty)
 
-        let initial = Fixture.data(wallpaper: true, rows: [12, 8])
+        let initial = Fixture.data(bubbled: true, rows: [12, 8])
         screen.setData(initial)
         let row = try XCTUnwrap(screen.element("m8"))
         let options: Value = ["AQ=="]
@@ -109,7 +111,8 @@ final class PeerMediaSavedMessagesFlowTests: XCTestCase {
         try screen.tapHostedRow(8, event: "savedClosePoll")
         try screen.tapHostedRow(12, event: "savedRevealMedia", values: ["11:0:12"])
         screen.send("savedVoteFailed", [.null])
-        screen.send("savedVoteFailed", ["Only subscribers can vote"])
+        screen.send("savedVoteFailed", [["countries": [], "restrictToSubscribers": false, "channelName": ""]])
+        screen.send("savedVoteFailed", [["countries": [], "restrictToSubscribers": true, "channelName": ""]])
         screen.send("scrollEnd")
         screen.send("savedScrollTop")
         screen.assertCalls([
@@ -119,12 +122,13 @@ final class PeerMediaSavedMessagesFlowTests: XCTestCase {
             ("peerMediaSavedMessages.closePoll", [8]),
             ("peerMediaSavedMessages.revealMedia", [12, "11:0:12"]),
             ("ui.info", ["UnknownError"]),
-            ("ui.toast", ["Only subscribers can vote"]),
+            ("ui.info", ["UnknownError"]),
+            ("ui.toast", ["ChatMessageMenuItems.OnlyOldSubscribersCanVote"]),
             ("peerMediaSavedMessages.page", ["older"]),
             ("peerMediaSavedMessages.page", ["newer"]),
         ])
         let withWallpaper = screen.runtime.root.subtreeCount
-        screen.setData(Fixture.data(rows: [8, 4]))
+        screen.setData(Fixture.data(embedded: true, bubbled: true, rows: [8, 4]))
         XCTAssertLessThan(screen.runtime.root.subtreeCount, withWallpaper)
         XCTAssertNotNil(row)
         XCTAssertNotNil(screen.element("m8"))
@@ -144,16 +148,16 @@ final class PeerMediaSavedMessagesFlowTests: XCTestCase {
         XCTAssertEqual(screen.runtime.value(of: "search"), ["active": true, "query": "budget", "responder": true])
         screen.send("savedEditSearch", [true, "budget", false])
         XCTAssertEqual(screen.runtime.value(of: "search"), ["active": true, "query": "budget", "responder": false])
-        screen.setData(Fixture.data(loading: true))
+        screen.setData(Fixture.data(query: "budget"))
         XCTAssertNotNil(screen.element("saved_loading"))
         XCTAssertNil(screen.element("m6"))
 
-        screen.setData(Fixture.data(rows: [5]))
+        screen.setData(Fixture.data(query: "budget", hasHistory: false, hasSearchResult: true, rows: [5]))
         XCTAssertNotNil(screen.element("m5"))
         screen.send("scrollEnd")
         screen.send("savedScrollTop")
         screen.send("savedEditSearch", [true, "no matches", true])
-        screen.setData(Fixture.data())
+        screen.setData(Fixture.data(query: "no matches", hasSearchResult: true))
         XCTAssertNotNil(screen.element("saved_empty"))
         var emptyText = false
         screen.runtime.root.forEachDescendant { if $0.style.text == "ChatEmpty.SavedMessages" { emptyText = true } }

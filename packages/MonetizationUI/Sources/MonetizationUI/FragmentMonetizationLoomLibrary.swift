@@ -7,12 +7,10 @@ import LoomTelegram
 import LoomUI
 import Postbox
 import ShortPeerRow
-import StarsUI
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
-import TelegramMedia
-import TelegramMediaUtils
+import TelegramMediaImages
 import TelegramUtils
 import TGUIKit
 
@@ -95,7 +93,59 @@ enum FragmentMonetizationLoomLibrary {
     }
 }
 
+enum RevenueTransactionType {
+    enum Source {
+        case peer
+        case appstore
+        case fragment
+        case playmarket
+        case premiumbot
+        case unknown
+        case ads
+        case apiLimitExtension
+
+        var name: String {
+            switch self {
+            case .peer: return "peer"
+            case .appstore: return "appstore"
+            case .fragment: return "fragment"
+            case .playmarket: return "playmarket"
+            case .premiumbot: return "premiumbot"
+            case .unknown: return "unknown"
+            case .ads: return "ads"
+            case .apiLimitExtension: return "apiLimitExtension"
+            }
+        }
+    }
+    case incoming(Source)
+    case outgoing(Source)
+
+    var source: Source {
+        switch self {
+        case let .incoming(source): return source
+        case let .outgoing(source): return source
+        }
+    }
+
+    var identifier: String {
+        switch self {
+        case let .incoming(source): return "incoming(StarsUI.Star_TransactionType.Source.\(source.name))"
+        case let .outgoing(source): return "outgoing(StarsUI.Star_TransactionType.Source.\(source.name))"
+        }
+    }
+}
+
 private final class RevenueService {
+    private struct Transaction {
+        let id: String
+        let currency: CurrencyAmount.Currency
+        let amount: StarsAmount
+        let date: Int32
+        let peer: EnginePeer?
+        let type: RevenueTransactionType
+        let native: StarsContext.State.Transaction
+    }
+
     let avatars: LoomPeerAvatars
     let charts: (any MonetizationChartBuilder)?
     private let images: LoomMediaImages
@@ -107,7 +157,7 @@ private final class RevenueService {
     private let starTransactions: StarsTransactionsContext?
     private let withdrawal = MetaDisposable()
     private let adsRequest = MetaDisposable()
-    private var transactions: [String: Star_Transaction] = [:]
+    private var transactions: [String: Transaction] = [:]
     private var mediaKeys: Set<String> = []
     private var started = false
     private var peer: EnginePeer?
@@ -268,7 +318,7 @@ private final class RevenueService {
 
     func openTransaction(_ id: String, origin: LoomView?) {
         guard let transaction = transactions[id] else { return }
-        guard let controller = Star_TransactionScreen(context: context, fromPeerId: peerId, peer: transaction.currency == .ton ? peer : transaction.peer, transaction: transaction.native) else { return }
+        guard let controller = AppActions.perform(.monetizationMakeStarTransactionModal, context, (peerId, transaction.currency == .ton ? peer : transaction.peer, transaction.native)) ?? nil else { return }
         if transaction.currency == .stars {
             showModal(with: controller, for: context.window, morphSource: { [weak origin] in
                 origin?.interactionView(id: id)
@@ -314,8 +364,8 @@ private final class RevenueService {
         showModal(with: password, for: context.window)
     }
 
-    private static func transaction(_ value: StarsContext.State.Transaction) -> Star_Transaction {
-        let source: Star_TransactionType.Source
+    private static func transaction(_ value: StarsContext.State.Transaction) -> Transaction {
+        let source: RevenueTransactionType.Source
         let peer: EnginePeer?
         switch value.peer {
         case let .peer(value): source = .peer; peer = value
@@ -327,17 +377,17 @@ private final class RevenueService {
         case .ads: source = .ads; peer = nil
         case .apiLimitExtension: source = .apiLimitExtension; peer = nil
         }
-        let type: Star_TransactionType = value.count.amount > .zero ? .incoming(source) : .outgoing(source)
-        return .init(id: value.id, currency: value.count.currency, amount: value.count.amount, date: value.date, name: "", peer: peer, type: type, native: value)
+        let type: RevenueTransactionType = value.count.amount > .zero ? .incoming(source) : .outgoing(source)
+        return .init(id: value.id, currency: value.count.currency, amount: value.count.amount, date: value.date, peer: peer, type: type, native: value)
     }
 
-    private static func transactionID(_ transaction: Star_Transaction) -> String {
-        "transaction.\(transaction.currency.stringValue).\(transaction.id).\(transaction.type).\(transaction.native.flags.contains(.isRefund))"
+    private static func transactionID(_ transaction: Transaction) -> String {
+        "transaction.\(transaction.currency.stringValue).\(transaction.id).\(transaction.type.identifier).\(transaction.native.flags.contains(.isRefund))"
     }
 
-    private func row(_ transaction: Star_Transaction, thumbnails: inout [String: LoomMediaImages.Item]) -> Value {
+    private func row(_ transaction: Transaction, thumbnails: inout [String: LoomMediaImages.Item]) -> Value {
         let id = Self.transactionID(transaction)
-        let presentation = StarTransactionRowPresentation(transaction)
+        let presentation = AppActions.perform(.monetizationTransactionRowPresentation, context, transaction.native) ?? (title: "", date: stringForFullDate(timestamp: transaction.date), detail: nil)
         var size = 44
         let image: String
         if let media = thumbnail(transaction) {
@@ -367,7 +417,7 @@ private final class RevenueService {
         ])
     }
 
-    private func thumbnail(_ transaction: Star_Transaction) -> LoomMediaImages.Item? {
+    private func thumbnail(_ transaction: Transaction) -> LoomMediaImages.Item? {
         let account = context.account
         let native = transaction.native
         if let media = native.media.first, let messageId = native.paidMessageId {

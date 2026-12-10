@@ -1,5 +1,6 @@
 import AppKit
-import AlertsUI
+import BasicAlerts
+import NoticeModals
 import Localization
 import LoomCore
 import LoomTelegram

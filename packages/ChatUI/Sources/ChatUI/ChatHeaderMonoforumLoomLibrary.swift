@@ -1,7 +1,6 @@
 import Cocoa
 import InputDataUI
 import InlineStickerLayer
-import Localization
 import LoomCore
 import LoomTelegram
 import LoomUI
@@ -16,19 +15,9 @@ import TelegramUtils
 import TGUIKit
 
 enum ChatHeaderMonoforumLoom {
-    static let height: CGFloat = 40
-    static let fontSize: CGFloat = 14
-    static let insetTop: CGFloat = 3
-    static let insetBottom: CGFloat = 5
-    static let insetSide: CGFloat = 10
-
     static func make(_ chatInteraction: ChatInteraction, frame: NSRect) -> ChatHeaderMonoforumLoomView? {
         guard let environment = ChatHeaderLoomPanels.environment(chatInteraction) else { return nil }
         return ChatHeaderMonoforumLoomView(chatInteraction, environment: environment, state: ChatHeaderState(main: .none), frame: frame)
-    }
-
-    static func textY(_ textHeight: CGFloat) -> CGFloat {
-        round((height - textHeight) / 2) - insetBottom + insetTop
     }
 
     static let lineHeight: CGFloat = {
@@ -36,13 +25,6 @@ enum ChatHeaderMonoforumLoom {
         layout.measure(width: .greatestFiniteMagnitude)
         return layout.layoutSize.height
     }()
-
-    static func firstTab(_ chatInteraction: ChatInteraction, selected: Int64?) -> (title: String, selected: Bool) {
-        if let user = chatInteraction.presentation.mainPeer as? TelegramUser, let botInfo = user.botInfo, botInfo.flags.contains(.hasForum), botInfo.flags.contains(.forumManagedByUser) {
-            return (L.chatMonoforum.newChat, selected == nil || selected == Message.newTopicThreadId)
-        }
-        return (L.chat.monoforumUIAllTab, selected == nil)
-    }
 
     static func movable(_ items: [MonoforumItem]) -> (tabs: Range<Int>, pinned: [Int64]) {
         var firstPinnedTab: Int?
@@ -155,7 +137,7 @@ final class ChatHeaderMonoforumImages: LoomImageSource {
     }
 
     func topic(_ file: TelegramMediaFile, key: Int64) -> String {
-        let id = ChatHeaderMonoforumImages.topicPrefix + String(key)
+        let id = ChatHeaderMonoforumImages.topicPrefix + "\(key).\(file.fileId.id)"
         files[id] = file
         return id
     }
@@ -258,64 +240,62 @@ final class ChatHeaderMonoforumLoomView: ChatHeaderLoomPanelView {
     override class var screenId: String { "chat.header.monoforum" }
 
     private var items: [MonoforumItem] = []
-    private var movable = (tabs: 0..<0, pinned: [Int64]())
+    private var pinnedOrder: (tabs: Range<Int>, pinned: [Int64])?
 
     override class func makeImages(_ chatInteraction: ChatInteraction) -> LoomImageSource? {
         ChatHeaderMonoforumImages(context: chatInteraction.interactionContext, fallback: (chatInteraction.interactionContext as? LoomUIContextProviding)?.loomImages)
     }
 
     override class func record(_ state: ChatHeaderState, chatInteraction: ChatInteraction) -> Value {
-        .record(["toggle": .string(""), "toggleW": .double(0), "toggleH": .double(0), "textY": .double(0), "tabs": .list([]), "selected": .int(-1), "movable": .list([.int(0), .int(0)])])
+        .record(["toggle": .string(""), "toggleW": .double(0), "toggleH": .double(0), "items": .list([])])
     }
 
-    private var monoforumImages: ChatHeaderMonoforumImages? {
-        images as? ChatHeaderMonoforumImages
+    private func tabSpans(_ tab: MonoforumItem, title: String, images: ChatHeaderMonoforumImages) -> Value {
+        var text = TINY_SPACE + title
+        let media: String
+        switch tab.mediaItem(selected: false) {
+        case let .topic(fileId):
+            if fileId == 0, let info = tab.item?.threadData?.info {
+                let file = ChatInterfaceHooks.shared.makeTopicIconFile(info.title, info.iconColor, tab.uniqueId == 1)
+                media = images.topic(file, key: tab.uniqueId)
+            } else {
+                media = images.emoji(fileId)
+            }
+        case let .avatar(peer):
+            text = " " + text
+            media = images.avatar(peer)
+        default:
+            return .list([.record(["text": .string(clown_space + title)])])
+        }
+        return .list([.record(["text": .string(clown), "emoji": .string(media)]), .record(["text": .string(text)])])
     }
 
     func update(items: [MonoforumItem], selected: Int64?) {
-        guard let images = monoforumImages else { return }
+        guard let images = images as? ChatHeaderMonoforumImages else { return }
         self.items = items
-        let first = ChatHeaderMonoforumLoom.firstTab(chatInteraction, selected: selected)
+        pinnedOrder = nil
+        let botFlags = (chatInteraction.presentation.mainPeer as? TelegramUser)?.botInfo?.flags
         let toggle = images.cached("toggle") { TelegramThemeHooks.shared.image(.iconMonoforumToggle).precomposed(theme.colors.text) }
 
         var buttons: [ChatHeaderClusterButton] = [ChatHeaderClusterButton(id: "toggle", image: toggle, label: "", value: "")]
-        var tabs: [[String: Value]] = []
-        var selectedIndex = first.selected ? 0 : -1
-        tabs.append([
-            "key": .string("0"),
-            "spans": .list([.record(["text": .string(first.title)])]),
-            "label": .string(first.title),
-            "selected": .bool(first.selected),
-            "left": .double(0),
-            "right": .double(Double(ChatHeaderMonoforumLoom.insetSide)),
-            "menu": .bool(false),
-            "icon": .string(""),
-            "iconW": .double(0),
-            "iconH": .double(0),
-        ])
-
-        for (i, tab) in items.enumerated() {
-            let isSelected = selected == tab.uniqueId
-            if isSelected, selectedIndex < 0 {
-                selectedIndex = i + 1
-            }
-            var spans: [Value] = []
-            var rest = TINY_SPACE + tab.title
-            switch tab.mediaItem(selected: isSelected) {
-            case let .topic(fileId):
-                if fileId == 0, let info = tab.item?.threadData?.info {
-                    let file = ChatInterfaceHooks.shared.makeTopicIconFile(info.title, info.iconColor, tab.uniqueId == 1)
-                    spans.append(.record(["text": .string(clown), "emoji": .string(images.topic(file, key: tab.uniqueId))]))
-                } else {
-                    spans.append(.record(["text": .string(clown), "emoji": .string(images.emoji(fileId))]))
+        var tabs: [(fields: [String: Value], badgeId: String?, badgeSize: CGSize)] = []
+        tabs.reserveCapacity(items.count)
+        for tab in items {
+            let id = tab.uniqueId
+            var fields: [String: Value] = ["id": .int(Int(id))]
+            switch tab.mode {
+            case .normal:
+                if let index = tab.pinnedIndex {
+                    fields["pinnedIndex"] = .int(Int(index))
                 }
-            case let .avatar(peer):
-                spans.append(.record(["text": .string(clown), "emoji": .string(images.avatar(peer))]))
-                rest = " " + rest
-            default:
-                rest = clown_space + tab.title
+                let title = tab.title
+                fields["label"] = .string(title)
+                fields["spans"] = tabSpans(tab, title: title, images: images)
+            case .allChats:
+                fields["mode"] = .string("all")
+            case .newChat:
+                fields["mode"] = .string("new")
             }
-            spans.append(.record(["text": .string(rest)]))
 
             var icon: CGImage?
             if let item = tab.item, let unreadCount = item.readCounters?.count, unreadCount > 0 {
@@ -324,45 +304,36 @@ final class ChatHeaderMonoforumLoomView: ChatHeaderLoomPanelView {
             } else if tab.item?.chatListIndex.pinningIndex != nil {
                 icon = images.cached("pinned") { ChatHeaderMonoforumLoom.pinnedBadge() }
             }
-            let iconId = "badge." + String(tab.uniqueId)
             if let icon {
+                let iconId = "badge." + String(id)
                 buttons.append(ChatHeaderClusterButton(id: iconId, image: icon, label: "", value: ""))
+                tabs.append((fields, iconId, icon.backingSize))
+            } else {
+                tabs.append((fields, nil, .zero))
             }
-            let size = icon?.backingSize ?? .zero
-            tabs.append([
-                "key": .string(String(tab.uniqueId)),
-                "spans": .list(spans),
-                "label": .string(tab.title),
-                "selected": .bool(isSelected),
-                "left": .double(Double(ChatHeaderMonoforumLoom.insetSide)),
-                "right": .double(Double(ChatHeaderMonoforumLoom.insetSide)),
-                "menu": .bool(tab.uniqueId >= 1),
-                "icon": .string(icon == nil ? "" : iconId),
-                "iconW": .double(Double(size.width)),
-                "iconH": .double(Double(size.height)),
-            ])
         }
 
         let names = images.icons.names(buttons)
         let byId = Dictionary(zip(buttons.map(\.id), names), uniquingKeysWith: { _, new in new })
         let tabValues: [Value] = tabs.map { tab in
-            var tab = tab
-            if case let .string(id)? = tab["icon"], !id.isEmpty {
-                tab["icon"] = .string(byId[id] ?? "")
-            }
-            return .record(tab)
+            var fields = tab.fields
+            fields["icon"] = .string(tab.badgeId.flatMap { byId[$0] } ?? "")
+            fields["iconW"] = .double(Double(tab.badgeSize.width))
+            fields["iconH"] = .double(Double(tab.badgeSize.height))
+            return .record(fields)
         }
 
-        movable = ChatHeaderMonoforumLoom.movable(items)
         let toggleSize = toggle.backingSize
         push(.record([
             "toggle": .string(byId["toggle"] ?? ""),
             "toggleW": .double(Double(toggleSize.width)),
             "toggleH": .double(Double(toggleSize.height)),
-            "textY": .double(Double(ChatHeaderMonoforumLoom.textY(ChatHeaderMonoforumLoom.lineHeight))),
-            "tabs": .list(tabValues),
-            "selected": .int(selectedIndex),
-            "movable": .list([.int(movable.tabs.lowerBound), .int(movable.tabs.upperBound)]),
+            "lineHeight": .double(Double(ChatHeaderMonoforumLoom.lineHeight)),
+            "items": .list(tabValues),
+            "hasForum": .bool(botFlags?.contains(.hasForum) == true),
+            "forumManagedByUser": .bool(botFlags?.contains(.forumManagedByUser) == true),
+            "selectedId": selected.map { .int(Int($0)) } ?? .null,
+            "newTopicId": .int(Int(Message.newTopicThreadId)),
         ]))
     }
 
@@ -389,9 +360,10 @@ final class ChatHeaderMonoforumLoomView: ChatHeaderLoomPanelView {
                 ContextMenu.show(items: menuItems, view: self.menuAnchor, event: event)
             })
         case .moveMonoforum:
-            guard arguments.count == 2, let from = arguments[0].asInt, let to = arguments[1].asInt,
-                  let moved = ChatHeaderMonoforumLoom.moved(movable.pinned, in: movable.tabs, from: from, to: to) else { return }
-            movable.pinned = moved
+            guard arguments.count == 2, let from = arguments[0].asInt, let to = arguments[1].asInt else { return }
+            let order = pinnedOrder ?? ChatHeaderMonoforumLoom.movable(items)
+            guard let moved = ChatHeaderMonoforumLoom.moved(order.pinned, in: order.tabs, from: from, to: to) else { return }
+            pinnedOrder = (order.tabs, moved)
             _ = chatInteraction.context.engine.peers.setForumChannelPinnedTopics(id: chatInteraction.peerId, threadIds: moved).start()
         default:
             break

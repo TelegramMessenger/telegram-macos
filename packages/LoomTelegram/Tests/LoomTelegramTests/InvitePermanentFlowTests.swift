@@ -33,7 +33,7 @@ final class InvitePermanentFlowTests: XCTestCase {
     }
 
     private func state(_ link: String?, channel: Bool = false) -> Value {
-        .record(["ready": .bool(link != nil), "link": .string(link ?? ""), "channel": .bool(channel)])
+        .record(["link": link.map(Value.string) ?? .null, "peerKind": .string(channel ? "broadcast" : "group")])
     }
 
     private func make(_ calls: @escaping (String) -> Void) throws -> (LoomRuntime, (Value) -> Void) {

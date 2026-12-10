@@ -17,6 +17,7 @@ import WalletContext
 import AppAnalytics
 import LockdownMode
 import SettingsUI
+import FeatureNavigation
 import InputDataUI
 import LoomCore
 import PasscodeUI
@@ -26,6 +27,7 @@ import TelegramTheme
 import TelegramLinks
 import AffiliateUI
 import AlertsUI
+import LockdownDialogs
 import AuthUI
 import BoostUI
 import CallsUI
@@ -63,46 +65,16 @@ import GroupCallScreenUI
 
 
 
-private let inapp:String = "chat://"
-
-
-
-private struct UrlHandlingConfiguration {
-    static var defaultValue: UrlHandlingConfiguration {
-        return UrlHandlingConfiguration(token: nil, domains: [], urlAuthDomains: [])
-    }
-    
-    public let token: String?
-    public let domains: [String]
-    public let urlAuthDomains: [String]
-    
-    fileprivate init(token: String?, domains: [String], urlAuthDomains: [String]) {
-        self.token = token
-        self.domains = domains
-        self.urlAuthDomains = urlAuthDomains
-    }
-    
-    static func with(appConfiguration: AppConfiguration) -> UrlHandlingConfiguration {
-        if let data = appConfiguration.data {
-            let urlAuthDomains = data["url_auth_domains"] as? [String] ?? []
-            if let token = data["autologin_token"] as? String, let domains = data["autologin_domains"] as? [String] {
-                return UrlHandlingConfiguration(token: token, domains: domains, urlAuthDomains: urlAuthDomains)
-            }
-        }
-        return .defaultValue
-    }
-}
-
-private let cachedUrlHandlingPair = Atomic<(config: AppConfiguration, result: UrlHandlingConfiguration)?>(value: nil)
+private let cachedUrlAuthDomains = Atomic<(config: AppConfiguration, domains: [String])?>(value: nil)
 
 @inline(__always)
-private func urlHandlingConfiguration(for appConfiguration: AppConfiguration) -> UrlHandlingConfiguration {
-    if let cached = cachedUrlHandlingPair.with({ $0 }), cached.config == appConfiguration {
-        return cached.result
+private func urlAuthDomains(for appConfiguration: AppConfiguration) -> [String] {
+    if let cached = cachedUrlAuthDomains.with({ $0 }), cached.config == appConfiguration {
+        return cached.domains
     }
-    let result = UrlHandlingConfiguration.with(appConfiguration: appConfiguration)
-    _ = cachedUrlHandlingPair.swap((appConfiguration, result))
-    return result
+    let domains = linkAuthenticationDomains(in: appConfiguration)
+    _ = cachedUrlAuthDomains.swap((appConfiguration, domains))
+    return domains
 }
 
 
@@ -453,18 +425,6 @@ private func pushSelectivePrivacySettings(context: AccountContext, kind: Selecti
                 navigation.push(controller)
             }
         })
-}
-
-private func detectIDNHomograph(_ host: String) -> (isHomograph: Bool, asciiHost: String?) {
-
-    let asciiHost = (host as NSString).addingPercentEncoding(withAllowedCharacters: .urlHostAllowed)
-        .flatMap { URL(string: "http://\($0)")?.host }
-
-    if let asciiHost = asciiHost, asciiHost.lowercased().hasPrefix("xn--") || asciiHost.contains("xn--") {
-        return (true, asciiHost)
-    }
-
-    return (false, asciiHost ?? host)
 }
 
 private func analyticsLinkKind(_ inapp: inAppLink) -> AnalyticsEvents.LinkOpenLinkKind? {
@@ -1113,6 +1073,47 @@ func execute(inapp:inAppLink, window: Window? = nil, isExternal: Bool = false, a
     executeConfirmedLink(inapp, window: window, isExternal: isExternal, afterComplete: afterComplete, analyticsContext: analyticsContext)
 }
 
+private enum ResolvedLinkPeerError {
+    case doesntExists
+    case privateAccess
+    case generic
+}
+
+private func resolveLinkPeerSignal(username: String, context: AccountContext) -> Signal<Peer, ResolvedLinkPeerError> {
+    if username.hasPrefix(privateTelegramPeerPrefix), let range = username.range(of: privateTelegramPeerPrefix) {
+        if let channelId = Int64(username[range.upperBound...]), let id = PeerId._optionalInternalFromInt64Value(channelId) {
+            let peerId = PeerId(namespace: Namespaces.Peer.CloudChannel, id: id)
+            let localPeer: Signal<Peer?, NoError> = context.account.postbox.transaction { transaction -> Peer? in
+                transaction.getPeer(peerId)
+            }
+            return localPeer |> mapToSignalPromotingError { peer -> Signal<Peer, ResolvedLinkPeerError> in
+                if let peer = peer {
+                    return .single(peer)
+                }
+                let channelSignal: Signal<EnginePeer?, NoError> = context.engine.peers.findChannelById(channelId: peerId.id._internalGetInt64Value())
+                return channelSignal |> mapToSignalPromotingError { value -> Signal<Peer, ResolvedLinkPeerError> in
+                    if let value = value {
+                        return .single(value._asPeer())
+                    }
+                    return .fail(.privateAccess)
+                }
+            }
+        }
+        return .fail(.doesntExists)
+    }
+    let resolved: Signal<ResolvePeerResult, NoError> = context.engine.peers.resolvePeerByName(name: username, referrer: nil)
+    let finished: Signal<ResolvePeerResult, NoError> = resolved |> filter { $0 != .progress }
+    let peer: Signal<Peer, ResolvedLinkPeerError> = finished |> mapToSignalPromotingError { result -> Signal<Peer, ResolvedLinkPeerError> in
+        if let result = result.result {
+            return .single(result._asPeer())
+        }
+        return .fail(.doesntExists)
+    }
+    return peer |> mapError { _ -> ResolvedLinkPeerError in
+        .doesntExists
+    }
+}
+
 private func executeConfirmedLink(_ inapp: inAppLink, window: Window?, isExternal: Bool, afterComplete: @escaping (Bool) -> Void, analyticsContext: AnalyticsContext?) {
     let analyticsContext: AnalyticsContext? = analyticsLinkContext(inapp, inherited: analyticsContext)
     let presentation = analyticsContext?.beginPresentation()
@@ -1135,112 +1136,56 @@ private func executeConfirmedLink(_ inapp: inAppLink, window: Window?, isExterna
         }
         let origin = InAppLinkOrigin(analyticsContext)
         
-        if link.isEmpty {
+        guard !link.isEmpty, let target = ExternalLinkTarget(link.trimmed, isEmail: isValidEmail) else {
             return
         }
-        var url:String = link.trimmed
+        let url = target.url
+        let lockdown = LockdownMode.effectiveRule(for: .links) == .ask
+        var needConfirm = needConfirm || lockdown || url.host != target.unescapedHost
 
-        var reversedUrl = String(url.reversed())
-        while reversedUrl.components(separatedBy: "#").count > 2 {
-            if let index = reversedUrl.range(of: "#") {
-                reversedUrl.replaceSubrange(index, with: "32%")
+        var idnWarning: String?
+        if let host = url.host, let asciiHost = target.idnASCIIHost {
+            needConfirm = true
+            if asciiHost != host {
+                idnWarning = L.inAppLinks.idnWarning(host, asciiHost)
             }
         }
-        url = String(reversedUrl.reversed())
-        if isValidEmail(url) {
-            if !url.hasPrefix("mailto:") {
-                url = "mailto:" + url
-            }
-        } else if !url.hasPrefix("http") && !url.hasPrefix("ftp") {
-            if let range = url.range(of: "://") {
-                if url.length > 10, range.lowerBound > url.index(url.startIndex, offsetBy: 10) {
-                    url = "http://" + url
-                }
-            } else if !url.hasPrefix("mailto:") {
-                url = "http://" + url
+
+        if needConfirm {
+            let allowed = appDelegate?.allowedDomains ?? []
+            if !lockdown, let host = target.unescapedHost, allowed.contains(host) {
+                needConfirm = false
+                idnWarning = nil
             }
         }
-        
-        let urlValue = url
 
+        if !lockdown, let withToken = appDelegate?.tryApplyAutologinToken(url.absoluteString), let url = URL(string: withToken) {
+            afterComplete(NSWorkspace.shared.open(url))
+            return
+        }
 
-        let escaped = escape(with:url)
-        if let urlQueryAllowed = Optional(escaped) {
-            if let url = URL(string: urlQueryAllowed) ?? URL(string: urlValue) {
-                let lockdown = LockdownMode.effectiveRule(for: .links) == .ask
-                var needConfirm = needConfirm || lockdown || url.host != URL(string: urlValue)?.host
-
-                var idnWarning: String? = nil
-                if let host = url.host {
-                    let (isHomograph, asciiHost) = detectIDNHomograph(host)
-                    if isHomograph {
-                        needConfirm = true
-                        if let asciiHost = asciiHost, asciiHost != host {
-                            idnWarning = L.inAppLinks.idnWarning(host, asciiHost)
-                        }
-                    }
-                }
-
-                if needConfirm {
-                    let allowed = appDelegate?.allowedDomains ?? []
-                    if let url = URL(string: urlValue) {
-                        if !lockdown, let host = url.host, allowed.contains(host) {
-                            needConfirm = false
-                            idnWarning = nil
-                        }
-                    }
-                }
-
-                if !lockdown, let withToken = appDelegate?.tryApplyAutologinToken(url.absoluteString), let url = URL(string: withToken) {
-                    afterComplete(NSWorkspace.shared.open(url))
-                    return
-                }
-
-                let removePecentEncoding = url.host == URL(string: urlValue)?.host
-                let success:()->Void = {
-                    guard LockdownMode.effectiveRule(for: .links) != .never else {
-                        showModalText(for: window ?? mainWindow, text: L.lockdown.blockedLinks)
-                        afterComplete(false)
-                        return
-                    }
-                    let delivery = analyticsContext?.beginPresentation()
-                    defer { delivery?.end() }
-
-                    var path = url.absoluteString
-                    let supportSchemes:[String] = ["itunes.apple.com"]
-                    for scheme in supportSchemes {
-                        var url:URL? = nil
-                        if path.contains(scheme) {
-                            switch scheme {
-                            case supportSchemes[0]: // itunes
-                               path = "itms://" + path.nsstring.substring(from: path.nsstring.range(of: scheme).location)
-                               url = URL(string: path)
-                            default:
-                                continue
-                            }
-                        }
-                        if let url = url {
-                            afterComplete(NSWorkspace.shared.open(url))
-                            return
-                        }
-                    }
-                    afterComplete(NSWorkspace.shared.open(url))
-                }
-                if needConfirm {
-                    let displayUrl = removePecentEncoding ? (url.absoluteString.removingPercentEncoding ?? url.absoluteString) : escaped
-                    var information = L.inAppLinks.confirmOpenExternalNew(displayUrl)
-                    if let idnWarning = idnWarning {
-                        information += "\n\n" + idnWarning
-                    }
-                    if lockdown, let host = url.host {
-                        information = L.inAppLinks.destination(host) + information
-                    }
-                    confirmExternalLink(window: window ?? mainWindow, information: information, origin: origin, useLoomCaption: isExternal, success: success, cancel: { afterComplete(false) })
-                } else {
-                    success()
-                }
+        let success: () -> Void = {
+            guard LockdownMode.effectiveRule(for: .links) != .never else {
+                showModalText(for: window ?? mainWindow, text: L.lockdown.blockedLinks)
+                afterComplete(false)
+                return
             }
+            let delivery = analyticsContext?.beginPresentation()
+            defer { delivery?.end() }
 
+            afterComplete(NSWorkspace.shared.open(target.openURL))
+        }
+        if needConfirm {
+            var information = L.inAppLinks.confirmOpenExternalNew(target.displayURL)
+            if let idnWarning = idnWarning {
+                information += "\n\n" + idnWarning
+            }
+            if lockdown, let host = url.host {
+                information = L.inAppLinks.destination(host) + information
+            }
+            confirmExternalLink(window: window ?? mainWindow, information: information, origin: origin, useLoomCaption: isExternal, success: success, cancel: { afterComplete(false) })
+        } else {
+            success()
         }
     case let .peerInfo(_, peerId, action, openChat, postId, callback):
         let messageId:MessageId?
@@ -1252,64 +1197,23 @@ private func executeConfirmedLink(_ inapp: inAppLink, window: Window?, isExterna
         callback(peerId, openChat, messageId, action)
         afterComplete(true)
     case let .comments(_, username, context, threadId, commentId):
-        
         let origin = InAppLinkOrigin(analyticsContext).restricting(context: context, peerId: context.peerId)
-
-        enum Error {
-            case doesntExists
-            case privateAccess
-            case generic
-        }
-        
-        var peerSignal: Signal<Peer, Error> = .fail(.doesntExists)
-        if username.hasPrefix(privateTelegramPeerPrefix), let range = username.range(of: privateTelegramPeerPrefix) {
-            if let channelId = Int64(username[range.upperBound...]), let id = PeerId._optionalInternalFromInt64Value(channelId) {
-                let peerId = PeerId(namespace: Namespaces.Peer.CloudChannel, id: id)
-                peerSignal = context.account.postbox.transaction { transaction -> Peer? in
-                    return transaction.getPeer(peerId)
-                } |> mapToSignalPromotingError { peer in
-                    if let peer = peer {
-                        return .single(peer)
-                    } else {
-                        return context.engine.peers.findChannelById(channelId: peerId.id._internalGetInt64Value())
-                            |> mapToSignalPromotingError { value in
-                                if let value = value {
-                                    return .single(value._asPeer())
-                                } else {
-                                    return .fail(.privateAccess)
-                                }
-                            }
-                        
-                    }
+        let peerSignal: Signal<Peer, ResolvedLinkPeerError> = resolveLinkPeerSignal(username: username, context: context)
+        let firstPeer: Signal<Peer, ResolvedLinkPeerError> = origin.preserving(peerSignal |> take(1))
+        let threadSignal: Signal<(ThreadInfo, Peer), ResolvedLinkPeerError> = firstPeer |> mapToSignal { peer -> Signal<(ThreadInfo, Peer), ResolvedLinkPeerError> in
+            let messageId = MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: threadId)
+            let infoSignal: Signal<ThreadInfo, FetchChannelReplyThreadMessageError> = fetchAndPreloadReplyThreadInfo(context: context, subject: peer.isChannel ? .channelPost(messageId) : .groupMessage(messageId))
+            let paired: Signal<(ThreadInfo, Peer), FetchChannelReplyThreadMessageError> = infoSignal |> map { ($0, peer) }
+            return paired |> mapError { error -> ResolvedLinkPeerError in
+                switch error {
+                case .generic:
+                    return .generic
                 }
             }
-        } else {
-            peerSignal = context.engine.peers.resolvePeerByName(name: username, referrer: nil) |> filter { $0 != .progress } |> mapToSignalPromotingError { result -> Signal<Peer, Error> in
-                if let result = result.result {
-                    return .single(result._asPeer())
-                } else {
-                    return .fail(.doesntExists)
-                }
-            } |> mapError { _ in
-                return .doesntExists
-            }
         }
-        
-        let signal:Signal<(ThreadInfo, Peer), Error> = origin.preserving(peerSignal |> take(1)) |> mapToSignal { peer in
-            let messageId: MessageId = MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: threadId)
-            return fetchAndPreloadReplyThreadInfo(context: context, subject: peer.isChannel ? .channelPost(messageId) : .groupMessage(messageId))
-                |> map {
-                    return ($0, peer)
-                } |> mapError { error in
-                    switch error {
-                    case .generic:
-                        return .generic
-                    }
-            }
-        } |> deliverOnMainQueue
-
-        
-        _ = origin.preserving(showModalProgress(signal: signal |> take(1), for: getWindow(context))).start(next: { values in
+        let signal: Signal<(ThreadInfo, Peer), ResolvedLinkPeerError> = threadSignal |> deliverOnMainQueue
+        let firstThread: Signal<(ThreadInfo, Peer), ResolvedLinkPeerError> = signal |> take(1)
+        _ = origin.preserving(showModalProgress(signal: firstThread, for: getWindow(context))).start(next: { values in
             let (result, peer) = values
             openResolvedCommentLink(result, peer: peer, threadId: threadId, commentId: commentId, context: context, origin: origin)
         }, error: { error in
@@ -1322,52 +1226,13 @@ private func executeConfirmedLink(_ inapp: inAppLink, window: Window?, isExterna
                 break
             }
         })
-        
         afterComplete(true)
     case let .topic(_, username, context, threadId, commentId):
-        
         let origin = InAppLinkOrigin(analyticsContext).restricting(context: context, peerId: context.peerId)
-
-        enum Error {
-            case doesntExists
-            case privateAccess
-            case generic
-        }
-        
-        var peerSignal: Signal<Peer, Error> = .fail(.doesntExists)
-        if username.hasPrefix(privateTelegramPeerPrefix), let range = username.range(of: privateTelegramPeerPrefix) {
-            if let channelId = Int64(username[range.upperBound...]), let id = PeerId._optionalInternalFromInt64Value(channelId) {
-                let peerId = PeerId(namespace: Namespaces.Peer.CloudChannel, id: id)
-                peerSignal = context.account.postbox.transaction { transaction -> Peer? in
-                    return transaction.getPeer(peerId)
-                } |> mapToSignalPromotingError { peer in
-                    if let peer = peer {
-                        return .single(peer)
-                    } else {
-                        return context.engine.peers.findChannelById(channelId: peerId.id._internalGetInt64Value())
-                            |> mapToSignalPromotingError { value in
-                                if let value = value {
-                                    return .single(value._asPeer())
-                                } else {
-                                    return .fail(.privateAccess)
-                                }
-                            }
-                        
-                    }
-                }
-            }
-        } else {
-            peerSignal = context.engine.peers.resolvePeerByName(name: username, referrer: nil) |> filter { $0 != .progress} |> mapToSignalPromotingError { result -> Signal<Peer, Error> in
-                if let result = result.result {
-                    return .single(result._asPeer())
-                } else {
-                    return .fail(.doesntExists)
-                }
-            } |> mapError { _ in
-                return .doesntExists
-            }
-        }
-        _ = origin.preserving(peerSignal |> take(1) |> deliverOnMainQueue).start(next: { peer in
+        let peerSignal: Signal<Peer, ResolvedLinkPeerError> = resolveLinkPeerSignal(username: username, context: context)
+        let firstPeer: Signal<Peer, ResolvedLinkPeerError> = peerSignal |> take(1)
+        let deliveredPeer: Signal<Peer, ResolvedLinkPeerError> = firstPeer |> deliverOnMainQueue
+        _ = origin.preserving(deliveredPeer).start(next: { peer in
             openResolvedTopicLink(peer, threadId: threadId, commentId: commentId, context: context, origin: origin)
         }, error: { error in
             switch error {
@@ -1379,7 +1244,6 @@ private func executeConfirmedLink(_ inapp: inAppLink, window: Window?, isExterna
                 break
             }
         })
-
         afterComplete(true)
     case let .followResolvedName(_, username, postId, forceProfile, context, action, callback):
         
@@ -1520,10 +1384,10 @@ private func executeConfirmedLink(_ inapp: inAppLink, window: Window?, isExterna
         afterComplete(true)
     case let .botInvite(_, username, context, callback):
         let window = getWindow(context)
-        let signal = context.engine.peers.resolvePeerByName(name: username, referrer: nil, ageLimit: 0)
-        |> filter { $0 != .progress }
-        |> map { $0.result?._asPeer() }
-        |> take(1)
+        let resolved: Signal<ResolvePeerResult, NoError> = context.engine.peers.resolvePeerByName(name: username, referrer: nil, ageLimit: 0)
+        let finished: Signal<ResolvePeerResult, NoError> = resolved |> filter { $0 != .progress }
+        let peerSignal: Signal<Peer?, NoError> = finished |> map { $0.result?._asPeer() }
+        let signal: Signal<Peer?, NoError> = peerSignal |> take(1)
         _ = showModalProgress(signal: signal, for: window).start(next: { peer in
             guard let bot = peer as? TelegramUser, bot.botInfo != nil, !bot.isDeleted else {
                 alert(for: window, info: L.inAppLinks.botNotFound)
@@ -1542,9 +1406,11 @@ private func executeConfirmedLink(_ inapp: inAppLink, window: Window?, isExterna
             afterComplete(true)
         })
     case let .inviteBotToGroup(_, username, context, action, rights, isChannel, callback):
-        let _ = showModalProgress(signal: context.engine.peers.resolvePeerByName(name: username, referrer: nil) |> filter { $0.result != nil } |> map { $0.result! } |> deliverOnMainQueue, for: getWindow(context)).start(next: { botPeerId in
-            
-            
+        let resolvedBot: Signal<ResolvePeerResult, NoError> = context.engine.peers.resolvePeerByName(name: username, referrer: nil)
+        let nonNilBot: Signal<ResolvePeerResult, NoError> = resolvedBot |> filter { $0.result != nil }
+        let botEnginePeer: Signal<EnginePeer, NoError> = nonNilBot |> map { $0.result! }
+        let botMainSignal: Signal<EnginePeer, NoError> = botEnginePeer |> deliverOnMainQueue
+        let _ = showModalProgress(signal: botMainSignal, for: getWindow(context)).start(next: { botPeerId in
             var payload: String = ""
             if let action = action {
                 switch action {
@@ -1562,17 +1428,17 @@ private func executeConfirmedLink(_ inapp: inAppLink, window: Window?, isExterna
             } else {
                 title = L.selectPeers.titleSelectGroup
             }
-            
-            let result = selectModalPeers(window: getWindow(context), context: context, title: title, behavior: SelectChatsBehavior(settings: isChannel ? [.channels, .checkInvite] : payload.isEmpty ? [.groups, .channels, .checkInvite] : [.groups, .checkInvite], limit: 1), confirmation: { peerIds -> Signal<Bool, NoError> in
-                return .single(true)
+            let peerSettings: SelectPeerSettings = isChannel ? [.channels, .checkInvite] : (payload.isEmpty ? [.groups, .channels, .checkInvite] : [.groups, .checkInvite])
+            let picked: Signal<[PeerId], NoError> = selectModalPeers(window: getWindow(context), context: context, title: title, behavior: SelectChatsBehavior(settings: peerSettings, limit: 1), confirmation: { _ -> Signal<Bool, NoError> in
+                .single(true)
             })
-            |> filter { $0.first != nil }
-            |> map { $0.first! }
-            |> mapToSignal { sourceId in
-                return combineLatest( context.account.postbox.loadedPeerWithId(botPeerId._asPeer().id), context.account.postbox.loadedPeerWithId(sourceId)) |> map {
-                    (dest: $0, source: $1)
-                }
-            } |> deliverOnMainQueue
+            let nonEmptyPicked: Signal<[PeerId], NoError> = picked |> filter { $0.first != nil }
+            let firstPicked: Signal<PeerId, NoError> = nonEmptyPicked |> map { $0.first! }
+            let loadedPair: Signal<(dest: Peer, source: Peer), NoError> = firstPicked |> mapToSignal { sourceId -> Signal<(dest: Peer, source: Peer), NoError> in
+                let pair: Signal<(Peer, Peer), NoError> = combineLatest(context.account.postbox.loadedPeerWithId(botPeerId._asPeer().id), context.account.postbox.loadedPeerWithId(sourceId))
+                return pair |> map { dest, source in (dest: dest, source: source) }
+            }
+            let result: Signal<(dest: Peer, source: Peer), NoError> = loadedPair |> deliverOnMainQueue
             
                         
             _ = result.start(next: { values in
@@ -1799,7 +1665,7 @@ private func executeConfirmedLink(_ inapp: inAppLink, window: Window?, isExterna
         })
         afterComplete(true)
     case let .unsupportedScheme(link, context, path):
-        if path == "plugin" {
+        if path == "plugin" || path == "plugins" {
             afterComplete(TelegramLoomPlugins.link(link, context: context))
             return
         }
@@ -1827,7 +1693,7 @@ private func executeConfirmedLink(_ inapp: inAppLink, window: Window?, isExterna
         afterComplete(true)
     case let .sendGrams(_, context, data):
         if #available(macOS 10.15, *) {
-            context.withWalletAvailability { [weak context] available in
+            let open: (Bool) -> Void = { [weak context] available in
                 guard let context else { return }
                 guard available else {
                     showModalText(for: context.window, text: L.inAppLinks.walletUnavailable)
@@ -1838,8 +1704,8 @@ private func executeConfirmedLink(_ inapp: inAppLink, window: Window?, isExterna
                 switch data {
                 case .invalid:
                     showModalText(for: window, text: L.inAppLinks.invalidWalletLink)
-                case .wallet:
-                    showWallet(context: context, for: window)
+                case .wallet, .staking:
+                    showWallet(context: context, for: window, opensStaking: data == .staking)
                 case let .send(recipient, amount):
                     switch walletContext.stateValue.phase {
                     case .empty, .creating, .failed:
@@ -1851,11 +1717,11 @@ private func executeConfirmedLink(_ inapp: inAppLink, window: Window?, isExterna
                                 showModal(with: controller, for: window)
                             }
                         case let .username(username):
-                            let signal = context.engine.peers.resolvePeerByName(name: username, referrer: nil)
-                            |> filter { $0 != .progress }
-                            |> take(1)
-                            |> map { $0.result?._asPeer() as? TelegramUser }
-                            |> deliverOnMainQueue
+                            let resolved: Signal<ResolvePeerResult, NoError> = context.engine.peers.resolvePeerByName(name: username, referrer: nil)
+                            let finished: Signal<ResolvePeerResult, NoError> = resolved |> filter { $0 != .progress }
+                            let firstResult: Signal<ResolvePeerResult, NoError> = finished |> take(1)
+                            let mappedUser: Signal<TelegramUser?, NoError> = firstResult |> map { $0.result?._asPeer() as? TelegramUser }
+                            let signal: Signal<TelegramUser?, NoError> = mappedUser |> deliverOnMainQueue
                             _ = showModalProgress(signal: signal, for: window).start(next: { user in
                                 guard let user else {
                                     showModalText(for: window, text: L.alert.userDoesntExists)
@@ -1874,6 +1740,7 @@ private func executeConfirmedLink(_ inapp: inAppLink, window: Window?, isExterna
                     }
                 }
             }
+            context.withWalletAvailability(open)
         }
         afterComplete(true)
     case .instantView:
@@ -1991,13 +1858,12 @@ private func executeConfirmedLink(_ inapp: inAppLink, window: Window?, isExterna
                 afterComplete(true)
                 return
             case .email:
-                let signal = context.engine.auth.twoStepAuthData()
-                    |> map(Optional.init)
-                    |> `catch` { _ -> Signal<TwoStepAuthData?, NoError> in
-                        return .single(nil)
-                    }
-                    |> map { $0?.loginEmailPattern }
-                    |> deliverOnMainQueue
+                let authData = context.engine.auth.twoStepAuthData() |> map(Optional.init)
+                let safeAuthData: Signal<TwoStepAuthData?, NoError> = authData |> `catch` { _ -> Signal<TwoStepAuthData?, NoError> in
+                    .single(nil)
+                }
+                let emailPatternSignal: Signal<String?, NoError> = safeAuthData |> map { $0?.loginEmailPattern }
+                let signal: Signal<String?, NoError> = emailPatternSignal |> deliverOnMainQueue
                 _ = signal.start(next: { emailPattern in
                     LoomScreens.open("passkeys.setup_email", context: context, state: ["hasPattern": .bool(emailPattern != nil)], presentation: .modal)
                 })
@@ -2114,7 +1980,10 @@ private func executeConfirmedLink(_ inapp: inAppLink, window: Window?, isExterna
             if let accountController = mainController.tabController.tab(at: mainController.settingsIndex).controller as? AccountViewController {
                 accountController.focusOnSearch = true
                 if accountController.isLoaded() {
-                    _ = (accountController.ready.get() |> filter { $0 } |> take(1) |> deliverOnMainQueue).start(next: { [weak accountController] _ in
+                    let readyFiltered: Signal<Bool, NoError> = accountController.ready.get() |> filter { $0 }
+                    let readyFirst: Signal<Bool, NoError> = readyFiltered |> take(1)
+                    let readyMain: Signal<Bool, NoError> = readyFirst |> deliverOnMainQueue
+                    _ = readyMain.start(next: { [weak accountController] _ in
                         DispatchQueue.main.async {
                             accountController?.focusSearch(animated: true)
                         }
@@ -2571,7 +2440,9 @@ private func executeConfirmedLink(_ inapp: inAppLink, window: Window?, isExterna
         BrowserStateContext.get(context).open(tab: .tonsite(url: link), analyticsContext: analyticsContext, scope: .baseline)
         afterComplete(true)
     case let .starsTopup(_, amount, purpose, context):
-        let balance = context.starsContext.state |> map { $0?.balance } |> take(1) |> deliverOnMainQueue
+        let balanceRaw: Signal<StarsAmount?, NoError> = context.starsContext.state |> map { $0?.balance }
+        let balanceFirst: Signal<StarsAmount?, NoError> = balanceRaw |> take(1)
+        let balance: Signal<StarsAmount?, NoError> = balanceFirst |> deliverOnMainQueue
         _ = balance.startStandalone(next: { balance in
             if let balance = balance {
                 if balance.value >= amount {
@@ -2914,7 +2785,7 @@ func inApp(for url:NSString, context: AccountContext? = nil, peerId:PeerId? = ni
     let options = InAppLinkParsingOptions(
         peerId: peerId,
         messageId: messageId,
-        urlAuthDomains: context.map { urlHandlingConfiguration(for: $0.appConfiguration).urlAuthDomains } ?? [],
+        urlAuthDomains: context.map { urlAuthDomains(for: $0.appConfiguration) } ?? [],
         hasContext: context != nil,
         hasOpenInfo: openInfo != nil,
         hasHashtag: hashtag != nil,
@@ -2983,7 +2854,7 @@ func inApp(for url:NSString, context: AccountContext? = nil, peerId:PeerId? = ni
         return .applyLocalization(link: link, context: context, value: value)
     case let .wallpaper(link, preview):
         guard let context else { return .nothing }
-        return .wallpaper(link: link, context: context, preview: preview)
+        return .wallpaper(link: link, context: context, preview: preview.wallpaperPreview)
     case let .theme(link, name):
         guard let context else { return .nothing }
         return .theme(link: link, context: context, name: name)

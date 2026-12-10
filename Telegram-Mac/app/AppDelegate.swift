@@ -30,6 +30,7 @@ import InAppSettings
 import ThemeSettings
 import ColorPalette
 import WebKit
+import Metal
 import MetalEngine
 import TelegramMedia
 import KeyboardKey
@@ -53,12 +54,15 @@ import CrashRecoveryUI
 import StarsUI
 #if DEBUG
 import PerfLab
+import AppLabs
 #endif
 import InputDataUI
 import HTMLBubbles
 import LocalAgent
 import DiceCache
 import AlertsUI
+import AudioPlayerCore
+import LockdownDialogs
 import ChatHistoryModel
 import LocalAnimations
 import QuickSwitcher
@@ -267,10 +271,6 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
     private let authContext = Promise<UnauthorizedApplicationContext?>()
     
     private var activeValue: ValuePromise<Bool> = ValuePromise(true, ignoreRepeated: true)
-
-    var isActive: Signal<Bool, NoError> {
-        return self.activeValue.get()
-    }
     private var executeUrlAfterLogin: String? = nil
     private var timer: SwiftSignalKit.Timer?
     
@@ -347,7 +347,6 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
         let singleColumnThreshold: CGFloat = 650
         let chromeMode: Window.ChromeMode = window.frame.width < singleColumnThreshold ? .compact : .standard
         window.applyChrome(chromeMode)
-        window.applyCornerRadius(for: chromeMode)
 
 //        window.styleMask.insert(.unifiedTitleAndToolbar)
         //window.styleMask.insert(.borderless)
@@ -422,10 +421,9 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
         window.contentView?.autoresizesSubviews = true
         
 
-//        delay(2.0, closure: {
-        #if arch(arm64)
+        if MTLCreateSystemDefaultDevice() != nil {
             v.layer?.addSublayer(MetalEngine.shared.rootLayer)
-        #endif
+        }
 
         uiLocalizationFunc = { key in
             return _NSLocalizedString(key)
@@ -621,7 +619,9 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
                 if openedAccountManager != nil {
                     return .ok
                 }
+                DatabaseKeyMigrationExitGuard.shared.enter()
                 let probe = probeAccountsMetadata(rootPath: rootPath, basePath: accountsMetadataPath, owner: true)
+                DatabaseKeyMigrationExitGuard.shared.leave()
                 let access = accountsMetadataAccess(deviceKey: probe.deviceKey, database: probe.database, guardDatabase: probe.guardDatabase, owner: true, deviceKeyVerified: {
                     return databaseEnvelopeVerifiesDeviceKey(rootPath: rootPath, status: appEncryption.status())
                 }, plaintextEnvelopeStatus: {
@@ -1001,24 +1001,23 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
         }
         
         
-        let _ = (upgradedAccounts(accountManager: accountManager, rootPath: rootPath, encryptionParameters: encryptionParameters) |> deliverOnMainQueue).start(next: { value in
-            if value > 0 {
-                displayUpgrade(value)
-            } else {
-                displayUpgrade(nil)
-            }
-        }, completed: {
+        let _ = (Signal<Void, NoError>.complete() |> deliverOnMainQueue).start(completed: {
             #if DEBUG || LOOM_BENCH
             LaunchTimeline.mark("launchApp.upgradeChecked")
             #endif
             armCrashMarker(folder: rootPath)
             
             
-            let data = combineLatest(accountManager.transaction {
-                $0.getAccessChallengeData()
-            }, themeSettingsView(accountManager: accountManager) |> take(1), accountManager.transaction { transaction in
-                return transaction.getSharedData(SharedDataKeys.localizationSettings)?.get(LocalizationSettings.self)
-            }) |> deliverOn(Queue(name: "LaunchPasscodeMigration")) |> map { passcode, themeSettings, localization in
+            let passcodeSignal: Signal<PostboxAccessChallengeData, NoError> = accountManager.transaction { transaction -> PostboxAccessChallengeData in
+                transaction.getAccessChallengeData()
+            }
+            let initialThemeSignal: Signal<ThemePaletteSettings, NoError> = themeSettingsView(accountManager: accountManager) |> take(1)
+            let localizationSignal: Signal<LocalizationSettings?, NoError> = accountManager.transaction { transaction -> LocalizationSettings? in
+                transaction.getSharedData(SharedDataKeys.localizationSettings)?.get(LocalizationSettings.self)
+            }
+            let rawLaunchData: Signal<(PostboxAccessChallengeData, ThemePaletteSettings, LocalizationSettings?), NoError> = combineLatest(passcodeSignal, initialThemeSignal, localizationSignal)
+            let migratedQueueData: Signal<(PostboxAccessChallengeData, ThemePaletteSettings, LocalizationSettings?), NoError> = rawLaunchData |> deliverOn(Queue(name: "LaunchPasscodeMigration"))
+            let migratedData: Signal<(PostboxAccessChallengeData, ThemePaletteSettings, LocalizationSettings?, Bool), NoError> = migratedQueueData |> map { passcode, themeSettings, localization in
                 let migratedPasscode = migrateLegacyAccountPasscode(passcode, encryption: appEncryption, migrated: { code in
                     if #available(macOS 10.15, *) {
                         Queue.concurrentDefaultQueue().async {
@@ -1027,9 +1026,40 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
                     }
                 })
                 return (passcode, themeSettings, localization, migratedPasscode)
-            } |> deliverOnMainQueue
+            }
+            let data: Signal<(PostboxAccessChallengeData, ThemePaletteSettings, LocalizationSettings?, Bool), NoError> = migratedData |> deliverOnMainQueue
 
             _ = data.start(next: { passcode, themeSettings, localization, migratedPasscode in
+                self.finishLaunchApp(
+                    accountManager: accountManager,
+                    encryptionParameters: encryptionParameters,
+                    appEncryption: appEncryption,
+                    rootPath: rootPath,
+                    window: window,
+                    networkDisposable: networkDisposable,
+                    displayUpgrade: displayUpgrade,
+                    passcode: passcode,
+                    themeSettings: themeSettings,
+                    localization: localization,
+                    migratedPasscode: migratedPasscode
+                )
+            })
+        })
+    }
+
+    private func finishLaunchApp(
+        accountManager: AccountManager<TelegramAccountManagerTypes>,
+        encryptionParameters: ValueBoxEncryptionParameters,
+        appEncryption: AppEncryptionParameters,
+        rootPath: String,
+        window: Window,
+        networkDisposable: MetaDisposable,
+        displayUpgrade: @escaping (Float?) -> Void,
+        passcode: PostboxAccessChallengeData,
+        themeSettings: ThemePaletteSettings,
+        localization: LocalizationSettings?,
+        migratedPasscode: Bool
+    ) {
                 #if DEBUG || LOOM_BENCH
                 LaunchTimeline.mark("launchApp.settingsLoaded")
                 #endif
@@ -1050,24 +1080,32 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
                 
                 let basicTheme = Atomic<ThemePaletteSettings?>(value: themeSettings.withUpdatedPalette(theme.colors))
                 let viewDidChangedAppearance: ValuePromise<Bool> = ValuePromise(true)
-                let backingProperties:ValuePromise<CGFloat> = ValuePromise(System.backingScale, ignoreRepeated: true)
+                let backingProperties: ValuePromise<CGFloat> = ValuePromise(System.backingScale, ignoreRepeated: true)
                 
                 
                 let previousBackingScale: Atomic<CGFloat> = Atomic(value: System.backingScale)
-                let signal: Signal<(theme: TelegramPresentationTheme, animated: Bool, chatStyleChanged: Bool)?, NoError> = combineLatest(queue: .mainQueue(), themeSettingsView(accountManager: accountManager), backingProperties.get(), systemThemeColorsSignal()) |> map { settings, backingScale, systemColors in
+                let themeInputs: Signal<(ThemePaletteSettings, CGFloat, ColorPalette), NoError> = combineLatest(queue: .mainQueue(), themeSettingsView(accountManager: accountManager), backingProperties.get(), systemThemeColorsSignal())
+                let resolvedThemeInputs: Signal<(ThemePaletteSettings, CGFloat), NoError> = themeInputs |> map { settings, backingScale, systemColors in
                     let resolved = settings.palette.name == systemPalette.name ? settings.withUpdatedPalette(systemColors) : settings
                     return (resolved, backingScale)
-                } |> deliverOn(resourcesQueue) |> map { settings, backingScale in
+                }
+                let resourceThemeInputs: Signal<(ThemePaletteSettings, CGFloat), NoError> = resolvedThemeInputs |> deliverOn(resourcesQueue)
+                let updatedThemeSignal: Signal<(theme: TelegramPresentationTheme, animated: Bool, chatStyleChanged: Bool)?, NoError> = resourceThemeInputs |> map { settings, backingScale in
                     let previous = basicTheme.swap(settings)
                     let previousScale = previousBackingScale.swap(backingScale)
-                    let chatStyleChanged = previous?.bubbled != settings.bubbled
-                    if previous?.palette != settings.palette || chatStyleChanged || previous?.wallpaper != settings.wallpaper || previous?.fontSize != settings.fontSize || previous?.cloudTheme != settings.cloudTheme || previous?.contentFilter != settings.contentFilter || previous?.fontFamily != settings.fontFamily || previousScale != backingScale  {
-                        let animated = (previous?.fontSize == settings.fontSize && previous?.palette != settings.palette) || chatStyleChanged || previous?.cloudTheme?.id != settings.cloudTheme?.id || previous?.palette.isDark != settings.palette.isDark || (previous != nil && (previous?.contentFilter != settings.contentFilter || previous?.fontFamily != settings.fontFamily))
+                    let chatStyleChanged: Bool = previous?.bubbled != settings.bubbled
+                    let paletteChanged: Bool = previous?.palette != settings.palette
+                    let appearanceChanged: Bool = paletteChanged || chatStyleChanged || previous?.wallpaper != settings.wallpaper || previous?.fontSize != settings.fontSize
+                    let extraChanged: Bool = previous?.cloudTheme != settings.cloudTheme || previous?.contentFilter != settings.contentFilter || previous?.fontFamily != settings.fontFamily || previousScale != backingScale
+                    if appearanceChanged || extraChanged {
+                        let filterOrFontChanged: Bool = previous != nil && (previous?.contentFilter != settings.contentFilter || previous?.fontFamily != settings.fontFamily)
+                        let animated: Bool = (previous?.fontSize == settings.fontSize && paletteChanged) || chatStyleChanged || previous?.cloudTheme?.id != settings.cloudTheme?.id || previous?.palette.isDark != settings.palette.isDark || filterOrFontChanged
                         return (theme: updateTheme(with: settings, animated: animated, resolvedSystemPalette: settings.palette, scaleFactor: backingScale), animated: animated, chatStyleChanged: chatStyleChanged)
                     } else {
                         return nil
                     }
-                } |> deliverOnMainQueue
+                }
+                let signal: Signal<(theme: TelegramPresentationTheme, animated: Bool, chatStyleChanged: Bool)?, NoError> = updatedThemeSignal |> deliverOnMainQueue
                 
                 _ = signal.start(next: { updated in
                     if let (theme, animated, chatStyleChanged) = updated {
@@ -1080,30 +1118,29 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
                             })
                             self.enumerateExternalChatContexts({ context in
                                 telegramUpdateTheme(theme, window: context.window, animated: animated, chatStyleChanged: chatStyleChanged)
-                                context.window.applyChrome(.compact)
                             })
                         }
                     }
                 })
-                
-
-                
-                //
                 
                 NotificationCenter.default.addObserver(forName: NSWindow.didChangeBackingPropertiesNotification, object: window, queue: nil, using: { notification in
                     System.updateScaleFactor(window.backingScaleFactor)
                     backingProperties.set(window.backingScaleFactor)
                 })
                 
-                let autoNightSignal = viewDidChangedAppearance.get() |> mapToSignal { _ in
+                let autoNightInner: Signal<(AutoNightThemePreferences, Void), NoError> = viewDidChangedAppearance.get() |> mapToSignal { _ -> Signal<(AutoNightThemePreferences, Void), NoError> in
                     return autoNightSettings(accountManager: accountManager) |> mapToSignal { preference -> Signal<(AutoNightThemePreferences, Void), NoError> in
                         if preference.schedule != nil || preference.systemBased {
-                            return combineLatest(.single(preference), Signal<Void, NoError>.single(Void()) |> then( Signal<Void, NoError>.single(Void()) |> delay(60, queue: Queue.mainQueue()) |> restart))
+                            let delayedTick: Signal<Void, NoError> = Signal<Void, NoError>.single(Void()) |> delay(60, queue: Queue.mainQueue())
+                            let repeatedTick: Signal<Void, NoError> = delayedTick |> restart
+                            let ticker: Signal<Void, NoError> = Signal<Void, NoError>.single(Void()) |> then(repeatedTick)
+                            return combineLatest(.single(preference), ticker)
                         } else {
                             return .single((preference, Void()))
                         }
                     }
-                    } |> deliverOnMainQueue
+                }
+                let autoNightSignal: Signal<(AutoNightThemePreferences, Void), NoError> = autoNightInner |> deliverOnMainQueue
                 
                 
                 _ = combineLatest(autoNightSignal, additionalSettings(accountManager: accountManager)).start(next: { value1, value2 in
@@ -1383,135 +1420,13 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
                     return .single(sharedApplicationContext)
                 })
                 
-                self.context.set(self.sharedContextPromise.get()
-                    |> deliverOnMainQueue
-                    |> mapToSignal { sharedApplicationContext -> Signal<AuthorizedApplicationContext?, NoError> in
-                        return sharedApplicationContext.sharedContext.activeAccounts
-                            |> mapToSignal { primary, _, _ -> Signal<(Account?, LaunchSettings?), NoError> in
-                                return .single((primary, nil))
-                            }
-                            |> distinctUntilChanged(isEqual: { lhs, rhs in
-                                if lhs.0 !== rhs.0 {
-                                    return false
-                                }
-                                return true
-                            })
-                            |> mapToSignal { (account, _) -> Signal<(Account?, LaunchSettings?, AccountContextInitialData?), NoError> in
-                                if let account = account {
-                                    let action = sharedContext.getLaunchActionOnce(for: account.id)
-                                    return account.postbox.transaction { transaction -> (Account?, LaunchSettings?, AccountContextInitialData?) in
-                                        let settings: LaunchSettings?
-                                        if let action = action {
-                                            settings = LaunchSettings(applyText: nil, previousText: nil, navigation: action)
-                                        } else {
-                                            settings = transaction.getPreferencesEntry(key: ApplicationSpecificPreferencesKeys.launchSettings)?.get(LaunchSettings.self)
-                                        }
-                                        return (account, settings, AccountContextInitialData.read(transaction, peerId: account.peerId))
-                                    }
-                                } else {
-                                    return .single((nil, nil, nil))
-                                }
-                            } |> mapToSignal { (account, settings, initialData) -> Signal<(Account?, LaunchSettings?, ChatListFolders?, AccountContextInitialData?), NoError> in
-                                if let account = account {
-                                    return chatListFilterPreferences(engine: TelegramEngine(account: account)) |> take(1) |> map {
-                                        (account, settings, $0, initialData)
-                                    }
-                                } else {
-                                    return .single((account, settings, nil, initialData))
-                                }
-                                
-                            } |> deliverOnMainQueue
-                            |> map { account, settings, folders, initialData in
-                                if let account = account {
-                                    #if DEBUG || LOOM_BENCH
-                                    LaunchTimeline.mark("context.creating")
-                                    #endif
-                                    let context = AccountContext(sharedContext: sharedApplicationContext.sharedContext, window: window, account: account, initialData: initialData)
-                                    #if DEBUG || LOOM_BENCH
-                                    LaunchTimeline.mark("context.accountContextCreated")
-                                    #endif
-                                    let applicationContext = AuthorizedApplicationContext(window: window, context: context, launchSettings: settings ?? LaunchSettings.defaultSettings, callSession: sharedContext.getCrossAccountCallSession(), groupCallContext: sharedContext.getCrossAccountGroupCall(), inlinePlayerContext: sharedContext.getCrossInlinePlayer(), folders: folders)
-                                    #if DEBUG || LOOM_BENCH
-                                    LaunchTimeline.mark("context.created")
-                                    #endif
-                                    return applicationContext
-                                    
-                                } else {
-                                    return nil
-                                }
-                        }
-                    })
-                
-                
-                self.authContext.set(self.sharedContextPromise.get()
-                    |> deliverOnMainQueue
-                    |> mapToSignal { sharedApplicationContext -> Signal<UnauthorizedApplicationContext?, NoError> in
-                        return sharedApplicationContext.sharedContext.activeAccounts
-                            |> map { primary, accounts, auth -> (Account?, UnauthorizedAccount, [Account])? in
-                                if let auth = auth {
-                                    return (primary, auth, Array(accounts.map({ $0.1 })))
-                                } else {
-                                    return nil
-                                }
-                            }
-                            |> distinctUntilChanged(isEqual: { lhs, rhs in
-                                if lhs?.1 !== rhs?.1 {
-                                    return false
-                                }
-                                return true
-                            })
-                            |> mapToSignal { authAndAccounts -> Signal<(UnauthorizedAccount, ((String, AccountRecordId, Bool)?, [(String, AccountRecordId, Bool)]))?, NoError> in
-                                if let (primary, auth, accounts) = authAndAccounts {
-                                    let phoneNumbers = combineLatest(accounts.map { account -> Signal<(AccountRecordId, String, Bool)?, NoError> in
-                                        return account.postbox.transaction { transaction -> (AccountRecordId, String, Bool)? in
-                                            if let phone = (transaction.getPeer(account.peerId) as? TelegramUser)?.phone {
-                                                return (account.id, phone, account.testingEnvironment)
-                                            } else {
-                                                return nil
-                                            }
-                                        }
-                                    })
-                                    return phoneNumbers
-                                        |> map { phoneNumbers -> (UnauthorizedAccount, ((String, AccountRecordId, Bool)?, [(String, AccountRecordId, Bool)]))? in
-                                            var primaryNumber: (String, AccountRecordId, Bool)?
-                                            if let primary = primary {
-                                                for idAndNumber in phoneNumbers {
-                                                    if let (id, number, testingEnvironment) = idAndNumber, id == primary.id {
-                                                        primaryNumber = (number, id, testingEnvironment)
-                                                        break
-                                                    }
-                                                }
-                                            }
-                                            return (auth, (primaryNumber, phoneNumbers.compactMap({ $0.flatMap({ ($0.1, $0.0, $0.2) }) })))
-                                    }
-                                } else {
-                                    return .single(nil)
-                                }
-                            }
-                            |> mapToSignal { accountAndOtherAccountPhoneNumbers -> Signal<(UnauthorizedAccount, ((String, AccountRecordId, Bool)?, [(String, AccountRecordId, Bool)]))?, NoError> in
-                                if let (account, otherAccountPhoneNumbers) = accountAndOtherAccountPhoneNumbers {
-                                    return .single((account, otherAccountPhoneNumbers))
-                                } else {
-                                    return .single(nil)
-                                }
-                            }
-                            |> deliverOnMainQueue
-                            |> mapToSignal { accountAndSettings -> Signal<UnauthorizedApplicationContext?, NoError> in
-                                if let accountAndSettings = accountAndSettings {
-                                    #if DEBUG
-                                    LoomParityLab.startMediaImagesSceneIfRequested(postbox: accountAndSettings.0.postbox)
-                                    #endif
-                                    return .single(UnauthorizedApplicationContext(window: window, sharedContext: sharedApplicationContext.sharedContext, account: accountAndSettings.0, otherAccountPhoneNumbers: accountAndSettings.1))
-                                } else {
-                                    return .single(nil)
-                                }
-                        }
-                    })
+                self.context.set(self.makeAuthorizedContextSignal(sharedContext: sharedContext, window: window))
+                self.authContext.set(self.makeUnauthorizedContextSignal(window: window))
                 
                 
                 
                 
-                _ = (self.context.get() |> mapToSignal { context -> Signal<AuthorizedApplicationContext?, NoError> in
+                let readyContextSignal: Signal<AuthorizedApplicationContext?, NoError> = self.context.get() |> mapToSignal { context -> Signal<AuthorizedApplicationContext?, NoError> in
                     if let context = context {
                         return context.ready |> map { [weak context] _ in
                             return context
@@ -1519,8 +1434,9 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
                     } else {
                         return .single(nil)
                     }
-                    
-                    } |> deliverOnMainQueue).start(next: { context in
+                }
+                let mainReadyContextSignal: Signal<AuthorizedApplicationContext?, NoError> = readyContextSignal |> deliverOnMainQueue
+                _ = mainReadyContextSignal.start(next: { context in
                         assert(Queue.mainQueue().isCurrent())
                         #if DEBUG || LOOM_BENCH
                         LaunchTimeline.mark("context.ready")
@@ -1564,7 +1480,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
                             MediaUtilsGoldenLab.startIfRequested(outputDirectory: URL(fileURLWithPath: self.containerUrl).appendingPathComponent("perf-lab"))
                             MessageTextGoldenLab.startIfRequested(account: context.context.account, outputDirectory: URL(fileURLWithPath: self.containerUrl).appendingPathComponent("perf-lab"))
                             ChatMessageTextGoldenLab.startIfRequested(context: context.context, outputDirectory: URL(fileURLWithPath: self.containerUrl).appendingPathComponent("perf-lab"))
-                            LoomParityLab.startAccountSceneIfRequested(context: context.context)
+                            AppLabs.startAccountParityIfRequested(context: context.context)
                             PerfLabViewCensusLab.startIfRequested(window: self.window, outputDirectory: URL(fileURLWithPath: self.containerUrl).appendingPathComponent("perf-lab"), screens: [
                                 .init("chats", open: { context.context.bindings.mainViewController.showChatList() }),
                                 .init("settings", open: { context.context.bindings.mainViewController.showPreferences() }),
@@ -1593,15 +1509,17 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
                             NetworkLab.startIfRequested(context: context.context, outputDirectory: URL(fileURLWithPath: self.containerUrl).appendingPathComponent("perf-lab"))
                             StoryMorphLab.startIfRequested(context: context.context, outputDirectory: URL(fileURLWithPath: self.containerUrl).appendingPathComponent("perf-lab"))
                             ChatListStoriesLab.startIfRequested(context: context.context, outputDirectory: URL(fileURLWithPath: self.containerUrl).appendingPathComponent("perf-lab"))
-                            SessionSoakLab.startIfRequested(context: context.context, outputDirectory: URL(fileURLWithPath: self.containerUrl).appendingPathComponent("perf-lab"))
-                            ActiveUseLab.startIfRequested(context: context.context, outputDirectory: URL(fileURLWithPath: self.containerUrl).appendingPathComponent("perf-lab"))
+                            AppLabs.startPerformanceIfRequested(context: context.context, outputDirectory: URL(fileURLWithPath: self.containerUrl).appendingPathComponent("perf-lab"))
                             #endif
                             if let executeUrlAfterLogin = self.executeUrlAfterLogin {
                                 self.executeUrlAfterLogin = nil
                                 execute(inapp: inApp(for: executeUrlAfterLogin.nsstring, context: context.context))
                             }
                             #if !APP_STORE
-                            networkDisposable.set((context.context.account.postbox.preferencesView(keys: [PreferencesKeys.networkSettings]) |> delay(5.0, queue: Queue.mainQueue()) |> deliverOnMainQueue).start(next: { settings in
+                            let netPrefs: Signal<PreferencesView, NoError> = context.context.account.postbox.preferencesView(keys: [PreferencesKeys.networkSettings])
+                            let delayedNetPrefs: Signal<PreferencesView, NoError> = netPrefs |> delay(5.0, queue: Queue.mainQueue())
+                            let mainNetPrefs: Signal<PreferencesView, NoError> = delayedNetPrefs |> deliverOnMainQueue
+                            networkDisposable.set(mainNetPrefs.start(next: { settings in
                                 let settings = settings.values[PreferencesKeys.networkSettings]?.get(NetworkSettings.self)
                                 
                                 let applicationUpdateUrlPrefix: String?
@@ -1665,17 +1583,20 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
                         self.authContextValue = context
                         if let context = context {
                             let isReady: Signal<Bool, NoError> = .single(true)
-                            authContextReadyDisposable.set((isReady
-                                |> filter { $0 }
-                                |> take(1)
-                                |> deliverOnMainQueue).start(next: { _ in
+                            let filteredReady: Signal<Bool, NoError> = isReady |> filter { $0 }
+                            let firstReady: Signal<Bool, NoError> = filteredReady |> take(1)
+                            let mainReady: Signal<Bool, NoError> = firstReady |> deliverOnMainQueue
+                            authContextReadyDisposable.set(mainReady.start(next: { _ in
                                     
                                     window.makeKeyAndOrderFront(nil)
                                     showModal(with: context.modal, for: window, animated: presentAuthAnimated)
                                     self.revealLaunchWindow()
                                     
                                     #if !APP_STORE
-                                    networkDisposable.set((context.account.postbox.preferencesView(keys: [PreferencesKeys.networkSettings]) |> delay(5.0, queue: Queue.mainQueue()) |> deliverOnMainQueue).start(next: { settings in
+                                    let netPrefs: Signal<PreferencesView, NoError> = context.account.postbox.preferencesView(keys: [PreferencesKeys.networkSettings])
+                                    let delayedNetPrefs: Signal<PreferencesView, NoError> = netPrefs |> delay(5.0, queue: Queue.mainQueue())
+                                    let mainNetPrefs: Signal<PreferencesView, NoError> = delayedNetPrefs |> deliverOnMainQueue
+                                    networkDisposable.set(mainNetPrefs.start(next: { settings in
                                         let settings = settings.values[PreferencesKeys.networkSettings]?.get(NetworkSettings.self)
                                         
                                         let applicationUpdateUrlPrefix: String?
@@ -1747,10 +1668,126 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
                     self.updatePeerPresence()
                 }, queue: .mainQueue())
                 self.timer?.start()
-                
+    }
+
+    private func makeAuthorizedContextSignal(sharedContext: SharedAccountContext, window: Window) -> Signal<AuthorizedApplicationContext?, NoError> {
+        let onMain: Signal<SharedApplicationContext, NoError> = self.sharedContextPromise.get() |> deliverOnMainQueue
+        return onMain |> mapToSignal { sharedApplicationContext -> Signal<AuthorizedApplicationContext?, NoError> in
+            let primarySignal: Signal<(Account?, LaunchSettings?), NoError> = sharedApplicationContext.sharedContext.activeAccounts |> mapToSignal { primary, _, _ -> Signal<(Account?, LaunchSettings?), NoError> in
+                .single((primary, nil))
+            }
+            let distinctPrimary: Signal<(Account?, LaunchSettings?), NoError> = primarySignal |> distinctUntilChanged(isEqual: { lhs, rhs in
+                lhs.0 === rhs.0
             })
-        })
-        
+            let withInitialData: Signal<(Account?, LaunchSettings?, AccountContextInitialData?), NoError> = distinctPrimary |> mapToSignal { account, _ -> Signal<(Account?, LaunchSettings?, AccountContextInitialData?), NoError> in
+                if let account = account {
+                    let action = sharedContext.getLaunchActionOnce(for: account.id)
+                    return account.postbox.transaction { transaction -> (Account?, LaunchSettings?, AccountContextInitialData?) in
+                        let settings: LaunchSettings?
+                        if let action = action {
+                            settings = LaunchSettings(applyText: nil, previousText: nil, navigation: action)
+                        } else {
+                            settings = transaction.getPreferencesEntry(key: ApplicationSpecificPreferencesKeys.launchSettings)?.get(LaunchSettings.self)
+                        }
+                        return (account, settings, AccountContextInitialData.read(transaction, peerId: account.peerId))
+                    }
+                } else {
+                    return .single((nil, nil, nil))
+                }
+            }
+            let withFolders: Signal<(Account?, LaunchSettings?, ChatListFolders?, AccountContextInitialData?), NoError> = withInitialData |> mapToSignal { account, settings, initialData -> Signal<(Account?, LaunchSettings?, ChatListFolders?, AccountContextInitialData?), NoError> in
+                if let account = account {
+                    let filtersSignal: Signal<ChatListFolders, NoError> = chatListFilterPreferences(engine: TelegramEngine(account: account)) |> take(1)
+                    return filtersSignal |> map { folders in
+                        (account, settings, folders, initialData)
+                    }
+                } else {
+                    return .single((account, settings, nil, initialData))
+                }
+            }
+            let mainWithFolders: Signal<(Account?, LaunchSettings?, ChatListFolders?, AccountContextInitialData?), NoError> = withFolders |> deliverOnMainQueue
+            return mainWithFolders |> map { account, settings, folders, initialData -> AuthorizedApplicationContext? in
+                if let account = account {
+                    #if DEBUG || LOOM_BENCH
+                    LaunchTimeline.mark("context.creating")
+                    #endif
+                    let context = AccountContext(sharedContext: sharedApplicationContext.sharedContext, window: window, account: account, initialData: initialData)
+                    #if DEBUG || LOOM_BENCH
+                    LaunchTimeline.mark("context.accountContextCreated")
+                    #endif
+                    let applicationContext = AuthorizedApplicationContext(window: window, context: context, launchSettings: settings ?? LaunchSettings.defaultSettings, callSession: sharedContext.getCrossAccountCallSession(), groupCallContext: sharedContext.getCrossAccountGroupCall(), inlinePlayerContext: sharedContext.getCrossInlinePlayer(), folders: folders)
+                    #if DEBUG || LOOM_BENCH
+                    LaunchTimeline.mark("context.created")
+                    #endif
+                    return applicationContext
+                } else {
+                    return nil
+                }
+            }
+        }
+    }
+
+    private func makeUnauthorizedContextSignal(window: Window) -> Signal<UnauthorizedApplicationContext?, NoError> {
+        typealias PhoneNumberEntry = (String, AccountRecordId, Bool)
+        typealias AuthAccountPhones = (UnauthorizedAccount, (PhoneNumberEntry?, [PhoneNumberEntry]))
+        let onMain: Signal<SharedApplicationContext, NoError> = self.sharedContextPromise.get() |> deliverOnMainQueue
+        return onMain |> mapToSignal { sharedApplicationContext -> Signal<UnauthorizedApplicationContext?, NoError> in
+            let authSignal: Signal<(Account?, UnauthorizedAccount, [Account])?, NoError> = sharedApplicationContext.sharedContext.activeAccounts |> map { primary, accounts, auth -> (Account?, UnauthorizedAccount, [Account])? in
+                if let auth = auth {
+                    return (primary, auth, Array(accounts.map({ $0.1 })))
+                } else {
+                    return nil
+                }
+            }
+            let distinctAuth: Signal<(Account?, UnauthorizedAccount, [Account])?, NoError> = authSignal |> distinctUntilChanged(isEqual: { lhs, rhs in
+                lhs?.1 === rhs?.1
+            })
+            let withPhones: Signal<AuthAccountPhones?, NoError> = distinctAuth |> mapToSignal { authAndAccounts -> Signal<AuthAccountPhones?, NoError> in
+                if let (primary, auth, accounts) = authAndAccounts {
+                    let phoneSignals: [Signal<(AccountRecordId, String, Bool)?, NoError>] = accounts.map { account -> Signal<(AccountRecordId, String, Bool)?, NoError> in
+                        return account.postbox.transaction { transaction -> (AccountRecordId, String, Bool)? in
+                            if let phone = (transaction.getPeer(account.peerId) as? TelegramUser)?.phone {
+                                return (account.id, phone, account.testingEnvironment)
+                            } else {
+                                return nil
+                            }
+                        }
+                    }
+                    let phoneNumbers: Signal<[(AccountRecordId, String, Bool)?], NoError> = combineLatest(phoneSignals)
+                    return phoneNumbers |> map { phoneNumbers -> AuthAccountPhones? in
+                        var primaryNumber: PhoneNumberEntry?
+                        if let primary = primary {
+                            for idAndNumber in phoneNumbers {
+                                if let (id, number, testingEnvironment) = idAndNumber, id == primary.id {
+                                    primaryNumber = (number, id, testingEnvironment)
+                                    break
+                                }
+                            }
+                        }
+                        var otherNumbers: [PhoneNumberEntry] = []
+                        for item in phoneNumbers {
+                            if let (id, number, testingEnvironment) = item {
+                                otherNumbers.append((number, id, testingEnvironment))
+                            }
+                        }
+                        return (auth, (primaryNumber, otherNumbers))
+                    }
+                } else {
+                    return .single(nil)
+                }
+            }
+            let mainWithPhones: Signal<AuthAccountPhones?, NoError> = withPhones |> deliverOnMainQueue
+            return mainWithPhones |> mapToSignal { accountAndSettings -> Signal<UnauthorizedApplicationContext?, NoError> in
+                if let accountAndSettings = accountAndSettings {
+                    #if DEBUG
+                    AppLabs.startMediaImagesIfRequested(postbox: accountAndSettings.0.postbox)
+                    #endif
+                    return .single(UnauthorizedApplicationContext(window: window, sharedContext: sharedApplicationContext.sharedContext, account: accountAndSettings.0, otherAccountPhoneNumbers: accountAndSettings.1))
+                } else {
+                    return .single(nil)
+                }
+            }
+        }
     }
 
     func openAccountInNewWindow(_ account: Account) {
@@ -1905,7 +1942,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
         processURL(url)
     }
     
-    private func deferUntilPasscodeUnlock(_ action: @escaping () -> Void) -> Bool {
+    func deferUntilPasscodeUnlock(_ action: @escaping () -> Void) -> Bool {
         return self.sharedApplicationContextValue?.notificationManager.deferUntilPasscodeUnlock(action) ?? false
     }
 

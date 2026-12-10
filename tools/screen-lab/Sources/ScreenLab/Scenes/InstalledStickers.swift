@@ -71,6 +71,7 @@ private final class LabStickerFileMedia: NSView, LoomNativeControl {
 extension LabAccountContext {
     var loomMedia: LoomNativeControlFactory? {
         return { [weak self] element, _ in
+            if let native = NewsLabEmojiNative.make(element) { return native }
             if let self, let status = LabPeerStatusMedia.make(element.style.image, context: self) { return status }
             guard let self, element.style.image.hasPrefix(LoomStickerFiles.prefix), let id = LoomStickerFiles.fileId(element.style.image) else { return nil }
             return LabStickerFileMedia(fileId: id, context: self)

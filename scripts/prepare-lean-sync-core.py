@@ -11,10 +11,10 @@ import subprocess
 import sys
 import tempfile
 
-VERSION = "4.34.1"
+VERSION = "4.36.0"
 RELEASES = {
-    "arm64": ("darwin_aarch64", "65f22a4f047738ec742667b3247e836a86ebf06eabc12655c3dee00637e37866"),
-    "x86_64": ("darwin", "c2fee70250444e46c1106a27bddfef948d1e563eef431eaac05bb946b2f73d3a"),
+    "arm64": ("darwin_aarch64", "49acada8749ad1343eff1224a3d2510ac61ed53363d37b5e738e8c587e7deabd"),
+    "x86_64": ("darwin", "476f9dcf7bee6a070e39a6b15cab7ada48b0086bd91d6e61aa1a454d3da409ce"),
 }
 ROOT = Path(__file__).resolve().parent.parent
 UPSTREAM = ROOT / "submodules/telegram-ios"

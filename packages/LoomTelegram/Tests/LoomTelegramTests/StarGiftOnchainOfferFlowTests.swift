@@ -9,24 +9,6 @@ final class StarGiftOnchainOfferFlowTests: XCTestCase {
         var menuItems: Value = .null
         var publishBalance: ((Value) -> Void)?
         var rate = 3.0
-        var minimum: Int64 = 1_000_000_000
-        var maximum: Int64 = 1_000_000_000_000_000
-        var feeBps: Int64 = 200
-    }
-
-    private func parseNanotons(_ text: String, minimum: Int64, maximum: Int64) -> Int64? {
-        let normalized = text.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: ",", with: ".")
-        let parts = normalized.split(separator: ".", omittingEmptySubsequences: false)
-        guard let whole = parts.first, !whole.isEmpty, parts.count <= 2,
-              parts.allSatisfy({ $0.utf8.allSatisfy { (48...57).contains($0) } }),
-              let integer = Int64(whole) else { return nil }
-        let fraction = parts.count == 2 ? parts[1] : ""
-        guard fraction.count <= 9 else { return nil }
-        let fractional = Int64(fraction + String(repeating: "0", count: 9 - fraction.count)) ?? 0
-        let (scaled, overflow1) = integer.multipliedReportingOverflow(by: 1_000_000_000)
-        let (amount, overflow2) = scaled.addingReportingOverflow(fractional)
-        guard !overflow1, !overflow2, amount >= minimum, amount <= maximum else { return nil }
-        return amount
     }
 
     private func formatTon(_ nanotons: Int64) -> String {
@@ -43,25 +25,13 @@ final class StarGiftOnchainOfferFlowTests: XCTestCase {
         for _ in 0..<4 { root.deleteLastPathComponent() }
         let source = try String(contentsOf: root.appendingPathComponent("StarsUI/Sources/StarsUI/Loom/stars.onchain_offer.loom"), encoding: .utf8)
         let libraries = LoomTelegramLibraries.registry()
-        libraries.implement("onchainOffer.filterInput") { args in
-            let text = args.first?.asString ?? ""
-            return .string(String(text.unicodeScalars.filter { $0.isASCII && (($0.value >= 48 && $0.value <= 57) || $0.value == 46 || $0.value == 44) }))
+        libraries.implement("onchainOffer.formatAmount") { args in
+            guard let amount = args.first?.asInt else { return .string("") }
+            return .string(self.formatTon(Int64(amount)))
         }
-        libraries.implement("onchainOffer.quote") { args in
-            let text = args.first?.asString ?? ""
-            guard let amount = self.parseNanotons(text, minimum: calls.minimum, maximum: calls.maximum) else {
-                return .record(["amount": .null, "fiat": .string(""), "grams": .string(""), "proceeds": .string("")])
-            }
-            let fiat = calls.rate > 0 ? "$\(Int((Double(amount) / 1_000_000_000 * calls.rate).rounded()))" : ""
-            let fee = amount / 10_000 * calls.feeBps + amount % 10_000 * calls.feeBps / 10_000
-            let formatted = self.formatTon(amount)
-            let grams = formatted == "1" ? "\(formatted) Gram" : "\(formatted) Grams"
-            return .record([
-                "amount": .int(Int(amount)),
-                "fiat": .string(fiat),
-                "grams": .string(grams),
-                "proceeds": .string(self.formatTon(amount - fee)),
-            ])
+        libraries.implement("onchainOffer.fiatEstimate") { args in
+            guard let amount = args.first?.asInt, calls.rate > 0 else { return .string("") }
+            return .string("$\(Int((Double(amount) / 1_000_000_000 * calls.rate).rounded()))")
         }
         libraries.implementSource("onchainOffer.balance") { _, _, update in
             calls.publishBalance = update
@@ -101,11 +71,14 @@ final class StarGiftOnchainOfferFlowTests: XCTestCase {
         XCTAssertEqual(document.meta["returnKey"], .string("primary"))
         XCTAssertEqual(document.meta["analytics"], .string("gifts.offer"))
 
-        let runtime = LoomRuntime(document: document, environment: DefaultEnvironment(strings: ["StarGift.OnchainOffer.OfferAmount": "Offer %@"]), initialState: [
+        let environment = DefaultEnvironment(strings: [
+            "StarGift.OnchainOffer.OfferAmount": "Offer %@",
+            "TonAmountFormat.Gram": "%@ Gram",
+            "TonAmountFormat.Grams": "%@ Grams",
+        ])
+        let runtime = LoomRuntime(document: document, environment: environment, initialState: [
             "giftTitle": .string("Desk Calendar"),
             "giftNumber": .int(234),
-            "minText": .string("1"),
-            "maxText": .string("1,000,000"),
             "amountText": .string(initialAmount),
             "duration": .int(initialDuration),
         ], libraries: libraries, trust: .app)

@@ -1,0 +1,3 @@
+func spans(label, id) = label == nil ? nil : (label.generation == nil ? [] : [["text": label.text, "host": id, "gen": label.generation]])
+func spoken(label) = label == nil ? nil : (label.spoken ?? "")
+func radius(paneHeight) = min(paneHeight / 2, 20)

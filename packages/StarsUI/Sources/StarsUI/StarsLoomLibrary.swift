@@ -23,22 +23,22 @@ public enum StarsLoomLibrary {
             })
             return { disposable.dispose() }
         }
-        libraries.implement("stars.promoAppSpans") { args in
+        libraries.implement("stars.promoAppParts") { args in
             let markdown = LoomMarkdown.parse(args.first?.text ?? "", bold: false)
             let text = markdown.string as NSString
-            var spans: [Value] = []
+            var parts: [Value] = []
             var start = 0
             for (range, target) in markdown.links {
                 if range.location > start {
-                    spans.append(.string(text.substring(with: NSRange(location: start, length: range.location - start))))
+                    parts.append(.record(["text": .string(text.substring(with: NSRange(location: start, length: range.location - start)))]))
                 }
-                spans.append(.record(["text": .string(text.substring(with: range)), "weight": .string("regular"), "link": .string(target)]))
+                parts.append(.record(["text": .string(text.substring(with: range)), "target": .string(target)]))
                 start = range.upperBound
             }
             if start < text.length {
-                spans.append(.string(text.substring(from: start)))
+                parts.append(.record(["text": .string(text.substring(from: start))]))
             }
-            return .list(spans)
+            return .list(parts)
         }
         libraries.implementAction("stars.openAppExamples") { _, call in
             guard let context = screen(call)?.account as? any AccountContextProtocol else { return }
@@ -92,12 +92,13 @@ public enum StarsLoomLibrary {
                 "bot": .bool(peer.isBot),
                 "avatar": .string(LoomPeerAvatars.name(peer.id)),
                 "title": subscription.native.title.map(Value.string) ?? .null,
-                "amount": .string("\(subscription.amount)"),
+                "amount": .int(Int(subscription.amount.value)),
+                "amountNanos": .int(Int(subscription.amount.nanos)),
                 "date": .int(Int(subscription.date)),
                 "renewDate": .int(Int(subscription.renewDate)),
                 "status": .string(status),
                 "refulfil": .bool(refulfil),
-                "hasInvite": .bool(subscription.native.inviteHash?.isEmpty == false),
+                "inviteHash": subscription.native.inviteHash.map(Value.string) ?? .null,
             ]
             update(.record(subscriptionValue))
             var lastAppearance = appAppearance
@@ -198,12 +199,12 @@ public enum StarsLoomLibrary {
         let measured: [Value] = details.map { fields, text in
             let id = fields["id"]?.text ?? ""
             let (label, value) = text
-            let height: CGFloat = (label?.size.height ?? 0) + 8 + (value?.size.height ?? 0)
-            return .record(fields.merging([
-                "height": .double(height),
+            return .record([
+                "labelHeight": .double(Double(label?.size.height ?? 0)),
+                "valueHeight": .double(Double(value?.size.height ?? 0)),
                 "labelSpans": hostedSpans("label." + id),
                 "valueSpans": hostedSpans("value." + id)
-            ]))
+            ])
         }
         return .record(["column": .double(column), "rows": .list(measured)])
     }

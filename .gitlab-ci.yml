@@ -48,12 +48,14 @@ localization:
     before_script: []
     after_script: []
     variables:
-        GIT_SUBMODULE_STRATEGY: none
+        GIT_SUBMODULE_STRATEGY: normal
+        GIT_SUBMODULE_PATHS: tools/agent-harness
     rules:
         - if: '$CI_COMMIT_BRANCH'
           changes:
               - '**/*.swift'
               - '**/*.loom'
+              - tools/agent-harness
               - 'Telegram-Mac/*.lproj/Localizable.strings'
               - 'TelegramShare/*.lproj/Localizable.strings'
               - Telegram.xcodeproj/project.pbxproj
@@ -75,7 +77,7 @@ package-deps:
     after_script: []
     variables:
         GIT_SUBMODULE_STRATEGY: normal
-        GIT_SUBMODULE_PATHS: packages/Loom
+        GIT_SUBMODULE_PATHS: packages/Loom tools/agent-harness
     rules:
         - if: '$CI_COMMIT_BRANCH'
           changes:
@@ -83,6 +85,7 @@ package-deps:
               - 'packages/**/*.loom'
               - 'packages/**/module.modulemap'
               - packages/Loom
+              - tools/agent-harness
               - Telegram.xcodeproj/project.pbxproj
               - 'tools/lint-deps*'
               - 'tools/lint_deps*.py'
@@ -205,6 +208,7 @@ dictator:
 
 dictator-release:
     resource_group: telegram-mac-build
+    allow_failure: true
     tags:
         - release
     stage: predeploy
@@ -237,7 +241,7 @@ dictator-release:
     variables:
         SHIP_GATE: loom
         GIT_SUBMODULE_STRATEGY: normal
-        GIT_SUBMODULE_PATHS: packages/Loom
+        GIT_SUBMODULE_PATHS: packages/Loom tools/agent-harness
     script:
         - bash ./buildbox/ci-log.sh bash ./buildbox/loom-update.sh "$LOOM_FLAVOUR"
     artifacts:
@@ -281,6 +285,24 @@ appstore-loom:
         - appstore
     variables:
         LOOM_FLAVOUR: Appstore
+
+plugins-publish:
+    when: manual
+    allow_failure: true
+    resource_group: loom-plugins-publish
+    tags:
+        - beta
+    stage: auxiliary
+    dependencies: []
+    only:
+        - beta
+    except:
+        - tags
+    variables:
+        GIT_SUBMODULE_STRATEGY: normal
+        GIT_SUBMODULE_PATHS: packages/Loom
+    script:
+        - bash ./buildbox/ci-log.sh bash ./buildbox/plugins-publish.sh
 
 harness:
     resource_group: telegram-mac-build

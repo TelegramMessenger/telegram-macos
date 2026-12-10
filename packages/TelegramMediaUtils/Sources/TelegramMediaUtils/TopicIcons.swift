@@ -1,3 +1,4 @@
+import TelegramMediaImages
 import ImageDecodeXPC
 import Cocoa
 import SwiftSignalKit

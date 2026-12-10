@@ -59,7 +59,7 @@ class SliceTests(unittest.TestCase):
         self.assertLess(prewarm.index('MediaDecodePixels.prewarm()'), prewarm.index('completion(accepted)'))
 
     def test_production_and_lab_enable_bounded_webm_read_ahead(self):
-        source = (ROOT / 'packages/TelegramMedia/Sources/IsolatedVideoSource.swift').read_text()
+        source = (ROOT / 'packages/LottiePlayer/Sources/LottiePlayer/IsolatedVideoSource.swift').read_text()
         self.assertIn('prefetchVideo: false', source)
         self.assertIn('MediaDecodePrefetch(capacity: 1', source)
         for name in ['main.swift', 'Recovery.swift']:

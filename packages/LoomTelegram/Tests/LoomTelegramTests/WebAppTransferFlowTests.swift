@@ -4,10 +4,13 @@ import LoomTelegram
 import XCTest
 
 final class WebAppTransferFlowTests: XCTestCase {
-    private func source() throws -> String {
+    private func compile(libraries: LoomLibraries, trust: LoomTrust = .app) throws -> Document {
         var packages = URL(fileURLWithPath: #filePath)
         for _ in 0..<4 { packages.deleteLastPathComponent() }
-        return try String(contentsOf: packages.appendingPathComponent("WebAppUI/Sources/WebAppUI/Loom/webapp.transferdata.loom"), encoding: .utf8)
+        let file = packages.appendingPathComponent("WebAppUI/Sources/WebAppUI/Loom/webapp.transferdata.loom")
+        let source = try String(contentsOf: file, encoding: .utf8)
+        let modules = LoomScreenBuild.moduleFiles(root: file.deletingLastPathComponent())
+        return try LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: trust, modules: modules, sourceID: file.path)
     }
 
     private func element(_ id: String, in root: Element) -> Element? {
@@ -22,7 +25,8 @@ final class WebAppTransferFlowTests: XCTestCase {
         libraries.implementSource("webTransfer.model") { _, _, update in
             sourceCount += 1
             update(.record([
-                "bot": .string("Example Bot"),
+                "bot": .record(["user": .record(["firstName": .string("Example"), "lastName": .string("Bot")])]),
+                "botId": .int(42),
                 "accounts": .list([
                     .record(["name": .string("Account one"), "timestamp": .int(1_710_843_360)]),
                     .record(["name": .string("Account two"), "timestamp": .int(1_710_929_760)]),
@@ -36,7 +40,7 @@ final class WebAppTransferFlowTests: XCTestCase {
         libraries.implementAction("ui.beep") { _, _ in calls.append("beep") }
         libraries.implementAction("ui.done") { _, _ in calls.append("done") }
 
-        let document = try Document(data: LoomCompiler.compile(source(), prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
+        let document = try Document(data: compile(libraries: libraries).encoded())
         XCTAssertEqual(document.meta["analytics"], .string("bot.mini_app.data_transfer"))
         XCTAssertEqual(document.meta["returnKey"], .string("primary"))
         func runtime() -> LoomRuntime {
@@ -89,6 +93,6 @@ final class WebAppTransferFlowTests: XCTestCase {
 
     func testTransferCapabilitiesRequireAppTrust() throws {
         let libraries = LoomTelegramLibraries.registry()
-        XCTAssertThrowsError(try LoomCompiler.compile(source(), prelude: LoomPrelude.telegram, libraries: libraries, trust: .user))
+        XCTAssertThrowsError(try compile(libraries: libraries, trust: .user))
     }
 }

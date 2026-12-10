@@ -1,5 +1,4 @@
 import Cocoa
-import EntertainmentUI
 import Foundation
 import InlineStickerLayer
 import InputDataUI
@@ -9,7 +8,6 @@ import LoomUI
 import Postbox
 import SwiftSignalKit
 import TelegramContext
-import DiceCache
 import TelegramCore
 import TGUIKit
 
@@ -31,8 +29,21 @@ enum GroupEmojiPackLoomLibrary {
         var media: String {
             thumbnail.map { "groupEmojiPack:\(id):\($0.resource.id.stringRepresentation)" } ?? ""
         }
+
+        private var fields: [String: Value] {
+            ["id": .string(id), "title": .string(info.title), "shortName": .string(info.shortName), "count": .int(Int(info.count))]
+        }
+
         var record: Value {
-            .record(["id": .string(id), "title": .string(info.title), "shortName": .string(info.shortName), "count": .int(Int(info.count)), "media": .string(media)])
+            var values = fields
+            values["media"] = .string(media)
+            return .record(values)
+        }
+
+        var model: Value {
+            var values = fields
+            values["thumbnailResource"] = thumbnail.map { .string($0.resource.id.stringRepresentation) } ?? .null
+            return .record(values)
         }
 
         static func from(_ entries: [(ItemCollectionId, ItemCollectionInfo, ItemCollectionItem?)]) -> [Pack] {
@@ -66,19 +77,11 @@ enum GroupEmojiPackLoomLibrary {
         }
     }
 
-    static func initialState(context: any AccountContextProtocol, selected: StickerPackCollectionInfo?) -> [String: Value] {
-        [
-            "prefix": .string(context.meUrlPrefix + "addstickers/"),
-            "pastePrefix": .string(context.meUrlDisplayPrefix + "addstickers/"),
-            "applied": selected.map { Pack(info: $0, item: nil).record } ?? .null,
-            "input": .string(selected?.shortName ?? ""),
-        ]
-    }
-
     static func make(context: any AccountContextProtocol, selected: StickerPackCollectionInfo?, updated: @escaping (StickerPackCollectionInfo?) -> Void) -> LoomLibraries {
         let libraries = LoomLibraries([LoomTelegramLibraries.groupEmojiPack, LoomTelegramLibraries.stickerPreview])
         let session = Session()
-        session.applied = selected.map { Pack(info: $0, item: nil) }
+        let selection = selected.map { Pack(info: $0, item: nil) }
+        session.applied = selection
         let layers = thumbnailLayers(context: context) { session.file(media: $0) }
         let publish: (Value) -> Void = { value in
             guard case let .record(fields) = value, let id = fields["id"]?.asString else { return }
@@ -91,22 +94,32 @@ enum GroupEmojiPackLoomLibrary {
             session.confirmed = nil
             updated(session.applied?.info)
         }
+        var configuration: Value?
         var bound = false
+
+        libraries.implementSource("groupEmojiPack.configuration") { _, _, update in
+            let value = configuration ?? .record([
+                "urlPrefix": .string(context.meUrlPrefix),
+                "displayUrlPrefix": .string(context.meUrlDisplayPrefix),
+                "selected": selection?.model ?? .null,
+            ])
+            configuration = value
+            update(value)
+            return {}
+        }
 
         libraries.implementSource("groupEmojiPack.installed") { _, call, update in
             if let view = call.origin as? NSView, let screen = LoomScreenController.owner(of: view) {
                 screen.layers = layers
                 if !bound {
                     bound = true
-                    for (key, value) in initialState(context: context, selected: selected) {
-                        screen.set(key, value)
-                    }
                     screen.observe("published", publish)
                 }
             }
-            let subscription = (context.diceCache.emojies |> deliverOnMainQueue).start(next: { view in
-                session.installed = Pack.from(view.collectionInfos)
-                update(.list(session.installed.map(\.record)))
+            let installed = context.engine.data.subscribe(TelegramEngine.EngineData.Item.ItemCollections.InstalledPackInfos(namespace: Namespaces.ItemCollection.CloudEmojiPacks))
+            let subscription = (installed |> deliverOnMainQueue).start(next: { infos in
+                session.installed = Pack.from(infos.map { ($0.id, $0.info, $0.firstItem) })
+                update(.list(session.installed.map(\.model)))
             })
             return { subscription.dispose() }
         }
@@ -118,7 +131,7 @@ enum GroupEmojiPackLoomLibrary {
                 if case let .result(info, items, _) = result {
                     let pack = Pack(info: info._parse(), item: items.first)
                     session.initial = pack
-                    update(pack.record)
+                    update(pack.model)
                 }
             })
             return { subscription.dispose() }
@@ -126,16 +139,12 @@ enum GroupEmojiPackLoomLibrary {
 
         libraries.implementSource("groupEmojiPack.search") { args, _, update in
             let query = args[0].text
-            guard !query.isEmpty else {
-                session.results = []
-                update(.null)
-                return {}
-            }
             session.results = []
-            update(.record(["query": .string(query), "loading": .bool(true), "items": .list([])]))
+            update(.null)
+            guard !query.isEmpty else { return {} }
             let subscription = (context.engine.stickers.searchEmojiSetsRemotely(query: query) |> deliverOnMainQueue).start(next: { result in
                 session.results = Pack.from(result.infos.map { ($0.0, $0.1, $0.2) })
-                update(.record(["query": .string(query), "loading": .bool(false), "items": .list(session.results.map(\.record))]))
+                update(.record(["query": .string(query), "items": .list(session.results.map(\.model))]))
             })
             return { subscription.dispose() }
         }
@@ -149,18 +158,18 @@ enum GroupEmojiPackLoomLibrary {
             }
             session.resolved = nil
             let subscription = (context.engine.stickers.loadedStickerPack(reference: .name(name), forceActualized: false) |> deliverOnMainQueue).start(next: { result in
-                let loading: Bool
+                let status: String
                 switch result {
                 case .fetching:
-                    loading = true
+                    status = "fetching"
                 case .none:
-                    loading = false
+                    status = "none"
                     session.resolved = nil
                 case let .result(info, items, _):
-                    loading = false
+                    status = "result"
                     session.resolved = items.first.map { Pack(info: info._parse(), item: $0) }
                 }
-                update(.record(["shortName": .string(name), "loading": .bool(loading), "pack": session.resolved?.record ?? .null]))
+                update(.record(["shortName": .string(name), "status": .string(status), "pack": session.resolved?.model ?? .null]))
             })
             return { subscription.dispose() }
         }
@@ -170,17 +179,17 @@ enum GroupEmojiPackLoomLibrary {
         libraries.implementAction("groupEmojiPack.preview") { args, call in
             guard let pack = session.pack(id: args[0].text) else { return }
             let remove = args[1].isTruthy
-            let references: [StickerPackPreviewSource] = [.emoji(.id(id: pack.info.id.id, accessHash: pack.info.accessHash))]
-            if let preview = StickerPackPreviewModalController(context, peerId: nil, references: references, onAdd: {
+            let reference: StickerPackReference = .id(id: pack.info.id.id, accessHash: pack.info.accessHash)
+            if let preview = AppActions.perform(.channelSettingsMakeEmojiPackPreviewModal, context, (reference, remove, {
                 session.confirmed = pack
-                call.send("previewApplied", [pack.record, .bool(remove)])
-            }, source: remove ? .removeGroupEmojiPack : .installGroupEmojiPack) {
+                call.send("previewApplied", [pack.model, .bool(remove)])
+            })) ?? nil {
                 showModal(with: preview, for: context.window)
             }
         }
 
         libraries.implementAction("stickerPreview.openBot") { _, _ in
-            AppActions.perform(.entertainmentOpenStickersBot, context, nil)
+            AppActions.perform(.channelSettingsOpenStickersBot, context, nil)
         }
 
         return libraries

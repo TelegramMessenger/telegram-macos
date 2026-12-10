@@ -17,16 +17,6 @@ enum GeneralSettingsLoomLibrary {
         "spellAuto": "AutomaticSpellingCorrectionEnabled" + "TGGrowingTextView",
     ]
 
-    static func forceTouchId(_ action: ForceTouchAction) -> String {
-        switch action {
-        case .reply: return "reply"
-        case .edit: return "edit"
-        case .forward: return "forward"
-        case .react: return "react"
-        case .previewMedia: return "previewMedia"
-        }
-    }
-
     static func record(base: BaseApplicationSettings, additional: AdditionalSettings, showAssistant: Bool) -> Value {
         var fields: [String: Value] = [
             "ready": .bool(true),
@@ -41,8 +31,8 @@ enum GeneralSettingsLoomLibrary {
             "previewChats": .bool(additional.previewChats),
             "rtf": .bool(FastSettings.enableRTF),
             "largePhotos": .bool(FastSettings.sendLargePhotos),
-            "forceTouch": .string(forceTouchId(FastSettings.forceTouchAction)),
-            "sending": .string(FastSettings.sendingType == .cmdEnter ? "cmdEnter" : "enter"),
+            "forceTouch": .int(Int(FastSettings.forceTouchAction.rawValue)),
+            "sending": .string(FastSettings.sendingType.rawValue),
             "profileId": .bool(FastSettings.canViewPeerId),
             "plugins": .bool(SettingsPluginHooks.showsInSettings),
             "loomDeveloper": .bool(DeveloperLoomTools.showsInGeneralSettings),

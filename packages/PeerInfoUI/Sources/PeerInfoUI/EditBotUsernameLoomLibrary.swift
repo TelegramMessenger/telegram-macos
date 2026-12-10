@@ -8,14 +8,17 @@ import TelegramUtils
 
 enum EditBotUsernameLoomLibrary {
     private struct Snapshot: Equatable {
-        let username: String
+        let username: String?
         let usernames: [TelegramPeerUsername]
+
+        static func == (lhs: Snapshot, rhs: Snapshot) -> Bool {
+            (lhs.username ?? "") == (rhs.username ?? "") && lhs.usernames == rhs.usernames
+        }
     }
 
-    static func record(username: String, usernames: [TelegramPeerUsername]) -> Value {
+    static func record(username: String?, usernames: [TelegramPeerUsername]) -> Value {
         .record([
-            "ready": .bool(true),
-            "username": .string(username),
+            "username": username.map(Value.string) ?? .null,
             "items": items(usernames),
         ])
     }
@@ -23,7 +26,6 @@ enum EditBotUsernameLoomLibrary {
     private static func items(_ usernames: [TelegramPeerUsername]) -> Value {
         .list(usernames.map { item in
             .record([
-                "id": .string(item.username),
                 "username": .string(item.username),
                 "active": .bool(item.flags.contains(.isActive)),
                 "editable": .bool(item.flags.contains(.isEditable)),
@@ -44,9 +46,9 @@ enum EditBotUsernameLoomLibrary {
         }
 
         libraries.implementSource("usernames.list") { _, _, update in
-            let signal = context.account.viewTracker.peerView(peerId)
-            |> map { view -> Snapshot? in
-                view.peers[peerId].map { Snapshot(username: $0.username ?? "", usernames: $0.usernames) }
+            let signal = context.engine.trackedBotUsernamePeer(peerId)
+            |> map { peer -> Snapshot? in
+                peer.map { Snapshot(username: $0.username, usernames: $0.usernames) }
             }
             |> distinctUntilChanged
             |> deliverOnMainQueue
@@ -89,5 +91,12 @@ enum EditBotUsernameLoomLibrary {
         }
 
         return libraries
+    }
+}
+
+private extension TelegramEngine {
+    func trackedBotUsernamePeer(_ peerId: PeerId) -> Signal<Peer?, NoError> {
+        account.viewTracker.peerView(peerId)
+        |> map { $0.peers[peerId] }
     }
 }

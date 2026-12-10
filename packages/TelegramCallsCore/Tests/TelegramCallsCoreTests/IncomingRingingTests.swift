@@ -1,4 +1,5 @@
 import XCTest
+import TelegramCore
 @testable import TelegramCallsCore
 
 final class IncomingRingingTests: XCTestCase {
@@ -26,5 +27,21 @@ final class IncomingRingingTests: XCTestCase {
 
     func testCompetingCallBeforeRegistrationIsDroppedAsMissed() {
         XCTAssertEqual(incomingRingingAction(ringing, hasActiveCall: false, activeCallId: nil, activeConferenceSourceId: nil, presentingId: UUID()), .dropAsMissed)
+    }
+
+    func testInvitationIsIgnoredWhenThisDeviceDoesNotAcceptCalls() {
+        XCTAssertEqual(incomingRingingAction(ringing, hasActiveCall: false, activeCallId: nil, activeConferenceSourceId: nil, presentingId: nil, acceptedOnThisDevice: false), .ignore)
+        XCTAssertEqual(incomingRingingAction(ringing, hasActiveCall: true, activeCallId: UUID(), activeConferenceSourceId: nil, presentingId: nil, acceptedOnThisDevice: false), .ignore)
+    }
+
+    func testCurrentSessionFlagsDecideWhetherThisDeviceAcceptsCalls() {
+        XCTAssertTrue(sessionAcceptsIncomingCalls([.acceptsIncomingCalls, .acceptsSecretChats]))
+        XCTAssertFalse(sessionAcceptsIncomingCalls([.acceptsSecretChats]))
+        XCTAssertTrue(sessionAcceptsIncomingCalls(nil))
+    }
+
+    func testOnlyConferenceInvitationsRingWithALocalTimeout() {
+        XCTAssertEqual(incomingRingingTimeout(isIncomingConference: true), 90)
+        XCTAssertNil(incomingRingingTimeout(isIncomingConference: false))
     }
 }

@@ -3,7 +3,8 @@ import SwiftSignalKit
 import TelegramCore
 import TGUIKit
 import TelegramUtils
-import PhoneInputUI
+import TelegramTheme
+import PhoneInputComponents
 import PhoneNumberUtils
 import LoomCore
 import LoomTelegram
@@ -20,6 +21,8 @@ public final class Auth_PhoneNumberSession {
         let fields = AuthPhoneFields()
         var record: [String: Value] = [:]
         var countries: [Country] = []
+        var countriesLocale = ""
+        var countryValues: Value = .list([])
         var entry: Entry?
         var takeToken: (() -> Void)?
         var takeNext: ((String) -> Void)?
@@ -27,7 +30,12 @@ public final class Auth_PhoneNumberSession {
 
         func publish() {
             guard !record.isEmpty else { return }
-            let record = self.record.merging(fields.stateValues()) { $1 }
+            var record = self.record
+            record["countries"] = countryValues
+            record["country"] = fields.model.selected.map { Auth_PhoneNumberSession.countryValue($0, locale: appAppearance.locale) } ?? .null
+            record["countryResolved"] = .bool(fields.model.hasResolvedCountry)
+            record["codeWidth"] = .double(Double(fields.codeWidth))
+            record["typed"] = .bool(fields.typed)
             state.set(.record(record))
         }
     }
@@ -82,9 +90,12 @@ public final class Auth_PhoneNumberSession {
         } else {
             entry = nil
         }
-        let countriesChanged = inputs.countries != countries
+        let locale = appAppearance.locale
+        let countriesChanged = inputs.countries != countries || inputs.countriesLocale != locale.identifier
         if countriesChanged {
             inputs.countries = countries
+            inputs.countriesLocale = locale.identifier
+            inputs.countryValues = .list(countries.map { Self.countryValue($0, locale: locale) })
             inputs.fields.setCountries(countries)
         }
         inputs.fields.locked = locked
@@ -94,25 +105,38 @@ public final class Auth_PhoneNumberSession {
                 inputs.fields.model.setEntry(countryCode: entry.code, number: entry.number)
             }
         }
-        let kind: String
+        let errorCode: String
         switch error {
-        case .invalidPhoneNumber: kind = "invalid"
-        case .limitExceeded: kind = "flood"
-        case .phoneBanned: kind = "banned"
-        case .generic, .phoneLimitExceeded: kind = "generic"
-        case .timeout: kind = "timeout"
-        case .appOutdated: kind = "appOutdated"
-        case nil: kind = ""
+        case .invalidPhoneNumber: errorCode = "invalidPhoneNumber"
+        case .limitExceeded: errorCode = "limitExceeded"
+        case .phoneBanned: errorCode = "phoneBanned"
+        case .generic: errorCode = "generic"
+        case .phoneLimitExceeded: errorCode = "phoneLimitExceeded"
+        case .timeout: errorCode = "timeout"
+        case .appOutdated: errorCode = "appOutdated"
+        case nil: errorCode = ""
         }
         inputs.record = [
             "ready": .bool(true),
             "locked": .bool(locked),
-            "error": .string(kind),
+            "error": .string(errorCode),
             "qrEnabled": .bool(qrEnabled),
             "passkeyAvailable": .bool(passkeyAvailable),
             "appName": .string(appName),
             "separatorHeight": .double(Double(CGFloat.borderSize)),
         ]
         inputs.fields.refresh()
+    }
+
+    private static func countryValue(_ country: Country, locale: Locale) -> Value {
+        let names = Auth_CountryManager.localizedNames(for: country, locale: locale, anonymousNumbersName: L.login.anonymousNumbers)
+        return .record([
+            "id": .string(country.id),
+            "name": .string(names.display),
+            "sortName": .string(names.sort),
+            "hidden": .bool(country.hidden),
+            "flag": .string(emojiFlagForISOCountryCode(country.id)),
+            "dialingCodes": .list(country.countryCodes.map { .string($0.code) }),
+        ])
     }
 }

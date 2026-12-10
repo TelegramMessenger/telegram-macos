@@ -118,8 +118,8 @@ final class PeerCallSurfaceLibrary {
     #endif
     }
 
-    func setCaptionText(_ text: String) {
-        chrome.setCaptionText(text)
+    func setCaptions(_ lines: [PeerCallCaption]) {
+        chrome.setCaptions(lines)
     }
 
     func setAnimationsActive(_ active: Bool) {
@@ -221,8 +221,8 @@ final class PeerCallSurfaceHost: NSView {
         loomView?.mouseUp(with: event)
     }
 
-    func setCaptionText(_ text: String) {
-        library.setCaptionText(text)
+    func setCaptions(_ lines: [PeerCallCaption]) {
+        library.setCaptions(lines)
     }
 
     func setAnimationsActive(_ active: Bool) {
@@ -250,18 +250,21 @@ final class PeerCallSurfaceHost: NSView {
 }
 
 public enum PeerCallChromePrewarm {
-    private static var done = false
+    private static var prepared = false
+    private static var warmed = false
 
-    public static func schedule(dark: Bool, environment: @autoclosure () -> LoomUIEnvironment, after delay: Double = 3) {
-        guard !done else { return }
-        done = true
-        let environment = environment()
+    public static func prepare() {
+        guard !prepared else { return }
+        prepared = true
         DispatchQueue.global(qos: .utility).async {
             _ = try? LoomScreenSource.bundled(id: "call.peer", bundle: .module).bundledDocument()
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
-            run(dark: dark, environment: environment)
-        }
+    }
+
+    public static func warmOnce(dark: Bool, environment: LoomUIEnvironment) {
+        guard !warmed else { return }
+        warmed = true
+        run(dark: dark, environment: environment)
     }
 
     public static func run(dark: Bool, environment: LoomUIEnvironment? = nil) {

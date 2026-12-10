@@ -30,6 +30,7 @@ struct LoomPluginReview {
     let unused: Set<String>
     private let unusual: Bool
     private let simulationLimited: Bool
+    private let bot: String?
 
     struct Assessment {
         let findings: [Finding]
@@ -46,7 +47,7 @@ struct LoomPluginReview {
         let points = Set(manifest.extensions.map(\.point))
         let documents = manifest.documents.keys.sorted().compactMap { package.document($0) }
         let functions = Set(documents.flatMap(\.functions).filter { name in
-            ["telegram.", "plugin.", "store.", "network."].contains(where: name.hasPrefix)
+            ["telegram.", "plugin.", "store.", "network.", "bot.", "socket."].contains(where: name.hasPrefix)
         })
         let calls = documents.flatMap(Self.scopedCalls)
         let destinations = calls.filter { $0.operation != "plugin.request" }
@@ -55,6 +56,7 @@ struct LoomPluginReview {
         observed = simulation.operations
         targets = Set(destinations.compactMap(\.scope)).union(simulation.targets)
         extensionPoints = points
+        bot = manifest.bot?.mention
         unusual = Self.unusual(package)
         simulationLimited = simulation.limited
         var used = functions.union(simulation.operations).reduce(into: Set(points.compactMap(\.requiredEventPermission) + points.compactMap(\.surfacePermission))) {
@@ -87,7 +89,8 @@ struct LoomPluginReview {
     func assessment(for selected: Set<String>) -> Assessment {
         var findings: [Finding] = []
         let reads = selected.intersection(Self.privateReadGrants)
-        let domains = selected.filter { $0.hasPrefix("network:") }.map { String($0.dropFirst(8)) }.sorted().joined(separator: ", ")
+        let botDestination = selected.contains(LoomPluginManifest.botPermission) ? bot.map { [$0] } ?? [] : []
+        let domains = (Self.destinations(selected) + botDestination).joined(separator: ", ")
         if !reads.isEmpty, !domains.isEmpty {
             let key: String
             switch (reads.contains("messages.read"), reads.contains("contacts.read")) {
@@ -102,6 +105,7 @@ struct LoomPluginReview {
             findings.append(.init(.high, "ReadClipboard"))
         }
         let writes = !selected.isDisjoint(with: Self.writeGrants) || referenced.contains("plugin.setBadge") ||
+            (selected.contains(LoomPluginManifest.composePermission) && referenced.contains("plugin.composeTo")) ||
             (selected.contains("store") && !referenced.isDisjoint(with: ["store.set", "store.remove", "store.clear"])) ||
             (selected.contains("notifications") && referenced.contains("plugin.scheduleNotification"))
         let background = extensionPoints.contains(.timer) || extensionPoints.contains { point in
@@ -129,7 +133,13 @@ struct LoomPluginReview {
         if !unused.isDisjoint(with: selected) {
             findings.append(.init(.moderate, "Unused"))
         }
-        if !reads.isEmpty, domains.isEmpty, !selected.contains("clipboard"), links.isEmpty {
+        if selected.contains(LoomPluginManifest.sharePermission) {
+            findings.append(.init(reads.isEmpty ? .low : .moderate, reads.isEmpty ? "Share" : "ReadShare"))
+        }
+        if selected.contains(LoomPluginManifest.paymentsPermission) {
+            findings.append(.init(.moderate, "Payments", [bot ?? ""]))
+        }
+        if !reads.isEmpty, domains.isEmpty, !selected.contains("clipboard"), !selected.contains(LoomPluginManifest.sharePermission), links.isEmpty {
             findings.append(.init(.moderate, "PrivateData"))
         }
         if !domains.isEmpty, reads.isEmpty {
@@ -173,6 +183,13 @@ struct LoomPluginReview {
         }
     }
 
+    static func destinations(_ selected: Set<String>) -> [String] {
+        let prefixes = ["network:", LoomPluginManifest.socketPermission + ":"]
+        return Set(selected.compactMap { grant in
+            prefixes.first(where: grant.hasPrefix).map { String(grant.dropFirst($0.count)) }
+        }).sorted()
+    }
+
     static let writeGrants = Set(TelegramWritePermission.all.map(\.rawValue))
     static let privateReadGrants = Set(TelegramReadLibrary.allPermissions.filter {
         !writeGrants.contains($0) && !["themes.read", "localization.read", "stickers.read", "reactions.read"].contains($0)
@@ -188,16 +205,21 @@ struct LoomPluginReview {
         }
         if function.hasPrefix("store.") { return ["store"] }
         if function == "plugin.copyText" { return ["clipboard"] }
+        if function == "plugin.snapshot" || function == "plugin.share" { return [LoomPluginManifest.sharePermission] }
+        if function == "plugin.pay" { return [LoomPluginManifest.paymentsPermission] }
         if function == "plugin.openPage" { return [LoomPluginManifest.pagePermission] }
+        if function == "plugin.composeTo" { return [LoomPluginManifest.composePermission] }
         if function == "plugin.openModal" { return [LoomPluginManifest.modalPermission] }
         if ["plugin.notify", "plugin.scheduleNotification", "plugin.cancelNotification", "plugin.scheduledNotifications"].contains(function) { return ["notifications"] }
         if function == "plugin.openChat" { return requested.intersection(["messages.read", "chats.read"]) }
         if function == "plugin.authorizeMuteSchedule" { return ["chats.mute.scheduled"] }
+        if function == "bot.call" { return [LoomPluginManifest.botPermission] }
         return []
     }
 
     private static func destination(_ raw: String, operation: String) -> String? {
         if operation == "network.get" { return LoomPluginNetwork.url(raw)?.host }
+        if operation == "socket.connect" { return LoomPluginSocketURL.url(raw)?.host }
         guard let url = LoomPluginRuntime.validatedExternalURL(raw) else { return nil }
         return url.scheme?.lowercased() == "tg" ? "telegram" : url.host?.lowercased()
     }
@@ -221,14 +243,16 @@ struct LoomPluginReview {
         case "plugin.request":
             guard let scope = call.scope, requested.contains(scope) else { return [] }
             return [scope]
-        case "network.get":
-            if call.dynamic { return requested.filter { $0.hasPrefix("network:") } }
-            guard let scope = call.scope, requested.contains("network:" + scope) else { return [] }
-            return ["network:" + scope]
+        case "network.get", "socket.connect":
+            let prefix = call.operation == "network.get" ? "network:" : LoomPluginManifest.socketPermission + ":"
+            if call.dynamic { return requested.filter { $0.hasPrefix(prefix) } }
+            guard let scope = call.scope, requested.contains(prefix + scope) else { return [] }
+            return [prefix + scope]
         default:
             if call.dynamic { return requested.filter { $0.hasPrefix("links:") } }
             guard let scope = call.scope else { return [] }
             if requested.contains("links:" + scope) { return ["links:" + scope] }
+            if LoomPluginRuntime.telegramWebHost(scope), requested.contains("links:telegram") { return ["links:telegram"] }
             return scope != "telegram" && requested.contains("links:*") ? ["links:*"] : []
         }
     }
@@ -261,6 +285,11 @@ struct LoomPluginReview {
             }
         }
         for action in document.actions { visit(action.ops) }
+        for source in document.sources where document.functions.indices.contains(Int(source.function)) && document.functions[Int(source.function)] == "socket.connect" {
+            let raw = source.args.count > 1 ? constantString(source.args[1], in: document) : nil
+            guard raw != "" else { continue }
+            calls.append(ScopedCall(operation: "socket.connect", scope: raw.flatMap { destination($0, operation: "socket.connect") }, dynamic: raw == nil))
+        }
         return calls
     }
 
@@ -418,6 +447,8 @@ struct LoomPluginReview {
         case .floatingPanel: return .floatingPanel(peer, message: message)
         case .settings: return .settings
         case .tab: return .tab
+        case .chatListMenu: return .chatListMenu
+        case .emptyChat: return .emptyChat
         case .chatListBadge: return .chatListBadge(peer)
         case .link: return .link(route: entry.trigger ?? "", payload: "fixture")
         case .command: return .command(name: entry.trigger ?? "", arguments: "fixture", peer: peer)

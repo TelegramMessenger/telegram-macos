@@ -50,7 +50,7 @@ final class SettingsRootFlowTests: XCTestCase {
     private func data(_ overrides: [String: Value] = [:]) -> Value {
         var record: [String: Value] = [
             "ready": true, "g": 1, "rounded": true, "header": header(), "isPremium": false,
-            "support": false, "accounts": [], "canAdd": true, "show2Fa": false, "wallet": false,
+            "support": false, "accounts": [], "addAccountCount": 1, "show2Fa": false, "wallet": false,
             "bots": [], "notificationsDenied": false, "lockdown": false, "decimalSeparator": ".",
             "sessions": 3, "language": "English", "passport": false, "showsPremium": true, "version": "Telegram 12.0",
         ]
@@ -60,7 +60,7 @@ final class SettingsRootFlowTests: XCTestCase {
 
     private func header(premium: Bool = false, mark: String = "", story: Value = .null, markWidth: Int = 20, title: String = "Ada Lovelace", phone: String = "+1 555 0100", username: String = "ada", emojiStatus: Bool = false, video: String = "") -> Value {
         .record([
-            "title": .string(title), "phone": .string(phone), "username": .string(username), "emojiStatus": .bool(emojiStatus),
+            "user": ["firstName": .string(title)], "formattedPhone": .string(phone), "username": .string(username), "emojiStatus": .bool(emojiStatus),
             "avatar": .string("avatar"),
             "video": .string(video), "premium": .bool(premium), "mark": .string(mark),
             "markWidth": .int(mark.isEmpty ? 0 : markWidth), "story": story,
@@ -115,7 +115,7 @@ final class SettingsRootFlowTests: XCTestCase {
 
     func testEveryRowOpensThroughTheLibrary() throws {
         var log: [String] = []
-        let runtime = try make(data(["isPremium": .bool(true), "show2Fa": .bool(true), "wallet": .bool(true), "proxy": ["enabled": true, "online": false], "updateText": "", "passport": .bool(true), "stars": ["units": 1, "total": 1], "nanotons": 0, "dictatorStatus": "on",
+        let runtime = try make(data(["isPremium": .bool(true), "show2Fa": .bool(true), "wallet": .bool(true), "proxy": ["enabled": true, "online": false], "update": ["status": "idle"], "passport": .bool(true), "stars": ["units": 1, "nanos": 0], "nanotons": 0, "dictator": ["installed": true],
                                      "accounts": .list([.record(["id": .string("42"), "avatar": .string("a"), "title": .string("Second")])]),
                                      "bots": .list([.record(["id": .string("bot:7"), "title": .string("Bot"), "icon": .string("bot:7"), "notActivated": .bool(true)])])])) { name, args in
             log.append(name + ":" + args.map(\.text).joined(separator: ","))
@@ -269,7 +269,7 @@ final class SettingsRootFlowTests: XCTestCase {
         XCTAssertNotNil(element(runtime, "account-edit"))
         XCTAssertTrue(elements(runtime.root).contains { $0.style.id == "search" && $0.kind == .searchField })
         XCTAssertEqual(try XCTUnwrap(elements(runtime.root).first { $0.style.id == "header" }).style.height, 90)
-        runtime.set("folders", ["sidebar": true, "empty": false])
+        runtime.set("folders", ["sidebar": true, "count": 2, "firstIsAllChats": true])
         _ = runtime.flush()
         XCTAssertEqual(elements(runtime.root).filter { $0.style.id == "account-qr-code" }.count, 1)
         let list = try XCTUnwrap(elements(runtime.root).first { $0.style.id == "list" })
@@ -334,7 +334,7 @@ final class SettingsRootFlowTests: XCTestCase {
         var runtime = try make(data(["support": .bool(true), "accounts": .list([.record(["id": .string("42"), "avatar": .string("a"), "title": .string("Second")])])]))
         XCTAssertFalse(ids(runtime).contains("account:42"))
         XCTAssertFalse(ids(runtime).contains("addAccount"))
-        runtime = try make(data(["showsPremium": false, "canAdd": .bool(false), "filters": .bool(false)]))
+        runtime = try make(data(["showsPremium": false, "addAccountCount": .null, "filters": .bool(false)]))
         for id in ["premium", "business", "gift", "addAccount", "filters"] { XCTAssertFalse(ids(runtime).contains(id), id) }
         runtime = try make(data(["header": .null]))
         XCTAssertFalse(ids(runtime).contains("setProfileColor"))

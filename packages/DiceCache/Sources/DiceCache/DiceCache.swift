@@ -1,3 +1,4 @@
+import IdentifiedEquatable
 import Cocoa
 import TelegramCore
 
@@ -103,7 +104,7 @@ public struct EmojiesSoundConfiguration : Equatable {
     
 }
 
-public struct AnimatedEmojiIndex: Equatable {
+public struct AnimatedEmojiIndex: ValueEquatable {
     public static let empty = AnimatedEmojiIndex(keys: [], hash: nil, version: 0)
 
     public let keys: Set<String>
@@ -124,7 +125,8 @@ public struct AnimatedEmojiIndex: Equatable {
         return keys.contains(emoji.withoutColorizer)
     }
 
-    public static func ==(lhs: AnimatedEmojiIndex, rhs: AnimatedEmojiIndex) -> Bool {
+    public func isValueEqual(to rhs: AnimatedEmojiIndex) -> Bool {
+        let lhs = self
         return lhs.version == rhs.version
     }
 }
@@ -417,6 +419,47 @@ open class DiceCache {
             }
             return self.resolveAnimatedEmojies(state: state, keys: keys, index: index)
         }
+    }
+
+    public func animatedEmojies(matchingVariantsOf emojis: Set<String>) -> Signal<[String: StickerPackItem], NoError> {
+        return animatedEmojiIndex
+        |> filter { !$0.isEmpty }
+        |> take(1)
+        |> mapToSignal { index -> Signal<[String: StickerPackItem], NoError> in
+            var keys: [String: String] = [:]
+            for emoji in emojis {
+                if let key = Self.matchingAnimatedEmojiKey(emoji, in: index.keys) {
+                    keys[emoji] = key
+                }
+            }
+            if keys.isEmpty {
+                return .single([:])
+            }
+            return self.animatedEmojies(for: Set(keys.values), in: index)
+            |> map { items -> [String: StickerPackItem] in
+                var result: [String: StickerPackItem] = [:]
+                for (emoji, key) in keys {
+                    if let item = items[key] {
+                        result[emoji] = item
+                    }
+                }
+                return result
+            }
+        }
+    }
+
+    static func matchingAnimatedEmojiKey(_ emoji: String, in keys: Set<String>) -> String? {
+        func normalized(_ emoji: String) -> String {
+            String(String.UnicodeScalarView(emoji.unicodeScalars.filter { $0.value != 0xFE0F && $0.value != 0xFE0E }))
+        }
+        if keys.contains(emoji) {
+            return emoji
+        }
+        let key = normalized(emoji)
+        if keys.contains(key) {
+            return key
+        }
+        return keys.first(where: { normalized($0) == key })
     }
 
     open var animatedEmojies: Signal<[String: StickerPackItem], NoError> {

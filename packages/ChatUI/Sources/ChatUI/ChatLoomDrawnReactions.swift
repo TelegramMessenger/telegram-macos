@@ -5,7 +5,7 @@ import LoomCore
 import LoomUI
 import MessageUtils
 import Postbox
-import StarsUI
+import SceneEffects
 import TelegramCore
 import TelegramTheme
 import TelegramUtils

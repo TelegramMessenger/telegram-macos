@@ -2,7 +2,7 @@
 
 > The engine parts of this page are mirrored to the engine repo as [docs/tools/cli.md](https://github.com/TelegramMessenger/Loom/blob/main/docs/tools/cli.md). Edit them there first, then copy the change here. The Telegram parts (the `tools/loom/loom` launcher, `loomc-telegram`, bundled screen ids and the Telegram fixtures) live only here.
 
-Run `tools/loom/loom` from the checkout. Add `$PWD/tools/loom` to `PATH` to use the shorter `loom` command. The launcher builds the `loomc-telegram` product of `packages/LoomTelegram` (the engine `loomc` with the Telegram host profile) with diagnostics the first time and reuses the SwiftPM build on later runs. `LOOM_BIN` can point to a previously built diagnostics-enabled binary. Set `LOOM_SWIFTPM_NATIVE=1` if the Xcode build system is unavailable. The commands use Loom and AppKit without opening a Telegram process or a preview window.
+Run `tools/loom/loom` from the checkout. Add `$PWD/tools/loom` to `PATH` to use the shorter `loom` command. The launcher builds the `loomc-telegram` product of `packages/LoomTelegramCLI` (the engine `loomc` with the Telegram host profile) with diagnostics the first time and reuses the SwiftPM build on later runs. `LOOM_BIN` can point to a previously built diagnostics-enabled binary. Set `LOOM_SWIFTPM_NATIVE=1` if the Xcode build system is unavailable. The commands use Loom and AppKit without opening a Telegram process or a preview window.
 
 | Command | What it runs |
 |---|---|

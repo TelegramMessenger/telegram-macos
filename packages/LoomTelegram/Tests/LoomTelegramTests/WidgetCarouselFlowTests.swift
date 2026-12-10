@@ -47,7 +47,7 @@ final class WidgetCarouselFlowTests: XCTestCase {
 
     func testArrowsPreserveLeadingOrderAndIncludeAppIconAfterAppearanceInBetaOrStable() throws {
         let (runtime, calls) = try open(state: [
-            "leadingCards": .list(["widgetCarousel:leading:0", "widgetCarousel:leading:1"]),
+            "leadingCardCount": .int(2),
             "includesAppIcon": .bool(true),
         ])
         try assertCard("leading:0", at: 0, in: runtime)

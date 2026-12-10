@@ -19,8 +19,8 @@ final class AuthPasswordEntryFlowTests: XCTestCase {
     private var calls: [String] = []
     private var update: ((Value) -> Void)?
 
-    private func state(locked: Bool = false, error: String = "", revision: Int = 0, hint: String = "", reset: Bool = false) -> Value {
-        .record(["ready": .bool(true), "locked": .bool(locked), "error": .string(error), "errorRevision": .int(revision), "hint": .string(hint), "reset": .bool(reset)])
+    private func state(locked: Bool = false, error: String? = nil, revision: Int = 0, hint: String? = nil, recoveryFailed: Bool = false) -> Value {
+        .record(["ready": .bool(true), "locked": .bool(locked), "error": error.map(Value.string) ?? .null, "errorRevision": .int(revision), "hint": hint.map(Value.string) ?? .null, "recoveryFailed": .bool(recoveryFailed)])
     }
 
     private func makeRuntime(_ initial: Value) throws -> LoomRuntime {
@@ -122,7 +122,7 @@ final class AuthPasswordEntryFlowTests: XCTestCase {
         let runtime = try makeRuntime(state())
         XCTAssertTrue(texts(runtime).contains("Login.PasswordForgot"))
         try tap(runtime, "forgot")
-        update?(state(reset: true))
+        update?(state(recoveryFailed: true))
         _ = runtime.flush()
         XCTAssertTrue(texts(runtime).contains("Login.ResetAccountText"))
         try tap(runtime, "forgot")
@@ -131,19 +131,19 @@ final class AuthPasswordEntryFlowTests: XCTestCase {
 
     func testEachNewErrorShakesThePasswordBox() throws {
         let runtime = try makeRuntime(state())
-        update?(state(error: "invalid", revision: 1))
+        update?(state(error: "invalidPassword", revision: 1))
         _ = runtime.flush()
-        update?(state(error: "invalid", revision: 1, reset: true))
+        update?(state(error: "invalidPassword", revision: 1, recoveryFailed: true))
         _ = runtime.flush()
         XCTAssertEqual(calls, ["shake:passwordBox"])
-        update?(state(error: "invalid", revision: 2, reset: true))
+        update?(state(error: "invalidPassword", revision: 2, recoveryFailed: true))
         _ = runtime.flush()
         XCTAssertEqual(calls, ["shake:passwordBox", "shake:passwordBox"])
         XCTAssertTrue(texts(runtime).contains("PASSWORD_HASH_INVALID"))
     }
 
     func testEveryErrorKindHasItsText() throws {
-        let expected = ["invalid": "PASSWORD_HASH_INVALID", "flood": "Login.FloodWait", "generic": "Login.Error.Undefined"]
+        let expected = ["invalidPassword": "PASSWORD_HASH_INVALID", "limitExceeded": "Login.FloodWait", "generic": "Login.Error.Undefined"]
         for (kind, text) in expected {
             let runtime = try makeRuntime(state(error: kind))
             XCTAssertTrue(texts(runtime).contains(text), kind)

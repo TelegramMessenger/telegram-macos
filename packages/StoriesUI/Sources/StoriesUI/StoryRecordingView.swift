@@ -3,12 +3,11 @@ import AppAnalytics
 import TGUIKit
 import SwiftSignalKit
 import ObjcUtils
-import AlertsUI
+import ModalAlerts
 import InputDataUI
 import Localization
 import LoomCore
 import LoomUI
-import MediaRecorderUI
 import TelegramTheme
 import Strings
 
@@ -208,9 +207,9 @@ class StoryRecorderOverlayWindowController : NSObject {
     private let lockWindow: Window
     private let arguments: StoryArguments
     private let focusView: NSView
-    init(parent: Window, focusView: NSView, state: ChatRecordingState, arguments: StoryArguments) {
+    init(parent: Window, focusView: NSView, state: any StoryRecordingSession, arguments: StoryArguments) {
         self.parent = parent
-        self.state = state is ChatRecordingAudioState ? .voice : .video
+        self.state = state.isAudio ? .voice : .video
         self.arguments = arguments
         self.focusView = focusView
         let size = NSMakeSize(120, 120)
@@ -231,19 +230,19 @@ class StoryRecorderOverlayWindowController : NSObject {
     }
     
     func stopAndSend() {
-        if let recorder = arguments.interaction.presentation.inputRecording {
+        if let recorder = arguments.interaction.presentation.inputRecording?.session {
             let analyticsContext = recorder.analyticsContext ?? Analytics.shared.unresolvedContext()
             let request = recorder.analyticsRecordingJourney?.prepareSubmission(via: .release)
             recorder.stop()
             let data = request?.observingPreparation(recorder.contextBoundData) ?? recorder.contextBoundData
-            _ = data.start(next: { [weak chatInteraction = arguments.chatInteraction] medias in
-                guard let chatInteraction else {
+            _ = data.start(next: { [weak chatSession = arguments.chatSession] medias in
+                guard let chatSession else {
                     request?.end()
                     return
                 }
-                chatInteraction.sendRecordingMediaObserved(medias, analyticsContext: analyticsContext, request: request)
+                chatSession.sendRecordingMediaObserved(medias, analyticsContext: analyticsContext, request: request)
             })
-            closeModal(VideoRecorderModalController.self)
+            StoriesHooks.shared.closeStoryVideoRecorder()
         }
         arguments.interaction.resetRecording()
     }
@@ -251,21 +250,21 @@ class StoryRecorderOverlayWindowController : NSObject {
     func stopAndCancel() {
         let proccess = { [weak self] in
             guard let `self` = self else {return}
-            if let recorder = self.arguments.interaction.presentation.inputRecording {
+            if let recorder = self.arguments.interaction.presentation.inputRecording?.session {
                 recorder.analyticsRecordingJourney?.cancel()
                 recorder.stop()
                 recorder.dispose()
-                closeModal(VideoRecorderModalController.self)
+                StoriesHooks.shared.closeStoryVideoRecorder()
             }
             self.arguments.interaction.resetRecording()
         }
         if state == .fixed {
-            arguments.interaction.presentation.inputRecording?.analyticsRecordingJourney?.step(.openConfirmation)
-            let presentation = (arguments.interaction.presentation.inputRecording?.analyticsContext ?? Analytics.shared.unresolvedContext()).beginPresentation()
+            arguments.interaction.presentation.inputRecording?.session.analyticsRecordingJourney?.step(.openConfirmation)
+            let presentation = (arguments.interaction.presentation.inputRecording?.session.analyticsContext ?? Analytics.shared.unresolvedContext()).beginPresentation()
             verifyAlert_button(for: parent, information: L.chat.recordingCancel, ok: L.alert.discard, cancel: L.alert.no, successHandler: { _ in
                 proccess()
             }, cancelHandler: { [weak self] in
-                self?.arguments.interaction.presentation.inputRecording?.analyticsRecordingJourney?.step(.cancelConfirmation)
+                self?.arguments.interaction.presentation.inputRecording?.session.analyticsRecordingJourney?.step(.cancelConfirmation)
             }, onDeinit: {
                 presentation.end()
             })
@@ -306,8 +305,8 @@ class StoryRecorderOverlayWindowController : NSObject {
     
     private func hold(animated: Bool) {
         
-        arguments.interaction.presentation.inputRecording?.holdpromise.set(true)
-        arguments.interaction.presentation.inputRecording?.analyticsRecordingJourney?.lock()
+        arguments.interaction.presentation.inputRecording?.session.setHold(true)
+        arguments.interaction.presentation.inputRecording?.session.analyticsRecordingJourney?.lock()
         
         view.updateInside()
         
@@ -357,7 +356,7 @@ class StoryRecorderOverlayWindowController : NSObject {
         window.setFrameOrigin(NSMakePoint(minX, minY))
         lockWindow.setFrameOrigin(NSMakePoint(window.frame.midX - 12.5, window.frame.minY + 160))
 
-        guard let recorder = arguments.interaction.presentation.inputRecording else { return }
+        guard let recorder = arguments.interaction.presentation.inputRecording?.session else { return }
         
 
         
@@ -437,13 +436,13 @@ class StoryRecordingView: View {
     private let loom: StoryRecordingLoom
     private var timerText: String = ""
     private var hintText: String = ""
-    private let recorder:ChatRecordingState
+    private let recorder: any StoryRecordingSession
     private var storyState: StoryInteraction.State?
     private let focusView = Control(frame: NSMakeRect(0, 0, 1, 1))
     private let disposable:MetaDisposable = MetaDisposable()
     private let overlay: StoryRecorderOverlayWindowController
 
-    init(frame frameRect: NSRect, arguments: StoryArguments, state: StoryInteraction.State, recorder: ChatRecordingState) {
+    init(frame frameRect: NSRect, arguments: StoryArguments, state: StoryInteraction.State, recorder: any StoryRecordingSession) {
         self.recorder = recorder
         self.overlay = StoryRecorderOverlayWindowController(parent: arguments.context.window, focusView: focusView, state: recorder, arguments: arguments)
         self.loom = StoryRecordingLoom(frame: frameRect.size.bounds, media: { _ in nil })
@@ -454,9 +453,9 @@ class StoryRecordingView: View {
         }
         focusView.isAccessibilityDecorative = true
         addSubview(focusView)
-        disposable.set(combineLatest(recorder.status |> deliverOnMainQueue, recorder.holdpromise.get() |> deliverOnMainQueue).start(next: { [weak self] state, hold in
+        disposable.set(combineLatest(recorder.status |> deliverOnMainQueue, recorder.holdUpdates |> deliverOnMainQueue).start(next: { [weak self] state, hold in
             if case let .recording(duration) = state {
-                if duration > 0, recorder is ChatRecordingAudioState {
+                if duration > 0, recorder.isAudio {
                     recorder.analyticsRecordingJourney?.started()
                     recorder.analyticsRecordingJourney?.resumed()
                 }
@@ -548,7 +547,7 @@ func updateStoryRecordingView(_ state: StoryInteraction.State, arguments: StoryA
     guard let arguments = arguments else {
         return
     }
-    if let recording = state.inputRecording {
+    if let recording = state.inputRecording?.session {
         let current: StoryRecordingView
         if let value = recordingView {
             current = value

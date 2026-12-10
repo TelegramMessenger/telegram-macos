@@ -7,27 +7,31 @@ import archive
 import navigate
 import ui
 
-state settings = ["unmuted": false, "folders": false, "newChats": false] from archive.settings()
+state settings = nil from archive.settings()
 state newChatsAvailable = true from archive.newChatsAvailable()
 state premium = false from account.isPremium()
+
+func keepUnmuted() = settings.keepArchivedUnmuted ?? false
+func keepFolders() = settings.keepArchivedFolders ?? false
+func archiveNewChats() = settings.automaticallyArchiveAndMuteNonContacts ?? false
 
 on learnPremium() { navigate.premium() }
 
 Screen {
     SectionGap()
     Header(text: l10n("Archive.UnmutedChats.Title"))
-    Card { SwitchRow(title: l10n("Archive.UnmutedChats.Text"), on: settings.unmuted, id: "unmuted").onTap { archive.set("unmuted", !settings.unmuted) } }
+    Card { SwitchRow(title: l10n("Archive.UnmutedChats.Text"), on: keepUnmuted(), id: "unmuted").onTap { archive.set("unmuted", !keepUnmuted()) } }
     Footer(text: l10n("Archive.UnmutedChats.Desc"))
     SectionGap()
     Header(text: l10n("Archive.Folders.Title"))
-    Card { SwitchRow(title: l10n("Archive.Folders.Text"), on: settings.folders, id: "folders").onTap { archive.set("folders", !settings.folders) } }
+    Card { SwitchRow(title: l10n("Archive.Folders.Text"), on: keepFolders(), id: "folders").onTap { archive.set("folders", !keepFolders()) } }
     Footer(text: l10n("Archive.Folders.Desc"))
     if newChatsAvailable {
         SectionGap()
         Header(text: l10n("Archive.NewChats.Title"))
         Card {
-            SwitchRow(title: l10n("Archive.NewChats.Text"), on: settings.newChats, id: "newChats", enabled: premium).onTap {
-                if premium { archive.set("newChats", !settings.newChats) } else { ui.alert(l10n("Archive.NewChats.Premium"), l10n("Alert.LearnMore"), "learnPremium") }
+            SwitchRow(title: l10n("Archive.NewChats.Text"), on: archiveNewChats(), id: "newChats", enabled: premium).onTap {
+                if premium { archive.set("newChats", !archiveNewChats()) } else { ui.alert(l10n("Archive.NewChats.Premium"), l10n("Alert.LearnMore"), "learnPremium") }
             }
         }
         Footer(text: l10n("Archive.NewChats.Desc"))

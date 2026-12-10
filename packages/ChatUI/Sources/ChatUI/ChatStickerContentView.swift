@@ -1,4 +1,5 @@
 import Cocoa
+import LoomNativeShimmer
 import TGUIKit
 import TelegramCore
 
@@ -102,7 +103,7 @@ public class ChatStickerContentView: ChatMediaContentView {
                         current.layer?.animateAlpha(from: 0, to: 1, duration: 0.2)
                     }
                 }
-                current.update(backgroundColor: nil, foregroundColor: NSColor(rgb: 0x748391, alpha: 0.2), shimmeringColor: NSColor(rgb: 0x748391, alpha: 0.35), data: file.immediateThumbnailData, size: size)
+                current.update(backgroundColor: nil, foregroundColor: NSColor(rgb: 0x748391, alpha: 0.2), shimmeringColor: NSColor(rgb: 0x748391, alpha: 0.35), data: file.immediateThumbnailData, size: size, imageSize: file.dimensions?.size)
                 current.updateAbsoluteRect(bounds, within: size)
             } else {
                 self.removePlaceholder(animated: animated)

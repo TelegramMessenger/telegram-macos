@@ -13,16 +13,18 @@ final class NewsAppActionsTests: XCTestCase {
         AppActions.unregister(.newsOpenGallery)
         AppActions.unregister(.newsForward)
         AppActions.unregister(.newsShareExternally)
+        AppActions.unregister(.newsOpenComments)
         super.tearDown()
     }
 
     func testNewsAppActionsRegisterByTypedKey() {
         XCTAssertEqual(AppAction<(MessageId, EngineFeedRecommendation?), Void>.newsOpenMessage.name, "news.openMessage")
         XCTAssertEqual(AppAction<(PeerId, EngineFeedRecommendation?), Void>.newsOpenPeer.name, "news.openPeer")
-        XCTAssertEqual(AppAction<(Message, CGFloat, (MessageId, EngineFeedAction) -> Void, (PeerId, MessageId?) -> Void), NewsNativePostContent?>.newsMakePostContent.name, "news.makePostContent")
+        XCTAssertEqual(AppAction<(Message, CGFloat, CGFloat, (MessageId, EngineFeedAction) -> Void, (PeerId, MessageId?) -> Void), NewsNativePostContent?>.newsMakePostContent.name, "news.makePostContent")
         XCTAssertEqual(AppAction<([Media], Message, Int, (Int) -> NSView?, (Int32) -> Void), Void>.newsOpenGallery.name, "news.openGallery")
         XCTAssertEqual(AppAction<([MessageId], () -> Void), Void>.newsForward.name, "news.forward")
         XCTAssertEqual(AppAction<(URL, NSView, () -> Void), Void>.newsShareExternally.name, "news.shareExternally")
+        XCTAssertEqual(AppAction<MessageId, Void>.newsOpenComments.name, "news.openComments")
         AppActions.register(.newsOpenMessage) { _, _ in }
         AppActions.register(.newsOpenPeer) { _, _ in }
         AppActions.register(.newsMakePostContent) { _, _ in nil }

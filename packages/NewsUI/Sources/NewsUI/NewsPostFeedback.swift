@@ -34,6 +34,19 @@ struct NewsPostFeedbackState: Equatable {
     private(set) var restoredPosts = Set<String>()
     private(set) var fadingPosts = Set<String>()
     private(set) var fadingPanels = Set<String>()
+    private(set) var likedPosts = NewsLikedPostsStore.load()
+
+    mutating func like(_ post: String) -> Bool {
+        guard likedPosts.insert(post).inserted else { return false }
+        NewsLikedPostsStore.save(likedPosts)
+        return true
+    }
+
+    mutating func unlike(_ post: String) -> Bool {
+        guard likedPosts.remove(post) != nil else { return false }
+        NewsLikedPostsStore.save(likedPosts)
+        return true
+    }
 
     func row(post: String, channel: PeerId) -> NewsPostFeedbackRow {
         if let phase = panels[post] {
@@ -159,6 +172,19 @@ enum NewsFeedbackTiming {
 
     static func pruned(_ times: [String: Double], now: Double) -> [String: Double] {
         return times.filter { now - $0.value < appearWindow }
+    }
+}
+
+enum NewsLikedPostsStore {
+    private static let key = "NewsLikedPosts"
+    private static let limit = 500
+
+    static func load() -> Set<String> {
+        Set(UserDefaults.standard.stringArray(forKey: key) ?? [])
+    }
+
+    static func save(_ posts: Set<String>) {
+        UserDefaults.standard.set(Array(posts.sorted().suffix(limit)), forKey: key)
     }
 }
 

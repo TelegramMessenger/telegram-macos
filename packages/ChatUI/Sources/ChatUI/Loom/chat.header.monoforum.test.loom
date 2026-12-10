@@ -1,0 +1,115 @@
+test "before the source publishes, only the toggle is available" {
+    scenario("initial")
+    expect(element("toggle").visible)
+    expect(element("toggle").frame.width == 40 && element("toggle").frame.height == 40)
+    expect(!element("mf.0").exists)
+    tap("toggle")
+    expectCall("chatHeader.toggleMonoforum", args: [""])
+}
+
+test "an empty topic list shows only All" {
+    scenario("empty")
+    expect(element("mf.0").visible && element("mf.0").text == "All")
+    expect(element("mf.0").frame.x == 40 && element("mf.0").frame.height == 40)
+    expect(!element("mf.1").exists)
+    tap("mf.0")
+    menu("mf.0")
+    expectCall("chatHeader.selectMonoforum", args: ["", 0])
+    expectCall("chatHeader.monoforumMenu", count: 0)
+}
+
+test "a single custom-emoji topic keeps its text and actions" {
+    scenario("one")
+    expect(element("mf.1").visible && element("mf.1").text == "🤡  One")
+    expect(element("mf.1").frame.x == element("mf.0").frame.x + element("mf.0").frame.width)
+    expect(!element("mf.2").exists)
+    tap("mf.1")
+    menu("mf.1")
+    expectCall("chatHeader.selectMonoforum", args: ["", 1])
+    expectCall("chatHeader.monoforumMenu", args: ["", 1])
+}
+
+test "topic order, span text and menu eligibility follow the Swift snapshot" {
+    expect(element("mf.0").text == "All")
+    expect(element("mf.1").text == "🤡  ")
+    expect(element("mf.2").text == "🤡  General")
+    expect(element("mf.3").text == "🤡  Custom 🤍")
+    expect(element("mf.4").text == "🤡   Long mixed-direction name שלום and مرحبا with a very long ending")
+    expect(element("mf.5").text == "🤡  Unpinned")
+    expect(element("mf.6").text == "🤡  All")
+    expect(element("mf.7").text == "🤡  New Chat")
+    expect(!element("mf.8").exists)
+    tap("mf.1")
+    menu("mf.1")
+    menu("mf.6")
+    menu("mf.7")
+    expectCall("chatHeader.selectMonoforum", args: ["", 1])
+    expectCall("chatHeader.monoforumMenu", count: 0)
+    menu("mf.2")
+    expectCall("chatHeader.monoforumMenu", args: ["", 2])
+    tap("mf.4")
+    expectCall("chatHeader.selectMonoforum", args: ["", 4])
+    move("mf.2", to: 1)
+    expectCall("chatHeader.moveMonoforum", args: ["", 2, 3])
+}
+
+test "an unknown selection leaves the start of the strip visible" {
+    scenario("unknown")
+    expect(element("mf.0").visible && element("mf.0").text == "All")
+    expect(element("mf.2").visible && element("mf.2").text == "🤡  General")
+}
+
+test "selecting zero reveals the first synthetic topic after the leading tab" {
+    scenario("zero")
+    expect(element("mf.6").visible && element("mf.6").text == "🤡  All")
+    expect(element("mf.7").visible && element("mf.7").text == "🤡  New Chat")
+    expect(!element("mf.0").visible)
+    tap("mf.6")
+    expectCall("chatHeader.selectMonoforum", args: ["", 6])
+}
+
+test "the new-topic sentinel shows New Chat for a user-managed forum bot" {
+    scenario("newChat")
+    expect(element("mf.0").visible && element("mf.0").text == "New Chat")
+    expect(!element("mf.1").exists)
+    tap("mf.0")
+    expectCall("chatHeader.selectMonoforum", args: ["", 0])
+}
+
+test "a user-managed forum bot also shows New Chat with no selected ID" {
+    scenario("newChatDefault")
+    expect(element("mf.0").visible && element("mf.0").text == "New Chat")
+}
+
+test "the forum flag alone keeps the All tab" {
+    scenario("allWithSentinel")
+    expect(element("mf.0").visible && element("mf.0").text == "All")
+}
+
+test "missing names, phone fallback, spaces and name order match Swift" {
+    scenario("missingNames")
+    expect(element("mf.1").text == "🤡   Deleted Account")
+    expect(element("mf.2").text == "🤡   12345")
+    expect(element("mf.3").text == "🤡    ")
+    expect(element("mf.4").text == "🤡   Surname")
+    expect(element("mf.5").text == "🤡   First Last")
+    expect(element("mf.6").text == "🤡   Author Hidden")
+}
+
+test "a pinned gap retains the same movable slice" {
+    scenario("pinnedGap")
+    expect(element("mf.1").text == "🤡  First")
+    expect(element("mf.2").text == "🤡  Gap")
+    expect(element("mf.3").text == "🤡  Last")
+    move("mf.1", to: 1)
+    expectCall("chatHeader.moveMonoforum", args: ["", 1, 2])
+}
+
+test "RTL preserves mixed-direction titles and logical action indices" {
+    scenario("rtl")
+    expect(element("mf.4").text == "🤡   Long mixed-direction name שלום and مرحبا with a very long ending")
+    tap("mf.4")
+    expectCall("chatHeader.selectMonoforum", args: ["", 4])
+    menu("mf.4")
+    expectCall("chatHeader.monoforumMenu", args: ["", 4])
+}

@@ -5,13 +5,14 @@ import Postbox
 import TelegramCore
 import DateUtils
 import SwiftSignalKit
-import Localization
 import TelegramContext
 import TelegramTheme
 import TelegramUtils
 import MessageUtils
 import MessageTextUtils
 import HiddenChats
+import InputDataUI
+import PremiumStatusViews
 import ShortPeerRow
 import LoomCore
 import LoomTelegram
@@ -22,6 +23,13 @@ public enum ChatListLoomLibrary {
     public struct Screen {
         public let libraries: LoomLibraries
         public let images: LoomPeerAvatars
+        public let layers: LoomHostedLayerFactory?
+
+        public init(libraries: LoomLibraries, images: LoomPeerAvatars, layers: LoomHostedLayerFactory? = nil) {
+            self.libraries = libraries
+            self.images = images
+            self.layers = layers
+        }
     }
 
     static let myNotesAvatar = "chatList:myNotes"
@@ -48,11 +56,14 @@ public enum ChatListLoomLibrary {
         let libraries = LoomLibraries(LoomTelegramLibraries.declarations)
         libraries.implementSource("chatList.saved") { _, _, update in
             let view = combineLatest(chatListViewForLocation(chatListLocation: .savedMessagesChats(peerId: context.peerId), location: .Initial(0, nil), filter: nil, account: context.account), HiddenChatsContext.context(for: context.account).visibility) |> deliverOnPrepareQueue |> map { view, visibility -> ([Peer], Value) in
-                let items = Array(visibility.apply(to: view.list).items.reversed())
+                let items = visibility.apply(to: view.list).items
                 let records = items.map {
-                    savedRecord(peer: $0.renderedPeer.peer?._asPeer(), peerId: $0.renderedPeer.peerId, messages: $0.messages.map { $0._asMessage() }, renderedPeer: $0.renderedPeer, pinned: $0.chatListIndex.pinningIndex != nil, muted: $0.isMuted, context: context, canUnhide: visibility.isPrivate)
+                    savedRecord(peer: $0.renderedPeer.peer?._asPeer(), peerId: $0.renderedPeer.peerId, messages: $0.messages.map { $0._asMessage() }, renderedPeer: $0.renderedPeer, pinned: $0.chatListIndex.pinningIndex != nil, muted: $0.isMuted, context: context)
                 }
-                return (items.compactMap { $0.renderedPeer.peer?._asPeer() }, .record(["ready": .bool(true), "items": .list(records)]))
+                return (items.compactMap { $0.renderedPeer.peer?._asPeer() }, .record([
+                    "ready": .bool(true), "items": .list(records), "accountPeerId": .string(String(context.peerId.toInt64())),
+                    "privateSpace": .bool(visibility.isPrivate),
+                ]))
             } |> deliverOnMainQueue
             let disposable = view.start(next: { peers, value in
                 avatars.update(peers)
@@ -68,41 +79,57 @@ public enum ChatListLoomLibrary {
     }
 
     public static func avatars(context: any AccountContextProtocol) -> LoomPeerAvatars {
-        LoomPeerAvatars(account: context.account, fallback: SavedAvatars())
+        let fallback = SavedAvatars(fallback: (context as? LoomUIContextProviding)?.loomImages)
+        let avatars = LoomPeerAvatars(account: context.account, fallback: fallback)
+        avatars.inlineEmoji = { [weak context] fileId, size, tint in
+            guard let context else { return nil }
+            return LoomAnimatedEmoji.make(fileId, size: size, tint: tint, context: context, animated: !context.isLite(.emoji))
+        }
+        return avatars
     }
 
-    public static func savedRecord(peer: Peer?, peerId: PeerId, messages: [Message], renderedPeer: EngineRenderedPeer, pinned: Bool, muted: Bool, context: any AccountContextProtocol, canUnhide: Bool = false) -> Value {
+    public static func savedRecord(peer: Peer?, peerId: PeerId, messages: [Message], renderedPeer: EngineRenderedPeer, pinned: Bool, muted: Bool, context: any AccountContextProtocol) -> Value {
         let message = messages.first
-        let title: String
-        let avatar: String
-        if let peer = peer, peer.id == context.peerId {
-            title = L.peer.myNotes
-            avatar = myNotesAvatar
-        } else if let peer = peer, peer.id.isAnonymousSavedMessages {
-            title = peer.displayTitle
-            avatar = hiddenAuthorAvatar
-        } else {
-            title = peer?.displayTitle ?? ""
-            avatar = LoomPeerAvatars.name(peerId)
-        }
         var date = ""
         if let message = message {
             date = DateUtils.string(forMessageListDate: Int32(clamping: Int64(TimeInterval(message.timestamp) - context.timeDifference)))
         }
-        let text = chatListText(account: context.account, for: message, messagesCount: messages.count, renderedPeer: renderedPeer, draft: nil, folder: false, applyUserName: false, isPremium: context.isPremium).previewPrefix(lines: 2).trimmed.string
-        return .record([
+        let attributed = ChatListLockdownPreview.text(chatListText(account: context.account, for: message, messagesCount: messages.count, renderedPeer: renderedPeer, draft: nil, folder: false, applyUserName: false, isPremium: context.isPremium), message: message).previewPrefix(lines: 2).trimmed
+        let spans = ChatListLoomRows.spans(attributed, base: theme.colors.grayText, staticEmoji: context.isLite(.emoji))
+        let text: String
+        if case let .spans(parsed) = spans {
+            text = parsed.string
+        } else {
+            text = attributed.string
+        }
+        var row: [String: Value] = [
             "id": .string(String(peerId.toInt64())),
-            "peerId": .string(String(peerId.toInt64())),
             "threadId": message?.threadId.map { .string(String($0)) } ?? .null,
-            "title": .string(title),
-            "avatar": .string(avatar),
             "text": .string(text),
+            "spans": spans,
             "date": .string(date),
             "pinned": .bool(pinned),
             "muted": .bool(muted),
-            "canUnhide": .bool(canUnhide),
-            "isMyNotes": .bool(peerId == context.peerId),
-        ])
+        ]
+        if let peer = peer, peer.id == context.peerId {
+            row["peerKind"] = .string("account")
+            row["avatar"] = .string(myNotesAvatar)
+        } else if let peer = peer, peer.id.isAnonymousSavedMessages {
+            if peer is TelegramUser {
+                row["peerKind"] = .string("anonymous")
+            } else {
+                row["title"] = .string(peer.displayTitle)
+            }
+            row["avatar"] = .string(hiddenAuthorAvatar)
+        } else {
+            if let user = peer as? TelegramUser, user.firstName == nil, user.lastName == nil {
+                row["peerKind"] = .string("deleted")
+            } else {
+                row["title"] = .string(peer?.displayTitle ?? "")
+            }
+            row["avatar"] = .string(LoomPeerAvatars.name(peerId))
+        }
+        return .record(row)
     }
 
     static func openSaved(threadId: Int64, context: any AccountContextProtocol) {
@@ -217,11 +244,20 @@ public enum ChatListLoomLibrary {
     }
 
     final class SavedAvatars: LoomImageSource {
+        private let fallback: LoomImageSource?
+
+        init(fallback: LoomImageSource? = nil) {
+            self.fallback = fallback
+        }
+
         func handles(_ name: String) -> Bool {
-            name == ChatListLoomLibrary.myNotesAvatar || name == ChatListLoomLibrary.hiddenAuthorAvatar
+            name == ChatListLoomLibrary.myNotesAvatar || name == ChatListLoomLibrary.hiddenAuthorAvatar || fallback?.handles(name) == true
         }
 
         func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
+            guard name == ChatListLoomLibrary.myNotesAvatar || name == ChatListLoomLibrary.hiddenAuthorAvatar else {
+                return fallback?.loadImage(name, size: size, scale: scale, update: update)
+            }
             let icon = name == ChatListLoomLibrary.myNotesAvatar ? theme.icons.chat_my_notes : theme.icons.chat_hidden_author
             let type: EmptyAvatartType = .icon(colors: theme.colors.peerColors(5), icon: icon, iconSize: icon.backingSize.aspectFitted(NSMakeSize(size.width - 5, size.height - 5)), cornerRadius: nil)
             let disposable = (generateEmptyPhoto(size, type: type, bubble: false) |> deliverOnMainQueue).start(next: { image in

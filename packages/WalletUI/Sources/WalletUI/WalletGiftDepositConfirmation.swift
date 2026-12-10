@@ -1,13 +1,13 @@
 import Cocoa
 import ColorPalette
 import CurrencyFormat
+import PeerAvatarHooks
 import InputDataUI
 import Localization
 import LoomCore
 import LoomTelegram
 import LoomUI
 import Postbox
-import ShortPeerRow
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -31,11 +31,11 @@ public func walletMoveActionIcon(_ name: String, diameter: CGFloat = 40) -> CGIm
 func walletGiftDepositConfirmationController(context: any AccountContextProtocol, environment: WalletUIEnvironment, networkFee: Signal<Int64?, NoError>, confirmed: @escaping () -> Void) -> ModalViewController? {
     guard let base = (context as? LoomUIContextProviding)?.loomUI else { return nil }
     let peer = context.myPeer
-    let avatars = LoomPeerAvatars(account: context.account, fallback: nil, placeholderFont: { _ in .avatar(16) })
+    let avatars = FeaturePeerAvatars.make(account: context.account, fallback: nil, placeholderFont: { _ in .avatar(16) })
     var avatar = ""
     if let peer {
         avatars.update([peer])
-        avatar = LoomPeerAvatars.name(peer.id)
+        avatar = FeaturePeerAvatars.name(peer.id)
     }
     let phone = (peer as? TelegramUser)?.phone.flatMap { $0.isEmpty ? nil : "+" + $0 } ?? ""
     let profileName = peer.map { environment.peerTitle($0, compact: false) } ?? L.accountSettings.myProfile

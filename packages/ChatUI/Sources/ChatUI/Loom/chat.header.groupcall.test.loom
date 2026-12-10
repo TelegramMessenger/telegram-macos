@@ -1,0 +1,172 @@
+test "missing voice chat preserves the empty panel" {
+    scenario("missing")
+    expect(element("open").text == "")
+    expect(!element("join").exists)
+    expect(element("timer").frame.width == 7)
+}
+
+test "missing participant data uses the zero count label" {
+    scenario("unknownCount")
+    expect(element("open").text == "Video Chat Click to join")
+    expectCall("chatHeader.groupCallTextMetrics", args: ["Video Chat", "JOIN", "Click to join", "0", "", 280, 190])
+    expect(!element("timer").exists)
+    expect(element("join").frame.x == 325)
+    expect(element("join").frame.y == 8)
+    expect(element("join").frame.width == 45)
+    expect(element("join").visible)
+}
+
+test "a negative participant count keeps its sign" {
+    scenario("negativeCount")
+    expect(element("open").text == "Video Chat - 1  participants")
+    expectCall("chatHeader.groupCallTextMetrics", args: ["Video Chat", "JOIN", "-1 participants", "-1", "", 280, 190])
+    expect(!element("timer").exists)
+    expect(element("join").frame.x == 325)
+    expect(element("join").frame.y == 8)
+    expect(element("join").frame.width == 45)
+    expect(element("join").visible)
+}
+
+test "an empty call offers to join" {
+    scenario("zero")
+    expect(element("open").text == "Video Chat Click to join")
+    expectCall("chatHeader.groupCallTextMetrics", args: ["Video Chat", "JOIN", "Click to join", "0", "", 280, 190])
+    expect(!element("timer").exists)
+    expect(element("join").frame.x == 325)
+    expect(element("join").frame.y == 8)
+    expect(element("join").frame.width == 45)
+    expect(element("join").visible)
+    tap("join")
+    expectCall("chatHeader.joinGroupCall", args: [""])
+    tap("open")
+    expectCall("chatHeader.joinGroupCall", args: [""], count: 2)
+}
+
+test "one participant at a fractional width below the avatar threshold" {
+    scenario("oneNarrow")
+    expect(element("open").text == "Video Chat 1  participants")
+    expectCall("chatHeader.groupCallTextMetrics", args: ["Video Chat", "JOIN", "1 participants", "1", "", 199.5, 149.75])
+    expect(!element("timer").exists)
+    expect(element("join").frame.x == 244.5)
+    expect(element("join").frame.y == 8)
+    expect(element("join").frame.width == 45)
+    expect(element("join").visible)
+}
+
+test "one participant at the avatar threshold" {
+    scenario("oneAtThreshold")
+    expect(element("open").text == "Video Chat 1  participants")
+    expectCall("chatHeader.groupCallTextMetrics", args: ["Video Chat", "JOIN", "1 participants", "1", "", 200, 150])
+    expect(!element("timer").exists)
+    expect(element("join").frame.x == 245)
+    expect(element("join").frame.y == 8)
+    expect(element("join").frame.width == 45)
+    expect(element("join").visible)
+}
+
+test "two participants in the hosted avatar branch" {
+    scenario("twoHosted")
+    expect(element("open").text == "Video Chat 2  participants")
+    expectCall("chatHeader.groupCallTextMetrics", args: ["Video Chat", "JOIN", "2 participants", "2", "", 201, 150.5])
+    expect(!element("timer").exists)
+    expect(element("join").frame.x == 246)
+    expect(element("join").frame.y == 8)
+    expect(element("join").frame.width == 45)
+    expect(element("join").visible)
+}
+
+test "grouped count and overlapping avatars preserve source order" {
+    scenario("many")
+    expect(element("open").text == "Video Chat 1 , 2 3 4  participants")
+    expectCall("chatHeader.groupCallTextMetrics", args: ["Video Chat", "JOIN", "1,234 participants", "1,234", "", 280, 190])
+    expect(!element("timer").exists)
+    expect(element("join").frame.x == 325)
+    expect(element("join").frame.y == 8)
+    expect(element("join").frame.width == 45)
+    expect(element("join").visible)
+}
+
+test "the local live call hides the join button" {
+    scenario("liveJoined")
+    expect(element("open").text == "Live Stream 2  participants")
+    expectCall("chatHeader.groupCallTextMetrics", args: ["Live Stream", "JOIN", "2 participants", "2", "", 300, 200])
+    expect(!element("timer").exists)
+    expect(element("join").frame.x == 345)
+    expect(element("join").frame.y == 8)
+    expect(element("join").frame.width == 45)
+    expect(!element("join").visible)
+}
+
+test "an empty scheduled call shows its countdown" {
+    scenario("scheduledEmpty")
+    expect(element("open").text == "Scheduled Video Chat Starts tomorrow at 7:18 AM")
+    expectCall("chatHeader.groupCallTextMetrics", args: ["Scheduled Video Chat", "JOIN", "Starts tomorrow at 7:18 AM", "", "1 days", 280, 190])
+    expect(!element("join").exists)
+    expect(element("timer").frame.x == 313)
+    expect(element("timer").frame.width == 57)
+    tap("timer")
+    expectCall("chatHeader.joinGroupCall", args: [""])
+}
+
+test "an expired scheduled call shows a signed countdown" {
+    scenario("scheduledPast")
+    expect(element("open").text == "Scheduled Video Chat Starts Time.yesterday Time.at 5:02 AM")
+    expectCall("chatHeader.groupCallTextMetrics", args: ["Scheduled Video Chat", "JOIN", "Starts Time.yesterday Time.at 5:02 AM", "", "-1 days", 280, 190])
+    expect(!element("join").exists)
+    expect(element("timer").frame.x == 306)
+    expect(element("timer").frame.width == 64)
+    tap("timer")
+    expectCall("chatHeader.joinGroupCall", args: [""])
+}
+
+test "a scheduled call with participants uses the join button" {
+    scenario("scheduledWithMembers")
+    expect(element("open").text == "Scheduled Video Chat 1  participants")
+    expectCall("chatHeader.groupCallTextMetrics", args: ["Scheduled Video Chat", "JOIN", "1 participants", "1", "", 280, 190])
+    expect(!element("timer").exists)
+    expect(element("join").frame.x == 325)
+    expect(element("join").frame.y == 8)
+    expect(element("join").frame.width == 45)
+    expect(element("join").visible)
+}
+
+test "long right-to-left labels keep their wording and number grouping" {
+    scenario("rtl")
+    expect(element("open").text == "محادثة صوتية مباشرة مع المشاركين في المجموعة والقناة العامة عدد المشاركين  1 , 2 3 4  في هذه المحادثة الصوتية الطويلة")
+    expectCall("chatHeader.groupCallTextMetrics", args: ["محادثة صوتية مباشرة مع المشاركين في المجموعة والقناة العامة", "انضم إلى المحادثة", "عدد المشاركين 1,234 في هذه المحادثة الصوتية الطويلة", "1,234", "", 200, 150])
+    expect(!element("timer").exists)
+    expect(element("join").frame.x == 179)
+    expect(element("join").frame.y == 8)
+    expect(element("join").frame.width == 111)
+    expect(element("join").visible)
+}
+
+test "countdown formatting keeps every signed and calendar unit boundary" {
+    scenario("scheduledEmpty")
+    set(panel: mergeRecord(state("panel"), ["remainingSeconds": -86400]))
+    expectCall("chatHeader.groupCallTextMetrics", args: ["Scheduled Video Chat", "JOIN", "Starts tomorrow at 7:18 AM", "", "-1 days", 280, 190])
+    set(panel: mergeRecord(state("panel"), ["remainingSeconds": -3601]))
+    expectCall("chatHeader.groupCallTextMetrics", args: ["Scheduled Video Chat", "JOIN", "Starts tomorrow at 7:18 AM", "", "-01:00:01", 280, 190])
+    set(panel: mergeRecord(state("panel"), ["remainingSeconds": -1]))
+    expectCall("chatHeader.groupCallTextMetrics", args: ["Scheduled Video Chat", "JOIN", "Starts tomorrow at 7:18 AM", "", "-00:01", 280, 190])
+    set(panel: mergeRecord(state("panel"), ["remainingSeconds": 0]))
+    expectCall("chatHeader.groupCallTextMetrics", args: ["Scheduled Video Chat", "JOIN", "Starts tomorrow at 7:18 AM", "", "00:00", 280, 190])
+    set(panel: mergeRecord(state("panel"), ["remainingSeconds": 59]))
+    expectCall("chatHeader.groupCallTextMetrics", args: ["Scheduled Video Chat", "JOIN", "Starts tomorrow at 7:18 AM", "", "00:59", 280, 190])
+    set(panel: mergeRecord(state("panel"), ["remainingSeconds": 60]))
+    expectCall("chatHeader.groupCallTextMetrics", args: ["Scheduled Video Chat", "JOIN", "Starts tomorrow at 7:18 AM", "", "01:00", 280, 190])
+    set(panel: mergeRecord(state("panel"), ["remainingSeconds": 3599]))
+    expectCall("chatHeader.groupCallTextMetrics", args: ["Scheduled Video Chat", "JOIN", "Starts tomorrow at 7:18 AM", "", "59:59", 280, 190])
+    set(panel: mergeRecord(state("panel"), ["remainingSeconds": 3600]))
+    expectCall("chatHeader.groupCallTextMetrics", args: ["Scheduled Video Chat", "JOIN", "Starts tomorrow at 7:18 AM", "", "01:00:00", 280, 190])
+    set(panel: mergeRecord(state("panel"), ["remainingSeconds": 86399]))
+    expectCall("chatHeader.groupCallTextMetrics", args: ["Scheduled Video Chat", "JOIN", "Starts tomorrow at 7:18 AM", "", "23:59:59", 280, 190])
+    set(panel: mergeRecord(state("panel"), ["remainingSeconds": 86400]))
+    expectCall("chatHeader.groupCallTextMetrics", args: ["Scheduled Video Chat", "JOIN", "Starts tomorrow at 7:18 AM", "", "1 days", 280, 190], count: 2)
+    set(panel: mergeRecord(state("panel"), ["remainingSeconds": 604800]))
+    expectCall("chatHeader.groupCallTextMetrics", args: ["Scheduled Video Chat", "JOIN", "Starts tomorrow at 7:18 AM", "", "1 weeks", 280, 190])
+    set(panel: mergeRecord(state("panel"), ["remainingSeconds": 2592000]))
+    expectCall("chatHeader.groupCallTextMetrics", args: ["Scheduled Video Chat", "JOIN", "Starts tomorrow at 7:18 AM", "", "1 months", 280, 190])
+    set(panel: mergeRecord(state("panel"), ["remainingSeconds": 31104000]))
+    expectCall("chatHeader.groupCallTextMetrics", args: ["Scheduled Video Chat", "JOIN", "Starts tomorrow at 7:18 AM", "", "1 years", 280, 190])
+}

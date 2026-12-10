@@ -6,7 +6,7 @@ import ui
 import ai
 import navigate
 
-state assistant = ["connection": "notRunning", "paired": false, "online": false, "detail": "", "statusText": "", "providerTitle": "", "model": "", "voice": false, "appUpdate": "", "hasUpdate": false, "enabled": false, "hasDeepMemory": false, "deepMemory": false, "learnUsage": false, "finishSound": true, "lockWithMac": false, "provider": "", "hasKey": false, "providers": []] from ai.settings()
+state assistant = ["enabled": false, "finishSound": true, "lockWithMac": false, "providers": []] from ai.settings()
 state provider = ""
 state providerEdited = false
 state keyEdited = false
@@ -15,10 +15,55 @@ state checking = false
 state error = ""
 state closing = false
 
+func shouldConnect() = !assistant.status.paired && (assistant.connection ?? "notRunning") != "notRunning"
+func deepMemoryEnabled() = assistant.status.deepMemory != nil && (assistant.deepMemoryOverride ?? assistant.status.deepMemory)
+func learnUsageEnabled() = assistant.learnUsageOverride ?? assistant.status.learnUsage ?? false
+func currentProvider() = assistant.savedProvider ?? assistant.status.provider ?? ""
+func pickedProvider() {
+    let current = currentProvider()
+    return providerEdited ? provider : current != "" ? current : assistant.providers[0].id ?? provider
+}
+
+func headerText(connection, status) = (connection ?? "notRunning") == "notRunning" ? l10n("AIAssistant.SettingsController.OpenDictatorInfo") :
+    connection == "unreachable" ? l10n("AIAssistant.SettingsController.DictatorUnavailable") :
+    !status.paired ? l10n("AIAssistant.SettingsController.ConnectDictatorInfo") :
+    status.phase == "ready" && status.ready ? l10n("AIAssistant.SettingsController.AssistantRunning") :
+    status.detail == "" ? l10n("AIAssistant.SettingsController.AssistantStarting") : status.detail
+
+func phaseLabel(status) = status.phase == "provisioning" && status.detail != "" ? l10n("AIAssistant.Service.SettingUpDetail", lower(status.detail)) :
+    status.phase == "provisioning" || status.phase == "notProvisioned" ? l10n("AIAssistant.Service.SettingUp") :
+    status.phase == "installingPlugin" ? l10n("AIAssistant.Service.InstallingPlugin") :
+    status.phase == "ready" && status.ready ? l10n("AIAssistant.Service.OnlineStatus") :
+    status.phase == "starting" || status.phase == "ready" ? l10n("AIAssistant.Service.ConnectingStatus") :
+    status.phase == "failed" ? l10n("AIAssistant.Service.SomethingWentWrong") : l10n("AIAssistant.Service.Stopped")
+
+func statusLabel(connection, status) {
+    let label = connection == nil ? "" :
+        connection == "notRunning" ? l10n("AIAssistant.Service.NotRunning") :
+        connection == "unreachable" ? l10n("AIAssistant.Service.OfflineStatus") :
+        !status.paired ? (status.pairingRequested ? l10n("AIAssistant.Service.WaitingForApproval") : l10n("AIAssistant.Service.NotConnectedStatus")) :
+        !status.hasKey ? (status.signInEnded ? l10n("AIAssistant.Service.SignInAgainStatus") : l10n("AIAssistant.Service.ChooseModelStatus")) : phaseLabel(status)
+    return upper(substring(label, 0, 1)) + substring(label, 1)
+}
+
+func hasAppUpdate(update) = contains(["available", "verifying", "ready", "installing"], update.state)
+func updateSuffix(state) = state == "available" || state == "verifying" ? l10n("LocalAgent.Status.UpdateAvailable") :
+    state == "ready" ? l10n("LocalAgent.Status.UpdateReady") :
+    state == "installing" ? l10n("LocalAgent.Status.Updating") :
+    state == "failed" ? l10n("LocalAgent.Status.UpdateFailed") : ""
+func appUpdateLabel(update) = update == nil ? "" : "\(update.version) (\(update.build))" + updateSuffix(update.state)
+
+func agentError(message) = contains(message, "connection to Hermes failed") || contains(message, "connection to the agent failed") ? l10n("AIAssistant.ChatContents.AnswerInterrupted") :
+    contains(message, "daily request limit") || contains(message, "AI requests is used up") ? l10n("AIAssistant.ChatContents.DailyLimit") : message
+func settingsError(failure) = failure == nil ? "" :
+    failure.kind == "unavailable" ? l10n("AIAssistant.ChatContents.DictatorUnavailable") :
+    failure.kind == "stopped" ? l10n("LocalAgent.Client.Stopped") :
+    failure.kind == "transport" ? l10n("LocalAgent.Client.CouldNotReachTheLocalAgent", failure.message) : agentError(failure.message)
+
 on open(id) {
     if id == "openChat" { navigate.aiChat() }
-    if id == "harness" { ai.openHarness(!assistant.paired && assistant.connection != "notRunning") }
-    if id == "appUpdate" && assistant.hasUpdate { ai.openHarness(false) }
+    if id == "harness" { ai.openHarness(shouldConnect()) }
+    if id == "appUpdate" && hasAppUpdate(assistant.status.appUpdate) { ai.openHarness(false) }
     if id == "access" { navigate.aiAgentAccess() }
     if id == "save" { emit("saveCredentials", false) }
     if id == "clear" { ui.confirm("clearConfirmed", l10n("AIAssistant.SettingsController.ClearChatHistory"), l10n("AIAssistant.SettingsController.ClearHistoryConfirmation"), l10n("AIAssistant.SettingsController.Clear")) }
@@ -28,20 +73,20 @@ on open(id) {
 on toggle(id) {
     if id == "lockWithMac" { ai.set(id, !assistant.lockWithMac) }
     if id == "finishSound" { ai.set(id, !assistant.finishSound) }
-    if id == "deepMemory" { ai.set(id, !assistant.deepMemory, "memoryFailed") }
-    if id == "learnUsage" { ai.set(id, !assistant.learnUsage, "memoryFailed") }
+    if id == "deepMemory" { ai.set(id, !deepMemoryEnabled(), "memoryFailed") }
+    if id == "learnUsage" { ai.set(id, !learnUsageEnabled(), "memoryFailed") }
 }
 
 on input(id, length) { if id == "key" && checking { keyEdited = true } }
 on link(url) { navigate.link(url) }
-on memoryFailed(text) { ui.toast(text) }
+on memoryFailed(failure) { ui.toast(settingsError(failure)) }
 on clearConfirmed() { ai.clearHistory() }
 on disconnectConfirmed() { ai.disconnect() }
 
 on done() {
     if !busy && !checking {
-        provider = providerEdited ? provider : assistant.provider != "" ? assistant.provider : count(assistant.providers) > 0 ? assistant.providers[0].id : provider
-        if !assistant.paired {
+        provider = pickedProvider()
+        if !assistant.status.paired {
             navigate.back()
         } else {
             checking = true
@@ -54,7 +99,7 @@ on done() {
 on keyChecked(empty) {
     checking = false
     if !keyEdited {
-        if empty && !providerEdited && assistant.provider == provider && (assistant.hasKey || count(filterEq(filterEq(assistant.providers, "id", provider), "local", true)) > 0 || count(filterEq(filterEq(assistant.providers, "id", provider), "signIn", true)) > 0) {
+        if empty && !providerEdited && currentProvider() == provider && (assistant.status.hasKey || count(filterEq(filterEq(assistant.providers, "id", provider), "local", true)) > 0 || count(filterEq(filterEq(assistant.providers, "id", provider), "signIn", true)) > 0) {
             navigate.back()
         } else {
             emit("saveCredentials", true)
@@ -64,7 +109,7 @@ on keyChecked(empty) {
 
 on saveCredentials(close) {
     if !busy {
-        provider = providerEdited ? provider : assistant.provider != "" ? assistant.provider : count(assistant.providers) > 0 ? assistant.providers[0].id : provider
+        provider = pickedProvider()
         busy = true
         error = ""
         closing = close
@@ -74,8 +119,9 @@ on saveCredentials(close) {
 
 on credentialsSaved(failure) {
     busy = false
-    if failure != "" {
-        error = failure
+    let message = settingsError(failure)
+    if message != "" {
+        error = message
     } else {
         providerEdited = false
         if closing {
@@ -92,7 +138,7 @@ component AIHeader(title, text) {
         Image("ai.logo").frame(width: 84, height: 84)
         Text(title).font(size: 15, weight: .medium).color(.text).textAlign(.center).padding(top: 16).fillWidth()
         Text(text).font(.body).color(.secondary).textAlign(.center).padding(bottom: 33).fillWidth()
-    }.padding(h: 20).fillWidth().accessibility(title + "\n" + text)
+    }.padding(h: pageInset).fillWidth().accessibility(title + "\n" + text)
 }
 
 component ContextRow(title, value, id) {
@@ -100,7 +146,7 @@ component ContextRow(title, value, id) {
 }
 
 component ErrorFooter(text) {
-    Text(text).font(.caption).color(.red).padding(leading: 34, top: 9, bottom: 2, trailing: 20)
+    Text(text).font(.caption).color(.red).padding(leading: headerInset, top: 9, bottom: 2, trailing: pageInset)
 }
 
 component Credentials(picked, selected) {
@@ -120,7 +166,7 @@ component Credentials(picked, selected) {
         if error != "" { ErrorFooter(text: error) }
     } else {
         Header(text: l10n("AIAssistant.ConnectController.APIKey"))
-        Card { SecretInputRow(secret: "ai.settings.key", id: "key", placeholder: assistant.provider == picked ? l10n("AIAssistant.SettingsController.LeaveEmptyToKeepTheCurrentKey") : l10n("AIAssistant.SettingsController.PasteAPIKey"), limit: 400) }
+        Card { SecretInputRow(secret: "ai.settings.key", id: "key", placeholder: currentProvider() == picked ? l10n("AIAssistant.SettingsController.LeaveEmptyToKeepTheCurrentKey") : l10n("AIAssistant.SettingsController.PasteAPIKey"), limit: 400) }
         if error != "" { InputError(text: error) }
         if selected.id != "" {
             Footer(text: l10n("AIAssistant.ConnectController.KeyStorageInfo", selected.title, selected.keyPage == "" ? "" : l10n("AIAssistant.ConnectController.GetAKey", selected.title, selected.keyPage)))
@@ -133,32 +179,35 @@ component CredentialsSection(picked) {
 }
 
 Screen {
+    let status = assistant.status
+    let appUpdate = appUpdateLabel(status.appUpdate)
+    let available = assistant.enabled || status.paired
     SectionGap()
-    AIHeader(title: l10n("AIAssistant.SettingsController.AIAssistant"), text: assistant.connection == "notRunning" ? l10n("AIAssistant.SettingsController.OpenDictatorInfo") : assistant.connection == "unreachable" ? l10n("AIAssistant.SettingsController.DictatorUnavailable") : !assistant.paired ? l10n("AIAssistant.SettingsController.ConnectDictatorInfo") : assistant.online ? l10n("AIAssistant.SettingsController.AssistantRunning") : assistant.detail == "" ? l10n("AIAssistant.SettingsController.AssistantStarting") : assistant.detail)
+    AIHeader(title: l10n("AIAssistant.SettingsController.AIAssistant"), text: headerText(assistant.connection, status))
     SectionGap()
     Card {
-        ContextRow(title: l10n("AIAssistant.SettingsController.Status"), value: assistant.statusText, id: "status")
-        if assistant.paired {
+        ContextRow(title: l10n("AIAssistant.SettingsController.Status"), value: statusLabel(assistant.connection, status), id: "status")
+        if status.paired {
             RowSeparator()
-            ContextRow(title: l10n("AIAssistant.SettingsController.Model"), value: assistant.model == "" ? assistant.providerTitle : assistant.providerTitle + " · " + assistant.model, id: "model")
+            ContextRow(title: l10n("AIAssistant.SettingsController.Model"), value: status.model == "" ? status.providerTitle : status.providerTitle + " · " + status.model, id: "model")
             RowSeparator()
-            ContextRow(title: l10n("AIAssistant.SettingsController.VoiceMessages"), value: assistant.voice ? l10n("AIAssistant.SettingsController.On") : l10n("AIAssistant.SettingsController.NeedsWhisper"), id: "voice")
-            if assistant.appUpdate != "" {
+            ContextRow(title: l10n("AIAssistant.SettingsController.VoiceMessages"), value: status.voice ? l10n("AIAssistant.SettingsController.On") : l10n("AIAssistant.SettingsController.NeedsWhisper"), id: "voice")
+            if appUpdate != "" {
                 RowSeparator()
-                ContextRow(title: l10n("AIAssistant.SettingsController.Dictator"), value: assistant.appUpdate, id: "appUpdate")
+                ContextRow(title: l10n("AIAssistant.SettingsController.Dictator"), value: appUpdate, id: "appUpdate")
             }
         }
     }
-    if assistant.paired && !assistant.voice { Footer(text: l10n("AIAssistant.SettingsController.InstallWhisperInfo")) }
+    if status.paired && !status.voice { Footer(text: l10n("AIAssistant.SettingsController.InstallWhisperInfo")) }
     SectionGap()
     Card {
-        if assistant.enabled || assistant.paired {
+        if available {
             ActionRow(title: l10n("AIAssistant.SettingsController.OpenChat"), id: "openChat")
             RowSeparator()
         }
-        ActionRow(title: !assistant.paired && assistant.connection != "notRunning" ? l10n("AIAssistant.SettingsController.ConnectDictator") : l10n("AIAssistant.SettingsController.OpenDictator"), id: "harness")
+        ActionRow(title: shouldConnect() ? l10n("AIAssistant.SettingsController.ConnectDictator") : l10n("AIAssistant.SettingsController.OpenDictator"), id: "harness")
     }
-    if assistant.enabled || assistant.paired {
+    if available {
         SectionGap()
         Header(text: l10n("AIAssistant.SettingsController.Safety"))
         Card { LinkRow(title: l10n("AIAssistant.SettingsController.AgentAccess"), id: "access") }
@@ -167,28 +216,28 @@ Screen {
         Card { SwitchRow(title: l10n("AIAssistant.SettingsController.LockWithMac"), on: assistant.lockWithMac, id: "lockWithMac") }
         Footer(text: l10n("AIAssistant.SettingsController.LockWithMacInfo"))
     }
-    if assistant.paired {
+    if status.paired {
         SectionGap()
         Header(text: l10n("AIAssistant.SettingsController.Memory"))
         Card {
-            if assistant.hasDeepMemory {
-                SwitchRow(title: l10n("AIAssistant.SettingsController.DeepMemory"), on: assistant.deepMemory, id: "deepMemory")
+            if status.deepMemory != nil {
+                SwitchRow(title: l10n("AIAssistant.SettingsController.DeepMemory"), on: deepMemoryEnabled(), id: "deepMemory")
                 RowSeparator()
             }
-            SwitchRow(title: l10n("AIAssistant.SettingsController.LearnFromHowIUseTelegram"), on: assistant.learnUsage, id: "learnUsage")
+            SwitchRow(title: l10n("AIAssistant.SettingsController.LearnFromHowIUseTelegram"), on: learnUsageEnabled(), id: "learnUsage")
         }
         Footer(text: l10n("AIAssistant.SettingsController.UsageMemoryInfo"))
         SectionGap()
         Card { SwitchRow(title: l10n("AIAssistant.SettingsController.SoundWhenATaskFinishes"), on: assistant.finishSound, id: "finishSound") }
         Footer(text: l10n("AIAssistant.SettingsController.FinishSoundInfo"))
         SectionGap()
-        CredentialsSection(picked: providerEdited ? provider : assistant.provider != "" ? assistant.provider : count(assistant.providers) > 0 ? assistant.providers[0].id : provider)
+        CredentialsSection(picked: pickedProvider())
         SectionGap()
         Card {
             Row(id: "save", enabled: !busy) { RowTitle(text: l10n("AIAssistant.SettingsController.SaveAndRestartAssistant"), color: "accent", enabled: !busy); Spacer(); if busy { RowLoading() } }
         }
     }
-    if assistant.enabled || assistant.paired {
+    if available {
         SectionGap()
         Card {
             ActionRow(title: l10n("AIAssistant.SettingsController.ClearChatHistory"), id: "clear", color: "text")

@@ -8,7 +8,7 @@ import TelegramTheme
 import TelegramUtils
 import AvatarUI
 import HiddenChats
-import TelegramMedia
+import LottiePlayer
 import LocalAnimations
 
 

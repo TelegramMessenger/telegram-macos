@@ -840,6 +840,7 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
     
     public var navigationBarLeftPosition: CGFloat = 0 {
         didSet {
+            guard controller.isLoaded() else { return }
             navigationBar.needsLayout = true
         }
     }

@@ -201,7 +201,8 @@ final class PeerInfoLoomEditItem: PeerInfoRowItem {
     private var cachedRecord: (themeKey: ObjectIdentifier, width: CGFloat, value: Value)?
     var contentHeight: CGFloat?
 
-    var isStandaloneFooter: Bool { rows.count == 1 && footers[0] != nil }
+    var rowCount: Int { rows.count }
+    var isStandaloneFooter: Bool { rowCount == 1 && footers[0] != nil }
     var requiresTextWidthUpdates: Bool { hasActionRows || !peerRowModels.isEmpty || !footers.isEmpty }
 
     override var accessibilityLabel: String? {

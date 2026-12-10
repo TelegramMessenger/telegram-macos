@@ -1,0 +1,213 @@
+test "the reader layout lists the feed's runs in feed order, a channel coming back getting another row" {
+    set(width: 330, height: 800, rows0: [["key": 1, "kind": "post", "identity": "a1", "avatar": "peer:10", "name": "Alpha", "time": "1h", "selected": false, "active": false, "status": "", "statusIcon": ""], ["key": 2, "kind": "post", "identity": "b1", "avatar": "peer:20", "name": "Beta", "time": "2h", "selected": false, "active": false, "status": "", "statusIcon": ""], ["key": 3, "kind": "post", "identity": "a2", "avatar": "peer:10", "name": "Alpha", "time": "3h", "selected": false, "active": false, "status": "", "statusIcon": ""], ["key": 4, "kind": "post", "identity": "a3", "avatar": "peer:10", "name": "Alpha", "time": "4h", "selected": false, "active": false, "status": "", "statusIcon": ""]])
+    expect(!element("channels").exists)
+    set(data: ["mode": 0, "hasReader": true, "settingsInline": true, "readerMode": 1])
+    handle("change", args: ["data"])
+    expect(element("channels").exists)
+    expect(element("channel_r_a1").exists)
+    expect(element("channel_r_b1").exists)
+    expect(element("channel_r_a2").exists)
+    expect(!element("channel_r_a3").exists)
+    expect(element("channel_r_a1").frame.y < element("channel_r_b1").frame.y)
+    expect(element("channel_r_b1").frame.y < element("channel_r_a2").frame.y)
+    expect(count(state("channelList")) == 3)
+    expect(state("channelList")[2].a == 2)
+    expect(state("channelList")[2].count == 2)
+    expect(state("channelList")[2].total == 3)
+    expect(element("feedPages").disabled)
+    tap("channel_r_b1")
+    expectCall("newsHome.jumpToPost", args: ["b1"])
+    expect(state("jumpLock") == true)
+}
+
+test "reading progress moves the pill to the run under the reading line" {
+    set(width: 330, height: 800, data: ["mode": 0, "hasReader": true, "settingsInline": true, "readerMode": 1], rows0: [["key": 1, "kind": "post", "identity": "a1", "avatar": "peer:10", "name": "Alpha", "time": "1h", "status": "", "statusIcon": ""], ["key": 2, "kind": "post", "identity": "b1", "avatar": "peer:20", "name": "Beta", "time": "1h", "status": "", "statusIcon": ""], ["key": 3, "kind": "post", "identity": "a2", "avatar": "peer:10", "name": "Alpha", "time": "1h", "status": "", "statusIcon": ""], ["key": 4, "kind": "post", "identity": "c1", "avatar": "peer:30", "name": "Gamma", "time": "1h", "status": "", "statusIcon": ""]])
+    handle("change", args: ["data"])
+    set(reading: ["identity": "a1", "avatar": "peer:10", "fraction": 0, "jump": false])
+    handle("change", args: ["reading"])
+    expect(element("news_reading_pill").exists)
+    expect(state("readingRow") == 0)
+    set(reading: ["identity": "a1", "avatar": "peer:10", "fraction": 0.5, "jump": false])
+    handle("change", args: ["reading"])
+    expect(state("readingFraction") == 0.5)
+    expect(state("readingOrdinal") == 0)
+    set(reading: ["identity": "a2", "avatar": "peer:10", "fraction": 0, "jump": false])
+    handle("change", args: ["reading"])
+    expect(state("readingRow") == 2)
+    set(reading: ["identity": "c1", "avatar": "peer:30", "fraction": 0, "jump": false])
+    handle("change", args: ["reading"])
+    expect(state("readingOrdinal") == 3)
+    expect(state("readingRow") == 3)
+}
+
+test "the channel column shows a loading state while the feed is empty" {
+    set(width: 330, height: 800, data: ["mode": 0, "hasReader": true, "settingsInline": true, "readerMode": 1])
+    expect(element("channelsLoading").exists)
+}
+
+test "added sorts channels under time sections" {
+    set(width: 330, height: 800, page: 1, data: ["mode": 0, "hasReader": true, "settingsInline": true, "readerMode": 1, "now": 1000000, "tz": 0], rows1: [["key": 1, "kind": "post", "identity": "a1", "avatar": "peer:10", "name": "Alpha", "time": "5m", "date": 999700, "status": "", "statusIcon": ""], ["key": 2, "kind": "post", "identity": "b1", "avatar": "peer:20", "name": "Beta", "time": "1d", "date": 900000, "status": "", "statusIcon": ""]])
+    handle("change", args: ["data"])
+    expect(element("channel_h_now").exists)
+    expect(element("channel_h_yesterday").exists)
+}
+
+test "the pill sits exactly on the reading run's row while the fraction follows the post linearly" {
+    set(width: 330, height: 800, data: ["mode": 0, "hasReader": true, "settingsInline": true, "readerMode": 1], rows0: [["key": 1, "kind": "post", "identity": "a1", "avatar": "peer:10", "name": "Alpha", "time": "1h", "status": "", "statusIcon": ""], ["key": 2, "kind": "post", "identity": "b1", "avatar": "peer:20", "name": "Beta", "time": "1h", "status": "", "statusIcon": ""], ["key": 3, "kind": "post", "identity": "a2", "avatar": "peer:10", "name": "Alpha", "time": "1h", "status": "", "statusIcon": ""], ["key": 4, "kind": "post", "identity": "c1", "avatar": "peer:30", "name": "Gamma", "time": "1h", "status": "", "statusIcon": ""]])
+    handle("change", args: ["data"])
+    set(reading: ["identity": "a1", "avatar": "peer:10", "fraction": 0, "jump": false])
+    handle("change", args: ["reading"])
+    expect(element("news_reading_pill").frame.y == element("channel_r_a1").frame.y)
+    expect(element("news_reading_pill").frame.height == 46)
+    set(reading: ["identity": "a1", "avatar": "peer:10", "fraction": 0.5, "jump": false])
+    handle("change", args: ["reading"])
+    expect(element("news_reading_pill").frame.y == element("channel_r_a1").frame.y)
+    expect(state("readingFraction") == 0.5)
+    expect(state("readingJump") == false)
+    set(reading: ["identity": "b1", "avatar": "peer:20", "fraction": 0.5, "jump": false])
+    handle("change", args: ["reading"])
+    expect(state("readingRow") == 1)
+    expect(element("news_reading_pill").frame.y == element("channel_r_b1").frame.y)
+    set(reading: ["identity": "a2", "avatar": "peer:10", "fraction": 1, "jump": false])
+    handle("change", args: ["reading"])
+    expect(element("news_reading_pill").frame.y == element("channel_r_a2").frame.y)
+    expect(state("readingJump") == false)
+}
+
+test "a row click jumps to the run's first post and holds scroll updates until the jump lands" {
+    set(width: 330, height: 800, data: ["mode": 0, "hasReader": true, "settingsInline": true, "readerMode": 1], rows0: [["key": 1, "kind": "post", "identity": "a1", "avatar": "peer:10", "name": "Alpha", "time": "1h", "status": "", "statusIcon": ""], ["key": 2, "kind": "post", "identity": "b1", "avatar": "peer:20", "name": "Beta", "time": "1h", "status": "", "statusIcon": ""], ["key": 3, "kind": "post", "identity": "a2", "avatar": "peer:10", "name": "Alpha", "time": "1h", "status": "", "statusIcon": ""], ["key": 4, "kind": "post", "identity": "c1", "avatar": "peer:30", "name": "Gamma", "time": "1h", "status": "", "statusIcon": ""]])
+    handle("change", args: ["data"])
+    set(reading: ["identity": "a1", "avatar": "peer:10", "fraction": 0.5, "jump": false])
+    handle("change", args: ["reading"])
+    expect(state("readingJump") == false)
+    tap("channel_r_c1")
+    expectCall("newsHome.jumpToPost", args: ["c1"])
+    expect(state("readingJump") == true)
+    expect(state("jumpLock") == true)
+    expect(state("readingOrdinal") == 0)
+    set(reading: ["identity": "a1", "avatar": "peer:10", "fraction": 0.7, "jump": false])
+    handle("change", args: ["reading"])
+    expect(state("readingOrdinal") == 0)
+    expect(state("readingFraction") == 0.5)
+    set(reading: ["identity": "c1", "avatar": "peer:30", "fraction": 0, "jump": true])
+    handle("change", args: ["reading"])
+    expect(state("readingJump") == true)
+    expect(state("readingRow") == 3)
+    advance(700)
+    expect(state("jumpLock") == false)
+    expect(state("readingJump") == false)
+}
+
+test "a click on the current run re-focuses the post being read" {
+    set(width: 330, height: 800, data: ["mode": 0, "hasReader": true, "settingsInline": true, "readerMode": 1], rows0: [["key": 1, "kind": "post", "identity": "a1", "avatar": "peer:10", "name": "Alpha", "time": "1h", "status": "", "statusIcon": ""], ["key": 2, "kind": "post", "identity": "a2", "avatar": "peer:10", "name": "Alpha", "time": "1h", "status": "", "statusIcon": ""], ["key": 3, "kind": "post", "identity": "b1", "avatar": "peer:20", "name": "Beta", "time": "1h", "status": "", "statusIcon": ""]])
+    handle("change", args: ["data"])
+    set(reading: ["identity": "a1", "avatar": "peer:10", "fraction": 0.5, "jump": false])
+    handle("change", args: ["reading"])
+    tap("channel_r_a1")
+    expectCall("newsHome.jumpToPost", args: ["a1"])
+    set(reading: ["identity": "a2", "avatar": "peer:10", "fraction": 0.3, "jump": false])
+    handle("change", args: ["reading"])
+    expect(state("readingOrdinal") == 1)
+    advance(700)
+    tap("channel_r_a1")
+    expectCall("newsHome.jumpToPost", args: ["a2"])
+}
+
+test "a channel post request jumps straight to that post" {
+    set(width: 330, height: 800, data: ["mode": 0, "hasReader": true, "settingsInline": true, "readerMode": 1], rows0: [["key": 1, "kind": "post", "identity": "a1", "avatar": "peer:10", "name": "Alpha", "time": "1h", "status": "", "statusIcon": ""], ["key": 2, "kind": "post", "identity": "b1", "avatar": "peer:20", "name": "Beta", "time": "1h", "status": "", "statusIcon": ""], ["key": 3, "kind": "post", "identity": "a2", "avatar": "peer:10", "name": "Alpha", "time": "1h", "status": "", "statusIcon": ""]])
+    handle("change", args: ["data"])
+    set(reading: ["identity": "a1", "avatar": "peer:10", "fraction": 0.2, "jump": false])
+    handle("change", args: ["reading"])
+    handle("channelPost", args: [2])
+    expectCall("newsHome.jumpToPost", args: ["a2"])
+    expect(state("jumpLock") == true)
+}
+
+test "a reading position from another feed hides the pill instead of guessing a channel" {
+    set(width: 330, height: 800, data: ["mode": 0, "hasReader": true, "settingsInline": true, "readerMode": 1], rows0: [["key": 1, "kind": "post", "identity": "a1", "avatar": "peer:10", "name": "Alpha", "time": "1h", "status": "", "statusIcon": ""], ["key": 2, "kind": "post", "identity": "b1", "avatar": "peer:20", "name": "Beta", "time": "1h", "status": "", "statusIcon": ""], ["key": 3, "kind": "post", "identity": "a2", "avatar": "peer:10", "name": "Alpha", "time": "1h", "status": "", "statusIcon": ""], ["key": 4, "kind": "post", "identity": "c1", "avatar": "peer:30", "name": "Gamma", "time": "1h", "status": "", "statusIcon": ""]])
+    handle("change", args: ["data"])
+    set(reading: ["identity": "a1", "avatar": "peer:10", "fraction": 0, "jump": false])
+    handle("change", args: ["reading"])
+    expect(state("readingRow") == 0)
+    set(reading: ["identity": "other", "avatar": "peer:10", "fraction": 0, "jump": false])
+    handle("change", args: ["reading"])
+    expect(state("readingRow") == -1)
+}
+
+test "the channel list under the pill layer stays lazy and keeps its sticky section headers" {
+    set(width: 330, height: 500, page: 1, data: ["mode": 0, "hasReader": true, "settingsInline": true, "readerMode": 1, "now": 1000000, "tz": 0], rows1: [["key": 1, "kind": "post", "identity": "n1", "avatar": "peer:201", "name": "Now 1", "time": "1h", "date": 999899, "status": "", "statusIcon": ""], ["key": 2, "kind": "post", "identity": "n2", "avatar": "peer:202", "name": "Now 2", "time": "1h", "date": 999898, "status": "", "statusIcon": ""], ["key": 3, "kind": "post", "identity": "n3", "avatar": "peer:203", "name": "Now 3", "time": "1h", "date": 999897, "status": "", "statusIcon": ""], ["key": 4, "kind": "post", "identity": "n4", "avatar": "peer:204", "name": "Now 4", "time": "1h", "date": 999896, "status": "", "statusIcon": ""], ["key": 5, "kind": "post", "identity": "n5", "avatar": "peer:205", "name": "Now 5", "time": "1h", "date": 999895, "status": "", "statusIcon": ""], ["key": 6, "kind": "post", "identity": "n6", "avatar": "peer:206", "name": "Now 6", "time": "1h", "date": 999894, "status": "", "statusIcon": ""], ["key": 7, "kind": "post", "identity": "n7", "avatar": "peer:207", "name": "Now 7", "time": "1h", "date": 999893, "status": "", "statusIcon": ""], ["key": 8, "kind": "post", "identity": "n8", "avatar": "peer:208", "name": "Now 8", "time": "1h", "date": 999892, "status": "", "statusIcon": ""], ["key": 9, "kind": "post", "identity": "n9", "avatar": "peer:209", "name": "Now 9", "time": "1h", "date": 999891, "status": "", "statusIcon": ""], ["key": 10, "kind": "post", "identity": "n10", "avatar": "peer:210", "name": "Now 10", "time": "1h", "date": 999890, "status": "", "statusIcon": ""], ["key": 11, "kind": "post", "identity": "n11", "avatar": "peer:211", "name": "Now 11", "time": "1h", "date": 999889, "status": "", "statusIcon": ""], ["key": 12, "kind": "post", "identity": "n12", "avatar": "peer:212", "name": "Now 12", "time": "1h", "date": 999888, "status": "", "statusIcon": ""], ["key": 13, "kind": "post", "identity": "n13", "avatar": "peer:213", "name": "Now 13", "time": "1h", "date": 999887, "status": "", "statusIcon": ""], ["key": 14, "kind": "post", "identity": "n14", "avatar": "peer:214", "name": "Now 14", "time": "1h", "date": 999886, "status": "", "statusIcon": ""], ["key": 15, "kind": "post", "identity": "n15", "avatar": "peer:215", "name": "Now 15", "time": "1h", "date": 999885, "status": "", "statusIcon": ""], ["key": 101, "kind": "post", "identity": "y1", "avatar": "peer:401", "name": "Old 1", "time": "1h", "date": 899999, "status": "", "statusIcon": ""], ["key": 102, "kind": "post", "identity": "y2", "avatar": "peer:402", "name": "Old 2", "time": "1h", "date": 899998, "status": "", "statusIcon": ""], ["key": 103, "kind": "post", "identity": "y3", "avatar": "peer:403", "name": "Old 3", "time": "1h", "date": 899997, "status": "", "statusIcon": ""], ["key": 104, "kind": "post", "identity": "y4", "avatar": "peer:404", "name": "Old 4", "time": "1h", "date": 899996, "status": "", "statusIcon": ""], ["key": 105, "kind": "post", "identity": "y5", "avatar": "peer:405", "name": "Old 5", "time": "1h", "date": 899995, "status": "", "statusIcon": ""], ["key": 106, "kind": "post", "identity": "y6", "avatar": "peer:406", "name": "Old 6", "time": "1h", "date": 899994, "status": "", "statusIcon": ""], ["key": 107, "kind": "post", "identity": "y7", "avatar": "peer:407", "name": "Old 7", "time": "1h", "date": 899993, "status": "", "statusIcon": ""], ["key": 108, "kind": "post", "identity": "y8", "avatar": "peer:408", "name": "Old 8", "time": "1h", "date": 899992, "status": "", "statusIcon": ""], ["key": 109, "kind": "post", "identity": "y9", "avatar": "peer:409", "name": "Old 9", "time": "1h", "date": 899991, "status": "", "statusIcon": ""], ["key": 110, "kind": "post", "identity": "y10", "avatar": "peer:410", "name": "Old 10", "time": "1h", "date": 899990, "status": "", "statusIcon": ""], ["key": 111, "kind": "post", "identity": "y11", "avatar": "peer:411", "name": "Old 11", "time": "1h", "date": 899989, "status": "", "statusIcon": ""], ["key": 112, "kind": "post", "identity": "y12", "avatar": "peer:412", "name": "Old 12", "time": "1h", "date": 899988, "status": "", "statusIcon": ""], ["key": 113, "kind": "post", "identity": "y13", "avatar": "peer:413", "name": "Old 13", "time": "1h", "date": 899987, "status": "", "statusIcon": ""], ["key": 114, "kind": "post", "identity": "y14", "avatar": "peer:414", "name": "Old 14", "time": "1h", "date": 899986, "status": "", "statusIcon": ""], ["key": 115, "kind": "post", "identity": "y15", "avatar": "peer:415", "name": "Old 15", "time": "1h", "date": 899985, "status": "", "statusIcon": ""]])
+    handle("change", args: ["data"])
+    expect(element("channel_h_now").exists)
+    expect(!element("channel_r_y15").exists)
+    scroll(300, id: "channelsScroll")
+    expect(element("channel_h_now").frame.y == element("channelsScroll").frame.y + state("searchTop"))
+    expect(element("search").exists)
+    expect(element("channelsEdge").exists)
+}
+
+test "evicted home rows still list their runs and keep the reading position through header stubs" {
+    set(width: 330, height: 800, data: ["mode": 0, "hasReader": true, "settingsInline": true, "readerMode": 1], rows0: [["key": 1, "kind": "post", "identity": "a1", "avatar": "peer:10", "name": "Alpha", "time": "1h", "status": "", "statusIcon": ""], ["key": 2, "kind": "stub", "height": 300, "identity": "b1", "avatar": "peer:20", "name": "Beta", "time": "2h", "status": "", "statusIcon": ""], ["key": 3, "kind": "stub", "height": 300], ["key": 4, "kind": "stub", "height": 300, "identity": "c1", "avatar": "peer:30", "name": "Gamma", "time": "4h", "status": "", "statusIcon": ""]])
+    handle("change", args: ["data"])
+    expect(element("channel_r_a1").exists)
+    expect(element("channel_r_b1").exists)
+    expect(element("channel_r_c1").exists)
+    expect(count(state("channelList")) == 3)
+    set(reading: ["identity": "c1", "avatar": "peer:30", "fraction": 0, "jump": false])
+    handle("change", args: ["reading"])
+    expect(state("readingOrdinal") == 2)
+    expect(state("readingRow") == 2)
+}
+
+test "a prewarmed home builds the pages, the tabs and the search field in later idle steps" {
+    set(width: 330, height: 800, deferred: 3)
+    expect(element("title").exists)
+    expect(element("feedPages").exists)
+    expect(!element("pager").exists)
+    expect(!element("tabs").exists)
+    expect(!element("search").exists)
+    handle("warm", args: [2])
+    expect(element("pager").exists)
+    expect(element("page0").exists)
+    expect(element("page1").exists)
+    expect(!element("tabs").exists)
+    handle("warm", args: [1])
+    expect(element("tabs").exists)
+    expect(!element("search").exists)
+    handle("warm", args: [0])
+    expect(element("pager").exists)
+    expect(element("tabs").exists)
+    expect(element("search").exists)
+}
+
+test "the wide layout filters the channel list in place by name, each channel once, and shows no results with the duck" {
+    set(width: 330, height: 800, data: ["mode": 0, "hasReader": true, "settingsInline": true, "readerMode": 1], rows0: [["key": 1, "kind": "post", "identity": "a1", "avatar": "peer:10", "name": "Alpha News", "time": "1h", "status": "", "statusIcon": ""], ["key": 2, "kind": "post", "identity": "b1", "avatar": "peer:20", "name": "Beta", "time": "1h", "status": "", "statusIcon": ""], ["key": 3, "kind": "post", "identity": "a2", "avatar": "peer:10", "name": "Alpha News", "time": "1h", "status": "", "statusIcon": ""]])
+    handle("change", args: ["data"])
+    expect(element("pager").exists)
+    expect(element("channel_r_a1").exists)
+    expect(element("channel_r_a2").exists)
+    set(channelQuery: "alpha")
+    expect(element("channel_r_a1").exists)
+    expect(!element("channel_r_a2").exists)
+    expect(!element("channel_r_b1").exists)
+    expect(element("channels").exists)
+    expect(state("searchShown") == false)
+    set(channelQuery: "zzz")
+    expect(element("channelsNoResults").exists)
+    set(channelQuery: "")
+    expect(element("channel_r_b1").exists)
+}
+
+test "a snapped reading and a tab pick place the pill without animation" {
+    set(width: 330, height: 800, data: ["mode": 0, "hasReader": true, "settingsInline": true, "readerMode": 1], rows0: [["key": 1, "kind": "post", "identity": "a1", "avatar": "peer:10", "name": "Alpha", "time": "1h", "status": "", "statusIcon": ""], ["key": 2, "kind": "post", "identity": "b1", "avatar": "peer:20", "name": "Beta", "time": "1h", "status": "", "statusIcon": ""]])
+    handle("change", args: ["data"])
+    set(reading: ["identity": "b1", "avatar": "peer:20", "fraction": 0.3, "jump": false, "snap": true])
+    handle("change", args: ["reading"])
+    expect(state("readingSnap") == true)
+    expect(element("news_reading_pill").frame.y == element("channel_r_b1").frame.y)
+    set(reading: ["identity": "b1", "avatar": "peer:20", "fraction": 0.4, "jump": false])
+    handle("change", args: ["reading"])
+    expect(state("readingSnap") == false)
+    handle("pick", args: [1])
+    expect(state("readingSnap") == true)
+    expectCall("newsHome.selectTab", args: [1])
+}

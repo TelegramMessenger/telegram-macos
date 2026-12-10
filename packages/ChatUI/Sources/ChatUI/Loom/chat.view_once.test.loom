@@ -1,0 +1,52 @@
+test "missing media and an empty audio list use the video presentation" {
+    set(audioVoiceFlags: nil, incoming: true)
+    expect(element("media").frame.width == 250 && element("media").frame.height == 250)
+    expect(element("close").text == "Delete and Close")
+    set(audioVoiceFlags: [], incoming: false)
+    expect(element("media").frame.width == 250 && element("media").frame.height == 250)
+    expect(element("close").text == "Close")
+}
+
+test "music and round video use the video presentation" {
+    set(audioVoiceFlags: [false], incoming: true)
+    expect(element("media").frame.width == 250 && element("media").frame.height == 250)
+    expect(element("close").text == "Delete and Close")
+    set(audioVoiceFlags: [], incoming: false)
+    expect(element("media").frame.width == 250 && element("media").frame.height == 250)
+    expect(element("close").text == "Close")
+}
+
+test "one voice attribute and a voice attribute after other audio both use the voice presentation" {
+    set(audioVoiceFlags: [true], incoming: true)
+    expect(element("media").frame.width == 220 && element("media").frame.height == 60)
+    expect(element("close").text == "Delete and Close")
+    set(audioVoiceFlags: [false, true], incoming: false)
+    expect(element("media").frame.width == 220 && element("media").frame.height == 60)
+    expect(element("close").text == "Close")
+}
+
+test "opening consumes, the close pill stops, and playback finishes once" {
+    set(audioVoiceFlags: [false, true], incoming: false)
+    handle("appear")
+    expectCall("viewOnce.consume", args: [])
+    tap("close")
+    expectCall("viewOnce.stop", args: [])
+    handle("media", args: ["unknown"])
+    expectCall("viewOnce.dust", count: 0)
+    expectCall("ui.done", count: 0)
+    handle("media", args: ["finished"])
+    handle("close")
+    expectCall("viewOnce.dust", args: [])
+    expectCall("ui.done")
+}
+
+test "deleting the watched message closes the player once" {
+    set(exists: true)
+    expect(state("closing") == false)
+    set(exists: false)
+    handle("media", args: ["finished"])
+    expect(state("closing") == true)
+    expectCall("viewOnce.dust", args: [])
+    expectCall("ui.done")
+    expectCall("viewOnce.stop", count: 0)
+}

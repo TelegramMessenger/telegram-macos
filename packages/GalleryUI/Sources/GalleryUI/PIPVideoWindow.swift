@@ -2,7 +2,7 @@ import Cocoa
 import TGUIKit
 import AVKit
 import SwiftSignalKit
-import TelegramMedia
+import MediaPlayerCore
 import Postbox
 import TelegramCore
 import Localization
@@ -12,11 +12,10 @@ import TelegramUtils
 import ChatModeTypes
 import ChatHistoryModel
 import LocalAnimations
-import TelegramMediaUtils
-import AvatarUI
+import TelegramMediaImages
+import MediaFetchPolicy
+import MediaFileSaving
 import MessageUtils
-import InstantPageUI
-import SecureIdUtils
 import ColorPalette
 import InAppSettings
 import FoundationUtils

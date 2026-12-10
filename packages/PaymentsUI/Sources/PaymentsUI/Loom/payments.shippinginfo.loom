@@ -19,11 +19,32 @@ state email = nil
 state phone = nil
 state focus = ""
 state saveInfo = true
+state initial = nil from shippingInfo.initial()
 state countries = [] from shippingInfo.countries()
 state request = nil
 state validation = nil from shippingInfo.validate(request)
 state submission = 0
 state finished = false
+
+func initialField(requested, value) = requested ? (value ?? "") : nil
+
+func initialFocus(field) = field == "address" ? "address1" : (contains(["name", "email", "phone"], field) ? field : "")
+
+func countryTitle(id) = minBy(filter(countries, item => item.id == id), "title").title
+
+func startForm(model) {
+    let address = model.requested.address ? model.address : nil
+    address1 = initialField(model.requested.address, address.streetLine1)
+    address2 = address.streetLine2 ?? ""
+    city = address.city ?? ""
+    region = address.state ?? ""
+    country = address.countryIso2 ?? ""
+    postcode = address.postCode ?? ""
+    name = initialField(model.requested.name, model.name)
+    email = initialField(model.requested.email, model.email)
+    phone = initialField(model.requested.phone, model.phone)
+    focus = initialFocus(model.field)
+}
 
 func info() = [
     "address1": address1, "address2": address2, "city": city, "region": region, "country": country, "postcode": postcode,
@@ -75,7 +96,7 @@ on input(id, value) {
 
 on select(id) {
     if id == "country" && address1 != nil && !finished && count(countries) > 0 {
-        shippingInfo.pickCountry("countryPicked", l10n("CheckoutInfo.ShippingInfoCountry"), country, countries)
+        shippingInfo.pickCountry("countryPicked", l10n("CheckoutInfo.ShippingInfoCountry"), country, sortBy(countries, "title"))
     }
 }
 
@@ -129,6 +150,9 @@ on primary() {
 }
 
 on change(slot) {
+    if slot == "initial" && initial != nil {
+        startForm(initial)
+    }
     if slot == "validation" && request != nil && validation.id == request.id {
         let response = validation
         request = nil
@@ -183,7 +207,7 @@ Screen {
             RowSeparator()
             ShippingField(text: $region, id: "region", label: l10n("CheckoutInfo.ShippingInfoState"), placeholder: l10n("CheckoutInfo.ShippingInfoStatePlaceholder"))
             RowSeparator()
-            ShippingCountry(label: l10n("CheckoutInfo.ShippingInfoCountry"), value: find(countries, item => item.id == country).title)
+            ShippingCountry(label: l10n("CheckoutInfo.ShippingInfoCountry"), value: countryTitle(country))
             RowSeparator()
             ShippingField(text: $postcode, id: "postcode", label: l10n("CheckoutInfo.ShippingInfoPostcode"), placeholder: l10n("CheckoutInfo.ShippingInfoPostcodePlaceholder"))
         }

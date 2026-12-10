@@ -122,7 +122,7 @@ component SplitProgressBar(percent, leftText, rightText, width, trackColor, labe
                 }.pixelCenter("round").padding(h: 10).frame(width: barW, height: 30)
             }.frame(width: fillW, height: 30).clip()
         }.frame(width: barW, height: 30).cornerRadius(10, curve: "continuous").clip()
-    }.padding(h: 20).fillWidth().accessibility(label, role: "staticText", value: value)
+    }.padding(h: pageInset).fillWidth().accessibility(label, role: "staticText", value: value)
 }
 
 component LimitedInventoryLabel(text, fill) {
@@ -336,7 +336,7 @@ Screen {
                 )
             }
             Text(spans: giftPreview.upgradeInfoSpans(l10n("Gift.Send.Upgrade.Info", live.upgradeMarker), live.peerTitle)).font(.caption)
-                .padding(leading: 34, top: 9, bottom: 2, trailing: 20)
+                .padding(leading: headerInset, top: 9, bottom: 2, trailing: pageInset)
                 .onLink { emit("link", url) }
                 .id("upgradeInfo")
         }
@@ -370,7 +370,7 @@ Screen {
             let bidders = l10n("Star.Auction.Preview.TopBidders_other", live.auctionDropSize)
             let dropped = l10n("Star.Auction.Preview.GiftsDroppedInfo_other", live.auction.giftsLeft, bidders)
             Text(spans: giftPreview.auctionDroppedSpans(dropped + " [" + l10n("Star.Auction.PreviewSend.LearnMore") + "]()"))
-                .padding(leading: 34, top: 9, bottom: 2, trailing: 20)
+                .padding(leading: headerInset, top: 9, bottom: 2, trailing: pageInset)
                 .onLink { emit("link", url) }
                 .id("auctionDroppedInfo")
         }
@@ -387,7 +387,7 @@ Screen {
             }
             if live.starsBalance != nil {
                 Text(spans: giftPreview.balanceSpans(l10n("Gift.Premium.YourBalance", "🤡 " + balanceText(live.balanceTotal))))
-                    .padding(leading: 34, top: 9, bottom: 2, trailing: 20)
+                    .padding(leading: headerInset, top: 9, bottom: 2, trailing: pageInset)
                     .onLink { emit("link", url) }
                     .id("balanceInfo")
             }

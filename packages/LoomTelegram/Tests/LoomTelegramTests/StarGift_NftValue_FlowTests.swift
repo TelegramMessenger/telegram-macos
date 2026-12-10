@@ -15,13 +15,24 @@ final class StarGift_NftValue_FlowTests: XCTestCase {
     ]
 
     private let fragmentURL = "https://fragment.com/gifts"
+    private final class ListingEnvironment: LoomEnvironment {
+        func localized(_ key: String) -> String {
+            switch key {
+            case "StarGift.Value.Listing.Telegram": return "%d listed 🤡\u{FE0F} %@ and 🤡"
+            case "StarGift.Value.Listing.Fragment": return "View %d on Fragment 🤡\u{FE0F}"
+            default: return key
+            }
+        }
+    }
+
     private let base: [String: Value] = [
         "ready": true, "title": "Desk Calendar", "number": 234,
         "valueIsAverage": false, "isLastSaleOnFragment": false,
         "value": 3280, "currency": "USD", "initialSaleDate": "January 1, 2025", "initialSaleStars": 100,
         "initialSalePrice": 820, "lastSaleDate": "October 1, 2025", "lastSalePrice": 3280,
         "averagePrice": 2800, "floorPrice": 2500, "listedCount": 12, "fragmentListedCount": 3,
-        "fragmentListedUrl": "https://fragment.com/gifts", "baseSticker": "sticker:1", "modelSticker": "sticker:2",
+        "fragmentListedUrl": "https://fragment.com/gifts", "restrictGiftResaleToStars": false,
+        "baseSticker": "sticker:1", "modelSticker": "sticker:2",
     ]
 
     private func run(_ overrides: [String: Value] = [:], steps: (LoomRuntime) throws -> Void) throws -> [String] {
@@ -32,13 +43,8 @@ final class StarGift_NftValue_FlowTests: XCTestCase {
             update(state)
             return {}
         }
-        libraries.implement("starGiftNftValue.labelWidth") { args in
-            XCTAssertTrue(args.first?.asList?.contains("StarGift.Value.InitialSale") == true)
-            return .int(86)
-        }
-        libraries.implement("starGiftNftValue.listingSpans") { args in
-            XCTAssertEqual(args[2], "sticker:1")
-            return .list([.record(["text": args[0], "link": args[1]])])
+        libraries.implement("starGiftNftValue.measureLabel") { args in
+            args[0] == "StarGift.Value.InitialSale" ? .double(86) : .double(70)
         }
         libraries.implement("format.currency") { args in
             XCTAssertEqual(args[1], "USD")
@@ -64,7 +70,7 @@ final class StarGift_NftValue_FlowTests: XCTestCase {
         let document = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
         XCTAssertEqual(document.meta["header"], false)
         XCTAssertEqual(document.meta["analytics"], "gifts.value")
-        let runtime = LoomRuntime(document: document, libraries: libraries, trust: .app)
+        let runtime = LoomRuntime(document: document, environment: ListingEnvironment(), libraries: libraries, trust: .app)
         runtime.activateSources()
         _ = runtime.flush()
         try steps(runtime)
@@ -95,6 +101,14 @@ final class StarGift_NftValue_FlowTests: XCTestCase {
             XCTAssertEqual(element("last_price_badge", in: runtime.root)?.style.text, "+300%")
             XCTAssertEqual(element("minimum_price_value", in: runtime.root)?.style.text, "$25.00")
             XCTAssertNil(element("average_price", in: runtime.root))
+            XCTAssertEqual(element("telegram_listing", in: runtime.root)?.style.spans.asList, [
+                ["text": "12 listed 🤡\u{FE0F} ", "link": "telegram", "color": "accent"],
+                ["text": "🤡", "emoji": "sticker:1", "link": "telegram", "size": 13],
+                ["text": " and 🤡", "link": "telegram", "color": "accent"],
+            ])
+            XCTAssertEqual(element("fragment_listing", in: runtime.root)?.style.spans.asList, [
+                ["text": "View 3 on Fragment 🤡\u{FE0F}", "link": .string(fragmentURL), "color": "accent"],
+            ])
             try openListing("fragment_listing", in: runtime)
             try openListing("telegram_listing", in: runtime)
         }
@@ -102,13 +116,15 @@ final class StarGift_NftValue_FlowTests: XCTestCase {
     }
 
     func testAverageUsesBaseStickerAndCanDismiss() throws {
-        let calls = try run(["valueIsAverage": true, "value": 2800]) { runtime in
+        let calls = try run(["valueIsAverage": true, "value": 2800, "restrictGiftResaleToStars": true]) { runtime in
             XCTAssertEqual(element("gift_sticker", in: runtime.root)?.style.image, "sticker:1")
             XCTAssertEqual(element("valuation", in: runtime.root)?.style.text, "$28.00")
             XCTAssertEqual(element("average_price_badge", in: runtime.root)?.style.text, "?")
             XCTAssertEqual(element("average_price_value", in: runtime.root)?.style.text, "$28.00")
             XCTAssertNotNil(element("last_sale", in: runtime.root))
             XCTAssertNil(element("last_price", in: runtime.root))
+            XCTAssertNotNil(element("telegram_listing", in: runtime.root))
+            XCTAssertNil(element("fragment_listing", in: runtime.root))
             let close = try XCTUnwrap(element("close", in: runtime.root))
             runtime.perform(action: try XCTUnwrap(close.style.onTap), on: close)
         }

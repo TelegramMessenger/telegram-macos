@@ -1,0 +1,44 @@
+test "without Premium and without tags the Unlock chip is first" {
+    fixture("empty-free")
+    expect(element("unlock").text == "Unlock")
+    expect(element("unlock").frame == ["x": 5.0, "y": 7.0, "width": 88.0, "height": 26.0])
+    expect(!element("premium").exists)
+    tap("unlock")
+    expectCall("chatHeader.unlockSearchTags", args: [""])
+}
+
+test "with Premium and without tags the localized entry opens the Premium screen" {
+    fixture("empty-premium")
+    expect(!element("unlock").exists)
+    expect(element("premium").text == "Add Tags to your Saved Messages")
+    expect(element("premium").frame == ["x": 0.0, "y": 0.0, "width": 900.0, "height": 40.0])
+    tap("premium")
+    expectCall("chatHeader.searchTagsPremium", args: [""])
+}
+
+test "a free account can open the tag menu and cannot select a tag" {
+    fixture("one-free")
+    expect(element("unlock").frame.x == 5 && element("tag.44").frame.x == 103)
+    expect(element("tag.44").text == "Work with a long title 12345")
+    expect(!element("premium").exists)
+    tap("tag.44")
+    menu("tag.44")
+    expectCall("chatHeader.selectSearchTag", count: 0)
+    expectCall("chatHeader.searchTagMenu", args: ["", "44"])
+}
+
+test "many tags retain incoming order and exact tag action IDs" {
+    fixture("many-rtl")
+    expect(!element("unlock").exists && !element("premium").exists)
+    expect(element("tag.44").frame.x == 5 && element("tag.44").text == "Work with a long title 12345")
+    expect(element("tag.91").frame.x == 227 && element("tag.91").text == "")
+    expect(element("tag.5").frame.x == 272 && element("tag.5").text == "")
+    expect(element("tag.10").frame.x == 312 && element("tag.10").text == "علامة 2")
+    expect(element("tag.11").frame.x == 403 && element("tag.11").text == "1")
+    tap("tag.10")
+    tap("tag.44")
+    menu("tag.5")
+    expectCall("chatHeader.selectSearchTag", args: ["", "10"])
+    expectCall("chatHeader.selectSearchTag", args: ["", "44"])
+    expectCall("chatHeader.searchTagMenu", args: ["", "5"])
+}

@@ -1,4 +1,3 @@
-import ChatUI
 import Cocoa
 import InlineStickerLayer
 import Postbox

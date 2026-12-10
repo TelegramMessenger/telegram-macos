@@ -1,17 +1,21 @@
+meta presentation = "modal"
+meta titleState = "heading"
+meta closeButton = true
+meta button = "Plugins.UseUpdate"
+meta width = 380
+
 state heading = ""
 state detail = ""
-state changesTitle = "Show Changes"
-state switchTitle = "Use New Version"
-state keepTitle = "Keep Editing"
 
-VStack(spacing: 12, alignment: .leading) {
-    Text(heading).font(size: 17, weight: .semibold).color(.text).fillWidth().id("heading")
-    Text(detail).font(size: 13).color(.secondary).fillWidth().id("detail")
-    Spacer()
-    HStack(spacing: 10) {
-        Button(changesTitle) { emit("changes") }.id("changes")
-        Spacer()
-        Button(switchTitle) { emit("switch") }.id("switch")
-        Button(keepTitle) { emit("keep") }.id("keep")
-    }.fillWidth()
-}.padding(20).fillWidth().fillHeight().background(.background)
+on primary() { emit("switch") }
+
+Screen {
+    Text(detail).font(.body).color(.text).textAlign(.center).padding(h: pageInset, top: 4).fillWidth().id("detail")
+    SectionGap()
+    Card {
+        ActionRow(title: l10n("Plugins.ShowChanges"), id: "changes", color: "accent").onTap { emit("changes") }
+        RowSeparator()
+        ActionRow(title: l10n("Plugins.KeepEditing"), id: "keep", color: "accent").onTap { emit("keep") }
+    }
+    SectionGap()
+}

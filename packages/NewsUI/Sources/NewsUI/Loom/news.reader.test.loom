@@ -1,0 +1,287 @@
+test "centers the wide reader and opens a post reached by scrolling" {
+    expect(element("feed0").frame.x == 130)
+    expect(element("feed0").frame.width == 640)
+    expect(element("feed0").frame.y == 92)
+    set(rows: [
+        ["key": 1, "kind": "post", "mode": "expanded", "height": 2600, "x": ["nameH": 18, "columnW": 526]],
+        ["key": 28, "kind": "post", "mode": "expanded", "height": 400, "x": ["nameH": 18, "columnW": 526]]
+    ])
+    expect(!element("news_row_28").exists)
+    handle("focusPost", args: [28])
+    advance(500)
+    expect(element("news_row_28").visible)
+    tap("news_row_28", x: 120, y: 20)
+    expectCall("newsList.open", args: [28])
+}
+
+test "fits a narrow pane" {
+    scenario("narrow")
+    expect(element("feed0").frame.x == 0)
+    expect(element("feed0").frame.width == 380)
+}
+
+test "shows the list's New posts pill and pull-to-refresh drop inside the card" {
+    expect(!element("news_pill0").exists)
+    expect(!element("news_refresh_drop0").exists)
+    set(pill: ["unreadAbove": 3, "phase": "idle", "animated": false])
+    expect(element("news_pill0").exists)
+    expect(element("news_pill0").frame.y == 100)
+    expect(element("news_pill0").frame.x > 150 && element("news_pill0").frame.x + element("news_pill0").frame.width < 750)
+    tap("news_pill0")
+    expectCall("newsList.openNewPosts", args: [0])
+    set(pill: ["unreadAbove": 3, "phase": "pull", "animated": false])
+    set(refresh: ["phase": "pull", "gap": 6, "threshold": 13.5, "at": 0, "bob": false, "wobble": false])
+    expect(!element("news_pill0").exists)
+    expect(element("news_refresh_drop0").exists)
+    set(refresh: ["phase": "loading", "gap": 0, "threshold": 13.5, "at": 0, "bob": false, "wobble": false])
+    expect(element("news_refresh_drop0").exists)
+    set(refresh: ["phase": "idle", "gap": 0, "threshold": 13.5, "at": 0, "bob": false, "wobble": false])
+    expect(!element("news_refresh_drop0").exists)
+}
+
+test "has the list's search field, display mode switch and For you / Added tabs" {
+    expect(element("readerSearch").exists)
+    expect(element("readerTabs").frame.y == 50)
+    expect(element("readerSearch").frame.x + element("readerSearch").frame.width == element("feed0").frame.x + element("feed0").frame.width)
+    select("readerTabs", 1)
+    expectCall("newsHome.selectTab", args: [1])
+    expect(state("mode") == 1)
+    tap("readerMode")
+    expectCall("newsHome.setMode", args: [0])
+    expect(state("mode") == 0)
+    set(feed: 2)
+    expect(element("readerTabs").disabled)
+}
+
+test "collapses a long post behind Show more and expands it through the feed" {
+    set(rows: [
+        ["key": 5, "kind": "post", "mode": "expanded", "height": 200, "x": ["nameH": 18, "columnW": 526, "body": ["source": "news-body:5", "w": 526, "h": 60, "y": 34], "hasMore": true, "moreTitle": "Show more", "moreY": 98, "moreClip": 26]]
+    ])
+    expect(element("news_post_more_title_5").exists)
+    expect(element("news_post_more_title_5").frame.y > element("news_post_body_5").frame.y + 59)
+    tap("news_post_more_title_5")
+    expectCall("newsList.open", args: [5])
+    set(rows: [
+        ["key": 5, "kind": "post", "mode": "expanded", "height": 400, "x": ["nameH": 18, "columnW": 526, "body": ["source": "news-body:5", "w": 526, "h": 300, "y": 34], "hasMore": false, "moreTitle": "Show more", "moreY": 0, "moreClip": 0]]
+    ])
+    expect(!element("news_post_more_title_5").exists)
+    expect(element("news_post_body_5").frame.height == 300)
+}
+
+test "draws the post body as text clipped to the collapsed height and grows it when expanded" {
+    set(rows: [
+        ["key": 5, "kind": "post", "mode": "expanded", "height": 200, "x": ["nameH": 18, "columnW": 526, "body": ["s": [["text": "Mars rover finds water"]], "tx": 0, "ty": 4, "w": 526, "h": 60, "y": 34], "hasMore": true, "moreTitle": "Show more", "moreY": 98, "moreClip": 26]]
+    ])
+    expect(element("news_post_body_text_5").exists)
+    expect(element("news_post_body_5").frame.height == 60)
+    expect(element("news_post_body_text_5").frame.y == element("news_post_body_5").frame.y + 4)
+    expect(element("news_post_more_title_5").frame.y > element("news_post_body_5").frame.y + 59)
+    tap("news_post_more_title_5")
+    expectCall("newsList.open", args: [5])
+    set(rows: [
+        ["key": 5, "kind": "post", "mode": "expanded", "height": 400, "x": ["nameH": 18, "columnW": 526, "body": ["s": [["text": "Mars rover finds water"]], "tx": 0, "ty": 4, "w": 526, "h": 300, "y": 34], "hasMore": false, "moreTitle": "Show more", "moreY": 0, "moreClip": 0]]
+    ])
+    expect(!element("news_post_more_title_5").exists)
+    expect(element("news_post_body_5").frame.height == 300)
+    expect(element("news_post_body_text_5").exists)
+}
+
+test "an unfocused or empty search never starts search mode; typing while focused does" {
+    type("readerSearch", "m")
+    expectCall("newsHome.search", args: ["m"])
+    expectCall("newsHome.searchState", args: [true, true], count: 0)
+    set(searchFocused: true, query: "")
+    type("readerSearch", "mars")
+    expectCall("newsHome.searchState", args: [true, true])
+}
+
+test "a right-to-left drag shrinks the post toward the panel and commits Not interested past the threshold" {
+    set(rows: [
+        ["key": 9, "kind": "post", "mode": "expanded", "height": 400, "leading": [], "trailing": [["id": "swipeNotInterested"]], "x": ["nameH": 18, "columnW": 526, "bar": ["share": true, "feedback": true, "liked": false, "motion": true]]]
+    ])
+    handle("newsDrag", args: [9, "began", -0.02, 0, -12])
+    handle("newsDrag", args: [9, "changed", -0.1, 0, -60])
+    expect(element("news_post_drag_card_9").exists)
+    expect(element("news_post_block_9").frame.height < 394)
+    handle("newsDrag", args: [9, "ended", -0.05, 100, -30])
+    expectCall("newsList.swipe", args: [9, "swipeNotInterested"], count: 0)
+    expect(state("drag") == nil)
+    handle("newsDrag", args: [9, "began", -0.02, 0, -12])
+    handle("newsDrag", args: [9, "ended", -0.16, 0, -96])
+    expectCall("newsList.swipe", args: [9, "swipeNotInterested"])
+}
+
+test "a left-to-right flick on a reader post does nothing and a right drag on the panel undoes" {
+    set(rows: [
+        ["key": 9, "kind": "post", "mode": "expanded", "height": 400, "leading": [], "trailing": [["id": "swipeNotInterested"]], "x": ["nameH": 18, "columnW": 526, "bar": ["share": true, "feedback": true, "liked": false, "motion": true]]]
+    ])
+    handle("newsDrag", args: [9, "began", 0.02, 0, 12])
+    handle("newsDrag", args: [9, "changed", 0.05, 0, 30])
+    expect(!element("news_post_drag_card_9").exists)
+    handle("newsDrag", args: [9, "ended", 0.05, 900, 30])
+    expectCall("newsList.swipe", args: [9, "swipeInteresting"], count: 0)
+    expect(state("drag") == nil)
+    handle("newsPanelDrag", args: [12, "began", 0.02, 0, 12])
+    handle("newsPanelDrag", args: [12, "ended", 0.2, 0, 120])
+    advance(300)
+    expectCall("newsList.feedback", args: [12, "undoMorph"])
+}
+
+test "undo plays the hide morph in reverse: the panel scrubs into its post and commits or springs back" {
+    set(rows: [
+        ["key": 31, "kind": "feedback", "phase": "asking", "title": "Post hidden", "undo": "Undo", "choices": [], "confirmation": "", "fading": false, "appearAt": 0, "doneAt": 0, "fadeAt": 0, "motion": ["appear": ["opacity": [], "scale": [], "times": [], "duration": 0], "out": ["opacity": [], "times": [], "duration": 0], "in": ["opacity": [], "scale": [], "times": [], "duration": 0], "pop": ["scale": [], "times": [], "duration": 0], "fade": 0.16, "appearDelay": 0], "cardMatch": "news_card_p", "slim": false, "post": ["key": 30, "kind": "post", "mode": "expanded", "height": 400, "reader": true, "cardMatch": "news_card_p", "leading": [], "trailing": [], "x": ["nameH": 18, "columnW": 526]]]
+    ])
+    expect(element("news_feedback_card_31").exists)
+    expect(!element("news_feedback_restore_31").exists)
+    handle("newsPanelDrag", args: [31, "began", 0.02, 0, 10])
+    handle("newsPanelDrag", args: [31, "changed", 0.1, 0, 60])
+    expect(element("news_feedback_restore_31").exists)
+    expect(!element("news_feedback_card_31").exists)
+    expect(element("news_feedback_restore_31").frame.height > 138 && element("news_feedback_restore_31").frame.height < 400)
+    handle("newsPanelDrag", args: [31, "ended", 0.1, 0, 60])
+    advance(400)
+    expect(element("news_feedback_card_31").exists)
+    tap("news_feedback_undo_31")
+    expect(element("news_feedback_restore_31").exists)
+    advance(400)
+    expectCall("newsList.feedback", args: [31, "undoMorph"])
+}
+
+test "draws a link preview from its parts and opens the anchor under the click" {
+    set(rows: [
+        ["key": 5, "kind": "post", "mode": "expanded", "height": 300, "x": ["nameH": 18, "columnW": 526, "hasMore": false, "moreTitle": "Show more", "moreY": 0, "moreClip": 0,
+          "preview": ["parts": [["s": [["text": "Example Domain"]], "x": 10, "y": 6]], "under": [["k": "rb", "i": "webpageBox", "x": 0, "y": 0, "w": 300, "h": 80, "c": "#3478f61a", "r": 4, "bn": "", "bx": 0, "by": 0, "bbw": 3, "bbh": 80]],
+                      "over": [], "anchors": [["id": "webpage", "x": 0, "y": 0, "w": 300, "h": 80]], "ox": 0, "oy": 11, "y": 34, "w": 526, "h": 97]]]
+    ])
+    expect(element("news_post_preview_text_5_0").exists)
+    tap("news_post_preview_5")
+    expectCall("newsList.menuPick", args: [5, "preview:webpage"])
+}
+
+test "a paid star chip sends a star through the feed even when reactions are closed" {
+    set(rows: [
+        ["key": 5, "kind": "post", "mode": "expanded", "height": 300, "x": ["nameH": 18, "columnW": 526, "hasMore": false, "moreTitle": "Show more", "moreY": 0, "moreClip": 0,
+          "reactions": ["y": 40, "chips": [["id": "s", "count": "12", "chosen": false, "w": 60, "h": 28, "stars": true, "starIcon": "icon.newsReactionStar", "chipBg": "#ffc00033", "chipFg": "#ffc000", "selection": "#ffc000"]],
+                        "canReact": false, "canAdd": false, "add": [], "motion": false]]]
+    ])
+    tap("news_reaction_5_s")
+    expectCall("newsList.menuPick", args: [5, "stars:send"])
+}
+
+test "For you and Added are two pages; a tab tap slides to the other page when it already has rows" {
+    expect(element("feed0").exists)
+    expect(element("feed1").exists)
+    expect(element("feed1").frame.x == element("feed0").frame.x)
+    expect(element("feed1").frame.width == element("feed0").frame.width)
+    expect(state("shownPage") == 0)
+    expect(!element("readerPage0").disabled)
+    expect(element("readerPage1").disabled)
+    set(rows1: [["key": 131073, "kind": "post", "mode": "expanded", "height": 400, "x": ["nameH": 18, "columnW": 526]]])
+    select("readerTabs", 1)
+    expectCall("newsHome.selectTab", args: [1])
+    expect(state("shownPage") == 1)
+    expect(state("sliding") == true)
+    expect(element("readerPage0").disabled)
+    expect(!element("readerPage1").disabled)
+    advance(500)
+    expect(state("sliding") == false)
+    handle("showFeedPage", args: [1, false])
+    expect(state("tabChoice") == nil)
+    expect(state("feedPage") == 1)
+    expect(state("shownPage") == 1)
+    expect(state("sliding") == false)
+}
+
+test "a tap on a page without rows waits for the host and slides when it reports the page" {
+    select("readerTabs", 1)
+    expectCall("newsHome.selectTab", args: [1])
+    expect(state("shownPage") == 0)
+    expect(state("sliding") == false)
+    expect(state("tabChoice") == 1)
+    handle("showFeedPage", args: [1, true])
+    expect(state("shownPage") == 1)
+    expect(state("sliding") == true)
+    expect(state("tabChoice") == nil)
+    advance(500)
+    handle("showFeedPage", args: [0, true])
+    expect(state("shownPage") == 0)
+    expect(state("sliding") == true)
+}
+
+test "a quick second tap keeps the latest choice until the host reports it" {
+    set(rows1: [["key": 131073, "kind": "post", "mode": "expanded", "height": 400, "x": ["nameH": 18, "columnW": 526]]])
+    set(rows: [["key": 1, "kind": "post", "mode": "expanded", "height": 400, "x": ["nameH": 18, "columnW": 526]]])
+    select("readerTabs", 1)
+    select("readerTabs", 0)
+    expect(state("shownPage") == 0)
+    handle("showFeedPage", args: [1, true])
+    expect(state("tabChoice") == 0)
+    expect(state("shownPage") == 0)
+    handle("showFeedPage", args: [0, true])
+    expect(state("tabChoice") == nil)
+    expect(state("shownPage") == 0)
+}
+
+test "search results stay on the host's page and Reduce motion swaps without a slide" {
+    set(feed: 2)
+    handle("showFeedPage", args: [1, true])
+    expect(state("shownPage") == 1)
+    advance(500)
+    set(feed: 0, reduceMotion: true)
+    handle("showFeedPage", args: [0, true])
+    expect(state("shownPage") == 0)
+    expect(state("sliding") == false)
+}
+
+test "a long channel name truncates before the post time in the header" {
+    set(rows: [
+        ["key": 5, "kind": "post", "mode": "expanded", "height": 120, "time": "59m",
+         "name": "A very long channel name that keeps going and going well past the width of the reader column",
+         "x": ["nameH": 18, "columnW": 300, "hasMore": false, "moreTitle": "", "moreY": 0, "moreClip": 0]]
+    ])
+    expect(element("news_post_name_5").frame.width < 300)
+    expect(element("news_post_time_5").frame.width > 0)
+    expect(element("news_post_time_5").frame.x + element("news_post_time_5").frame.width <= element("news_post_name_5").frame.x + 301)
+}
+
+test "a released post keeps its height and draws a quiet placeholder for its text" {
+    set(rows: [
+        ["key": 5, "kind": "post", "mode": "expanded", "height": 200, "text": [], "textPH": 40,
+         "x": ["nameH": 18, "columnW": 526, "body": ["ph": true, "y": 34, "w": 526, "h": 60], "preview": ["ph": true, "y": 100, "w": 526, "h": 80], "hasMore": false, "moreTitle": "", "moreY": 0, "moreClip": 0]]
+    ])
+    expect(element("news_post_body_5").exists)
+    expect(element("news_post_body_5").frame.height == 60)
+    expect(element("news_post_preview_5").exists)
+    expect(!element("news_post_body_text_5").exists)
+}
+
+test "a post the reader lands on gets the sweeping wave, the wash and the glowing border run instead of the fresh lens" {
+    set(rows: [
+        ["key": 9, "kind": "post", "mode": "expanded", "height": 400, "width": 616, "leading": [], "trailing": [["id": "swipeNotInterested"]], "fresh": ["at": 0, "delay": 0.14, "top": 14, "bottom": 14, "firstInset": 3, "lastInset": 3, "kind": "landing"], "x": ["nameH": 18, "columnW": 526, "bar": ["share": true, "feedback": true, "liked": false, "motion": true]]]
+    ])
+    expect(element("news_post_landing_wash_9").exists)
+    expect(element("news_post_landing_wave_9").exists)
+    expect(element("news_post_landing_border_9").exists)
+    expect(element("news_post_landing_comet_9").exists)
+    expect(element("news_post_landing_9").frame.height == 394)
+    expect(element("news_post_landing_border_9").frame.width == 600)
+    expect(!element("news_post_fresh_9").exists)
+}
+
+test "with reduced motion a landed post only fades the wash and the border in and out" {
+    set(rows: [
+        ["key": 9, "kind": "post", "mode": "expanded", "height": 400, "width": 616, "leading": [], "trailing": [["id": "swipeNotInterested"]], "fresh": ["at": 0, "delay": 0.14, "top": 14, "bottom": 14, "firstInset": 3, "lastInset": 3, "kind": "landing"], "x": ["nameH": 18, "columnW": 526, "bar": ["share": true, "feedback": true, "liked": false, "motion": false]]]
+    ])
+    expect(element("news_post_landing_wash_9").exists)
+    expect(element("news_post_landing_border_9").exists)
+    expect(!element("news_post_landing_wave_9").exists)
+    expect(!element("news_post_landing_comet_9").exists)
+}
+
+test "a fresh post that is not a landing keeps the lens and gets no landing wave" {
+    set(rows: [
+        ["key": 9, "kind": "post", "mode": "expanded", "height": 400, "width": 616, "leading": [], "trailing": [["id": "swipeNotInterested"]], "fresh": ["at": 0, "delay": 0.14, "top": 14, "bottom": 14, "firstInset": 3, "lastInset": 3, "kind": "fresh"], "x": ["nameH": 18, "columnW": 526, "bar": ["share": true, "feedback": true, "liked": false, "motion": true]]]
+    ])
+    expect(!element("news_post_landing_9").exists)
+    expect(element("news_post_fresh_9").exists)
+}

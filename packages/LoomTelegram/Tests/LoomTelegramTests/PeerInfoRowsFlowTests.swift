@@ -1953,13 +1953,17 @@ final class PeerInfoRowsFlowTests: XCTestCase {
 
     func testValueRowsWithoutLinksSelectTheWholeValueOnDoubleClick() throws {
         let runtime = try runtime([
-            row(0, ["selectAll": .bool(true)]),
-            row(1, ["label": "bio", "selectAll": .bool(false), "border": .bool(false)]),
+            row(0, ["selectable": .null, "isTextSelectable": true, "canCopy": true, "selectAll": true]),
+            row(1, ["selectable": .null, "isTextSelectable": true, "canCopy": true, "label": "bio", "selectAll": false]),
+            row(2, ["selectable": .null, "isTextSelectable": true, "canCopy": false]),
+            row(3, ["selectable": .null, "isTextSelectable": false, "canCopy": true, "border": false]),
         ])
         let phone = try XCTUnwrap(descendant(try XCTUnwrap(element(runtime, "r0"))) { $0.style.selectable })
         let bio = try XCTUnwrap(descendant(try XCTUnwrap(element(runtime, "r1"))) { $0.style.selectable })
         XCTAssertTrue(phone.style.selectWhole)
         XCTAssertFalse(bio.style.selectWhole)
+        XCTAssertFalse(try XCTUnwrap(element(runtime, "value:r2")).style.selectable)
+        XCTAssertFalse(try XCTUnwrap(element(runtime, "value:r3")).style.selectable)
     }
 
     func testBirthdayKeepsSelectableDateAndSeparateGiftAccessibility() throws {

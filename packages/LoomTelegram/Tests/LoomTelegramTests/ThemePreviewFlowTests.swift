@@ -49,8 +49,10 @@ final class ThemePreviewFlowTests: XCTestCase {
         }
 
         static let wallpaperState = Value.record([
-            "bubbles": .record(["colors": .list([.string("#112233"), .string("#445566")]), "rotation": .int(45), "pattern": .string("theme-preview:pattern:1"), "intensity": .int(40)]),
-            "list": .record(["colors": .list([.string("#778899")]), "rotation": .int(0), "pattern": .string(""), "intensity": .int(50)]),
+            "colors": .list([.int(0x112233), .int(0x445566)]),
+            "rotation": .int(45),
+            "hasPattern": .bool(true),
+            "intensity": .int(40),
         ])
 
         func wallpaper() -> LoomRecord? {
@@ -62,8 +64,16 @@ final class ThemePreviewFlowTests: XCTestCase {
             return fields
         }
 
-        func publish(_ status: String, slug: String = "") {
-            update?(.record(["status": .string(status), "bubbles": .string("theme-preview:bubbles:\(status)"), "list": .string("theme-preview:list:\(status)"), "wallpaper": Self.wallpaperState, "slug": .string(slug), "glass": .bool(true)]))
+        func publish(_ status: String, slug: String = "", revision: Int = 1) {
+            update?(.record([
+                "status": .string(status),
+                "imagePrefix": .string("theme-preview:"),
+                "revision": .int(revision),
+                "wallpaper": Self.wallpaperState,
+                "chatBackground": .int(0x778899),
+                "slug": .string(slug),
+                "glass": .bool(true),
+            ]))
             _ = runtime.flush()
         }
 
@@ -91,7 +101,7 @@ final class ThemePreviewFlowTests: XCTestCase {
         XCTAssertEqual(flow.document.meta["presentation"], .string("modal"))
         XCTAssertEqual(flow.document.meta["analytics"], .string("settings.appearance.theme_preview"))
         XCTAssertNil(flow.find { $0.style.id == "share" })
-        XCTAssertEqual(flow.find { $0.style.image == "theme-preview:bubbles:ready" }?.kind, .media)
+        XCTAssertEqual(flow.find { $0.style.image == "theme-preview:bubbles:1" }?.kind, .media)
         let bubbles = try XCTUnwrap(flow.wallpaper())
         XCTAssertEqual(bubbles["colors"], .list([.string("#112233"), .string("#445566")]))
         XCTAssertEqual(bubbles["pattern"]?.asString, "theme-preview:pattern:1")
@@ -102,7 +112,7 @@ final class ThemePreviewFlowTests: XCTestCase {
 
         try flow.tap("bubbles")
         XCTAssertEqual(flow.runtime.value(of: "bubbled"), .bool(false))
-        XCTAssertEqual(flow.find { $0.style.image == "theme-preview:list:ready" }?.kind, .media)
+        XCTAssertEqual(flow.find { $0.style.image == "theme-preview:list:1" }?.kind, .media)
         let list = try XCTUnwrap(flow.wallpaper())
         XCTAssertEqual(list["colors"], .list([.string("#778899")]))
         XCTAssertEqual(list["pattern"]?.asString, "")
@@ -112,19 +122,19 @@ final class ThemePreviewFlowTests: XCTestCase {
 
     func testCloudPreviewSharesWhileLoadingAndPreservesTheModeWhenItArrives() throws {
         let flow = try Flow()
-        flow.publish("loading", slug: "example")
-        XCTAssertEqual(flow.find { $0.style.image == "theme-preview:bubbles:loading" }?.kind, .media)
-        XCTAssertEqual(try XCTUnwrap(flow.wallpaper())["pattern"]?.asString, "theme-preview:pattern:1")
+        flow.publish("loading", slug: "example", revision: 0)
+        XCTAssertEqual(flow.find { $0.style.image == "theme-preview:bubbles:0" }?.kind, .media)
+        XCTAssertEqual(try XCTUnwrap(flow.wallpaper())["pattern"]?.asString, "theme-preview:pattern:0")
         XCTAssertFalse(try XCTUnwrap(flow.find { $0.style.id == "apply" }).style.disabled)
         try flow.tap("share")
         try flow.tap("bubbles")
-        XCTAssertEqual(flow.find { $0.style.image == "theme-preview:list:loading" }?.kind, .media)
+        XCTAssertEqual(flow.find { $0.style.image == "theme-preview:list:0" }?.kind, .media)
         try flow.tap("apply")
         XCTAssertEqual(flow.calls, ["load", "share:example"])
 
         flow.publish("ready", slug: "example")
         XCTAssertEqual(flow.runtime.value(of: "bubbled"), .bool(false))
-        XCTAssertNotNil(flow.find { $0.style.image == "theme-preview:list:ready" })
+        XCTAssertNotNil(flow.find { $0.style.image == "theme-preview:list:1" })
         try flow.tap("bubbles")
         try flow.tap("apply")
         XCTAssertEqual(flow.calls, ["load", "share:example", "apply:true", "done"])

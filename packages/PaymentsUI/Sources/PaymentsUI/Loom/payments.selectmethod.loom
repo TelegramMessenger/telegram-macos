@@ -13,12 +13,13 @@ on open(id) {
         ui.done()
         payments.addCard()
     } else {
-        let method = find(methods, item => item.id == id)
-        if method.kind == "savedCard" {
+        let index = findIndex(methods, (method, index) => index == id)
+        let method = methods[index]
+        if method.kind == "savedCredentials" {
             ui.done()
-            payments.selectSavedCard(method.id)
-        } else if method.kind == "provider" {
-            payments.openProvider(method.id)
+            payments.selectSavedCard(index)
+        } else if method.kind == "other" {
+            payments.openProvider(index)
         }
     }
 }
@@ -29,9 +30,9 @@ Screen {
     SectionGap().frame(height: 10)
     if count(methods) > 0 {
         Card {
-            for method, i in methods key method.id {
+            for method, i in methods key i {
                 if i > 0 { RowSeparator() }
-                Row(id: method.id) { RowTitle(text: method.title); Spacer() }
+                Row(id: i) { RowTitle(text: method.title); Spacer() }
             }
         }
         SectionGap()

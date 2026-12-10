@@ -13,12 +13,12 @@ final class StarPurchaseFlowTests: XCTestCase {
         var isOpen = true
     }
 
-    private func checkout(kind: String = "bot", balance: Int = 250, photos: Int = 0, videos: Int = 0) -> Value {
+    private func checkout(kind: String = "bot", balance: Int = 250, photos: Int = 0, videos: Int = 0,
+                          merchant: Value = ["title": "Example Merchant"], localizationRevision: Int = 0) -> Value {
         [
-            "kind": .string(kind), "item": "Sample Invoice", "merchant": "Example Merchant",
-            "count": 250, "balance": .int(balance), "balanceText": .string(String(balance)),
-            "photos": .int(photos), "videos": .int(videos), "avatar": "peer:42",
-            "artwork": kind == "paidMedia" ? "media:starsPurchase" : "peer:42", "hasPhoto": .bool(kind == "paidMedia"),
+            "kind": .string(kind), "item": "Sample Invoice", "merchant": merchant, "localizationRevision": .int(localizationRevision),
+            "count": 250, "balance": .int(balance), "balanceNanos": 0,
+            "photos": .int(photos), "videos": .int(videos), "avatar": "peer:42", "invoiceHasPhoto": false,
         ]
     }
 
@@ -33,7 +33,6 @@ final class StarPurchaseFlowTests: XCTestCase {
             update(initial)
             return { calls.update = nil }
         }
-        libraries.implement("starPurchase.inline") { args in [["text": args[0]]] }
         libraries.implement("format.number") { args in args[0] }
         libraries.implementAction("starPurchase.topUp") { args, call in
             calls.actions.append("topUp")
@@ -68,7 +67,9 @@ final class StarPurchaseFlowTests: XCTestCase {
         XCTAssertEqual(document.meta["presentation"], .string("modal"))
         let environment = DefaultEnvironment(strings: [
             "Checkout.ErrorInvoiceAlreadyPaid": "You have already paid for this item.",
+            "Peer.DeletedUser": "Deleted Account",
             "Star.Purchase.Success": "You acquired %1$@ in %2$@ %3$@.",
+            "Star.Purchase.Text": "Buy %1$@ from %2$@ %3$@?",
             "Star.Purchase.Text.In_other": "for %d Stars",
             "Star.List.Item.Count_other": "%d Stars",
             "Star.Purchase.PaidMedia.Success": "You unlocked media for %3$@.",
@@ -170,7 +171,7 @@ final class StarPurchaseFlowTests: XCTestCase {
         let calls = Calls()
         let runtime = try screen(calls, initial: checkout())
         try tap(runtime, "pay")
-        calls.payment?(["status": "failed", "key": "Checkout.ErrorInvoiceAlreadyPaid"])
+        calls.payment?(["status": "failed", "reason": "alreadyPaid"])
         flushReplies()
         XCTAssertEqual(calls.actions, ["pay", "toast You have already paid for this item."])
         XCTAssertEqual(runtime.value(of: "attempt"), .string(""))
@@ -179,7 +180,7 @@ final class StarPurchaseFlowTests: XCTestCase {
         XCTAssertEqual(runtime.value(of: "finished"), .bool(false))
         XCTAssertTrue(calls.results.isEmpty)
         try tap(runtime, "pay")
-        calls.payment?(["status": "failed", "key": "", "message": "Server payment error"])
+        calls.payment?(["status": "failed", "reason": "serverProvided", "message": "Server payment error"])
         flushReplies()
         XCTAssertTrue(calls.results.isEmpty)
         try tap(runtime, "close")
@@ -192,7 +193,7 @@ final class StarPurchaseFlowTests: XCTestCase {
         let calls = Calls()
         let runtime = try screen(calls, initial: checkout())
         try tap(runtime, "pay")
-        calls.payment?(["status": "failed", "key": "", "message": "Server payment error"])
+        calls.payment?(["status": "failed", "reason": "serverProvided", "message": "Server payment error"])
         flushReplies()
         XCTAssertTrue(calls.results.isEmpty)
 
@@ -204,6 +205,26 @@ final class StarPurchaseFlowTests: XCTestCase {
         runtime.handle("closed")
         XCTAssertEqual(calls.actions, ["pay", "toast Server payment error", "pay", "toast You acquired Sample Invoice in Example Merchant for 250 Stars.", "dismiss", "done"])
         XCTAssertEqual(calls.results, [paid])
+    }
+
+    func testPaymentKeepsTheMerchantTitleFromTheCheckoutItStartedWith() throws {
+        let calls = Calls()
+        let merchant: Value = ["kind": "user"]
+        let runtime = try screen(calls, initial: checkout(merchant: merchant))
+        let environment = try XCTUnwrap(runtime.environment as? DefaultEnvironment)
+        XCTAssertEqual(element(runtime, "description")?.style.text, "Buy Sample Invoice from Deleted Account for 250 Stars?")
+        try tap(runtime, "pay")
+
+        environment.strings["Peer.DeletedUser"] = "Removed Account"
+        runtime.refreshEnvironment()
+        XCTAssertEqual(element(runtime, "description")?.style.text, "Buy Sample Invoice from Deleted Account for 250 Stars?")
+
+        calls.update?(checkout(merchant: merchant, localizationRevision: 1))
+        XCTAssertEqual(element(runtime, "description")?.style.text, "Buy Sample Invoice from Removed Account for 250 Stars?")
+
+        calls.payment?(["status": "paid"])
+        flushReplies()
+        XCTAssertEqual(calls.actions, ["pay", "toast You acquired Sample Invoice in Deleted Account for 250 Stars.", "dismiss", "done"])
     }
 
     func testDetachedChannelPaymentReturnsDestinationAndCelebrates() throws {
@@ -230,7 +251,7 @@ final class StarPurchaseFlowTests: XCTestCase {
         try tap(runtime, "pay")
         runtime.handle("closed")
         XCTAssertTrue(calls.results.isEmpty)
-        let failure: Value = ["status": "failed", "key": "Checkout.ErrorPaymentFailed"]
+        let failure: Value = ["status": "failed", "reason": "paymentFailed"]
         calls.payment?(failure)
         flushReplies()
         runtime.handle("payment", [failure])

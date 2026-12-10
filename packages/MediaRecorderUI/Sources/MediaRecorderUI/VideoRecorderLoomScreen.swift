@@ -1,6 +1,7 @@
 import InputDataUI
 import LoomCore
 import TelegramContext
+import MediaRecorder
 
 func videoRecorderLoomScreen(
     context: any AccountContextProtocol,

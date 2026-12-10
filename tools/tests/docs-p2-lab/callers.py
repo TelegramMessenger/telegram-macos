@@ -42,7 +42,7 @@ properties += '\nvar inlineMarkdownPending = Set<Int32>()\nfunc advanceInlineMar
 hook = read('packages/AIAssistantUI/Sources/AIAssistantUI/AIAssistantChats.swift').split('    public static var markdownPage:', 1)[1].split('\n', 1)[0]
 fixture = read('tools/tests/docs-p2-lab/Fixtures/AssistantMarkdownTests.swift').replace('__METHODS__', methods).replace('__PROPERTIES__', properties).replace('__HOOK__', hook).replace('struct History {', 'struct History {\n    var isStorageAvailable = true')
 write('AssistantTests', 'AssistantTests.swift', fixture)
-source = read('packages/InstantPageUI/Sources/InstantPageUI/MarkdownInstantPage.swift')
+source = read('packages/InstantPageRendering/Sources/InstantPageRendering/MarkdownInstantPage.swift')
 body = source[source.index('public func markdownInstantPage('):source.index('@available(macOS 12.0, *)\nprivate func markdownWebpage(', source.index('public func markdownInstantPage('))].replace('public func', 'func', 1)
 fixture = read('tools/tests/docs-p2-lab/Fixtures/InstantPageImportTests.swift').replace('__IMPORT__', body)
 fixture = fixture.replace('    guard context.resolvedImages["prepared"] == 1 else { return nil }\n', '')
@@ -112,12 +112,12 @@ preview = inline[inline.index('    private func preparedPreview('):inline.index(
 inline = inline[inline.index('    private func inlineMarkdown('):inline.index('    private func unreadAnchor()')]
 inline += preview
 lockdown = read('packages/DocumentXPC/Sources/DocumentXPC/DocumentMarkdownLockdown.swift')
-policy = read('packages/LocalAgent/Sources/LocalAgent/AIAssistantMarkdownImport.swift')
+policy = read('tools/agent-harness/Packages/LocalAgent/Sources/LocalAgent/AIAssistantMarkdownImport.swift')
 policy = policy[policy.index('    public static func filteredDisplay('):policy.index('    public static func importText(')]
 schema = read('packages/DocumentXPC/Sources/DocumentXPC/DocumentInlineMarkdown.swift')
 write('InlineTests', 'InlineMarkdownTests.swift', read('tools/tests/docs-p2-lab/Fixtures/InlineMarkdownTests.swift').replace('__METHOD__', inline).replace('__SCHEMA__', schema).replace('__FILTER__', policy).replace('__LOCKDOWN__', lockdown).replace('__MESSAGE__', message))
-agent = read('packages/LocalAgent/Sources/LocalAgent/AIAssistantMarkdownImport.swift')
-forward = read('packages/LocalAgent/Sources/LocalAgent/AIAssistantForwardPlan.swift')
+agent = read('tools/agent-harness/Packages/LocalAgent/Sources/LocalAgent/AIAssistantMarkdownImport.swift')
+forward = read('tools/agent-harness/Packages/LocalAgent/Sources/LocalAgent/AIAssistantForwardPlan.swift')
 for module in ['Postbox', 'TelegramCore']:
     agent = agent.replace('import ' + module + '\n', '')
     forward = forward.replace('import ' + module + '\n', '')
@@ -128,8 +128,8 @@ row = read('packages/AIAssistantUI/Sources/AIAssistantUI/AIAssistantMarkdownRowI
 for module in ['TGUIKit', 'TelegramTheme', 'GeneralRows', 'LocalAgent']:
     row = row.replace('import ' + module + '\n', '')
 write('RowTests', 'MarkdownRowTests.swift', read('tools/tests/docs-p2-lab/Fixtures/MarkdownRowTests.swift').replace('__ROW__', row))
-media = read('packages/InstantPageUI/Sources/InstantPageUI/InstantPageFormulaMedia.swift').replace('import Postbox\n', '').replace('import TelegramCore\n', '')
-math = read('packages/InstantPageUI/Sources/InstantPageUI/InstantPageMath.swift')
+media = read('packages/InstantPageRendering/Sources/InstantPageRendering/InstantPageFormulaMedia.swift').replace('import Postbox\n', '').replace('import TelegramCore\n', '')
+math = read('packages/InstantPageRendering/Sources/InstantPageRendering/InstantPageMath.swift')
 math = math[math.index('public enum InstantPageMathMode'):math.index('public func instantPageMathAttachment(')]
 write('FormulaTests', 'FormulaMediaTests.swift', read('tools/tests/docs-p2-lab/Fixtures/FormulaMediaTests.swift').replace('__MEDIA__', media).replace('__MATH_TYPES__', math))
 dependency = json.dumps(str(ROOT / 'submodules/telegram-ios/submodules/SSignalKit'))

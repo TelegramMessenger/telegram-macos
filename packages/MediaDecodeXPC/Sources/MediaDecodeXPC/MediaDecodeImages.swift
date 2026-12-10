@@ -1,7 +1,57 @@
 import Foundation
 import CoreImage
+import CoreGraphics
 import CoreVideo
 import VideoToolbox
+
+public enum MediaDecodeVideoColor {
+    static let matrices: [CFString] = [kCVImageBufferYCbCrMatrix_ITU_R_601_4, kCVImageBufferYCbCrMatrix_ITU_R_709_2, kCVImageBufferYCbCrMatrix_ITU_R_2020]
+    static let primaries: [CFString] = [kCVImageBufferColorPrimaries_ITU_R_709_2, kCVImageBufferColorPrimaries_SMPTE_C, kCVImageBufferColorPrimaries_ITU_R_2020]
+    static let transfers: [CFString] = [kCVImageBufferTransferFunction_ITU_R_709_2, kCVImageBufferTransferFunction_sRGB, kCVImageBufferTransferFunction_SMPTE_ST_2084_PQ, kCVImageBufferTransferFunction_ITU_R_2100_HLG]
+    static let displayTransferIndex = 1
+
+    static func isHighDynamicRange(transfer: CFString?) -> Bool {
+        guard let transfer else { return false }
+        return CFEqual(transfer, kCVImageBufferTransferFunction_SMPTE_ST_2084_PQ) || CFEqual(transfer, kCVImageBufferTransferFunction_ITU_R_2100_HLG)
+    }
+
+    static func displayColorSpace(primaries: CFString?) -> CGColorSpace? {
+        let index = primaries.flatMap { value in Self.primaries.firstIndex(where: { CFEqual($0, value) }) } ?? 0
+        return MediaDecodeImages.videoColorSpace(primaries: index, transfer: displayTransferIndex)
+    }
+
+    public static func attach(matrix: Int64, primaries: Int64, transfer: Int64, chromaLeft: Bool = false, to buffer: CVPixelBuffer) -> Bool {
+        guard (0 ... 3).contains(matrix), (0 ... 3).contains(primaries), (0 ... 4).contains(transfer) else { return false }
+        let primaryIndex = primaries > 0 ? Int(primaries) - 1 : 0
+        let transferIndex = transfer == 3 || transfer == 4 ? Int(transfer) - 1 : displayTransferIndex
+        guard let space = MediaDecodeImages.videoColorSpace(primaries: primaryIndex, transfer: transferIndex) else { return false }
+        CVBufferRemoveAllAttachments(buffer)
+        if matrix > 0 { CVBufferSetAttachment(buffer, kCVImageBufferYCbCrMatrixKey, matrices[Int(matrix) - 1], .shouldPropagate) }
+        if primaries > 0 { CVBufferSetAttachment(buffer, kCVImageBufferColorPrimariesKey, Self.primaries[primaryIndex], .shouldPropagate) }
+        CVBufferSetAttachment(buffer, kCVImageBufferTransferFunctionKey, transfers[transferIndex], .shouldPropagate)
+        CVBufferSetAttachment(buffer, kCVImageBufferCGColorSpaceKey, space, .shouldPropagate)
+        if chromaLeft {
+            CVBufferSetAttachment(buffer, kCVImageBufferChromaLocationTopFieldKey, kCVImageBufferChromaLocation_Left, .shouldPropagate)
+            CVBufferSetAttachment(buffer, kCVImageBufferChromaLocationBottomFieldKey, kCVImageBufferChromaLocation_Left, .shouldPropagate)
+        }
+        if CVPixelBufferGetPixelFormatType(buffer) == kCVPixelFormatType_32BGRA, #available(macOS 10.15, *) {
+            CVBufferSetAttachment(buffer, kCVImageBufferAlphaChannelModeKey, kCVImageBufferAlphaChannelMode_StraightAlpha, .shouldPropagate)
+        }
+        return true
+    }
+
+    static func displayColorSpace(attachments: CFDictionary?) -> CGColorSpace? {
+        let values = attachments as? [String: Any] ?? [:]
+        let transfer = values[kCVImageBufferTransferFunctionKey as String] as? String
+        guard !isHighDynamicRange(transfer: transfer.map { $0 as CFString }) else { return nil }
+        return displayColorSpace(primaries: (values[kCVImageBufferColorPrimariesKey as String] as? String).map { $0 as CFString })
+    }
+
+    public static func displayColorSpace(replacing colorSpace: CGColorSpace) -> CGColorSpace {
+        guard let index = MediaDecodeImages.videoColorSpaceIndex(colorSpace), index.transfer == 0 else { return colorSpace }
+        return MediaDecodeImages.videoColorSpace(primaries: index.primaries, transfer: displayTransferIndex) ?? colorSpace
+    }
+}
 
 public enum MediaDecodeImages {
     private static let context = CIContext(options: [.cacheIntermediates: false])
@@ -9,15 +59,25 @@ public enum MediaDecodeImages {
     private static let thumbnailColorSpaces: [CFString] = [CGColorSpace.sRGB, CGColorSpace.displayP3, CGColorSpace.itur_709, CGColorSpace.extendedSRGB, CGColorSpace.extendedLinearSRGB, CGColorSpace.linearSRGB, CGColorSpace.itur_2020, CGColorSpace.genericRGBLinear]
 
     private static let videoColorSpaces: [CGColorSpace?] = {
-        let primaries = [kCVImageBufferColorPrimaries_ITU_R_709_2, kCVImageBufferColorPrimaries_SMPTE_C, kCVImageBufferColorPrimaries_ITU_R_2020]
-        let transfers = [kCVImageBufferTransferFunction_ITU_R_709_2, kCVImageBufferTransferFunction_sRGB, kCVImageBufferTransferFunction_SMPTE_ST_2084_PQ, kCVImageBufferTransferFunction_ITU_R_2100_HLG]
         let matrices = [kCVImageBufferYCbCrMatrix_ITU_R_709_2, kCVImageBufferYCbCrMatrix_ITU_R_601_4, kCVImageBufferYCbCrMatrix_ITU_R_2020]
-        return zip(primaries, matrices).flatMap { primary, matrix in
-            transfers.map { transfer in
+        return zip(MediaDecodeVideoColor.primaries, matrices).flatMap { primary, matrix in
+            MediaDecodeVideoColor.transfers.map { transfer in
                 CVImageBufferCreateColorSpaceFromAttachments([kCVImageBufferColorPrimariesKey: primary, kCVImageBufferTransferFunctionKey: transfer, kCVImageBufferYCbCrMatrixKey: matrix] as CFDictionary)?.takeRetainedValue()
             }
         }
     }()
+
+    static func videoColorSpace(primaries: Int, transfer: Int) -> CGColorSpace? {
+        let count = MediaDecodeVideoColor.transfers.count
+        guard (0 ..< MediaDecodeVideoColor.primaries.count).contains(primaries), (0 ..< count).contains(transfer) else { return nil }
+        return videoColorSpaces[primaries * count + transfer]
+    }
+
+    static func videoColorSpaceIndex(_ colorSpace: CGColorSpace) -> (primaries: Int, transfer: Int)? {
+        guard let index = videoColorSpaces.firstIndex(where: { $0.map { CFEqual($0, colorSpace) } ?? false }) else { return nil }
+        let count = MediaDecodeVideoColor.transfers.count
+        return (index / count, index % count)
+    }
 
     public static func thumbnailColorSpaceID(_ colorSpace: CGColorSpace) -> Int64? {
         if CFEqual(colorSpace, CGColorSpaceCreateDeviceRGB()) { return 0 }
@@ -115,7 +175,7 @@ public enum MediaDecodeImages {
                 CVBufferSetAttachment(buffer, key, value, .shouldPropagate)
             }
             guard let attachments = CVBufferGetAttachments(buffer, .shouldPropagate),
-                  let colorSpace = CVImageBufferCreateColorSpaceFromAttachments(attachments)?.takeRetainedValue() else { return nil }
+                  let colorSpace = MediaDecodeVideoColor.displayColorSpace(attachments: attachments) ?? CVImageBufferCreateColorSpaceFromAttachments(attachments)?.takeRetainedValue() else { return nil }
             var transferSource = buffer
             if CVPixelBufferGetPixelFormatType(buffer) == kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
                (transform.b == 0 && transform.c == 0) || (transform.a == 0 && transform.d == 0) {
@@ -222,7 +282,21 @@ public enum MediaDecodeImages {
     }
 
     public static func image(_ frame: MediaDecodeVideoFrame, info: MediaDecodeInfo, maximumSize: CGSize, allowUpscaling: Bool = false) -> CGImage? {
-        guard let image = preparedImage(CIImage(cvPixelBuffer: frame.pixelBuffer), info: info, maximumSize: maximumSize, allowUpscaling: allowUpscaling) else { return nil }
+        guard let source = sourceImage(frame.pixelBuffer), let image = preparedImage(source, info: info, maximumSize: maximumSize, allowUpscaling: allowUpscaling) else { return nil }
         return context.createCGImage(image, from: image.extent)
+    }
+
+    private static func sourceImage(_ buffer: CVPixelBuffer) -> CIImage? {
+        guard CVPixelBufferGetPixelFormatType(buffer) == MediaDecodePixels.alphaPlanarFormat else { return CIImage(cvPixelBuffer: buffer) }
+        let width = CVPixelBufferGetWidth(buffer)
+        let height = CVPixelBufferGetHeight(buffer)
+        let bytesPerRow = width * 4
+        guard let pixels = MediaDecodePixels.webm(buffer, width: width, height: height, bytesPerRow: bytesPerRow, unpremultiply: false),
+              let provider = CGDataProvider(data: pixels as CFData),
+              let colorSpace = CGColorSpace(name: CGColorSpace.sRGB),
+              let image = CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: bytesPerRow, space: colorSpace,
+                                  bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue),
+                                  provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent) else { return nil }
+        return CIImage(cgImage: image)
     }
 }

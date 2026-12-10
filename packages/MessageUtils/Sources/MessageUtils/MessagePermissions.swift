@@ -5,7 +5,7 @@ import SwiftSignalKit
 import Localization
 import TelegramContext
 import TelegramUtils
-import TelegramMediaUtils
+import MessageMedia
 import ChatModeTypes
 import InAppSettings
 import TelegramTheme

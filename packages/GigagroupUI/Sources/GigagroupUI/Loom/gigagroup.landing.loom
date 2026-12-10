@@ -40,6 +40,6 @@ Screen {
     StickerHeaderContent(source: "lottie:gigagroup", size: 120, bottom: 20) { }
     SectionGap()
     Card {
-        Text(l10n("BroadcastGroups.IntroText")).font(.body).color(.text).markdown().padding(h: 14, top: 12, bottom: 11).fillWidth()
+        Text(l10n("BroadcastGroups.IntroText")).font(.body).color(.text).markdown().padding(h: rowInset, top: 12, bottom: 11).fillWidth()
     }
 }

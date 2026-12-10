@@ -6,7 +6,8 @@ import SwiftSignalKit
 import TelegramContext
 import TelegramMediaUtils
 import MessageUtils
-import FilePanels
+import FilePanelHooks
+import InputDataUI
 import AlertsUI
 import Localization
 
@@ -75,7 +76,7 @@ enum ChatPhotoSaveAction {
     static func save(_ messages: [Message], chatInteraction: ChatInteraction) {
         let context = chatInteraction.interactionContext
         let window = context.window
-        selectFolder(for: window) { directory in
+        FeatureFilePanelsHooks.selectFolder(for: window) { directory in
             let currentItems = context.account.postbox.transaction { transaction -> [Item] in
                 return messages.flatMap { message in
                     let current = transaction.getMessage(message.id) ?? message
@@ -109,7 +110,7 @@ enum ChatPhotoSaveAction {
                 }
             }
             _ = showModalProgress(signal: currentItems, for: window).startStandalone(next: { _ in
-                FilePanelsHooks.shared?.showSavedPathSuccess(directory)
+                FeatureFilePanelsHooks.showSavedPathSuccess(directory)
             }, error: { _ in
                 alert(for: window, info: L.unscoped.unknownError)
             })

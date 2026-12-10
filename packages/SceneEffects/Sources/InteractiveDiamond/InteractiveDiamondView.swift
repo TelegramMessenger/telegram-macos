@@ -1,4 +1,5 @@
 import Cocoa
+import IdentifiedEquatable
 import Metal
 import LoomNative
 
@@ -33,7 +34,7 @@ public final class InteractiveDiamondView: View {
         public let rotation: Float
     }
 
-    public struct RefractionSource: Equatable {
+    public struct RefractionSource: ValueEquatable {
         let texture: MTLTexture
         let uv: SIMD4<Float>
         let rect: CGRect
@@ -46,9 +47,9 @@ public final class InteractiveDiamondView: View {
             self.preservesColors = preservesColors
         }
 
-        public static func ==(lhs: RefractionSource, rhs: RefractionSource) -> Bool {
-            return lhs.texture === rhs.texture && lhs.uv == rhs.uv && lhs.rect == rhs.rect
-                && lhs.preservesColors == rhs.preservesColors
+        public func isValueEqual(to other: RefractionSource) -> Bool {
+            return self.texture === other.texture && self.uv == other.uv && self.rect == other.rect
+                && self.preservesColors == other.preservesColors
         }
     }
 

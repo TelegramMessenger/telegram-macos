@@ -85,7 +85,7 @@ precondition(MediaDecodeImages.thumbnailSourceSize(buffer!) == nil)
         self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_sticker_open_avoids_redundant_prefetch(self):
-        source = (ROOT / 'packages/TelegramMedia/Sources/IsolatedVideoSource.swift').read_text()
+        source = (ROOT / 'packages/LottiePlayer/Sources/LottiePlayer/IsolatedVideoSource.swift').read_text()
         self.assertIn('prefetchVideo: false', source)
 
 

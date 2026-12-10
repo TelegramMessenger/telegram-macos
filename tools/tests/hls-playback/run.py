@@ -38,7 +38,7 @@ with tempfile.TemporaryDirectory(prefix='hls-playback-') as temp:
     commands = [
         ['swiftc', '-module-cache-path', str(cache), '-emit-library', '-emit-module', '-module-name', 'RangeSet', *map(str, range_set), '-o', str(directory / 'libRangeSet.dylib'), '-emit-module-path', str(directory / 'RangeSet.swiftmodule')],
         ['swiftc', '-module-cache-path', str(cache), '-emit-library', '-emit-module', '-module-name', 'HLSPlayback', *map(str, playback), '-o', str(directory / 'libHLSPlayback.dylib'), '-emit-module-path', str(directory / 'HLSPlayback.swiftmodule')],
-        ['swiftc', '-module-cache-path', str(cache), '-I', str(directory), '-L', str(directory), '-lRangeSet', '-lHLSPlayback', '-Xlinker', '-rpath', '-Xlinker', str(directory), str(directory / 'main.swift'), str(root / 'packages/TelegramMedia/Sources/HLSNative/HLSBufferingStatus.swift'), '-o', str(directory / 'tests')],
+        ['swiftc', '-module-cache-path', str(cache), '-I', str(directory), '-L', str(directory), '-lRangeSet', '-lHLSPlayback', '-Xlinker', '-rpath', '-Xlinker', str(directory), str(directory / 'main.swift'), str(root / 'packages/GalleryUI/Sources/GalleryUI/HLSNative/HLSBufferingStatus.swift'), '-o', str(directory / 'tests')],
     ]
     (directory / 'main.swift').write_text(Path(__file__).with_name('BufferingStatusTests.swift').read_text())
     for command in commands:

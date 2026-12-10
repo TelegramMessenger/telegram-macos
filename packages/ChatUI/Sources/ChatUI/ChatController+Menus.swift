@@ -4,17 +4,12 @@ import Postbox
 import TelegramCore
 import SwiftSignalKit
 import AlertsUI
+import LockdownDialogs
 import ChatHistoryModel
-import ChatModeTypes
-import FoundationUtils
-import InAppSettings
+import FeatureNavigation
 import InputDataUI
 import LocalAnimations
-import Localization
-import MessageUtils
-import Strings
 import TelegramContext
-import TelegramTheme
 import TelegramUtils
 
 extension ChatController {
@@ -395,10 +390,14 @@ extension ChatController {
                 }
             }
         } else if chatInteraction.mode == .preview {
-            let peerId = chatInteraction.peerId
+            var peerId = chatInteraction.peerId
             var threadInfo: ThreadInfo?
             if case let .thread(data) = chatInteraction.chatLocation, data.threadId != Message.newTopicThreadId {
-                threadInfo = ThreadInfo(message: data, isChannelPost: false, isMonoforumPost: data.isMonoforumPost, isEmpty: false, contextHolder: chatLocationContextHolder)
+                if data.isMonoforumPost || data.peerId == context.peerId {
+                    peerId = PeerId(data.threadId)
+                } else {
+                    threadInfo = ThreadInfo(message: data, isChannelPost: false, isMonoforumPost: data.isMonoforumPost, isEmpty: false, contextHolder: chatLocationContextHolder)
+                }
             }
             navigationController?.modal?.close()
             ChatUIHooks.shared.pushPeerInfoObserved(context.bindings.rootNavigation(), context, peerId, threadInfo, nil, nil, nil, analyticsContext: origin)

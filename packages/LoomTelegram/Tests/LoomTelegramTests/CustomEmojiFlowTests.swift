@@ -131,12 +131,12 @@ final class CustomEmojiFlowTests: XCTestCase {
         XCTAssertEqual(screen.calls, [["customEmoji.movePack", "201", "203", .bool(true)], ["customEmoji.movePack", "201", "203", .bool(false)]])
     }
 
-    func testRemovalRequiresLegacyConfirmationAndClosesWhenLastPackDisappears() throws {
+    func testRemovalRequiresEmojiConfirmationAndClosesWhenLastPackDisappears() throws {
         let screen = try Screen(suggest: true)
         XCTAssertTrue(screen.runtime.handle("willAppear"))
         try screen.publish(["201", "202"])
         try screen.tap("remove-201")
-        let confirmation: [Value] = ["ui.confirm", "removeConfirmed", .null, "InstalledStickers.Remove.Description", "InstalledStickers.Remove.Delete"]
+        let confirmation: [Value] = ["ui.confirm", "removeConfirmed", .null, "CustomEmoji.Remove.Confirm", "InstalledStickers.Remove.Delete"]
         XCTAssertEqual(screen.calls, [confirmation])
         screen.confirmRemoval = nil
         XCTAssertEqual(screen.packIDs, ["201", "202"])

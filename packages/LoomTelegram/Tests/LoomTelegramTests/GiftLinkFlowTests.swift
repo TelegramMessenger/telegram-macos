@@ -33,14 +33,13 @@ final class GiftLinkFlowTests: XCTestCase {
     private func rowLayout(_ args: [Value]) -> Value {
         [
             "left": [["text": args[1]]], "leftWidth": 45, "leftHeight": 16,
-            "right": [["text": args[2]]], "rightWidth": 50, "rightHeight": 16,
-            "height": args[0].text == "reason" ? 56 : 40,
+            "right": [["text": args[2]]], "rightWidth": 50, "rightHeight": args[0].text == "reason" ? 32 : 16,
         ]
     }
 
     private func make(_ record: [String: Value], columnWidth: @escaping ([Value]) -> Value = { _ in .double(60) }, tableRow: (([Value]) -> Value)? = nil, calls: @escaping (String, [Value]) -> Void) throws -> LoomRuntime {
         let libraries = LoomTelegramLibraries.registry()
-        var base: [String: Value] = ["ready": .bool(true), "link": .string("t.me/giftcode/abc"), "hasFrom": .bool(false), "toMe": .bool(false), "hasTo": .bool(false), "canUse": .bool(false), "isGiveaway": .bool(false), "hasMessage": .bool(false), "months": .int(3), "date": .string("1 Jan"), "usedDate": .null, "from": .null, "to": .null]
+        var base: [String: Value] = ["ready": .bool(true), "linkBase": .string("t.me/giftcode/"), "slug": .string("abc"), "accountPeerId": .string("2"), "toPeerId": .string("99"), "isGiveaway": .bool(false), "months": .int(3), "date": .string("1 Jan")]
         for (k, v) in record { base[k] = v }
         let state = Value.record(LoomRecord(base))
         libraries.implementSource("giftLink.state") { _, _, update in update(state); return {} }
@@ -117,7 +116,7 @@ final class GiftLinkFlowTests: XCTestCase {
 
     func testUnusedGiftToMeShowsLinkAndApplies() throws {
         var calls: [String] = []
-        let runtime = try make(["hasFrom": .bool(true), "toMe": .bool(true), "hasTo": .bool(true), "canUse": .bool(true), "from": peer("1", "Alice"), "to": peer("2", "Me")]) { name, _ in calls.append(name) }
+        let runtime = try make(["fromPeerId": "1", "toPeerId": "2", "from": peer("1", "Alice"), "to": peer("2", "Me")]) { name, _ in calls.append(name) }
         let ids = ids(runtime)
         XCTAssertNotNil(ids["link"])
         XCTAssertNotNil(ids["rows"])
@@ -134,7 +133,7 @@ final class GiftLinkFlowTests: XCTestCase {
 
     func testUsedGiftClosesWithOK() throws {
         var calls: [String] = []
-        let runtime = try make(["hasFrom": .bool(true), "toMe": .bool(true), "hasTo": .bool(true), "isGiveaway": .bool(true), "hasMessage": .bool(true), "usedDate": .string("2 Jan"), "from": peer("1", "Channel"), "to": peer("2", "Me")]) { name, _ in calls.append(name) }
+        let runtime = try make(["fromPeerId": "1", "toPeerId": "2", "isGiveaway": true, "messageId": 1, "usedDate": "2 Jan", "from": peer("1", "Channel"), "to": peer("2", "Me")]) { name, _ in calls.append(name) }
         XCTAssertNotNil(ids(runtime)["info"])
         XCTAssertEqual(title(runtime), "Modal.OK")
         XCTAssertTrue(runtime.handle("primary"))
@@ -144,7 +143,7 @@ final class GiftLinkFlowTests: XCTestCase {
 
     func testNoRecipientHidesLinkAndShares() throws {
         var calls: [String] = []
-        let runtime = try make(["canUse": .bool(true)]) { name, _ in calls.append(name) }
+        let runtime = try make(["toPeerId": .null]) { name, _ in calls.append(name) }
         let ids = ids(runtime)
         XCTAssertNil(ids["link"])
         XCTAssertNotNil(ids["info"])
@@ -155,7 +154,7 @@ final class GiftLinkFlowTests: XCTestCase {
 
     func testPeerAndReasonTapsOpenPeerAndMessage() throws {
         var calls: [(String, [Value])] = []
-        let runtime = try make(["hasFrom": .bool(true), "hasTo": .bool(true), "isGiveaway": .bool(true), "hasMessage": .bool(true), "from": peer("1", "Channel"), "to": peer("2", "Bob")]) { name, args in calls.append((name, args)) }
+        let runtime = try make(["fromPeerId": "1", "toPeerId": "2", "isGiveaway": true, "messageId": 1, "from": peer("1", "Channel"), "to": peer("2", "Bob")]) { name, args in calls.append((name, args)) }
         let tappable = taps(try XCTUnwrap(ids(runtime)["rows"]))
         XCTAssertEqual(tappable.count, 3)
         for element in tappable {

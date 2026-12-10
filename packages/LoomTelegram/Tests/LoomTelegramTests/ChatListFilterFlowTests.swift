@@ -189,6 +189,43 @@ final class ChatListFilterFlowTests: XCTestCase {
         }
     }
 
+    func testAutomaticTitlesReplaceFieldTextAndEntitiesWithoutReportingUserEdits() throws {
+        var log: [[String]] = []
+        let emoji: Value = .record(["type": "customEmoji", "offset": .int(0), "length": .int(2), "fileId": "123"])
+        let (runtime, push) = try make(record(isNew: true, title: "", titleEntities: [emoji]), calls: { name, args in
+            log.append([name] + args.map(\.text))
+        })
+        for (index, title) in ["Unmuted", "Unread", "Channels", "Groups", "Bots", "Contacts", "Non-Contacts"].enumerated() {
+            push(record(isNew: true, title: title, titleRevision: index + 1, nameAnimation: false))
+            XCTAssertEqual(runtime.value(of: "title"), .string(title))
+            XCTAssertEqual(runtime.value(of: "titleEntities"), .list([]))
+            let field = try XCTUnwrap(elements(runtime.root).first { $0.style.id == "name" && $0.kind == .textField })
+            XCTAssertEqual(field.style.text, title)
+            guard case let .record(options) = field.style.rich else { return XCTFail("expected rich input") }
+            XCTAssertEqual(options["play"], .string("still"))
+        }
+        XCTAssertTrue(log.isEmpty)
+    }
+
+    func testUnrelatedUpdatesKeepCustomTitleAndEmojiEntities() throws {
+        var log: [[String]] = []
+        let emoji: Value = .record(["type": "customEmoji", "offset": .int(0), "length": .int(2), "fileId": "123"])
+        let (runtime, push) = try make(record(title: "Channels", titleRevision: 1), calls: { name, args in
+            log.append([name] + args.map(\.text))
+        })
+        runtime.set("title", .string("Team"))
+        XCTAssertTrue(runtime.handle("input", [.string("name"), .string("Team"), .list([emoji])]))
+        _ = runtime.flush()
+        XCTAssertEqual(log.count, 1)
+        XCTAssertEqual(log.first?.prefix(2), ["folderEditor.setTitle", "Team"])
+        push(record(title: "Channels", titleRevision: 1, nameAnimation: false, includePeers: [peer("201"), peer("202")]))
+        XCTAssertEqual(runtime.value(of: "title"), .string("Team"))
+        XCTAssertEqual(runtime.value(of: "titleEntities"), .list([emoji]))
+        let field = try XCTUnwrap(elements(runtime.root).first { $0.style.id == "name" && $0.kind == .textField })
+        XCTAssertEqual(field.style.text, "Team")
+        XCTAssertEqual(log.count, 1)
+    }
+
     func testNameFieldPlaysEmojiOnlyWithAnimationsOn() throws {
         func play(_ runtime: LoomRuntime) -> Value? {
             guard let field = elements(runtime.root).first(where: { $0.style.id == "name" && $0.kind == .textField }), case let .record(options) = field.style.rich else { return nil }

@@ -1,19 +1,22 @@
 import Cocoa
+import ChatPermissions
 import Foundation
+import IdentifiedEquatable
 import TelegramCallsCore
 import TGUIKit
 import SwiftSignalKit
 import Postbox
 import ColorPalette
 import TelegramCore
-import AlertsUI
+import BasicAlerts
+import NoticeModals
 import Localization
 import SelectPeersUI
 import TelegramContext
 import TelegramTheme
 import TelegramUtils
-import HiddenChats
-
+import HiddenChatHooks
+import InputDataUI
 extension GroupCallTheme {
     static var selectPeersTheme: SelectPeersBehavior.CustomTheme {
         .init(backgroundColor: GroupCallTheme.membersColor,
@@ -30,12 +33,13 @@ extension GroupCallTheme {
     }
 }
 
-private struct InvitationPeer : Equatable {
+private struct InvitationPeer : ValueEquatable {
     let peer: Peer
     let presence: PeerPresence?
     let contact: Bool
     let enabled: Bool
-    static func ==(lhs:InvitationPeer, rhs: InvitationPeer) -> Bool {
+    func isValueEqual(to rhs: InvitationPeer) -> Bool {
+        let lhs = self
         if !lhs.peer.isEqual(rhs.peer) {
             return false
         }
@@ -379,7 +383,7 @@ public final class GroupCallInviteMembersBehaviour : SelectPeersBehavior {
             }
 
 
-            let allMembers: Signal<([InvitationPeer], [InvitationPeer]), NoError> = combineLatest(members, dialogs, globalSearch, invited, HiddenChatsContext.context(for: account).visibility) |> map { recent, contacts, global, invited, visibility in
+            let allMembers: Signal<([InvitationPeer], [InvitationPeer]), NoError> = combineLatest(members, dialogs, globalSearch, invited, FeatureHiddenChatsHooks.context(for: account).visibility) |> map { recent, contacts, global, invited, visibility in
                 let membersList = recent.participants.compactMap { value in
                     if let peer = value.peer {
                         return InvitationPeer(peer: peer._asPeer(), presence: nil, contact: false, enabled: !invited.contains(where: { $0.id == peer.id}))

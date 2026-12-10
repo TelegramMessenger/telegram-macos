@@ -14,14 +14,6 @@ public enum TelegramIconsDisplay {
         guard let target = colorSpace.with({ $0 }) else {
             return image
         }
-        return convert(image, to: target)
-    }
-
-    public static func prepare(_ value: (CGImage, NSEdgeInsets)) -> (CGImage, NSEdgeInsets) {
-        return (prepare(value.0), value.1)
-    }
-
-    static func convert(_ image: CGImage, to target: CGColorSpace) -> CGImage {
         guard let source = image.colorSpace, source.model == .rgb, !CFEqual(source, target), image.bitsPerComponent == 8, image.width > 0, image.height > 0 else {
             return image
         }
@@ -43,5 +35,9 @@ public enum TelegramIconsDisplay {
         context.interpolationQuality = .none
         context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
         return context.makeImage() ?? image
+    }
+
+    public static func prepare(_ value: (CGImage, NSEdgeInsets)) -> (CGImage, NSEdgeInsets) {
+        return (prepare(value.0), value.1)
     }
 }

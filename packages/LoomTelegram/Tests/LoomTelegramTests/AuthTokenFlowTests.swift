@@ -16,18 +16,17 @@ final class AuthTokenFlowTests: XCTestCase {
     private var calls: [String] = []
     private var update: ((Value) -> Void)?
 
-    private func state(loading: Bool = true, passkey: Bool = false, cycle: Int = 1, revealDelay: Double = 1) -> Value {
+    private func state(loading: Bool = true, passkey: Bool = false, cycle: Int = 1, loadingElapsed: Double? = nil) -> Value {
         .record([
             "ready": .bool(true),
-            "url": .string(loading ? "" : "tg://login?token=abc_-"),
-            "loading": .bool(loading),
+            "token": loading ? .null : .string("abc/+="),
             "loadingCycle": .int(cycle),
-            "revealDelay": .double(revealDelay),
+            "loadingElapsed": loadingElapsed.map(Value.double) ?? .null,
             "passkeyAvailable": .bool(passkey),
         ])
     }
 
-    private func makeRuntime(_ initial: Value) throws -> LoomRuntime {
+    private func makeRuntime(_ initial: Value, clock: ((LoomTimerKind, Double, @escaping () -> Void) -> (() -> Void)?)? = nil) throws -> LoomRuntime {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0..<4 { root.deleteLastPathComponent() }
         let source = try String(contentsOf: root.appendingPathComponent("AuthUI/Sources/AuthUI/Loom/auth.qr.loom"), encoding: .utf8)
@@ -42,6 +41,7 @@ final class AuthTokenFlowTests: XCTestCase {
         let doc = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
         XCTAssertEqual(doc.meta["analytics"], .string("auth.qr"))
         let runtime = LoomRuntime(document: doc, libraries: libraries, trust: .app)
+        runtime.actionTimerClock = clock
         runtime.activateSources()
         _ = runtime.flush()
         return runtime
@@ -73,22 +73,38 @@ final class AuthTokenFlowTests: XCTestCase {
         XCTAssertNotNil(find(runtime, "qr-progress"))
         update?(state(loading: false))
         _ = runtime.flush()
-        XCTAssertEqual(try XCTUnwrap(find(runtime, "qr-image")).style.image, "authQr:tg://login?token=abc_-")
+        XCTAssertEqual(try XCTUnwrap(find(runtime, "qr-image")).style.image, "authQr:tg://login?token=abc_-=")
         XCTAssertNil(find(runtime, "qr-progress"))
         XCTAssertEqual(runtime.value(of: "revealed"), false)
     }
 
-    func testNewCycleCancelsThePreviousReveal() throws {
-        let runtime = try makeRuntime(state(loading: false, revealDelay: 0.01))
+    func testNewCycleCancelsThePreviousRevealAndRetainsBothDelays() throws {
+        var timers: [(delay: Double, fire: () -> Void)] = []
+        var cancellations = 0
+        let runtime = try makeRuntime(state(loading: false, loadingElapsed: 0.25)) { _, delay, fire in
+            timers.append((delay, fire))
+            return { cancellations += 1 }
+        }
+        XCTAssertEqual(timers.map(\.delay), [2.75])
+
         update?(state(cycle: 2))
         _ = runtime.flush()
-        RunLoop.main.run(until: Date().addingTimeInterval(0.08))
+        XCTAssertEqual(cancellations, 1)
+        timers.first?.fire()
+        _ = runtime.flush()
         XCTAssertEqual(runtime.value(of: "revealed"), false)
         XCTAssertNotNil(find(runtime, "qr-progress"))
-        update?(state(loading: false, cycle: 2, revealDelay: 0.01))
+
+        update?(state(loading: false, cycle: 2, loadingElapsed: 2.5))
         _ = runtime.flush()
-        RunLoop.main.run(until: Date().addingTimeInterval(0.08))
+        XCTAssertEqual(timers.map(\.delay), [2.75, 1])
+        timers.last?.fire()
+        _ = runtime.flush()
         XCTAssertEqual(runtime.value(of: "revealed"), true)
+        XCTAssertEqual(timers.map(\.delay), [2.75, 1, 1.2])
+        timers.last?.fire()
+        _ = runtime.flush()
+        XCTAssertEqual(runtime.value(of: "matrixVisible"), false)
     }
 
     func testCancelAndPasskey() throws {

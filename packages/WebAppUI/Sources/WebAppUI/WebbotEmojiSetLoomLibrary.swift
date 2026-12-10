@@ -14,17 +14,16 @@ import TGUIKit
 public enum WebbotEmojiSetLoomLibrary {
     public static func make(context: any AccountContextProtocol, bot: EnginePeer, file: TelegramMediaFile) -> LoomLibraries {
         let libraries = LoomLibraries([LoomTelegramLibraries.webApp])
-        let emoji = emojiName(file)
+        let emojiFileId = Int(file.fileId.id)
         libraries.implementSource("webApp.emojiStatusPreview") { _, call, update in
             let peer = context.myPeer
             if let peer, let origin = call.origin as? NSView, let screen = LoomScreenController.owner(of: origin) {
                 screen.images = EmojiStatusAvatar(account: context.account, peer: peer, fallback: screen.images)
             }
             update(.record([
-                "bot": .string(bot._asPeer().displayTitle),
-                "emoji": .string(emoji),
-                "name": peer.map { .string($0.displayTitle) } ?? .null,
-                "avatar": peer == nil ? .null : .string(EmojiStatusAvatar.name),
+                "bot": WebAppLoomPeer.model(bot._asPeer()),
+                "emojiFileId": .int(emojiFileId),
+                "account": peer.map(WebAppLoomPeer.model) ?? .null,
             ]))
             return {}
         }
@@ -33,10 +32,6 @@ public enum WebbotEmojiSetLoomLibrary {
 
     public static func buttonTheme() -> ModalViewController.Theme {
         .init(listBackground: theme.colors.background)
-    }
-
-    private static func emojiName(_ file: TelegramMediaFile) -> String {
-        "emoji:\(file.fileId.id)"
     }
 }
 

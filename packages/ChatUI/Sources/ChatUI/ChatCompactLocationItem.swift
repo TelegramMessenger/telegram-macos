@@ -56,9 +56,9 @@ final class ChatCompactLocationItem: ChatCompactStickerLocationRow, ChatReaction
                                  incoming: message.isIncoming(context.account, bubbled), bubbled: bubbled, hasBubble: bubbled)
         switch data.type {
         case let .Short(_, _, header):
-            neighbors = ChatHistoryMetrics.bubbleNeighbors(mergedAbove: header == .short, mergedBelow: true, side: false)
+            neighbors = ChatCompactChrome.neighbors(message, interaction: interaction, mergedAbove: header == .short, mergedBelow: true, side: false)
         case let .Full(_, _, header):
-            neighbors = ChatHistoryMetrics.bubbleNeighbors(mergedAbove: header == .short, mergedBelow: false, side: false)
+            neighbors = ChatCompactChrome.neighbors(message, interaction: interaction, mergedAbove: header == .short, mergedBelow: false, side: false)
         }
         super.init(size, entry: entry, data: data, interaction: interaction, presentation: presentation, hasBubble: data.render == .bubble,
                    overlay: data.render == .bubble && map.venue == nil && live == nil, interactiveMedia: map.venue == nil, forwardsHeader: true)

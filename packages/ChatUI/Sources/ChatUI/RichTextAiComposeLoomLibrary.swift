@@ -1,7 +1,7 @@
 import AppAnalytics
 import Cocoa
 import InputDataUI
-import InstantPageUI
+import InstantPageRendering
 import LoomCore
 import LoomTelegram
 import LoomUI
@@ -89,19 +89,12 @@ public enum RichTextAiComposeLoomLibrary {
             let disposable = ancestry.preservingPresentation(requestSignal |> take(1) |> deliverOnMainQueue).start(next: { page in
                 receivedPage = true
                 session.page = (id, page)
-                update(.record(["id": .int(id), "error": .string("")]))
+                update(.record(["id": .int(id), "hasPage": .bool(true)]))
             }, error: { error in
-                let code: String
-                switch error {
-                case .limitExceeded: code = "limitExceeded"
-                case .textIsEmpty: code = "textIsEmpty"
-                case .textTooLong: code = "textTooLong"
-                default: code = "unknown"
-                }
-                update(.record(["id": .int(id), "error": .string(code)]))
+                update(.record(["id": .int(id), "error": .string(String(describing: error))]))
             }, completed: {
                 if !receivedPage {
-                    update(.record(["id": .int(id), "error": .string("unknown")]))
+                    update(.record(["id": .int(id)]))
                 }
             })
             return { disposable.dispose() }

@@ -200,7 +200,7 @@ public final class AssistantStudio {
             return "Move telegram.write.*, network.get, plugin.request and plugin.openPanel calls into a foreground panel or button (sidePanel, floatingPanel, messageMenu, chatHeader). Background entries can only read data, update store and call plugin.notify."
         }
         if lower.contains("unsupported views") || lower.contains("complexity budget") {
-            return "Use only \(StudioCapabilities.allowedViews.joined(separator: ", ")); no timers in actions; at most \(LoomPluginLimits.nodes) nodes, \(LoomPluginLimits.actions) actions, \(LoomPluginLimits.sources) sources, \(LoomPluginLimits.stateSlots) state slots. Split big views into components or show fewer items."
+            return "Use only \(StudioCapabilities.allowedViews.joined(separator: ", ")); no timers in actions; at most \(LoomPluginBudget.initial.nodes) nodes, \(LoomPluginBudget.initial.actions) actions, \(LoomPluginBudget.initial.sources) sources, \(LoomPluginBudget.initial.stateSlots) state slots. Split big views into components or show fewer items."
         }
         if lower.contains("background extensions require") { return "Add `on invoke(input) {}` to the document used by the background entry." }
         if lower.contains("memory budget") { return "Show fewer items: slice(list, 0, 50), ScrollView { List { … } } instead of a plain for, and keep big data out of state." }

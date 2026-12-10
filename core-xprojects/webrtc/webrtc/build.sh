@@ -24,6 +24,29 @@ mkdir -p $BUILD_DIR || true
 
 git -C "$SOURCE_DIR" ls-files -z | rsync -a -0 --files-from=- "$SOURCE_DIR" "$BUILD_DIR"
 
+python3 - "${BUILD_DIR}src/third_party/sframe/src/src/crypto_openssl11.cpp" <<'PY'
+from pathlib import Path
+import sys
+
+path = Path(sys.argv[1])
+text = path.read_text()
+old = """    if (FIPS_mode() != 0 && key_size < fips_min_hmac_key_len) {
+      HMAC_CTX_set_flags(ctx.get(), EVP_MD_CTX_FLAG_NON_FIPS_ALLOW);
+    }"""
+new = """#if OPENSSL_VERSION_NUMBER < 0x30000000L
+    if (FIPS_mode() != 0 && key_size < fips_min_hmac_key_len) {
+      HMAC_CTX_set_flags(ctx.get(), EVP_MD_CTX_FLAG_NON_FIPS_ALLOW);
+    }
+#endif"""
+if new in text:
+    pass
+elif old in text:
+    path.write_text(text.replace(old, new, 1))
+else:
+    sys.stderr.write("error: FIPS_mode() block not found in " + str(path) + "\n")
+    sys.exit(1)
+PY
+
 for DEPENDENCY in abseil-cpp:deps/abseil-cpp libyuv:deps/libyuv/third_party/libyuv libsrtp:deps/libsrtp/third_party/libsrtp crc32c:deps/crc32c
 do
     mkdir -p "${BUILD_DIR}src/third_party/${DEPENDENCY%%:*}"

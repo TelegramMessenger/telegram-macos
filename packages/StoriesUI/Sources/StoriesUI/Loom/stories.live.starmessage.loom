@@ -17,6 +17,9 @@ import ui
 
 state amount = 10
 state position = 0
+state sliderMinimum = 1
+state perkTiers = []
+state colorTiers = []
 state peerTitle = ""
 state balance = 1000 from storyStarMessage.balance()
 state submitted = false
@@ -32,7 +35,7 @@ on appear() {
 on slide(progress) {
     let requested = ceil(max(0, min(1, progress)) * 10000)
     let snap = amount < balance && requested > position && requested > balance
-    position = storyStarMessage.clampPosition(snap ? storyStarMessage.position(balance + 1) : requested)
+    position = max(storyStarMessage.position(sliderMinimum), snap ? storyStarMessage.position(balance + 1) : requested)
     amount = storyStarMessage.amountAt(position)
     button = buttonState()
     if amount == balance { storyStarMessage.haptic() }
@@ -54,7 +57,9 @@ component AmountControl(value) {
     let label = format.number(value)
     let badge = storyStarMessage.badgeLayout(label)
     let width = badge.width
-    let colors = storyStarMessage.colors(value)
+    let tier = find(colorTiers, t => value >= t.minimum)
+    let color = "#" + padStart(hex(tier.rgb), 6, "0")
+    let colors = [color, color]
     ZStack(alignment: .leading) {
         VStack(spacing: 0) {
             Spacer().frame(height: 58)
@@ -89,19 +94,19 @@ component Perk(id, title, info) {
 }
 
 FillScreen(bottom: 0) {
-    let config = storyStarMessage.config(amount)
+    let config = find(perkTiers, t => amount >= t.minimum)
     VStack(spacing: 0, alignment: .center) {
         Spacer().frame(height: 20)
         AmountControl(value: amount)
         Spacer().frame(height: 15)
         HStack(spacing: 10) {
-            Perk(id: "period", title: str(config.minutes) + "m", info: l10n("Story.LiveStream.StarMessage.PinInChat"))
+            Perk(id: "period", title: str(floor(config.period / 60)) + "m", info: l10n("Story.LiveStream.StarMessage.PinInChat"))
             Perk(id: "length", title: str(config.length), info: l10n("Story.LiveStream.StarMessage.Characters"))
             Perk(id: "emojis", title: str(config.emojis), info: l10n("Story.LiveStream.StarMessage.Emoji"))
         }.padding(h: 10).fillWidth()
         Spacer().frame(height: 25)
         Text(l10n("Story.LiveStream.StarMessage.HighlightInfo", peerTitle)).font(.body).color(.text).markdown("medium").textAlign(.center)
-            .padding(h: 20).fillWidth().id("info")
+            .padding(h: pageInset).fillWidth().id("info")
         Spacer().frame(height: 15)
         StreamPreview(r: storyStarMessage.preview(amount))
         Spacer().frame(height: 15)

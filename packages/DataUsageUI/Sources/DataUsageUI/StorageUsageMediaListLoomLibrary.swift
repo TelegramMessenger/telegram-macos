@@ -5,15 +5,13 @@ import TelegramCore
 import TelegramContext
 import TelegramUtils
 import TelegramTheme
-import TelegramMedia
-import TelegramMediaUtils
+import GIFPlayer
+import TelegramMediaImages
+import LockdownChatAuth
 import FoundationUtils
 import Localization
 import TGUIKit
 import InputDataUI
-import AudioPlayerCore
-import InAppSettings
-import HiddenChats
 import ChatModeTypes
 import InlineMediaGrid
 import LoomCore
@@ -130,10 +128,6 @@ enum StorageUsageMediaListLoomLibrary {
         }
         libraries.implementAction("storageMedia.startAudio") { args, _ in
             guard tag == .music || tag == .voice, let message = message(args), let file = message.anyMedia as? TelegramMediaFile else { return }
-            if let player = DataUsageHooks.shared.getAudioPlayer(context), player.currentSong?.entry.isEqual(to: message) == true {
-                _ = player.playOrPause()
-                return
-            }
             let track: (String, String)
             if file.isVoice {
                 track = (L.storageUsage.mediaVoice, message.author?.displayTitle ?? "")
@@ -142,10 +136,7 @@ enum StorageUsageMediaListLoomLibrary {
             } else {
                 track = file.musicText
             }
-            let wrapper = APSingleWrapper(resource: file.resource, name: track.0, performer: track.1, duration: file.duration, id: ChatHistoryEntryId.message(message))
-            let player = APSingleResourceController(context: context, wrapper: wrapper, streamable: true, volume: FastSettings.volumeRate)
-            DataUsageHooks.shared.showInlineAudioPlayer(player, context)
-            player.start()
+            DataUsageHooks.shared.playOrToggleAudio(context, message, file, track.0, track.1)
         }
         libraries.implementAction("storageMedia.showInChat") { args, _ in
             guard let message = message(args), let peer = message.peers[message.id.peerId] else { return }

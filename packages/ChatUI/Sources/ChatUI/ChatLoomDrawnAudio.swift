@@ -182,7 +182,7 @@ struct ChatLoomDrawnAudio {
         return nil
     }
 
-    private static let textShape = LoomShape.of(sorted: ["k", "s", "sh", "x", "y"])
+    private static let textShape = LoomShape.of(sorted: ["f", "k", "s", "sh", "x", "y"])
     private static let boxShape = LoomShape.of(sorted: ["bh", "bi", "bl", "bw", "bx", "by", "c", "h", "r", "w", "x", "y"])
     private static let rowShape = LoomShape.of(sorted: ["audio", "boxes", "marks", "texts"])
     private static let rowWithBubbleShape = LoomShape.of(sorted: ["audio", "boxes", "bubble", "marks", "texts"])
@@ -202,6 +202,25 @@ struct ChatLoomDrawnAudio {
         guard Self.valid(rect) else { return nil }
         entries.append(Entry(suffix: slotPrefix + suffix, text: ChatLoomTextBubble.Text(layout, drawingSize: layout.layoutSize, origin: origin), placed: placed, isFileAction: isFileAction))
         return rect
+    }
+
+    mutating func addCaption(_ suffix: String, host: ChatHostSelectableText?, layout: ChatCompactCaption.Layout, frame: CGRect) -> Bool {
+        guard Self.valid(frame) else { return false }
+        if let host {
+            guard add(suffix, host, at: frame.origin) != nil else { return false }
+        } else {
+            entries += layout.parts(origin: frame.origin, prefix: suffix + "-").map {
+                .init(suffix: $0.suffix, text: $0.text, placed: true)
+            }
+        }
+        mediaRegions.append((.caption, frame))
+        if !layout.families.isEmpty {
+            let runs = layout.runs(origin: frame.origin, prefix: suffix + "-")
+            textRuns += runs
+            regions += runs.map { (region: $0.region, frame: $0.frame) }
+            families.formUnion(layout.families)
+        }
+        return true
     }
 
     mutating func addMarkup(_ markup: ChatCompactChrome.Markup, origin: CGPoint, outer: CGFloat) {
@@ -468,7 +487,7 @@ struct ChatLoomDrawnAudio {
                 table = ([], [:])
             }
             guard let layout = ChatLoomTextBubble.hostLayout(entry.text.layout, drawingSize: entry.text.drawingSize, paletteIdentity: palette,
-                                                              families: textUse, links: table.ranges) else { return nil }
+                                                              families: textUse, links: table.ranges, fold: entry.text.fold) else { return nil }
             if !entry.isFileAction {
                 links.merge(table.values) { current, _ in current }
             }
@@ -563,7 +582,7 @@ struct ChatLoomDrawnAudio {
         }
         let textsValue: Value = .list(entries.filter(\.placed).map { entry in
             .record(LoomRecord(shape: Self.textShape, values: [
-                .string(entry.suffix), spans[entry.suffix] ?? .null, .bool(entry.shimmer),
+                entry.text.flags, .string(entry.suffix), spans[entry.suffix] ?? .null, .bool(entry.shimmer),
                 ChatLoomDrawnRecord.number(entry.text.origin.x), ChatLoomDrawnRecord.number(entry.text.origin.y)
             ]))
         })

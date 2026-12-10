@@ -1,0 +1,9 @@
+state symbol = ""
+state label = ""
+
+ZStack(alignment: .center) {
+    Image(symbol).frame(width: 14, height: 14).color(.text).accessibility(role: "none")
+}.frame(width: 32, height: 32).glass(radius: 16, interactive: true).cornerRadius(16)
+    .accessibility(label, role: "button").tooltip(label)
+    .onTap { emit("tap") }
+    .id("button")

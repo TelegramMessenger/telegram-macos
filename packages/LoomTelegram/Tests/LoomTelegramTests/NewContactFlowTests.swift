@@ -38,7 +38,7 @@ final class NewContactFlowTests: XCTestCase {
             updateCandidate?(.record([
                 "firstName": .string(firstName), "lastName": .string("Rivera"),
                 "phone": phone.map(Value.string) ?? .null, "displayPhone": phone == nil ? .null : .string("+1 415-555-0123"),
-                "avatar": .string("peer:42"), "canSharePhone": .bool(canSharePhone),
+                "avatar": .string("peer:42"), "addExceptionWhenAddingContact": .bool(canSharePhone),
             ]))
             _ = runtime.flush()
         }

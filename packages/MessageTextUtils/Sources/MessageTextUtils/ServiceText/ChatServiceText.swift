@@ -9,7 +9,6 @@ import InputView
 import Localization
 import TelegramTheme
 import TelegramUtils
-import TelegramMediaUtils
 import MessageUtils
 import TelegramContext
 import InlineStickerLayer

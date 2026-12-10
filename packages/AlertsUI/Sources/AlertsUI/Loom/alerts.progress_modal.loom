@@ -19,19 +19,22 @@ state data = [
     "hairline": 0.5,
     "width": 80,
     "height": 80,
-    "radius": 20,
     "icon": "",
     "iconWidth": 0,
     "iconHeight": 0,
+    "title": nil,
+    "titleHeight": 0,
     "titleSpans": [],
+    "textHeight": 0,
     "textSpans": [],
     "textMaxWidth": 400,
-    "textOriginY": 10,
     "buttonSpans": [],
-    "buttonWidth": 0,
+    "buttonTextWidth": nil,
     "buttonHeight": 0,
     "hasCallback": false
 ] from progressModal.state()
+
+func paddedButtonWidth(notice) = notice.buttonTextWidth == nil ? 0 : notice.buttonTextWidth + 10
 
 on cancel() {
     if !dismissed {
@@ -61,7 +64,7 @@ on tapBody() {
 }
 
 on tapButton() {
-    if data.mode == "text" && data.buttonWidth > 0 && !acted {
+    if data.mode == "text" && paddedButtonWidth(data) > 0 && !acted {
         acted = true
         if data.hasCallback {
             progressModal.invoke("action")
@@ -116,10 +119,15 @@ if data.mode == "progress" {
     }
     .pixelCenter("round")
     .frame(width: width, height: height)
-    .backdrop(material: data.isDark ? "dark" : "light", followsWindow: true)
-    .cornerRadius(10)
+    .cornerRadius(min(height / 2, 20))
+    .glass(radius: min(height / 2, 20), tint: data.tint, tintAlpha: 0.9, shadow: false, border: false)
+    .border(data.rim, data.isDark ? 0 : data.hairline)
+    .shadow(color: data.shadowColor, radius: 8, x: 0, y: -2, opacity: data.isDark ? 0 : 0.12)
     .id("success")
 } else {
+    let radius = min(data.height / 2, 20)
+    let textOriginY = data.title != nil ? 15 + data.titleHeight : round((data.height - data.textHeight) / 2)
+    let buttonWidth = paddedButtonWidth(data)
     ZStack(alignment: .center) {
         ZStack(alignment: .topLeading) {
             if count(data.titleSpans) > 0 {
@@ -128,7 +136,7 @@ if data.mode == "progress" {
                     .id("title")
             }
             Text(spans: data.textSpans)
-                .margin(leading: 10, top: data.textOriginY)
+                .margin(leading: 10, top: textOriginY)
                 .onLink { emit("tapLink", url) }
                 .id("text")
             Button { }
@@ -138,14 +146,14 @@ if data.mode == "progress" {
                 .onTap { emit("tapBody") }
                 .onAccessibilityPress { if data.hasCallback && !dismissed { progressModal.invoke("") } }
                 .id("toastBody")
-            if data.buttonWidth > 0 {
+            if buttonWidth > 0 {
                 Button {
                     Text(spans: data.buttonSpans)
                 }
                     .justify(.center)
                     .padding(h: 5)
-                    .frame(width: data.buttonWidth, height: data.buttonHeight)
-                    .margin(leading: data.width - data.buttonWidth - 10, top: round((data.height - data.buttonHeight) / 2))
+                    .frame(width: buttonWidth, height: data.buttonHeight)
+                    .margin(leading: data.width - buttonWidth - 10, top: round((data.height - data.buttonHeight) / 2))
                     .pressScale(1.03)
                     .pressOpacity(1)
                     .tapOnPress()
@@ -155,8 +163,8 @@ if data.mode == "progress" {
             }
         }
         .frame(width: data.width, height: data.height)
-        .cornerRadius(data.radius)
-        .glass(radius: data.radius, tint: data.tint, tintAlpha: 0.9, appearance: data.forceDark ? "dark" : nil, shadow: false, border: false)
+        .cornerRadius(radius)
+        .glass(radius: radius, tint: data.tint, tintAlpha: 0.9, appearance: data.forceDark ? "dark" : nil, shadow: false, border: false)
         .border(data.rim, data.isDark ? 0 : data.hairline)
         .shadow(color: data.shadowColor, radius: 8, x: 0, y: -2, opacity: data.isDark ? 0 : 0.12)
         .id("toast")

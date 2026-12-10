@@ -6,7 +6,7 @@ import InputDataUI
 import LoomCore
 import LoomTelegram
 import LoomUI
-import PremiumStatusUI
+import PremiumStatusViews
 import ShortPeerRow
 import InlineStickers
 

@@ -23,6 +23,7 @@ import TelegramTheme
 import TelegramUtils
 import HostedRows
 import TGUIKit
+import Quartz.ImageKit
 
 final class ChatCompactAttachmentParameters: ChatMediaGalleryParameters {
     struct Voice {
@@ -49,7 +50,7 @@ final class ChatCompactAttachmentItem: HostedRowItem, ChatCompactMediaChromeRow,
         let file: FileLabels?
         let duration: ChatHostSelectableText?
         let forward: ChatCompactForward.Header?
-        let caption: LoomHostTextLayout?
+        let caption: ChatCompactCaption.Layout?
         let captionFrame: CGRect?
         let header: ChatCompactChrome.Header?
         let content: CGRect
@@ -88,7 +89,6 @@ final class ChatCompactAttachmentItem: HostedRowItem, ChatCompactMediaChromeRow,
     private let captionDecorations: ChatCompactTextLayout.Decorations?
     private let markupSource: ChatCompactChrome.MarkupSource?
     private var captionRich: ChatCompactCaption.Rich?
-    private var captionRichBody: ChatCompactRichBody?
     private let captionInteractions = TextViewInteractions()
     private(set) var caption: ChatHostSelectableText?
     private var hasThumb: Bool { kind == .file && !file.previewRepresentations.isEmpty }
@@ -378,7 +378,7 @@ final class ChatCompactAttachmentItem: HostedRowItem, ChatCompactMediaChromeRow,
             above = header == .short
             below = false
         }
-        let neighbors = ChatHistoryMetrics.bubbleNeighbors(mergedAbove: above, mergedBelow: below, side: false)
+        let neighbors = ChatCompactChrome.neighbors(attachment, interaction: interaction, mergedAbove: above, mergedBelow: below, side: false)
         let mediaPresentation = ChatMediaPresentation.make(for: attachment, account: context.account, renderType: entry.renderType, theme: presentation)
         let parameters = ChatCompactAttachmentParameters(isWebpage: false, presentation: mediaPresentation, media: file,
                                                           automaticDownload: entry.additionalData.automaticDownload.isDownloable(attachment),
@@ -430,7 +430,8 @@ final class ChatCompactAttachmentItem: HostedRowItem, ChatCompactMediaChromeRow,
                                                                                        incoming: incoming, bubbled: bubbled)
         self.captionDecorations = ChatCompactCaption.decorations(captionString, presentation: presentation, incoming: incoming, bubbled: bubbled, interactions: captionInteractions,
                                                                   searchQuery: entry.additionalData.highlightFoundText?.query)
-        self.captionRich = ChatCompactCaption.Rich.make(captionString, message: attachment, entry: entry, interaction: interaction, presentation: presentation, incoming: incoming, bubbled: bubbled)
+        self.captionRich = ChatCompactCaption.Rich.make(captionString, message: attachment, entry: entry, interaction: interaction,
+                                                       presentation: presentation, incoming: incoming, bubbled: bubbled, interactions: captionInteractions)
         self.markupSource = ChatCompactChrome.markupSource(attachment, entry: entry, presentation: presentation, isIncoming: incoming).source
         self.mask = messageBubbleMaskImage(incoming: incoming, neighbors: neighbors)
         self.date = date
@@ -441,7 +442,7 @@ final class ChatCompactAttachmentItem: HostedRowItem, ChatCompactMediaChromeRow,
         guard makeSize(size.width, oldWidth: 0), captionString == nil || layout.caption != nil else { return nil }
         captionInteractions.menuItems = { [weak self] type in
             guard let self else { return .single([]) }
-            return chatMenuItems(for: self.attachment, entry: self.entry, textLayout: (self.caption, type), chatInteraction: self.chatInteraction)
+            return chatMenuItems(for: self.attachment, entry: self.entry, textLayout: (self.captionMenuText, type), chatInteraction: self.chatInteraction)
         }
         captionInteractions.topWindow = { [weak self] in self?.menuAdditionView ?? .single(nil) }
         captionInteractions.processURL = { [weak self] link in
@@ -461,7 +462,7 @@ final class ChatCompactAttachmentItem: HostedRowItem, ChatCompactMediaChromeRow,
         parameters.waveformWidth = kind == .voice ? prepared.content.width - 50 - (parameters.voice?.transcription == nil ? 0 : 35) : 0
         layout = prepared
         layoutWidth = width
-        if let text = prepared.caption, let captionString {
+        if let text = prepared.caption?.host, let captionString {
             let selected = caption?.selectedRange
             caption = ChatHostSelectableText(host: text, string: captionString, interactions: captionInteractions, alwaysStaticItems: true, selectText: presentation.chat.selectText(isIncoming, isBubbled))
             if let selected { caption?.selectedRange = selected }
@@ -469,10 +470,8 @@ final class ChatCompactAttachmentItem: HostedRowItem, ChatCompactMediaChromeRow,
         return super.makeSize(width, oldWidth: oldWidth)
     }
 
-    private func captionBody(_ caption: NSAttributedString, width: CGFloat) -> LoomHostTextLayout? {
-        guard let captionRich else { return ChatCompactTextLayout.body(caption, maxWidth: width, decorations: captionDecorations) }
-        captionRichBody = captionRich.body(caption, width: width)
-        return captionRichBody?.host
+    private func captionBody(_ caption: NSAttributedString, width: CGFloat) -> ChatCompactCaption.Layout? {
+        ChatCompactCaption.layout(caption, width: width, decorations: captionDecorations, rich: captionRich)
     }
 
     private func measure(_ width: CGFloat) -> Layout? {
@@ -490,10 +489,10 @@ final class ChatCompactAttachmentItem: HostedRowItem, ChatCompactMediaChromeRow,
         let rightSize = CGSize(width: right.width, height: rightHeight)
         let fileLabels: FileLabels?
         var voiceExtra: CGFloat = 0
-        var caption: LoomHostTextLayout?
+        var caption: ChatCompactCaption.Layout?
         var captionLast: (width: CGFloat, single: Bool)?
         let duration: ChatHostSelectableText?
-        let contentWidth: CGFloat
+        var contentWidth: CGFloat
         var dateBelow: Bool
         let reactionsWidth: CGFloat
         if let voiceDuration {
@@ -528,9 +527,13 @@ final class ChatCompactAttachmentItem: HostedRowItem, ChatCompactMediaChromeRow,
             caption = text
             dateBelow = false
         } else if let captionString {
-            guard let text = captionBody(captionString, width: max(1, contentWidth - Geometry.innerInset - ChatHistoryMetrics.defaultContentInnerInset)) else { return nil }
+            let captionWidth = kind == .file ? max(contentWidth, block - Geometry.innerInset) : max(1, contentWidth - Geometry.innerInset - ChatHistoryMetrics.defaultContentInnerInset)
+            guard let text = captionBody(captionString, width: max(1, captionWidth)) else { return nil }
             caption = text
-            if let last = Geometry.lastLine(text) {
+            if kind == .file {
+                contentWidth = min(block, max(contentWidth, text.size.width))
+            }
+            if let last = text.lastLine {
                 captionLast = last
                 if last.single {
                     dateBelow = Geometry.leftInset + insets.avatarInset + last.width + right.width + Geometry.dateGap > available
@@ -575,13 +578,7 @@ final class ChatCompactAttachmentItem: HostedRowItem, ChatCompactMediaChromeRow,
                 dateBelow = max(contentWidth, titleWidth) < last + right.width + Geometry.dateGap
             }
             if !dateBelow, right.width > 0, reactions.oneLine {
-                var w = max(contentWidth, last)
-                if w + right.width < reactionsWidth {
-                    w += last + right.width > contentWidth ? right.width + Geometry.dateGap + Geometry.bubbleInset * 2 : Geometry.innerInset
-                } else {
-                    w += max(0, last + right.width + Geometry.dateGap - w) + Geometry.innerInset
-                }
-                bubbleWidth = w
+                bubbleWidth = max(contentWidth, last + right.width + Geometry.dateGap) + Geometry.innerInset
             }
             bubbleWidth = max(bubbleWidth, reactions.size.width + Geometry.innerInset)
         }
@@ -592,19 +589,13 @@ final class ChatCompactAttachmentItem: HostedRowItem, ChatCompactMediaChromeRow,
         let captionHeight = caption.map { $0.size.height + ChatHistoryMetrics.defaultContentInnerInset } ?? 0
         let height = rowHeight + 2 * Geometry.topOffset + headerHeight + captionHeight + (dateBelow ? rightHeight : 0)
             + (reactionsSize.map { Geometry.reactionsInset + $0.height } ?? 0) + commentsHeight
-        if let last = captionLast, last.single, !dateBelow {
-            var w = max(contentWidth, last.width)
-            if w + right.width < available {
-                w += last.width + right.width > contentWidth ? right.width + Geometry.dateGap + Geometry.bubbleInset * 2 : Geometry.innerInset
-            } else {
-                w += max(0, last.width + right.width + Geometry.dateGap - w) + Geometry.innerInset
-            }
-            bubbleWidth = w
+        if reactionsLayout == nil, let last = captionLast, last.single, !dateBelow {
+            bubbleWidth = max(contentWidth, last.width + right.width + Geometry.dateGap) + Geometry.innerInset
         }
         bubbleWidth = max(bubbleWidth, max(insets.nameWidth, insets.forwardWidth, compactReply?.model.size.width ?? 0) + Geometry.innerInset, comments?.width ?? 0)
         let bubble = ChatRowGeometry.bubbleFrame(.init(rowWidth: width,
                                                       layoutFrame: CGRect(x: Geometry.leftInset + insets.avatarInset, y: 2, width: bubbleWidth, height: height - 4),
-                                                      leftInset: isIncoming ? 0 : Geometry.leftInset, isIncoming: isIncoming, isCenteredThread: false))
+                                                      leftInset: isIncoming ? 0 : Geometry.leftInset, isIncoming: isIncoming, isCenteredThread: insets.centeredThread))
         let content = ChatRowGeometry.contentFrame(.init(offset: CGPoint(x: Geometry.leftInset, y: Geometry.topOffset + headerHeight),
                                                          size: CGSize(width: contentWidth, height: rowHeight), bubbleFrame: bubble, isBubbled: true,
                                                          isIncoming: isIncoming, bubbleInset: Geometry.bubbleInset, additionInset: Geometry.additionInset))
@@ -667,15 +658,9 @@ final class ChatCompactAttachmentItem: HostedRowItem, ChatCompactMediaChromeRow,
             guard drawn.add("d", date, at: frame.offsetBy(dx: stampFrame.minX, dy: stampFrame.minY).origin) != nil else { return nil }
         }
         drawn.marks = statusMarks
-        if let caption, let frame = layout.captionFrame {
-            guard let rect = drawn.add("t", caption, at: frame.origin) else { return nil }
-            drawn.mediaRegions.append((.caption, rect))
-            if let rich = captionRichBody {
-                let runs = rich.runs(origin: frame.origin)
-                drawn.textRuns += runs
-                drawn.regions += runs.map { (region: $0.region, frame: $0.frame) }
-                drawn.families.insert(.richText)
-            }
+        if let captionLayout = layout.caption, let frame = layout.captionFrame,
+           !drawn.addCaption("t", host: caption, layout: captionLayout, frame: frame) {
+            return nil
         }
         if let labels = layout.file {
             guard drawn.addFile(self, presentation: parameters.presentation, name: .prepared(labels.name, parameters.presentation.text), fileName: fileName, download: labels.download,
@@ -760,9 +745,11 @@ final class ChatCompactAttachmentItem: HostedRowItem, ChatCompactMediaChromeRow,
         historyRowActions.selectMessage(in: self)
     }
 
+    private var captionMenuText: ChatDrawnSelectableText? { caption as ChatDrawnSelectableText? ?? layout.caption?.menuText }
+
     override func menuItems(in location: NSPoint) -> Signal<[ContextMenuItem], NoError> {
         guard !context.isFrozen else { return .single([]) }
-        return chatMenuItems(for: attachment, entry: entry, textLayout: caption.map { ($0, nil) }, chatInteraction: chatInteraction)
+        return chatMenuItems(for: attachment, entry: entry, textLayout: captionMenuText.map { ($0, nil) }, chatInteraction: chatInteraction)
     }
 
     var historyRowActions: ChatHistoryRowActions {

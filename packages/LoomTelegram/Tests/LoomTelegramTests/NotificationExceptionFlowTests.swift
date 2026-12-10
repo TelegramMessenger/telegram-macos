@@ -142,6 +142,22 @@ final class NotificationExceptionFlowTests: XCTestCase {
         XCTAssertEqual(h.calls, ["playTone 'classic.2'", "saveException 'on' 'on' 'classic.2'", "done"])
     }
 
+    func testReturnUsesTheDoneActionForMessageAndStoryExceptions() throws {
+        for stories in [false, true] {
+            let h = Harness()
+            h.settings = settings(mute: "muted", previews: "hide", sound: "modern.3")
+            let runtime = try runtime(h, stories: stories)
+            XCTAssertEqual(runtime.document.meta["returnKey"], .string("primary"))
+            try tap(runtime, "alwaysOn")
+            try tap(runtime, "previewOn")
+            try tap(runtime, "classic.2")
+            XCTAssertEqual(h.calls, ["playTone 'classic.2'"])
+            let action = try XCTUnwrap(runtime.document.meta["returnKey"]?.asString)
+            XCTAssertTrue(runtime.handle(action))
+            XCTAssertEqual(h.calls, ["playTone 'classic.2'", "saveException 'on' 'on' 'classic.2'", "done"])
+        }
+    }
+
     func testDoneWithoutChangesSavesNothingAndRemoveCloses() throws {
         let h = Harness()
         h.settings = settings(mute: "unmuted")

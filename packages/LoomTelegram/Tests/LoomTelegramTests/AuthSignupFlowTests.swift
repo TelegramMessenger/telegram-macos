@@ -20,8 +20,8 @@ final class AuthSignupFlowTests: XCTestCase {
     private var calls: [String] = []
     private var update: ((Value) -> Void)?
 
-    private func state(locked: Bool = false, error: String = "") -> Value {
-        .record(["ready": .bool(true), "locked": .bool(locked), "error": .string(error)])
+    private func state(locked: Bool = false, error: String? = nil) -> Value {
+        .record(["ready": .bool(true), "locked": .bool(locked), "error": error.map(Value.string) ?? .null])
     }
 
     private func makeRuntime(_ initial: Value) throws -> LoomRuntime {
@@ -136,7 +136,7 @@ final class AuthSignupFlowTests: XCTestCase {
     }
 
     func testEveryErrorKindHasItsText() throws {
-        let expected = ["flood": "Login.FloodWait", "expired": "PHONE_CODE_EXPIRED", "firstName": "Login.InvalidFirstNameError", "lastName": "Login.InvalidLastNameError", "generic": "UnknownError"]
+        let expected = ["limitExceeded": "Login.FloodWait", "codeExpired": "PHONE_CODE_EXPIRED", "invalidFirstName": "Login.InvalidFirstNameError", "invalidLastName": "Login.InvalidLastNameError", "generic": "UnknownError"]
         for (kind, text) in expected {
             let runtime = try makeRuntime(state(error: kind))
             XCTAssertTrue(texts(runtime).contains(text), kind)

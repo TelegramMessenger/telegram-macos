@@ -4,7 +4,7 @@ import SwiftSignalKit
 import TelegramCore
 import Postbox
 import TelegramContext
-import TelegramMediaUtils
+import TelegramMediaImages
 import LoomCore
 import LoomTelegram
 import LoomUI
@@ -15,17 +15,17 @@ public enum StoryLinkLoomLibrary {
     }
 
     public static func record(_ preview: EditImageCanvasLinkPreview?, url: String, revision: Int) -> Value {
-        guard let preview else { return .record(["url": .string(url), "found": .bool(false), "revision": .int(revision)]) }
+        let page: Value = preview.map {
+            .record([
+                "hasImage": .bool($0.hasImage),
+                "visible": .bool($0.isVisible),
+                "below": .bool($0.positionBelowText),
+                "large": .bool($0.largeMedia),
+            ])
+        } ?? .null
         return .record([
             "url": .string(url),
-            "found": .bool(true),
-            "site": .string(preview.site),
-            "headline": .string(preview.headline),
-            "summary": .string(preview.summary),
-            "hasImage": .bool(preview.hasImage),
-            "visible": .bool(preview.isVisible),
-            "below": .bool(preview.positionBelowText),
-            "large": .bool(preview.largeMedia),
+            "page": page,
             "revision": .int(revision),
         ])
     }
@@ -102,8 +102,14 @@ public enum StoryLinkLoomLibrary {
             imageSerial += 1
             let name = "storylink:\(imageSerial)"
             rendered = [name: image]
-            let label = [preview.site, preview.headline, preview.summary].filter { !$0.isEmpty }.joined(separator: ". ")
-            let value: Value = .record(["name": .string(name), "width": .int(image.width / 2), "height": .int(image.height / 2), "label": .string(label)])
+            let value: Value = .record([
+                "name": .string(name),
+                "pixelWidth": .int(image.width),
+                "pixelHeight": .int(image.height),
+                "site": .string(preview.site),
+                "headline": .string(preview.headline),
+                "summary": .string(preview.summary),
+            ])
             lastImage = (key, value)
             return value
         }

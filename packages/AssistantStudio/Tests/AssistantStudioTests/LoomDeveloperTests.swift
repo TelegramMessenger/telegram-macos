@@ -117,6 +117,44 @@ final class LoomDeveloperTests: StudioTestCase {
         XCTAssertNil(registry.record(project.pluginID))
     }
 
+    func testFolderWatchInstallsReloadsAndSkipsAnotherFolder() throws {
+        let project = try projects.create(kind: "panel", name: "Watched")
+        let watch = LoomDeveloperFolderWatch(folder: project.folder, access: .full, host: host, projects: projects,
+                                             compile: LoomPluginPackage.compileInProcess)
+        var lines: [String] = []
+        watch.report = { text, _ in lines.append(text) }
+        watch.startPolling(every: 0.05)
+        wait { self.registry.record(project.pluginID) != nil && lines.contains { $0.hasPrefix("Installed") } }
+        let record = try XCTUnwrap(registry.record(project.pluginID))
+        XCTAssertEqual(record.developmentFolder?.standardizedFileURL.path, project.key)
+        XCTAssertEqual(record.grants, record.manifest.requestedGrants)
+        XCTAssertEqual(host.reviews, [.full])
+        XCTAssertEqual(host.opened, [project.pluginID])
+        XCTAssertTrue(runner.log.contains { $0.projectKey == project.key && $0.text.contains("Installed") })
+
+        let source = try projects.read(project.key, path: "documents/main.loom")
+        try projects.write(project.key, path: "documents/main.loom", text: source.replacingOccurrences(of: "Header(text:", with: "Header(text: \"Live \" +"))
+        wait { self.registry.record(project.pluginID)?.digest != record.digest && lines.contains { $0.hasPrefix("Reloaded after a change") } }
+        XCTAssertEqual(host.reviews, [.full, .full])
+        XCTAssertEqual(host.opened.count, 1)
+
+        try projects.write(project.key, path: "documents/main.loom", text: "Screen { Text(\"x\" }")
+        wait { lines.contains { $0.hasPrefix("documents/main.loom:") } }
+        watch.stop()
+        try projects.write(project.key, path: "documents/main.loom", text: source)
+
+        let copy = root.appendingPathComponent("watched-copy", isDirectory: true)
+        try FileManager.default.copyItem(at: project.folder, to: copy)
+        let other = LoomDeveloperFolderWatch(folder: copy, access: .full, host: host, compile: LoomPluginPackage.compileInProcess)
+        var skipped: [String] = []
+        other.report = { text, _ in skipped.append(text) }
+        other.startPolling(every: 0.05)
+        wait { skipped.contains { $0.hasPrefix("Skipped: \(project.pluginID) is installed from") } }
+        other.stop()
+        XCTAssertEqual(registry.record(project.pluginID)?.developmentFolder?.standardizedFileURL.path, project.key)
+        XCTAssertEqual(host.reviews.count, 2)
+    }
+
     func testPairedToolCannotInheritFullGrantsOrChangeAccess() throws {
         let project = try projects.create(kind: "panel", name: "Tool")
         runner.run(project.key)

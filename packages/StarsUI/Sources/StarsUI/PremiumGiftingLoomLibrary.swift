@@ -7,9 +7,8 @@ import InAppSettings
 import TelegramTheme
 import TelegramContext
 import TelegramUtils
+import FeatureNavigation
 import InputDataUI
-import Localization
-import PremiumUI
 import SceneEffects
 import ShortPeerRow
 import LoomCore
@@ -19,7 +18,7 @@ import LoomUI
 enum PremiumGiftingLoomLibrary {
     static func make(context: any AccountContextProtocol, peerIds: [PeerId]) -> (libraries: LoomLibraries, images: LoomImageSource, media: LoomNativeControlFactory) {
         let session = Session(context: context)
-        let avatars = LoomPeerAvatars(account: context.account, fallback: Self.images(catalog: { session.catalog }), placeholderFont: { _ in .avatar(15) })
+        let avatars = LoomPeerAvatars(account: context.account, fallback: Self.images(), placeholderFont: { _ in .avatar(15) })
         let libraries = LoomLibraries([LoomTelegramLibraries.premiumGifting])
         libraries.implementSource("premiumGifting.catalog") { _, _, update in
             let disposable = session.catalog(peerIds: peerIds).start(next: { catalog in
@@ -39,7 +38,8 @@ enum PremiumGiftingLoomLibrary {
             }
         }
         libraries.implementAction("premiumGifting.openPerk") { args, call in
-            guard let id = args.first?.asString, let perk = PremiumValue(rawValue: id), let catalog = session.catalog, catalog.perks.contains(perk) else { return }
+            guard let id = args.first?.asString, let perk = PremiumValue(rawValue: id), let catalog = session.catalog,
+                  !StarsHooks.shared.premiumValueIsBusiness(perk), perk == .business || catalog.perks.contains(perk) else { return }
             session.perkRequested(perk) { call.send("perkClosed", []) }
         }
         libraries.implementAction("premiumGifting.celebrate") { _, call in
@@ -59,16 +59,16 @@ enum PremiumGiftingLoomLibrary {
 
     private static let perkSheetPrefix = "premiumGifting:perk:"
 
-    private static func images(catalog: @escaping () -> Catalog?) -> LoomImageSource {
+    private static func images() -> LoomImageSource {
         let images = LoomImagePipeline()
         images.register("premium-perk:") { name, _, _, update in
-            let perks = catalog()?.perks ?? []
-            if let index = perks.indices.first(where: { name == perkImageName(perks[$0], at: $0) }) {
-                let perk = perks[index]
-                update(perk.icon(index, business: perk.isBusiness, presentation: theme), true)
-            } else {
+            let parts = name.split(separator: ":")
+            guard parts.count == 3, let index = Int(parts[1]), index >= 0,
+                  let perk = PremiumValue(rawValue: String(parts[2])), !StarsHooks.shared.premiumValueIsBusiness(perk) else {
                 update(nil, true)
+                return nil
             }
+            update(StarsHooks.shared.premiumValueIcon(perk, index), true)
             return nil
         }
         images.register("emoji:premium-boost") { _, size, scale, update in
@@ -87,10 +87,6 @@ enum PremiumGiftingLoomLibrary {
         return images
     }
 
-    private static func perkImageName(_ perk: PremiumValue, at index: Int) -> String {
-        "premium-perk:\(index):\(perk.rawValue)"
-    }
-
     static func buttonTheme() -> ModalViewController.Theme {
         .init(text: theme.colors.text, grayText: theme.colors.grayText, background: .clear, border: .clear, accent: theme.colors.accent, grayForeground: .clear, activeBackground: .clear, activeBorder: theme.colors.border, listBackground: .clear)
     }
@@ -98,7 +94,7 @@ enum PremiumGiftingLoomLibrary {
     struct Catalog {
         let recipients: [Peer]
         let products: [PremiumGiftProduct]
-        let monthlyAmount: Int64
+        let storeMonthlyAmount: Int64?
         let boostsPerGift: Int32
         let perks: [PremiumValue]
         let promo: PremiumPromoConfiguration
@@ -106,34 +102,60 @@ enum PremiumGiftingLoomLibrary {
         func value(limits: PremiumLimitConfig) -> Value {
             .record([
                 "ready": .bool(true),
-                "recipients": .list(recipients.map { peer in
-                    .record([
-                        "id": .string(String(peer.id.toInt64())),
-                        "avatar": .string(LoomPeerAvatars.name(peer.id)),
-                        "name": .string(peer.compactDisplayTitle),
-                        "title": .string(peer.displayTitle),
-                    ])
-                }),
+                "recipients": .list(recipients.map(Self.recipientValue)),
                 "products": .list(products.map { product in
                     let (currency, amount) = product.priceCurrencyAndAmount
                     return .record([
                         "months": .int(Int(product.months)),
                         "amount": .int(Int(amount)),
                         "currency": .string(currency),
+                        "optionAmount": .int(Int(product.giftOption.amount)),
+                        "storeProductId": product.giftOption.storeProductId.map(Value.string) ?? .null,
                         "storeTotal": product.storeProduct.map { .string($0.multipliedPrice(count: recipients.count)) } ?? .null,
                     ])
                 }),
-                "monthlyAmount": .int(Int(monthlyAmount)),
+                "storeMonthlyAmount": storeMonthlyAmount.map { .int(Int($0)) } ?? .null,
                 "boostsPerGift": .int(Int(boostsPerGift)),
-                "perks": .list(perks.enumerated().map { index, perk in
+                "perks": .list(perks.map { perk in
                     .record([
                         "id": .string(perk.rawValue),
-                        "title": .string(perk.title(limits)),
-                        "detail": .string(perk.info(limits)),
-                        "icon": .string(PremiumGiftingLoomLibrary.perkImageName(perk, at: index)),
+                        "business": .bool(StarsHooks.shared.premiumValueIsBusiness(perk)),
                     ])
                 }),
+                "limits": .record([
+                    "channels": .int(limits.channels_limit_premium),
+                    "folders": .int(limits.dialog_filters_limit_premium),
+                    "pins": .int(limits.dialog_pinned_limit_premium),
+                    "publicLinks": .int(limits.channels_public_limit_premium),
+                    "uploadBytes": .int(limits.upload_max_fileparts_default),
+                ]),
             ])
+        }
+
+        private static func recipientValue(_ peer: Peer) -> Value {
+            var fields: [String: Value] = ["id": .string(String(peer.id.toInt64()))]
+            switch peer {
+            case let user as TelegramUser:
+                fields["user"] = .record([
+                    "firstName": user.firstName.map(Value.string) ?? .null,
+                    "lastName": user.lastName.map(Value.string) ?? .null,
+                    "phone": user.phone.map(Value.string) ?? .null,
+                    "anonymous": .bool(user.id.isAnonymousSavedMessages),
+                ])
+            case let group as TelegramGroup:
+                fields["title"] = .string(group.title)
+            case let channel as TelegramChannel:
+                fields["title"] = .string(channel.title)
+            case let community as TelegramCommunity:
+                fields["title"] = .string(community.title)
+            case let filter as TelegramFilterCategory:
+                fields["filterCategory"] = .int(Int(filter.category.rawValue))
+            case is TelegramStoryRepostPeerObject:
+                fields["storyRepost"] = .bool(true)
+            default:
+                break
+            }
+            return .record(fields)
         }
     }
 
@@ -155,26 +177,22 @@ enum PremiumGiftingLoomLibrary {
         }
 
         func catalog(peerIds: [PeerId]) -> Signal<Catalog, NoError> {
-            let recipients = context.account.postbox.transaction { transaction in
-                peerIds.compactMap { transaction.getPeer($0) }
-            }
+            let recipients = context.engine.premiumGiftRecipients(peerIds)
             let storeProducts: Signal<[InAppPurchaseProduct], NoError>
             #if APP_STORE
             storeProducts = context.inAppPurchaseManager.availableProducts
             #else
             storeProducts = .single([])
             #endif
-            let perks = [.business] + context.premiumOrder.premiumValues.uniqueElements.filter { !$0.isBusiness }
+            let perks = context.premiumOrder.premiumValues
             let boosts = context.appConfiguration.getGeneralValue("boosts_per_sent_gift", orElse: Int32(4))
             return combineLatest(recipients, context.engine.payments.premiumGiftCodeOptions(peerId: nil), storeProducts, context.engine.data.get(TelegramEngine.EngineData.Item.Configuration.PremiumPromo()))
             |> map { recipients, options, storeProducts, promo in
                 let products = options.map { option in
                     PremiumGiftProduct(giftOption: option, storeProduct: storeProducts.first { $0.id == option.storeProductId })
                 }
-                let monthlyAmount = storeProducts.first { $0.id == "org.telegram.telegramPremium.monthly" }?.priceCurrencyAndAmount.amount
-                    ?? options.first { $0.storeProductId == "org.telegram.telegramPremium.threeMonths.code_x1" && $0.months > 0 }.map { $0.amount / Int64($0.months) }
-                    ?? 1
-                return Catalog(recipients: recipients, products: products, monthlyAmount: monthlyAmount, boostsPerGift: boosts, perks: perks, promo: promo)
+                let storeMonthlyAmount = storeProducts.first { $0.id == "org.telegram.telegramPremium.monthly" }?.priceCurrencyAndAmount.amount
+                return Catalog(recipients: recipients, products: products, storeMonthlyAmount: storeMonthlyAmount, boostsPerGift: boosts, perks: perks, promo: promo)
             }
             |> deliverOnMainQueue
         }
@@ -210,10 +228,8 @@ enum PremiumGiftingLoomLibrary {
 
         func perkSheet(for id: String, size: NSSize) -> LoomNativeControl? {
             guard let catalog, let value = PremiumValue(rawValue: id), perk == value else { return nil }
-            guard let features = PremiumBoardingFeaturesController(context, presentation: theme, value: value, stickers: [], configuration: catalog.promo, frame: NSRect(origin: .zero, size: size), back: { [weak self] in
+            guard let features = StarsHooks.shared.makePremiumBoardingFeaturesController(context, value, catalog.promo, NSRect(origin: .zero, size: size), { [weak self] in
                 self?.closePerk?()
-            }, makeAcceptView: {
-                return nil
             }) else { return nil }
             perkController = features
             DispatchQueue.main.async { [weak features] in
@@ -323,6 +339,14 @@ enum PremiumGiftingLoomLibrary {
             lockDelay.dispose()
             lock?.close()
             #endif
+        }
+    }
+}
+
+private extension TelegramEngine {
+    func premiumGiftRecipients(_ peerIds: [PeerId]) -> Signal<[Peer], NoError> {
+        account.postbox.transaction { transaction in
+            peerIds.compactMap { transaction.getPeer($0) }
         }
     }
 }

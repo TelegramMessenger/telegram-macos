@@ -9,15 +9,6 @@ public class RowAnimateView: View {
     public var stableId:AnyHashable?
 }
 
-public protocol RevealTableView {
-    var width: CGFloat { get }
-    
-    func initRevealState()
-    
-    func moveReveal(delta: CGFloat)
-    func completeReveal(direction: SwipeDirection)
-}
-
 public class UpdateTransition<T> {
     public let inserted:[(Int,T)]
     public let updated:[(Int,T)]
@@ -818,10 +809,6 @@ open class TableView: ScrollView, NSTableViewDelegate,NSTableViewDataSource,Sele
     open override var backgroundColor: NSColor {
         didSet {
         }
-    }
-    
-    public func setIsFlipped(_ flipped: Bool)  {
-        self.tableView.flip = flipped
     }
     
     public func updateAfterInitialize(isFlipped:Bool = true, bottomInset:CGFloat = 0, drawBorder: Bool = false) {
@@ -1753,10 +1740,6 @@ open class TableView: ScrollView, NSTableViewDelegate,NSTableViewDataSource,Sele
     public var instantRowGeometry: Bool = false
     public var changeCoordinator: ((() -> Void) -> Void)?
     private var coordinatingChange = false
-
-    public static var rowContentDuration: Double {
-        return duration
-    }
 
     private func coordinated(_ change: () -> Void) {
         guard let changeCoordinator, !coordinatingChange else {

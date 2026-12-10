@@ -95,12 +95,19 @@ struct EmojiesItem: Equatable {
 }
 
 final class EmojiesFileResolver {
+    private struct Entry {
+        var id: MediaId
+        var file: TelegramMediaFile
+        var previous: Int
+        var next: Int
+    }
+
     private let postbox: Postbox
     private let limit: Int
-    private var files: [MediaId: (file: TelegramMediaFile, stamp: Int)] = [:]
-    private var queue: [(id: MediaId, stamp: Int)] = []
-    private var queueHead = 0
-    private var stamp = 0
+    private var slots: [MediaId: Int] = [:]
+    private var entries: [Entry] = []
+    private var oldest = -1
+    private var newest = -1
     private var waiters: [MediaId: Bag<(TelegramMediaFile) -> Void>] = [:]
     private var pending: [ItemCollectionId: Set<MediaId>] = [:]
     private var inflight = Set<MediaId>()
@@ -118,15 +125,15 @@ final class EmojiesFileResolver {
         fetches.dispose()
     }
 
-    var cachedCount: Int { files.count }
+    var cachedCount: Int { entries.count }
 
     func file(for item: EmojiesItem) -> TelegramMediaFile? {
         if let attached = item.attached {
             return attached.file._parse()
         }
-        guard let entry = files[item.fileId] else { return nil }
-        touch(item.fileId, file: entry.file)
-        return entry.file
+        guard let slot = slots[item.fileId] else { return nil }
+        markNewest(slot)
+        return entries[slot].file
     }
 
     func resolve(_ item: EmojiesItem, _ completion: @escaping (TelegramMediaFile) -> Void) -> Disposable? {
@@ -152,7 +159,7 @@ final class EmojiesFileResolver {
     }
 
     func prefetch<S: Sequence>(_ items: S) where S.Element == EmojiesItem {
-        for item in items where item.attached == nil && files[item.fileId] == nil {
+        for item in items where item.attached == nil && slots[item.fileId] == nil {
             if let collectionId = item.collectionId {
                 enqueue(item.fileId, collectionId: collectionId)
             }
@@ -160,9 +167,10 @@ final class EmojiesFileResolver {
     }
 
     func reset() {
-        files.removeAll()
-        queue.removeAll()
-        queueHead = 0
+        slots.removeAll()
+        entries.removeAll()
+        oldest = -1
+        newest = -1
         pending.removeAll()
         inflight.removeAll()
         waiters.removeAll()
@@ -172,20 +180,44 @@ final class EmojiesFileResolver {
         activeFetches.removeAll()
     }
 
-    private func touch(_ id: MediaId, file: TelegramMediaFile) {
-        stamp &+= 1
-        files[id] = (file, stamp)
-        queue.append((id, stamp))
-        while files.count > limit, queueHead < queue.count {
-            let oldest = queue[queueHead]
-            queueHead += 1
-            if files[oldest.id]?.stamp == oldest.stamp {
-                files.removeValue(forKey: oldest.id)
-            }
+    private func markNewest(_ slot: Int) {
+        guard newest != slot else { return }
+        let previous = entries[slot].previous
+        let next = entries[slot].next
+        if previous >= 0 {
+            entries[previous].next = next
+        } else {
+            oldest = next
         }
-        if queueHead > 512, queueHead * 2 > queue.count {
-            queue.removeFirst(queueHead)
-            queueHead = 0
+        entries[next].previous = previous
+        entries[newest].next = slot
+        entries[slot].previous = newest
+        entries[slot].next = -1
+        newest = slot
+    }
+
+    private func store(_ file: TelegramMediaFile, for id: MediaId) {
+        guard limit > 0 else { return }
+        let slot = entries.count < limit ? entries.count : oldest
+        if let existing = slots.updateValue(slot, forKey: id) {
+            slots[id] = existing
+            entries[existing].file = file
+            markNewest(existing)
+            return
+        }
+        if slot == entries.count {
+            entries.append(Entry(id: id, file: file, previous: newest, next: -1))
+            if newest >= 0 {
+                entries[newest].next = slot
+            } else {
+                oldest = slot
+            }
+            newest = slot
+        } else {
+            slots.removeValue(forKey: entries[slot].id)
+            entries[slot].id = id
+            entries[slot].file = file
+            markNewest(slot)
         }
     }
 
@@ -229,7 +261,7 @@ final class EmojiesFileResolver {
                     self.inflight.remove(id)
                     let bag = self.waiters.removeValue(forKey: id)
                     guard let file = result[id] else { continue }
-                    self.touch(id, file: file)
+                    self.store(file, for: id)
                     for waiter in bag?.copyItems() ?? [] {
                         waiter(file)
                     }

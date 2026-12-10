@@ -14,7 +14,7 @@ final class FactCheckFlowTests: XCTestCase {
         }
     }
 
-    private func screen(original: String = "", entities: Value = .list([]), limit: Int = 1024, record: @escaping (Call) -> Void) throws -> (LoomRuntime, Element) {
+    private func screen(original: String = "", entities: Value = .list([]), limit: Int? = nil, linkHost: String? = "t.me", record: @escaping (Call) -> Void) throws -> (LoomRuntime, Element) {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0..<4 { root.deleteLastPathComponent() }
         let source = try String(contentsOf: root.appendingPathComponent("ChatUI/Sources/ChatUI/Loom/chat.fact_check.loom"), encoding: .utf8)
@@ -35,8 +35,7 @@ final class FactCheckFlowTests: XCTestCase {
             "originalEntities": entities,
             "text": .string(original),
             "entities": entities,
-            "linkHosts": .list([.string("t.me")]),
-            "limit": .int(limit),
+            "configuration": .record(["linkHost": linkHost.map(Value.string) ?? .null, "lengthLimit": limit.map(Value.int) ?? .null]),
         ], libraries: libraries, trust: .app)
         _ = runtime.flush()
 
@@ -51,9 +50,9 @@ final class FactCheckFlowTests: XCTestCase {
         XCTAssertEqual(field.style.text, original)
         guard case let .record(options) = field.style.rich else { XCTFail("the editor is not rich"); return (runtime, field) }
         XCTAssertEqual(options["entities"], entities)
-        XCTAssertEqual(options["linkHosts"], .list([.string("t.me")]))
-        XCTAssertEqual(options["counter"], .bool(limit > 5))
-        XCTAssertEqual(field.style.limit, limit)
+        XCTAssertEqual(options["linkHosts"], .list([.string(linkHost ?? "")]))
+        XCTAssertEqual(options["counter"], .bool((limit ?? 1024) > 5))
+        XCTAssertEqual(field.style.limit, limit ?? 1024)
         return (runtime, field)
     }
 
@@ -61,6 +60,10 @@ final class FactCheckFlowTests: XCTestCase {
 
     private func edit(_ runtime: LoomRuntime, _ field: Element, _ text: String, _ entities: Value = .list([])) {
         runtime.writeBinding(field, .string(text), newValue: .record(["text": .string(text), "entities": entities]))
+    }
+
+    func testMissingLinkHostAndExplicitZeroLimit() throws {
+        _ = try screen(limit: 0, linkHost: nil) { _ in }
     }
 
     func testEnterSavesAnEditedFactCheckOnce() throws {

@@ -22,14 +22,14 @@ Screen {
             Media("lottie:hand_animation:once").frame(width: 70, height: 70).color(.accentText).accessibility(role: "none").id("hand")
         }.frame(width: 80, height: 80).background(.accent).cornerRadius(40, curve: "continuous").id("handBadge")
         Spacer().frame(height: 20)
-        Text(l10n("NewSessionReview.Modal.Title")).font(.title).color(.text).textAlign(.center).margin(h: 20).id("title")
+        Text(l10n("NewSessionReview.Modal.Title")).font(.title).color(.text).textAlign(.center).margin(h: pageInset).id("title")
         Spacer().frame(height: 10)
-        Text(l10n("NewSessionReview.Modal.Text", location, device)).font(.body).color(.text).textAlign(.center).margin(h: 20).id("details")
+        Text(l10n("NewSessionReview.Modal.Text", location, device)).font(.body).color(.text).textAlign(.center).margin(h: pageInset).id("details")
         Spacer().frame(height: 20)
         let remaining = secondsLeft(elapsed)
         let label = remaining > 0 ? l10n("NewSessionReview.Modal.Button.Timeout", str(remaining)) : l10n("NewSessionReview.Modal.Button")
         TextButton(title: label, size: 14, weight: .medium, color: .accentText, background: .accent, radius: 10, height: 40, scale: 1.03, enabled: remaining == 0)
-            .fillWidth().padding(bottom: 2).pixelCenter("round").margin(h: 20).opacity(remaining > 0 ? 0.6 : 1).id("acknowledge")
+            .fillWidth().padding(bottom: 2).pixelCenter("round").margin(h: pageInset).opacity(remaining > 0 ? 0.6 : 1).id("acknowledge")
             .onTap { if secondsLeft(elapsed) == 0 { ui.done() } }
     }.padding(top: 20).pixelCenter("round").fillWidth()
 }

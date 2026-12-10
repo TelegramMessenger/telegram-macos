@@ -65,7 +65,7 @@ FillScreen(bottom: 0) {
         Spacer().frame(height: 15)
         Text(about.title).font(size: 18, weight: .semibold).color(.text).textAlign(.center).frame(maxWidth: 300).padding(top: 3, bottom: 3).id("title")
         if about.description != "" {
-            Text(about.description).font(size: 13).color(.secondary).markdown().textAlign(.center).padding(h: 20, top: 3, bottom: 3).fillWidth().id("description")
+            Text(about.description).font(size: 13).color(.secondary).markdown().textAlign(.center).padding(h: pageInset, top: 3, bottom: 3).fillWidth().id("description")
                 .onLink { aboutFeature.link("description", 0, url) }
         } else {
             Spacer().frame(height: 6)
@@ -84,7 +84,7 @@ FillScreen(bottom: 0) {
                         }.grow()
                     }.frame(minHeight: 24).fillWidth().id("feature-" + str(index))
                 }
-            }.padding(h: 20).fillWidth().id("features")
+            }.padding(h: pageInset).fillWidth().id("features")
             Spacer().frame(height: 15)
         }
         let toggle = about.toggle
@@ -102,7 +102,7 @@ FillScreen(bottom: 0) {
         }
         let footer = about.footer ?? ""
         if footer != "" {
-            Text(footer).font(size: 11.5).color(.secondary).markdown().textAlign(.center).padding(h: 20, top: 3, bottom: 3).fillWidth().id("footer")
+            Text(footer).font(size: 11.5).color(.secondary).markdown().textAlign(.center).padding(h: pageInset, top: 3, bottom: 3).fillWidth().id("footer")
                 .onLink { aboutFeature.link("footer", 0, url) }
             Spacer().frame(height: 20)
         }

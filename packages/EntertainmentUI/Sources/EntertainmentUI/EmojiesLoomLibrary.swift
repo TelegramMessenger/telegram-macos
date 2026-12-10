@@ -3,27 +3,25 @@ import FoundationUtils
 import ChatModeTypes
 import Cocoa
 import ColorPalette
-import FilePanels
 import Foundation
 import InAppSettings
 import InlineStickerLayer
 import InlineStickers
+import FilePanelHooks
+import FeatureNavigation
 import InputDataUI
 import InputView
-import LocalAnimations
 import LoomCore
 import LoomTelegram
 import LoomUI
 import ObjcUtils
 import Postbox
-import PremiumStatusUI
 import Strings
 import SwiftSignalKit
 import TGUIKit
 import TelegramContext
-import Reactions
 import TelegramCore
-import TelegramMedia
+import LottiePlayer
 import TelegramMediaResources
 import TelegramMediaUtils
 import TelegramTheme
@@ -808,7 +806,7 @@ final class EmojiesLoomSession {
     func setQuickReaction(itemId: String) {
         guard let item = lookupItem(itemId) else { return }
         let reaction: MessageReaction.Reaction = item.stickerText.map { .builtin($0) } ?? .custom(item.fileId.id)
-        context.reactions.updateQuick(reaction)
+        AppActions.perform(.entertainmentUpdateQuickReaction, context, reaction)
     }
 
     func applyFocusFilter(itemId: String) {
@@ -1021,7 +1019,7 @@ final class EmojiesLoomSession {
             })
         } else if action == "saveAll" {
             let packId = section.info.id
-            filePanel(with: [], canChooseDirectories: true, for: context.window, completion: { [context] paths in
+            FeatureFilePanelsHooks.filePanel(with: [], canChooseDirectories: true, for: context.window, completion: { [context] paths in
                 let dataSignal: Signal<[String?], NoError> = EmojiPanelWindowData.fullItems(postbox: context.account.postbox, id: packId, minimum: 0) |> mapToSignal { allItems in
                     combineLatest((allItems ?? []).map {
                         context.account.postbox.mediaBox.resourceData($0.file._parse().resource) |> mapToSignal { resource in
@@ -1458,7 +1456,7 @@ final class EmojiesLoomSession {
             forumTopic = .single([])
         }
 
-        let reactions = context.reactions.stateValue
+        let reactions = AppActions.perform(.entertainmentReactionsState, context) ?? .single(nil)
         let reactionSettings = context.account.postbox.preferencesView(keys: [PreferencesKeys.reactionSettings]) |> map { view -> ReactionSettings in
             if let entry = view.values[PreferencesKeys.reactionSettings], let value = entry.get(ReactionSettings.self) {
                 return value
@@ -1539,7 +1537,7 @@ final class EmojiesLoomSession {
                     }
                     return (Signal<(EmojiPanelSearchData, [StickerPackItem]?), NoError>.complete() |> delay(0.1, queue: prepareQueue)) |> then(scan)
                 }
-                let signal = combineLatest(queue: prepareQueue, packs, peer, searchWithLocal, reactions, reactionSettings, iconStatusEmoji, groupPackSignal, forumTopic, searchCategories, context.reactions.stateValue, onStage.get()) |> filter { $0.10 }
+                let signal = combineLatest(queue: prepareQueue, packs, peer, searchWithLocal, reactions, reactionSettings, iconStatusEmoji, groupPackSignal, forumTopic, searchCategories, reactions, onStage.get()) |> filter { $0.10 }
                 return signal.start(next: { [weak self] packs, peer, searchData, reactions, reactionSettings, iconStatusEmoji, groupEmojiPack, forumTopic, searchCategories, availableReactions, _ in
                     guard let self else { return }
                     let (data, featured) = packs
@@ -1675,7 +1673,7 @@ final class EmojiesLoomSession {
                     packs = combineLatest(local, makeFeatured())
                         |> map { (view: $0.0, featured: $0.1, isPreview: false) }
                 }
-                let signal = combineLatest(queue: prepareQueue, packs, peer, searchWithLocal, reactions, recentUsedEmoji(postbox: context.account.postbox), reactionSettings, iconStatusEmoji, groupPackSignal, forumTopic, searchCategories, context.reactions.stateValue, onStage.get()) |> filter { $0.11 }
+                let signal = combineLatest(queue: prepareQueue, packs, peer, searchWithLocal, reactions, recentUsedEmoji(postbox: context.account.postbox), reactionSettings, iconStatusEmoji, groupPackSignal, forumTopic, searchCategories, reactions, onStage.get()) |> filter { $0.11 }
                 return signal.start(next: { [weak self] packs, peer, searchData, reactions, recentEmoji, reactionSettings, iconStatusEmoji, groupEmojiPack, forumTopic, searchCategories, availableReactions, _ in
                     guard let self else { return }
                     let (view, featured, isPreview) = packs
@@ -2177,7 +2175,7 @@ final class EmojiesLoomSession {
             return item
         }
         if mode == .channelReactions, let available = state.availableReactions {
-            recentAnimated = available.reactions.map { EmojiesItem(file: $0.activateAnimation._parse()) }
+            recentAnimated = available.reactions.filter { $0.isEnabled || $0.value == .stars }.map { EmojiesItem(file: $0.activateAnimation._parse()) }
         }
         if mode == .forumTopic {
             let file = EntertainmentUIHooks.shared.makeTopicIconFile(state.externalTopicTitle, state.externalTopicIconColor, false)
@@ -2642,7 +2640,7 @@ private final class EmojiesHostedLayer: LoomHostedLayer {
     let lite: Bool
     private weak var view: NSView?
     private var sticker: InlineStickerItemLayer?
-    private var stars: StarsEffectLayer?
+    private var stars: CALayer?
     private var lastSize: CGSize = .zero
     private var playable = false
     private let fetchDisposable = MetaDisposable()
@@ -2802,12 +2800,11 @@ private final class EmojiesHostedLayer: LoomHostedLayer {
             fetchMode: .whileVisible
         )
         if let collectibleColor {
-            let starsLayer = StarsEffectLayer()
             let side = floor(size.width * 1.25)
-            starsLayer.frame = CGRect(origin: .zero, size: size)
-            starsLayer.update(color: collectibleColor, size: CGSize(width: side, height: side))
-            layer.insertSublayer(starsLayer, at: 0)
-            stars = starsLayer
+            if let starsLayer = EntertainmentUIHooks.shared.makeStarsEffectLayer(collectibleColor, CGSize(width: side, height: side), CGRect(origin: .zero, size: size)) {
+                layer.insertSublayer(starsLayer, at: 0)
+                stars = starsLayer
+            }
         }
         if file.resource is CloudStickerPackThumbnailMediaResource, let ref = file.stickerReference ?? file.emojiReference {
             let reference = FileMediaReference.stickerPack(stickerPack: ref, media: file)

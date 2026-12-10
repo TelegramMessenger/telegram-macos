@@ -2,12 +2,39 @@ import peerActions
 import peerIdentity
 import "./peer.info.pill.content.loom"
 
+func headerActionPosition(d, index) = reduce(range(index), 0, (x, _) => x + (d.columnWidth + d.inset))
+
+func headerActionButtons(d) = map(d.buttons, (button, index) => headerActionButton(d, button, index))
+
+func headerActionButton(d, button, index) {
+    let tile = d.tileFill != nil && button.topicInk != nil
+    let circle = 54
+    return [...button,
+        "id": "\(index):\(button.animation)", "index": index, "tile": tile,
+        "title": tile ? button.label : lower(button.label),
+        "x": headerActionPosition(d, index), "w": d.columnWidth, "h": d.h,
+        "circleX": floor((d.columnWidth - circle) / 2),
+        "iconX": round(((tile ? d.columnWidth : circle) - button.iconW) / 2),
+        "iconY": tile ? 5 : floor((circle - button.iconH) / 2),
+        "textX": button.captionX,
+        "textY": tile ? d.h - button.textH - 11 : floor(circle + 6 + (18 - button.textH) / 2),
+        "ink": tile && button.label != "" ? button.topicInk : d.ink,
+        "fill": d.tileFill, "tint": d.tint, "tintAlpha": d.tintAlpha,
+    ]
+}
+
+func headerActionMenu(subItems) {
+    let rows = map(subItems, (item, index) => ["id": index, "title": item.text, "icon": item.animation, "destructive": item.destruct])
+    let separator = findIndex(subItems, item => item.destruct)
+    return separator < 0 ? rows : slice(rows, 0, separator) + [["separator": true]] + slice(rows, separator)
+}
+
 component ActionColumn(b) {
     ZStack(alignment: .topLeading) {
         ZStack(alignment: .topLeading) {
             Image(b.icon).frame(width: b.iconW, height: b.iconH).margin(leading: b.iconX, top: b.iconY)
         }.frame(width: 54, height: 54)
-            .glass(radius: 27, tint: b.tint == "" ? nil : b.tint, tintAlpha: b.tint == "" ? nil : b.tintAlpha, shadow: true, border: true, interactive: true)
+            .glass(radius: 27, tint: b.tint, tintAlpha: b.tintAlpha, shadow: true, border: true, interactive: true)
             .margin(leading: b.circleX, top: 0)
             .id("peerHeader:action:" + b.id + ":shape")
         if b.titleSpans == nil {
@@ -33,17 +60,17 @@ component ActionButton(b) {
     }.background(b.tile == true ? "clear" : nil)
 }
 
-component HeaderActions(d, visible) {
+component HeaderActions(d, width, visible) {
     ZStack(alignment: .topLeading) {
-        HeaderActionButtons(d: d).frame(width: d.w, height: d.h).opacity(visible ? 1 : 0)
+        HeaderActionButtons(buttons: headerActionButtons(d)).frame(width: width, height: d.h).opacity(visible ? 1 : 0)
             .animation(duration: visible ? 0.2 : 0, curve: "easeOut")
-    }.frame(width: d.w, height: d.h).disabled(!visible).id("peerHeader:actions")
+    }.frame(width: width, height: d.h).disabled(!visible).id("peerHeader:actions")
 }
 
-component HeaderActionButtons(d) {
+component HeaderActionButtons(buttons) {
     ZStack(alignment: .topLeading) {
-        for b in d.buttons key b.id {
-            if b.menu == [] {
+        for b in buttons key b.id {
+            if b.subItems == [] {
                 ActionButton(b: b).margin(leading: b.x)
                     .pressOpacity(b.tile == true ? 0.8 : 1)
                     .onTap { peerActions.tap(b.index) }.id("peerHeader:action:" + b.id)
@@ -64,13 +91,15 @@ component HeaderActionButtons(d) {
     }.id("peerHeader:actions:buttons")
 }
 
+func headerPillKey(id) = "peerHeader:pill:" + id
+
 component ProfileHeader(row, avatar, pills, topicBackdrop, tooltip, overlays) {
     let d = row.actions
     ZStack(alignment: .topLeading) {
         if topicBackdrop != nil {
             TopicHeaderBackdrop(d: topicBackdrop)
         }
-        if avatar != nil && avatar.ring.story && avatar.ring.ringVisible {
+        if avatar != nil && avatar.ring.story != nil && avatar.ring.ringVisible {
             HeaderStoryRing(d: avatar)
         }
         Media(row.media).frame(height: row.height).fillWidth().id(row.media)
@@ -80,18 +109,19 @@ component ProfileHeader(row, avatar, pills, topicBackdrop, tooltip, overlays) {
             }
             if pills != [] {
                 ZStack(alignment: .topLeading) {
-                    for pill in pills key pill.key {
-                        ProfilePill(data: pill.data, key: pill.key)
+                    for pill in pills key headerPillKey(pill.id) {
+                        ProfilePill(data: pill.data, key: headerPillKey(pill.id))
                             .margin(leading: pill.x, top: pill.y)
                     }
                 }.fillWidth().frame(height: row.height).opacity(overlays ? 1 : 0).disabled(!overlays)
                     .animation(duration: overlays ? 0.2 : 0, curve: "easeOut")
             }
             if d != nil && d.buttons != [] {
+                let width = max(0, headerActionPosition(d, count(d.buttons)) - d.inset)
                 let x = floor(((row.width - row.blockWidth) / 2) * row.scale) / row.scale
-                        + round((row.blockWidth - d.w) / 2)
+                        + round((row.blockWidth - width) / 2)
                 let top = row.top + (row.profile ? row.actionsY : row.bodyHeight - d.h - row.topicBottom)
-                HeaderActions(d: d, visible: overlays).margin(leading: x, top: top)
+                HeaderActions(d: d, width: width, visible: overlays).margin(leading: x, top: top)
             }
             if tooltip != nil { HeaderGiftTooltip(data: tooltip) }
         }.frame(height: row.height).fillWidth().aboveNatives().id("peerHeader:controls")
@@ -217,12 +247,25 @@ component HeaderIdentity(d, width, height, visible = true) {
     }.frame(width: width, height: height).opacity(visible ? 1 : 0).disabled(!visible).id("peerHeader:identity")
 }
 
+func headerStoryPalette(story) {
+    let profile = story.profileMain == nil ? nil : [story.profileMain, story.profileSecondary ?? story.profileFallback]
+    let seen = story.dark ? story.dimmedGray : "#d8d8e1ff"
+    return [
+        "basic": story.monochrome ? [story.accent, story.muted] : (profile ?? ["#34c76fff", "#3da1fdff"]),
+        "close": story.monochrome ? [story.muted, story.accent] : (profile ?? ["#7cd636ff", "#26b470ff"]),
+        "live": story.monochrome ? [story.accent, story.accent] : ["#ff3777ff", "#ff2d55ff"],
+        "seen": [seen, seen],
+    ]
+}
+
 component HeaderStoryRing(d) {
     let ring = d.ring
+    let story = ring.story
+    let palette = headerStoryPalette(story)
     ZStack(alignment: .center) {
-        StoryRing(count: ring.count, unseen: ring.unseen, active: ring.active, close: ring.close, live: ring.live,
-                  rounded: ring.rounded, colors: ring.colors, closeColors: ring.closeColors, liveColors: ring.liveColors,
-                  seen: ring.seen, lineWidth: ring.lineWidth, seenWidth: ring.seenWidth, loading: ring.loading)
+        StoryRing(count: story.count ?? 0.0, unseen: story.unseen ?? 0.0, active: story.active, close: story.close, live: story.live,
+                  rounded: story.rounded, colors: palette.basic, closeColors: palette.close, liveColors: palette.live,
+                  seen: palette.seen, lineWidth: story.lineWidth, seenWidth: story.seenWidth, loading: ring.loading)
             .frame(width: ring.ring, height: ring.ring)
             .transition(ring.animated ? "softGrow/0.2|fade" : "")
             .animation(duration: 0.2, curve: "easeOut")
@@ -233,7 +276,7 @@ component HeaderStoryRing(d) {
 component HeaderPhotoEdit(d) {
     let photo = d.photo
     ZStack(alignment: .center) {
-        EditablePhoto(image: "", size: photo.size, radius: photo.radius, progress: photo.progress, upload: photo.upload,
+        EditablePhoto(image: "", size: photo.size, radius: photo.radius, progress: photo.progress, upload: photo.upload ?? "",
                       id: "peerHeader:photo", label: l10n("VoiceOver.Common.ProfilePhoto"))
     }.frame(width: d.w, height: d.h).scale(d.scale).margin(leading: d.x, top: d.y)
 }
@@ -247,7 +290,7 @@ component ProfileViewportBackdrop(d) {
                     stops: [0, 306 / height, 437 / height, 1], start: [0.5, 0], end: [0.5, 1])
                 .id("peerHeader:profileGradient")
         }
-        if d.pattern {
+        if d.pattern && (d.hasPatternLayer ?? true) {
             Media("peerHeader:profilePattern").frame(width: d.w, height: d.h).id("peerHeader:profilePattern")
         }
     }.frame(width: d.w, height: d.h).offset(x: 0 - d.x, y: 0 - d.y)
@@ -269,25 +312,40 @@ component TopicHeaderBackdrop(d) {
     }.frame(width: d.w, height: d.h).offset(x: d.x, y: d.y).id("peerHeader:topicBackdrop")
 }
 
+func tooltipFontWeight(trait, weights) = trait >= weights.bold - 0.01 ? "bold" : trait >= weights.semibold - 0.01 ? "semibold" : trait >= weights.medium - 0.01 ? "medium" : "regular"
+
+func tooltipSpan(span, weights) {
+    let fields = ["text": span.text, "size": span.size, "weight": tooltipFontWeight(span.weightTrait, weights)]
+    return span.weightTrait == nil ? span : (span.color == nil ? fields : [...fields, "color": span.color])
+}
+
 component HeaderGiftTooltip(data) {
+    let band = 60
+    let localY = data.flipped ? data.anchorTop - 3 - data.h : data.anchorBottom + 3
+    let anchorX = data.w > 0 ? min(1, max(0, data.arrowX / data.w)) : 0.5
     ZStack(alignment: .topLeading) {
         if data.w > 0 {
             Path(data.path).frame(width: data.w, height: data.h).fill(data.fill)
             ZStack(alignment: .topLeading) {
-                Rect().frame(width: data.band, height: data.h)
+                Rect().frame(width: band, height: data.h)
                     .gradient(colors: ["#ffffff00", "#ffffff66", "#ffffff00"], angle: 0)
-                    .keyframes(x: [0 - data.band, data.w], duration: 2.2, repeat: true, curve: "linear")
+                    .keyframes(x: [0 - band, data.w], duration: 2.2, repeat: true, curve: "linear")
             }.frame(width: data.w, height: data.h).mask {
                 Image(data.mask).contentMode("stretch").frame(width: data.w, height: data.h)
             }
             if data.text != nil {
-                Text(spans: data.text.spans).font(size: data.text.size, weight: data.text.weight).lineLimit(1)
-                    .padding(leading: data.text.x - floor(data.text.x)).frame(width: data.text.w + data.text.x - floor(data.text.x), height: data.text.h)
-                    .margin(leading: floor(data.text.x), top: data.text.y).accessibility(data.text.label)
+                let text = data.text
+                let x = text.x + (text.penOffset ?? 0)
+                let weight = text.weight ?? tooltipFontWeight(text.weightTrait, text.fontWeights)
+                let spans = map(text.spans, span => tooltipSpan(span, text.fontWeights))
+                Text(spans: spans).font(size: text.size, weight: weight).lineLimit(1)
+                    .padding(leading: x - floor(x)).frame(width: text.w + x - floor(x), height: text.h)
+                    .margin(leading: floor(x), top: text.y).accessibility(text.label)
             }
         }
     }.frame(width: data.w, height: data.h)
-        .margin(leading: data.x, top: data.y).anchor(x: data.ax, y: 1)
+        .margin(leading: data.containerX + data.localX, top: data.containerY + headerPixel(localY, data.scale))
+        .anchor(x: anchorX, y: 1)
         .animation(duration: 0.2, curve: "easeOut").transition("softGrow@0.01/0.4|softShrink")
         .id("peerHeader:giftTooltip")
 }

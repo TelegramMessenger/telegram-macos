@@ -61,7 +61,7 @@ component ProfilePreview() {
                 let label = l10n("StarGift.SelfAuction.LearnMore")
                 let icon = preview.backdrop != "" ? "icon.selfAuctionWhiteChevron" : "icon.selfAuctionLinkChevron"
                 Text(spans: guideSpans(label, icon, nil)).font(size: 13)
-                    .color(preview.backdrop != "" ? "white@0.8" : "link").textAlign(.center).padding(h: 20)
+                    .color(preview.backdrop != "" ? "white@0.8" : "link").textAlign(.center).padding(h: pageInset)
                     .accessibility(label, role: "button").id("gift-guide")
                     .onTap { selfAuction.openGiftGuide("gift-guide") }
             }.frame(height: 20).margin(top: 5, bottom: 15)
@@ -80,7 +80,7 @@ component GiftPreviews() {
                 GiftCard(g: preview.limited, width: 125, height: 125)
                 Spacer()
                 GiftCard(g: preview.upgraded, width: 125, height: 125)
-            }.padding(h: 20)
+            }.padding(h: pageInset)
             VStack(spacing: 10, alignment: .center) {
                 Image("icon.selfAuctionArrow").accessibility("", role: "none")
                 Text(l10n("StarGift.SelfAuction.FreeUpgrade")).font(size: 11).color(.listGray).textAlign(.center)
@@ -124,10 +124,10 @@ component Availability() {
             }
         }
     }.frame(height: 30).fillWidth().background(.track).cornerRadius(10, curve: "continuous").clip()
-        .accessibility(left, value: right).padding(h: 20).id("availability")
+        .accessibility(left, value: right).padding(h: pageInset).id("availability")
     let description = l10n("Star.Auction.Preview.GiftsDroppedInfo_other", auction.giftsLeft, l10n("Star.Auction.Preview.TopBidders_other", auction.dropSize))
     let spans = [["text": description + " "]] + guideSpans(l10n("Star.Auction.PreviewSend.LearnMore"), "icon.selfAuctionLinkChevron", "auction-info")
-    Text(spans: spans).font(.caption).color(.listGray).padding(leading: 34, top: 9, bottom: 2, trailing: 20)
+    Text(spans: spans).font(.caption).color(.listGray).padding(leading: headerInset, top: 9, bottom: 2, trailing: pageInset)
         .id("auction-info").onLink { if url == "auction-info" { selfAuction.openAuctionInfo() } }
 }
 

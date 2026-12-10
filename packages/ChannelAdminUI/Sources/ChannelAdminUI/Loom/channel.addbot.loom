@@ -151,7 +151,7 @@ component RightGroupRow(title, picked, total, on, id, enabled) {
         }.lineLimit(1).padding(top: 2, bottom: 1)
         Spacer()
         HStack(spacing: 0) { RowSwitch(on: on, enabled: enabled) }.onTap { if enabled { emit("toggle", id) } }.id("\(id).switch")
-    }.padding(h: 14).frame(height: 40).fillWidth().pressColor(.highlight).disabled(!enabled).onTap { if enabled { emit("expand", id) } }.id(id)
+    }.padding(h: rowInset).frame(height: listRowHeight).fillWidth().pressColor(.highlight).disabled(!enabled).onTap { if enabled { emit("expand", id) } }.id(id)
 }
 
 component RightCheckRow(title, on, id, enabled) {
@@ -159,7 +159,7 @@ component RightCheckRow(title, on, id, enabled) {
         HStack(spacing: 0) { Checkbox(selected: on).opacity(enabled ? 1 : 0.7); Spacer() }.padding(top: 2).frame(width: 38)
         RowTitle(text: title, enabled: enabled)
         Spacer()
-    }.padding(h: 14).frame(height: 40).fillWidth().pressColor(.highlight).disabled(!enabled).onTap { if enabled { emit("check", id) } }.id(id)
+    }.padding(h: rowInset).frame(height: listRowHeight).fillWidth().pressColor(.highlight).disabled(!enabled).onTap { if enabled { emit("check", id) } }.id(id)
 }
 
 Screen {

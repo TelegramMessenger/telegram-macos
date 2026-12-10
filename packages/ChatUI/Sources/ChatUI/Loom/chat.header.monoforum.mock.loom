@@ -1,0 +1,83 @@
+scenario "default" {
+    width(1400)
+    height(40)
+    state(width: 1400, panel: [
+        "toggle": "chatHeaderCluster:toggle:1", "toggleW": 24, "toggleH": 24, "lineHeight": 16,
+        "selectedId": parseInt("9007199254740993"), "newTopicId": 2147483646, "hasForum": false, "forumManagedByUser": false,
+        "items": [
+            ["id": -2, "label": "", "spans": [["text": "🤡  "]], "icon": ""],
+            ["id": 1, "label": "General", "pinnedIndex": 2,
+             "spans": [["text": "🤡", "emoji": "monoforum.topic.1"], ["text": "  General"]],
+             "icon": "chatHeaderCluster:badge.1:2", "iconW": 33, "iconH": 20],
+            ["id": 12, "label": "Custom 🤍", "pinnedIndex": 1,
+             "spans": [["text": "🤡", "emoji": "monoforum.emoji.9007199254740993"], ["text": "  Custom 🤍"]],
+             "icon": "chatHeaderCluster:badge.12:3", "iconW": 20.5, "iconH": 18],
+            ["id": parseInt("9007199254740993"), "label": "Long mixed-direction name שלום and مرحبا with a very long ending",
+             "spans": [["text": "🤡", "emoji": "monoforum.avatar.9"], ["text": "   Long mixed-direction name שלום and مرحبا with a very long ending"]],
+             "icon": "chatHeaderCluster:badge.9007199254740993:4", "iconW": 20, "iconH": 20],
+            ["id": parseInt("9007199254740992"), "label": "Unpinned",
+             "spans": [["text": "🤡", "emoji": "monoforum.topic.9007199254740992"], ["text": "  Unpinned"]], "icon": ""],
+            ["id": 0, "mode": "all", "icon": ""],
+            ["id": 0, "mode": "new", "icon": ""]
+        ]
+    ])
+}
+
+scenario "initial" {
+    state(panel: ["toggle": "", "toggleW": 0, "toggleH": 0, "lineHeight": nil, "items": [], "selectedId": nil])
+}
+
+scenario "empty" {
+    state(panel: ["items": [], "selectedId": nil])
+}
+
+scenario "one" {
+    state(panel: ["selectedId": 12, "items": [
+        ["id": 12, "label": "One", "spans": [["emoji": "monoforum.emoji.42", "text": "🤡"], ["text": "  One"]], "icon": ""]
+    ]])
+}
+
+scenario "unknown" {
+    width(500)
+    state(width: 500, panel: ["selectedId": 88])
+}
+
+scenario "zero" {
+    width(500)
+    state(width: 500, panel: ["selectedId": 0])
+}
+
+scenario "newChat" {
+    state(panel: ["items": [], "selectedId": 2147483646, "hasForum": true, "forumManagedByUser": true])
+}
+
+scenario "newChatDefault" {
+    state(panel: ["items": [], "selectedId": nil, "hasForum": true, "forumManagedByUser": true])
+}
+
+scenario "allWithSentinel" {
+    state(panel: ["items": [], "selectedId": 2147483646, "hasForum": true])
+}
+
+scenario "missingNames" {
+    state(panel: ["selectedId": nil, "items": [
+        ["id": 25, "label": "Deleted Account", "spans": [["emoji": "monoforum.avatar.8", "text": "🤡"], ["text": "   Deleted Account"]], "icon": ""],
+        ["id": 26, "label": "12345", "spans": [["emoji": "monoforum.avatar.7", "text": "🤡"], ["text": "   12345"]], "icon": ""],
+        ["id": 27, "label": " ", "spans": [["emoji": "monoforum.avatar.6", "text": "🤡"], ["text": "    "]], "icon": ""],
+        ["id": 28, "label": "Surname", "spans": [["emoji": "monoforum.avatar.5", "text": "🤡"], ["text": "   Surname"]], "icon": ""],
+        ["id": 29, "label": "First Last", "spans": [["emoji": "monoforum.avatar.4", "text": "🤡"], ["text": "   First Last"]], "icon": ""],
+        ["id": 30, "label": "Author Hidden", "spans": [["emoji": "monoforum.avatar.2666000", "text": "🤡"], ["text": "   Author Hidden"]], "icon": ""]
+    ]])
+}
+
+scenario "pinnedGap" {
+    state(panel: ["selectedId": -99, "items": [
+        ["id": 12, "label": "First", "spans": [["emoji": "monoforum.topic.12", "text": "🤡"], ["text": "  First"]], "pinnedIndex": 1, "icon": "chatHeaderCluster:badge.12:2", "iconW": 20.5, "iconH": 18],
+        ["id": 16, "label": "Gap", "spans": [["emoji": "monoforum.topic.16", "text": "🤡"], ["text": "  Gap"]], "icon": ""],
+        ["id": 19, "label": "Last", "spans": [["emoji": "monoforum.topic.19", "text": "🤡"], ["text": "  Last"]], "pinnedIndex": 0, "icon": "chatHeaderCluster:badge.19:3", "iconW": 20.5, "iconH": 18]
+    ]])
+}
+
+scenario "rtl" {
+    direction("rtl")
+}

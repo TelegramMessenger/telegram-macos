@@ -3,7 +3,8 @@ import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TelegramMediaResources
-import TelegramMediaUtils
+import TelegramMediaImages
+import MediaFetchPolicy
 import TelegramContext
 
 struct InstantPageDrawnMedia {

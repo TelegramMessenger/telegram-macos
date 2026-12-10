@@ -33,14 +33,14 @@ Screen {
             VStack(spacing: 10) {
                 Text(l10n("AffiliateSetup.TitleNew")).font(size: 15, weight: .medium).color(.text).textAlign(.center)
                 Text(l10n("AffiliateSetup.Header.Info")).font(size: 13).color(.text).textAlign(.center)
-            }.padding(h: 40, bottom: 20).fillWidth().pixelCenter("round")
+            }.padding(h: headerInset, bottom: 20).fillWidth().frame(maxWidth: 640).alignSelf(.center).pixelCenter("round")
         }.fillWidth()
         Card(trailing: 0) {
             OptionsList(options: [
                 ["image": "icon.affiliateStar", "title": l10n("AffiliateSetup.IntroNew.Title1"), "text": l10n("AffiliateSetup.IntroNew.Text1")],
                 ["image": "icon.affiliateChannel", "title": l10n("AffiliateSetup.IntroNew.Title2"), "text": l10n("AffiliateSetup.IntroNew.Text2")],
                 ["image": "icon.affiliateLink", "title": l10n("AffiliateSetup.IntroNew.Title3"), "text": l10n("AffiliateSetup.IntroNew.Text3")]
-            ], spacing: 15).padding(leading: 40, top: 15, bottom: 15)
+            ], spacing: 15).padding(h: rowInset, top: 15, bottom: 15)
         }
         SectionGap()
         Header(text: l10n("AffiliateSetup.SectionCommission"))
@@ -53,7 +53,7 @@ Screen {
             Text(l10n("Affiliate.Duration")).font(.caption).color(.listGray)
             Spacer()
             Text(l10n("Affiliate.DurationOneYear")).font(size: 11).color(.listGray).offset(y: 2)
-        }.padding(leading: 34, top: 4, bottom: 7, trailing: 34)
+        }.padding(leading: headerInset, top: 4, bottom: 7, trailing: 34)
         Card(trailing: 0) {
             StepSliderRow(value: findIndex(durations(), v => v == data.duration), steps: map(durations(), v => durationTitle(v)), id: "duration")
         }

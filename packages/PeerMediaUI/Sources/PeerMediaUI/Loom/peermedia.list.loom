@@ -27,16 +27,29 @@ on audioNotQueued(id) { peerMediaList.startAudio(id) }
 on rowMenu(action) { peerMediaList.messageAction(menuRow, action) }
 on linkMenu(action) { if action == "copy" { peerMediaList.copyLink(menuRow, menuLink) } }
 
-func menuItems(row) = filter([
-    row.canSave ? ["title": l10n("Context.SaveMedia"), "id": "save", "icon": "menu_save_as"] : nil,
-    row.canFinder ? ["title": l10n("Context.ShowInFinder"), "id": "finder", "icon": "menu_show_in_finder"] : nil,
-    row.canSave ? ["separator": true] : nil,
-    ["title": l10n("Message.Context.Select"), "id": "select", "icon": "menu_select_messages"],
-    row.canForward ? ["title": l10n("Message.Context.Forward"), "id": "forward", "icon": "menu_forward"] : nil,
-    ["title": l10n("Message.Context.Goto"), "id": "goto", "icon": "menu_show_message"],
-    row.canDelete ? ["separator": true] : nil,
-    row.canDelete ? ["title": l10n("Message.Context.Delete"), "id": "delete", "icon": "menu_delete", "destructive": true] : nil
-], item => item != nil)
+func emptyText(kind) = kind == "file" ? l10n("Peer.Media.SharedFilesEmptyList1")
+    : kind == "link" ? l10n("Peer.Media.SharedLinksEmptyList")
+    : kind == "music" ? l10n("Peer.Media.SharedMusicEmptyList")
+    : l10n("Peer.Media.SharedVoiceEmptyList")
+
+func fileSubtitle(row) = row.sizeText + " • " + row.date
+
+func canSave(row) = row.fileProtected == false
+func unsent(row) = row.uploadFlags == data.unsentFlag
+
+func menuItems(row) {
+    let save = canSave(row)
+    return filter([
+        save ? ["title": l10n("Context.SaveMedia"), "id": "save", "icon": "menu_save_as"] : nil,
+        save && row.complete ? ["title": l10n("Context.ShowInFinder"), "id": "finder", "icon": "menu_show_in_finder"] : nil,
+        save ? ["separator": true] : nil,
+        ["title": l10n("Message.Context.Select"), "id": "select", "icon": "menu_select_messages"],
+        row.canForward ? ["title": l10n("Message.Context.Forward"), "id": "forward", "icon": "menu_forward"] : nil,
+        ["title": l10n("Message.Context.Goto"), "id": "goto", "icon": "menu_show_message"],
+        row.canDelete ? ["separator": true] : nil,
+        row.canDelete ? ["title": l10n("Message.Context.Delete"), "id": "delete", "icon": "menu_delete", "destructive": true] : nil
+    ], item => item != nil)
+}
 
 component MusicBars(playing) {
     ZStack(alignment: .topLeading) {
@@ -58,17 +71,16 @@ component MediaThumb(row) {
             Image(row.thumb).frame(width: 40, height: 40).cornerRadius(row.radius ?? 0)
         }
         if row.kind == "voice" {
-            if row.instantReady { Media("peerMediaVideo:\(row.id)").frame(width: 40, height: 40) }
+            if row.hasVideo && data.onStage { Media("peerMediaVideo:\(row.id)").frame(width: 40, height: 40) }
             if row.status != "" && !(row.instantVideo && audio.id == row.id && audio.playing) {
                 RadialProgress(row.status == "fetching" ? "fetching" : (row.status == "local" ? (audio.id == row.id && audio.playing ? "icon" : "play") : "remote"),
                     progress: row.progress, image: data.voicePause, iconOffset: row.status == "local" ? [1, 0] : [0, 0]).color(row.instantVideo ? "#ffffff" : data.voiceInk).background(row.instantVideo ? data.instantBackground : data.voiceBackground).frame(width: 40, height: 40)
             }
-        }
-        if row.kind == "music" && audio.id == row.id {
+            if audio.id == row.id && audio.playing {
+                Rect().frame(width: 0, height: 0).id("playing_\(row.id)")
+            }
+        } else if row.kind == "music" && audio.id == row.id {
             MusicBars(playing: audio.playing).id("playing_\(row.id)")
-        }
-        if row.kind == "voice" && audio.id == row.id && audio.playing {
-            Rect().frame(width: 0, height: 0).id("playing_\(row.id)")
         }
     }.frame(width: 40, height: 40).id("thumb_\(row.id)").onTap {
         if data.selecting { peerMediaList.messageAction(row.id, "select") }
@@ -76,13 +88,13 @@ component MediaThumb(row) {
             if row.kind == "file" {
                 if row.status == "local" { peerMediaList.preview(row.id) }
                 if row.status == "remote" { peerMediaList.fetch(row.id) }
-                if row.status == "fetching" || row.status == "paused" { peerMediaList.cancel(row.id, row.unsent && row.status == "fetching") }
+                if row.status == "fetching" || row.status == "paused" { peerMediaList.cancel(row.id, unsent(row) && row.status == "fetching") }
             }
             if row.kind == "music" { media.playOrPause(row.id) }
             if row.kind == "voice" {
                 if row.status == "local" { media.playOrPause(row.id) }
                 if row.status == "remote" { peerMediaList.fetch(row.id) }
-                if row.status == "fetching" || row.status == "paused" { peerMediaList.cancel(row.id, row.unsent) }
+                if row.status == "fetching" || row.status == "paused" { peerMediaList.cancel(row.id, unsent(row)) }
             }
         }
     }
@@ -90,22 +102,20 @@ component MediaThumb(row) {
 
 component FileText(row) {
     ZStack(alignment: .topLeading) {
-        Text(row.title).font("fileRowTitle").font(size: 13, weight: .medium).color(data.text).lineLimit(1).padding(top: 2)
-        if row.subtitle != "" {
-            if row.status == "local" && row.canFinder {
-                Text(l10n("Context.ShowInFinder")).font("fileRowFinder").font(size: 13).color(data.fileFinderLink)
-                    .lineLimit(1).margin(top: data.fileCaptionTop ?? 23).id("finder_\(row.id)").onTap {
-                        if data.selecting { peerMediaList.messageAction(row.id, "select") }
-                        else { peerMediaList.messageAction(row.id, "finder") }
-                    }
-            } else {
-                HStack(spacing: 2, alignment: .top) {
-                    if row.status != "" {
-                        Image(row.status == "fetching" ? data.filePause : data.fileDownload).frame(width: 11, height: 11).margin(top: 25)
-                    }
-                    Text(row.subtitle).font("fileRowMetadata").font(size: 12.5).color(data.secondary)
-                        .lineLimit(1).margin(top: data.fileCaptionTop ?? 23)
+        Text(row.title ?? l10n("Media.UnknownFileName")).font("fileRowTitle").font(size: 13, weight: .medium).color(data.text).lineLimit(1).padding(top: 2)
+        if row.status == "local" && row.complete && canSave(row) {
+            Text(l10n("Context.ShowInFinder")).font("fileRowFinder").font(size: 13).color(data.fileFinderLink)
+                .lineLimit(1).margin(top: data.fileCaptionTop ?? 23).id("finder_\(row.id)").onTap {
+                    if data.selecting { peerMediaList.messageAction(row.id, "select") }
+                    else { peerMediaList.messageAction(row.id, "finder") }
                 }
+        } else {
+            HStack(spacing: 2, alignment: .top) {
+                if row.status != "" {
+                    Image(row.status == "fetching" ? data.filePause : data.fileDownload).frame(width: 11, height: 11).margin(top: 25)
+                }
+                Text(fileSubtitle(row)).font("fileRowMetadata").font(size: 12.5).color(data.secondary)
+                    .lineLimit(1).margin(top: data.fileCaptionTop ?? 23)
             }
         }
     }.frame(height: 40).fillWidth()
@@ -127,9 +137,9 @@ component MediaText(row) {
                             .onTap {
                                 if data.selecting { peerMediaList.messageAction(row.id, "select") }
                                 else {
-                                    if link.route == "instant" { peerMediaList.instant(row.id) }
-                                    if link.route == "chat" { peerMediaList.openLink(row.id, link.url) }
-                                    if link.route == "web" { navigate.link(link.target ?? link.url) }
+                                    if row.instant { peerMediaList.instant(row.id) }
+                                    else if link.webURL != nil { navigate.link(link.webURL) }
+                                    else { peerMediaList.openLink(row.id, link.url) }
                                 }
                             }.onMenu {
                                 menuRow = row.id
@@ -144,12 +154,12 @@ component MediaText(row) {
         VStack(spacing: 0, alignment: .leading) {
             HStack(spacing: 5) {
                 Text(row.title).font(size: 13, weight: .medium).color(data.text).lineLimit(1)
-                if row.unread { Circle().fill(data.accent).frame(width: 6, height: 6) }
+                if row.kind == "voice" && row.consumed != true { Circle().fill(data.accent).frame(width: 6, height: 6) }
             }.padding(top: row.kind == "voice" ? 3 : (row.subtitle != "" ? 2 : 0))
             if row.subtitle != "" {
                 Spacer()
                 HStack(spacing: 2, alignment: .bottom) {
-                    Text(row.subtitle).font(size: 12).color(data.secondary).lineLimit(1)
+                    Text(row.durationText == nil ? row.subtitle : row.durationText + " • " + row.subtitle).font(size: 12).color(data.secondary).lineLimit(1)
                 }.padding(bottom: row.kind == "voice" ? 3 : 2)
             }
         }.frame(height: 40).fillWidth()
@@ -189,7 +199,7 @@ component MediaRowBody(row) {
         else {
             if row.kind == "file" {
                 if row.status == "remote" { peerMediaList.fetch(row.id) }
-                if row.status == "fetching" || row.status == "paused" { peerMediaList.cancel(row.id, row.unsent && row.status == "fetching") }
+                if row.status == "fetching" || row.status == "paused" { peerMediaList.cancel(row.id, unsent(row) && row.status == "fetching") }
             }
             if row.kind == "music" { media.playOrPause(row.id) }
         }
@@ -202,9 +212,9 @@ component MediaRowBody(row) {
 component MediaRow(row) {
     if row.kind == "file" {
         MediaRowBody(row: row)
-            .accessibility(row.title, role: "button", value: row.subtitle)
-            .accessibilityAction(row.status == "local" && row.canFinder && !data.selecting ? l10n("Context.ShowInFinder") : "") {
-                if row.status == "local" && row.canFinder && !data.selecting { peerMediaList.messageAction(row.id, "finder") }
+            .accessibility(row.title ?? l10n("Media.UnknownFileName"), role: "button", value: fileSubtitle(row))
+            .accessibilityAction(row.status == "local" && row.complete && canSave(row) && !data.selecting ? l10n("Context.ShowInFinder") : "") {
+                if row.status == "local" && row.complete && canSave(row) && !data.selecting { peerMediaList.messageAction(row.id, "finder") }
             }
             .onAccessibilityPress {
                 if data.selecting { peerMediaList.messageAction(row.id, "select") }
@@ -212,7 +222,7 @@ component MediaRow(row) {
                     if row.status == "local" { peerMediaList.preview(row.id) }
                     if row.status == "remote" { peerMediaList.fetch(row.id) }
                     if row.status == "fetching" || row.status == "paused" {
-                        peerMediaList.cancel(row.id, row.unsent && row.status == "fetching")
+                        peerMediaList.cancel(row.id, unsent(row) && row.status == "fetching")
                     }
                 }
             }
@@ -231,7 +241,7 @@ component SkeletonRows() {
                     ShimmerBlock(radius: 4).frame(width: r == 2 ? 120 : 96, height: 10)
                 }
                 Spacer()
-            }.padding(h: 14, v: 12).frame(height: 64).fillWidth()
+            }.padding(h: rowInset, v: 12).frame(height: 64).fillWidth()
         }
     }.fillWidth().id("historySkeleton")
 }
@@ -241,7 +251,7 @@ ScrollView {
         List(spacing: 0) {
             for row in data.rows key row.id {
                 if row.kind == "date" {
-                    Text(row.title).font(size: 12).color(data.section).lineLimit(1).padding(leading: 12, top: 7.5, bottom: 7.5)
+                    Text(upper(row.title)).font(size: 12).color(data.section).lineLimit(1).padding(leading: 12, top: 7.5, bottom: 7.5)
                         .fillWidth(alignment: .leading).background(data.dateBackground).id(row.id).sticky("fixed")
                 } else {
                     if row.kind == "unsupported" { Rect().frame(height: 1).fillWidth().id(row.id) }
@@ -259,7 +269,7 @@ ScrollView {
             if data.ready {
                 ZStack {
                     Image(data.emptyIcon).frame(width: data.emptyWidth, height: data.emptyHeight).offset(y: -data.emptyHeight / 2)
-                    Text(data.emptyText).font(size: 15).color(data.secondary).padding(h: 30).offset(y: 25)
+                    Text(emptyText(data.kind)).font(size: 15).color(data.secondary).padding(h: 30).offset(y: 25)
                 }.fillWidth().fillHeight().background(data.emptyBackground).id("historyEmpty")
             }
         }

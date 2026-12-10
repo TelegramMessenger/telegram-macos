@@ -1,3 +1,0 @@
-"Channel.IntroDescriptionHeader" = "\U0645\U0631\U062D\U0628\U0627 (2026)";
-"Channel.IntroDescription" = "Create a channel to share announcements with subscribers. This introduction also needs to fit when a translation uses a longer description that wraps across several lines at a narrow window width. Subscribers can join the channel to receive updates and browse the posts that have already been published.";
-"Channel.Intro.CreateChannel" = "";

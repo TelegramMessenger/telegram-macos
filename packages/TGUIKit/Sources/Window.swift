@@ -199,7 +199,7 @@ private final class NavigationSwipeRouting: WindowSwipeRouting {
         for (key, swipe) in swipeState {
             if let handler = swipeHandlers[key], let view = handler.object.value {
                 if let stage = view as? LoomNavigationStage, !stage.swipeBackUsesDistanceThreshold, case let .left(state) = swipe {
-                    let commit = stage.shouldCommitSwipe(distance: state.delta, at: event.timestamp, cancelled: event.phase.contains(.cancelled))
+                    let commit = stage.shouldCommitSwipe(distance: state.delta, at: event.timestamp, cancelled: event.type != .scrollWheel || event.phase.contains(.cancelled))
                     let result: SwipeState = commit ? .success(delta: state.delta, controller: state.controller) : .failed(delta: state.delta, controller: state.controller)
                     _ = handler.handler(.left(result), true)
                 } else {

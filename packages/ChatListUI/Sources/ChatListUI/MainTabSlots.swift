@@ -13,6 +13,10 @@ public final class MainTabSlots {
         self.order = order
         self.controller = controller
         self.makeTab = makeTab
+        (container as? MainTabContainerHost)?.identifyTab = { [weak self] page in
+            guard let self else { return nil }
+            return MainTab.allCases.first { self.controller($0) === page }?.rawValue
+        }
     }
 
     public func index(of tab: MainTab) -> Int? {

@@ -39,12 +39,12 @@ final class ChatHeaderSearchFlowTests: XCTestCase {
     }
 
     private func button(_ id: String, enabled: Bool = true) -> Value {
-        .record(["id": .string(id), "icon": .string(""), "w": .double(20), "h": .double(20), "y": .double(10), "enabled": .bool(enabled), "label": .string(id)])
+        .record(["id": .string(id), "icon": .string(""), "w": .double(20), "h": .double(20), "enabled": .bool(enabled), "label": .string(id)])
     }
 
     private func token(_ kind: String, text: String = "", x: Double, y: Double, w: Double, h: Double, bg: String = "", emoji: String = "") -> Value {
-        .record(["key": .string(kind), "kind": .string(kind), "text": .string(text), "x": .double(x), "y": .double(y), "w": .double(w), "h": .double(h),
-                 "tw": .double(kind == "peer" ? 50 : w + 4), "bg": .string(bg), "emoji": .string(emoji), "ex": .double(5), "ey": .double(3)])
+        .record(["kind": .string(kind), "text": .string(text), "x": .double(x), "y": .double(y), "w": .double(w), "h": .double(h),
+                 "maxWidth": .double(50), "bg": .string(bg), "emoji": .string(emoji)])
     }
 
     private func run(_ buttons: [Value], count: Bool, tokens: [Value] = [], calls: Calls) throws -> Element {
@@ -53,7 +53,11 @@ final class ChatHeaderSearchFlowTests: XCTestCase {
         let source = try String(contentsOf: root.appendingPathComponent("ChatUI/Sources/ChatUI/Loom/chat.header.search.loom"), encoding: .utf8)
         let libraries = LoomTelegramLibraries.registry()
         libraries.implementSource("chatHeader.panel") { _, _, push in
-            push(.record(["searchWidth": .double(200), "buttons": .list(buttons), "count": .string(count ? "3 of 12" : ""), "countX": .double(4), "countY": .double(2), "countShown": .bool(count), "tokens": .list(tokens)]))
+            let counter: Value = count ? .record([
+                "text": .string("3 of 12"), "width": .double(60), "textWidth": .double(52), "textHeight": .double(16), "shown": .bool(true),
+            ]) : .null
+            push(.record(["searchWidth": .double(200), "scale": .double(2), "leading": .list(Array(buttons.prefix(1))),
+                          "trailing": .list(Array(buttons.dropFirst())), "count": counter, "tokens": .list(tokens)]))
             return {}
         }
         observeChatHeaderActions(in: libraries) { action, arguments in calls.taps.append(chatHeaderActionDescription(action, arguments)) }
@@ -74,8 +78,7 @@ final class ChatHeaderSearchFlowTests: XCTestCase {
 
     func testRowOrderAndTaps() throws {
         let calls = Calls()
-        let count: Value = .record(["id": .string("count"), "w": .double(60), "h": .double(20)])
-        let root = try run([button("prev"), count, button("next", enabled: false), button("from"), button("cancel")], count: true, calls: calls)
+        let root = try run([button("prev"), button("next", enabled: false), button("from"), button("cancel")], count: true, calls: calls)
         XCTAssertEqual(x(try XCTUnwrap(element("field", in: root))), 5, legacyBehaviors[0])
         XCTAssertEqual(x(try XCTUnwrap(element("prev", in: root))), 213, legacyBehaviors[1])
         XCTAssertEqual(x(try XCTUnwrap(element("count", in: root))), 241, legacyBehaviors[1])

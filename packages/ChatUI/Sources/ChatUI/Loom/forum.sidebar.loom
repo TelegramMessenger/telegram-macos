@@ -50,6 +50,6 @@ ZStack(alignment: .topLeading) {
             Button { Text(l10n("ForumTopic.Title.Create")).font(size: 15, weight: .medium).color(.accentText).lineLimit(1).textAlign(.center) }
                 .spacing(0).justify(.center).frame(height: 44).fillWidth().background(.accent).cornerRadius(22).pressScale(1.03).pressOpacity(0.8)
                 .onTap { forumSidebar.newTopic() }.aboveNatives().accessibility(l10n("ForumTopic.Title.Create"), role: "button").id("newTopic")
-        }.padding(h: 20, bottom: 16).fillWidth().fillHeight()
+        }.padding(h: pageInset, bottom: 16).fillWidth().fillHeight()
     }
 }.fillWidth().fillHeight().background(.background).cornerRadius(20).border(color(.separator, 0.5), 1).shadow(color: .black, radius: 14, x: 0, y: -5, opacity: 0.16)

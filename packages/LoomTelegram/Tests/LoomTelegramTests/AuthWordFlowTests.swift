@@ -19,8 +19,8 @@ final class AuthWordFlowTests: XCTestCase {
     private var calls: [String] = []
     private var update: ((Value) -> Void)?
 
-    private func state(kind: String = "word", startsWith: String = "", locked: Bool = false, error: String = "", errorRevision: Int = 1) -> Value {
-        .record(["ready": .bool(true), "locked": .bool(locked), "error": .string(error), "errorRevision": .int(error.isEmpty ? 0 : errorRevision), "kind": .string(kind), "startsWith": .string(startsWith), "number": .string("+1 555 123 4567")])
+    private func state(kind: String = "word", startsWith: String? = nil, locked: Bool = false, error: String? = nil, errorRevision: Int = 1) -> Value {
+        .record(["ready": .bool(true), "locked": .bool(locked), "error": .string(error ?? ""), "errorRevision": .int(error == nil ? 0 : errorRevision), "kind": .string(kind), "startsWith": startsWith.map(Value.string) ?? .null, "number": .string("+1 555 123 4567")])
     }
 
     private func makeRuntime(_ initial: Value) throws -> LoomRuntime {
@@ -122,7 +122,14 @@ final class AuthWordFlowTests: XCTestCase {
     }
 
     func testEveryErrorKindShakesAndHasItsText() throws {
-        let expected = ["flood": "Login.FloodWait", "invalid": "Login.WrongPhraseError", "expired": "PHONE_CODE_EXPIRED"]
+        let expected = [
+            "limitExceeded": "Login.FloodWait",
+            "invalidCode": "Login.WrongPhraseError",
+            "codeExpired": "PHONE_CODE_EXPIRED",
+            "invalidEmailToken": "PHONE_CODE_EXPIRED",
+            "invalidEmailAddress": "PHONE_CODE_EXPIRED",
+            "generic": "PHONE_CODE_EXPIRED",
+        ]
         for (kind, text) in expected {
             calls = []
             let runtime = try makeRuntime(state())
@@ -135,8 +142,8 @@ final class AuthWordFlowTests: XCTestCase {
     }
 
     func testRepeatedErrorShakesAgain() throws {
-        let runtime = try makeRuntime(state(error: "invalid"))
-        update?(state(locked: true, error: "invalid", errorRevision: 2))
+        let runtime = try makeRuntime(state(error: "invalidCode"))
+        update?(state(locked: true, error: "invalidCode", errorRevision: 2))
         _ = runtime.flush()
         XCTAssertEqual(calls, ["shake:wordBox", "shake:wordBox"])
     }

@@ -362,22 +362,81 @@ final class ChatInputDocumentHost {
     var onPartsChange: (() -> Void)?
     private var requestedOverhang: CGFloat = 0
     private var documentHeight: CGFloat = 0
+    private var reservedRootHeight: CGFloat?
     private(set) var overhang: CGFloat = 0
 
     @discardableResult
     private func reserveDocumentHeight() -> Bool {
         guard let root else { return false }
-        documentHeight = max(root.bounds.height + requestedOverhang, root.superview?.bounds.height ?? 0)
+        let viewportHeight = root.window?.contentView?.bounds.height ?? root.superview?.bounds.height ?? 0
+        let composerKeptHeight = reservedRootHeight == root.bounds.height
+        reservedRootHeight = root.bounds.height
+        documentHeight = max(root.bounds.height + requestedOverhang, viewportHeight)
         let next = documentHeight - root.bounds.height
         guard next != overhang else { return false }
+        let shift = next - overhang
         overhang = next
         needsRowComposition = true
+        if composerKeptHeight {
+            moveCanvas(by: shift)
+        }
         return true
     }
+
+    private static func shifted(_ row: Value, by delta: CGFloat, immediate: Bool) -> Value {
+        guard case var .record(record) = row else { return row }
+        for key in ["y", "cy"] {
+            if let value = record[key]?.asDouble {
+                record[key] = .double(value + Double(delta))
+            }
+        }
+        if immediate {
+            record["d"] = .double(0)
+        }
+        return .record(record)
+    }
+
+    private func moveCanvas(by delta: CGFloat) {
+        guard let root, delta != 0 else { return }
+        if let field = placements["field"] {
+            fieldHost.frame = field.frame.offsetBy(dx: 0, dy: overhang)
+        }
+        guard !rows.isEmpty || lastGlass != nil else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        let size = NSSize(width: root.bounds.width, height: documentHeight)
+        if size != lastDocumentSize {
+            lastDocumentSize = size
+            screen.view.runtime.handle("document", [.record(LoomRecord(["on": .bool(true), "w": .double(Double(size.width)), "h": .double(Double(size.height))]))])
+        }
+        if !rows.isEmpty {
+            screen.view.runtime.handle("parts", [.list(order.compactMap { rows[$0].map { Self.shifted($0, by: delta, immediate: true) } })])
+            rows = rows.mapValues { Self.shifted($0, by: delta, immediate: false) }
+            lingering = lingering.mapValues { Self.shifted($0, by: delta, immediate: false) }
+        }
+        let glass = lastGlass
+        if let glass {
+            let still = glass.slots.map { slot in
+                ChatInputDocumentGlassSlot(id: slot.id, frame: slot.frame, radius: slot.radius, motion: .immediate, visible: slot.visible, tint: slot.tint, usesDefaultTint: slot.usesDefaultTint, exitFade: slot.exitFade)
+            }
+            pushGlass(still, inputs: glass)
+            lastGlass = GlassInputs(ownGlass: glass.ownGlass, size: glass.size, overhang: overhang, tint: glass.tint, appearance: glass.appearance, slots: glass.slots)
+        }
+        screen.view.frame = NSRect(origin: .zero, size: size)
+        screen.view.updateNow()
+        if !rows.isEmpty {
+            screen.view.runtime.handle("parts", [.list(order.compactMap { rows[$0] })])
+        }
+        if let glass {
+            pushGlass(glass.slots, inputs: glass)
+        }
+        screen.view.updateNow()
+        CATransaction.commit()
+    }
     var onDisallow: (() -> Void)?
-    private var disallowLabel: String?
+    private var textLock: ChatInputTextLock?
     private struct Disallow: Equatable {
-        let label: String
+        let lock: ChatInputTextLock
         let frame: NSRect
     }
     private var lastDisallow: Disallow?
@@ -491,10 +550,10 @@ final class ChatInputDocumentHost {
                 }
             }
         }
+        reserveDocumentHeight()
         if replacePlacements(next, order: nextOrder) {
             needsRowComposition = true
         }
-        reserveDocumentHeight()
         if let field = next["field"] {
             if let layer = fieldHost.layer {
                 if layer.cornerRadius != field.radius { layer.cornerRadius = field.radius }
@@ -513,6 +572,14 @@ final class ChatInputDocumentHost {
             }
         }
         sync(transition: transition)
+    }
+
+    func viewportChanged() {
+        guard reserveDocumentHeight() else { return }
+        if let field = placements["field"] {
+            fieldHost.frame = field.frame.offsetBy(dx: 0, dy: overhang)
+        }
+        rowStructureChanged()
     }
 
     func setOverhang(_ value: CGFloat) {
@@ -829,22 +896,36 @@ final class ChatInputDocumentHost {
         }
     }
 
-    func setDisallow(_ label: String?) {
-        guard disallowLabel != label else { return }
-        disallowLabel = label
+    func setDisallow(_ lock: ChatInputTextLock?) {
+        guard textLock != lock else { return }
+        textLock = lock
         scheduleSync()
+    }
+
+    func pasteIntoDisallow() {
+        guard lastDisallow != nil else { return }
+        screen.view.runtime.handle("disallowTap", [.bool(true)])
     }
 
     private func syncDisallow() {
         var next: Disallow?
-        if let label = disallowLabel, let textView = fieldHost.textView, !fieldHost.isHidden {
+        if let lock = textLock, let textView = fieldHost.textView, !fieldHost.isHidden {
             let frame = textView.frame.offsetBy(dx: fieldHost.frame.minX, dy: fieldHost.frame.minY)
-            next = Disallow(label: label, frame: frame)
+            next = Disallow(lock: lock, frame: frame)
         }
         guard next != lastDisallow else { return }
         lastDisallow = next
         let frame = next?.frame ?? .zero
-        let value: Value = .record(LoomRecord(["on": .bool(next != nil), "x": .double(Double(frame.minX)), "y": .double(Double(frame.minY)), "w": .double(Double(frame.width)), "h": .double(Double(frame.height)), "label": .string(next?.label ?? "")]))
+        let value: Value = .record(LoomRecord([
+            "on": .bool(next != nil),
+            "x": .double(Double(frame.minX)),
+            "y": .double(Double(frame.minY)),
+            "w": .double(Double(frame.width)),
+            "h": .double(Double(frame.height)),
+            "boost": .bool(next?.lock.boosts != nil),
+            "allowed": .list((next?.lock.allowed ?? []).map { .string($0) }),
+            "color": .string(next?.lock.color ?? ""),
+        ]))
         screen.view.runtime.handle("disallow", [value])
     }
 
@@ -1087,6 +1168,12 @@ final class ChatInputDocumentHost {
         let inputs = GlassInputs(ownGlass: rendersOwnGlass, size: root.bounds.size, overhang: overhang, tint: tint, appearance: appearance, slots: slots)
         guard inputs != lastGlass else { return }
         lastGlass = inputs
+        onInputGlass?(slots)
+        pushGlass(slots, inputs: inputs)
+    }
+
+    private func pushGlass(_ slots: [ChatInputDocumentGlassSlot], inputs: GlassInputs) {
+        guard let root else { return }
         let members: [Value] = slots.map { slot in
             .record(LoomRecord([
                 "id": .string(slot.id),
@@ -1105,14 +1192,13 @@ final class ChatInputDocumentHost {
             ]))
         }
         let value: Value = .record(LoomRecord([
-            "on": .bool(rendersOwnGlass),
+            "on": .bool(inputs.ownGlass),
             "w": .double(Double(root.bounds.width)),
             "h": .double(Double(documentHeight)),
-            "tint": tint,
-            "appearance": appearance,
+            "tint": inputs.tint,
+            "appearance": inputs.appearance,
             "members": .list(members),
         ]))
-        onInputGlass?(slots)
         screen.view.runtime.handle("glass", [value])
     }
 

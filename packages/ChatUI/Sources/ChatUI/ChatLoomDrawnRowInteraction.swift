@@ -133,8 +133,11 @@ final class ChatLoomDrawnRowInteraction: NSObject, NSViewToolTipOwner {
 
         func contains(_ point: CGPoint) -> Bool {
             guard frame.contains(point), clip?.contains(point) ?? true else { return false }
-            guard let richText, !selectable else { return true }
-            return richText.link(at: CGPoint(x: point.x - frame.minX, y: point.y - frame.minY)) != nil
+            guard let richText else { return true }
+            let local = CGPoint(x: point.x - frame.minX, y: point.y - frame.minY)
+            if richText.excludedRects.contains(where: { $0.contains(local) }) { return false }
+            guard !selectable else { return true }
+            return richText.link(at: local) != nil
         }
 
         func link(at point: CGPoint) -> (Any, LinkType, NSRange, CGRect)? {

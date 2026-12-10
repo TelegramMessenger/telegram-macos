@@ -1,30 +1,24 @@
 import Cocoa
+import ChatPermissions
 import FoundationUtils
 import TGUIKit
 import SwiftSignalKit
 import TelegramCore
-import HiddenChats
 import Localization
 import Postbox
 import InAppSettings
 import InputView
-import AlertsUI
-import ChatHistoryModel
-import ChatUI
-import ChatListUI
-import EntertainmentUI
-import InputTextView
-import LocalAnimations
-import MessageUtils
+import BasicAlerts
 import ShortPeerRow
 import TelegramContext
 import InlineStickers
 import TelegramTheme
 import TelegramUtils
 import Strings
-import TelegramMediaUtils
 import ChatModeTypes
 import InlineStickerLayer
+import HiddenChatHooks
+import FeatureNavigation
 import InputDataUI
 import AppAnalytics
 import LoomCore
@@ -86,7 +80,8 @@ enum ShareModalLoomLibrary {
         let isShare = share is ShareLinkObject || share is ShareContactObject || share is ShareMessageObject || share is ShareStoryObject || share is ReplyForwardMessageObject || share is ForwardMessagesObject || share is ShareChatContextResult
         let analyticsId = isShare ? AnalyticsScreen.sharePeerPicker.rawValue : AnalyticsScreen.appPeerPicker.rawValue
 
-        let initialComment = (share as? ShareLinkObject)?.text ?? ""
+        let prefill = share as? ShareObjectPrefill
+        let initialComment = (share as? ShareLinkObject)?.text ?? prefill?.initialComment ?? ""
         let state: [String: Value] = [
             "hasLink": .bool(share.hasLink),
             "hasFolders": .bool(share.hasFolders),
@@ -101,6 +96,7 @@ enum ShareModalLoomLibrary {
             "limit": .int(share.limit ?? 0),
             "placeholderKey": .string(share.searchPlaceholderKey),
             "comment": .string(initialComment),
+            "preview": .bool(prefill?.previewImage != nil),
             "canConfirm": .bool(share.alwaysEnableDone || !share.defaultSelectedIds.isEmpty),
         ]
 
@@ -278,11 +274,7 @@ private final class ShareModalSession {
     private var analyticsForwardJourney: AnalyticsForwardPickerJourney?
     private let recipientAction = SharePickerAction()
     private let premiumAction = SharePickerAction()
-    private let emoji: ViewController?
-    private let emojiPanel = EmojiesPanel()
-    private let contextChatInteraction: ChatInteraction
-    private let inputContextHelper: InputContextHelper
-    private var contextQueryState: (ChatPresentationInputQuery?, Disposable)?
+    private var commentAssistant: (any ShareCommentAssistant)?
 
     private var pickerClosed = false
     private var success = false
@@ -295,7 +287,6 @@ private final class ShareModalSession {
     private weak var lastLoomView: LoomView?
     private var emojiCallback: ((String, String?) -> Void)?
     private var mentionCallback: ((String, Value) -> Void)?
-    private var currentCommentState = ChatTextInputState()
 
     init(
         share: ShareObject,
@@ -338,12 +329,6 @@ private final class ShareModalSession {
         let analyticsPresentation = origin.beginPresentation()
         defer { analyticsPresentation.end() }
 
-        self.emoji = EmojiesController(context, panel: emojiPanel, presentation: presentation)
-        self.emoji?.analyticsContext = origin
-        self.contextChatInteraction = ChatInteraction(chatLocation: .peer(PeerId(0)), context: context)
-        self.contextChatInteraction.inheritedAnalyticsContext = origin
-        self.inputContextHelper = InputContextHelper(chatInteraction: contextChatInteraction)
-
         if let forwardJourney {
             if share is ForwardMessagesObject {
                 forwardJourney.restrict(to: origin)
@@ -362,47 +347,17 @@ private final class ShareModalSession {
             }
         }
 
-        let interactions = EntertainmentInteractions(.emoji, peerId: PeerId(0))
-        interactions.sendEmoji = { [weak self] emojiText, _ in
-            self?.emojiCallback?(emojiText, nil)
-        }
-        interactions.sendAnimatedEmoji = { [weak self] sticker, _, _, _, _ in
-            let file = sticker.file._parse()
-            let text = (file.customEmojiText ?? file.stickerText ?? "😀").fixed
-            self?.emojiCallback?(text, String(file.fileId.id))
-        }
-        emojiPanel.update(with: interactions, chatInteraction: contextChatInteraction)
-
-        contextChatInteraction.movePeerToInput = { [weak self] peer in
-            guard let self else { return }
-            let textInputState = self.currentCommentState
-            guard let (range, _, _) = textInputStateContextQueryRangeAndType(textInputState, includeContext: false) else { return }
-            let inputText = textInputState.inputText
-            let name = peer.addressName ?? peer.compactDisplayTitle
-            let distance = inputText.distance(from: range.lowerBound, to: range.upperBound)
-            let replacementText = name + " "
-            let atLength = peer.addressName != nil ? 0 : 1
-            let start = max(0, textInputState.selectionRange.lowerBound - distance - atLength)
-            let end = min(inputText.utf16.count, textInputState.selectionRange.upperBound)
-            let nsText = NSMutableString(string: inputText)
-            nsText.replaceCharacters(in: NSMakeRange(start, max(0, end - start)), with: replacementText)
-            let updatedText = nsText as String
-            let insertedRange = start ..< (start + replacementText.utf16.count)
-            var attributes = textInputState.attributes.filter { $0.range.upperBound <= start }
-            if peer.addressName == nil {
-                attributes.append(.uid(insertedRange.lowerBound ..< max(insertedRange.lowerBound, insertedRange.upperBound - 1), peer.id.id._internalGetInt64Value()))
-            }
-            let updatedState = ChatTextInputState(inputText: updatedText, selectionRange: insertedRange.upperBound ..< insertedRange.upperBound, attributes: attributes)
-            self.currentCommentState = updatedState
-            self.contextChatInteraction.update { $0.withUpdatedEffectiveInputState(updatedState) }
-            self.mentionCallback?(updatedText, LoomRichText.records(attributes))
-        }
+        self.commentAssistant = ShareUIHooks.shared.makeCommentAssistant(context, presentation, origin, { [weak self] emojiText, fileId in
+            self?.emojiCallback?(emojiText, fileId)
+        }, { [weak self] updatedText, attributes in
+            self?.mentionCallback?(updatedText, LoomInputRichText.records(attributes))
+        })
     }
 
     deinit {
         recipientAction.close()
         premiumAction.close()
-        contextQueryState?.1.dispose()
+        commentAssistant?.close()
         popoverAnchor?.removeFromSuperview()
     }
 
@@ -416,6 +371,9 @@ private final class ShareModalSession {
                 self.searchControl = control
                 return control
             }
+            if source == "share:preview", let image = (self.share as? ShareObjectPrefill)?.previewImage {
+                return SharePreviewControl(image: image)
+            }
             if source.hasPrefix("share:topic:") {
                 let key = String(source.dropFirst("share:topic:".count))
                 guard let spec = self.topicIcons[key] else { return nil }
@@ -424,7 +382,7 @@ private final class ShareModalSession {
                 if let fileId = spec.fileId {
                     layer = InlineStickerItemLayer(account: self.context.account, inlinePacksContext: self.context.inlinePacksContext, emoji: .init(fileId: fileId, file: nil, emoji: ""), size: size, playPolicy: .framesCount(1))
                 } else {
-                    let file = ForumUI.makeIconFile(title: spec.title, iconColor: spec.iconColor, isGeneral: spec.isGeneral)
+                    guard let file = ShareUIHooks.shared.makeForumIconFile(spec.title, spec.iconColor, spec.isGeneral) else { return nil }
                     layer = InlineStickerItemLayer(account: self.context.account, file: file, size: size, playPolicy: .playCount(2))
                 }
                 return ShareTopicMediaControl(layer: layer)
@@ -488,7 +446,7 @@ private final class ShareModalSession {
             }
             let peerId = PeerId(raw)
             let threadId = args[2].text.isEmpty ? nil : Int64(args[2].text)
-            let comment = LoomRichText.state(args[3].text, args[4])
+            let comment = LoomInputRichText.state(args[3].text, args[4])
             let activation = Self.parseActivation(args[5].text)
             self.selectRecipient(peerId: peerId, threadId: threadId, comment: comment, activation: activation) { status in
                 call.send(event, [.string(status)])
@@ -509,7 +467,7 @@ private final class ShareModalSession {
                     }
                 }
             }
-            let comment = LoomRichText.state(args[3].text, args[4])
+            let comment = LoomInputRichText.state(args[3].text, args[4])
             let mode = args[5].text
             let scheduleTimestamp = args[6].asInt ?? 0
             let activation = Self.parseActivation(args[7].text)
@@ -531,7 +489,7 @@ private final class ShareModalSession {
             self.emojiCallback = { text, fileId in
                 call.send(event, [.string(text), fileId.map(Value.string) ?? .string("")])
             }
-            guard let emoji = self.emoji else { return }
+            guard let emoji = self.commentAssistant?.emojiController else { return }
             let anchor = self.anchorControl(in: view)
             anchor.frame = view.rect(of: element)
             showPopover(for: anchor, with: emoji)
@@ -800,7 +758,7 @@ private final class ShareModalSession {
         let premiumDisposable = MetaDisposable()
         let disposable = signal.start(next: { [weak self] user, rawTop, rawRecent in
             guard let self else { return }
-            let hiddenChats = HiddenChatsContext.context(for: context.account).current
+            let hiddenChats = FeatureHiddenChatsHooks.context(for: context.account).current
             let recent = rawRecent.filter { hiddenChats.allowsActivity(from: $0.peer.peerId) }
             let top: [Peer]
             switch rawTop {
@@ -897,7 +855,7 @@ private final class ShareModalSession {
         let premiumDisposable = MetaDisposable()
         let disposable = fullSignal.start(next: { [weak self] list, presences, selfPeer in
             guard let self else { return }
-            let hiddenChats = HiddenChatsContext.context(for: context.account).current
+            let hiddenChats = FeatureHiddenChatsHooks.context(for: context.account).current
             var rowsSpec: [() -> Value] = []
             var allPeers: [Peer] = [selfPeer]
             var checkPremiumIds: [PeerId] = []
@@ -991,10 +949,10 @@ private final class ShareModalSession {
 
         let searchSignal = combineLatest(localPeers, remotePeers) |> map { local, remoteValue -> ([RenderedPeer], Bool) in
             let (remote, completed) = remoteValue
-            let hiddenChats = HiddenChatsContext.context(for: context.account).current
+            let hiddenChats = FeatureHiddenChatsHooks.context(for: context.account).current
             let strangers = remote.filter { rendered in
                 guard let peer = rendered.peer, hiddenChats.showsAsStranger(peer, query: query) else { return false }
-                return canDisplaySharePeer(hiddenChatsStrangerPeer(peer), share: share)
+                return canDisplaySharePeer(FeatureHiddenChatsHooks.strangerPeer(peer), share: share)
             }
             return ((local + remote).filter { hiddenChats.allowsActivity(from: $0.peerId) } + strangers, completed)
         } |> mapToSignal { peers, completed -> Signal<([RenderedPeer], [PeerId: PeerStatusStringResult], Peer, Bool), NoError> in
@@ -1288,6 +1246,8 @@ private final class ShareModalSession {
             reply("cancelled")
             return
         }
+        share.withoutSound = false
+        share.scheduleDate = nil
         let context = self.context
         let actionOrigin = actionAnalyticsContext(peerId: peerId)
         let start = recipientAction.start(context: actionOrigin, request: {
@@ -1439,7 +1399,8 @@ private final class ShareModalSession {
 
                 let runInvoke: ([PeerId: StarsAmount]) -> Signal<SubmitOutcome, String> = { [weak self] paid in
                     guard let self, !self.pickerClosed else { return .complete() }
-                    return self.performShare(to: peerIds, threadId: nil, comment: comment, sendPaidMessageStars: paid, analyticsContext: submitOrigin, activation: activation)
+                    let singleThreadId = peerIds.count == 1 ? share.threadIds[peerIds[0]] : nil
+                    return self.performShare(to: peerIds, threadId: singleThreadId, comment: comment, sendPaidMessageStars: paid, analyticsContext: submitOrigin, activation: activation)
                     |> map { outcome -> SubmitOutcome in
                         switch outcome {
                         case .done: return .done
@@ -1455,7 +1416,7 @@ private final class ShareModalSession {
             guard let self, !self.pickerClosed else { return }
             switch outcome {
             case .done:
-                self.emoji?.popover?.hide()
+                self.commentAssistant?.emojiController?.popover?.hide()
                 self.success = true
                 if !peerIds.isEmpty {
                     showModalText(for: context.window, text: self.share.successText)
@@ -1577,7 +1538,7 @@ private final class ShareModalSession {
 
     private func performShare(to peerIds: [PeerId], threadId: Int64?, comment: ChatTextInputState?, sendPaidMessageStars: [PeerId: StarsAmount], analyticsContext: AnalyticsContext, activation: AnalyticsForwardPickerJourney.Spec.Activation?) -> Signal<PerformOutcome, String> {
         let share = self.share
-        if let forward = share as? ForwardMessagesObject, peerIds.count == 1, let peerId = peerIds.first {
+        if let forward = share as? ForwardMessagesObject, peerIds.count == 1, let peerId = peerIds.first, !forward.sendsDirectly {
             let restricted = analyticsContext.restricting(peerId: peerId)
             let presentation = restricted.beginPresentation()
             defer { presentation.end() }
@@ -1666,41 +1627,14 @@ private final class ShareModalSession {
     }
 
     private func updateMentions(text: String, entities: Value, selectedIds: [PeerId], in view: LoomView, anchorId: String) {
-        let state = LoomRichText.state(text, entities)
-        currentCommentState = state
-        contextChatInteraction.update { $0.withUpdatedEffectiveInputState(state) }
+        let state = LoomInputRichText.state(text, entities)
 
         let anchor = anchorControl(in: view)
         if let element = view.element(id: anchorId) {
             anchor.frame = view.rect(of: element)
         }
-        let applyResult: (ChatPresentationInputQueryResult?) -> Void = { [weak self, weak view, weak anchor] result in
-            guard let self, let view, let anchor else { return }
-            self.inputContextHelper.context(with: result, for: view, relativeView: anchor, position: .above, selectIndex: nil, animated: true)
-        }
-
-        guard let (possibleQueryRange, possibleTypes, _) = textInputStateContextQueryRangeAndType(state, includeContext: false),
-              possibleTypes.contains(.mention) else {
-            contextQueryState?.1.dispose()
-            contextQueryState = nil
-            applyResult(nil)
-            return
-        }
-
         let groupPeers = selectedIds.compactMap { avatars.peer($0) }.filter { $0.isGroup || $0.isSupergroup }
-        let query = String(text[possibleQueryRange])
-        if let (updatedState, updatedSignal) = chatContextQueryForSearchMention(chatLocations: groupPeers.map { .peer($0.id) }, .mention(query: query, includeRecent: false), currentQuery: contextQueryState?.0, context: context) {
-            contextQueryState?.1.dispose()
-            var previousResult: ChatPresentationInputQueryResult?
-            contextQueryState = (updatedState, (updatedSignal |> deliverOnMainQueue).start(next: { transform in
-                previousResult = transform(previousResult)
-                applyResult(previousResult)
-            }))
-        } else {
-            contextQueryState?.1.dispose()
-            contextQueryState = nil
-            applyResult(nil)
-        }
+        commentAssistant?.updateMentions(state: state, groupPeers: groupPeers, in: view, anchor: anchor)
     }
 
     func handleClose() {
@@ -1714,15 +1648,13 @@ private final class ShareModalSession {
         }
         recipientAction.close()
         premiumAction.close()
-        emoji?.popover?.hide()
-        contextQueryState?.1.dispose()
-        contextQueryState = nil
+        commentAssistant?.close()
         if let view = lastLoomView, let anchor = popoverAnchor {
-            inputContextHelper.context(with: nil, for: view, relativeView: anchor, position: .above, selectIndex: nil, animated: false)
+            commentAssistant?.clearMentions(in: view, anchor: anchor, animated: false)
         }
         popoverAnchor?.removeFromSuperview()
         popoverAnchor = nil
-        if share.emptyPerformOnClose {
+        if share.emptyPerformOnClose, !success {
             _ = share.perform(to: [], threadId: nil).start()
         }
         resultCompletion?(deliveryResult ?? (success ? .dispatched : .cancelled))

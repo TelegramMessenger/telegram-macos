@@ -280,7 +280,7 @@ component MessageSuggestion(row, on, hot, first, last) {
 
 component EmojiSuggestion(row, on) {
     HStack(spacing: 0) {
-        ScrollView(.horizontal, reveal: on && cell >= 0 ? row.id + ":" + "\(cell)" : "") {
+        ScrollView(.horizontal, reveal: on && cell >= 0 ? row.id + ":" + "\(cell)" : "", wheel: "horizontal") {
             for clue, i in row.cells key clue.id {
                 ZStack {
                     Rect().frame(width: 32, height: 32).background(on && cell == i ? "accent" : "clear").cornerRadius(5)

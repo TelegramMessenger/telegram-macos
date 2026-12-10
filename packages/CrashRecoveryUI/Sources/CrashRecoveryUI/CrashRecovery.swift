@@ -5,7 +5,8 @@ import ColorPalette
 import KeyboardKey
 import Localization
 import AppAnalytics
-import AlertsUI
+import BasicAlerts
+import LockdownDialogs
 
 public enum CrashRecoveryUpdateState: Equatable {
     case checking

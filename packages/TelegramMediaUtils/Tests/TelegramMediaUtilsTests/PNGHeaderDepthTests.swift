@@ -1,4 +1,5 @@
 import XCTest
+@testable import WallpaperMedia
 @testable import TelegramMediaUtils
 
 final class PNGHeaderDepthTests: XCTestCase {

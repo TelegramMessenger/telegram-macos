@@ -1,6 +1,7 @@
 import Foundation
 import TGUIKit
 import XCTest
+@testable import TelegramMediaImages
 @testable import TelegramMediaUtils
 
 final class LocalFilePhotoDataTests: XCTestCase {

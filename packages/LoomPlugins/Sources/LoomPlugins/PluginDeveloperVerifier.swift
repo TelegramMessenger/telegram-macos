@@ -86,6 +86,8 @@ enum LoomPluginDeveloperVerifier {
 
     @available(macOS 10.15, *)
     static func verify(_ signature: LoomPluginSignature, _ digest: Data) throws -> String {
+        let verifiedKey = Data(SHA256.hash(data: signature.signature + digest))
+        if let identity, verified.contains(verifiedKey) { return identity.name }
         guard !Thread.isMainThread, let identity,
               LoomCMSVerifierInterface.acceptable(signature.signature, digest: digest, certificate: identity.certificate) else {
             throw LoomPluginInstallFailure.localSignature
@@ -105,7 +107,29 @@ enum LoomPluginDeveloperVerifier {
         verifier.verify(signature.signature, digest: digest, certificate: identity.certificate, reply: result.set)
         guard let reply = result.wait(), let record = LoomCMSSignerRecord.decode(reply),
               accepts(record, digest: digest, key: identity.key) else { throw LoomPluginInstallFailure.localSignature }
+        verified.insert(verifiedKey)
         return identity.name
+    }
+
+    private static let verified = VerifiedSignatures()
+
+    private final class VerifiedSignatures {
+        private let lock = NSLock()
+        private var keys: [Data] = []
+
+        func contains(_ key: Data) -> Bool {
+            lock.lock()
+            defer { lock.unlock() }
+            return keys.contains(key)
+        }
+
+        func insert(_ key: Data) {
+            lock.lock()
+            defer { lock.unlock() }
+            guard !keys.contains(key) else { return }
+            keys.append(key)
+            if keys.count > 32 { keys.removeFirst(keys.count - 32) }
+        }
     }
 
     private final class Verification {

@@ -1,7 +1,27 @@
 import Foundation
 import AppKit
+import IdentifiedEquatable
 import TGUIKit
 import Localization
+
+enum PeerCallImageResource: String, CaseIterable {
+    case icAccept = "ic_accept"
+    case icAddPeople = "ic_add_people"
+    case icDecline = "ic_decline"
+    case icMicrophoneoff = "ic_microphoneoff"
+    case icMute = "ic_mute"
+    case icRedial = "ic_redial"
+    case icScreen = "ic_screen"
+    case icSettings = "ic_settings"
+    case icVideo = "ic_video"
+
+    var image: NSImage {
+        guard let image = Bundle.module.image(forResource: NSImage.Name(rawValue)) else {
+            preconditionFailure("Missing call image: \(rawValue)")
+        }
+        return image
+    }
+}
 
 enum PeerCallActionType: Int32 {
     case end = 100
@@ -28,7 +48,7 @@ enum PeerCallActionType: Int32 {
         }
     }
 
-    var resource: ImageResource {
+    var resource: PeerCallImageResource {
         switch self {
         case .end:
             return .icDecline
@@ -46,13 +66,13 @@ enum PeerCallActionType: Int32 {
     }
 }
 
-struct PeerCallAction: Comparable, Identifiable {
-    static func < (lhs: PeerCallAction, rhs: PeerCallAction) -> Bool {
-        return lhs.stableId.rawValue < rhs.stableId.rawValue
+struct PeerCallAction: ValueComparable, ValueEquatable, Identifiable {
+    func isValueLess(than rhs: PeerCallAction) -> Bool {
+        return self.stableId.rawValue < rhs.stableId.rawValue
     }
 
-    static func == (lhs: PeerCallAction, rhs: PeerCallAction) -> Bool {
-        return lhs.stableId == rhs.stableId && lhs.enabled == rhs.enabled && lhs.active == rhs.active && lhs.interactive == rhs.interactive && lhs.loading == rhs.loading && lhs.attract == rhs.attract
+    func isValueEqual(to rhs: PeerCallAction) -> Bool {
+        return self.stableId == rhs.stableId && self.enabled == rhs.enabled && self.active == rhs.active && self.interactive == rhs.interactive && self.loading == rhs.loading && self.attract == rhs.attract
     }
 
     let stableId: PeerCallActionType
@@ -111,18 +131,18 @@ private struct ActionImageKey: Hashable {
 
 private var actionImageCache: [ActionImageKey: (normal: CGImage, active: CGImage?)] = [:]
 
-private func actionImages(type: PeerCallActionType, resource: ImageResource, interactive: Bool) -> (normal: CGImage, active: CGImage?) {
+private func actionImages(type: PeerCallActionType, resource: PeerCallImageResource, interactive: Bool) -> (normal: CGImage, active: CGImage?) {
     let key = ActionImageKey(type: type, interactive: interactive, scale: System.backingScale)
     if let cached = actionImageCache[key] {
         return cached
     }
-    let image = NSImage(resource: resource)
+    let image = resource.image
     let images: (normal: CGImage, active: CGImage?) = (!interactive ? image._cgImage! : makeNormalAction(image), !interactive ? nil : makeActiveAction(image))
     actionImageCache[key] = images
     return images
 }
 
-func makeAction(type: PeerCallActionType, text: String, resource: ImageResource, active: Bool = false, enabled: Bool = true, loading: Bool = false, interactive: Bool = true, attract: Bool = false, action: @escaping () -> Void) -> PeerCallAction {
+func makeAction(type: PeerCallActionType, text: String, resource: PeerCallImageResource, active: Bool = false, enabled: Bool = true, loading: Bool = false, interactive: Bool = true, attract: Bool = false, action: @escaping () -> Void) -> PeerCallAction {
     let images = actionImages(type: type, resource: resource, interactive: interactive)
     return .init(stableId: type, text: text, normal: images.normal, activeImage: images.active, active: active, loading: loading, enabled: enabled, interactive: interactive, attract: attract, action: action)
 }

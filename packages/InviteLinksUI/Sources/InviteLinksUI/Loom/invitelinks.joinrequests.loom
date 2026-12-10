@@ -71,7 +71,7 @@ on review(id, approve) {
         reviewed = reviewed + [id]
         if approve {
             let message = l10n(data.channel ? "RequestJoin.List.Tooltip.Approved.Channel" : "RequestJoin.List.Tooltip.Approved.Group", request.title)
-            ui.toast(RequestJoinMemberList.noticeText(message))
+            ui.toast(replace(message, "**", ""))
         }
         RequestJoinMemberList.review(id, approve)
     }
@@ -147,8 +147,8 @@ FillScreen(bottom: 0) {
                                 }
                             }.fillWidth()
                             Spacer().frame(height: 1)
-                        }.background(.card).cornerRadius(20).clip().fillWidth()
-                    }.padding(h: 20).frame(maxWidth: 640).alignSelf(.center)
+                        }.background(.card).cornerRadius(cardCornerRadius).clip().fillWidth()
+                    }.padding(h: pageInset).frame(maxWidth: 640).alignSelf(.center)
                 }
             }
             SectionGap()

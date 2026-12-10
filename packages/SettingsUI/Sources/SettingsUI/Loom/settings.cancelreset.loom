@@ -12,29 +12,33 @@ import accountReset
 import time
 
 state phone = ""
-state info = ["length": 0, "type": "other", "next": "", "timeout": -1, "countdownStart": 0] from accountReset.code()
-state elapsed = 0 from time.tick(1000, max(0, info.timeout), info.countdownStart, info.timeout > 0)
+state info = ["length": nil, "type": "other", "next": nil, "timeout": nil, "receivedAt": 0] from accountReset.code()
+state elapsed = 0 from time.tick(1000, max(0, timeout()), countdownStart(), timeout() > 0)
 state requested = 0
 state codeLength = 0
 state lastLength = 0
 state error = ""
 state checking = false
 
-func left() = info.timeout < 0 ? -1 : max(0, info.timeout - elapsed)
+func timeout() = info.next == nil || info.timeout == nil ? -1 : max(0, info.timeout)
+func countdownStart() = timeout() < 0 ? 0.0 : info.receivedAt
+func left() = timeout() < 0 ? -1 : max(0, timeout() - elapsed)
 func limit() = info.length > 0 ? info.length : 255
 func clock(key) = l10n(key, floor(left() / 60), padStart(str(left() % 60), 2, "0"))
 func fallback() = info.type == "otherSession" ? l10n("Login.SendSmsIfNotReceivedAppCode") : ""
-func option() = info.next == "" ? ""
+func option() = info.next == nil ? ""
     : left() < 0 ? l10n("Login.SendSmsIfNotReceivedAppCode")
-    : left() > 0 ? (info.next == "call" ? clock("Login.willCall") : info.next == "sms" ? clock("Login.willSendSms") : fallback())
-    : info.next == "call" ? l10n("Login.PhoneDialed") : fallback()
+    : left() > 0 ? (info.next == 1 ? clock("Login.willCall") : info.next == 0 ? clock("Login.willSendSms") : fallback())
+    : info.next == 1 ? l10n("Login.PhoneDialed") : fallback()
 func footer() = option() == "" ? l10n("CancelResetAccount.TextSMS", phone) : l10n("CancelResetAccount.TextSMS", phone) + "\n\n" + option()
 func message(e) = e == "invalidCode" ? l10n("TwoStepAuth.RecoveryCodeInvalid") : e == "expired" ? l10n("TwoStepAuth.RecoveryCodeExpired") : e == "limitExceeded" ? l10n("TwoStepAuth.FloodError") : l10n("TwoStepAuth.GenericError")
 
 on change(name) {
-    if info.next != "" && info.timeout >= 0 && requested != info.countdownStart {
-        if (name == "info" && info.timeout == 0) || (name == "elapsed" && info.timeout > 0 && elapsed >= info.timeout) {
-            requested = info.countdownStart
+    let seconds = timeout()
+    let start = countdownStart()
+    if seconds >= 0 && requested != start {
+        if (name == "info" && seconds == 0) || (name == "elapsed" && seconds > 0 && elapsed >= seconds) {
+            requested = start
             accountReset.requestNext()
         }
     }

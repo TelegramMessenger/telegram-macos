@@ -6,9 +6,8 @@ import TGUIKit
 import SwiftSignalKit
 import Localization
 import TelegramContext
-import AlertsUI
+import BasicAlerts
 import ChatModeTypes
-import ChatUI
 
 final class WelcomeMessageSetupChatContents: ChatCustomContentsProtocol {
     private final class Impl {
@@ -163,5 +162,5 @@ final class WelcomeMessageSetupChatContents: ChatCustomContentsProtocol {
 
 public func WelcomeMessageController<Context: AccountContextProtocol>(context: Context, peerId: PeerId) -> ViewController {
     let contents = WelcomeMessageSetupChatContents(context: context, peerId: peerId)
-    return ChatAdditionController(context: context, chatLocation: .peer(peerId), mode: .customChatContents(contents: contents))
+    return AppActions.perform(.channelSettingsMakeCustomChatController, context, (peerId, contents)) ?? ViewController()
 }

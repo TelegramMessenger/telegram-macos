@@ -12,7 +12,6 @@ import TelegramContext
 import InlineStickers
 import TelegramUtils
 import InlineStickerLayer
-import StarsUI
 
 final class GiftCraftingAreaArtwork {
     private static let closeName = "giftCrafting:close"
@@ -26,6 +25,7 @@ final class GiftCraftingAreaArtwork {
     static let cubeName = "giftCrafting:cube"
 
     private let backdrops: UniqueGiftLoomImages
+    private let makeButtonEffect: GiftCraftingButtonEffectFactory
     private weak var context: (any AccountContextProtocol)?
     private var giftFiles: [Int64: TelegramMediaFile] = [:]
     private var cachedImages: [String: CGImage] = [:]
@@ -33,9 +33,10 @@ final class GiftCraftingAreaArtwork {
     private var cachedGlass = false
     var inlineFile: TelegramMediaFile?
 
-    init(context: any AccountContextProtocol, backdrops: UniqueGiftLoomImages) {
+    init(context: any AccountContextProtocol, backdrops: UniqueGiftLoomImages, makeButtonEffect: @escaping GiftCraftingButtonEffectFactory) {
         self.context = context
         self.backdrops = backdrops
+        self.makeButtonEffect = makeButtonEffect
     }
 
     static var ribbonColors: [NSColor] {
@@ -119,7 +120,8 @@ final class GiftCraftingAreaArtwork {
     func layer(_ name: String) -> LoomHostedLayer? {
         guard let context else { return nil }
         if name == Self.effectName {
-            return GiftCraftingButtonEffectHost()
+            let effect = makeButtonEffect()
+            return GiftCraftingButtonEffectHost(effect: effect.layer, updateEffect: effect.update)
         }
         if name.hasPrefix(Self.patternPrefix), let fileId = Int64(name.dropFirst(Self.patternPrefix.count)) {
             return GiftCraftingStickerHost { [weak context] size in
@@ -194,11 +196,13 @@ private final class GiftCraftingStickerHost: LoomHostedLayer {
 
 private final class GiftCraftingButtonEffectHost: LoomHostedLayer {
     let layer = CALayer()
-    private let effect = StarsButtonEffectLayer()
+    private let effect: CALayer
+    private let updateEffect: (CGSize) -> Void
     private var appliedSize: CGSize = .zero
 
-    init() {
-        effect.color = NSColor.white.withAlphaComponent(0.6)
+    init(effect: CALayer, updateEffect: @escaping (CGSize) -> Void) {
+        self.effect = effect
+        self.updateEffect = updateEffect
         layer.addSublayer(effect)
     }
 
@@ -206,6 +210,6 @@ private final class GiftCraftingButtonEffectHost: LoomHostedLayer {
         guard size.width > 0, size.height > 0, size != appliedSize else { return }
         appliedSize = size
         effect.frame = CGRect(origin: .zero, size: size)
-        effect.update(size: size)
+        updateEffect(size)
     }
 }

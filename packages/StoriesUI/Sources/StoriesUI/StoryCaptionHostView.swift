@@ -1,7 +1,6 @@
 import Cocoa
 import TGUIKit
 import TelegramCore
-import ChatUI
 import InlineStickerLayer
 import Localization
 import TelegramContext
@@ -93,13 +92,22 @@ final class StoryCaptionHostView: Control {
         self.state = state
         self.arguments = arguments
 
-        let attributed = ChatMessageEntities.applyMessageEntities(with: [TextEntitiesMessageAttribute(entities: entities)], for: text, message: nil, context: context, fontSize: darkAppearance.fontSize, openInfo: { [weak arguments, weak self] peerId, toChat, messageId, initialAction in
-            if toChat {
-                arguments?.openChat(peerId, messageId, initialAction)
-            } else if let view = self {
-                arguments?.openPeerInfo(peerId, view)
-            }
-        }, hashtag: arguments?.hashtag ?? { _ in }, textColor: darkAppearance.colors.text, linkColor: darkAppearance.colors.text, monospacedPre: darkAppearance.colors.text, monospacedCode: darkAppearance.colors.text, underlineLinks: true, isDark: true, bubbled: false).mutableCopy() as! NSMutableAttributedString
+        let attributed = StoriesHooks.shared.applyMessageEntities(entities, text, context, StoryMessageEntitiesOptions(
+            fontSize: darkAppearance.fontSize,
+            textColor: darkAppearance.colors.text,
+            linkColor: darkAppearance.colors.text,
+            monospacedPre: darkAppearance.colors.text,
+            monospacedCode: darkAppearance.colors.text,
+            underlineLinks: true,
+            openInfo: { [weak arguments, weak self] peerId, toChat, messageId, initialAction in
+                if toChat {
+                    arguments?.openChat(peerId, messageId, initialAction)
+                } else if let view = self {
+                    arguments?.openPeerInfo(peerId, view)
+                }
+            },
+            hashtag: arguments?.hashtag ?? { _ in }
+        )).mutableCopy() as! NSMutableAttributedString
 
         InlineStickerItem.apply(to: attributed, associatedMedia: [:], entities: entities, isPremium: context.isPremium)
 

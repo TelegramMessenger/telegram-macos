@@ -1,10 +1,10 @@
 import Foundation
-import HiddenChats
+import HiddenChatHooks
+import SceneEffectHooks
 import InputDataUI
 import LoomCore
 import LoomTelegram
 import Postbox
-import SceneEffects
 import ShortPeerRow
 import SwiftSignalKit
 import TGUIKit
@@ -18,27 +18,26 @@ enum BoostReassignLoomLibrary {
         let avatars = LoomPeerAvatars(account: context.account, fallback: (context as? LoomUIContextProviding)?.loomImages) { size in
             size.width == 60 ? .avatar(15) : .avatar(.text)
         }
-        let hiddenChats = HiddenChatsContext.context(for: context.account).current
-        let activeBoosts: [(MyBoostStatus.Boost, Peer)] = boosts.compactMap { boost in
-            guard let peer = boost.peer, hiddenChats.allowsActivity(from: peer.id) else { return nil }
-            return (boost, peer._asPeer())
+        let hiddenChats = FeatureHiddenChatsHooks.context(for: context.account).current
+        let visibleBoosts = boosts.filter { boost in
+            boost.peer.map { hiddenChats.allowsActivity(from: $0.id) } ?? true
         }
-        avatars.update([peer] + activeBoosts.map { $0.1 })
+        avatars.update([peer] + visibleBoosts.compactMap { $0.peer?._asPeer() })
 
         let data: Value = .record([
             "ready": .bool(true),
             "title": .string(peer.displayTitle),
             "avatar": .string(LoomPeerAvatars.name(peer.id)),
             "boostsPerGift": .int(Int(context.appConfiguration.getGeneralValue("boosts_per_sent_gift", orElse: 3))),
-            "slots": .list(activeBoosts.map { boost, source in
-                .record([
-                    "id": .string("boost.\(boost.slot)"),
+            "slots": .list(visibleBoosts.map { boost in
+                let source = boost.peer?._asPeer()
+                return .record([
                     "slot": .int(Int(boost.slot)),
-                    "peerId": .string(String(source.id.toInt64())),
-                    "avatar": .string(LoomPeerAvatars.name(source.id)),
-                    "title": .string(source.displayTitle),
-                    "cooldownUntil": .int(Int(boost.cooldownUntil ?? 0)),
-                    "expirationDate": .string(stringForFullDate(timestamp: boost.expires)),
+                    "peerId": source.map { .string(String($0.id.toInt64())) } ?? .null,
+                    "avatar": source.map { .string(LoomPeerAvatars.name($0.id)) } ?? .null,
+                    "title": source.map { .string($0.displayTitle) } ?? .null,
+                    "cooldownUntil": boost.cooldownUntil.map { .int(Int($0)) } ?? .null,
+                    "expirationDate": source.map { _ in .string(stringForFullDate(timestamp: boost.expires)) } ?? .null,
                 ])
             }),
         ])
@@ -54,8 +53,8 @@ enum BoostReassignLoomLibrary {
             let slots = requested.compactMap { $0.asInt.flatMap(Int32.init(exactly:)) }
             let now = Date().timeIntervalSince1970
             guard !slots.isEmpty, slots.count == requested.count, slots.allSatisfy({ slot in
-                activeBoosts.contains { boost, _ in
-                    boost.slot == slot && Double(boost.cooldownUntil ?? 0) <= now
+                visibleBoosts.contains { boost in
+                    boost.slot == slot && boost.peer != nil && Double(boost.cooldownUntil ?? 0) <= now
                 }
             }) else {
                 call.send(event, [.bool(false)])
@@ -73,7 +72,7 @@ enum BoostReassignLoomLibrary {
             })
         }
         libraries.implementAction("boostReassign.celebrate") { _, _ in
-            PlayConfetti(for: context.window)
+            FeatureSceneEffectsHooks.playConfetti(for: context.window)
         }
         return (libraries, avatars)
     }

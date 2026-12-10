@@ -18,32 +18,35 @@ on rowMenu(action) {
     if action == "delete" { downloads.delete(menuFor) }
 }
 
-func menuItems(f) = filter([
-    f.canSave ? ["title": l10n("Context.SaveMedia"), "id": "save", "icon": "menu_save_as"] : nil,
-    f.canSave && f.status == "local" ? ["title": l10n("Context.ShowInFinder"), "id": "finder", "icon": "menu_show_in_finder"] : nil,
-    f.canSave ? ["separator": true] : nil,
-    f.canForward ? ["title": l10n("Message.Context.Forward"), "id": "forward", "icon": "menu_forward"] : nil,
-    ["title": l10n("Message.Context.Goto"), "id": "goto", "icon": "menu_show_message"],
-    ["separator": true],
-    ["title": l10n("Message.Context.Delete"), "id": "delete", "icon": "menu_delete", "destructive": true]
-], x => x != nil)
+func menuItems(f) {
+    let canSave = !f.copyProtected
+    return filter([
+        canSave ? ["title": l10n("Context.SaveMedia"), "id": "save", "icon": "menu_save_as"] : nil,
+        canSave && f.status == "local" ? ["title": l10n("Context.ShowInFinder"), "id": "finder", "icon": "menu_show_in_finder"] : nil,
+        canSave ? ["separator": true] : nil,
+        f.canForward ? ["title": l10n("Message.Context.Forward"), "id": "forward", "icon": "menu_forward"] : nil,
+        ["title": l10n("Message.Context.Goto"), "id": "goto", "icon": "menu_show_message"],
+        ["separator": true],
+        ["title": l10n("Message.Context.Delete"), "id": "delete", "icon": "menu_delete", "destructive": true]
+    ], x => x != nil)
+}
 
 func statusIcon(f) = f.status == "fetching" ? "icon.peerMediaDownloadFilePause" : "icon.peerMediaDownloadFileStart"
 
-component FileRow(f) {
+component FileRow(f, captionTop) {
     ZStack(alignment: .bottomLeading) {
         HStack(spacing: 0, alignment: .top) {
-            Image(f.thumb).frame(width: 40, height: 40).cornerRadius(f.preview ? 5 : 0).id("thumb_\(f.id)").onTap { downloads.control(f.id) }
+            Image(f.thumb).frame(width: 40, height: 40).cornerRadius(f.previewCount > 0 ? 5 : 0).id("thumb_\(f.id)").onTap { downloads.control(f.id) }
             ZStack(alignment: .topLeading) {
-                Text(f.name).font("fileRowTitle").font(size: 13, weight: .medium).color(.text).lineLimit(1).padding(top: 2)
+                Text(f.fileName ?? l10n("Media.UnknownFileName")).font("fileRowTitle").font(size: 13, weight: .medium).color(.text).lineLimit(1).padding(top: 2)
                 if f.status == "local" {
                     Text(l10n("Context.ShowInFinder")).font("fileRowFinder").font(size: 13).color(.link).lineLimit(1)
-                        .margin(top: data.fileCaptionTop ?? 23).onTap { downloads.finder(f.id) }
+                        .margin(top: captionTop).onTap { downloads.finder(f.id) }
                 } else {
                     HStack(spacing: 2, alignment: .top) {
                         if f.status != "" { Image(statusIcon(f)).frame(width: 11, height: 11).margin(top: 25) }
-                        Text(f.meta).font("fileRowMetadata").font(size: 12.5).color(.secondary)
-                            .lineLimit(1).margin(top: data.fileCaptionTop ?? 23)
+                        Text(f.sizeText + " • " + f.date).font("fileRowMetadata").font(size: 12.5).color(.secondary)
+                            .lineLimit(1).margin(top: captionTop)
                     }
                 }
             }.padding(leading: 10).frame(height: 40).fillWidth()
@@ -55,7 +58,7 @@ component FileRow(f) {
             }.padding(leading: 60, trailing: 10).frame(height: 4).fillWidth().transition(.fade)
         }
     }.fillWidth().onTap { if f.status != "local" { downloads.control(f.id) } }.onMenu { menuFor = f.id; ui.menu("rowMenu", menuItems(f)) }
-        .accessibility(f.name, role: "button", value: f.meta).id(f.id)
+        .accessibility(f.fileName ?? l10n("Media.UnknownFileName"), role: "button", value: f.sizeText + " • " + f.date).id(f.id)
         .onAccessibilityPress { downloads.control(f.id) }
         .accessibilityAction(f.status == "local" ? l10n("Context.ShowInFinder") : "") {
             if f.status == "local" { downloads.finder(f.id) }
@@ -64,7 +67,8 @@ component FileRow(f) {
 
 ScrollView {
     List(spacing: 0) {
-        for f in data.active key f.id { FileRow(f: f) }
+        let captionTop = 38 - (data.fileCaptionHeight ?? 15)
+        for f in data.active key f.id { FileRow(f: f, captionTop: captionTop) }
         if count(data.recent) > 0 {
             HStack(spacing: 0) {
                 Text(l10n("DownloadsManager.Recently")).font(size: 12).color(.secondary).lineLimit(1)
@@ -72,6 +76,6 @@ ScrollView {
                 Text(l10n("DownloadsManager.Recently.Clear")).font(size: 12).color(.secondary).onTap { downloads.clearRecent() }
             }.padding(h: 10).frame(height: 20).fillWidth().background(.surface).id("recentHeader")
         }
-        for f in data.recent key f.id { FileRow(f: f) }
+        for f in data.recent key f.id { FileRow(f: f, captionTop: captionTop) }
     }
 }.fillHeight()

@@ -7,11 +7,10 @@ import LoomTelegram
 import LoomUI
 import Postbox
 import ShortPeerRow
-import StarsUI
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
-import TelegramMediaUtils
+import TelegramMediaImages
 import TelegramUtils
 import TGUIKit
 
@@ -39,7 +38,7 @@ enum FragmentStarMonetizationLoomLibrary {
             let prefix = "starsTransactionGift:"
             let name = element.style.image
             guard let session, name.hasPrefix(prefix), let file = session.gift(String(name.dropFirst(prefix.count))) else { return nil }
-            return GiftStickerHost(account: session.context.account, file: file, playPolicy: .onceEnd)
+            return AppActions.perform(.monetizationMakeGiftStickerLayer, session.context, file)
         }
         return (libraries, layers, session.images)
     }
@@ -146,7 +145,7 @@ enum FragmentStarMonetizationLoomLibrary {
         func openTransaction(_ id: String, call: LoomCall) {
             guard let transaction = transactions[id] else { return }
             let view = call.origin as? LoomView
-            guard let modal = Star_TransactionScreen(context: context, fromPeerId: peerId, peer: transaction.peer, transaction: transaction.native) else { return }
+            guard let modal = AppActions.perform(.monetizationMakeStarTransactionModal, context, (peerId, transaction.peer, transaction.native)) ?? nil else { return }
             showModal(with: modal, for: (view?.window as? Window) ?? context.window, morphSource: { [weak view] in view?.interactionView(id: id) })
         }
 

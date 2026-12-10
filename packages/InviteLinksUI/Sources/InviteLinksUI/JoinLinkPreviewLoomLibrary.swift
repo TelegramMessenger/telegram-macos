@@ -1,5 +1,6 @@
 import AppAnalytics
 import Cocoa
+import FeatureNavigation
 import InputDataUI
 import LoomCore
 import LoomTelegram
@@ -21,8 +22,8 @@ public enum JoinLinkPreviewLoomLibrary {
             invite = nil
         }
         let submission = JoinLinkPreviewSubmission(context: context, hash: hash, interaction: interaction)
-        let libraries = preview(account: context.account, title: invite?.title ?? "", photo: invite?.photoRepresentation,
-                                participants: invite?.participants?.map { $0._asPeer() } ?? [], count: invite?.participantsCount ?? 0,
+        let libraries = preview(account: context.account, title: invite?.title, photo: invite?.photoRepresentation,
+                                participants: invite?.participants?.map { $0._asPeer() }, count: invite?.participantsCount,
                                 onDispose: submission.cancel)
         libraries.implementAction("inviteJoin.join") { args, call in
             guard let event = args.first?.asString, let screen = screen(call), let window = screen.window else { return }
@@ -44,15 +45,17 @@ public enum JoinLinkPreviewLoomLibrary {
     }
     #endif
 
-    private static func preview(account: Account?, title: String, photo: TelegramMediaImageRepresentation?, participants: [Peer], count: Int32, onDispose: @escaping () -> Void) -> LoomLibraries {
-        let group = group(title: title, photo: photo, count: count)
+    private static func preview(account: Account?, title: String?, photo: TelegramMediaImageRepresentation?, participants: [Peer]?, count: Int32?, onDispose: @escaping () -> Void) -> LoomLibraries {
+        let group = group(title: title ?? "", photo: photo, count: count ?? 0)
         var peers: [String: Peer] = ["joinLinkPreview:group": group]
-        let people: [Value] = participants.enumerated().map { index, peer in
-            let avatar = "joinLinkPreview:member:\(index)"
-            peers[avatar] = peer
-            return .record(["avatar": .string(avatar), "name": .string(peer.compactDisplayTitle)])
+        for (index, peer) in (participants ?? []).enumerated() {
+            peers["joinLinkPreview:member:\(index)"] = peer
         }
-        let data: Value = .record(["title": .string(group.displayTitle), "count": .int(Int(count)), "participants": .list(people)])
+        let data: Value = .record([
+            "title": title.map(Value.string) ?? .null,
+            "count": count.map { .int(Int($0)) } ?? .null,
+            "participants": participants.map { .list($0.map(participant)) } ?? .null,
+        ])
         let libraries = LoomLibraries(LoomTelegramLibraries.declarations)
         libraries.implementSource("inviteJoin.preview") { _, call, update in
             if let screen = screen(call) {
@@ -62,6 +65,25 @@ public enum JoinLinkPreviewLoomLibrary {
             return onDispose
         }
         return libraries
+    }
+
+    private static func participant(_ peer: Peer) -> Value {
+        switch peer {
+        case let user as TelegramUser:
+            return .record([
+                "kind": .string("user"),
+                "anonymous": .bool(user.id.isAnonymousSavedMessages),
+                "firstName": user.firstName.map(Value.string) ?? .null,
+                "lastName": user.lastName.map(Value.string) ?? .null,
+                "phone": user.phone.map(Value.string) ?? .null,
+            ])
+        case let filter as TelegramFilterCategory:
+            return .record(["kind": .string("filter"), "category": .int(Int(filter.category.rawValue))])
+        case is TelegramStoryRepostPeerObject:
+            return .record(["kind": .string("repost")])
+        default:
+            return .record(["title": .string(peer.rawDisplayTitle)])
+        }
     }
 
     static func group(title: String, photo: TelegramMediaImageRepresentation?, count: Int32) -> TelegramGroup {

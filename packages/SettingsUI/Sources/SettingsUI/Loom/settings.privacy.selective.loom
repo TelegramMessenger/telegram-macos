@@ -160,7 +160,7 @@ SettingsScreen {
         SectionGap()
         if data.kind == "birthday" && !data.hasBirthday {
             Text(l10n("PrivacySettingsController.Birthday.AddHeader")).font(size: 12).color(.listGray).markdown()
-                .onLink { emit("link", url) }.padding(leading: 34, top: 4, bottom: 22, trailing: 34).id("birthday")
+                .onLink { emit("link", url) }.padding(leading: headerInset, top: 4, bottom: 22, trailing: 34).id("birthday")
         }
         if data.kind == "gifts" {
             Card {
@@ -171,7 +171,7 @@ SettingsScreen {
                 }.onTap { if data.premium { showGiftButton = !showGiftButton } else { navigate.premium("settings", false) } }
             }
             Text(l10n("PrivacySettingsController.Gift.ShowGiftIcon.Info")).font(size: 12).color(.listGray)
-                .padding(leading: 34, top: 9, bottom: 2, trailing: 34)
+                .padding(leading: headerInset, top: 9, bottom: 2, trailing: 34)
             SectionGap()
         }
         Header(text: ruleHeader(data.kind), tight: true).markdown(false)

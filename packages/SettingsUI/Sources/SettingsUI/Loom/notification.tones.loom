@@ -37,4 +37,5 @@ func defaultTitle(id) {
 }
 
 func cloudTitle(file) = file.stem ?? (file.voice ? l10n("NotificationSound.Tone.Voice") : file.fileName ?? "#")
-func categoryTitle(id, appTone, defaultCloud, file) = id == "default" || id == defaultCloud ? defaultTitle(appTone) : substring(id, 0, 6) == "cloud." ? (file == nil ? l10n("PeerInfo.NotificationsDefault") : cloudTitle(file)) : name(id)
+func title(id, file) = id == "default" ? l10n("PeerInfo.NotificationsDefault") : substring(id, 0, 6) == "cloud." ? (file == nil ? l10n("PeerInfo.NotificationsDefault") : cloudTitle(file)) : name(id)
+func categoryTitle(id, appTone, defaultCloud, file) = id == "default" || id == defaultCloud ? defaultTitle(appTone) : title(id, file)

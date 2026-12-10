@@ -10,5 +10,7 @@ func installCallSettingsUIHooks() {
         return (sharedContext as! SharedAccountContext).devicesContext
     }, loomEnvironment: { presentation in
         return telegramLoomEnvironment(presentation)
+    }, chatMessagePhoto: { account, imageReference, peer, scale in
+        return chatMessagePhoto(account: account, imageReference: imageReference, peer: peer, scale: scale)
     }))
 }

@@ -51,7 +51,7 @@ EVALS = [
     ("where", "ChatLoomHistoryRowMotion", ["packages/ChatUI/Sources/ChatUI/ChatLoomHistoryRowMotion.swift"]),
     ("where", "Your Account is Frozen", ["FreezeAccount.Title", "passkeys.frozenaccount.loom"]),
     ("where", "settings.general", ["packages/SettingsUI/Sources/SettingsUI/Loom/settings.general.loom"]),
-    ("where", "generalSettings.toggle", ["TelegramLibraries.swift", "GeneralSettingsLoomLibrary.swift"]),
+    ("where", "generalSettings.toggle", ["TelegramLibraries.json", "GeneralSettingsLoomLibrary.swift"]),
     ("where", "BoostHooks", ["packages/BoostUI/Sources/BoostUI/BoostHooks.swift"]),
     ("where", "chathistory:", ["ChatHistoryListLoomLibrary.swift"]),
     ("module", "ChatUI", ["packages/ChatUI/Tests/run-tests.sh"]),
@@ -306,7 +306,10 @@ class TgdocsCommandTests(unittest.TestCase):
     def test_show_pages(self):
         value = self.run_json("show", "STATE_MACHINES")
         self.assertLessEqual(len(value["text"].encode()), tgdocs_core.PAGE_BYTES + 200)
-        value = self.run_json("show", "docs/START_HERE.md:330")
+        guide = ROOT / "docs/START_HERE.md"
+        heading = "## 9. Common bugs and how to avoid them"
+        line = guide.read_text(encoding="utf-8").splitlines().index(heading) + 1
+        value = self.run_json("show", "docs/START_HERE.md:%s" % line)
         self.assertEqual(value["id"], "START_HERE/9-common-bugs-and-how-to-avoid-them")
 
     def test_module_card_fields(self):

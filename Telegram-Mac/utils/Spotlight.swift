@@ -103,34 +103,34 @@ public final class SpotlightContext {
             let accountPeer = engine.account.postbox.loadedPeerWithId(engine.account.peerId)
             
             
-            let recently = engine.peers.recentlySearchedPeers() |> map {
-                $0.compactMap { $0.peer.chatMainPeer }
-            } |> distinctUntilChanged(isEqual: { previous, current -> Bool in
-                return previous.count == current.count
+            let recentlyRaw: Signal<[Peer], NoError> = engine.peers.recentlySearchedPeers() |> map { items -> [Peer] in
+                items.compactMap { $0.peer.chatMainPeer }
+            }
+            let recently: Signal<[Peer], NoError> = recentlyRaw |> distinctUntilChanged(isEqual: { previous, current -> Bool in
+                previous.count == current.count
             })
-            
-            let peers:Signal<[Peer], NoError> = combineLatest(recently, engine.peers.recentPeers() |> mapToSignal { recent in
+            let recentPeersSignal: Signal<[Peer], NoError> = engine.peers.recentPeers() |> mapToSignal { recent -> Signal<[Peer], NoError> in
                 switch recent {
                 case .disabled:
                     return .single([])
                 case let .peers(peers):
                     return .single(peers)
                 }
-            }) |> map {
-                $0 + $1
-            } |> distinctUntilChanged(isEqual: { previous, current -> Bool in
-                return previous.count == current.count
+            }
+            let combinedPeers: Signal<[Peer], NoError> = combineLatest(recently, recentPeersSignal) |> map { first, second -> [Peer] in
+                first + second
+            }
+            let peers: Signal<[Peer], NoError> = combinedPeers |> distinctUntilChanged(isEqual: { previous, current -> Bool in
+                previous.count == current.count
             })
-            
-            
-            
-            let hiddenPeerIds = HiddenChatsContext.context(for: engine.account).visibility |> map { $0.hiddenPeerIds } |> distinctUntilChanged
-            let signal = combineLatest(queue: .mainQueue(), accountPeer, peers, hiddenPeerIds)
-                |> map { accountPeer, peers, hiddenPeerIds -> (Peer, [Peer], Data?) in
-                    let visible = peers.filter({ !hiddenPeerIds.contains($0.id) })
-                    return (accountPeer, visible, visible.isEmpty ? nil : theme.icons.appUpdate.data)
-                }
-                |> deliverOn(SpotlightContext.queue)
+            let hiddenPeerIdsRaw: Signal<Set<PeerId>, NoError> = HiddenChatsContext.context(for: engine.account).visibility |> map { $0.hiddenPeerIds }
+            let hiddenPeerIds: Signal<Set<PeerId>, NoError> = hiddenPeerIdsRaw |> distinctUntilChanged
+            let combinedSpotlight: Signal<(Peer, [Peer], Set<PeerId>), NoError> = combineLatest(queue: .mainQueue(), accountPeer, peers, hiddenPeerIds)
+            let mappedSpotlight: Signal<(Peer, [Peer], Data?), NoError> = combinedSpotlight |> map { accountPeer, peers, hiddenPeerIds -> (Peer, [Peer], Data?) in
+                let visible = peers.filter { !hiddenPeerIds.contains($0.id) }
+                return (accountPeer, visible, visible.isEmpty ? nil : theme.icons.appUpdate.data)
+            }
+            let signal: Signal<(Peer, [Peer], Data?), NoError> = mappedSpotlight |> deliverOn(SpotlightContext.queue)
 
             let indexed = self.indexed
             let accountId = engine.account.id

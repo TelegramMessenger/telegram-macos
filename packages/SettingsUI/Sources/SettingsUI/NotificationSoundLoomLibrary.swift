@@ -9,7 +9,7 @@ import TelegramUtils
 import TelegramTheme
 import FoundationUtils
 import AlertsUI
-import FilePanels
+import SoundEffects
 import TelegramMediaUtils
 import Postbox
 import AppAnalytics
@@ -17,7 +17,7 @@ import LoomCore
 import LoomTelegram
 
 func uploadNotificationTone(context: any AccountContextProtocol, completion: @escaping(PeerMessageSound)->Void) {
-    filePanel(with: ["m4a"], allowMultiple: false, for: context.window, completion: { files in
+    SettingsHooks.shared.openFilePanel(["m4a"], false, false, context.window) { files in
         if let files = files {
             let settings = NotificationSoundSettings.extract(from: context.appConfiguration)
             var signals:[Signal<NotificationSoundList.NotificationSound, UploadNotificationSoundError>] = []
@@ -40,7 +40,7 @@ func uploadNotificationTone(context: any AccountContextProtocol, completion: @es
                 })
             }
         }
-    })
+    }
 }
 func playNotificationTone(context: any AccountContextProtocol, sound: PeerMessageSound, list: [NotificationSoundList.NotificationSound]?) {
     guard sound != .default, sound != .none else {
@@ -54,29 +54,11 @@ func playNotificationTone(context: any AccountContextProtocol, sound: PeerMessag
 }
 
 public enum NotificationSoundLoomLibrary {
-    public struct Sound: Equatable {
-        public let id: String
-        public let title: String
-
-        public init(id: String, title: String) {
-            self.id = id
-            self.title = title
-        }
+    struct Sounds {
+        let tone: PeerMessageSound
+        let cloud: [NotificationSoundList.NotificationSound]?
+        let maxSavedCount: Int
     }
-
-    public struct Sounds: Equatable {
-        public let tone: String
-        public let cloud: [Sound]?
-        public let canAdd: Bool
-
-        public init(tone: String, cloud: [Sound]?, canAdd: Bool) {
-            self.tone = tone
-            self.cloud = cloud
-            self.canAdd = canAdd
-        }
-    }
-
-    private static let builtIn: [PeerMessageSound] = [.default, .none] + (0 ..< 12).map { .bundledModern(id: Int32($0)) } + (0 ..< 8).map { .bundledClassic(id: Int32($0)) }
 
     public static func id(_ sound: PeerMessageSound) -> String {
         switch sound {
@@ -111,10 +93,6 @@ public enum NotificationSoundLoomLibrary {
         }
     }
 
-    public static func builtInTones() -> [Sound] {
-        return builtIn.map { Sound(id: id($0), title: localizedPeerNotificationSoundString(sound: $0, default: nil)) }
-    }
-
     static func make(context: any AccountContextProtocol, tone: Signal<PeerMessageSound, NoError>?, updateTone: ((PeerMessageSound) -> Void)?) -> LoomLibraries {
         final class Store {
             var tone: PeerMessageSound = .default
@@ -126,11 +104,7 @@ public enum NotificationSoundLoomLibrary {
         let sounds = combineLatest(queue: .mainQueue(), toneSignal, context.engine.peers.notificationSoundList()) |> map { tone, list -> Sounds in
             store.tone = tone
             store.list = list?.sounds
-            let cloud = list?.sounds.map { sound -> Sound in
-                let value: PeerMessageSound = .cloud(fileId: sound.file.fileId.id)
-                return Sound(id: id(value), title: localizedPeerNotificationSoundString(sound: value, default: nil, list: list?.sounds))
-            }
-            return Sounds(tone: id(tone), cloud: cloud, canAdd: list.map { $0.sounds.count < maxSavedCount } ?? true)
+            return Sounds(tone: tone, cloud: list?.sounds, maxSavedCount: maxSavedCount)
         }
         let select: (PeerMessageSound) -> Void = { tone in
             playNotificationTone(context: context, sound: tone, list: store.list)
@@ -156,19 +130,37 @@ public enum NotificationSoundLoomLibrary {
         })
     }
 
-    public static func make(sounds: Signal<Sounds, NoError>, setTone: @escaping (String) -> Void, uploadTone: @escaping (@escaping (String) -> Void) -> Void, removeTone: @escaping (String) -> Void) -> LoomLibraries {
+    static func make(sounds: Signal<Sounds, NoError>, setTone: @escaping (String) -> Void, uploadTone: @escaping (@escaping (String) -> Void) -> Void, removeTone: @escaping (String) -> Void) -> LoomLibraries {
         let libraries = LoomLibraries(LoomTelegramLibraries.declarations)
-        let tones = builtInTones().map { Value.record(["id": .string($0.id), "title": .string($0.title)]) }
         libraries.implementSource("notifications.sounds") { _, _, update in
-            let initial = Sounds(tone: id(.default), cloud: nil, canAdd: true)
+            let initial = Sounds(tone: .default, cloud: nil, maxSavedCount: 0)
             let disposable = (Signal<Sounds, NoError>.single(initial) |> then(sounds)).start(next: { value in
+                let cloud: Value = value.cloud.map { sounds in
+                    var records: [Int64: Value] = [:]
+                    return .list(sounds.map { sound in
+                        let file = sound.file
+                        let fileId = file.fileId.id
+                        if let record = records[fileId] {
+                            return record
+                        }
+                        let name = file.fileName
+                        let unnamedVoice = name?.isEmpty != false && file.isVoice
+                        var fields: [String: Value] = ["id": .string(id(.cloud(fileId: fileId)))]
+                        if unnamedVoice {
+                            fields["isVoice"] = .bool(true)
+                        } else if let name {
+                            fields["fileStem"] = .string((name as NSString).deletingPathExtension)
+                        }
+                        let record: Value = .record(fields)
+                        records[fileId] = record
+                        return record
+                    })
+                } ?? .null
                 update(.record([
                     "ready": .bool(true),
-                    "tone": .string(value.tone),
-                    "listed": .bool(value.cloud != nil),
-                    "canAdd": .bool(value.canAdd),
-                    "cloud": .list((value.cloud ?? []).map { .record(["id": .string($0.id), "title": .string($0.title)]) }),
-                    "tones": .list(tones),
+                    "tone": .string(id(value.tone)),
+                    "maxSavedCount": .int(value.maxSavedCount),
+                    "cloud": cloud,
                 ]))
             })
             return { disposable.dispose() }

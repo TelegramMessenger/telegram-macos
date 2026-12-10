@@ -33,7 +33,7 @@ enum SuggestionLocalizationLoomLibrary {
         let title = NSAttributedString(string: suggestedTitle, attributes: [.font: font])
         let titleHeight = TextSystem.shapeAttributedText(title, maxWidth: 240, alignment: .natural)?.size.height ?? 0
         return .record([
-            "titleTop": .double(24 - titleHeight),
+            "titleHeight": .double(titleHeight),
             "rowTitleHeight": .double(TextSystem.singleLineHeight(for: font)),
             "separatorHeight": .double(Double(CGFloat.borderSize)),
         ])
@@ -70,21 +70,16 @@ enum SuggestionLocalizationLoomLibrary {
     }
 
     static func record(_ suggestion: LanguageSuggestion) -> Value {
-        let english = suggestion.localizations.last { $0.languageCode == "en" }
-        let current = suggestion.localizations.last { $0.languageCode == suggestion.languageCode }
-        let swap = ["nl", "es", "it", "de", "pt"].contains(suggestion.languageCode)
-        func row(_ id: String, _ info: LocalizationInfo) -> Value {
-            .record(["id": .string(id), "code": .string(info.languageCode), "title": .string(info.localizedTitle), "subtitle": .string(info.title)])
+        let languages: [Value] = suggestion.localizations.map { info in
+            .record(["code": .string(info.languageCode), "title": .string(info.title), "localizedTitle": .string(info.localizedTitle)])
         }
-        let rows = [english.map { row("en", $0) }, current.map { row("current", $0) }].compactMap { $0 }
-        let initial = swap ? current?.languageCode : english?.languageCode
         return .record([
-            "ready": .bool(true),
-            "title": .string(suggestion.localized("Suggest.Localization.Header")),
-            "subtitle": .string(NativeLocalization("Suggest.Localization.Header")),
-            "rows": .list(swap ? Array(rows.reversed()) : rows),
-            "initial": .string(initial ?? "en"),
-            "other": .record(["id": .string("other"), "code": .string(""), "title": .string(suggestion.localized("Suggest.Localization.Other")), "subtitle": .string(NativeLocalization("Suggest.Localization.Other"))]),
+            "code": .string(suggestion.languageCode),
+            "languages": .list(languages),
+            "header": .string(suggestion.localized("Suggest.Localization.Header")),
+            "englishHeader": .string(NativeLocalization("Suggest.Localization.Header")),
+            "other": .string(suggestion.localized("Suggest.Localization.Other")),
+            "englishOther": .string(NativeLocalization("Suggest.Localization.Other")),
         ])
     }
 }

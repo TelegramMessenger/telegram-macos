@@ -4,11 +4,12 @@ import SwiftSignalKit
 import TelegramCore
 import Postbox
 import Localization
-import AlertsUI
+import BasicAlerts
 import TelegramContext
 import TelegramUtils
 import InputView
 import ChatModeTypes
+import FeatureNavigation
 import InputDataUI
 
 public class SelectCallbackObject : ShareObject {

@@ -1,14 +1,16 @@
 import Foundation
+import LoomNativeShimmer
+import IdentifiedEquatable
 import Cocoa
 import ColorPalette
 import TGUIKit
-import TelegramMedia
+import LottiePlayer
 import SwiftSignalKit
 import TelegramContext
 import InlineStickers
 import TelegramTheme
 import TelegramUtils
-import LocalAnimations
+import TelegramMediaResources
 import InlineStickerLayer
 
 
@@ -24,14 +26,15 @@ public final class FoldingTextQuoteLayer: SimpleLayer {
     private final class CopyIconCache {
         static let shared = CopyIconCache()
 
-        private struct Key: Hashable {
+        private struct Key: Hashable, ValueEquatable {
             let source: ObjectIdentifier
             let color: CGColor
             let width: CGFloat
             let height: CGFloat
             let scale: CGFloat
 
-            static func ==(lhs: Key, rhs: Key) -> Bool {
+            func isValueEqual(to rhs: Key) -> Bool {
+                let lhs = self
                 return lhs.source == rhs.source && lhs.width == rhs.width && lhs.height == rhs.height && lhs.scale == rhs.scale && CFEqual(lhs.color, rhs.color)
             }
 
@@ -1238,13 +1241,11 @@ public class FoldingTextView : View {
                     current.layer?.animateAlpha(from: 0, to: 1, duration: 0.2)
                 }
             }
-            let animation = LocalAnimatedSticker.voice_dots
-            
             let color = layout.blocks.first?.text.attributedString.firstForegroundColor ?? theme.colors.text
             
-            if let compressed = animation.data {
+            if let compressed = Self.voiceDotsData() {
                 let colors: [LottieColor] = [LottieColor(keyPath: "", color: color)]
-                current.set(LottieAnimation(compressed: compressed, key: .init(key: .bundle("dots_\(animation.rawValue)"), size: size, colors: colors), playPolicy: .loop, colors: colors))
+                current.set(LottieAnimation(compressed: compressed, key: .init(key: .bundle("dots_voice_dots"), size: size, colors: colors), playPolicy: .loop, colors: colors))
             }
             
         } else if let view = self.appendingAnimationView ?? appendingAnimationView {
@@ -1271,6 +1272,17 @@ public class FoldingTextView : View {
                 self.revealBlockAtIndex?(index)
             }
         }, for: .Click)
+    }
+
+    private static let cachedVoiceDotsData = Atomic<Data?>(value: nil)
+
+    private static func voiceDotsData() -> Data? {
+        if let data = cachedVoiceDotsData.with({ $0 }) {
+            return data
+        }
+        guard let data = LocalBundleResources.bytes(name: "voice_dots", ext: "tgs") else { return nil }
+        _ = cachedVoiceDotsData.swap(data)
+        return data
     }
 
     private func computeStreamingState(layout: FoldingTextLayout) {

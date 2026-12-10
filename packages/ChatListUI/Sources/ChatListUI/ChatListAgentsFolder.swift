@@ -23,10 +23,6 @@ public enum ChatListAgentsFolder {
         return (list.contains(.allChats) ? list : [.allChats] + list) + [filter]
     }
 
-    public static func movableTabs(_ tabs: [ChatListFilter]) -> Int {
-        return tabs.filter { !isAgents($0) }.count
-    }
-
     public static func showsAgents(in filter: ChatListFilter) -> Bool {
         return filter == .allChats || isAgents(filter)
     }

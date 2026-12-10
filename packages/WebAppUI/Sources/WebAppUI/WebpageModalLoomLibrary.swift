@@ -1,15 +1,14 @@
-import AlertsUI
+import ModalAlerts
+import LockdownDialogs
 import AppAnalytics
 import Cocoa
 import ColorPalette
-import FilePanels
 import Foundation
 import FoundationUtils
 import ImageDecodeXPC
 import InAppSettings
 import InputDataUI
 import KeyboardKey
-import LocalAnimations
 import LocalAuthentication
 import Localization
 import LockdownMode
@@ -18,15 +17,11 @@ import LoomTelegram
 import LoomUI
 import ObjcUtils
 import Postbox
-import PremiumStatusUI
 import Svg
 import SwiftSignalKit
-import SystemPermissions
 import TelegramContext
 import TelegramCore
 import TelegramIconsTheme
-import TelegramLinks
-import TelegramMedia
 import TelegramTheme
 import TelegramUtils
 import TGUIKit
@@ -42,6 +37,25 @@ private func webAppOrigin(securityOrigin: WKSecurityOrigin) -> String? {
 
 private func webAppJsStringLiteral(_ value: String) -> String {
     WebAppBridgeSecurity.javaScriptString(value)
+}
+
+private func webAppBiometricTypeString(_ context: LAContext) -> String {
+    if #available(macOS 10.13.2, *) {
+        switch context.biometryType {
+        case .faceID:
+            return "face"
+        case .touchID:
+            return "finger"
+        case .opticID:
+            return "unknown"
+        case .none:
+            return "unknown"
+        @unknown default:
+            return "unknown"
+        }
+    } else {
+        return "finger"
+    }
 }
 
 private func webAppSecuredEventProxySource(trustedOrigin: String) -> String {
@@ -536,6 +550,7 @@ private final class WebpageModalSession: NSObject, WKNavigationDelegate, WKUIDel
     private var webViewControl: WebpageWebViewControl?
     private var webViewHost: WebpageWebViewHostView?
     private var webView: NoScrollWebView?
+    var findWebView: WKWebView? { webView }
 
     private var needCloseConfirmation = false {
         didSet {
@@ -936,8 +951,8 @@ private final class WebpageModalSession: NSObject, WKNavigationDelegate, WKUIDel
             return (nil, nil)
         }
         let id = String(peer.id.toInt64())
-        let verification = PremiumStatusControl.controlSize(peer, false, left: true).map { WebpageBadgeMark(media: "peerStatus:\(id):left", size: $0) }
-        let status = PremiumStatusControl.controlSize(peer, false, left: false).map { WebpageBadgeMark(media: "peerStatus:\(id)", size: $0) }
+        let verification = BrowserHooks.shared.premiumStatusControlSize(peer, false, true).map { WebpageBadgeMark(media: "peerStatus:\(id):left", size: $0) }
+        let status = BrowserHooks.shared.premiumStatusControlSize(peer, false, false).map { WebpageBadgeMark(media: "peerStatus:\(id)", size: $0) }
         return (verification, status)
     }
 
@@ -1058,7 +1073,7 @@ private final class WebpageModalSession: NSObject, WKNavigationDelegate, WKUIDel
             completionHandler(nil)
             return
         }
-        filePanel(with: nil, allowMultiple: parameters.allowsMultipleSelection, canChooseDirectories: allowDirectories, for: window, completion: { files in
+        BrowserHooks.shared.openFilePanel(parameters.allowsMultipleSelection, allowDirectories, window, { files in
             completionHandler(files?.map { URL(fileURLWithPath: $0) })
         })
     }
@@ -1131,7 +1146,7 @@ private final class WebpageModalSession: NSObject, WKNavigationDelegate, WKUIDel
                 }
                 switch type {
                 case .camera:
-                    _ = requestMediaPermission(.video).start(next: { value in
+                    _ = BrowserHooks.shared.requestMediaPermission(.video).start(next: { value in
                         if value {
                             runConfirm()
                         } else {
@@ -1139,7 +1154,7 @@ private final class WebpageModalSession: NSObject, WKNavigationDelegate, WKUIDel
                         }
                     })
                 case .microphone:
-                    _ = requestMediaPermission(.audio).start(next: { value in
+                    _ = BrowserHooks.shared.requestMediaPermission(.audio).start(next: { value in
                         if value {
                             runConfirm()
                         } else {
@@ -1147,7 +1162,7 @@ private final class WebpageModalSession: NSObject, WKNavigationDelegate, WKUIDel
                         }
                     })
                 case .cameraAndMicrophone:
-                    _ = combineLatest(requestMediaPermission(.video), requestMediaPermission(.audio)).start(next: { audio, video in
+                    _ = combineLatest(BrowserHooks.shared.requestMediaPermission(.video), BrowserHooks.shared.requestMediaPermission(.audio)).start(next: { audio, video in
                         if audio && video {
                             runConfirm()
                         } else {
@@ -1451,7 +1466,7 @@ private final class WebpageModalSession: NSObject, WKNavigationDelegate, WKUIDel
         case "web_app_biometry_request_access":
             guard let botPeer = requestData?.bot, var biometryState = self.biometryState else { return }
             var string: String
-            if laContext.biometricTypeString == "finger" {
+            if webAppBiometricTypeString(laContext) == "finger" {
                 string = L.webApp.biometryConfirmTouchId(botPeer.displayTitle)
             } else {
                 string = L.webApp.biometryConfirmFaceId(botPeer.displayTitle)
@@ -2014,7 +2029,7 @@ private final class WebpageModalSession: NSObject, WKNavigationDelegate, WKUIDel
                         return
                     }
                     try? data.write(to: url, options: .atomic)
-                    savePanel(file: tempFile.path, named: fileName, for: window, completion: { [weak window] path in
+                    BrowserHooks.shared.saveFilePanel(tempFile.path, fileName, window, { [weak window] path in
                         if let window {
                             let attributedText = parseMarkdownIntoAttributedString(downloadedText, attributes: MarkdownAttributes(body: MarkdownAttributeSet(font: .bold(15), textColor: .white), bold: MarkdownAttributeSet(font: .bold(15), textColor: .white), link: MarkdownAttributeSet(font: .bold(15), textColor: .link), linkAttribute: { contents in
                                 (NSAttributedString.Key.link.rawValue, LinkHooks.shared.callbackLink(contents, { _ in }))
@@ -2195,7 +2210,7 @@ private final class WebpageModalSession: NSObject, WKNavigationDelegate, WKUIDel
     }
 
     private func sendBiometricInfo(biometryState: TelegramBotBiometricsState) {
-        let type: String = laContext.biometricTypeString
+        let type: String = webAppBiometricTypeString(laContext)
         let error: NSErrorPointer = .none
         let available = laContext.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: error)
         let access_requested = biometryState.accessRequested
@@ -2378,37 +2393,37 @@ private final class WebpageModalSession: NSObject, WKNavigationDelegate, WKUIDel
             let inFullscreen = window?.isFullScreen == true
             items.append(.init(!inFullscreen ? L.webApp.fullscreen : L.webApp.exitFullscreen, handler: { [weak self] in
                 self?.window?.toggleFullScreen(nil)
-            }, itemImage: self.window?.isFullScreen == false ? MenuAnimation.menu_expand.value : MenuAnimation.menu_collapse.value))
+            }, itemImage: self.window?.isFullScreen == false ? BrowserHooks.shared.menuIcon(.expand) : BrowserHooks.shared.menuIcon(.collapse)))
             items.append(.init(L.webApp.reload, handler: { [weak self] in
                 self?.reloadPage()
-            }, itemImage: MenuAnimation.menu_reload.value))
+            }, itemImage: BrowserHooks.shared.menuIcon(.reload)))
             if self.hasSettings {
                 items.append(.init(L.webApp.settings, handler: { [weak self] in
                     self?.settingsPressed()
-                }, itemImage: MenuAnimation.menu_gear.value))
+                }, itemImage: BrowserHooks.shared.menuIcon(.gear)))
             }
             if let bot = self.bot as? TelegramUser, canInviteUsersToBot(bot) {
                 items.append(.init(L.webpage.modalControllerInviteToBot, handler: { [weak self] in
                     self?.inviteToBot()
-                }, itemImage: MenuAnimation.menu_plus.value))
+                }, itemImage: BrowserHooks.shared.menuIcon(.plus)))
             }
             if let data = self.data, let bot = data.bot as? TelegramUser, let botInfo = bot.botInfo, botInfo.flags.contains(.canBeAddedToAttachMenu) {
                 if installedBots.contains(where: { $0 == bot.id }) {
                     items.append(ContextSeparatorItem())
                     items.append(.init(L.webApp.removeBot, handler: { [weak self] in
                         self?.removeBotFromAttachMenu(bot: bot)
-                    }, itemMode: .destruct, itemImage: MenuAnimation.menu_delete.value))
+                    }, itemMode: .destruct, itemImage: BrowserHooks.shared.menuIcon(.delete)))
                 } else {
                     items.append(.init(L.webApp.installBot, handler: { [weak self] in
                         self?.addBotToAttachMenu(bot: bot)
-                    }, itemImage: MenuAnimation.menu_plus.value))
+                    }, itemImage: BrowserHooks.shared.menuIcon(.plus)))
                 }
             }
         }
         if self.isBackButton, browser == nil {
             items.append(.init(L.webApp.close, handler: { [weak self] in
                 self?.close()
-            }, itemImage: MenuAnimation.menu_clear_history.value))
+            }, itemImage: BrowserHooks.shared.menuIcon(.clearHistory)))
         }
         let menu = ContextMenu()
         for item in items {

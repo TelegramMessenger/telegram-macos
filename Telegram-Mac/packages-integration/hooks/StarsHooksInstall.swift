@@ -10,15 +10,114 @@ import InputView
 import InputDataUI
 import InputTextView
 import LoomCore
+import LoomUI
+import MonetizationUI
 import AppAnalytics
 import WalletUI
 import WalletContext
 import TelegramMediaUtils
 import TelegramContext
+import TelegramTheme
 import AlertsUI
 import ChatUI
+import PremiumUI
 import Reactions
+import UniqueGiftBackground
 import SelectPeersUI
+
+private final class StarsGiftCraftingAreaAdapter: GiftCraftingAreaProviding {
+    private let controller: GiftCraftingAreaController
+
+    var onState: ((Value) -> Void)? {
+        get { controller.onState }
+        set { controller.onState = newValue }
+    }
+
+    init(context: any AccountContextProtocol, backdrops: UniqueGiftLoomImages) {
+        self.controller = GiftCraftingAreaController(context: context, backdrops: backdrops, makeButtonEffect: {
+            let effect = StarsButtonEffectLayer()
+            effect.color = NSColor.white.withAlphaComponent(0.6)
+            return (effect, { [weak effect] size in
+                effect?.update(size: size)
+            })
+        })
+    }
+
+    func handle(_ event: String, _ arguments: [Value]) {
+        controller.handle(event, arguments)
+    }
+
+    func apply(_ data: GiftCraftingAreaData?) {
+        controller.apply(data.map(Self.mapInput))
+    }
+
+    func handlesImage(_ name: String) -> Bool {
+        controller.handlesImage(name)
+    }
+
+    func loadImage(_ name: String, update: @escaping (CGImage?, Bool) -> Void) {
+        controller.loadImage(name, update: update)
+    }
+
+    func inlineMedia(_ id: String, size: CGSize) -> LoomInlineMedia? {
+        controller.inlineMedia(id, size: size)
+    }
+
+    func makeLayer(_ name: String) -> LoomHostedLayer? {
+        controller.makeLayer(name)
+    }
+
+    func makeMedia(_ name: String) -> LoomNativeControl? {
+        controller.makeMedia(name)
+    }
+
+    private static func mapChance(_ indicator: GiftCraftChanceIndicator) -> GiftCraftingChanceBadge {
+        let style: GiftCraftingChanceBadge.Style
+        switch indicator.style {
+        case let .backdrop(colors):
+            style = .backdrop(colors)
+        case let .pattern(fileId):
+            style = .pattern(fileId: fileId)
+        }
+        return GiftCraftingChanceBadge(style: style, name: indicator.name, percent: indicator.percent)
+    }
+
+    private static func mapState(_ state: GiftCraftingState) -> GiftCraftingSlotState {
+        switch state {
+        case .idle:
+            return .idle
+        case .crafting:
+            return .crafting
+        case let .failed(gifts):
+            return .failed(gifts: gifts)
+        }
+    }
+
+    private static func mapInput(_ data: GiftCraftingAreaData) -> GiftCraftingAreaInput {
+        GiftCraftingAreaInput(
+            context: data.context,
+            selectedSlots: data.selectedSlots,
+            selectedCount: data.selectedCount,
+            successChance: data.successChance,
+            variantsCount: data.variantsCount,
+            giftFile: data.giftFile,
+            initialGiftRef: data.initialGiftRef,
+            backdropChances: data.backdropChances.map(mapChance),
+            patternChances: data.patternChances.map(mapChance),
+            craftingState: mapState(data.craftingState),
+            dismiss: data.dismiss,
+            craft: data.craft,
+            removeGift: data.removeGift,
+            showModels: data.showModels,
+            showMarketplace: data.showMarketplace,
+            showAbout: data.showAbout,
+            showBackdropChanceHint: data.showBackdropChanceHint,
+            showPatternChanceHint: data.showPatternChanceHint,
+            craftAnother: data.craftAnother,
+            showSuccess: data.showSuccess
+        )
+    }
+}
 
 private func giftsContext(_ context: any AccountContextProtocol) -> AccountContext? {
     return context as? AccountContext
@@ -26,7 +125,7 @@ private func giftsContext(_ context: any AccountContextProtocol) -> AccountConte
 
 func installStarsUIHooks() {
     var hooks = StarsHooks(makeCraftingArea: { context, backdrops in
-        return GiftCraftingAreaController(context: context, backdrops: backdrops)
+        return StarsGiftCraftingAreaAdapter(context: context, backdrops: backdrops)
     })
     hooks.onchainGiftOwnerAddressLayout = { address in
         guard #available(macOS 10.15, *), let formattedAddress = WalletContext.transferAddress(from: address) else {
@@ -49,10 +148,69 @@ func installStarsUIHooks() {
     hooks.forceSendStarReactions = { context in
         context.reactions.forceSendStarReactions?()
     }
+    hooks.openPremiumLimitedGift = { context, gift, window in
+        prem(with: PremiumBoardingController(context: context, source: .limitedGift(gift)), for: window)
+    }
+    hooks.openPremiumEmojiStatus = { context, window in
+        prem(with: PremiumBoardingController(context: context, source: .emoji_status, openFeatures: true), for: window)
+    }
+    hooks.makePremiumBoardingFeaturesController = { context, value, configuration, frame, back in
+        PremiumBoardingFeaturesController(context, presentation: theme, value: value, stickers: [], configuration: configuration, frame: frame, back: back, makeAcceptView: { nil })
+    }
+    hooks.makeGiftPromoSlideView = { phone in
+        let slide = PremiumFeatureSlideView(position: .top, decoration: "badgeStars", phone: phone)
+        return (slide, { [weak slide] context, video in
+            slide?.setup(context: context, video: video)
+        })
+    }
+    hooks.makePremiumDiamondSceneView = { frame, fallbackContext in
+        let diamond = PremiumDiamondSceneView(frame: frame)
+        if let fallbackContext {
+            diamond.initFallbackView(context: fallbackContext)
+        }
+        return (diamond, { [weak diamond] color in
+            diamond?.sceneBackground = color
+        }, { [weak diamond] size, transition in
+            diamond?.updateLayout(size: size, transition: transition)
+        })
+    }
+    hooks.premiumValueIcon = { perk, index in
+        perk.icon(index, business: perk.isBusiness, presentation: theme)
+    }
+    hooks.premiumValueTitleAndInfo = { perk, limits in
+        (perk.title(limits), perk.info(limits))
+    }
+    hooks.premiumValueIsBusiness = { perk in
+        perk.isBusiness
+    }
     #if APP_STORE
     hooks.restrictGiftResaleToStars = true
     #endif
     installStarsHooks(hooks)
+    AppActions.register(.monetizationMakeStarTransactionModal) { context, input in
+        return Star_TransactionScreen(context: context, fromPeerId: input.0, peer: input.1, transaction: input.2)
+    }
+    AppActions.register(.monetizationMakeGiftStickerLayer) { context, file in
+        return GiftStickerHost(account: context.account, file: file, playPolicy: .onceEnd)
+    }
+    AppActions.register(.monetizationTransactionRowPresentation) { _, value in
+        let source: Star_TransactionType.Source
+        let peer: EnginePeer?
+        switch value.peer {
+        case let .peer(value): source = .peer; peer = value
+        case .appStore: source = .appstore; peer = nil
+        case .fragment: source = .fragment; peer = nil
+        case .playMarket: source = .playmarket; peer = nil
+        case .premiumBot: source = .premiumbot; peer = nil
+        case .unsupported: source = .unknown; peer = nil
+        case .ads: source = .ads; peer = nil
+        case .apiLimitExtension: source = .apiLimitExtension; peer = nil
+        }
+        let type: Star_TransactionType = value.count.amount > .zero ? .incoming(source) : .outgoing(source)
+        let transaction = Star_Transaction(id: value.id, currency: value.count.currency, amount: value.count.amount, date: value.date, name: "", peer: peer, type: type, native: value)
+        let presentation = StarTransactionRowPresentation(transaction)
+        return (title: presentation.title, date: presentation.date, detail: presentation.detail)
+    }
 }
 
 extension MediaAnimatedStickerView: @retroactive StarsStickerView {

@@ -9,8 +9,10 @@ import ShortPeerRow
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
-import TelegramMedia
-import TelegramMediaUtils
+import LottiePlayer
+import TelegramMediaImages
+import MediaFetchPolicy
+import MediaFileSaving
 import TelegramTheme
 import TelegramUtils
 import TGUIKit

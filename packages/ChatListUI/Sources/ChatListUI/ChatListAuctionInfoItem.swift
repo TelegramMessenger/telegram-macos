@@ -9,8 +9,8 @@ import Localization
 import TelegramContext
 import TelegramTheme
 import TelegramUtils
+import FeatureNavigation
 import InputDataUI
-import StarsUI
 import InlineStickerLayer
 import LoomUI
 
@@ -159,9 +159,10 @@ public final class ChatListAuctionInfoItem : ChatListRow {
             let value = self.info.active[0]
             let peerId = value.myState.bidPeerId ?? context.peerId
             
-            _ = showModalProgress(signal: context.giftAuctionsManager.auctionContext(for: .giftId(value.gift.id)), for: context.window).startStandalone(next: { auctionContext in
+            let giftId = value.gift.generic?.id ?? value.gift.unique?.id ?? 0
+            _ = showModalProgress(signal: context.giftAuctionsManager.auctionContext(for: .giftId(giftId)), for: context.window).startStandalone(next: { auctionContext in
                 if let auctionContext {
-                    if let modal = Star_AuctionBidController(context: context, peerId: peerId, gift: value.gift.generic!, auctionContext: auctionContext, hideName: true, text: "", entities: []) {
+                    if let modal = AppActions.perform(.featureMakeStarAuctionBidModal, context, (peerId, value.gift.generic!, auctionContext)) ?? nil {
                         showModal(with: modal, for: context.window)
                     }
                 } else {

@@ -3,18 +3,16 @@ import TGUIKit
 import Postbox
 import TelegramCore
 import SwiftSignalKit
-import ChatUI
 import InputTextView
 import InputView
+import HiddenChatHooks
 import InputDataUI
 import LoomCore
 import LoomUI
-import Localization
 import ShortPeerRow
 import TelegramContext
 import TelegramTheme
 import TelegramUtils
-import HiddenChats
 import FoundationUtils
 
 final class StoryInputBar: NSView, StoryInput {
@@ -142,7 +140,7 @@ final class StoryInputBar: NSView, StoryInput {
         }
         switch name {
         case "views":
-            if model.mine.viewsEnabled {
+            if let views = story.storyItem.views, views.seenCount > 3 || views.seenCount == 0 {
                 arguments.showViewers(story)
             } else {
                 showViewersMenu()
@@ -267,7 +265,8 @@ final class StoryInputBar: NSView, StoryInput {
         let state = state ?? arguments.interaction.presentation
         likeView.update(story, state: state, context: arguments.context, animated: animated)
         model.channel.hasReaction = likeView.hasReaction
-        model.channel.glyph = state.wideInput ? (state.emojiState == .emoji ? .emoji : .stickers) : .like
+        model.channel.wideInput = state.wideInput
+        model.channel.emojiState = Int(state.emojiState.rawValue)
     }
 
     private func refreshMine() {
@@ -275,11 +274,10 @@ final class StoryInputBar: NSView, StoryInput {
             return
         }
         let views = story.storyItem.views
-        let seenCount = views?.seenCount ?? 0
-        model.mine.views = L.story.myInputViews(seenCount)
-        model.mine.viewsEnabled = views.map { $0.seenCount > 3 || $0.seenCount == 0 } ?? false
+        model.mine.hasStory = true
+        model.mine.seenCount = views?.seenCount
 
-        let hiddenChats = HiddenChatsContext.context(for: arguments.context.account).current
+        let hiddenChats = FeatureHiddenChatsHooks.context(for: arguments.context.account).current
         let visible = views?.seenPeers.filter { hiddenChats.allowsActivity(from: $0.id) } ?? []
         let ids = visible.reversed().map { $0.id }
         if ids != seenPeerIds {
@@ -289,8 +287,7 @@ final class StoryInputBar: NSView, StoryInput {
             reloadAvatars(context: arguments.context)
         }
 
-        let reacted = views?.reactedCount ?? 0
-        model.mine.likes = reacted != 0 ? L.story.myInputLikes(reacted) : ""
+        model.mine.reactedCount = views?.reactedCount
     }
 
     private func reloadAvatars(context: any AccountContextProtocol) {
@@ -384,8 +381,8 @@ final class StoryInputBar: NSView, StoryInput {
         composer?.resetInputView()
     }
 
-    func updateInputContext(with result: ChatPresentationInputQueryResult?, context: InputContextHelper, animated: Bool) {
-        composer?.updateInputContext(with: result, context: context, animated: animated)
+    func updateInputContext(chatSession: any StoryChatSession, animated: Bool) {
+        composer?.updateInputContext(chatSession: chatSession, animated: animated)
     }
 
     func like(_ like: StoryReactionAction, resetIfNeeded: Bool) {

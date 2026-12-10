@@ -78,6 +78,7 @@ struct ChatCompactStickerGeometry {
         var sideAction = false
         var bubbleShift: CGFloat = 0
         var commentsHeight: CGFloat = 0
+        var centeredThread = false
     }
 
     var height: CGFloat = 0
@@ -104,7 +105,7 @@ struct ChatCompactStickerGeometry {
         height = max(chrome.stampSize.height + 8, size.height + top + bottom + extraHeight + reactionsHeight) + chrome.commentsHeight
         let localBubble = CGRect(x: chrome.contentLeft - chrome.bubbleShift, y: 2, width: bubbleWidth, height: height - 4 - outsideReactionsHeight)
         bubble = ChatRowGeometry.bubbleFrame(.init(rowWidth: width, layoutFrame: localBubble, leftInset: layout.leftInset,
-                                                  isIncoming: chrome.isIncoming, isCenteredThread: false))
+                                                  isIncoming: chrome.isIncoming, isCenteredThread: chrome.centeredThread))
         let base = ChatRowGeometry.contentFrame(.init(offset: CGPoint(x: chrome.contentLeft, y: top), size: size, bubbleFrame: bubble,
                                                      isBubbled: chrome.isBubbled, isIncoming: chrome.isIncoming,
                                                      bubbleInset: bubbleInset, additionInset: layout.additionInset))

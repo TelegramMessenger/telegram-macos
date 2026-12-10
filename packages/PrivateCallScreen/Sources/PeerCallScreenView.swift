@@ -25,7 +25,7 @@ private enum VideoMagnify: String {
 
 final class PeerCallScreenView: Control {
     private var surface: PeerCallSurfaceHost?
-    private var captionText = ""
+    private var captions: [PeerCallCaption] = []
     private var audioLevel: Float = 0
 
     private var arguments: Arguments?
@@ -121,10 +121,10 @@ final class PeerCallScreenView: Control {
         videoSnapped = false
     }
 
-    func setCaptionText(_ text: String) {
-        guard captionText != text else { return }
-        captionText = text
-        surface?.setCaptionText(text)
+    func setCaptions(_ lines: [PeerCallCaption]) {
+        guard captions != lines else { return }
+        captions = lines
+        surface?.setCaptions(lines)
     }
 
     private func snapVideo(_ corner: String) {
@@ -154,7 +154,7 @@ final class PeerCallScreenView: Control {
             })
             if let host {
                 host.frame = bounds
-                host.setCaptionText(captionText)
+                host.setCaptions(captions)
                 addSubview(host)
                 surface = host
                 host.setAnimationsActive(animationsActive)

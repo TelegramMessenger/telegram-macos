@@ -1,5 +1,5 @@
 import AppAnalytics
-import AlertsUI
+import BasicAlerts
 import Dispatch
 import SwiftSignalKit
 import TGUIKit

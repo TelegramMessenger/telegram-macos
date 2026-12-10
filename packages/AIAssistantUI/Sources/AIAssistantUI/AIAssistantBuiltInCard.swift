@@ -28,7 +28,7 @@ enum AIAssistantBuiltInCard {
     }
     #endif
 
-    private static func make(_ kind: ChatAssistantCard.Kind, json: String, data: [String: Any]) -> ChatAssistantCard? {
+    static func make(_ kind: ChatAssistantCard.Kind, json: String, data: [String: Any]) -> ChatAssistantCard? {
         let title = data["title"] as? String ?? ""
         let state = data["state"] as? String ?? ""
         let body = data["text"] as? String ?? ""
@@ -63,10 +63,19 @@ enum AIAssistantBuiltInCard {
             case .pending:
                 let action = data["action"] as? String ?? ""
                 let clock = AIAssistantConfirmWidget.clock(data)
-                return .init(kind, badge: "!", title: title, subtitle: L.aiAssistant.builtInCardConfirmWaiting, body: body, buttons: [
+                var buttons: [ChatAssistantCard.Button] = [
                     .init(L.alert.cancel, request: AIAssistantConfirmWidget.prefix + "no"),
                     .init(action.isEmpty ? L.alert.ok : action, request: AIAssistantConfirmWidget.prefix + "yes")
-                ], clock: clock)
+                ]
+                if let always = data["always"] as? String, !always.isEmpty {
+                    buttons.append(.init(always, request: AIAssistantConfirmWidget.alwaysRequest))
+                }
+                let once = data["once"] as? String ?? ""
+                let reset = data["reset"] as? String ?? ""
+                if !reset.isEmpty {
+                    buttons.append(AIAssistantConfirmWidget.dictatorButton)
+                }
+                return .init(kind, badge: "!", title: title, subtitle: L.aiAssistant.builtInCardConfirmWaiting, body: [body, once, reset].filter { !$0.isEmpty }.joined(separator: "\n\n"), buttons: buttons, clock: clock)
             case .approved:
                 return .init(kind, badge: "✓", title: title, subtitle: L.aiAssistant.builtInCardConfirmApproved, body: body, footer: L.aiAssistant.builtInCardConfirmApprovedDetail)
             case .declined:

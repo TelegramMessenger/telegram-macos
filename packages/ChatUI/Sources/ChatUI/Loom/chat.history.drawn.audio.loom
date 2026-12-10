@@ -2,6 +2,7 @@ import "./chat.history.drawn.interaction.loom"
 import "./chat.history.drawn.chrome.loom"
 import "./chat.history.drawn.dots.loom"
 import "./chat.history.drawn.markup.loom"
+import "./chat.history.drawn.hosttext.loom"
 component AudioBackdrop(b) {
     if b.direct {
         Image(b.fill).contentMode(b.fm).frame(width: b.w, height: b.h)
@@ -254,7 +255,9 @@ component AudioRow(b, s, all = nil, x = nil, hovered = false, ins = 0) {
             }
         }
         for p in b.texts key p.k {
-            if p.sh {
+            if p.f.h {
+                HostTextBlock(s: p.s, x: p.x, y: p.y, f: p.f)
+            } else if p.sh {
                 Text(spans: p.s).mask("shimmer").offset(x: p.x, y: p.y)
             } else {
                 Text(spans: p.s).contentTransition("textMorph").offset(x: p.x, y: p.y)

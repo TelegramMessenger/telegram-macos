@@ -43,7 +43,7 @@ state doc = ["on": false, "w": 0, "h": 0]
 state parts = []
 state field = ["on": false, "x": 0, "y": 0, "w": 0, "h": 0]
 state fieldText = ""
-state disallow = ["on": false, "x": 0, "y": 0, "w": 0, "h": 0, "label": ""]
+state disallow = ["on": false, "x": 0, "y": 0, "w": 0, "h": 0, "boost": false, "allowed": [], "color": ""]
 state glass = ["on": false, "w": 0, "h": 0, "tint": [1, 1, 1, 0.4], "appearance": "", "members": []]
 
 on update(value) {
@@ -69,6 +69,27 @@ on glass(value) {
 on disallow(value) {
     disallow = value
 }
+
+on disallowTap(pasted) {
+    if disallow.boost && !pasted {
+        chatInputDisallow.tap()
+    } else {
+        ui.toast(textLockHint(disallow.allowed))
+    }
+}
+
+func textLockKindTitle(kind) = kind == "text" ? l10n("Chat.SendAllowedContentTypeText")
+    : kind == "photo" ? l10n("Chat.SendAllowedContentTypePhoto")
+    : kind == "video" ? l10n("Chat.SendAllowedContentTypeVideo")
+    : kind == "voice" ? l10n("Chat.SendAllowedContentTypeVoiceMessage")
+    : kind == "round" ? l10n("Chat.SendAllowedContentTypeVideoMessage")
+    : kind == "file" ? l10n("Chat.SendAllowedContentTypeFile")
+    : kind == "music" ? l10n("Chat.SendAllowedContentTypeMusic")
+    : l10n("Chat.SendAllowedContentTypeSticker")
+
+func textLockHint(allowed) = count(allowed) == 0
+    ? l10n("Channel.Persmission.Denied.SendMessages.DefaultRestrictedText")
+    : l10n("Chat.SendAllowedContentText", join(map(allowed, kind => textLockKindTitle(kind)), ", "))
 
 on accessoryPicked(id) {
     chatAccessory.pick(id)
@@ -284,13 +305,27 @@ ZStack(alignment: .topLeading) {
             ChatInputDocumentRow(p: p)
         }
         if disallow.on {
-            Spacer()
+            ZStack {
+                HStack(spacing: 4) {
+                    Image("icon.menuLock")
+                        .color(disallow.color)
+                        .frame(width: 12, height: 12)
+                        .accessibility(role: "none")
+                        .id("chat.input.disallow.lock")
+                    Text(l10n("Channel.Persmission.MessageBlock"))
+                        .font(size: 13)
+                        .color(disallow.color)
+                        .lineLimit(1)
+                        .accessibility(role: "none")
+                        .id("chat.input.disallow.text")
+                }
+            }
                 .frame(width: disallow.w, height: disallow.h)
                 .margin(leading: disallow.x, top: disallow.y)
                 .aboveNatives()
-                .cursor("arrow")
-                .accessibility(disallow.label, role: "button")
-                .onTap { chatInputDisallow.tap() }
+                .cursor(disallow.boost ? "pointingHand" : "arrow")
+                .accessibility(disallow.boost ? l10n("BoostGroup.ChatInput.Action") : textLockHint(disallow.allowed), role: "button")
+                .onTap { emit("disallowTap", false) }
                 .id("chat.input.disallow")
         }
         if field.on {

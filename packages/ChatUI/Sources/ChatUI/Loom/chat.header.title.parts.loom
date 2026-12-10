@@ -153,7 +153,7 @@ component ChatTitleStoryStroke(r, p) {
         }
 }
 
-component ChatTitleStoryRing(r) {
+component ChatTitleStoryRing(r, loading) {
     ZStack(alignment: .topLeading) {
         ZStack(alignment: .topLeading) {
             for p in r.passes key p.k {
@@ -161,10 +161,10 @@ component ChatTitleStoryRing(r) {
             }
         }
             .frame(width: r.size, height: r.size)
-            .opacity(r.loading ? 0 : 1)
+            .opacity(loading ? 0 : 1)
             .animation(duration: 0.2, curve: "easeOut")
             .id("avatar.ring.passes")
-        if r.loading {
+        if loading {
             Rect()
                 .gradient(colors: r.dash.colors, angle: 90)
                 .frame(width: r.size, height: r.size)
@@ -191,22 +191,22 @@ component ChatTitleStoryRing(r) {
         .frame(width: r.size, height: r.size)
 }
 
-component ChatTitleAvatarContent(v) {
+component ChatTitleAvatarContent(v, storyLoading) {
     Image(v.image)
         .frame(width: v.side, height: v.side)
         .margin(leading: v.inset, top: v.inset)
         .animation(duration: v.ia ?? 0, curve: "easeOut")
         .id("avatar.image")
     if v.ring.on == true {
-        ChatTitleStoryRing(r: v.ring)
+        ChatTitleStoryRing(r: v.ring, loading: storyLoading || v.ring.loading)
             .transition(v.ring.appear == true ? "softGrow/0.2|fade/0.2" : "|fade/0.2")
             .id("avatar.ring")
     }
 }
 
-component ChatTitleAvatar(v) {
+component ChatTitleAvatar(v, storyLoading) {
     ZStack(alignment: .topLeading) {
-        ChatTitleAvatarContent(v: v)
+        ChatTitleAvatarContent(v: v, storyLoading: storyLoading)
     }
         .frame(width: v.size, height: v.size)
         .mask {

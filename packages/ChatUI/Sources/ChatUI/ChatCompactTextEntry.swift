@@ -27,7 +27,7 @@ enum ChatCompactTextEntry {
         let restricted = message.restrictedText(context.contentSettings) != nil
         let richDocument = self.richDocument(message, entry: entry) != nil
         guard message.media.isEmpty || editedOriginal(message, entry: entry, interaction: interaction) != nil || webpage(message, entry: entry, interaction: interaction) != nil || ChatHistoryReply.isExpiredStoryMessage(message) || isLoadingStory(message, context: context),
-              ChatCompactForward.supports(message, psa: true), !message.text.isEmpty || restricted || richDocument || hasNoBody(message, context: context), !richDocument || (message.text.isEmpty && !restricted),
+              ChatCompactForward.supports(message, psa: true), !message.text.isEmpty || restricted || richDocument || hasNoBody(message, context: context), !richDocument || !restricted,
               message.timestamp != scheduleWhenOnlineTimestamp,
               !message.flags.contains(.Sending) || message.flags.contains(.Unsent) || ChatCompactVisibilityBadge.hasPrivateNamespace(message) else { return false }
         let additional = data.additionData

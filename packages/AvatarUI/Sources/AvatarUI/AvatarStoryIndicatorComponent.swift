@@ -1,4 +1,5 @@
 import Cocoa
+import IdentifiedEquatable
 import QuartzCore
 import LoomNative
 import TelegramCore
@@ -163,7 +164,7 @@ private final class ProgressLayer: SimpleLayer {
 }
 
 
-public final class AvatarStoryIndicatorComponent : Equatable {
+public final class AvatarStoryIndicatorComponent : ValueEquatable {
     
     public struct ActiveColors: Equatable {
         let basic: [NSColor]
@@ -243,7 +244,8 @@ public final class AvatarStoryIndicatorComponent : Equatable {
     }
 
     
-    public static func ==(lhs: AvatarStoryIndicatorComponent, rhs: AvatarStoryIndicatorComponent) -> Bool {
+    public func isValueEqual(to rhs: AvatarStoryIndicatorComponent) -> Bool {
+        let lhs = self
         if lhs.hasUnseen != rhs.hasUnseen {
             return false
         }

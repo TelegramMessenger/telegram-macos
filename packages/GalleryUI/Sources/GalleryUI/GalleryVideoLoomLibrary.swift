@@ -3,6 +3,7 @@ import ColorPalette
 import FoundationUtils
 import InAppSettings
 import InlineStickerLayer
+import FeatureNavigation
 import InputDataUI
 import LocalAnimations
 import Localization
@@ -11,13 +12,15 @@ import LoomTelegram
 import LoomUI
 import Postbox
 import RangeSet
-import ShortPeerRow
 import SwiftSignalKit
 import TelegramCore
 import TelegramContext
-import TelegramMedia
+import MediaPlayerCore
+import VideoPreload
 import TelegramMediaPlayer
-import TelegramMediaUtils
+import TelegramMediaImages
+import MediaFetchPolicy
+import MediaFileSaving
 import TelegramTheme
 import TelegramUtils
 import TGUIKit
@@ -77,7 +80,7 @@ final class GalleryVideoImages: LoomImageSource {
 
 final class GalleryVideoLoomLibrary {
     private let context: any AccountContextProtocol
-    private let avatars: LoomPeerAvatars
+    private let avatars: any GalleryPeerAvatars
     private let images: GalleryVideoImages
     private let state: ValuePromise<Value>
     private var snapshot: [String: Value]
@@ -110,7 +113,7 @@ final class GalleryVideoLoomLibrary {
 
     init(context: any AccountContextProtocol) {
         self.context = context
-        self.avatars = LoomPeerAvatars(account: context.account, fallback: nil, placeholderFont: { _ in .avatar(13) })
+        self.avatars = GalleryHooks.shared.makePeerAvatars(context.account, nil, { _ in .avatar(13) })
         self.images = GalleryVideoImages(fallback: avatars)
         let clocks = GalleryVideoClocks()
         self.clocks = clocks

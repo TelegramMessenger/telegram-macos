@@ -1,4 +1,4 @@
-import PhoneInputUI
+import PhoneInputComponents
 import InputDataUI
 import TGUIKit
 import Cocoa

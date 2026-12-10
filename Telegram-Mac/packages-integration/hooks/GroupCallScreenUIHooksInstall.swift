@@ -4,9 +4,11 @@ import TGUIKit
 import Postbox
 import TelegramCore
 import SwiftSignalKit
+import CallsUI
 import GroupCallScreenUI
 import ChatUI
 import ChatModeTypes
+import TelegramCallsCore
 import TelegramContext
 import TelegramUtils
 import TelegramMediaUtils
@@ -14,10 +16,57 @@ import TelegramTheme
 import EntertainmentUI
 import AudioPlayerUI
 import DiceCache
-import PremiumStatusUI
+import PremiumStatusViews
 import Reactions
 import SceneEffects
 import SystemPermissions
+import InputTextView
+
+extension LoomRichInputControl: @retroactive GroupCallRichInput {
+    public func insertRichText(_ text: NSAttributedString) {
+        insert(text)
+    }
+}
+
+extension DesktopCapturerWindow: @retroactive GroupCallDesktopCapturerPicker {
+    public var windowLevel: NSWindow.Level {
+        get { level }
+        set { level = newValue }
+    }
+
+    public func orderFrontPicker() {
+        orderFront(nil)
+    }
+
+    public func orderOutPicker() {
+        orderOut(nil)
+    }
+}
+
+extension GroupCallContext {
+    var navigationLoomBinding: CallNavigationLoomView.Binding {
+        let state = navigationHeaderState |> map { model in
+            CallNavigationLoomView.State(
+                title: model.title,
+                status: model.status,
+                isMuted: model.isMuted,
+                isSpeaking: model.isSpeaking,
+                isConnected: model.isConnected,
+                canUnmute: model.canUnmute
+            )
+        }
+        return CallNavigationLoomView.Binding(
+            state: state,
+            audioLevel: navigationHeaderAudioLevel,
+            canBeRemoved: call.canBeRemoved,
+            isFlat: call.sharedContext.isLite(.blur),
+            endLabel: { GroupCallContext.navigationEndCallLabel() },
+            open: { [weak self] in self?.present() },
+            mute: { [weak self] in self?.call.toggleIsMuted() },
+            leave: { [weak self] in self?.leave() }
+        )
+    }
+}
 
 func installGroupCallScreenUIHooks() {
     var hooks = GroupCallScreenUIHooks(forceUpdateStatusBarIconByDockTile: { sharedContext in
@@ -76,6 +125,33 @@ func installGroupCallScreenUIHooks() {
     }
     hooks.openMicrophoneSystemSettings = {
         openSystemSettings(.microphone)
+    }
+    hooks.makeCallLevelBarImage = { color in
+        CallSettingsLoom.levelBar(color)
+    }
+    hooks.makeNewVoiceChatConfirmation = { context, newPeerId in
+        makeNewCallConfirmation(accountContext: context, newPeerId: newPeerId, newCallType: .voiceChat)
+    }
+    hooks.makeDisplayAsCreateController = { context, peerId, list, completion, canBeScheduled, isCreator in
+        GroupCallDisplayAsController(context: context, mode: .create, peerId: peerId, list: list, completion: completion, canBeScheduled: canBeScheduled, isCreator: isCreator)
+    }
+    hooks.selectGroupCallJoiner = { context, peerId, completion, canBeScheduled in
+        selectGroupCallJoiner(context: context, peerId: peerId, completion: completion, canBeScheduled: canBeScheduled)
+    }
+    hooks.applyGroupCallResult = { sharedContext, callContext in
+        applyGroupCallResult(sharedContext, callContext)
+    }
+    hooks.isCallActionBlockedByPasscodeLock = { window in
+        callActionBlockedByPasscodeLock(window)
+    }
+    hooks.presentDesktopCapturerWindow = { mode, select, devices, microIsOff, context in
+        presentDesktopCapturerWindow(mode: mode, select: select, devices: devices, microIsOff: microIsOff, context: context)
+    }
+    hooks.makeAvatarMenuItem = { peer, context in
+        GroupCallAvatarMenuItem(peer, context: context)
+    }
+    hooks.findRichInput = { view, id in
+        LoomRichInputControl.find(in: view, id: id)
     }
     GroupCallScreenUIHooks.install(hooks)
 }

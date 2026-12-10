@@ -1,5 +1,6 @@
 meta background = "clear"
 meta acceptsFocus = false
+meta chrome = true
 meta structuralAnimation = 0
 
 state width = 0

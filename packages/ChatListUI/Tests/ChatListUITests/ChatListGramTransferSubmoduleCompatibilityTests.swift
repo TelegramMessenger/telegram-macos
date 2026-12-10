@@ -213,9 +213,9 @@ final class ChatListGramTransferSubmoduleCompatibilityTests: XCTestCase {
         XCTAssertTrue(textUtils.contains(collapsed("let gramTransferText = isReplied || folder ? nil : incomingGramTransferPreviewText(message, accountPeerId: account.peerId, includeDiamond: notifications)")))
         XCTAssertTrue(textUtils.contains(collapsed("_ = attributedText.append(string: gramTransferText ?? service.0, color: theme.chatList.grayTextColor, font: .normal(.text))")))
         let row = collapsed(try source("packages/ChatListUI/Sources/ChatListUI/ChatListRowItem.swift"))
-        XCTAssertTrue(row.contains(collapsed("messageText = chatListText(account: context.account, for: message, messagesCount: messages.count, renderedPeer: renderedPeer, draft: draft, folder: false, applyUserName: false, isPremium: context.isPremium)")))
-        let notifications = collapsed(try source("Telegram-Mac/account/SharedNotificationManager.swift"))
-        XCTAssertTrue(notifications.contains(collapsed("text = chatListText(account: account, for: message, applyUserName: true, notifications: true).string")))
+        XCTAssertTrue(row.contains(collapsed("messageText = ChatListLockdownPreview.text(chatListText(account: context.account, for: message, messagesCount: messages.count, renderedPeer: renderedPeer, draft: draft, folder: false, applyUserName: false, isPremium: context.isPremium), message: message, draft: draft)")))
+        let notifications = collapsed(try source("packages/NotificationsCore/Sources/NotificationsCore/NotificationListener.swift"))
+        XCTAssertTrue(notifications.contains(collapsed("let preview = chatListText(account: account, for: message, applyUserName: true, notifications: true).string")))
     }
 
     func testSubmodulePreviewHelpersStillMatchTheCopies() throws {

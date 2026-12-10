@@ -7,7 +7,7 @@ import TelegramContext
 import TelegramUtils
 import InputDataUI
 import Localization
-import AlertsUI
+import ModalAlerts
 import ObjcUtils
 import LoomCore
 import LoomTelegram

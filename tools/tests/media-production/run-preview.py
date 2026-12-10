@@ -4,7 +4,7 @@ import subprocess
 import tempfile
 
 root = Path(__file__).resolve().parents[3]
-source = (root / 'packages/TelegramMedia/Sources/IsolatedMediaFramePreviewSource.swift').read_text()
+source = (root / 'packages/GalleryUI/Sources/GalleryUI/IsolatedMediaFramePreviewSource.swift').read_text()
 for module in ['Postbox', 'TelegramCore']:
     source = source.replace(f'import {module}\n', '')
 start = source.index('    convenience init(')

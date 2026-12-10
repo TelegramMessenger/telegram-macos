@@ -1,6 +1,7 @@
 import AppKit
 import AppAnalytics
 import FoundationUtils
+import FeatureNavigation
 import InputDataUI
 import Localization
 import LoomCore
@@ -12,7 +13,10 @@ import ShortPeerRow
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
-import TelegramMediaUtils
+import TelegramMediaImages
+import MediaFetchPolicy
+import MediaFileSaving
+import MediaSenderTypes
 import TelegramTheme
 import TelegramUtils
 import TGUIKit

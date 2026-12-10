@@ -7,7 +7,7 @@ import TelegramContext
 import TelegramUtils
 import TelegramTheme
 import Localization
-import AlertsUI
+import BasicAlerts
 import InputView
 import ChatModeTypes
 

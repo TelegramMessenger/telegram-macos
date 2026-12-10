@@ -7,7 +7,7 @@ import TGUIKit
 import ChatHistoryModel
 import ChatModeTypes
 import Postbox
-import PremiumStatusUI
+import PremiumStatusViews
 import TelegramContext
 import TelegramCore
 import TelegramUtils
@@ -136,7 +136,19 @@ enum ChatCompactChrome {
     }
 
     static func isThreadRoot(_ message: Message, interaction: ChatInteraction) -> Bool {
-        interaction.mode.isThreadMode && interaction.chatLocation.threadMsgId == message.id
+        guard interaction.mode.isThreadMode, let thread = interaction.chatLocation.threadMessage else { return false }
+        let top = thread.effectiveTopId
+        if top == message.id { return true }
+        if top.peerId != thread.peerId, message.id.peerId == top.peerId, message.id.namespace == top.namespace { return true }
+        return message.id.peerId == thread.peerId && message.id.namespace == Namespaces.Message.Cloud && Int64(message.id.id) == thread.threadId
+    }
+
+    static func threadRootPeer(_ message: Message, interaction: ChatInteraction) -> Peer? {
+        isThreadRoot(message, interaction: interaction) ? message.peers[message.id.peerId] : nil
+    }
+
+    static func neighbors(_ message: Message, interaction: ChatInteraction, mergedAbove: Bool, mergedBelow: Bool, side: Bool) -> MessageBubbleImageNeighbors {
+        isThreadRoot(message, interaction: interaction) ? .extracted : ChatHistoryMetrics.bubbleNeighbors(mergedAbove: mergedAbove, mergedBelow: mergedBelow, side: side)
     }
 
     static func hasTopicLink(_ message: Message, renderType: ChatItemRenderType, itemType: ChatItemType, interaction: ChatInteraction) -> Bool {
@@ -154,7 +166,7 @@ enum ChatCompactChrome {
     }
 
     static func chat(_ message: Message, interaction: ChatInteraction, isIncoming: Bool, allowBot: Bool = false, allowsForum: Bool = false, bubbledText: Bool = false, verified: Bool = false, status: Bool = false, listText: Bool = false) -> Chat? {
-        guard let peer = historyPeer(message, chatPeerId: interaction.peerId, chatPeer: interaction.peer, mode: interaction.mode) else { return nil }
+        guard let peer = historyPeer(message, chatPeerId: interaction.peerId, chatPeer: interaction.peer, mode: interaction.mode) ?? threadRootPeer(message, interaction: interaction) else { return nil }
         switch message.id.peerId.namespace {
         case Namespaces.Peer.CloudUser:
             guard let user = peer as? TelegramUser, bubbledText || listText || !isReviewsBot(user) else { return nil }
@@ -214,7 +226,7 @@ enum ChatCompactChrome {
         }
     }
 
-    static func badgeInteraction(_ item: ChatHistoryMessageRow, view: NSView) -> Bool {
+    static func badgeInteraction(_ item: ChatHistoryMessageRow, morphSource: (() -> NSView?)?) -> Bool {
         guard case let .MessageEntry(message, _, _, _, itemType, _, _) = item.entry, let channel = item.chatInteraction.peer as? TelegramChannel,
               let authorId = message.author?.id else { return false }
         let rank: String?
@@ -231,7 +243,7 @@ enum ChatCompactChrome {
         let context = item.chatInteraction.interactionContext
         let canEdit = item.chatInteraction.mode != .preview
             && ((authorId == context.peerId && channel.hasPermission(.editRank)) || channel.hasPermission(.manageRanks))
-        ChatHistoryRowActions.adminBadgeInteraction(view, context: item.context, chatInteraction: item.chatInteraction, message: message, authorId: authorId,
+        ChatHistoryRowActions.adminBadgeInteraction(morphSource: morphSource, context: item.context, chatInteraction: item.chatInteraction, message: message, authorId: authorId,
                                           canEdit: canEdit, tag: rank.trimmingCharacters(in: .whitespaces), rankType: rankType)
         return true
     }
@@ -304,7 +316,7 @@ extension ChatCompactChrome {
         let chat: Chat
         let peer: Peer?
         let header: Header?
-        let avatarInset: CGFloat
+        var avatarInset: CGFloat
         var channel: Channel? = nil
         var markup: MarkupSource? = nil
         var forward: ChatCompactForward.Source? = nil
@@ -319,13 +331,14 @@ extension ChatCompactChrome {
         var edit: Edit? = nil
         var paid: Paid? = nil
         var monoforumInset: CGFloat = 0
+        var centeredThread = false
 
         var insets: ChatCompactCardGeometry.Chrome {
             ChatCompactCardGeometry.Chrome(avatarInset: avatarInset + monoforumInset, headerHeight: header?.height ?? 0, nameWidth: header?.nameWidth ?? 0,
                                            sideButtons: channel?.share == true || forwardShare || reviewsShare || source != nil || botShare ? 1 : 0, rightLead: paid?.lead ?? edit?.lead ?? ((channel?.rightLead ?? 0) + (pin?.frame.maxX ?? 0)),
                                            forwardInset: forward == nil ? 0 : ChatCompactForward.contentInset, forwardTrailingInset: forwardHasTrailingInset ? ChatCompactForward.contentInset : 0,
                                            bottomHeight: markup.map { $0.height + markupInset } ?? 0,
-                                           commentsWidth: comments?.width ?? 0, commentsHeight: comments == nil ? 0 : Comments.height)
+                                           commentsWidth: comments?.width ?? 0, commentsHeight: comments == nil ? 0 : Comments.height, centeredThread: centeredThread)
         }
 
         mutating func attachEdit(_ messages: [Message], interaction: ChatInteraction, presentation: TelegramPresentationTheme, isIncoming: Bool, color: NSColor? = nil) -> Bool {
@@ -369,10 +382,22 @@ extension ChatCompactChrome {
 
     static func layout(_ message: Message, itemType: ChatItemType, interaction: ChatInteraction, presentation: TelegramPresentationTheme,
                        isIncoming: Bool, showsAuthor: Bool = true, overlay: Bool = false, interactiveMedia: Bool = false, chatKind: Chat? = nil, allowsForum: Bool = false, bubbledText: Bool = false, status: Bool = false, lead: CGFloat = 0) -> Layout? {
+        guard var layout = historyLayout(message, itemType: itemType, interaction: interaction, presentation: presentation, isIncoming: isIncoming, showsAuthor: showsAuthor,
+                                         overlay: overlay, interactiveMedia: interactiveMedia, chatKind: chatKind, allowsForum: allowsForum, bubbledText: bubbledText,
+                                         status: status, lead: lead) else { return nil }
+        if isThreadRoot(message, interaction: interaction) {
+            layout.avatarInset = 0
+            layout.centeredThread = true
+        }
+        return layout
+    }
+
+    private static func historyLayout(_ message: Message, itemType: ChatItemType, interaction: ChatInteraction, presentation: TelegramPresentationTheme,
+                                      isIncoming: Bool, showsAuthor: Bool, overlay: Bool, interactiveMedia: Bool, chatKind: Chat?, allowsForum: Bool, bubbledText: Bool, status: Bool, lead: CGFloat) -> Layout? {
         guard let chat = chatKind ?? chat(message, interaction: interaction, isIncoming: isIncoming, allowsForum: allowsForum, bubbledText: bubbledText, verified: status, status: status) else { return nil }
         let context = interaction.interactionContext
         let peer = message.chatPeer(context.peerId)
-        if chat != .channel, fillsName(itemType), let header = guestChatHeader(message, interaction: interaction, presentation: presentation, isIncoming: isIncoming) {
+        if chat != .channel, showsAuthor, fillsName(itemType), let header = guestChatHeader(message, interaction: interaction, presentation: presentation, isIncoming: isIncoming) {
             return Layout(chat: chat, peer: peer, header: header, avatarInset: chat == .group && isIncoming ? avatarInset : 0)
         }
         if chat == .channel {
@@ -381,7 +406,7 @@ extension ChatCompactChrome {
             if channel == nil, message.attributes.contains(where: { $0 is ViewCountMessageAttribute }) { return nil }
             if let author = message.author, author.id != message.id.peerId, let main = message.peers[message.id.peerId] as? TelegramChannel, case let .broadcast(info) = main.info,
                info.flags.contains(.messagesShouldHaveProfiles) {
-                let header = fillsName(itemType) ? authorHeader(author, interaction: interaction, presentation: presentation, isIncoming: isIncoming, itemType: itemType) : nil
+                let header = showsAuthor && fillsName(itemType) ? authorHeader(author, interaction: interaction, presentation: presentation, isIncoming: isIncoming, itemType: itemType) : nil
                 return Layout(chat: chat, peer: author, header: header, avatarInset: avatarInset, channel: channel)
             }
             if fillsName(itemType), let via = viaBot(message, interaction: interaction, presentation: presentation, isIncoming: isIncoming) {
@@ -391,7 +416,7 @@ extension ChatCompactChrome {
             return Layout(chat: chat, peer: peer, header: nil, avatarInset: 0, channel: channel)
         }
         if chat == .user, authorChat(message.id.peerId, accountPeerId: context.peerId) {
-            return savedLayout(message, itemType: itemType, interaction: interaction, presentation: presentation, isIncoming: isIncoming)
+            return savedLayout(message, itemType: itemType, interaction: interaction, presentation: presentation, isIncoming: isIncoming, showsAuthor: showsAuthor)
         }
         let fillName: Bool
         let rank: String?
@@ -468,13 +493,13 @@ extension ChatCompactChrome {
         return source
     }
 
-    private static func savedLayout(_ message: Message, itemType: ChatItemType, interaction: ChatInteraction, presentation: TelegramPresentationTheme, isIncoming: Bool) -> Layout? {
+    private static func savedLayout(_ message: Message, itemType: ChatItemType, interaction: ChatInteraction, presentation: TelegramPresentationTheme, isIncoming: Bool, showsAuthor: Bool) -> Layout? {
         let context = interaction.interactionContext
         let peer = savedPeer(message, context: context)
         var layout = Layout(chat: .user, peer: peer, header: nil, avatarInset: 0)
         layout.source = savedSource(message, interaction: interaction)
         guard isIncoming, let peer else { return layout }
-        guard fillsName(itemType), let header = authorHeader(peer, interaction: interaction, presentation: presentation, isIncoming: isIncoming) else {
+        guard showsAuthor, fillsName(itemType), let header = authorHeader(peer, interaction: interaction, presentation: presentation, isIncoming: isIncoming) else {
             return Layout(chat: .user, peer: peer, header: nil, avatarInset: avatarInset, source: layout.source)
         }
         return Layout(chat: .user, peer: peer, header: header, avatarInset: avatarInset, source: layout.source)

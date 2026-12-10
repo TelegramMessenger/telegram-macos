@@ -13,9 +13,10 @@ output = Path(sys.argv[1]).resolve()
 output.mkdir(parents=True, exist_ok=True)
 revision = '8c4109ea0'
 markdown_path = 'packages/InstantPageUI/Sources/InstantPageUI/MarkdownInstantPage.swift'
+current_markdown_path = 'packages/InstantPageRendering/Sources/InstantPageRendering/MarkdownInstantPage.swift'
 map_path = 'packages/TelegramMediaResources/Sources/TelegramMediaResources/MapResources.swift'
 originals = {path: subprocess.check_output(['git', 'show', f'{revision}:{path}'], cwd=root, text=True) for path in [markdown_path, map_path]}
-current_markdown = (root / markdown_path).read_text()
+current_markdown = (root / current_markdown_path).read_text()
 current_map = (root / map_path).read_text()
 
 def resolver(source):

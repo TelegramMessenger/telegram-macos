@@ -1,5 +1,6 @@
 import ImageDecodeXPC
 import Cocoa
+import IdentifiedEquatable
 import Foundation
 import LoomNative
 import TelegramCore
@@ -9,16 +10,47 @@ import Localization
 import FoundationUtils
 import TelegramContext
 import TelegramUtils
-import TelegramMediaUtils
-import TelegramMedia
+import MessageMedia
+import MediaPlayerCore
 import ChatModeTypes
-import MessageUtils
 import AVKit
 import AVFoundation
 import MediaPlayer
 import RangeSet
 import TelegramMediaResources
 
+
+private let audioSharedMediaNamespaceBase: Int32 = 0x0010_0000
+
+public func audioMessageFile(_ message: Message) -> TelegramMediaFile? {
+    if let file = message.anyMedia as? TelegramMediaFile {
+        return file
+    } else if let webpage = message.anyMedia as? TelegramMediaWebpage, case let .Loaded(content) = webpage.content {
+        return content.file
+    }
+    return nil
+}
+
+public func expandSharedMusicMessages(_ messages: [Message]) -> [Message] {
+    var result: [Message] = []
+    for message in messages {
+        guard message.media.isEmpty, message.richText != nil else {
+            result.append(message)
+            continue
+        }
+        let medias = message.effectiveMedia.filter { ($0 as? TelegramMediaFile)?.isMusic ?? false }
+        for (index, media) in medias.enumerated() {
+            var synthetic = Message(stableId: message.stableId, stableVersion: message.stableVersion, id: message.id, globallyUniqueId: message.globallyUniqueId, groupingKey: message.groupingKey, groupInfo: message.groupInfo, threadId: message.threadId, timestamp: message.timestamp, flags: message.flags, tags: message.tags, globalTags: message.globalTags, localTags: message.localTags, customTags: [], forwardInfo: message.forwardInfo, author: message.author, text: message.text, attributes: message.attributes, media: [media], peers: message.peers, associatedMessages: message.associatedMessages, associatedMessageIds: message.associatedMessageIds, associatedMedia: message.associatedMedia, associatedThreadInfo: message.associatedThreadInfo, associatedStories: message.associatedStories)
+            if index > 0 {
+                let id = MessageId(peerId: message.id.peerId, namespace: audioSharedMediaNamespaceBase &+ Int32(index), id: message.id.id)
+                let stableId: UInt32 = 0x8000_0000 | (UInt32(truncatingIfNeeded: index) << 24) | (message.stableId & 0x00FF_FFFF)
+                synthetic = Message(stableId: stableId, stableVersion: synthetic.stableVersion, id: id, globallyUniqueId: synthetic.globallyUniqueId, groupingKey: synthetic.groupingKey, groupInfo: synthetic.groupInfo, threadId: synthetic.threadId, timestamp: synthetic.timestamp, flags: synthetic.flags, tags: synthetic.tags, globalTags: synthetic.globalTags, localTags: synthetic.localTags, customTags: [], forwardInfo: synthetic.forwardInfo, author: synthetic.author, text: synthetic.text, attributes: synthetic.attributes, media: synthetic.media, peers: synthetic.peers, associatedMessages: synthetic.associatedMessages, associatedMessageIds: synthetic.associatedMessageIds, associatedMedia: synthetic.associatedMedia, associatedThreadInfo: synthetic.associatedThreadInfo, associatedStories: synthetic.associatedStories)
+            }
+            result.append(synthetic)
+        }
+    }
+    return result
+}
 
 public class APSingleWrapper {
     public let resource:TelegramMediaResource
@@ -63,7 +95,7 @@ public struct APResource {
     }
 }
 
-public class APItem : Equatable {
+public class APItem : ValueEquatable {
     
     public private(set) var status: MediaPlayerStatus = MediaPlayerStatus(generationTimestamp: CACurrentMediaTime(), duration: 0, dimensions: CGSize(), timestamp: 0, baseRate: 1.0, volume: 1.0, seekId: 0, status: .paused)
     
@@ -134,8 +166,11 @@ public class APItem : Equatable {
     }
 }
 
-public func ==(lhs:APItem, rhs:APItem) -> Bool {
-    return lhs.stableId == rhs.stableId
+extension APItem {
+    public func isValueEqual(to rhs: APItem) -> Bool {
+        let lhs = self
+        return lhs.stableId == rhs.stableId
+    }
 }
 
 
@@ -429,12 +464,12 @@ fileprivate func prepareItems(from:[APEntry]?, to:[APEntry], account:Account) ->
     } |> runOn(prepareQueue)
 }
 
-public enum APHistoryLocation : Equatable {
+public enum APHistoryLocation : ValueEquatable {
     case initial
     case index(MessageIndex)
 }
 
-public enum APEntry : Comparable, Identifiable {
+public enum APEntry : ValueComparable, ValueEquatable, Identifiable {
     case song(Message)
     case single(APSingleWrapper)
     case savedMusic(FileMediaReference, Int32)
@@ -463,7 +498,7 @@ public enum APEntry : Comparable, Identifiable {
     public func isEqual(to file: TelegramMediaFile) -> Bool {
         switch self {
         case let .song(message):
-            return message.file?.fileId.id == file.fileId.id
+            return audioMessageFile(message)?.fileId.id == file.fileId.id
         case let .savedMusic(reference, _):
             return reference.media.fileId.id == file.fileId.id
         case .single(_):
@@ -502,27 +537,33 @@ public enum APEntry : Comparable, Identifiable {
     }
 }
 
-public func ==(lhs:APEntry, rhs:APEntry) -> Bool {
-    switch lhs {
-    case let .song(lhsMessage):
-        if case let .song(rhsMessage) = rhs, isEqualMessages(lhsMessage, rhsMessage) {
-            return true
-        } else {
+extension APEntry {
+    public func isValueEqual(to rhs: APEntry) -> Bool {
+        let lhs = self
+        switch lhs {
+        case let .song(lhsMessage):
+            if case let .song(rhsMessage) = rhs, isEqualMessages(lhsMessage, rhsMessage) {
+                return true
+            } else {
+                return false
+            }
+        case .single(_):
             return false
-        }
-    case .single(_):
-        return false
-    case let .savedMusic(reference, index):
-        if case .savedMusic(let rhsReference, index) = rhs {
-            return reference.media == rhsReference.media
-        } else {
-            return false
+        case let .savedMusic(reference, index):
+            if case .savedMusic(let rhsReference, index) = rhs {
+                return reference.media == rhsReference.media
+            } else {
+                return false
+            }
         }
     }
 }
 
-public func <(lhs:APEntry, rhs:APEntry) -> Bool {
-    return lhs.index < rhs.index
+extension APEntry {
+    public func isValueLess(than rhs: APEntry) -> Bool {
+        let lhs = self
+        return lhs.index < rhs.index
+    }
 }
 
 private struct APHistory {
@@ -530,19 +571,22 @@ private struct APHistory {
     public let filtred:[APEntry]
 }
 
-public func ==(lhs:APHistoryLocation, rhs:APHistoryLocation) -> Bool {
-    switch lhs {
-    case .initial:
-        if case .initial = rhs {
-            return true
-        } else {
-            return false
-        }
-    case let .index(lhsIndex):
-        if case let .index(rhsIndex) = rhs, lhsIndex == rhsIndex {
-            return true
-        } else {
-            return false
+extension APHistoryLocation {
+    public func isValueEqual(to rhs: APHistoryLocation) -> Bool {
+        let lhs = self
+        switch lhs {
+        case .initial:
+            if case .initial = rhs {
+                return true
+            } else {
+                return false
+            }
+        case let .index(lhsIndex):
+            if case let .index(rhsIndex) = rhs, lhsIndex == rhsIndex {
+                return true
+            } else {
+                return false
+            }
         }
     }
 }
@@ -1472,7 +1516,7 @@ public class APController : NSResponder {
         }
         let generation = self.playlistGeneration
         let playbackGeneration = self.playbackGeneration
-        confirmLockdownFileAction(file, for: context.window, scope: .extended, title: L.lockdown.fileActionsPlayRiskyFileTitle, information: L.lockdown.fileActionsPlayRiskyFileInfo, action: L.lockdown.fileActionsPlayFile) { [weak self, weak item] confirmed in
+        AudioPlayerCoreHooks.shared.confirmLockdownFileAction(file, context.window, L.lockdown.fileActionsPlayRiskyFileTitle, L.lockdown.fileActionsPlayRiskyFileInfo, L.lockdown.fileActionsPlayFile) { [weak self, weak item] confirmed in
             guard let self, let item, self.playlistGeneration == generation, self.playbackGeneration == playbackGeneration, self.song === item, self.currentSong === item else { return }
             if confirmed {
                 completion()
@@ -1547,10 +1591,10 @@ public class APController : NSResponder {
                         if let index = items.firstIndex(of: item) {
                             let previous = index - 1
                             let next = index + 1
-                            if previous >= 0, !LockdownContentPolicy.restrictsAutomaticMedia(scope: .extended), items[previous].mediaFile.map({ lockdownFileRule($0, scope: .extended) == .allow }) ?? true {
+                            if previous >= 0, !AudioPlayerCoreHooks.shared.restrictsExtendedAutomaticMedia(), items[previous].mediaFile.map({ AudioPlayerCoreHooks.shared.allowsExtendedLockdownFile($0) }) ?? true {
                                 strongSelf.prevNextDisposable.add(fetchedMediaResource(mediaBox: mediaBox, userLocation: items[previous].userLocation, userContentType: .audio, reference: items[previous].reference, statsCategory: .audio).start())
                             }
-                            if next < items.count, !LockdownContentPolicy.restrictsAutomaticMedia(scope: .extended), items[next].mediaFile.map({ lockdownFileRule($0, scope: .extended) == .allow }) ?? true {
+                            if next < items.count, !AudioPlayerCoreHooks.shared.restrictsExtendedAutomaticMedia(), items[next].mediaFile.map({ AudioPlayerCoreHooks.shared.allowsExtendedLockdownFile($0) }) ?? true {
                                 strongSelf.prevNextDisposable.add(fetchedMediaResource(mediaBox: mediaBox, userLocation: items[next].userLocation, userContentType: .audio, reference: items[next].reference, statsCategory: .audio).start())
                             }
                         }
@@ -1802,10 +1846,10 @@ public class APChatController : APController {
                 } |> map { view -> (APHistory?,APHistory) in
                     var entries:[APEntry] = []
                     for viewEntry in view.0.entries where messageFilter?(viewEntry.message) ?? true {
-                        let messages = tags.contains(.music) ? expandSharedMediaMessages([viewEntry.message], where: sharedMediaPredicate(for: tags)) : [viewEntry.message]
+                        let messages = tags.contains(.music) ? expandSharedMusicMessages([viewEntry.message]) : [viewEntry.message]
                         for message in messages {
                             if let media = message.anyMedia as? TelegramMediaFile, media.isMusicFile || media.isInstantVideo || media.isVoice {
-                                guard message.id.peerId.isSecretChat || message.autoclearTimeout == nil else { continue }
+                                guard message.id.peerId.isSecretChat || !message.attributes.contains(where: { $0 is AutoclearTimeoutMessageAttribute }) else { continue }
                                 entries.append(.song(message))
                             }
                         }

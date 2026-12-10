@@ -6,6 +6,7 @@ import TelegramCore
 import TelegramContext
 import TelegramTheme
 import TelegramUtils
+import PeerAvatarHooks
 import InputDataUI
 import Localization
 import WalletContext
@@ -15,7 +16,6 @@ import CurrencyFormat
 import LoomCore
 import LoomUI
 import LoomTelegram
-import ShortPeerRow
 
 struct WalletParsedRecipient {
     let address: String
@@ -652,7 +652,7 @@ final class WalletSendImages: LoomImageSource {
     private var pillParts: [PillKey: PillParts] = [:]
 
     func handles(_ name: String) -> Bool {
-        return name.hasPrefix("walletSend:bubble:") || name.hasPrefix("walletSend:pill:") || name.hasPrefix("walletSend:swap:") || name == "walletSend:gram" || name == "walletSend:ton" || name == "walletSend:info"
+        return name == "walletSend:stakingClock" || name == "walletSend:stakingEarn" || name.hasPrefix("walletSend:bubble:") || name.hasPrefix("walletSend:pill:") || name.hasPrefix("walletSend:swap:") || name == "walletSend:gram" || name == "walletSend:ton" || name == "walletSend:info"
     }
 
     func appliesTransforms(_ name: String) -> Bool {
@@ -661,6 +661,11 @@ final class WalletSendImages: LoomImageSource {
 
     func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
         let scale = max(1, scale)
+        if name == "walletSend:stakingClock" || name == "walletSend:stakingEarn" {
+            let glyph = name == "walletSend:stakingClock" ? NSImage(named: "Icon_SecretTimer") : walletStakingEarningsGlyph()
+            update(glyph?.precomposed(.white, scale: scale), true)
+            return nil
+        }
         if name == "walletSend:gram" {
             update(NSImage(named: "Wallet_TopGram")?.precomposed(nil, scale: scale, zoom: 16.0 / 22.0), false)
             return nil
@@ -765,6 +770,8 @@ private final class WalletSendSession {
     let transferAnimation: WalletSendTransferAnimation?
     let transferAnimationWillStart: ((String) -> Void)?
     let completed: (() -> Void)?
+    let staking: WalletStakingSession?
+    private var stakingOperationRunning = false
 
     private let actionsDisposable = DisposableSet()
     private let signingAccessDisposable = MetaDisposable()
@@ -785,19 +792,20 @@ private final class WalletSendSession {
 
     weak var modal: LoomModalController?
     weak var screen: LoomScreenController?
-    let avatars: LoomPeerAvatars
+    let avatars: any FeaturePeerAvatarSource
     lazy var visuals = WalletSendVisuals(environment: environment, avatars: avatars, state: { [stateValue] in stateValue.with { $0 } })
 
-    init(context: any AccountContextProtocol, environment: WalletUIEnvironment, walletContext: WalletContext, initialAddress: String?, initialRecipientPublicKey: Data?, peer: Peer?, initialAmount: Int64?, initialComment: String?, transferAnimation: WalletSendTransferAnimation?, transferAnimationWillStart: ((String) -> Void)?, completed: (() -> Void)?) {
+    init(context: any AccountContextProtocol, environment: WalletUIEnvironment, walletContext: WalletContext, initialAddress: String?, initialRecipientPublicKey: Data?, peer: Peer?, initialAmount: Int64?, initialComment: String?, transferAnimation: WalletSendTransferAnimation?, transferAnimationWillStart: ((String) -> Void)?, completed: (() -> Void)?, staking: WalletStakingSession?) {
         self.context = context
         self.environment = environment
         self.walletContext = walletContext
-        let avatars = LoomPeerAvatars(account: context.account, fallback: WalletSendImages(), placeholderFont: { _ in .avatar(14) })
+        let avatars = FeaturePeerAvatars.make(account: context.account, fallback: WalletSendImages(), placeholderFont: { _ in .avatar(14) })
         avatars.loadsPlaceholdersSynchronously = true
         self.avatars = avatars
         self.transferAnimation = transferAnimation
         self.transferAnimationWillStart = transferAnimationWillStart
         self.completed = completed
+        self.staking = staking
         self.restoreAuthorization = WalletFlowAuthorization(walletContext: walletContext, reason: walletRestoreFlowReason)
 
         var initialState = WalletSendState()
@@ -826,8 +834,10 @@ private final class WalletSendSession {
         self.statePromise = ValuePromise(initialState, ignoreRepeated: true)
         self.stateValue = Atomic(value: initialState)
 
-        actionsDisposable.add(walletContext.refreshBalance())
-        actionsDisposable.add(walletContext.beginGaslessInfoUpdates())
+        actionsDisposable.add(staking?.source.refreshBalance() ?? walletContext.refreshBalance())
+        if staking == nil {
+            actionsDisposable.add(walletContext.beginGaslessInfoUpdates())
+        }
         actionsDisposable.add(signingAccessDisposable)
         actionsDisposable.add(linkedPeerDisposable)
         actionsDisposable.add(feeEstimateDisposable)
@@ -835,8 +845,10 @@ private final class WalletSendSession {
         actionsDisposable.add(transferFlightDisposable)
         actionsDisposable.add(appearanceDisposable)
 
-        observeLinkedPeer()
-        observeFeeRequest()
+        if staking == nil {
+            observeLinkedPeer()
+            observeFeeRequest()
+        }
         observeWalletState()
         observeAppearance()
         resolvePeerIfNeeded(peer: peer, initialState: initialState)
@@ -999,10 +1011,11 @@ private final class WalletSendSession {
     private func observeWalletState() {
         let context = self.context
         let walletContext = self.walletContext
-        actionsDisposable.add((walletContext.state
+        let source = staking?.source.walletState ?? walletContext.state
+        actionsDisposable.add((source
         |> deliverOnMainQueue).start(next: { [weak self] walletState in
             guard let self else { return }
-            if case .idle = walletState.gaslessInfo {
+            if self.staking == nil, case .idle = walletState.gaslessInfo {
                 walletContext.ensureGaslessInfo()
             }
             let gaslessMinAmount = WalletConfiguration.with(appConfiguration: context.appConfiguration).transferGaslessMinAmount
@@ -1118,6 +1131,7 @@ private final class WalletSendSession {
     }
 
     func updateAmount(text: String, call: LoomCall) {
+        guard !stakingOperationRunning else { return }
         let state = stateValue.with { $0 }
         let separator = Locale.current.decimalSeparator ?? "."
         let normalized = text.replacingOccurrences(of: ",", with: separator).replacingOccurrences(of: ".", with: separator)
@@ -1134,7 +1148,7 @@ private final class WalletSendSession {
             call.send("clamped", [.string(revert)])
             return
         }
-        let resolved = clampedTransferAmount(parsed)
+        let resolved = staking == nil ? clampedTransferAmount(parsed) : (amount: parsed, clamped: false)
         var clampedText: String?
         updateState { current in
             var current = current
@@ -1155,13 +1169,14 @@ private final class WalletSendSession {
     }
 
     func toggleMode() {
+        guard !stakingOperationRunning else { return }
         var updatedText: String?
         updateState { current in
             var current = current
             guard let rate = current.rate, rate.isFinite, rate > 0 else {
                 return current
             }
-            if current.mode == .fiat {
+            if current.mode == .fiat, self.staking == nil {
                 current.amount = walletMilligramTruncated(current.amount)
             }
             current.mode = current.mode == .gram ? .fiat : .gram
@@ -1288,7 +1303,7 @@ private final class WalletSendSession {
         modal?.closeDirectly(animationType: animationType)
     }
 
-    private func closeAfterTransferRegistration(_ transferId: String) {
+    private func closeAfterTransferRegistration(_ presentationId: String) {
         let finish: () -> Void = { [weak self] in
             guard let self else { return }
             self.updateState { current in
@@ -1303,10 +1318,10 @@ private final class WalletSendSession {
             finish()
             return
         }
-        let presentationId = "pending:\(transferId)"
         let launch: () -> Void = { [weak self] in
             guard let self, self.isFormVisible else { return }
-            if self.walletContext.stateValue.transactions.items.contains(where: { $0.presentationId == presentationId && $0.status != .failed }) {
+            let walletState = self.staking?.source.stateValue() ?? self.walletContext.stateValue
+            if walletState.transactions.items.contains(where: { $0.presentationId == presentationId && $0.status != .failed }) {
                 #if arch(arm64)
                 let source = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? nil : self.visuals.takeTransferDiamond()
                 #else
@@ -1431,10 +1446,41 @@ private final class WalletSendSession {
             guard let self else { return }
             let recipientName = walletContext.walletPeerDisplayName(forAddress: resolved.address, environment: environment) ?? resolved.displayName
             submitWalletPeerTransferDetached(environment: environment, walletContext: walletContext, request: request, registration: registration, session: session, window: targetWindow, recipientName: recipientName, recipientPeerId: recipientPeerId, analyticsContext: analyticsContext.restricting(peerId: recipientPeerId))
-            self.closeAfterTransferRegistration(registration.id)
+            self.closeAfterTransferRegistration("pending:\(registration.id)")
         }, error: { error in
             finish(error)
         }))
+    }
+
+    func setStakingAmount(_ amount: Int64) {
+        guard !stakingOperationRunning, amount > 0 else { return }
+        updateState { current in
+            var current = current
+            current.mode = .gram
+            current.amount = amount
+            current.revision += 1
+            return current
+        }
+        lastValidInputText = WalletSendLoomLibrary.formattedInputText(stateValue.with { $0 })
+    }
+
+    func submitStaking(unstake: Bool, amount: Int64, all: Bool, event: String, call: LoomCall) {
+        guard let staking, !stakingOperationRunning, amount > 0 else { return }
+        stakingOperationRunning = true
+        let failure: (WalletContext.StakingOperationError) -> Void = { [weak self] error in
+            guard let self else { return }
+            self.stakingOperationRunning = false
+            if case .staking = error { staking.source.refresh() }
+            let (code, required) = WalletStakingSession.operationError(error)
+            call.send(event, [.string(code), required])
+        }
+        let submit = { [weak self] in
+            guard let self else { return }
+            self.sendDisposable.set(staking.source.submit(unstake, amount, all).start(next: { [weak self] id in
+                self?.closeAfterTransferRegistration(id)
+            }, error: failure))
+        }
+        staking.source.authorize(window, { failure(.wallet(.authorizationCancelled)) }, submit)
     }
 
     func submit(call: LoomCall?) {
@@ -1528,11 +1574,29 @@ private final class WalletSendSession {
 
 @available(macOS 10.15, *)
 enum WalletSendLoomLibrary {
-    static func make(context: any AccountContextProtocol, environment: WalletUIEnvironment, walletContext: WalletContext, initialAddress: String?, initialRecipientPublicKey: Data?, peer: Peer?, initialAmount: Int64?, initialComment: String?, transferAnimation: WalletSendTransferAnimation?, transferAnimationWillStart: ((String) -> Void)?, completed: (() -> Void)?) -> (libraries: LoomLibraries, images: LoomImageSource, state: [String: Value], media: LoomNativeControlFactory, bind: (LoomScreenController, LoomModalController) -> Void) {
-        let libraries = LoomLibraries([LoomTelegramLibraries.walletSend])
-        let session = WalletSendSession(context: context, environment: environment, walletContext: walletContext, initialAddress: initialAddress, initialRecipientPublicKey: initialRecipientPublicKey, peer: peer, initialAmount: initialAmount, initialComment: initialComment, transferAnimation: transferAnimation, transferAnimationWillStart: transferAnimationWillStart, completed: completed)
+    static func make(context: any AccountContextProtocol, environment: WalletUIEnvironment, walletContext: WalletContext, initialAddress: String?, initialRecipientPublicKey: Data?, peer: Peer?, initialAmount: Int64?, initialComment: String?, transferAnimation: WalletSendTransferAnimation?, transferAnimationWillStart: ((String) -> Void)?, completed: (() -> Void)?, staking: WalletStakingSession? = nil) -> (libraries: LoomLibraries, images: LoomImageSource, state: [String: Value], media: LoomNativeControlFactory, bind: (LoomScreenController, LoomModalController) -> Void) {
+        let libraries = LoomLibraries([LoomTelegramLibraries.walletSend, LoomTelegramLibraries.walletStaking, LoomTelegramLibraries.wallet])
+        let session = WalletSendSession(context: context, environment: environment, walletContext: walletContext, initialAddress: initialAddress, initialRecipientPublicKey: initialRecipientPublicKey, peer: peer, initialAmount: initialAmount, initialComment: initialComment, transferAnimation: transferAnimation, transferAnimationWillStart: transferAnimationWillStart, completed: completed, staking: staking)
 
         implementPure(libraries)
+        if let staking {
+            staking.implement(libraries)
+            libraries.implementAction("walletStaking.setAll") { args, _ in
+                guard let amount = args.first?.asInt else { return }
+                session.setStakingAmount(Int64(amount))
+            }
+            libraries.implementAction("walletStaking.submit") { args, call in
+                guard args.count == 4, let amount = args[1].asInt else { return }
+                session.submitStaking(unstake: args[0].isTruthy, amount: Int64(amount), all: args[2].isTruthy, event: args[3].text, call: call)
+            }
+            libraries.implementAction("walletStaking.help") { _, _ in
+                staking.showSheet(context: context, mode: "info")
+            }
+            libraries.implementAction("wallet.alert") { args, _ in
+                guard args.count == 3 else { return }
+                environment.alert(for: session.window, header: args[0].text, info: args[1].text, ok: args[2].text)
+            }
+        }
         libraries.implementSource("walletSend.state") { _, _, update in
             session.subscribe(update)
         }

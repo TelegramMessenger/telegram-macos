@@ -5,7 +5,7 @@ import Postbox
 import SwiftSignalKit
 import Localization
 import TelegramTheme
-import TelegramMediaUtils
+import MessageMedia
 import TelegramUtils
 
 public extension Message {

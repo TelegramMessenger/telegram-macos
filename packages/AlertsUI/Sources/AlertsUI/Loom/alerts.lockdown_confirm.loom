@@ -71,7 +71,7 @@ ScrollView {
                     .frame(width: 330, minHeight: 24, alignment: .top)
                     .id("information")
             }
-            .frame(width: 330, height: informationHeight)
+            .frame(width: 330, height: min(max(ceil(informationHeight), 24), 150))
             .margin(top: 9)
             .id("informationViewport")
             Media("lockdownConfirm:slider")

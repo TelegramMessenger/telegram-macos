@@ -52,6 +52,37 @@ final class ChatCompactMarkupSupportTests: XCTestCase {
 }
 
 extension ChatHistoryMediaModeTests {
+    func testChannelPostWithAnInvisibleSignatureKeepsItsBodyAndKeyboard() throws {
+        try withContext { context in
+            let channelId = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(9_310_004))
+            let channel = TelegramChannel(id: channelId, accessHash: nil, title: "Channel", username: nil, photo: [], creationDate: 0, version: 0,
+                                          participationStatus: .member, info: .broadcast(.init(flags: [])), flags: [], restrictionInfo: nil,
+                                          adminRights: nil, bannedRights: nil, defaultBannedRights: nil, usernames: [], storiesHidden: nil, nameColor: nil,
+                                          backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, emojiStatus: nil, approximateBoostLevel: nil,
+                                          subscriptionUntilDate: nil, verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: nil)
+            let interaction = ChatInteraction(chatLocation: .peer(channelId), context: context, mode: .history)
+            let button = ReplyMarkupButton(title: "TX Hash", titleWhenForwarded: nil, action: .url("https://example.com/transaction"), style: nil)
+            let markup = ReplyMarkupMessageAttribute(rows: [.init(buttons: [button])], flags: [.inline], placeholder: nil)
+            let message = cardMessage(chat: channel, media: []).withUpdatedAuthor(channel).withUpdatedFlags([.Incoming])
+                .withUpdatedText("Deposit completed\nFunds credited")
+            let invisibleSignature = "\u{206A}\u{206C}\u{206E}\u{206E}\u{206E}\u{206E}\u{206A}"
+            let width: CGFloat = 460
+            for renderType: ChatItemRenderType in [.bubble, .list] {
+                for (signature, visible) in [(invisibleSignature, false), ("", false), ("Editor", true)] {
+                    let post = message.withUpdatedAttributes([ViewCountMessageAttribute(count: 27), AuthorSignatureMessageAttribute(signature: signature), markup])
+                    let entry = ChatHistoryEntry.MessageEntry(post, post.index, false, renderType, .Full(rank: nil, rankType: .none, header: .normal), nil, .init())
+                    let row = try XCTUnwrap(prepareRows([entry], interaction: interaction, width: width).first as? ChatCompactTextItem, "\(renderType), visible signature: \(visible)")
+                    XCTAssertEqual(row.chrome.channel?.views.attributedString.string, "27")
+                    XCTAssertEqual(row.chrome.channel?.signature?.attributedString.string, visible ? signature : nil)
+                    XCTAssertEqual(row.chrome.channel?.fullDatePrefix, visible ? "\(signature), " : "")
+                    let layout = try XCTUnwrap(row.textRowLayout(width: width, textOffset: 0))
+                    XCTAssertEqual(layout.body?.layout.attributedString.string, post.text)
+                    XCTAssertTrue(layout.extras.anchors.contains { $0.id == "markup:0:0" })
+                }
+            }
+        }
+    }
+
     func testRichMessageCallbackWorksWithoutAReplyKeyboard() throws {
         try cardContext { _, peer, interaction in
             let payload = MemoryBuffer(data: Data("ping".utf8))
@@ -80,6 +111,66 @@ extension ChatHistoryMediaModeTests {
 
             XCTAssertTrue(ChatLoomDrawnRegionActions.activateAnchor(target: target, local: center, pressed: center, clickCount: 1))
             XCTAssertEqual(callbacks, [payload])
+        }
+    }
+
+    func testRichMessageButtonsShowArrowCursorWhileParagraphTextShowsIBeamAndLinksShowPointingHand() throws {
+        try cardContext { _, peer, interaction in
+            let payload = MemoryBuffer(data: Data("tap".utf8))
+            func button(_ title: String) -> InstantPageButton {
+                InstantPageButton(text: .plain(title), action: .callback(requiresPassword: false, data: payload), color: nil)
+            }
+            let width: CGFloat = 460
+
+            let buttonsOnly = InstantPage(blocks: [
+                .buttonRow(alignment: .justify, buttons: [button("Real Estate")]),
+                .buttonRow(alignment: .justify, buttons: [button("Cars"), button("Tours")])
+            ], media: [:], isComplete: true, rtl: false, url: "", views: nil)
+            let buttonsMessage = cardMessage(id: 201, chat: peer, media: []).withUpdatedAuthor(peer).withUpdatedFlags([.Incoming])
+                .withUpdatedAttributes([RichTextMessageAttribute(instantPage: buttonsOnly, fullInstantPage: nil)])
+            let buttonsItem = try XCTUnwrap(prepareRows([cardEntry(buttonsMessage)], interaction: interaction, width: width).first as? ChatCompactTextItem)
+            let buttonsBubble = try XCTUnwrap(ChatLoomTextBubble.make(buttonsItem, width: width, textOffset: 0))
+            let buttonHovers = buttonsBubble.extras.texts.map { $0.hover(selecting: false) { _ in 0 } }
+            XCTAssertTrue(buttonHovers.allSatisfy { !$0.selectable })
+            let buttonAnchors = buttonsBubble.extras.anchors.filter { $0.id.hasPrefix("richtext:button:") }
+            XCTAssertEqual(buttonAnchors.count, 3)
+            for (_, rect) in buttonAnchors {
+                XCTAssertEqual(ChatLoomDrawnRowInteraction.cursor(at: CGPoint(x: rect.midX, y: rect.midY), over: buttonHovers), .arrow)
+            }
+
+            let mixed = InstantPage(blocks: [
+                .paragraph(.concat([
+                    .plain("Select text here, tap "),
+                    .textButton(button("Open")),
+                    .plain(" or visit "),
+                    .url(text: .plain("telegram.org"), url: "https://telegram.org", webpageId: nil)
+                ])),
+                .preformatted(text: .plain("let x = 1"), language: "swift"),
+                .details(title: .concat([.plain("More "), .url(text: .plain("docs"), url: "https://telegram.org/docs", webpageId: nil)]),
+                         blocks: [.paragraph(.plain("Inside"))], expanded: true)
+            ], media: [:], isComplete: true, rtl: false, url: "", views: nil)
+            let mixedMessage = cardMessage(id: 202, chat: peer, media: []).withUpdatedAuthor(peer).withUpdatedFlags([.Incoming])
+                .withUpdatedAttributes([RichTextMessageAttribute(instantPage: mixed, fullInstantPage: nil)])
+            let mixedItem = try XCTUnwrap(prepareRows([cardEntry(mixedMessage)], interaction: interaction, width: width).first as? ChatCompactTextItem)
+            let mixedBubble = try XCTUnwrap(ChatLoomTextBubble.make(mixedItem, width: width, textOffset: 0))
+            let mixedHovers = mixedBubble.extras.texts.map { $0.hover(selecting: false) { _ in 0 } }
+
+            let inlineAnchor = try XCTUnwrap(mixedBubble.extras.anchors.first { $0.id == "richtext:button:0" })
+            XCTAssertEqual(ChatLoomDrawnRowInteraction.cursor(at: CGPoint(x: inlineAnchor.frame.midX, y: inlineAnchor.frame.midY), over: mixedHovers), .arrow)
+
+            let paragraph = try XCTUnwrap(mixedHovers.first { $0.selectable && $0.richText?.string.string.hasPrefix("Select text here") == true })
+            XCTAssertEqual(ChatLoomDrawnRowInteraction.cursor(at: CGPoint(x: paragraph.frame.minX + 16, y: paragraph.frame.minY + 8), over: mixedHovers), .iBeam)
+            let hasLinkPoint = stride(from: paragraph.frame.minX, to: paragraph.frame.maxX, by: 2).contains { x in
+                ChatLoomDrawnRowInteraction.cursor(at: CGPoint(x: x, y: paragraph.frame.maxY - 8), over: mixedHovers) == .pointingHand
+            }
+            XCTAssertTrue(hasLinkPoint)
+
+            let detailsAnchor = try XCTUnwrap(mixedBubble.extras.anchors.first { $0.id.hasPrefix("richtext:details:") })
+            XCTAssertEqual(ChatLoomDrawnRowInteraction.cursor(at: CGPoint(x: detailsAnchor.frame.minX + 8, y: detailsAnchor.frame.midY), over: mixedHovers), .arrow)
+            let detailsHasLink = stride(from: detailsAnchor.frame.minX, to: detailsAnchor.frame.maxX, by: 2).contains { x in
+                ChatLoomDrawnRowInteraction.cursor(at: CGPoint(x: x, y: detailsAnchor.frame.midY), over: mixedHovers) == .pointingHand
+            }
+            XCTAssertTrue(detailsHasLink)
         }
     }
 

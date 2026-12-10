@@ -1,0 +1,66 @@
+test "a read-only bot has no stop control" {
+    set(width: 380, panel: ["avatar": "peer:7", "title": "ليلى عبدالرحمن 👨‍👩‍👧‍👦 Alexandra Catherine Elizabeth Montgomery 🤡", "isPaused": false, "canReply": false, "stopTextWidth": 35, "stopTextHeight": 16, "setupWidth": 24, "setupHeight": 24, "backingScale": 2])
+    expect(element("manage").text == "ليلى عبدالرحمن 👨‍👩‍👧‍👦 Alexandra Catherine Elizabeth Montgomery 🤡 bot reads this chat")
+    expect(!element("stop").exists)
+    tap("manage")
+    expectCall("chatHeader.manageBot", args: [""])
+    tap("avatar")
+    expectCall("chatHeader.botManagerAvatar", args: [""])
+    tap("setup")
+    expectCall("chatHeader.botSettingsMenu", args: [""])
+}
+
+test "a bot that can reply can be stopped" {
+    set(width: 380, panel: ["avatar": "peer:7", "title": "ليلى عبدالرحمن 👨‍👩‍👧‍👦 Alexandra Catherine Elizabeth Montgomery 🤡", "isPaused": false, "canReply": true, "stopTextWidth": 35, "stopTextHeight": 16, "setupWidth": 24, "setupHeight": 24, "backingScale": 2])
+    expect(element("manage").text == "ليلى عبدالرحمن 👨‍👩‍👧‍👦 Alexandra Catherine Elizabeth Montgomery 🤡 bot manages this chat STOP")
+    expect(element("stop").exists)
+    expect(element("stop").text == "STOP")
+    expect(element("stop").frame.width == 43)
+    tap("stop")
+    expectCall("chatHeader.toggleBotPaused", args: [""])
+    tap("manage")
+    expectCall("chatHeader.manageBot", args: [""])
+    tap("avatar")
+    expectCall("chatHeader.botManagerAvatar", args: [""])
+    tap("setup")
+    expectCall("chatHeader.botSettingsMenu", args: [""])
+}
+
+test "a paused read-only bot can start" {
+    set(width: 380, panel: ["avatar": "peer:7", "title": "ليلى عبدالرحمن 👨‍👩‍👧‍👦 Alexandra Catherine Elizabeth Montgomery 🤡", "isPaused": true, "canReply": false, "stopTextWidth": 42, "stopTextHeight": 16, "setupWidth": 24, "setupHeight": 24, "backingScale": 2])
+    expect(element("manage").text == "ليلى عبدالرحمن 👨‍👩‍👧‍👦 Alexandra Catherine Elizabeth Montgomery 🤡 bot paused START")
+    expect(element("stop").exists)
+    expect(element("stop").text == "START")
+    expect(element("stop").frame.width == 50)
+    tap("stop")
+    expectCall("chatHeader.toggleBotPaused", args: [""])
+    tap("manage")
+    expectCall("chatHeader.manageBot", args: [""])
+    tap("avatar")
+    expectCall("chatHeader.botManagerAvatar", args: [""])
+    tap("setup")
+    expectCall("chatHeader.botSettingsMenu", args: [""])
+}
+
+test "a paused bot can start" {
+    set(width: 380, panel: ["avatar": "peer:7", "title": "ليلى عبدالرحمن 👨‍👩‍👧‍👦 Alexandra Catherine Elizabeth Montgomery 🤡", "isPaused": true, "canReply": true, "stopTextWidth": 42, "stopTextHeight": 16, "setupWidth": 24, "setupHeight": 24, "backingScale": 2])
+    expect(element("manage").text == "ليلى عبدالرحمن 👨‍👩‍👧‍👦 Alexandra Catherine Elizabeth Montgomery 🤡 bot paused START")
+    expect(element("stop").exists)
+    expect(element("stop").text == "START")
+    expect(element("stop").frame.width == 50)
+    tap("stop")
+    expectCall("chatHeader.toggleBotPaused", args: [""])
+    tap("manage")
+    expectCall("chatHeader.manageBot", args: [""])
+    tap("avatar")
+    expectCall("chatHeader.botManagerAvatar", args: [""])
+    tap("setup")
+    expectCall("chatHeader.botSettingsMenu", args: [""])
+}
+
+test "missing bot data leaves the empty panel without a stop button" {
+    set(width: 380, panel: nil)
+    expect(element("manage").text == "")
+    expect(!element("stop").exists)
+    expect(element("setup").exists)
+}

@@ -1,6 +1,5 @@
 import Cocoa
-import AlertsUI
-import DiceCache
+import BasicAlerts
 import InputDataUI
 import LocalAgent
 import Localization
@@ -141,7 +140,7 @@ enum AIAgentProfileLoomLibrary {
             publish = update
             send()
             let emoji = state.agent.avatar.emoji
-            actionsDisposable.add((AIAgentAvatarPlayback.resolve([emoji], diceCache: context.diceCache) |> deliverOnMainQueue).start(next: { [weak self] stickers in
+            actionsDisposable.add((AIAgentAvatarPlayback.resolve([emoji], context: context) |> deliverOnMainQueue).start(next: { [weak self] stickers in
                 guard let self else { return }
                 let currentEmoji = self.state.agent.avatar.emoji
                 guard !self.playback.played, let item = AIAgentAvatarPlayback.find(currentEmoji, in: stickers) else {

@@ -4,14 +4,14 @@ import subprocess
 import tempfile
 
 root = Path(__file__).resolve().parents[3]
-source = (root / 'packages/TelegramMedia/Sources/SoftwareVideoLayerFrameManager.swift').read_text()
+source = (root / 'packages/SoftwareVideoPlayer/Sources/SoftwareVideoPlayer/SoftwareVideoLayerFrameManager.swift').read_text()
 if 'IsolatedVideoSource' not in source:
     from beta_scope import verify_beta
     verify_beta('packages/TelegramMedia/Sources/SoftwareVideoLayerFrameManager.swift')
     raise SystemExit(0)
 poll = source[source.index('    private var polling = false'):]
-video = (root / 'packages/TelegramMedia/Sources/IsolatedVideoSource.swift').read_text()
-read = video[video.index('    func readFrame('):video.index('\nfunc isolatedMediaTrackFrame')]
+video = (root / 'packages/LottiePlayer/Sources/LottiePlayer/IsolatedVideoSource.swift').read_text()
+read = video[video.index('    public func readFrame('):video.index('\npublic func isolatedMediaTrackFrame')]
 fixture = '''import Foundation
 import CoreMedia
 import CoreGraphics

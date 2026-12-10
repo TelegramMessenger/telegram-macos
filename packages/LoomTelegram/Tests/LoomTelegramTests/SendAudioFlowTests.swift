@@ -111,8 +111,8 @@ final class SendAudioFlowTests: XCTestCase {
             flush()
         }
 
-        func browse(saved: [Value] = [], shared: [Value] = [], loaded: Bool = true) {
-            publishBrowse?(["saved": .list(saved), "shared": .list(shared), "loaded": .bool(loaded)])
+        func browse(saved: [Value] = [], shared: [Value]? = [], savedLoading: Bool = false) {
+            publishBrowse?(["saved": .list(saved), "shared": shared.map(Value.list) ?? .null, "savedLoading": .bool(savedLoading)])
             flush()
         }
 
@@ -122,7 +122,7 @@ final class SendAudioFlowTests: XCTestCase {
         }
 
         func track(_ id: String, resource: String = "test-resource") -> Value {
-            ["id": .string(id), "title": "Track", "subtitle": "03:06 • Artist", "resource": .string(resource), "artwork": ""]
+            ["id": .string(id), "title": "Track", "performer": "Artist", "duration": 186, "resource": .string(resource)]
         }
     }
 
@@ -152,9 +152,9 @@ final class SendAudioFlowTests: XCTestCase {
         try flow.tap("saved_1_preview")
         XCTAssertEqual(flow.calls.last, ["preview", "saved_1"])
         XCTAssertNil(flow.result)
-        flow.publishPlayback?(["resource": "test-resource", "playing": true])
+        flow.publishPlayback?(["resource": "test-resource", "phase": "playing"])
         flow.flush()
-        XCTAssertEqual(flow.runtime.value(of: "playback"), ["resource": "test-resource", "playing": true])
+        XCTAssertEqual(flow.runtime.value(of: "playback"), ["resource": "test-resource", "phase": "playing"])
         try flow.tap("saved_1")
         XCTAssertEqual(flow.result, ["track": "saved_1"])
     }
@@ -223,7 +223,7 @@ final class SendAudioFlowTests: XCTestCase {
         XCTAssertEqual(document.meta["analytics"], .string("chat.attach.audio"))
         XCTAssertEqual(document.meta["rightButton"], .string("searchButton"))
         XCTAssertEqual(flow.runtime.value(of: "searchButton"), ["image": "icon.audioSearch", "label": "VoiceOver.Common.Search"])
-        flow.browse(saved: [flow.track("saved_1")], loaded: false)
+        flow.browse(saved: [flow.track("saved_1")], savedLoading: true)
         XCTAssertNotNil(flow.row("saved_1"))
         XCTAssertNotNil(flow.row("browse_loading"))
         XCTAssertNil(flow.row("empty"))

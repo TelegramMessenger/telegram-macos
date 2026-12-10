@@ -8,8 +8,6 @@ import InputDataUI
 import LoomCore
 import LoomUI
 import Localization
-import CommunityUI
-import ShareUI
 import ShortPeerRow
 
 public struct PeerInfoLoomRowKinds: OptionSet {
@@ -271,7 +269,7 @@ struct PeerInfoLoomRowsEntry: PeerInfoEntry {
         let link = topicAddressLink(value, prefix: arguments.context.meUrlPrefix)
         return TextAndLabelItem(size, stableId: stableId, label: L.peerInfo.sharelink, copyMenuText: L.text.copyLabelShareLink, text: link, context: arguments.context, viewType: viewType, isTextSelectable: false, callback: { [weak arguments] in
             guard let context = arguments?.context else { return }
-            if let modal = ShareModalController(ShareLinkObject(context, link: link)) {
+            if let modal = PeerInfoUIHooks.shared.makeShareLinkModal(context, link) {
                 showModal(with: modal, for: context.window)
             }
         }, selectFullWord: true, _copyToClipboard: { [weak arguments] in

@@ -1,4 +1,5 @@
 import XCTest
+import ChatHistoryModel
 import Postbox
 import TelegramCore
 @testable import ChatListUI
@@ -93,18 +94,29 @@ final class ChatListSyntheticPreviewTests: XCTestCase {
         XCTAssertEqual(assistantMessage.peers[peer.id]?.id, peer.id)
         XCTAssertEqual(assistantMessage.text, "How can I help?")
 
-        if let demoId = ChatListLoomBench.htmlDemoIds.first,
-           let synthesized = ChatListLoomRows.synthesized(.htmlDemo(0, demoId)),
-           case let .chat(item, _, _, _, _, _, _, _, _, _, _, _) = synthesized.entry {
+        let previousDemoHooks = ChatHTMLDemoHooks.shared
+        defer { ChatHTMLDemoHooks.install(previousDemoHooks) }
+        ChatHTMLDemoHooks.install(ChatHTMLDemoHooks(
+            chatIds: { ["demo-test"] },
+            chatPreview: { id in
+                id == "demo-test" ? ChatHTMLDemoPreview(id: id, peer: peer._asPeer(), previewText: "Widget preview") : nil
+            }
+        ))
+
+        let demoId = try XCTUnwrap(ChatListLoomBench.htmlDemoIds.first)
+        let synthesized = try XCTUnwrap(ChatListLoomRows.synthesized(.htmlDemo(0, demoId)))
+        if case let .chat(item, _, _, _, _, _, _, _, _, _, _, _) = synthesized.entry {
             let demoMessage = try XCTUnwrap(item.messages.first?._asMessage())
             XCTAssertEqual(demoMessage.stableId, 1)
             XCTAssertEqual(demoMessage.id.namespace, Namespaces.Message.Local)
             XCTAssertEqual(demoMessage.id.id, 1)
             XCTAssertEqual(demoMessage.flags, [.Incoming])
-            XCTAssertFalse(demoMessage.text.isEmpty)
+            XCTAssertEqual(demoMessage.text, "Widget preview")
             XCTAssertEqual(demoMessage.author?.id, item.renderedPeer.peerId)
             XCTAssertEqual(demoMessage.peers[item.renderedPeer.peerId]?.id, item.renderedPeer.peerId)
             XCTAssertNil(item.readCounters)
+        } else {
+            XCTFail("Expected synthesized .chat entry for htmlDemo")
         }
     }
 

@@ -5,11 +5,14 @@ import TelegramCore
 import SwiftSignalKit
 import TelegramContext
 import TelegramUtils
-import AvatarUI
 import InputDataUI
-import ShortPeerRow
+import LoomPeerImages
 import LoomCore
 import LoomTelegram
+
+public extension AppAction where Input == (SendAsPeer, Bool, () -> Void), Output == ContextMenuItem? {
+    static var affiliateMakeSendAsMenuItem: Self { .init("affiliate.makeSendAsMenuItem") }
+}
 
 enum AffiliateLinkLoomLibrary {
     static func state(program: AffiliateProgram) -> [String: Value] {
@@ -62,12 +65,12 @@ enum AffiliateLinkLoomLibrary {
             guard let view = call.origin as? NSView, let screen = LoomScreenController.owner(of: view) else { return }
             let event = args[0].text
             let selected = args[1].text
-            screen.showMenu(choices.map { peer in
+            screen.showMenu(choices.compactMap { peer in
                 let id = identifier(peer)
                 let candidate = SendAsPeer(peer: peer, subscribers: nil, isPremiumRequired: false)
-                return ContextSendAsMenuItem(peer: candidate, context: context, isSelected: id == selected) {
+                return AppActions.perform(.affiliateMakeSendAsMenuItem, context, (candidate, id == selected, {
                     call.send(event, [.string(id)])
-                }
+                })) ?? nil
             })
         }
 

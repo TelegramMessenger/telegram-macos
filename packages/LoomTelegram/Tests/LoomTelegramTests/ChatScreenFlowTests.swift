@@ -134,7 +134,7 @@ final class ChatScreenFlowTests: XCTestCase {
     private func compile(_ id: String) throws -> Document {
         let source = try String(contentsOf: sourceURL(id), encoding: .utf8)
         let libraries = LoomTelegramLibraries.registry()
-        let document = try LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app)
+        let document = try LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app, modules: chatInputLoomModules)
         return try Document(data: document.encoded())
     }
 
@@ -265,10 +265,11 @@ final class ChatScreenFlowTests: XCTestCase {
     }
 
     private func navValue(_ id: String, x: Double, y: Double, badge: String = "", d: Double = 0, fade: Bool = true, exits: Bool = true) -> Value {
-        .record(LoomRecord([
+        let metrics: Value = badge.isEmpty ? .null : .record(["text": .string(badge), "textW": .double(14), "textH": .double(11)])
+        return .record(LoomRecord([
             "id": .string(id), "x": .double(x), "y": .double(y), "icon": .string(id + ".icon"), "active": .string(id + ".active"),
-            "iw": .double(24), "ih": .double(24), "badge": .string(badge), "bw": .double(badge.isEmpty ? 0 : 22), "bh": .double(badge.isEmpty ? 0 : 18),
-            "bx": .double(badge.isEmpty ? 0 : 21), "label": .string(id), "value": .string(badge), "d": .double(d), "c": .string("easeOut"),
+            "iw": .double(24), "ih": .double(24), "count": .int(Int(badge) ?? 0), "badge": metrics,
+            "scale": .double(2), "label": .string(id), "value": .string(badge), "d": .double(d), "c": .string("easeOut"),
             "fade": .bool(fade), "exits": .bool(exits),
         ]))
     }

@@ -1,6 +1,7 @@
 import AppKit
 import ColorPalette
 import LoomCore
+import LoomNativeShimmer
 import LoomUI
 import SwiftSignalKit
 import TGUIKit

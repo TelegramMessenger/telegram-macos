@@ -31,15 +31,18 @@ final class AIAgentAccessFlowTests: XCTestCase {
         runtime.perform(action: try XCTUnwrap(row.style.onTap), on: row)
     }
 
-    private func access(_ id: String, _ key: String, _ name: String, _ level: String, _ folders: Int) -> Value {
-        .record(["id": .string(id), "key": .string(key), "name": .string(name), "level": .string(level), "folders": .int(folders)])
+    private func access(_ id: Int, _ key: String, _ name: String, _ level: String, _ folderCount: Int) -> Value {
+        .record(["id": .int(id), "key": .string(key), "name": .string(name), "level": .string(level), "folderCount": .int(folderCount)])
     }
 
     func testListSummarisesAccessAndOpensTheAgentScreen() throws {
         let libraries = LoomTelegramLibraries.registry()
         var opened: [String] = []
         libraries.implementSource("aiAccess.list") { _, _, update in
-            update(.record(["general": self.access("general", "general", "", "full", 0), "agents": .list([self.access("agent.1", "agent-1", "Inbox Triage", "ask", 2), self.access("agent.2", "agent-2", "Weekly Digest", "readOnly", 0)])]))
+            update(.record([
+                "general": .record(["key": .string("general"), "level": .string("full"), "folders": .list([])]),
+                "agents": .list([self.access(1, "agent-1", "Inbox Triage", "ask", 2), self.access(2, "agent-2", "Weekly Digest", "readOnly", 0)]),
+            ]))
             return {}
         }
         libraries.implementAction("aiAccess.open") { args, _ in opened.append("\(args[0].text) \(args[1].text)") }
@@ -63,8 +66,13 @@ final class AIAgentAccessFlowTests: XCTestCase {
         var pushFolders: ((Value) -> Void)?
         var calls: [String] = []
         let all: [(Int, String)] = [(1, "Work"), (2, "Family"), (3, "News")]
-        func accessValue() -> Value { .record(["level": .string(level), "allChats": .bool(chosen.isEmpty)]) }
-        func foldersValue() -> Value { .list(all.map { .record(["id": .string("folder.\($0.0)"), "folderId": .int($0.0), "title": .string($0.1), "on": .bool(chosen.contains($0.0))]) }) }
+        func accessValue() -> Value { .record(["level": .string(level), "folders": .list(chosen.map(Value.int))]) }
+        func foldersValue() -> Value {
+            .record([
+                "items": .list(all.map { .record(["id": .int($0.0), "title": .string($0.1), "emoticon": .null]) }),
+                "selected": .list(chosen.map(Value.int)),
+            ])
+        }
         libraries.implementSource("aiAccess.get") { args, _, update in
             XCTAssertEqual(args.first?.text, "agent-7")
             pushAccess = update

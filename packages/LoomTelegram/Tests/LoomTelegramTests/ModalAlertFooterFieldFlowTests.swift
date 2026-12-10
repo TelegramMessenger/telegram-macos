@@ -1,3 +1,4 @@
+import AppKit
 import XCTest
 @testable import LoomCompiler
 @testable import LoomCore
@@ -37,12 +38,10 @@ final class ModalAlertFooterFieldFlowTests: XCTestCase {
         var fields: [String: Value] = [
             "ready": .bool(true),
             "revision": .int(revision),
-            "alignment": .string("center"),
-            "infoSpans": .list([.record(["text": .string("Verify this bot?")])]),
+            "alignment": .int(NSTextAlignment.center.rawValue),
+            "markdownInfoSpans": .list([.record(["text": .string("Verify this bot?")])]),
             "darkGrayText": .string("#333333ff"),
             "options": .list([]),
-            "descSpans": .list([]),
-            "descOnlyWhenEnabled": .bool(false),
             "disclaimer": .string(""),
             "headerKey": .string(""),
             "footerKey": .string(footerKey),

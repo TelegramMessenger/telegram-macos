@@ -9,7 +9,10 @@ import ui
 import vcard
 
 state card = nil from vcard.details()
+state contactName = nil
 state closed = false
+
+func contactTitle(name) = name.firstName == "" ? name.lastName : "\(name.firstName) \(name.lastName)"
 
 func isAccountField(field) = field.kind == "social" || field.kind == "instantMessage"
 
@@ -26,6 +29,10 @@ func labelKey(label) = [
 
 func detail(id, label, value) = ["id": id, "label": label, "value": value]
 func optionalDetail(id, label, value) = value == nil || value == "" ? [] : [detail(id, l10n(label), value)]
+
+on appear() {
+    if contactName != nil { vcard.setTitle(contactTitle(contactName)) }
+}
 
 on copy(value) {
     vcard.copy(value)
@@ -58,7 +65,7 @@ component ContactDetail(id, label, value, separator) {
                     .accessibility(label == "" ? l10n("VoiceOver.Common.Copy") : l10n("VoiceOver.Common.Copy") + ", " + label)
                     .onTap { emit("copy", value) }
             }.frame(width: 30)
-        }.pixelCenter("round").padding(h: 14).fillWidth()
+        }.pixelCenter("round").padding(h: rowInset).fillWidth()
         if separator { RowSeparator().fillWidth().alignSelf(.bottom) }
     }.id("field.\(id)").onMenu { ui.menu("copy", [["title": l10n("Context.Copy"), "id": value, "icon": "menu_copy"]]) }
 }
@@ -66,8 +73,8 @@ component ContactDetail(id, label, value, separator) {
 Screen {
     SectionGap().frame(height: 10)
     if card != nil {
-        let fields = map(filter(card.fields, f => !isAccountField(f)), f => detail(f.id, l10n(labelKey(f.label)), f.value))
-        let accounts = map(filter(card.fields, f => isAccountField(f)), f => detail(f.id, f.label, f.value))
+        let fields = map(filter(card.fields, f => !isAccountField(f)), f => detail(f.id, l10n(labelKey(f.label ?? "")), f.value))
+        let accounts = map(filter(card.fields, f => isAccountField(f)), f => detail(f.id, f.label ?? "", f.value))
         let details = fields + optionalDetail("job_company", "ContactInfo.Job", card.organization)
             + optionalDetail("job_title", "ContactInfo.Title", card.jobTitle)
             + optionalDetail("birthday", "ContactInfo.BirthdayLabel", card.birthday) + accounts

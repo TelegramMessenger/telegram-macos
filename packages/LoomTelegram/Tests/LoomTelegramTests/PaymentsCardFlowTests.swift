@@ -23,9 +23,12 @@ final class PaymentsCardFlowTests: XCTestCase {
         .record(["id": .string("CA"), "title": .string("Canada")]),
         .record(["id": .string("US"), "title": .string("USA")]),
     ])
-    private let token: Value = .record(["title": .string("Visa*4242"), "data": .string("fixture-token")])
+    private let token: Value = .record([
+        "details": .record(["brand": .string("Visa"), "last4": .string("4242")]),
+        "data": .string("fixture-token"),
+    ])
 
-    private func form(month: Int = 5, year: Int = 30) -> Value {
+    private func form(month: Int = 5, year: Int = 2030) -> Value {
         .record(["countries": countries, "month": .int(month), "year": .int(year)])
     }
 

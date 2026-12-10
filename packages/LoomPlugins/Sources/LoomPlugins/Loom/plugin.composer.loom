@@ -1,0 +1,43 @@
+state peerId = ""
+state title = ""
+state text = ""
+state placeholder = ""
+state caption = ""
+state hint = ""
+state sendTitle = ""
+state targetLabel = ""
+state canSend = false
+state sending = false
+
+func ready() = canSend && !sending && trim(text) != ""
+
+VStack(spacing: 0) {
+    Divider()
+    VStack(spacing: 5, alignment: .leading) {
+        HStack(spacing: 10, alignment: .center) {
+            ZStack(alignment: .center) {
+                Text(count(title) > 0 ? upper(slice(title, 0, 1)) : "").font(size: 14, weight: .semibold).color("#FFFFFF")
+            }.frame(width: 32, height: 32).background(.accent).cornerRadius(16).clip()
+                .accessibility(role: "none").id("composer-avatar")
+            HStack(spacing: 6, alignment: .center) {
+                TextField(placeholder, text: $text).font(size: 14).background(.clear).frame(height: 20).fillWidth().disabled(!canSend || sending).id("composer-field")
+                    .accessibility(placeholder)
+                    .onTap { emit("send", text) }
+                Button {
+                    Text("↑").font(size: 18, weight: .bold).color("#FFFFFF").offset(x: 0, y: -1).accessibility(role: "none")
+                }.frame(width: 32, height: 32).background(.accent).cornerRadius(16).clip()
+                    .pressScale(1.05).pressOpacity(1)
+                    .opacity(ready() ? 1 : 0.35).animation(duration: 0.15, curve: "easeOut")
+                    .disabled(!ready())
+                    .accessibility(sendTitle, role: "button")
+                    .onTap { emit("send", text) }
+                    .id("composer-send")
+            }.padding(leading: 14, trailing: 4).frame(height: 40).fillWidth()
+                .background(.secondaryBackground).cornerRadius(20)
+        }
+        HStack(spacing: 5, alignment: .center) {
+            Text(title).font(size: 11, weight: .semibold).color(.text).lineLimit(1).priority(1).id("composer-title")
+            Text(hint != "" ? hint : caption).font(size: 11).color(hint != "" ? .destructive : .secondary).lineLimit(1).id("composer-caption")
+        }.padding(leading: 46).accessibility(targetLabel).id("composer-target")
+    }.padding(leading: 12, top: 10, trailing: 12, bottom: 8).fillWidth()
+}.background(.background).fillWidth().fillHeight()

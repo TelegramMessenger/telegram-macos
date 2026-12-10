@@ -79,6 +79,7 @@ final class AuthFieldLoomControl: NSObject, LoomSecretInput, NSTextFieldDelegate
         defer { applying = false }
         locked = style.disabled
         let secret = !style.secretField.isEmpty
+        fieldView.setAccessibilitySubrole(secret ? .secureTextField : nil)
         if !secret { value = style.text }
 
         next.font = .normal(theme.font(element.effectiveFont).pointSize)

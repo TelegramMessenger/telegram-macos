@@ -4,6 +4,7 @@ import TelegramCore
 import SwiftSignalKit
 import Localization
 import TelegramContext
+import FeatureNavigation
 import InputDataUI
 import LoomCore
 

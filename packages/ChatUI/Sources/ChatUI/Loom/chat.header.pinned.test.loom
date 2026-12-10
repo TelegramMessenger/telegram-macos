@@ -1,0 +1,397 @@
+test "No pinned message loaded" {
+    set(width: 380, panel: [
+        "items": []
+    ])
+    expect(element("open").frame.width == 380)
+    expect(element("open").text == "")
+    expect(!element("dismiss").exists)
+    expect(!element("button").exists)
+}
+
+test "One pin has a dismiss action" {
+    set(width: 380, panel: [
+        "totalCount": 1, "scale": 2, "previewWidth": 310,
+        "dismiss": "chatHeaderCluster:dismiss:1", "dismissWidth": 24, "dismissHeight": 24,
+        "telegramCall": false, "markupTitle": nil, "buttonWidth": 0, "buttonHeight": 0,
+        "tasks": false,
+        "particles": ["list": "chatHeaderCluster:particles:list:2", "listH": 30, "dot": "chatHeaderCluster:particles:dot:3", "dotH": 30, "count": 1, "index": 0, "animated": false],
+        "items": [
+            [
+                "key": "1", "height": 38, "leaving": nil, "entering": false,
+                "header": [["color": "#000000ff", "size": 13, "text": "Pinned message", "weight": "medium"]], "headerHeight": 16, "headerLabel": "Pinned message",
+                "message": [["color": "#000000ff", "size": 13, "text": "Pinned text", "weight": "regular"]], "messageHeight": 16, "messageLabel": "Pinned text",
+                "mediaInset": 0, "hasMedia": false, "thumbImage": "", "thumbRound": false, "poll": "", "hasPoll": false, "pollW": 0, "pollH": 0
+            ]
+        ]
+    ])
+    expect(element("open").frame.width == 380)
+    expect(element("open").text == "Pinned message Pinned text")
+    expect(element("dismiss").exists)
+    expect(!element("button").exists)
+    expect(element("dismiss").frame.x - element("open").frame.x == 346)
+    expect(element("dismiss").frame.y - element("open").frame.y == 8)
+    tap("open", x: 5, y: 20)
+    expectCall("chatHeader.openPinned", args: [""])
+    menu("open", x: 5, y: 20)
+    expectCall("chatHeader.pinnedMenu", args: [""])
+    tap("dismiss")
+    expectCall("chatHeader.dismissPinned", args: [""])
+}
+
+test "Two pins show the previous-message label" {
+    set(width: 380, panel: [
+        "totalCount": 2, "scale": 2, "previewWidth": 310,
+        "dismiss": "chatHeaderCluster:dismiss:1", "dismissWidth": 24, "dismissHeight": 24,
+        "telegramCall": false, "markupTitle": nil, "buttonWidth": 0, "buttonHeight": 0,
+        "tasks": false,
+        "particles": ["list": "chatHeaderCluster:particles:list:2", "listH": 30, "dot": "chatHeaderCluster:particles:dot:3", "dotH": 14, "count": 2, "index": 1, "animated": false],
+        "items": [
+            [
+                "key": "1", "height": 38, "leaving": nil, "entering": false,
+                "header": [["color": "#000000ff", "size": 13, "text": "Previous message", "weight": "medium"]], "headerHeight": 16, "headerLabel": "Previous message",
+                "message": [["color": "#000000ff", "size": 13, "text": "Previous text", "weight": "regular"]], "messageHeight": 16, "messageLabel": "Previous text",
+                "mediaInset": 0, "hasMedia": false, "thumbImage": "", "thumbRound": false, "poll": "", "hasPoll": false, "pollW": 0, "pollH": 0
+            ]
+        ]
+    ])
+    expect(element("open").frame.width == 380)
+    expect(element("open").text == "Previous message Previous text")
+    expect(element("dismiss").exists)
+    expect(!element("button").exists)
+    expect(element("dismiss").frame.x - element("open").frame.x == 346)
+    expect(element("dismiss").frame.y - element("open").frame.y == 8)
+    tap("open", x: 5, y: 20)
+    expectCall("chatHeader.openPinned", args: [""])
+    tap("dismiss")
+    expectCall("chatHeader.dismissPinned", args: [""])
+}
+
+test "Many pins keep their position and RTL preview" {
+    set(width: 380, panel: [
+        "totalCount": 127, "scale": 2, "previewWidth": 310,
+        "dismiss": "chatHeaderCluster:dismiss:1", "dismissWidth": 24, "dismissHeight": 24,
+        "telegramCall": false, "markupTitle": nil, "buttonWidth": 0, "buttonHeight": 0,
+        "tasks": false,
+        "particles": ["list": "chatHeaderCluster:particles:list:2", "listH": 1776, "dot": "chatHeaderCluster:particles:dot:3", "dotH": 12, "count": 127, "index": 19, "animated": false],
+        "items": [
+            [
+                "key": "1", "height": 38, "leaving": nil, "entering": false,
+                "header": [["color": "#000000ff", "size": 13, "text": "Pinned message #108", "weight": "medium"]], "headerHeight": 16, "headerLabel": "Pinned message #108",
+                "message": [["color": "#000000ff", "size": 13, "text": "هذا نص طويل لرسالة مثبتة مع اسم طويل מאוד", "weight": "regular"]], "messageHeight": 16, "messageLabel": "هذا نص طويل لرسالة مثبتة مع اسم طويل מאוד",
+                "mediaInset": 0, "hasMedia": false, "thumbImage": "", "thumbRound": false, "poll": "", "hasPoll": false, "pollW": 0, "pollH": 0
+            ]
+        ]
+    ])
+    expect(element("open").frame.width == 380)
+    expect(element("open").text == "Pinned message #108 هذا نص طويل لرسالة مثبتة مع اسم طويل מאוד")
+    expect(element("dismiss").exists)
+    expect(!element("button").exists)
+    expect(element("dismiss").frame.x - element("open").frame.x == 346)
+    expect(element("dismiss").frame.y - element("open").frame.y == 8)
+    tap("open", x: 5, y: 20)
+    expectCall("chatHeader.openPinned", args: [""])
+    tap("dismiss")
+    expectCall("chatHeader.dismissPinned", args: [""])
+}
+
+test "An unloaded message keeps the loading preview" {
+    set(width: 380, panel: [
+        "totalCount": 0, "scale": 2, "previewWidth": 310,
+        "dismiss": "chatHeaderCluster:dismiss:1", "dismissWidth": 24, "dismissHeight": 24,
+        "telegramCall": false, "markupTitle": nil, "buttonWidth": 0, "buttonHeight": 0,
+        "tasks": false,
+        "particles": ["list": "chatHeaderCluster:particles:list:2", "listH": 30, "dot": "chatHeaderCluster:particles:dot:3", "dotH": 30, "count": 1, "index": 0, "animated": false],
+        "items": [
+            [
+                "key": "1", "height": 38, "leaving": nil, "entering": false,
+                "header": [], "headerHeight": 0, "headerLabel": "",
+                "message": [["color": "#000000ff", "size": 13, "text": "Loading...", "weight": "regular"]], "messageHeight": 16, "messageLabel": "Loading...",
+                "mediaInset": 0, "hasMedia": false, "thumbImage": "", "thumbRound": false, "poll": "", "hasPoll": false, "pollW": 0, "pollH": 0
+            ]
+        ]
+    ])
+    expect(element("open").frame.width == 380)
+    expect(element("open").text == "Loading...")
+    expect(element("dismiss").exists)
+    expect(!element("button").exists)
+    expect(element("dismiss").frame.x - element("open").frame.x == 346)
+    expect(element("dismiss").frame.y - element("open").frame.y == 8)
+    tap("open", x: 5, y: 20)
+    expectCall("chatHeader.openPinned", args: [""])
+    tap("dismiss")
+    expectCall("chatHeader.dismissPinned", args: [""])
+}
+
+test "Long RTL button replaces the dismiss control" {
+    set(width: 520, panel: [
+        "totalCount": 1, "scale": 2, "previewWidth": 239,
+        "dismiss": "chatHeaderCluster:dismiss:1", "dismissWidth": 24, "dismissHeight": 24,
+        "telegramCall": false, "markupTitle": "فتح التفاصيل والتنقل إلى الرسالة الطويلة جدًا", "buttonWidth": 241, "buttonHeight": 24,
+        "tasks": false,
+        "particles": ["list": "chatHeaderCluster:particles:list:2", "listH": 30, "dot": "chatHeaderCluster:particles:dot:3", "dotH": 30, "count": 1, "index": 0, "animated": false],
+        "items": [
+            [
+                "key": "1", "height": 38, "leaving": nil, "entering": false,
+                "header": [["color": "#000000ff", "size": 13, "text": "Pinned message", "weight": "medium"]], "headerHeight": 16, "headerLabel": "Pinned message",
+                "message": [["color": "#000000ff", "size": 13, "text": "هذا نص طويل لرسالة مثبتة مع اسم طويل מאוד", "weight": "regular"]], "messageHeight": 16, "messageLabel": "هذا نص طويل لرسالة مثبتة مع اسم طويل מאוד",
+                "mediaInset": 0, "hasMedia": false, "thumbImage": "", "thumbRound": false, "poll": "", "hasPoll": false, "pollW": 0, "pollH": 0
+            ]
+        ]
+    ])
+    expect(element("open").frame.width == 520)
+    expect(element("open").text == "Pinned message هذا نص طويل لرسالة مثبتة مع اسم طويل מאוד فتح التفاصيل والتنقل إلى الرسالة الطويلة جدًا")
+    expect(!element("dismiss").exists)
+    expect(element("button").exists)
+    expect(element("button").text == "فتح التفاصيل والتنقل إلى الرسالة الطويلة جدًا")
+    expect(element("button").frame.width == 241)
+    expect(element("button").frame.y - element("open").frame.y == 8)
+    tap("button", x: 5, y: 10)
+    expectCall("chatHeader.activatePinnedButton", args: [""])
+}
+
+test "An empty markup title hides both controls" {
+    set(width: 380, panel: [
+        "totalCount": 1, "scale": 2, "previewWidth": 334,
+        "dismiss": "chatHeaderCluster:dismiss:1", "dismissWidth": 24, "dismissHeight": 24,
+        "telegramCall": false, "markupTitle": "", "buttonWidth": 6, "buttonHeight": 8,
+        "tasks": false,
+        "particles": ["list": "chatHeaderCluster:particles:list:2", "listH": 30, "dot": "chatHeaderCluster:particles:dot:3", "dotH": 30, "count": 1, "index": 0, "animated": false],
+        "items": [
+            [
+                "key": "1", "height": 38, "leaving": nil, "entering": false,
+                "header": [["color": "#000000ff", "size": 13, "text": "Pinned message", "weight": "medium"]], "headerHeight": 16, "headerLabel": "Pinned message",
+                "message": [], "messageHeight": 0, "messageLabel": "",
+                "mediaInset": 0, "hasMedia": false, "thumbImage": "", "thumbRound": false, "poll": "", "hasPoll": false, "pollW": 0, "pollH": 0
+            ]
+        ]
+    ])
+    expect(element("open").frame.width == 380)
+    expect(element("open").text == "Pinned message")
+    expect(!element("dismiss").exists)
+    expect(!element("button").exists)
+    tap("open", x: 5, y: 20)
+    expectCall("chatHeader.openPinned", args: [""])
+}
+
+test "A call preview takes precedence over markup" {
+    set(width: 380, panel: [
+        "totalCount": 1, "scale": 2, "previewWidth": 259,
+        "dismiss": "chatHeaderCluster:dismiss:1", "dismissWidth": 24, "dismissHeight": 24,
+        "telegramCall": true, "markupTitle": "فتح التفاصيل والتنقل إلى الرسالة الطويلة جدًا", "buttonWidth": 81, "buttonHeight": 24,
+        "tasks": false,
+        "particles": ["list": "chatHeaderCluster:particles:list:2", "listH": 30, "dot": "chatHeaderCluster:particles:dot:3", "dotH": 30, "count": 1, "index": 0, "animated": false],
+        "items": [
+            [
+                "key": "1", "height": 38, "leaving": nil, "entering": false,
+                "header": [["color": "#000000ff", "size": 13, "text": "Pinned message", "weight": "medium"]], "headerHeight": 16, "headerLabel": "Pinned message",
+                "message": [["color": "#000000ff", "size": 13, "text": "Live call", "weight": "regular"]], "messageHeight": 16, "messageLabel": "Live call",
+                "mediaInset": 0, "hasMedia": false, "thumbImage": "", "thumbRound": false, "poll": "", "hasPoll": false, "pollW": 0, "pollH": 0
+            ]
+        ]
+    ])
+    expect(element("open").frame.width == 380)
+    expect(element("open").text == "Pinned message Live call JOIN CALL")
+    expect(!element("dismiss").exists)
+    expect(element("button").exists)
+    expect(element("button").text == "JOIN CALL")
+    expect(element("button").frame.width == 81)
+    expect(element("button").frame.y - element("open").frame.y == 8)
+    tap("button", x: 5, y: 10)
+    expectCall("chatHeader.activatePinnedButton", args: [""])
+    tap("open", x: 5, y: 20)
+    expectCall("chatHeader.openPinned", args: [""])
+}
+
+test "One task keeps the running label" {
+    set(width: 380, panel: [
+        "totalCount": 1, "scale": 2, "previewWidth": 310,
+        "dismiss": "chatHeaderCluster:dismiss:1", "dismissWidth": 24, "dismissHeight": 24,
+        "telegramCall": false, "markupTitle": nil, "buttonWidth": 0, "buttonHeight": 0,
+        "tasks": true,
+        "particles": ["list": "chatHeaderCluster:particles:list:2", "listH": 30, "dot": "chatHeaderCluster:particles:dot:3", "dotH": 30, "count": 1, "index": 0, "animated": false],
+        "items": [
+            [
+                "key": "1", "height": 38, "leaving": nil, "entering": false,
+                "header": [["color": "#000000ff", "size": 13, "text": "Running task", "weight": "medium"]], "headerHeight": 16, "headerLabel": "Running task",
+                "message": [["color": "#000000ff", "size": 13, "text": "Task text", "weight": "regular"]], "messageHeight": 16, "messageLabel": "Task text",
+                "mediaInset": 0, "hasMedia": false, "thumbImage": "", "thumbRound": false, "poll": "", "hasPoll": false, "pollW": 0, "pollH": 0
+            ]
+        ]
+    ])
+    expect(element("open").frame.width == 380)
+    expect(element("open").text == "Running task Task text")
+    expect(!element("dismiss").exists)
+    expect(!element("button").exists)
+    tap("open", x: 5, y: 20)
+    expectCall("chatHeader.openPinned", args: [""])
+}
+
+test "Many tasks show their position without a dismiss control" {
+    set(width: 380, panel: [
+        "totalCount": 3, "scale": 2, "previewWidth": 310,
+        "dismiss": "chatHeaderCluster:dismiss:1", "dismissWidth": 24, "dismissHeight": 24,
+        "telegramCall": false, "markupTitle": nil, "buttonWidth": 0, "buttonHeight": 0,
+        "tasks": true,
+        "particles": ["list": "chatHeaderCluster:particles:list:2", "listH": 28, "dot": "chatHeaderCluster:particles:dot:3", "dotH": 8, "count": 3, "index": 1, "animated": false],
+        "items": [
+            [
+                "key": "1", "height": 38, "leaving": nil, "entering": false,
+                "header": [["color": "#000000ff", "size": 13, "text": "Task 2 of 3", "weight": "medium"]], "headerHeight": 16, "headerLabel": "Task 2 of 3",
+                "message": [["color": "#000000ff", "size": 13, "text": "هذا نص طويل لرسالة مثبتة مع اسم طويل מאוד", "weight": "regular"]], "messageHeight": 16, "messageLabel": "هذا نص طويل لرسالة مثبتة مع اسم طويل מאוד",
+                "mediaInset": 0, "hasMedia": false, "thumbImage": "", "thumbRound": false, "poll": "", "hasPoll": false, "pollW": 0, "pollH": 0
+            ]
+        ]
+    ])
+    expect(element("open").frame.width == 380)
+    expect(element("open").text == "Task 2 of 3 هذا نص طويل لرسالة مثبتة مع اسم طويل מאוד")
+    expect(!element("dismiss").exists)
+    expect(!element("button").exists)
+    tap("open", x: 5, y: 20)
+    expectCall("chatHeader.openPinned", args: [""])
+}
+
+test "Photo preview keeps its caption" {
+    set(width: 380, panel: [
+        "totalCount": 1, "scale": 2, "previewWidth": 310,
+        "dismiss": "chatHeaderCluster:dismiss:1", "dismissWidth": 24, "dismissHeight": 24,
+        "telegramCall": false, "markupTitle": nil, "buttonWidth": 0, "buttonHeight": 0,
+        "tasks": false,
+        "particles": ["list": "chatHeaderCluster:particles:list:2", "listH": 30, "dot": "chatHeaderCluster:particles:dot:3", "dotH": 30, "count": 1, "index": 0, "animated": false],
+        "items": [
+            [
+                "key": "1", "height": 38, "leaving": nil, "entering": false,
+                "header": [["color": "#000000ff", "size": 13, "text": "Pinned message", "weight": "medium"]], "headerHeight": 16, "headerLabel": "Pinned message",
+                "message": [["color": "#000000ff", "size": 13, "text": "Photo", "weight": "regular"]], "messageHeight": 16, "messageLabel": "Photo",
+                "mediaInset": 36, "hasMedia": true, "thumbImage": "media:pinned.2_0_9.7_18.0", "thumbRound": false, "poll": "", "hasPoll": false, "pollW": 0, "pollH": 0
+            ]
+        ]
+    ])
+    expect(element("open").frame.width == 380)
+    expect(element("open").text == "Pinned message Photo")
+    expect(element("dismiss").exists)
+    expect(!element("button").exists)
+    expect(element("dismiss").frame.x - element("open").frame.x == 346)
+    expect(element("dismiss").frame.y - element("open").frame.y == 8)
+    tap("open", x: 5, y: 20)
+    expectCall("chatHeader.openPinned", args: [""])
+    tap("dismiss")
+    expectCall("chatHeader.dismissPinned", args: [""])
+}
+
+test "Poll preview keeps its question" {
+    set(width: 380, panel: [
+        "totalCount": 1, "scale": 2, "previewWidth": 310,
+        "dismiss": "chatHeaderCluster:dismiss:1", "dismissWidth": 24, "dismissHeight": 24,
+        "telegramCall": false, "markupTitle": nil, "buttonWidth": 0, "buttonHeight": 0,
+        "tasks": false,
+        "particles": ["list": "chatHeaderCluster:particles:list:3", "listH": 30, "dot": "chatHeaderCluster:particles:dot:4", "dotH": 30, "count": 1, "index": 0, "animated": false],
+        "items": [
+            [
+                "key": "1", "height": 38, "leaving": nil, "entering": false,
+                "header": [["color": "#000000ff", "size": 13, "text": "Pinned message", "weight": "medium"]], "headerHeight": 16, "headerLabel": "Pinned message",
+                "message": [["color": "#000000ff", "size": 13, "text": "Vote", "weight": "regular"]], "messageHeight": 16, "messageLabel": "Vote",
+                "mediaInset": 0, "hasMedia": false, "thumbImage": "", "thumbRound": false, "poll": "chatHeaderCluster:poll:1:2", "hasPoll": true, "pollW": 14, "pollH": 14
+            ]
+        ]
+    ])
+    expect(element("open").frame.width == 380)
+    expect(element("open").text == "Pinned message Vote")
+    expect(element("dismiss").exists)
+    expect(!element("button").exists)
+    expect(element("dismiss").frame.x - element("open").frame.x == 346)
+    expect(element("dismiss").frame.y - element("open").frame.y == 8)
+    tap("open", x: 5, y: 20)
+    expectCall("chatHeader.openPinned", args: [""])
+    tap("dismiss")
+    expectCall("chatHeader.dismissPinned", args: [""])
+}
+
+test "A narrow panel preserves its controls" {
+    set(width: 60, panel: [
+        "totalCount": 1, "scale": 2, "previewWidth": 0,
+        "dismiss": "chatHeaderCluster:dismiss:1", "dismissWidth": 24, "dismissHeight": 24,
+        "telegramCall": false, "markupTitle": nil, "buttonWidth": 0, "buttonHeight": 0,
+        "tasks": false,
+        "particles": ["list": "chatHeaderCluster:particles:list:2", "listH": 30, "dot": "chatHeaderCluster:particles:dot:3", "dotH": 30, "count": 1, "index": 0, "animated": false],
+        "items": [
+            [
+                "key": "1", "height": 38, "leaving": nil, "entering": false,
+                "header": [["color": "#000000ff", "size": 13, "text": "Pinned message", "weight": "medium"]], "headerHeight": 16, "headerLabel": "Pinned message",
+                "message": [["color": "#000000ff", "size": 13, "text": "Very narrow", "weight": "regular"]], "messageHeight": 16, "messageLabel": "Very narrow",
+                "mediaInset": 0, "hasMedia": false, "thumbImage": "", "thumbRound": false, "poll": "", "hasPoll": false, "pollW": 0, "pollH": 0
+            ]
+        ]
+    ])
+    expect(element("open").frame.width == 60)
+    expect(element("open").text == "Pinned message Very narrow")
+    expect(element("dismiss").exists)
+    expect(!element("button").exists)
+    expect(element("dismiss").frame.x - element("open").frame.x == 26)
+    expect(element("dismiss").frame.y - element("open").frame.y == 8)
+}
+
+test "An upward transition keeps the outgoing preview first" {
+    set(width: 380, panel: [
+        "totalCount": 2, "scale": 2, "previewWidth": 310,
+        "dismiss": "chatHeaderCluster:dismiss:4", "dismissWidth": 24, "dismissHeight": 24,
+        "telegramCall": false, "markupTitle": nil, "buttonWidth": 0, "buttonHeight": 0,
+        "tasks": false,
+        "particles": ["list": "chatHeaderCluster:particles:list:5", "listH": 30, "dot": "chatHeaderCluster:particles:dot:6", "dotH": 14, "count": 2, "index": 1, "animated": true],
+        "items": [
+            [
+                "key": "1", "height": 38, "leaving": true, "entering": false,
+                "header": [["color": "#000000ff", "size": 13, "text": "Pinned message", "weight": "medium"]], "headerHeight": 16, "headerLabel": "",
+                "message": [["color": "#000000ff", "size": 13, "text": "Pinned text", "weight": "regular"]], "messageHeight": 16, "messageLabel": "",
+                "mediaInset": 0, "hasMedia": false, "thumbImage": "", "thumbRound": false, "poll": "", "hasPoll": false, "pollW": 0, "pollH": 0
+            ],
+            [
+                "key": "2", "height": 38, "leaving": nil, "entering": true,
+                "header": [["color": "#000000ff", "size": 13, "text": "Previous message", "weight": "medium"]], "headerHeight": 16, "headerLabel": "Previous message",
+                "message": [["color": "#000000ff", "size": 13, "text": "Previous text", "weight": "regular"]], "messageHeight": 16, "messageLabel": "Previous text",
+                "mediaInset": 0, "hasMedia": false, "thumbImage": "", "thumbRound": false, "poll": "", "hasPoll": false, "pollW": 0, "pollH": 0
+            ]
+        ]
+    ])
+    expect(element("open").frame.width == 380)
+    expect(element("open").text == "Pinned message Pinned text Previous message Previous text")
+    expect(element("dismiss").exists)
+    expect(!element("button").exists)
+    expect(element("dismiss").frame.x - element("open").frame.x == 346)
+    expect(element("dismiss").frame.y - element("open").frame.y == 8)
+}
+
+test "Overlapping transitions keep older previews first" {
+    set(width: 380, panel: [
+        "totalCount": 1, "scale": 2, "previewWidth": 310,
+        "dismiss": "chatHeaderCluster:dismiss:7", "dismissWidth": 24, "dismissHeight": 24,
+        "telegramCall": false, "markupTitle": nil, "buttonWidth": 0, "buttonHeight": 0,
+        "tasks": false,
+        "particles": ["list": "chatHeaderCluster:particles:list:8", "listH": 30, "dot": "chatHeaderCluster:particles:dot:9", "dotH": 30, "count": 1, "index": 0, "animated": true],
+        "items": [
+            [
+                "key": "1", "height": 38, "leaving": true, "entering": false,
+                "header": [["color": "#000000ff", "size": 13, "text": "Pinned message", "weight": "medium"]], "headerHeight": 16, "headerLabel": "",
+                "message": [["color": "#000000ff", "size": 13, "text": "Pinned text", "weight": "regular"]], "messageHeight": 16, "messageLabel": "",
+                "mediaInset": 0, "hasMedia": false, "thumbImage": "", "thumbRound": false, "poll": "", "hasPoll": false, "pollW": 0, "pollH": 0
+            ],
+            [
+                "key": "2", "height": 38, "leaving": false, "entering": false,
+                "header": [["color": "#000000ff", "size": 13, "text": "Previous message", "weight": "medium"]], "headerHeight": 16, "headerLabel": "",
+                "message": [["color": "#000000ff", "size": 13, "text": "Previous text", "weight": "regular"]], "messageHeight": 16, "messageLabel": "",
+                "mediaInset": 0, "hasMedia": false, "thumbImage": "", "thumbRound": false, "poll": "", "hasPoll": false, "pollW": 0, "pollH": 0
+            ],
+            [
+                "key": "3", "height": 38, "leaving": nil, "entering": true,
+                "header": [["color": "#000000ff", "size": 13, "text": "Pinned message", "weight": "medium"]], "headerHeight": 16, "headerLabel": "Pinned message",
+                "message": [["color": "#000000ff", "size": 13, "text": "Pinned text", "weight": "regular"]], "messageHeight": 16, "messageLabel": "Pinned text",
+                "mediaInset": 0, "hasMedia": false, "thumbImage": "", "thumbRound": false, "poll": "", "hasPoll": false, "pollW": 0, "pollH": 0
+            ]
+        ]
+    ])
+    expect(element("open").frame.width == 380)
+    expect(element("open").text == "Pinned message Pinned text Previous message Previous text Pinned message Pinned text")
+    expect(element("dismiss").exists)
+    expect(!element("button").exists)
+    expect(element("dismiss").frame.x - element("open").frame.x == 346)
+    expect(element("dismiss").frame.y - element("open").frame.y == 8)
+}

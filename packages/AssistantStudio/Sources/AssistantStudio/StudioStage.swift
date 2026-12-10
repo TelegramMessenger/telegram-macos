@@ -89,7 +89,7 @@ public final class StudioStage {
         case .tab: return CGSize(width: 380, height: 620)
         case .widget: return entry.size == .compact ? CGSize(width: 290, height: 156) : CGSize(width: 290, height: 320)
         case .chatInputAccessory: return CGSize(width: 420, height: 44)
-        case .page: return CGSize(width: 640, height: 560)
+        case .page, .chatListMenu, .emptyChat: return CGSize(width: 640, height: 560)
         case .modal: return CGSize(width: 440, height: 520)
         default: return CGSize(width: 360, height: 480)
         }

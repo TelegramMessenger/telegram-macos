@@ -3,6 +3,7 @@ import LoomCompiler
 @_spi(CompilerService) import LoomCompilerXPC
 import LoomCore
 import LoomTelegram
+import LoomTelegramAddons
 import LoomTelegramAPI
 import LoomUI
 

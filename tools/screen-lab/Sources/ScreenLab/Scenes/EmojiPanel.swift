@@ -4,6 +4,8 @@ import SwiftSignalKit
 import Postbox
 import TelegramCore
 import InputDataUI
+import ChatUI
+import EmojiData
 import EntertainmentUI
 import LoomCore
 import LoomUI
@@ -17,6 +19,21 @@ enum EmojiPanelScene {
 
     static func prepare() {
         LabAccount.open()
+        if !EntertainmentUIHooks.isInstalled {
+            let ordering = EmojiOrdering.bundled
+            let categories = EmojiPanel.build(ordering: ordering, inventory: EmojiPanelStore.enumerateFont(ordering)).categories
+            var hooks = EntertainmentUIHooks(makePreviewSender: { _, _ in nil }, makeTopicIconFile: { title, color, general in
+                ChatInterfaceHooks.shared.makeTopicIconFile(title, color, general)
+            }, previewViewType: { kind in
+                switch kind {
+                case .gif: return GifPreviewModalView.self
+                case .animatedSticker: return AnimatedStickerPreviewModalView.self
+                case .sticker: return StickerPreviewModalView.self
+                }
+            })
+            hooks.emojiPanelCategories = { categories }
+            EntertainmentUIHooks.install(hooks)
+        }
         seed()
     }
 

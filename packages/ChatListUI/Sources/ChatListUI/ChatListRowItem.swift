@@ -1,4 +1,5 @@
 import Cocoa
+import MessageDateFormatting
 import CoreText
 import TGUIKit
 import Postbox
@@ -13,14 +14,16 @@ import TelegramUtils
 import LocalAnimations
 import MessageUtils
 import MessageTextUtils
-import TelegramMediaUtils
+import SoundEffects
+import TelegramMediaImages
+import MediaFetchPolicy
+import MediaFileSaving
+import FeatureNavigation
 import InputDataUI
-import AlertsUI
+import BasicAlerts
+import LockdownDialogs
 import AvatarUI
-import PremiumStatusUI
-import CommunityUI
-import WebAppUI
-import ChatUI
+import PremiumStatusViews
 import ChatHistoryModel
 import ChatModeTypes
 import InlineStickerLayer
@@ -581,7 +584,7 @@ public class ChatListRowItem: ChatListRow {
         
         var messageText: NSAttributedString
         if groupItems.count == 1 {
-            messageText = chatListText(account: context.account, for: message, messagesCount: 1, folder: true)
+            messageText = ChatListLockdownPreview.text(chatListText(account: context.account, for: message, messagesCount: 1, folder: true), message: message)
         } else {
             let textString = NSMutableAttributedString(string: "")
             var isFirst = true
@@ -1003,7 +1006,7 @@ public class ChatListRowItem: ChatListRow {
                     break
                 }
             } else {
-                messageText = chatListText(account: context.account, for: message, messagesCount: messages.count, renderedPeer: renderedPeer, draft: draft, folder: false, applyUserName: false, isPremium: context.isPremium)
+                messageText = ChatListLockdownPreview.text(chatListText(account: context.account, for: message, messagesCount: messages.count, renderedPeer: renderedPeer, draft: draft, folder: false, applyUserName: false, isPremium: context.isPremium), message: message, draft: draft)
             }
             if let messageText = messageText?.previewPrefix(lines: 2).trimmed, !messageText.string.isEmpty {
                 if projectsSearchCaptions {
@@ -1203,7 +1206,7 @@ public class ChatListRowItem: ChatListRow {
     
     public func openWebApp() {
         if let peer = peer {
-            BrowserStateContext.get(context).open(tab: .mainapp(bot: .init(peer), source: .generic))
+            AppActions.perform(.featureOpenMainMiniApp, context, .init(peer))
         }
     }
     
@@ -1218,7 +1221,7 @@ public class ChatListRowItem: ChatListRow {
 
     public func openCommunityPreview() {
         if let communityId = owningCommunityId {
-            showCommunityView(context, communityId: communityId)
+            AppActions.perform(.featureShowCommunityView, context, communityId)
         }
     }
 
@@ -1324,8 +1327,9 @@ public class ChatListRowItem: ChatListRow {
     }
     public func delete() {
         if let peerId = peerId {
-            let signal = ChatUIHooks.shared.removeThreadInteractively(context, peerId, self.mode.threadId, peer?.id)
-            _ = signal.start()
+            if let signal = AppActions.perform(.chatRemoveThreadInteractively, context, (peerId, self.mode.threadId, peer?.id)) {
+                _ = signal.start()
+            }
         }
     }
     
@@ -1540,8 +1544,9 @@ public class ChatListRowItem: ChatListRow {
         let deleteChat:()->Void = {
             select(.delete)
             if let peerId = peerId {
-                let signal = ChatUIHooks.shared.removeThreadInteractively(context, peerId, threadId, peer?.id)
-                _ = signal.start()
+                if let signal = AppActions.perform(.chatRemoveThreadInteractively, context, (peerId, threadId, peer?.id)) {
+                    _ = signal.start()
+                }
             }
         }
         
@@ -1554,7 +1559,11 @@ public class ChatListRowItem: ChatListRow {
         
         let previewChat:()->Void = {
             if let peerId = peerId {
-                ChatListRowItem.previewChat(peerId: peerId, peer: peer, context: context)
+                if case let .savedMessages(threadId) = mode {
+                    ChatListRowItem.previewSavedChat(peerId: peerId, threadId: threadId, context: context)
+                } else {
+                    ChatListRowItem.previewChat(peerId: peerId, peer: peer, context: context)
+                }
             }
         }
         
@@ -1696,9 +1705,11 @@ public class ChatListRowItem: ChatListRow {
             
             if let mainPeer = peer, let peerId = peerId, let peer = renderedPeer?.peers[peerId] {
                 
-                headGroup.append(ContextMenuItem(L.account.openInWindow, handler: {
-                    AppActions.perform(.chatListOpenPeerInNewWindow, context, peerId)
-                }, itemImage: MenuAnimation.menu_open_with.value))
+                if !mode.savedMessages {
+                    headGroup.append(ContextMenuItem(L.account.openInWindow, handler: {
+                        AppActions.perform(.chatListOpenPeerInNewWindow, context, peerId)
+                    }, itemImage: MenuAnimation.menu_open_with.value))
+                }
                 
                 if peer._asPeer().isCommunity {
                     zeroGroup.append(ContextMenuItem(L.chatList.ungroup, handler: {
@@ -2002,7 +2013,7 @@ public class ChatListRowItem: ChatListRow {
                                 }
                             })
                            
-                        }, state: isIncluded ? .on : nil, itemImage: ChatHistoryUIHooks.shared.folderEmoticonDrawable(FolderIcon(item).emoticon).value, attributedTitle: attr, customTextView: item.entities.isEmpty ? nil : { () -> NSView? in
+                        }, state: isIncluded ? .on : nil, itemImage: FolderIcon(item).emoticon.drawable.value, attributedTitle: attr, customTextView: item.entities.isEmpty ? nil : { () -> NSView? in
                             ChatListRowLoomMenu.folderCaption(attr, context: context)
                         })
                         submenu.append(menuItem)
@@ -2139,6 +2150,8 @@ public class ChatListRowItem: ChatListRow {
         if let peer = self.peer, !peer.hasSensitiveContent(platform: "ios", contentSettings: context.contentSettings) {
             if case let .topic(threadId, _) = mode {
                 ChatListRowItem.previewTopic(peerId: peerId, threadId: threadId, context: context)
+            } else if case let .savedMessages(threadId) = mode {
+                ChatListRowItem.previewSavedChat(peerId: peerId, threadId: threadId, context: context)
             } else {
                 ChatListRowItem.previewChat(peerId: peerId, peer: peer, context: context)
             }
@@ -2147,12 +2160,18 @@ public class ChatListRowItem: ChatListRow {
     
     public static func previewChat(peerId: PeerId, peer: Peer?, context: any AccountContextProtocol) {
         if peer?.isCommunity == true {
-            showCommunityView(context, communityId: peerId)
+            AppActions.perform(.featureShowCommunityView, context, peerId)
             return
         }
 
         confirmLockdownChat(context: context, peerId: peerId) {
             showPreview(context: context, chatLocation: .peer(peerId), holder: nil)
+        }
+    }
+
+    public static func previewSavedChat(peerId: PeerId, threadId: Int64, context: any AccountContextProtocol) {
+        confirmLockdownChat(context: context, peerId: peerId) {
+            showPreview(context: context, chatLocation: .makeSaved(peerId, threadId: threadId, isMonoforum: peerId != context.peerId), holder: nil)
         }
     }
 

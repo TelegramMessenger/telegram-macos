@@ -174,4 +174,16 @@ final class EditVideoToolsFlowTests: XCTestCase {
         _ = runtime.flush()
         XCTAssertEqual(calls.results, [.null])
     }
+
+    func testCancelAndDoneButtonsHaveCircularCornerRadius() throws {
+        let (runtime, _) = try runtime()
+        for id in ["cancel", "done"] {
+            let button = try XCTUnwrap(element(runtime, id), id)
+            guard case let .record(corners) = button.style.corners else {
+                XCTFail("expected corners record for \(id)")
+                continue
+            }
+            XCTAssertEqual(corners["all"]?.asDouble, 20, id)
+        }
+    }
 }

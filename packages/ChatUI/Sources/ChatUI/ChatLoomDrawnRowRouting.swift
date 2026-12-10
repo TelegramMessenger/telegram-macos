@@ -35,7 +35,12 @@ enum ChatLoomDrawnRegionActions {
             return true
         }
         if region == .adminBadge {
-            return ChatCompactChrome.badgeInteraction(target.item, view: root)
+            let badge = target.regions.last(where: { $0.region == .adminBadge && $0.frame.contains(local) })?.frame
+            let rect = badge?.offsetBy(dx: target.row.minX + target.dx, dy: target.row.minY)
+            return ChatCompactChrome.badgeInteraction(target.item, morphSource: { [weak root] in
+                guard let root, let rect else { return nil }
+                return ChatLoomDrawnRowActions.morphProxy(root: root, rect: rect)
+            })
         }
         if region == .media, let sticker = target.item as? ChatCompactStickerItem, sticker.staticSticker != nil {
             return sticker.activateMedia()

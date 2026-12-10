@@ -10,7 +10,6 @@ import TelegramCore
 import Postbox
 import Localization
 import TelegramMediaUtils
-import WallpaperUI
 
 public struct SettingsAgentAccent: Equatable {
     public let color: String
@@ -302,7 +301,7 @@ extension SettingsAgentAppearance {
             let cloud: TelegramWallpaper = colors.count == 1 ? .color(first) : .gradient(.init(id: nil, colors: colors, settings: WallpaperSettings(colors: colors)))
             return install(Wallpaper(cloud), nil)
         case let .image(data, blur):
-            return importWallpaperImage(postbox: account.postbox, data: data) |> mapToSignal { representations -> Signal<String?, NoError> in
+            return SettingsHooks.shared.importWallpaperImage(account.postbox, data) |> mapToSignal { representations -> Signal<String?, NoError> in
                 guard let representations else {
                     return .single("The image didn't open; use a JPEG or PNG larger than 500×500 and under 10 MB") //TODOLANG
                 }

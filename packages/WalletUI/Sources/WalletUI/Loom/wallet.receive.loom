@@ -18,6 +18,7 @@ state reduceMotion = false from motion.reduced()
 func addressGroups(addr) = map(range(0, ceil(count(addr) / 4)), i => substring(addr, i * 4, (i + 1) * 4))
 func ringText(groups) = count(groups) == 0 ? "" : "· " + upper(join(groups, " ")) + " "
 func qrPayload(addr) = addr == "" ? "" : "ton://transfer/" + addr
+func artworkNames(addr) = ["ring": "walletReceive:ring:" + addr, "qr": "walletReceive:qr:" + addr]
 
 on dismiss() { ui.done() }
 
@@ -47,7 +48,7 @@ on buyResult(status) {
 
 ScrollView {
     let groups = addressGroups(address)
-    let artwork = walletReceive.artwork(address, ringText(groups), qrPayload(address))
+    let artwork = walletReceive.registerArtwork(artworkNames(address), ringText(groups), qrPayload(address))
     let groupCount = count(groups)
     let rowCount = ceil(groupCount / 3)
     let captionText = l10n(isOwnWallet ? "Wallet.ReceiveController.Caption" : "Wallet.ReceiveController.PeerCaption")

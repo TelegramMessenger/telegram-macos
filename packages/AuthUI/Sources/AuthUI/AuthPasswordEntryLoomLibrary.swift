@@ -9,7 +9,7 @@ public final class Auth_PasswordEntrySession {
     private final class Inputs {
         let state = ValuePromise<Value>(.record(["ready": .bool(false)]), ignoreRepeated: true)
         var record: [String: Value] = [:]
-        var reset = false
+        var recoveryFailed = false
         var locked = false
         var errorRevision = 0
         var takeNext: ((String) -> Void)?
@@ -19,7 +19,7 @@ public final class Auth_PasswordEntrySession {
 
         func publish() {
             var record = self.record
-            record["reset"] = .bool(reset)
+            record["recoveryFailed"] = .bool(recoveryFailed)
             state.set(.record(record))
         }
     }
@@ -46,8 +46,8 @@ public final class Auth_PasswordEntrySession {
             if !inputs.locked { inputs.takeError?() }
         }
         libraries.implementAction("authPassword.forgot") { [inputs] _, _ in
-            inputs.takeForgot?(inputs.reset, { [weak inputs] in
-                inputs?.reset = true
+            inputs.takeForgot?(inputs.recoveryFailed, { [weak inputs] in
+                inputs?.recoveryFailed = true
                 inputs?.publish()
             })
         }
@@ -60,19 +60,12 @@ public final class Auth_PasswordEntrySession {
         inputs.takeForgot = takeForgot
         inputs.locked = locked
         if error != nil { inputs.errorRevision += 1 }
-        let kind: String
-        switch error {
-        case .invalidPassword: kind = "invalid"
-        case .limitExceeded: kind = "flood"
-        case .generic: kind = "generic"
-        case nil: kind = ""
-        }
         inputs.record = [
             "ready": .bool(true),
             "locked": .bool(locked),
-            "error": .string(kind),
+            "error": error.map { .string(String(describing: $0)) } ?? .null,
             "errorRevision": .int(inputs.errorRevision),
-            "hint": .string(hint ?? ""),
+            "hint": hint.map(Value.string) ?? .null,
         ]
         inputs.publish()
     }

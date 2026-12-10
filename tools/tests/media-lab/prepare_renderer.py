@@ -6,7 +6,7 @@ LAB = ROOT / 'packages/MediaDecodeXPC/Sources/MediaDecodeLab'
 
 
 def generated():
-    source = (ROOT / 'packages/TelegramMedia/Sources/LottiePlayer.swift').read_text()
+    source = (ROOT / 'packages/LottiePlayer/Sources/LottiePlayer/LottiePlayer.swift').read_text()
     pieces = ['import Foundation\nimport AppKit\nimport CoreMedia\nimport CoreVideo\nimport Accelerate\nimport MediaDecodeXPC\n#if canImport(MediaLabBeta)\nimport MediaLabBeta\nimport Postbox\nimport Compression\n']
     for start, end in [
         ('private func canMakeDirectFrameImage', 'private final class RenderFpsLoops'),
@@ -16,15 +16,15 @@ def generated():
         ('private final class WebmExportRenderer', 'private final class LottieRenderer'),
     ]:
         pieces.append(source[source.index(start):source.index(end)])
-    cache = (ROOT / 'packages/TelegramMedia/Sources/LottieBufferCompressor.swift').read_text().split('private final class CacheRemovable', 1)[0]
+    cache = (ROOT / 'packages/LottiePlayer/Sources/LottiePlayer/LottieBufferCompressor.swift').read_text().split('private final class CacheRemovable', 1)[0]
     cache = cache.replace('        self.queue = data.queue\n        self.bufferSize = bufferSize', '        self.queue = data.queue\n        self.bufferSize = bufferSize\n        if self.isFinished { _ = MediaLabWebMRuntime.finishedCaches.modify { $0 + 1 } }')
     pieces.append('\n'.join(line for line in cache.splitlines() if not line.startswith('import ')))
-    pieces.append((ROOT / 'packages/TelegramMedia/Sources/LottieFrameCodec.swift').read_text())
+    pieces.append((ROOT / 'packages/LottiePlayer/Sources/LottiePlayer/LottieFrameCodec.swift').read_text())
     pieces.append(source[source.index('private let lottieInitializationQueue:'):source.index('public enum LottiePlayerState')])
     initialization = source.split('    private func startInitialization() {', 1)[1].split('        if Thread.isMainThread,', 1)[0]
     initialization = '\n        if self.animation.type == .webm {' + initialization.split('        if self.animation.type == .webm {', 1)[1]
     for name in ['IsolatedVideoSource.swift', 'IsolatedWebmPixels.swift']:
-        text = (ROOT / 'packages/TelegramMedia/Sources' / name).read_text()
+        text = (ROOT / 'packages/LottiePlayer/Sources/LottiePlayer' / name).read_text()
         pieces.append('\n'.join(line for line in text.splitlines() if not line.startswith('import ')))
     step = source[source.index('            while let atomic = stateValue'):source.index('            framesLock.unlock()', source.index('            while let atomic = stateValue'))]
     step = step.replace('                let frame: RenderFrameResult =', '                let renderStarted = mediaLabNow()\n                let frame: RenderFrameResult =')

@@ -53,7 +53,7 @@ final class ChatUIAppActionsTests: XCTestCase {
         XCTAssertEqual(AppAction<Void, Void>.chatInterfaceFreezeAlert.name, "chatInterface.freezeAlert")
         XCTAssertEqual(AppAction<String, Signal<Peer?, NoError>>.chatInterfaceResolveUsername.name, "chatInterface.resolveUsername")
         XCTAssertEqual(AppAction<(PeerId, Bool, GroupCallSummary), Signal<GroupCallPanelData?, GetCurrentGroupCallError>>.chatInterfaceMakeGroupCallPanelData.name, "chatInterface.makeGroupCallPanelData")
-        XCTAssertEqual(AppAction<(ChatInterfaceTempState, PeerId), Void>.chatInterfaceSetTempState.name, "chatInterface.setTempState")
+        XCTAssertEqual(AppAction<(ChatInterfaceTempState, PeerId, Int64?), Void>.chatInterfaceSetTempState.name, "chatInterface.setTempState")
         XCTAssertEqual(AppAction<Void, InputSources>.chatInterfaceInputSource.name, "chatInterface.inputSource")
         XCTAssertEqual(AppAction<(ReplyMarkupButtonAction.PeerTypes, String), Void>.chatInterfaceShareSwitchInlineQuery.name, "chatInterface.shareSwitchInlineQuery")
         XCTAssertEqual(AppAction<(String, EnginePeer, MessageActionUrlAuthResult.ClientData?, MessageActionUrlAuthResult.Flags, MessageActionUrlSubject, [String]?, EnginePeer.Id?), Void>.chatInterfaceShowLoginWidgetConfirmation.name, "chatInterface.showLoginWidgetConfirmation")

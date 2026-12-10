@@ -8,12 +8,14 @@ import Localization
 import TelegramContext
 import TelegramTheme
 import TelegramUtils
-import TelegramMediaUtils
+import TelegramMediaImages
+import MediaFetchPolicy
+import MediaFileSaving
+import LockdownDialogs
 import AvatarUI
-import ChatUI
+import FeatureNavigation
 import InputDataUI
-import PremiumStatusUI
-import StarsUI
+import PremiumStatusViews
 import LoomCore
 import LoomUI
 
@@ -57,10 +59,6 @@ struct ChatListBirthdayCaptions {
     let title: NSAttributedString
     let info: NSAttributedString
     let avatarCount: Int
-
-    var textX: CGFloat {
-        avatarCount == 0 ? 10 : CGFloat(50 + (avatarCount - 1) * 20)
-    }
 
     func measure(width: CGFloat) -> Layout {
         let textWidth = avatarCount == 0 ? max(300, width) - 35 : width - CGFloat(70 + (avatarCount - 1) * 24)
@@ -192,7 +190,7 @@ public final class ChatListBirthdayItem: ChatListRow, ChatListBirthdayNotice {
     
     public func invoke(morphSource: (() -> NSView?)? = nil) {
         let context = self.context
-        multigift(context: context, selected: self.birthdays.map { $0.peer.id }, morphSource: morphSource)
+        AppActions.perform(.featureShowMultigift, context, (self.birthdays.map { $0.peer.id }, morphSource))
     }
     
     public func dismiss() {

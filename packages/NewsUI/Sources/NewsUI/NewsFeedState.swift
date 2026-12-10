@@ -23,9 +23,11 @@ final class NewsArguments {
     let postContentCache: NewsPostContentCache
     let service: any NewsFeedService
     var expandText: (NewsPost) -> Void = { _ in }
+    var undoFeedbackMorph: (NewsPost) -> Void = { _ in }
     var toggleDisplayMode: (NewsPost) -> Void = { _ in }
     let context: any AccountContextProtocol
     var recordReadActivity: () -> Void = {}
+    var hideFromForYou: (NewsPost) -> Void = { _ in }
     let open: (NewsPost) -> Void
     let openPeer: (NewsPost) -> Void
     let addToChats: (Peer) -> Void
@@ -94,6 +96,9 @@ struct NewsModeStage: Equatable {
 struct NewsState: Equatable {
     var tab: NewsTab
     var displayMode: NewsDisplayMode = .saved
+    var hasReader = false
+    var forYouTranslateTo: String?
+    var readerMode: NewsDisplayMode = .expanded
     var rowModes: [Int: [String: NewsDisplayMode]] = [:]
     var modeStage: NewsModeStage?
     var expandedText = Set<String>()
@@ -111,7 +116,12 @@ struct NewsState: Equatable {
     var reloading: NewsTab?
     var feedback: NewsPostFeedbackState
     var postAppearTimes: [String: Double]
+    var morphRestored = Set<String>()
     var panelAppearTimes: [String: Double]
+
+    var sidebarMode: NewsDisplayMode {
+        hasReader ? .compact : displayMode
+    }
 
     var selectedInterestIds: Set<Int32> {
         return Set(pendingInterests ?? interests?.selectedIds ?? [])

@@ -27,6 +27,10 @@ import XCTest
 @testable import ChatUI
 
 final class ChatHistoryMediaModeTests: XCTestCase {
+    struct MentionLink {
+        let username: String
+    }
+
     static let initializeAccountEnvironment: Void = {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
         let logger = Logger(rootPath: root, basePath: root + "/logs")
@@ -44,13 +48,13 @@ final class ChatHistoryMediaModeTests: XCTestCase {
                                 linkPayload: { $0 as? String }, detectLinks: { _, _ in }))
         ChatHistoryUIHooks.install(.init(
             peerInfoLink: { _, _, _, _, _, _ in "" },
-            followResolvedNameLink: { _, _, _, _, _, _, _ in "" },
+            followResolvedNameLink: { _, username, _, _, _, _, _ in MentionLink(username: username) },
             botCommandLink: { command, _ in command },
             codeLink: { code, _ in code },
             hashtagLink: { hashtag, _ in hashtag },
             externalLink: { _, _ in fatalError() },
             giftLink: { _, _, _ in fatalError() },
-            inAppLink: { _, _, _, _, _, _, _, _, _ in fatalError() },
+            inAppLink: { _, _, _, _, _, _, _, _, _ in PreviewInAppLink() },
             executeLink: { _ in },
             detectLinks: { _, _, _, _, _, _, _, _, _, _ in },
             copyContextText: { _ in "" },
@@ -726,7 +730,7 @@ private final class MediaModeOfflineSession: NetworkEngineSession, NetworkEngine
     func movePendingRequests(to service: NetworkEngineRequestService, deadline: Double, completion: @escaping () -> Void) { completion() }
 }
 
-final class MediaModeTestContext: AccountContextProtocol, SharedAccountContextProtocol, ChatThemesContextProviding, CaptureExclusionContextProviding, FetchManagerContextProviding, ReactionsContextProviding, DiceCacheContextProviding, InlineStickersContextProviding {
+class MediaModeTestContext: AccountContextProtocol, SharedAccountContextProtocol, ChatThemesContextProviding, CaptureExclusionContextProviding, FetchManagerContextProviding, ReactionsContextProviding, DiceCacheContextProviding, InlineStickersContextProviding {
     let account: Account
     let accountManager: AccountManager<TelegramAccountManagerTypes>
     lazy var engine = TelegramEngine(account: account)

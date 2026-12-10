@@ -1,0 +1,63 @@
+test "empty title hides status and centers the default avatar" {
+    expect(element("title").text == "")
+    expect(!element("status").exists)
+    expect(!element("companion:1").exists)
+    expect(element("avatar").frame.y == 4)
+    expect(element("avatar").frame.width == 32)
+}
+
+test "one dot reserves three dots and one companion keeps its position" {
+    set(panel: mergeRecord(state("panel"), ["title": "online", "titleX": 85, "baseX": 85, "titleY": 5,
+        "status": "online", "statusColor": "#808080FF", "statusShown": true, "statusY": 22,
+        "dots": 1, "avatar": 30, "companions": ["1"]]))
+    expect(element("status").text == "online...")
+    expect(element("status").frame.width == 42)
+    expect(element("avatar").frame.y == 5)
+    expect(element("companion:1").frame.x == 21)
+    expect(element("companion:1").frame.y == 5)
+    expect(!element("companion:300").exists)
+}
+
+test "two dots keep the trailing space and companion order" {
+    set(panel: mergeRecord(state("panel"), ["title": "writing", "titleX": 85, "baseX": 85, "titleY": 5,
+        "status": "writing", "statusColor": "#808080FF", "statusShown": true, "statusY": 22,
+        "dots": 2, "avatar": 34, "companions": ["1", "300"]]))
+    expect(element("status").text == "writing...")
+    expect(element("companion:1").frame.x == 21)
+    expect(element("companion:300").frame.x == 38)
+    expect(element("companion:300").frame.y == 3)
+    expect(!element("companion:9").exists)
+}
+
+test "long bidirectional title and three companions match the original layout" {
+    scenario("rtl")
+    set(panel: mergeRecord(state("panel"), [
+        "title": "ليلى بنت عبد الله — אביגיל Very Long Chat Name With More Words", "titleX": 85, "baseX": 85, "titleY": 5,
+        "status": "ليلى بنت عبد الله — אביגיל Very Long Chat Name With More Words", "statusColor": "#808080FF",
+        "statusShown": true, "statusY": 22, "dots": 3, "avatar": 36, "companions": ["1", "300", "9"]]))
+    expect(element("title").text == "ليلى بنت عبد الله — אביגיל Very Long Chat Name With More Words")
+    expect(element("status").text == "ليلى بنت عبد الله — אביגיל Very Long Chat Name With More Words...")
+    expect(element("companion:1").frame.x == 21)
+    expect(element("companion:300").frame.x == 38)
+    expect(element("companion:9").frame.x == 55)
+    expect(element("companion:9").frame.y == 2)
+}
+
+test "out of range dot phases keep the original text" {
+    set(panel: mergeRecord(state("panel"), ["statusShown": true, "dots": 4]))
+    expect(element("status").text == "....")
+    set(panel: mergeRecord(state("panel"), ["status": "offline", "dots": -1]))
+    expect(element("status").text == "offline")
+}
+
+test "story loading adds dashes only to an active ring" {
+    set(panel: mergeRecord(state("panel"), ["storyLoading": true]))
+    expect(!element("avatar.ring.loading").exists)
+    set(panel: mergeRecord(state("panel"), ["av": ["mode": "drawn", "size": 32, "side": 26,
+        "ring": ["on": true, "loading": false, "size": 32, "passes": [], "dash": ["path": "M0 0 L12 12",
+            "lw": 2, "w": 32, "h": 32, "x": 0, "y": 0, "colors": ["#000000FF", "#FFFFFFFF"]], "count": 3, "step": 120, "dashEnd": 0.3]]]))
+    expect(element("avatar.ring.loading").exists)
+    set(panel: mergeRecord(state("panel"), ["storyLoading": false]))
+    expect(element("avatar.ring.passes").exists)
+    expect(!element("avatar.ring.loading").exists)
+}

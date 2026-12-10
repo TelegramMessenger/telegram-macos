@@ -17,18 +17,16 @@ enum SaveModalLoomLibrary {
     static func make(caption: SaveNoticeCaption?) -> LoomLibraries {
         let libraries = LoomLibraries([LoomTelegramLibraries.saveNotice])
         libraries.implementSource("saveNotice.caption") { _, _, update in
-            var spans: [Value] = []
+            var runs: [Value] = []
             if let attributed = caption?.text {
                 attributed.enumerateAttribute(.link, in: NSRange(location: 0, length: attributed.length)) { link, range, _ in
-                    var span: [String: Value] = ["text": .string(attributed.attributedSubstring(from: range).string)]
-                    if link != nil {
-                        span["link"] = .string(String(range.location))
-                        span["color"] = .string("#2481cc")
-                    }
-                    spans.append(.record(span))
+                    runs.append(.record([
+                        "text": .string(attributed.attributedSubstring(from: range).string),
+                        "linkOffset": link == nil ? .null : .int(range.location),
+                    ]))
                 }
             }
-            update(.list(spans))
+            update(.list(runs))
             return {}
         }
         libraries.implementAction("saveNotice.reveal") { args, _ in

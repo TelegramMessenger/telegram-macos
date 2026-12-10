@@ -6,15 +6,14 @@ import TelegramCore
 import SwiftSignalKit
 import DateUtils
 import FoundationUtils
-import MessageUtils
 import TelegramContext
 import TelegramUtils
 import TelegramTheme
-import TelegramMediaUtils
 import Localization
 import Strings
 import AvatarUI
-import ChatUI
+import ChatHistoryModel
+import InputDataUI
 
 private func getGroupPeers(_ group:[ChannelAdminEventLogEntry]) -> [Peer] {
     var groupPeers:[Peer] = []
@@ -97,13 +96,13 @@ private let defaultContentInset: NSEdgeInsets = NSEdgeInsets(left: 20, right: 20
 
 private class ServiceEventLogMessageContentItem {
     let peer:Peer
-    let chatInteraction:ChatInteraction
+    let chatInteraction:ChatEventLogInteractionHandle
     let name:ChannelEventLogCaption
     let date:ChannelEventLogCaption
     let content:ChannelEventLogCaption
     let panel:ServiceEventLogMessagePanel?
     private var _width:CGFloat = 0
-    init(peer:Peer, chatInteraction:ChatInteraction, name: ChannelEventLogCaption, date: ChannelEventLogCaption, content: ChannelEventLogCaption, panel: ServiceEventLogMessagePanel? = nil) {
+    init(peer:Peer, chatInteraction:ChatEventLogInteractionHandle, name: ChannelEventLogCaption, date: ChannelEventLogCaption, content: ChannelEventLogCaption, panel: ServiceEventLogMessagePanel? = nil) {
         self.peer = peer
         self.name = name
         self.date = date
@@ -315,13 +314,13 @@ class ServiceEventLogItem: HostedRowItem {
     fileprivate private(set) var contentMessageItem: ServiceEventLogMessageContentItem?
     
     fileprivate let entry: ChannelAdminEventLogEntry
-    fileprivate let chatInteraction: ChatInteraction
+    fileprivate let chatInteraction: ChatEventLogInteractionHandle
     fileprivate let isGroup: Bool
     fileprivate let peerId: PeerId
     fileprivate let group: [ChannelAdminEventLogEntry]
     fileprivate let groupRevealed: Bool
     private let toggleGroup: () -> Void
-    init(_ initialSize: NSSize, entry: ChannelAdminEventLogEntry, isGroup: Bool, chatInteraction: ChatInteraction, group:[ChannelAdminEventLogEntry] = [], groupRevealed: Bool = false, toggleGroup:@escaping()->Void) {
+    init(_ initialSize: NSSize, entry: ChannelAdminEventLogEntry, isGroup: Bool, chatInteraction: ChatEventLogInteractionHandle, group:[ChannelAdminEventLogEntry] = [], groupRevealed: Bool = false, toggleGroup:@escaping()->Void) {
         self.entry = entry
         self.isGroup = isGroup
         self.group = group
@@ -341,11 +340,11 @@ class ServiceEventLogItem: HostedRowItem {
                 nameColor = theme.colors.link
             } else {
                 let value = abs(Int(peer.id.id._internalGetInt64Value()) % 7)
-                nameColor = theme.chat.peerName(value)
+                nameColor = eventLogPeerNameColor(value)
             }
             
             let range = contentName.append(string: peer.displayTitle, color: nameColor, font: .medium(.text))
-            contentName.add(link: ChatHistoryLink.peerInfo(link: "", peerId: peer.id, action: nil, openChat: false, postId: nil, callback: chatInteraction.openInfo), for: range, color: nameColor)
+            contentName.add(link: chatInteraction.peerInfoLink(peerId: peer.id, openChat: false), for: range, color: nameColor)
             
             
             struct ChangedInfo {
@@ -363,7 +362,7 @@ class ServiceEventLogItem: HostedRowItem {
             var changedInfo:ChangedInfo? = nil
             let markdownValues = MarkdownTemplateValues()
             var serviceInfo: ServiceTextInfo?
-            let peerLink = (range: peer.displayTitle, link: ChatHistoryLink.peerInfo(link: "", peerId:peer.id, action:nil, openChat: false, postId: nil, callback: chatInteraction.openInfo))
+            let peerLink = (range: peer.displayTitle, link: chatInteraction.peerInfoLink(peerId: peer.id, openChat: false))
             
             switch entry.event.action {
             case let .changeTitle(prev, new):
@@ -407,15 +406,15 @@ class ServiceEventLogItem: HostedRowItem {
                 if let updated = updated {
                     if isGroup {
                         text = L.channel.eventLogMessageChangedLinkedChannel(markdownValues.insert(peer.displayTitle), markdownValues.insert(updated.displayTitle))
-                        secondaryLink = (range: updated.displayTitle, link: ChatHistoryLink.peerInfo(link: "", peerId: updated.id, action:nil, openChat: true, postId: nil, callback: chatInteraction.openInfo))
+                        secondaryLink = (range: updated.displayTitle, link: chatInteraction.peerInfoLink(peerId: updated.id, openChat: true))
                     } else {
                         text = L.channel.eventLogMessageChangedLinkedGroup(markdownValues.insert(peer.displayTitle), markdownValues.insert(updated.displayTitle))
-                        secondaryLink = (range: updated.displayTitle, link: ChatHistoryLink.peerInfo(link: "", peerId: updated.id, action:nil, openChat: true, postId: nil, callback: chatInteraction.openInfo))
+                        secondaryLink = (range: updated.displayTitle, link: chatInteraction.peerInfoLink(peerId: updated.id, openChat: true))
                     }
                 } else if let previous = previous {
                     if isGroup {
                         text = L.channel.eventLogMessageChangedUnlinkedChannel(markdownValues.insert(peer.displayTitle), markdownValues.insert(previous.displayTitle))
-                        secondaryLink = (range: previous.displayTitle, link: ChatHistoryLink.peerInfo(link: "", peerId: previous.id, action:nil, openChat: true, postId: nil, callback: chatInteraction.openInfo))
+                        secondaryLink = (range: previous.displayTitle, link: chatInteraction.peerInfoLink(peerId: previous.id, openChat: true))
 
                     } else {
                         text = L.channel.eventLogMessageChangedUnlinkedGroup(markdownValues.insert(peer.displayTitle))
@@ -476,9 +475,9 @@ class ServiceEventLogItem: HostedRowItem {
                         
                             
                             message.addAttribute(NSAttributedString.Key.font, value: NSFont.italic(.text), range: message.range)
-                            ChatHistoryLink.detectLinks(message, type: [.Mentions, .Hashtags], context: chatInteraction.interactionContext, color: theme.colors.link, openInfo: chatInteraction.openInfo, hashtag: nil, command: nil)
+                            chatInteraction.detectMentionsAndHashtags(message, color: theme.colors.link)
                             
-                            message.add(link: ChatHistoryLink.peerInfo(link: "", peerId: memberId, action: nil, openChat: false, postId: nil, callback: chatInteraction.openInfo), for: message.string.nsstring.range(of: memberPeer.displayTitle))
+                            message.add(link: chatInteraction.peerInfoLink(peerId: memberId, openChat: false), for: message.string.nsstring.range(of: memberPeer.displayTitle))
                             self.contentMessageItem = ServiceEventLogMessageContentItem(peer: peer, chatInteraction: chatInteraction, name: ChannelEventLogCaption(contentName, lineLimit: 1), date: ChannelEventLogCaption(date), content: ChannelEventLogCaption(message))
                             
                         }
@@ -492,9 +491,9 @@ class ServiceEventLogItem: HostedRowItem {
                             
                             
                             message.addAttribute(NSAttributedString.Key.font, value: NSFont.italic(.text), range: message.range)
-                            ChatHistoryLink.detectLinks(message, type: [.Mentions, .Hashtags], context: chatInteraction.interactionContext, color: theme.colors.link, openInfo: chatInteraction.openInfo, hashtag: nil, command: nil)
+                            chatInteraction.detectMentionsAndHashtags(message, color: theme.colors.link)
                             
-                            message.add(link: ChatHistoryLink.peerInfo(link: "", peerId: memberId, action: nil, openChat: false, postId: nil, callback: chatInteraction.openInfo), for: message.string.nsstring.range(of: memberPeer.displayTitle))
+                            message.add(link: chatInteraction.peerInfoLink(peerId: memberId, openChat: false), for: message.string.nsstring.range(of: memberPeer.displayTitle))
                             self.contentMessageItem = ServiceEventLogMessageContentItem(peer: peer, chatInteraction: chatInteraction, name: ChannelEventLogCaption(contentName, lineLimit: 1), date: ChannelEventLogCaption(date), content: ChannelEventLogCaption(message))
                             
                         }
@@ -549,9 +548,9 @@ class ServiceEventLogItem: HostedRowItem {
                             
                             
                             message.addAttribute(NSAttributedString.Key.font, value: NSFont.italic(.text), range: message.range)
-                            ChatHistoryLink.detectLinks(message, type: [.Mentions, .Hashtags], context: chatInteraction.interactionContext, color: theme.colors.link, openInfo: chatInteraction.openInfo, hashtag: nil, command: nil)
+                            chatInteraction.detectMentionsAndHashtags(message, color: theme.colors.link)
                             
-                            message.add(link: ChatHistoryLink.peerInfo(link: "", peerId: memberId, action: nil, openChat: false, postId: nil, callback: chatInteraction.openInfo), for: message.string.nsstring.range(of: memberPeer.displayTitle))
+                            message.add(link: chatInteraction.peerInfoLink(peerId: memberId, openChat: false), for: message.string.nsstring.range(of: memberPeer.displayTitle))
                             self.contentMessageItem = ServiceEventLogMessageContentItem(peer: peer, chatInteraction: chatInteraction, name: ChannelEventLogCaption(contentName, lineLimit: 1), date: ChannelEventLogCaption(date), content: ChannelEventLogCaption(message))
                             
                         }
@@ -614,7 +613,13 @@ class ServiceEventLogItem: HostedRowItem {
                     serviceInfo = ServiceTextInfo(text: L.eventLog.serviceEditedMessage(markdownValues.insert(peer.displayTitle)), firstLink: peerLink, secondLink: nil)
                 }
             case let .sendMessage(new):
-                if let media = new.extendedMedia as? TelegramMediaAction {
+                let sendMedia: Media?
+                if let invoice = new.media.first as? TelegramMediaInvoice, case let .full(media) = invoice.extendedMedia {
+                    sendMedia = media
+                } else {
+                    sendMedia = new.media.first
+                }
+                if let media = sendMedia as? TelegramMediaAction {
                     switch media.action {
                     case let .groupPhoneCall(_, _, _, duration):
                         if let duration = duration {
@@ -686,9 +691,9 @@ class ServiceEventLogItem: HostedRowItem {
                                 }
                             }
                             message.addAttribute(NSAttributedString.Key.font, value: NSFont.italic(.text), range: message.range)
-                            ChatHistoryLink.detectLinks(message, type: [.Mentions, .Hashtags], context: chatInteraction.interactionContext, color: theme.colors.link, openInfo: chatInteraction.openInfo, hashtag: nil, command: nil)
+                            chatInteraction.detectMentionsAndHashtags(message, color: theme.colors.link)
                             
-                            message.add(link: ChatHistoryLink.peerInfo(link: "", peerId: memberId, action: nil, openChat: false, postId: nil, callback: chatInteraction.openInfo), for: message.string.nsstring.range(of: memberPeer.displayTitle))
+                            message.add(link: chatInteraction.peerInfoLink(peerId: memberId, openChat: false), for: message.string.nsstring.range(of: memberPeer.displayTitle))
                             self.contentMessageItem = ServiceEventLogMessageContentItem(peer: peer, chatInteraction: chatInteraction, name: ChannelEventLogCaption(contentName, lineLimit: 1), date: ChannelEventLogCaption(date), content: ChannelEventLogCaption(message))
                             
                         }
@@ -768,7 +773,7 @@ class ServiceEventLogItem: HostedRowItem {
                 serviceInfo = ServiceTextInfo(text: text, firstLink: peerLink, secondLink: nil)
             case let .groupCallUpdateParticipantMuteStatus(peerId, isMuted):
                 if let secondary = entry.peers[peerId] {
-                    let secondaryLink = (range: secondary.displayTitle, link: ChatHistoryLink.peerInfo(link: "", peerId: secondary.id, action:nil, openChat: true, postId: nil, callback: chatInteraction.openInfo))
+                    let secondaryLink = (range: secondary.displayTitle, link: chatInteraction.peerInfoLink(peerId: secondary.id, openChat: true))
                     let text: String
                     if isMuted {
                         text = L.channel.adminLogMutedParticipant(markdownValues.insert(peer.displayTitle), markdownValues.insert(secondary.displayTitle))
@@ -813,7 +818,7 @@ class ServiceEventLogItem: HostedRowItem {
             case let  .participantJoinByRequest(invite, peerId):
                 
                 if let secondary = entry.peers[peerId], let inviteLink = exportedInvitationLink(invite) {
-                    let secondaryLink = (range: secondary.displayTitle, link: ChatHistoryLink.peerInfo(link: "", peerId: secondary.id, action:nil, openChat: true, postId: nil, callback: chatInteraction.openInfo))
+                    let secondaryLink = (range: secondary.displayTitle, link: chatInteraction.peerInfoLink(peerId: secondary.id, openChat: true))
                     let text = L.channel.adminLogJoinedViaRequest(markdownValues.insert(peer.displayTitle), markdownValues.insert(inviteLink.replacingOccurrences(of: "https://", with: "")), markdownValues.insert(secondary.displayTitle))
                     serviceInfo = ServiceTextInfo(text: text, firstLink: peerLink, secondLink: secondaryLink)
                 }
@@ -889,8 +894,8 @@ class ServiceEventLogItem: HostedRowItem {
                     let rank = newRank.isEmpty ? L.chat.adminBadge : newRank
                     _ = message.append(string: L.channel.eventLogMessageRankName(memberPeer.addressName != nil ? "(@\(memberPeer.addressName!))" : "", rank), color: theme.colors.text)
                     message.addAttribute(NSAttributedString.Key.font, value: NSFont.italic(.text), range: message.range)
-                    ChatHistoryLink.detectLinks(message, type: [.Mentions, .Hashtags], context: chatInteraction.interactionContext, color: theme.colors.link, openInfo: chatInteraction.openInfo, hashtag: nil, command: nil)
-                    message.add(link: ChatHistoryLink.peerInfo(link: "", peerId: peerId, action: nil, openChat: false, postId: nil, callback: chatInteraction.openInfo), for: message.string.nsstring.range(of: memberPeer.displayTitle))
+                    chatInteraction.detectMentionsAndHashtags(message, color: theme.colors.link)
+                    message.add(link: chatInteraction.peerInfoLink(peerId: peerId, openChat: false), for: message.string.nsstring.range(of: memberPeer.displayTitle))
                     self.contentMessageItem = ServiceEventLogMessageContentItem(peer: peer, chatInteraction: chatInteraction, name: ChannelEventLogCaption(contentName, lineLimit: 1), date: ChannelEventLogCaption(date), content: ChannelEventLogCaption(message))
                 }
             default:
@@ -922,11 +927,11 @@ class ServiceEventLogItem: HostedRowItem {
     
                 let newContentAttributed = NSMutableAttributedString()
                 _ = newContentAttributed.append(string: changedInfo.new, color: theme.colors.text, font: .normal(.text))
-                ChatHistoryLink.detectLinks(newContentAttributed, type: [.Mentions, .Hashtags], context: chatInteraction.interactionContext, color: theme.colors.link, openInfo: chatInteraction.openInfo, hashtag: nil, command: nil)
+                chatInteraction.detectMentionsAndHashtags(newContentAttributed, color: theme.colors.link)
                 
                 let prevContentAttributed = NSMutableAttributedString()
                 _ = prevContentAttributed.append(string: changedInfo.prev, color: theme.colors.text, font: .normal(12.5))
-                ChatHistoryLink.detectLinks(prevContentAttributed, type: [.Mentions, .Hashtags], context: chatInteraction.interactionContext, color: theme.colors.link, openInfo: chatInteraction.openInfo, hashtag: nil, command: nil)
+                chatInteraction.detectMentionsAndHashtags(prevContentAttributed, color: theme.colors.link)
                 
                 let panel:ServiceEventLogMessagePanel?
                 if let _ = changedInfo.panelText {
@@ -1014,13 +1019,14 @@ class ServiceEventLogItem: HostedRowItem {
 }
 
 extension ServiceEventLogItem {
-    func compactItem(_ size: NSSize) -> ChatCompactEventLogServiceItem {
+    func compactItem(_ size: NSSize) -> HostedRowItem {
         let block = contentMessageItem.map {
-            ChatCompactEventLogServiceItem.Block(peer: $0.peer, name: $0.name.compactLayout(), date: $0.date.compactLayout(), content: $0.content.compactLayout(),
-                                                  panel: $0.panel.map { ($0.header.compactLayout(), $0.content.compactLayout()) })
+            ChatEventLogCompactServiceBlock(peer: $0.peer, name: $0.name.compactLayout(), date: $0.date.compactLayout(), content: $0.content.compactLayout(),
+                                            panel: $0.panel.map { ($0.header.compactLayout(), $0.content.compactLayout()) })
         }
-        return ChatCompactEventLogServiceItem(size, stableId: stableId, interaction: chatInteraction, text: textLayout.compactLayout(), block: block, image: image,
-                                              imageArguments: imageArguments, accessibilityLabel: accessibilityLabel, menu: { self.moderationMenuItems() })
+        let input = ChatEventLogCompactServiceInput(size: size, stableId: stableId, interaction: chatInteraction, text: textLayout.compactLayout(), block: block, image: image,
+                                                    imageArguments: imageArguments, accessibilityLabel: accessibilityLabel, menu: { self.moderationMenuItems() })
+        return (AppActions.perform(.chatMakeCompactEventLogServiceItem, chatInteraction.interactionContext, input) as? HostedRowItem) ?? self
     }
 }
 
@@ -1087,7 +1093,7 @@ private class ServiceEventLogRowView : HostedRowView {
                     self.addSubview(imageView!)
                 }
                 
-                imageView?.setSignal(chatMessagePhoto(account: item.chatInteraction.interactionContext.account, imageReference: ImageMediaReference.standalone(media: image), toRepresentationSize:NSMakeSize(100,100), scale: backingScaleFactor))
+                imageView?.setSignal(ChannelAdminUIHooks.shared.chatMessagePhoto(item.chatInteraction.interactionContext.account, ImageMediaReference.standalone(media: image), NSMakeSize(100, 100), backingScaleFactor))
             } else {
                 imageView?.removeFromSuperview()
                 imageView = nil
@@ -1104,6 +1110,19 @@ private class ServiceEventLogRowView : HostedRowView {
     }
     
     
+}
+
+private func eventLogPeerNameColor(_ index: Int) -> NSColor {
+    let colors = [
+        theme.colors.groupPeerNameRed,
+        theme.colors.groupPeerNameOrange,
+        theme.colors.groupPeerNameViolet,
+        theme.colors.groupPeerNameGreen,
+        theme.colors.groupPeerNameCyan,
+        theme.colors.groupPeerNameLightBlue,
+        theme.colors.groupPeerNameBlue,
+    ]
+    return colors[index]
 }
 
 private func exportedInvitationLink(_ invite: ExportedInvitation) -> String? {

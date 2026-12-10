@@ -90,7 +90,7 @@ func playerControlsHidden() = data.controlsHidden && data.hasMainVideo && data.n
 func controlsAutoHidden() = playerControlsHidden() && isFullScreenView() && data.controlsTooltip == ""
 func hasVideoButtons() = data.mode == "video" && !data.isStream
 func participantWidth() = min(width - 40, 600)
-func participantBottom() = data.mode == "voice" && !data.hasMainVideo ? 217 : 126
+func participantBottom() = 126
 func narrowParticipantBottom(captionsVisible) = captionsVisible ? max(participantBottom(), height - captionExclusionTop()) : participantBottom()
 func participantRowsHeight() = (data.hasVerticalPeers ? sum(data.members, p => p.isVertical ? 120 : 48) : count(data.members) * 48) + (data.canInvite ? (data.isConference ? 84 : 42) : 0)
 func scrollsNarrowVideo() = !data.isConference && data.hasMultipleUnpinnedVideos && data.videoAreaHeight > 280 && participantRowsHeight() + data.videoAreaHeight >= height - 180
@@ -477,7 +477,7 @@ component VideoTile(t) {
             ZStack(alignment: .center) {
                 VStack(spacing: 0, alignment: .center) {
                     Spacer()
-                    Text(l10n("VoiceChat.Sharing.Placeholder")).font(size: 13, weight: "medium").color("white").textAlign(.center).padding(h: 20, bottom: 5)
+                    Text(l10n("VoiceChat.Sharing.Placeholder")).font(size: 13, weight: "medium").color("white").textAlign(.center).padding(h: pageInset, bottom: 5)
                 }.frame(height: t.h / 2).offset(y: -t.h / 4).fillWidth()
                 VStack(spacing: 0, alignment: .center) {
                     TextButton(title: l10n("VoiceChat.Sharing.Stop"), size: 13, weight: "medium", color: "white", padH: 25, padV: 5, scale: 1.03)
@@ -551,7 +551,7 @@ component VideoArea() {
                 VStack(spacing: 10, alignment: .center) {
                     Spacer()
                     Image("gc.videoLimit").accessibility(role: "none")
-                    Text(l10n("VoiceChat.Tooltip.Error.VideoUnavailable", data.videoLimit)).font(size: 13, weight: "medium").color("white").textAlign(.center).padding(h: 20)
+                    Text(l10n("VoiceChat.Tooltip.Error.VideoUnavailable", data.videoLimit)).font(size: 13, weight: "medium").color("white").textAlign(.center).padding(h: pageInset)
                     Spacer()
                 }.backdrop(material: "window", tint: "#00000099").fillWidth().fillHeight()
             }.fillWidth().fillHeight().cornerRadius(10).clip().id("video-limit-placeholder")
@@ -561,6 +561,22 @@ component VideoArea() {
             }
         }
     }.fillWidth().fillHeight().cornerRadius(10, curve: "continuous").clip().id("video-area")
+}
+
+func stagedVideoTile() = any(data.videoTiles, t => t.isPinned || t.isFocused)
+func videoGridHeight() = reduce(data.videoTiles, 0, (m, t) => max(m, t.y + t.h))
+func scrollsFullscreenVideo() = !data.videoLimitPlaceholder && !stagedVideoTile() && videoGridHeight() > data.videoAreaHeight + 1
+
+component FullscreenVideoArea() {
+    if scrollsFullscreenVideo() {
+        ScrollView {
+            ZStack(alignment: .topLeading) {
+                VideoArea()
+            }.frame(height: videoGridHeight()).fillWidth()
+        }.fillWidth().fillHeight().cornerRadius(10, curve: "continuous").clip().id("video-scroll")
+    } else {
+        VideoArea()
+    }
 }
 
 component InviteRow(id, icon, title, drawLine = true) {
@@ -1001,7 +1017,7 @@ ZStack(alignment: .topLeading) {
             } else if fullscreenVideo {
                 HStack(spacing: 5, alignment: .top) {
                     ZStack(alignment: .top) {
-                        VideoArea()
+                        FullscreenVideoArea()
                         if data.isConference && !showSidebar && !data.showConferenceKey {
                             ConferenceKeyPill(compact: false)
                                 .offset(y: -2)

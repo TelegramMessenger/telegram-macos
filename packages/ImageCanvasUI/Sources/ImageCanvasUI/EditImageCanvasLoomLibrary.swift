@@ -11,7 +11,7 @@ import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
-import TelegramMedia
+import LottiePlayer
 import TelegramTheme
 import TextRecognizing
 import TGUIKit

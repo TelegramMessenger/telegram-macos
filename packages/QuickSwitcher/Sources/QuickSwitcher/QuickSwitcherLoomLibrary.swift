@@ -3,7 +3,6 @@ import TGUIKit
 import Postbox
 import TelegramCore
 import SwiftSignalKit
-import HiddenChats
 import TelegramContext
 import TelegramUtils
 import FoundationUtils
@@ -11,7 +10,7 @@ import Localization
 import InAppSettings
 import Strings
 import ShortPeerRow
-import PremiumStatusUI
+import HiddenChatHooks
 import InputDataUI
 import LoomCore
 import LoomUI
@@ -124,8 +123,8 @@ enum QuickSwitcherLoomLibrary {
                     images.avatars(for: account).update([peer])
                     let id = String(peer.id.toInt64())
                     let lookSaved = saved && peer.id == account.peerId
-                    let markWidth = lookSaved ? nil : PremiumStatusControl.controlSize(peer, false, left: false)?.width
-                    let leftMark = !lookSaved && PremiumStatusControl.hasControl(peer, left: true)
+                    let markWidth = lookSaved ? nil : peerStatusControlSize(peer, left: false)?.width
+                    let leftMark = !lookSaved && hasPeerStatusControl(peer, left: true)
                     return .record([
                         "kind": "peer",
                         "id": .string(String(target.toInt64())),
@@ -144,6 +143,22 @@ enum QuickSwitcherLoomLibrary {
                 }
             }),
         ])
+    }
+
+    private static func hasPeerStatusControl(_ peer: Peer, left: Bool) -> Bool {
+        (peer.isVerified || peer.isScam || peer.isFake || peer.isPremium || peer.emojiStatus != nil) && !left || (left && peer.verificationIconFileId != nil)
+    }
+
+    private static func peerStatusControlSize(_ peer: Peer, left: Bool) -> NSSize? {
+        guard hasPeerStatusControl(peer, left: left) else { return nil }
+        var addition: NSSize = .zero
+        if peer.isScam || peer.isFake {
+            addition.width += 20
+        }
+        if peer.isVerified && peer.emojiStatus != nil, !left {
+            addition.width += 18
+        }
+        return NSMakeSize(16 + addition.width, 16 + addition.height)
     }
 
     private static func topicRecord(_ topic: Topic, account: Account, images: QuickSwitcherImages, stickers: LoomStickerFiles?) -> Value {
@@ -187,7 +202,7 @@ enum QuickSwitcherLoomLibrary {
 
     private static func quickEntries(context: any AccountContextProtocol, recentlyUsed: [PeerId], query: String) -> Signal<[Entry], NoError> {
         let account = context.account
-        return HiddenChatsContext.context(for: account).visibility |> mapToSignal { hiddenChats -> Signal<[Entry], NoError> in
+        return FeatureHiddenChatsHooks.context(for: account).visibility |> mapToSignal { hiddenChats -> Signal<[Entry], NoError> in
             if query.isEmpty {
                 return combineLatest(context.engine.peers.recentPeers() |> take(1), account.postbox.multiplePeersView(recentlyUsed) |> take(1))
                     |> deliverOn(prepareQueue)

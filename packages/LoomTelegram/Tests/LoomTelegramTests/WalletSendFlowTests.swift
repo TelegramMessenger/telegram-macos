@@ -35,10 +35,17 @@ final class WalletSendFlowTests: XCTestCase {
         var menuItems: [Value] = []
     }
 
-    private func sendSource() throws -> String {
+    private func sendSource() throws -> URL {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0..<4 { root.deleteLastPathComponent() }
-        return try String(contentsOf: root.appendingPathComponent("WalletUI/Sources/WalletUI/Loom/wallet.send.loom"), encoding: .utf8)
+        return root.appendingPathComponent("WalletUI/Sources/WalletUI/Loom/wallet.send.loom")
+    }
+
+    private func compileScreen(libraries: LoomLibraries, trust: LoomTrust = .app) throws -> Document {
+        let file = try sendSource().standardizedFileURL.resolvingSymlinksInPath()
+        return try LoomCompiler.compile(String(contentsOf: file, encoding: .utf8), prelude: LoomPrelude.telegram,
+                                        libraries: libraries, trust: trust, modules: LoomScreenBuild.moduleFiles(root: file.deletingLastPathComponent()),
+                                        sourceID: file.path)
     }
 
     private func commentSource() throws -> String {
@@ -160,6 +167,15 @@ final class WalletSendFlowTests: XCTestCase {
             stubs.update = update
             return {}
         }
+        libraries.implement("walletStaking.formatAmount") { args in .string(args.first?.text ?? "") }
+        for name in ["setAll", "submit", "help"] {
+            libraries.implementAction("walletStaking." + name) { args, _ in
+                stubs.calls.append(([name] + args.map(\.text)).joined(separator: " "))
+            }
+        }
+        libraries.implementAction("wallet.alert") { args, _ in
+            stubs.calls.append((["alert"] + args.map(\.text)).joined(separator: " "))
+        }
         libraries.implement("walletSend.filterComment") { args in
             .string(String(args[0].text.prefix(10)))
         }
@@ -177,7 +193,7 @@ final class WalletSendFlowTests: XCTestCase {
                 stubs.menuItems = items
             }
         }
-        let document = try Document(data: LoomCompiler.compile(try sendSource(), prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
+        let document = try Document(data: compileScreen(libraries: libraries, trust: .app).encoded())
         XCTAssertEqual(document.meta["width"], .int(360))
         XCTAssertEqual(document.meta["modalBackground"], .string("card"))
         XCTAssertEqual(document.meta["buttonState"], .string("button"))
@@ -213,6 +229,97 @@ final class WalletSendFlowTests: XCTestCase {
         _ = runtime.flush()
     }
 
+    private func stakingPool(halted: Bool = false, depositsClosed: Bool = false) -> Value {
+        .record([
+            "balance": .int(20_000_000_000), "depositReserve": .int(1_000_000_000), "separator": ".",
+            "info": .record(["staked": .int(12_000_000_000), "available": .int(3_000_000_000),
+                             "apr": .double(0.042), "halted": .bool(halted), "depositsClosed": .bool(depositsClosed), "closesAt": .int(1800000000)])
+        ])
+    }
+
+    func testStakeAllReservesGasAndAnEditedAmountClearsAll() throws {
+        let stubs = Stubs()
+        let runtime = try makeSendRuntime(stubs)
+        runtime.set("stakingMode", "stake")
+        runtime.set("staking", stakingPool())
+        try tap(runtime, "stakingAll")
+        XCTAssertEqual(stubs.calls.last, "setAll 18940000000")
+        XCTAssertEqual(runtime.value(of: "stakingAll"), .bool(true))
+        XCTAssertTrue(runtime.handle("input", ["amount", "5"]))
+        XCTAssertEqual(runtime.value(of: "stakingAll"), .bool(false))
+
+        XCTAssertTrue(runtime.handle("primary"))
+        XCTAssertEqual(stubs.calls.last, "submit false 5000000000 false stakingResult")
+        XCTAssertEqual(runtime.value(of: "stakingBusy"), .bool(true))
+        XCTAssertTrue(runtime.handle("primary"))
+        XCTAssertEqual(stubs.calls.filter { $0.hasPrefix("submit") }.count, 1)
+        XCTAssertTrue(runtime.handle("stakingResult", ["insufficient", .int(6_000_000_000)]))
+        XCTAssertEqual(runtime.value(of: "stakingBusy"), .bool(false))
+        XCTAssertTrue(stubs.calls.last?.hasPrefix("alert") == true)
+    }
+
+    func testStakingRespectsClosedDepositsAndUnstakingRespectsAHaltedPool() throws {
+        let stubs = Stubs()
+        let runtime = try makeSendRuntime(stubs)
+        runtime.set("stakingMode", "stake")
+        runtime.set("staking", stakingPool(depositsClosed: true))
+        let submit = try XCTUnwrap(element(runtime, "stakingSubmit"))
+        XCTAssertTrue(submit.style.disabled)
+        XCTAssertTrue(runtime.handle("primary"))
+        XCTAssertTrue(stubs.calls.isEmpty)
+
+        runtime.set("stakingMode", "unstake")
+        XCTAssertFalse(try XCTUnwrap(element(runtime, "stakingSubmit")).style.disabled)
+        try tap(runtime, "stakingAll")
+        XCTAssertEqual(stubs.calls.last, "setAll 12000000000")
+        runtime.set("staking", stakingPool(halted: true))
+        XCTAssertTrue(try XCTUnwrap(element(runtime, "stakingSubmit")).style.disabled)
+        XCTAssertTrue(runtime.handle("primary"))
+        XCTAssertFalse(stubs.calls.contains { $0.hasPrefix("submit") })
+    }
+
+    func testStakingAndSendShareFooterInsetsAndAmountControl() throws {
+        let send = try makeSendRuntime(Stubs())
+        let size = CGSize(width: 360, height: 420)
+        let layout = LayoutEngine(measurer: FixedMeasurer())
+        func buttonFrame(_ id: String, in runtime: LoomRuntime) throws -> CGRect {
+            let button = try XCTUnwrap(element(runtime, id))
+            layout.layout(runtime.root, in: size)
+            var frame = button.frame
+            var parent = button.parent
+            while let ancestor = parent {
+                frame.origin.x += ancestor.frame.minX
+                frame.origin.y += ancestor.frame.minY
+                parent = ancestor.parent
+            }
+            return frame
+        }
+
+        let sendFrame = try buttonFrame("sendButton", in: send)
+        XCTAssertEqual(sendFrame, CGRect(x: 20, y: 360, width: 320, height: 40))
+        let sendAmount = try XCTUnwrap(element(send, "amount"))
+        for (mode, title) in [("stake", "StakeGrams"), ("unstake", "UnstakeGrams")] {
+            let stubs = Stubs()
+            let form = try makeSendRuntime(stubs)
+            form.set("stakingMode", .string(mode))
+            form.set("staking", stakingPool())
+            XCTAssertTrue(form.handle("appear"))
+            XCTAssertTrue(form.handle("willAppear"))
+            XCTAssertEqual(stubs.calls, ["presentForm"])
+            XCTAssertEqual(form.document.meta["closeButton"], .bool(true))
+            XCTAssertEqual(form.value(of: "headerTitle"), .string("Wallet.Staking." + title))
+            guard case let .record(more)? = form.value(of: "more") else {
+                XCTFail("Missing staking header controls")
+                continue
+            }
+            XCTAssertEqual(more["hidden"], .bool(true))
+            XCTAssertEqual(element(form, "amount")?.style.image, sendAmount.style.image)
+            XCTAssertEqual(try buttonFrame("stakingSubmit", in: form), sendFrame)
+            try tap(form, "stakingAll")
+            XCTAssertEqual(try buttonFrame("stakingSubmit", in: form), sendFrame)
+        }
+    }
+
     func testRecipientAndRatePillAndSubmitActions() throws {
         let stubs = Stubs()
         let runtime = try makeSendRuntime(stubs)
@@ -238,6 +345,8 @@ final class WalletSendFlowTests: XCTestCase {
     func testWalletControlsKeepBetaSlotsAndOpeningLifecycle() throws {
         let stubs = Stubs()
         let runtime = try makeSendRuntime(stubs)
+        XCTAssertTrue(runtime.handle("appear"))
+        XCTAssertEqual(runtime.value(of: "headerTitle"), .null)
         let amountSlot = try XCTUnwrap(element(runtime, "amount"))
         XCTAssertEqual(amountSlot.kind, .media)
         XCTAssertEqual(amountSlot.style.image, "walletSend:amount")
@@ -264,6 +373,7 @@ final class WalletSendFlowTests: XCTestCase {
         runtime.perform(action: try XCTUnwrap(amount.style.onTap), on: amount)
         XCTAssertTrue(runtime.handle("willAppear"))
         XCTAssertTrue(runtime.handle("willDisappear"))
+        _ = runtime.handle("done")
         XCTAssertEqual(stubs.calls, ["updateAmount 0.12", "submit", "presentForm", "dismissForm"])
     }
 

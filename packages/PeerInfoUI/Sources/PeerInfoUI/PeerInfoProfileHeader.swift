@@ -1,29 +1,20 @@
 import ImageDecodeXPC
 import Cocoa
 import Accelerate
-import ComponentsUI
 import HostedRows
 import TGUIKit
-import UniqueGiftBackground
-import AvatarEditorUI
 import Postbox
 import SwiftSignalKit
 import TelegramCore
 import ColorPalette
 import TelegramMedia
-import TelegramMediaUtils
+import TelegramMediaImages
 import AlertsUI
-import AudioPlayerCore
 import AvatarUI
-import ChatListUI
-import EntertainmentUI
-import GalleryUI
 import InAppSettings
 import LocalAnimations
 import Localization
-import PremiumStatusUI
-import PremiumUI
-import StarsUI
+import PremiumStatusViews
 import TelegramContext
 import InlineStickers
 import TelegramTheme
@@ -165,7 +156,7 @@ private func actionItems<Context: AccountContextProtocol>(item: PeerInfoProfileH
                     if copyProtectionEnabled {
                         if !arguments.context.isPremium {
                             showModalText(for: arguments.context.window, text: L.peerInfo.copyProtectionRequiresPremium, button: L.alert.learnMore, callback: { _ in
-                                prem(with: PremiumBoardingController(context: arguments.context, source: .noforwards, openFeatures: true), for: arguments.context.window)
+                                PeerInfoUIHooks.shared.showPremiumBoarding(arguments.context, .noforwards, true, nil)
                             })
                             return
                         }
@@ -181,7 +172,7 @@ private func actionItems<Context: AccountContextProtocol>(item: PeerInfoProfileH
                         if FastSettings.disableSharingModalShownCountAndIncrement() >= 3 && arguments.context.isPremium {
                             if !arguments.context.isPremium {
                                 showModalText(for: arguments.context.window, text: L.peerInfo.copyProtectionRequiresPremium, button: L.alert.learnMore, callback: { _ in
-                                    prem(with: PremiumBoardingController(context: arguments.context, source: .noforwards, openFeatures: true), for: arguments.context.window)
+                                    PeerInfoUIHooks.shared.showPremiumBoarding(arguments.context, .noforwards, true, nil)
                                 })
                                 return
                             }
@@ -518,7 +509,7 @@ private func actionItems<Context: AccountContextProtocol>(item: PeerInfoProfileH
 
 class PeerInfoProfileHeader<Context: AccountContextProtocol>: PeerInfoRowItem, PeerInfoPageHeaderRow {
     var usesCompactDetachedHeader: Bool {
-        return context.isExternal && !editing && scrollHost?.peerInfoHostView.window?.styleMask.contains(.fullScreen) != true && DetachedWindowHeaderLayout.usesCompactLayout(width: width)
+        return context.isExternal && !editing && scrollHost?.peerInfoHostView.window?.styleMask.contains(.fullScreen) != true && PeerInfoUIHooks.shared.detachedWindowUsesCompactLayout(width)
     }
 
     override var inset: NSEdgeInsets {
@@ -591,7 +582,7 @@ class PeerInfoProfileHeader<Context: AccountContextProtocol>: PeerInfoRowItem, P
         let bodyWidth = viewType == .legacy ? width : blockWidth
         let count = items.count
         let topicInset = ActionItem.actionItemInsetWidth(isColorfull: nameColor != nil)
-        let sideInset = usesCompactDetachedHeader ? DetachedWindowHeaderLayout.sideInset * 2 : 14
+        let sideInset = usesCompactDetachedHeader ? PeerInfoUIHooks.shared.detachedWindowSideInset * 2 : 14
         let topicWidth = (blockWidth - sideInset - inset.left - inset.right - topicInset * CGFloat(max(0, count - 1))) / CGFloat(max(1, count))
         let profileRow = PeerInfoLoomActionsLayout.profileRow(bandWidth: profileBandWidth, count: count)
         let columnWidth = profile ? profileRow.columnWidth : max(1, usesCompactDetachedHeader ? topicWidth : min(170, topicWidth))
@@ -1098,7 +1089,7 @@ class PeerInfoProfileHeader<Context: AccountContextProtocol>: PeerInfoRowItem, P
     
     func showStatusUnlocker() {
         if let peer = peer {
-            if let controller = PremiumShowStatusController(context: context, peer: .init(peer), source: .status) {
+            if let controller = PeerInfoUIHooks.shared.makePremiumShowStatusController(context, .init(peer)) {
                 showModal(with: controller, for: context.window)
             }
         }
@@ -1121,13 +1112,7 @@ class PeerInfoProfileHeader<Context: AccountContextProtocol>: PeerInfoRowItem, P
             return
         }
         
-        let controller = APProfileSavedController(context: context, peer: peer, profileMusicContext: profileSavedMusic, selectedFile: musicFile, baseRate: FastSettings.playingMusicRate, volume: FastSettings.volumeRate)
-        
-        PeerInfoUIHooks.shared.showInlineAudioPlayer(controller, context)
-
-        controller.start()
-        
-        PeerInfoUIHooks.shared.showProfileMusicPlayerList(context, peer, musicFile, savedMusic, profileSavedMusic)
+        PeerInfoUIHooks.shared.startProfileMusic(context, peer, profileSavedMusic, musicFile, savedMusic)
         
     }
 
@@ -1226,7 +1211,7 @@ class PeerInfoProfileHeader<Context: AccountContextProtocol>: PeerInfoRowItem, P
     
     func openNavigationTopics() {
         if let peer = peer, isTopic {
-            ForumUI.open(peer.id, addition: true, context: context)
+            PeerInfoUIHooks.shared.openForum(peer.id, true, context)
         }
     }
     
@@ -1453,7 +1438,7 @@ private final class NameBadges {
                     case let .starGift(_, _, _, slug, _, _, _, _, _):
                         AppActions.perform(.peerInfoExecuteNftLink, item.context, (item.context.meUrlDisplayPrefix + "nft/\(slug)", slug))
                     default:
-                        prem(with: PremiumBoardingController(context: context, source: .profile(peerId)), for: context.window)
+                        PeerInfoUIHooks.shared.showPremiumBoarding(context, .profile(peerId), false, nil)
                     }
                 } else {
                     let attr = parseMarkdownIntoAttributedString(stateText, attributes: MarkdownAttributes(body: MarkdownAttributeSet(font: .normal(.text), textColor: .white), bold: MarkdownAttributeSet(font: .bold(.text), textColor: .white), link: MarkdownAttributeSet(font: .normal(.text), textColor: nightAccentPalette.link), linkAttribute: { contents in
@@ -1462,7 +1447,7 @@ private final class NameBadges {
                     if !context.premiumIsBlocked {
                         let processLink: (String) -> Void = { content in
                             if content == "premium" {
-                                prem(with: PremiumBoardingController(context: context, source: .profile(peerId)), for: context.window)
+                                PeerInfoUIHooks.shared.showPremiumBoarding(context, .profile(peerId), false, nil)
                             }
                         }
                         let interactions = TextViewInteractions(processURL: { content in
@@ -2535,7 +2520,7 @@ final class SpawnGiftsView: View {
             avatarRim?.updateRim(frame: rimFrame.offsetBy(dx: -avatarFrame.minX, dy: -avatarFrame.minY), radius: avatarFrame.width / 2, scale: backingScale, lights: lights)
         }
         if let parent {
-            musicLighting?(night, parent.convert(avatarFrame, from: self), pulse, clubLights)
+            musicLighting?(night, parent.convert(avatarFrame, from: self), music.lightingPulse, clubLights)
         }
         let validIds = Set(moments.map(\.id))
         for id in Set(layers.keys).subtracting(validIds) {
@@ -2551,33 +2536,7 @@ final class SpawnGiftsView: View {
     private func openGift(_ iconLayer: GiftIconLayer) {
         guard let context, let peer, let window = window as? Window, let unique = iconLayer.gift.gift.unique else { return }
         let gift = iconLayer.gift
-        let purpose = Star_TransactionPurpose.starGift(
-            gift: gift.gift,
-            convertStars: gift.convertStars,
-            text: gift.text,
-            entities: gift.entities,
-            nameHidden: gift.nameHidden,
-            savedToProfile: gift.savedToProfile,
-            converted: false,
-            fromProfile: true,
-            upgraded: false,
-            prepaidUpgradeHash: gift.prepaidUpgradeHash,
-            transferStars: gift.transferStars,
-            canExportDate: gift.canExportDate,
-            reference: gift.reference,
-            sender: gift.fromPeer,
-            saverId: nil,
-            canTransferDate: gift.canTransferDate,
-            canResaleDate: gift.canResaleDate,
-            dropOriginalDetailsStars: gift.dropOriginalDetailsStars,
-            canUpgrade: gift.canUpgrade,
-            number: gift.number,
-            isRefunded: gift.isRefunded,
-            canCraftAt: gift.canCraftAt,
-            craftChancePermille: unique.craftChancePermille,
-            upgradeStars: gift.upgradeStars
-        )
-        if let controller = StarGift_Nft_Controller(context: context, gift: gift.gift, source: .quickLook(peer, unique), purpose: purpose, giftsContext: self.giftsContext, pinnedInfo: gift.reference.flatMap { .init(pinnedInfo: gift.pinnedToTop, reference: $0) }) {
+        if let controller = PeerInfoUIHooks.shared.makeStarGiftNftController(context, peer, unique, gift, self.giftsContext) {
             showModal(with: controller, for: window, morphSource: { [weak self, weak iconLayer] in
                 guard let iconLayer else { return nil }
                 return self?.giftMorphSource.resolve(gift: iconLayer, id: unique.slug)
@@ -2636,8 +2595,7 @@ private final class PeerInfoProfileMediaView<Context: AccountContextProtocol> : 
 
     
     private var emojiSpawn: PeerInfoSpawnEmojiView?
-    private var uniqueBackground: UniqueGiftBackgroundView?
-    private var uniqueBackgroundContent: UniqueGiftBackgroundContent?
+    private var uniqueBackground: (any PeerInfoUniqueGiftBackgroundHost)?
     private let spawnGiftsView: SpawnGiftsView = .init(frame: .zero)
     private let storyLoading = PeerInfoHeadRingLoading()
     private var liveBadgeView: ImageView?
@@ -2712,7 +2670,7 @@ private final class PeerInfoProfileMediaView<Context: AccountContextProtocol> : 
                 if let stories = item.stories, !stories.items.isEmpty {
                     item.openPeerStory()
                 } else if let peer = item.peer, peer.largeProfileImage != nil, self?.topicPhotoView == nil {
-                    showPhotosGallery(context: item.context, peerId: peer.id, firstStableId: item.stableId, item.scrollHost, nil)
+                    PeerInfoUIHooks.shared.showPhotosGallery(item.context, peer.id, item.stableId, item.scrollHost)
                 }
             }
         }, for: .Click)
@@ -2723,7 +2681,7 @@ private final class PeerInfoProfileMediaView<Context: AccountContextProtocol> : 
                 menu.addItem(ContextMenuItem(L.peerInfo.contextOpenPhoto, handler: { [weak item] in
                     if let item = item {
                         if let peer = item.peer, let _ = peer.largeProfileImage {
-                            showPhotosGallery(context: item.context, peerId: peer.id, firstStableId: item.stableId, item.scrollHost, nil)
+                            PeerInfoUIHooks.shared.showPhotosGallery(item.context, peer.id, item.stableId, item.scrollHost)
                         }
                     }
                 }, itemImage: MenuAnimation.menu_shared_media.value))
@@ -3274,10 +3232,10 @@ private final class PeerInfoProfileMediaView<Context: AccountContextProtocol> : 
                 photoView.set(arguments: TransformImageArguments(corners: ImageCorners(), imageSize: bounds.size, boundingSize: bounds.size, intrinsicInsets: NSEdgeInsets()))
             }
         }
-        if let uniqueBackground, let content = uniqueBackgroundContent {
-            transition.updateFrame(view: uniqueBackground, frame: geometry.unique)
+        if let uniqueBackground {
+            transition.updateFrame(view: uniqueBackground.view, frame: geometry.unique)
             let avatarCenter = CGPoint(x: geometry.unique.width / 2, y: collapsedPhotoFrame.midY - geometry.unique.minY)
-            uniqueBackground.update(context: item.context, content: content, style: .profile(avatarCenter: avatarCenter, avatarSize: collapsedPhotoFrame.width, defaultHeight: containerView.frame.height, gradientCenter: NSMakePoint(0.5, 0.45)))
+            uniqueBackground.updateProfile(context: item.context, avatarCenter: avatarCenter, avatarSize: collapsedPhotoFrame.width, defaultHeight: containerView.frame.height, gradientCenter: NSMakePoint(0.5, 0.45))
         }
         let storyInset: CGFloat? = item.avatarStoryComponent == nil ? nil : 3
         transition.updateFrame(view: photoView, frame: PeerInfoHeadRingLoomLibrary.photoFrame(legacy: photoViewSize.centered(in: photoSize.bounds), inset: storyInset))
@@ -3432,12 +3390,13 @@ private final class PeerInfoProfileMediaView<Context: AccountContextProtocol> : 
         
 
         ringStory = item.avatarStoryComponent.map { component in
-            PeerInfoHeadRingLoomLibrary.story(component, colors: PeerInfoHeadRingLoomLibrary.colors(
+            PeerInfoHeadRingLoomLibrary.story(
+                component,
                 profile: item.peer?.profileColor.map { item.context.peerNameColors.getProfile($0).filtered(theme.contentFilter) }.map { ($0.main, $0.secondary) },
                 monochrome: component.theme.colors.parent.isMonochrome,
                 accent: component.theme.colors.accent,
                 muted: component.theme.colors.darkGrayText
-            ))
+            )
         }
         updatePhoto(item, animated: animated)
         
@@ -3511,21 +3470,22 @@ private final class PeerInfoProfileMediaView<Context: AccountContextProtocol> : 
         }
         
 
-        let uniqueContent = !item.usesProfileLayout && !item.editing && item.colorfulProfile ? item.peer?.emojiStatus.flatMap(UniqueGiftBackgroundContent.init(emojiStatus:)) : nil
-        if let uniqueContent {
+        let uniqueStatus = !item.usesProfileLayout && !item.editing && item.colorfulProfile ? item.peer?.emojiStatus : nil
+        let hasUniqueContent = uniqueStatus.map(PeerInfoUIHooks.shared.hasUniqueGiftBackground) ?? false
+        if hasUniqueContent, let uniqueStatus {
             if self.uniqueBackground == nil {
-                let current = UniqueGiftBackgroundView(frame: mediaGeometry(item).unique)
-                addSubview(current, positioned: .below, relativeTo: spawnGiftsView)
-                self.uniqueBackground = current
+                if let current = PeerInfoUIHooks.shared.makeUniqueGiftBackground(mediaGeometry(item).unique, uniqueStatus) {
+                    addSubview(current.view, positioned: .below, relativeTo: spawnGiftsView)
+                    self.uniqueBackground = current
+                }
             }
-            self.uniqueBackgroundContent = uniqueContent
-        } else if let view = self.uniqueBackground {
-            performSubviewRemoval(view, animated: animated)
+            self.uniqueBackground?.setEmojiStatus(uniqueStatus)
+        } else if let host = self.uniqueBackground {
+            performSubviewRemoval(host.view, animated: animated)
             self.uniqueBackground = nil
-            self.uniqueBackgroundContent = nil
         }
 
-        if uniqueContent == nil, !item.editing, let emoji = item.peer?.profileBackgroundEmojiId, item.hasBackgroundGradient {
+        if !hasUniqueContent, !item.editing, let emoji = item.peer?.profileBackgroundEmojiId, item.hasBackgroundGradient {
             let current: PeerInfoSpawnEmojiView
             if let view = self.emojiSpawn {
                 current = view
@@ -3675,7 +3635,7 @@ private final class PeerInfoProfileMediaView<Context: AccountContextProtocol> : 
                     if let file = self?.inlineTopicPhotoLayer?.file {
                         let reference = file.emojiReference ?? file.stickerReference
                         if let reference = reference {
-                            if let preview = StickerPackPreviewModalController(context, peerId: nil, references: [.emoji(reference)]) {
+                            if let preview = PeerInfoUIHooks.shared.makeEmojiPackPreviewModalController(context, reference) {
                                 showModal(with: preview, for: context.window)
                             }
                         }
@@ -3683,24 +3643,26 @@ private final class PeerInfoProfileMediaView<Context: AccountContextProtocol> : 
                 }, for: .Click)
             }
                         
-            let current: InlineStickerItemLayer
             if let layer = self.inlineTopicPhotoLayer, layer.file?.fileId.id == threadData.info.icon {
-                current = layer
             } else {
                 if let layer = inlineTopicPhotoLayer {
                     performSublayerRemoval(layer, animated: animated)
                     self.inlineTopicPhotoLayer = nil
                 }
                 let info = threadData.info
+                let current: InlineStickerItemLayer?
                 if let fileId = info.icon {
                     current = .init(account: context.account, inlinePacksContext: context.inlinePacksContext, emoji: .init(fileId: fileId, file: nil, emoji: ""), size: size, playPolicy: .loop)
-                } else {
-                    let file = ForumUI.makeIconFile(title: info.title, iconColor: info.iconColor, isGeneral: item.threadId == 1)
+                } else if let file = PeerInfoUIHooks.shared.makeForumIconFile(info.title, info.iconColor, item.threadId == 1) {
                     current = .init(account: context.account, file: file, size: size, playPolicy: .loop)
+                } else {
+                    current = nil
                 }
-                current.superview = topicView
-                topicView.layer?.addSublayer(current)
-                self.inlineTopicPhotoLayer = current
+                if let current {
+                    current.superview = topicView
+                    topicView.layer?.addSublayer(current)
+                    self.inlineTopicPhotoLayer = current
+                }
             }
         } else {
             if let layer = inlineTopicPhotoLayer {

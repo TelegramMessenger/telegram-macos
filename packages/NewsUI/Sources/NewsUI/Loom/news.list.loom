@@ -3,9 +3,16 @@ import "./news.list.skeleton.loom"
 import "./news.list.chrome.loom"
 import "./news.post.loom"
 
-component NewsFeedback(row) {
+component NewsFeedback(row, drag = nil) {
     let m = row.motion
     let done = row.phase == "done"
+    let undoing = row.cardMatch != nil && !done && drag != nil && drag.key == row.key && drag.progress > 0 ? min(1, drag.progress / 0.2) : 0
+    let restoring = row.post != nil && undoing > 0
+    if restoring {
+        NewsPostExpanded(row: row.post, drag: ["key": row.post.key, "progress": -0.2 * (1 - undoing)])
+            .onSwipeDrag(leading: true, trailing: false) { emit("newsPanelDrag", row.key, phase, progress, velocity, translation) }
+            .id("news_feedback_restore_\(row.key)")
+    } else {
     VStack(spacing: 0) {
         ZStack(alignment: .topLeading) {
             VStack(spacing: 8, alignment: .leading) {
@@ -16,7 +23,13 @@ component NewsFeedback(row) {
                     TextButton(title: row.undo, weight: "medium", padH: 8, padV: 8, scale: 1.03)
                         .offset(y: -2)
                         .id("news_feedback_undo_\(row.key)")
-                        .onTap { newsList.feedback(row.key, "undo") }
+                        .onTap {
+                            if row.post != nil {
+                                emit("newsUndo", row.key)
+                            } else {
+                                newsList.feedback(row.key, "undo")
+                            }
+                        }
                 }.frame(height: 20).fillWidth()
                 for c in row.choices key c.id {
                     HStack(spacing: 0, alignment: .center) {
@@ -32,7 +45,7 @@ component NewsFeedback(row) {
                     }
                         .frame(height: 36).fillWidth()
                         .background("text@0.045").hoverColor("text@0.08").pressColor("text@0.12")
-                        .cornerRadius(10, curve: "continuous").pressScale(1.03)
+                        .cornerRadius(10, curve: "continuous").pressScale(0.98).animation(0.15)
                         .accessibility(c.title, role: "button")
                         .id("news_feedback_\(row.key)_\(c.id)")
                         .onTap {
@@ -45,26 +58,44 @@ component NewsFeedback(row) {
                 .opacity(done ? 0 : 1)
                 .keyframes(opacity: row.doneAt > 0 ? m.out.opacity : [], times: m.out.times, duration: m.out.duration, since: row.doneAt, curve: "linear")
                 .id("news_feedback_asking_\(row.key)")
-            VStack(spacing: 8, alignment: .center) {
-                ZStack(alignment: .topLeading) {
-                    Circle().fill(.green).frame(width: 26, height: 26)
-                    Svg("""<svg viewBox="0 0 26 26" width="26" height="26"><path d="M7.54 13.52 L11.44 17.42 L18.72 9.36" fill="none" stroke="white" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>""").frame(width: 26, height: 26)
-                }.frame(width: 26, height: 26)
-                    .keyframes(scale: row.doneAt > 0 ? m.pop.scale : [], times: m.pop.times, duration: m.pop.duration, since: row.doneAt, curve: "linear")
-                    .id("news_feedback_check_\(row.key)")
-                Text(row.confirmation).font(size: 13, weight: "medium").color(.text, opacity: 0.8).textAlign(.center).lineLimit(2).id("news_feedback_confirmation_\(row.key)")
-            }.pixelCenter().padding(horizontal: 20).frame(height: 132).fillWidth()
-                .opacity(done ? 1 : 0)
-                .keyframes(opacity: row.doneAt > 0 ? m.in.opacity : [], scale: row.doneAt > 0 ? m.in.scale : [], times: m.in.times, duration: m.in.duration, since: row.doneAt, curve: "linear")
-                .accessibility(row.confirmation, role: done ? "staticText" : "none")
-                .id("news_feedback_done_\(row.key)")
-        }.frame(height: 132).fillWidth()
-            .background(.surface).cornerRadius(18, curve: "continuous")
-            .keyframes(opacity: row.appearAt > 0 ? m.appear.opacity : [], scale: row.appearAt > 0 ? m.appear.scale : [], times: m.appear.times, duration: m.appear.duration, since: row.appearAt, delay: m.appearDelay, curve: "linear")
+            if row.slim == true {
+                HStack(spacing: 8, alignment: .center) {
+                    ZStack(alignment: .topLeading) {
+                        Circle().fill(.green).frame(width: 18, height: 18)
+                        Svg("""<svg viewBox="0 0 26 26" width="18" height="18"><path d="M7.54 13.52 L11.44 17.42 L18.72 9.36" fill="none" stroke="white" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>""").frame(width: 18, height: 18)
+                    }.frame(width: 18, height: 18)
+                    Text(row.confirmation).font(size: 13, weight: "medium").color(.text, opacity: 0.8).lineLimit(1).id("news_feedback_confirmation_\(row.key)")
+                    Spacer()
+                }.padding(horizontal: 14).frame(height: 40).fillWidth()
+                    .opacity(done ? 1 : 0)
+                    .keyframes(opacity: row.doneAt > 0 ? m.in.opacity : [], times: m.in.times, duration: m.in.duration, since: row.doneAt, curve: "linear")
+                    .accessibility(row.confirmation, role: done ? "staticText" : "none")
+                    .id("news_feedback_done_\(row.key)")
+            } else {
+                VStack(spacing: 8, alignment: .center) {
+                    ZStack(alignment: .topLeading) {
+                        Circle().fill(.green).frame(width: 26, height: 26)
+                        Svg("""<svg viewBox="0 0 26 26" width="26" height="26"><path d="M7.54 13.52 L11.44 17.42 L18.72 9.36" fill="none" stroke="white" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>""").frame(width: 26, height: 26)
+                    }.frame(width: 26, height: 26)
+                        .keyframes(scale: row.doneAt > 0 ? m.pop.scale : [], times: m.pop.times, duration: m.pop.duration, since: row.doneAt, curve: "linear")
+                        .id("news_feedback_check_\(row.key)")
+                    Text(row.confirmation).font(size: 13, weight: "medium").color(.text, opacity: 0.8).textAlign(.center).lineLimit(2).id("news_feedback_confirmation_\(row.key)")
+                }.pixelCenter().padding(horizontal: 20).frame(height: 132).fillWidth()
+                    .opacity(done ? 1 : 0)
+                    .keyframes(opacity: row.doneAt > 0 ? m.in.opacity : [], scale: row.doneAt > 0 ? m.in.scale : [], times: m.in.times, duration: m.in.duration, since: row.doneAt, curve: "linear")
+                    .accessibility(row.confirmation, role: done ? "staticText" : "none")
+                    .id("news_feedback_done_\(row.key)")
+            }
+        }.frame(height: row.slim == true ? 40 : 132).fillWidth()
+            .background(.surface).cornerRadius(18, curve: "continuous").clip()
+            .keyframes(opacity: row.appearAt > 0 && row.cardMatch == nil ? m.appear.opacity : [], scale: row.appearAt > 0 && row.cardMatch == nil ? m.appear.scale : [], times: m.appear.times, duration: m.appear.duration, since: row.appearAt, delay: m.appearDelay, curve: "linear")
+            .matchedGeometry(row.cardMatch != nil ? row.cardMatch : "news_feedback_card_\(row.key)")
             .id("news_feedback_card_\(row.key)")
     }.padding(horizontal: 8, vertical: 3).fillWidth()
-        .opacity(row.fading ? 0 : 1)
+        .opacity(row.fading ? 0 : 1 - (row.post != nil ? 0 : 0.5 * undoing))
         .keyframes(opacity: row.fadeAt > 0 ? [1, 0] : [], duration: m.fade, since: row.fadeAt, curve: "easeOut")
+        .onSwipeDrag(leading: row.cardMatch != nil && !done, trailing: false) { emit("newsPanelDrag", row.key, phase, progress, velocity, translation) }
+    }
 }
 
 component NewsInterestLabel(c, on, motion) {
@@ -157,7 +188,7 @@ component NewsInterests(row) {
     }.fillWidth()
 }
 
-component NewsFeedScroll(tab, rows, avatars, chrome) {
+component NewsFeedScroll(tab, rows, avatars, chrome, inset = 0, hover = -1, drag = nil) {
     ZStack(alignment: .topLeading) {
         ScrollView {
             List(spacing: 0) {
@@ -173,41 +204,43 @@ component NewsFeedScroll(tab, rows, avatars, chrome) {
                         }.pixelCenter().padding(horizontal: 32, top: 32, bottom: row.action != nil ? 24 : 32).fillWidth().id("news_row_\(row.key)")
                     } else if row.kind == "feedback" {
                         NewsCascade(row: row) {
-                            NewsFeedback(row: row)
+                            NewsFeedback(row: row, drag: drag)
                         }.id("news_row_\(row.key)")
                     } else if row.kind == "interests" {
                         NewsCascade(row: row) {
                             NewsInterests(row: row)
                         }.id("news_row_\(row.key)")
                     } else if row.kind == "post" {
-                        NewsPostRow(row: row)
+                        NewsPostRow(row: row, hover: hover, drag: drag)
                     } else if row.kind == "shimmer" {
                         NewsSkeleton(s: row.skeleton).id("news_row_\(row.key)")
+                    } else if row.kind == "stub" {
+                        ZStack {}.frame(height: row.height).fillWidth().id("news_row_\(row.key)")
                     }
                 }
-            }.fillWidth()
+            }.fillWidth().padding(horizontal: inset)
         }.fillWidth().fillHeight().contentInsets(top: chrome.top, bottom: chrome.bottom).scrollerInsets(top: chrome.top, bottom: chrome.bottom).id("feed\(tab)")
-            .offset(y: chrome.jump.active ? chrome.jump.distance : 0)
-            .animation(mass: 3, stiffness: 1000, damping: 500, springDuration: 0.5, duration: chrome.jump.animated ? 0.5 : 0)
+            .offset(y: chrome.jump.active ? newsJumpDistance(chrome.jump) : 0)
+            .animation(mass: 3, stiffness: 1000, damping: 500, springDuration: 0.5, duration: chrome.jump.active ? 0.5 : 0)
         ZStack(alignment: .topLeading) {
             for a in avatars key a.key {
                 ZStack(alignment: .topLeading) {
                     Image(a.avatar).frame(width: 36, height: 36)
                         .matchedGeometry("news_avatar_\(a.match)").animation(a.morph)
                         .accessibility(a.name, role: "button").onTap { newsList.openPeer(a.key) }.id("news_sticky_avatar_\(a.key)")
-                }.frame(width: 36, height: 36).margin(leading: 14, top: a.y).offset(x: a.x)
+                }.frame(width: 36, height: 36).margin(leading: 14 + inset, top: a.y).offset(x: a.x)
             }
         }.fillWidth().fillHeight()
-            .offset(y: chrome.jump.active ? chrome.jump.distance : 0)
-            .animation(mass: 3, stiffness: 1000, damping: 500, springDuration: 0.5, duration: chrome.jump.animated ? 0.5 : 0)
+            .offset(y: chrome.jump.active ? newsJumpDistance(chrome.jump) : 0)
+            .animation(mass: 3, stiffness: 1000, damping: 500, springDuration: 0.5, duration: chrome.jump.active ? 0.5 : 0)
     }.fillWidth().fillHeight()
 }
 
-component NewsFeedPage(tab, rows, avatars, chrome, edge, refresh, pill, hidden, gone, fade, pinch, pinchAnimation, anchorY) {
+component NewsFeedPage(tab, rows, avatars, chrome, edge, refresh, pill, hidden, gone, fade, pinch, pinchAnimation, anchorY, inset = 0, hover = -1, drag = nil) {
     ZStack(alignment: .topLeading) {
         ZStack(alignment: .topLeading) {
             ZStack(alignment: .topLeading) {
-                NewsFeedScroll(tab: tab, rows: rows, avatars: avatars, chrome: chrome)
+                NewsFeedScroll(tab: tab, rows: rows, avatars: avatars, chrome: chrome, inset: inset, hover: hover, drag: drag)
             }.fillWidth().fillHeight().scale(pinch).anchor(x: 0.5, y: anchorY).animation(duration: pinchAnimation, curve: "easeOut").id("news_pinch\(tab)")
         }.fillWidth().fillHeight().opacity(hidden ? 0 : 1).animation(fade).id("news_page_content\(tab)")
         NewsListChrome(tab: tab, chrome: chrome, edge: edge, refresh: refresh, pill: pill, hidden: hidden, gone: gone, fade: fade, pinch: pinch, pinchAnimation: pinchAnimation, anchorY: anchorY)

@@ -81,7 +81,7 @@ class ProductionBoundaryTests(unittest.TestCase):
         source = (ROOT / 'packages/TelegramMediaUtils/Sources/TelegramMediaUtils/FetchCachedRepresentations.swift').read_text()
         video = source.split('    if representation.isVideo {', 1)[1].split('    return data |> deliverOn', 1)[0]
         self.assertIn('webm: true', video)
-        adapter = (ROOT / 'packages/TelegramMedia/Sources/IsolatedMediaInput.swift').read_text()
+        adapter = (ROOT / 'packages/LottiePlayer/Sources/LottiePlayer/IsolatedMediaInput.swift').read_text()
         webm = adapter.split('private func isolatedWebmThumbnail(', 1)[1].split('public func isolatedMediaThumbnail(', 1)[0]
         self.assertIn('prefetchVideo: true', webm)
         self.assertIn('if webm { return isolatedWebmThumbnail(', adapter)
@@ -104,13 +104,13 @@ class ProductionBoundaryTests(unittest.TestCase):
         PhaseOneScopeTests().test_local_video_thumbnail_implementations_are_identical_to_beta()
 
     def test_webm_renderer_does_not_create_a_local_decoder(self):
-        source = (ROOT / 'packages/TelegramMedia/Sources/LottiePlayer.swift').read_text()
+        source = (ROOT / 'packages/LottiePlayer/Sources/LottiePlayer/LottiePlayer.swift').read_text()
         display = source.split('private final class WebmRenderer : RenderContainer {', 1)[1].split('private final class LottieRenderer', 1)[0]
         self.assertNotIn('SoftwareVideoSource', display)
         self.assertIn('IsolatedVideoSource', display)
 
     def test_webm_startup_can_retry_after_transient_service_loss(self):
-        source = (ROOT / 'packages/TelegramMedia/Sources/LottiePlayer.swift').read_text()
+        source = (ROOT / 'packages/LottiePlayer/Sources/LottiePlayer/LottiePlayer.swift').read_text()
         body = source[source.index('private func completeInitialization'):source.index('func playAgain()')]
         self.assertIn('self.animation.type == .webm', body)
 
@@ -125,7 +125,7 @@ class ProductionBoundaryTests(unittest.TestCase):
 
     def test_hls_timing_is_isolated_and_broadcast_keeps_beta_parser(self):
         verify_beta('packages/TelegramCallsCore/Sources/TelegramCallsCore/GroupCallStreamPlayer.swift')
-        self.assertIn('isolatedMediaTiming(', (ROOT / 'packages/TelegramMedia/Sources/HLSNative/HLSNativePartStore.swift').read_text())
+        self.assertIn('isolatedMediaTiming(', (ROOT / 'packages/GalleryUI/Sources/GalleryUI/HLSNative/HLSNativePartStore.swift').read_text())
 
     def test_timing_reply_uses_the_fixed_metadata_board(self):
         protocol = (ROOT / 'packages/MediaDecodeXPC/Sources/MediaDecodeXPC/MediaDecodeProtocol.swift').read_text()
@@ -139,7 +139,7 @@ class ProductionBoundaryTests(unittest.TestCase):
         self.assertIn('writeMetadata(values, board: board, slot: slot)', method)
 
     def test_protected_inputs_use_bounded_ranges_without_materializing(self):
-        source = (ROOT / 'packages/TelegramMedia/Sources/IsolatedMediaInput.swift').read_text()
+        source = (ROOT / 'packages/LottiePlayer/Sources/LottiePlayer/IsolatedMediaInput.swift').read_text()
         self.assertIn('MediaBoxContent.reader(', source)
         self.assertIn('maximumRead', source)
         self.assertNotIn('.wait(', source)
@@ -151,7 +151,7 @@ class ProductionBoundaryTests(unittest.TestCase):
         self.assertIn('IsolatedChunkMediaDataReader(', (ROOT / 'packages/TelegramMedia/Sources/ChunkMediaPlayerV2.swift').read_text())
 
     def test_scrub_previews_are_isolated(self):
-        self.assertIn('IsolatedMediaFramePreviewSource(', (ROOT / 'packages/TelegramMedia/Sources/MediaPlayerFramePreview.swift').read_text())
+        self.assertIn('IsolatedMediaFramePreviewSource(', (ROOT / 'packages/GalleryUI/Sources/GalleryUI/MediaPlayerFramePreview.swift').read_text())
 
 if __name__ == '__main__':
     unittest.main()

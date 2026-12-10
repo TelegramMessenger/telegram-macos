@@ -1,5 +1,20 @@
 import "./ai.agent.routines.loom"
 
+let defaultSidebarOrder = ["pinned", "projects", "groups", "recents", "agents", "automations", "tasks", "hooks"]
+
+func insertMissingSection(order, key, position) {
+    let predecessor = last(filter(slice(defaultSidebarOrder, 0, position), entry => contains(order, entry)))
+    let index = predecessor == nil ? 0 : findIndex(order, entry => entry == predecessor) + 1
+    return slice(order, 0, index) + [key] + slice(order, index, count(order))
+}
+
+func restoreSidebarOrder(saved) {
+    let known = unique(filter(saved, key => contains(defaultSidebarOrder, key)))
+    return reduce(defaultSidebarOrder, known, (order, key, position) => contains(order, key) ? order : insertMissingSection(order, key, position))
+}
+
+func listedInChatList(row) = row.listed == true
+
 func projectRow(name, chats) =
     ["id": name, "title": name, "kind": "project", "chats": chats ?? []]
 
@@ -25,9 +40,9 @@ func automationRow(automation) = [
     "detail": automationDetail(automation), "paused": automation.paused,
 ]
 
-func hookRow(hook) {
-    let chatCount = count(hook.chatNames)
-    let names = filter(hook.chatNames, name => name != nil)
+func hookRow(hook, titles) {
+    let chatCount = count(hook.chatIds)
+    let names = filter(map(hook.chatIds, id => titles[id]), name => name != nil)
     return [
         "id": hook.id, "kind": "hook", "paused": hook.paused,
         "title": hook.title != "" ? hook.title : hookEventText(hook.event, hookChats(chatCount, [])),
@@ -60,7 +75,7 @@ func sidebarData(model) {
             "recents": (sections.unread ?? []) + (sections.read ?? []),
             "agents": map(model.agents, agent => agentRow(agent, agentChats[str(agent.id)])),
             "tasks": map(model.tasks, task => taskRow(task)), "automations": map(model.automations, automation => automationRow(automation)),
-            "hooks": map(model.hooks, hook => hookRow(hook)),
+            "hooks": map(model.hooks, hook => hookRow(hook, model.hookTitles)),
         ],
     ]
 }

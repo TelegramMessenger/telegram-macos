@@ -155,6 +155,14 @@ final class HLSFragmentTimingTests: XCTestCase {
         XCTAssertEqual(info.audio?.duration ?? 0.0, 2560.0 / 48000.0, accuracy: 1e-9)
     }
 
+    func testPartInDataSliceUsesOffsetsRelativeToTheSlice() throws {
+        let part = self.part([self.video(), self.primedAudio(config: [0x11, 0x88, 0x56, 0xe5, 0x00])])
+        let padded = Data(repeating: 0xff, count: 19) + part + Data([0xff])
+        let slice = padded.dropFirst(19).dropLast()
+        XCTAssertEqual(slice.startIndex, 19)
+        XCTAssertEqual(HLSFragmentTiming.parse(slice), try XCTUnwrap(HLSFragmentTiming.parse(part)))
+    }
+
     func testHEVCAndAV1AreNamedAsFFmpegNamesThem() {
         XCTAssertEqual(HLSFragmentTiming.parse(self.part([self.video(sampleEntry: "hvc1"), self.audio()]))?.videoCodecName, "hevc")
         XCTAssertEqual(HLSFragmentTiming.parse(self.part([self.video(sampleEntry: "av01"), self.audio()]))?.videoCodecName, "av1")

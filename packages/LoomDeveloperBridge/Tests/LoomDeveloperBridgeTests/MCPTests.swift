@@ -50,6 +50,82 @@ final class MCPTests: XCTestCase {
         }
     }
 
+    func testScreenToolsCarryTypedArgumentsToTheBridgeAsWireStrings() throws {
+        let root = URL(fileURLWithPath: "/private/tmp").appendingPathComponent("loom-" + UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let url = root.appendingPathComponent("bridge/s")
+        let pairs = try DeveloperPairings(folder: DeveloperDirectory.privateFolder(url.deletingLastPathComponent()))
+        var received: [(String, [String: String])] = []
+        let bridge = try DeveloperListener(url: url) { bytes, reply in
+            do {
+                let request = try JSONDecoder().decode(DeveloperRequest.self, from: bytes)
+                let method = try pairs.authorize(request)
+                if method == .pair { return reply(DeveloperWire.response(id: request.id, result: ["token": try pairs.allow(request.params["name"]!)])) }
+                received.append((request.method, request.params))
+                reply(DeveloperWire.response(id: request.id, result: ["version": 1, "versions": 2, "canUndo": true, "canRedo": false, "diff": "-a\n+b"]))
+            } catch { reply(DeveloperWire.failure(id: nil, error)) }
+        }
+        defer { bridge.stop() }
+        let mcp = DeveloperMCP(client: DeveloperClient(directory: root.appendingPathComponent("cli"), endpoints: [url]))
+        _ = mcp.respond(Data(#"{"jsonrpc":"2.0","id":0,"method":"initialize","params":{"protocolVersion":"2025-11-25","clientInfo":{"name":"Screen Test"}}}"#.utf8))
+        let listing = mcp.respond(Data(#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#.utf8))?["result"] as? [String: Any]
+        let tools = Dictionary(uniqueKeysWithValues: (listing?["tools"] as? [[String: Any]] ?? []).compactMap { tool in (tool["name"] as? String).map { ($0, tool) } })
+        for name in ["loom_list_screens", "loom_current_screen", "loom_read_screen", "loom_edit_screen", "loom_write_screen", "loom_revert_screen",
+                     "loom_read_components", "loom_write_components", "loom_history", "loom_undo", "loom_redo", "loom_goto"] {
+            XCTAssertNotNil(tools[name], name)
+        }
+        let edit = (tools["loom_edit_screen"]?["inputSchema"] as? [String: Any])?["properties"] as? [String: Any]
+        XCTAssertEqual((edit?["edits"] as? [String: Any])?["type"] as? String, "array")
+        XCTAssertEqual((edit?["dry_run"] as? [String: Any])?["type"] as? String, "boolean")
+        XCTAssertTrue((tools["loom_docs"]?["description"] as? String)?.contains("pageInset") == true)
+
+        func call(_ name: String, _ arguments: String) -> [String: Any]? {
+            var reply: [String: Any]?
+            let done = expectation(description: name)
+            DispatchQueue.global().async {
+                reply = mcp.respond(Data(#"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"\#(name)","arguments":\#(arguments)}}"#.utf8))
+                done.fulfill()
+            }
+            wait(for: [done], timeout: 5)
+            return reply
+        }
+        let installed = call("loom_edit_screen", #"{"id":"main.tabbar","edits":[{"old":"a","new":"b"}],"request":"hide contacts","dry_run":false}"#)
+        let text = (((installed?["result"] as? [String: Any])?["content"] as? [[String: Any]])?.first?["text"] as? String) ?? ""
+        XCTAssertTrue(text.contains("\"canUndo\":true"))
+        _ = call("loom_undo", #"{"id":"main.tabbar","steps":2}"#)
+        _ = call("loom_goto", #"{"id":"components","version":0}"#)
+        _ = call("loom_list_screens", "{}")
+        XCTAssertEqual(received.map(\.0), ["edit_screen", "undo", "goto", "list_screens"])
+        XCTAssertEqual(received.first?.1["edits"], #"[{"new":"b","old":"a"}]"#)
+        XCTAssertEqual(received.first?.1["dry_run"], "false")
+        XCTAssertEqual(received.first?.1["request"], "hide contacts")
+        XCTAssertEqual(received[1].1, ["id": "main.tabbar", "steps": "2"])
+        XCTAssertEqual(received[2].1, ["id": "components", "version": "0"])
+        for (name, arguments) in [("loom_undo", #"{"id":"main.tabbar","steps":1.5}"#), ("loom_undo", #"{"id":"main.tabbar","steps":true}"#),
+                                  ("loom_edit_screen", #"{"id":"main.tabbar","edits":[{"old":1}]}"#), ("loom_edit_screen", #"{"id":"x","edits":"[]","dry_run":"yes"}"#),
+                                  ("loom_undo", #"{"id":"main.tabbar","steps":2000000}"#)] {
+            XCTAssertEqual((call(name, arguments)?["error"] as? [String: Any])?["code"] as? Int, -32602, arguments)
+        }
+        for (name, arguments) in [("loom_read_screen", #"{"id":"../auth.phone"}"#), ("loom_goto", #"{"id":"main.tabbar"}"#), ("loom_write_components", #"{"source":""}"#)] {
+            XCTAssertEqual((call(name, arguments)?["result"] as? [String: Any])?["isError"] as? Bool, true, arguments)
+        }
+        XCTAssertEqual(received.count, 4)
+    }
+
+    func testScreenMethodsValidateTheirWireParameters() {
+        XCTAssertNoThrow(try DeveloperMethod.edit_screen.validate(["id": "main.tabbar", "edits": "[]", "request": "r", "dry_run": "true"]))
+        XCTAssertNoThrow(try DeveloperMethod.history.validate(["id": "components"]))
+        XCTAssertNoThrow(try DeveloperMethod.list_screens.validate([:]))
+        XCTAssertNoThrow(try DeveloperMethod.write_screen.validate(["id": "settings.main", "source": String(repeating: "a", count: 300_000)]))
+        for (method, params) in [(DeveloperMethod.edit_screen, ["id": "main.tabbar"]), (.read_screen, ["id": "a/b"]), (.read_screen, ["id": ".hidden"]),
+                                 (.goto, ["id": "a", "version": "-1"]), (.undo, ["id": "a", "steps": "+1"]), (.write_screen, ["id": "a", "source": String(repeating: "a", count: DeveloperWire.screenLimit + 1)]),
+                                 (.edit_screen, ["id": "a", "edits": "[]", "dry_run": "1"]), (.list_screens, ["project": "p"]), (.current_screen, ["id": "a"])] {
+            XCTAssertThrowsError(try method.validate(params), "\(method) \(params)")
+        }
+        XCTAssertTrue(DeveloperMethod.screenMethods.allSatisfy { !$0.required.contains("project") })
+        XCTAssertEqual(DeveloperMethod.allCases.filter(\.changesScreen).count, 7)
+    }
+
     func testStdioToolListPairAndCallThroughSocket() throws {
         let root = URL(fileURLWithPath: "/private/tmp").appendingPathComponent("loom-" + UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
@@ -88,7 +164,7 @@ final class MCPTests: XCTestCase {
             XCTAssertEqual(rows.compactMap { $0["id"] as? Int }, [1, 2, 3])
             let listing = rows.dropFirst().first?["result"] as? [String: Any]
             let tools = listing?["tools"] as? [[String: Any]] ?? []
-            XCTAssertEqual(tools.count, 14)
+            XCTAssertEqual(tools.count, 26)
             XCTAssertTrue(tools.allSatisfy { $0["inputSchema"] is [String: Any] })
             XCTAssertTrue(tools.contains { $0["name"] as? String == "loom_docs" })
             let content = (rows.last?["result"] as? [String: Any])?["content"] as? [[String: String]]

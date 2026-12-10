@@ -8,7 +8,6 @@ import Postbox
 import Localization
 import TelegramTheme
 import TelegramContext
-import InlineStickers
 import TelegramUtils
 import CurrencyFormat
 import InputDataUI
@@ -18,9 +17,7 @@ import LoomTelegram
 import ShortPeerRow
 import ChatModeTypes
 import CoreMedia
-import InlineStickerLayer
 import LocalAnimations
-import TelegramMedia
 
 struct SettingsRootHost {
     let inheritedAnalyticsContext: () -> AnalyticsContext?
@@ -42,7 +39,7 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
     private var headerPeer: TelegramUser?
     private var headerStory: EngineStorySubscriptions.Item?
     private var headerVideo: TelegramMediaImage.VideoRepresentation?
-    private weak var avatarVideoControl: SettingsRootAvatarVideo?
+    private weak var avatarVideoControl: (any SettingsAvatarVideoControl)?
     private let peerPhotosDisposable = MetaDisposable()
     private(set) var screen: LoomScreenController?
     private var update: ((Value) -> Void)?
@@ -120,7 +117,11 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
 
     func start() {
         let preferences = chatListFilterPreferences(engine: context.engine) |> map { folders in
-            Value.record(["sidebar": .bool(folders.sidebar), "empty": .bool(folders.isEmpty)])
+            Value.record([
+                "sidebar": .bool(folders.sidebar),
+                "count": .int(folders.list.count),
+                "firstIsAllChats": .bool(folders.list.first == .allChats),
+            ])
         }
         sidebarDisposable.set((preferences |> distinctUntilChanged |> deliverOnMainQueue).start(next: { [weak self] folders in
             guard let self else { return }
@@ -294,7 +295,6 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
             "isPremium": .bool(source.isPremium),
             "show2Fa": .bool(source.protectsAccount),
             "support": .bool(context.isSupport),
-            "canAdd": .bool(source.addAccountTargets != nil),
             "wallet": .bool(source.showsWallet),
             "decimalSeparator": .string(walletDecimalSeparator),
             "notificationsDenied": .bool(source.notificationsDenied),
@@ -303,12 +303,14 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
             "language": .string(source.language),
             "passport": .bool(source.passport != nil),
             "showsPremium": .bool(source.showsPremium),
+            "showsGiftMarket": .bool(source.showsGiftMarket),
             "version": .string(APP_VERSION_STRING),
             "rounded": .bool(theme.colors.listBackground != theme.colors.background),
         ]
         record["header"] = headerPeer.map(headerRecord)
-        record["updateText"] = source.updateText.map(Value.string)
-        record["dictatorStatus"] = source.dictatorStatus.map(Value.string)
+        record["addAccountCount"] = source.addAccountTargets.map { .int($0.count) }
+        record["update"] = source.update
+        record["dictator"] = source.dictator
         if let proxy = source.proxyStatus {
             record["proxy"] = .record(["enabled": .bool(proxy.enabled), "online": .bool(proxy.online)])
         }
@@ -320,37 +322,20 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
             record["walletAmount"] = .string(formatTonAmountText(balance))
         }
         if let stars = source.stars {
-            record["stars"] = .record(["units": .int(Int(stars.value)), "total": .double(stars.totalValue)])
+            record["stars"] = .record(["units": .int(Int(stars.value)), "nanos": .int(Int(stars.nanos))])
         }
         record["nanotons"] = source.ton.map { .int(Int($0.value)) }
-        var accounts: [Value] = []
         var bots: [Value] = []
         var botIcons: [String: CGImage] = [:]
         var liveAccounts: Set<Int64> = []
-        for info in source.accounts {
-            let id = info.account.id.int64
-            liveAccounts.insert(id)
-            images.avatars(for: info.account).update([info.peer])
-            if unreadDisposables[id] == nil {
-                unreadDisposables[id] = (AppActions.perform(.settingsAccountUnreadCount, context, info.account) ?? .single(0)).start(next: { [weak self] count in
-                    self?.setUnreadCount(count, account: id)
-                })
-            }
-            let fields: [String: Value] = [
-                "id": .string("\(id)"),
-                "avatar": .string(SettingsRootImages.avatarName(account: id, peerId: info.peer.id)),
-                "title": .string(info.peer.compactDisplayTitle),
-                "testing": .bool(info.account.testingEnvironment),
-                "scam": .bool(info.peer.isScam),
-                "fake": .bool(info.peer.isFake),
-                "verified": .bool(info.peer.isVerified),
-                "verificationIcon": .bool(info.peer.verificationIconFileId != nil),
-                "mark": .string(statusName(info.peer, account: id, big: false)),
-                "markWidth": .double(Double(SettingsHooks.shared.premiumStatusControlSize(info.peer, false, false)?.width ?? 0)),
-                "unread": .int(Int(unreadCounts[id] ?? 0)),
-            ]
-            accounts.append(.record(LoomRecord(fields)))
+        record["currentAccount"] = source.currentAccount.map { info in
+            liveAccounts.insert(info.account.id.int64)
+            return accountRecord(info)
         }
+        record["accounts"] = .list(source.accounts.map { info in
+            liveAccounts.insert(info.account.id.int64)
+            return accountRecord(info)
+        })
         for attach in source.bots {
             let id: String = "bot:\(attach.bot.peer.id.toInt64())"
             let icon: String = attach.bot.icons[.macOSSettingsStatic].map { "\(id):\($0.resource.id.stringRepresentation)" } ?? "bot:cap"
@@ -368,7 +353,6 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
             unreadDisposables.removeValue(forKey: id)?.dispose()
             unreadCounts[id] = nil
         }
-        record["accounts"] = .list(accounts)
         record["bots"] = .list(bots)
         images.setBotIcons(botIcons)
         return .record(LoomRecord(record))
@@ -425,11 +409,8 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
     private func headerRecord(_ peer: TelegramUser) -> Value {
         let account = context.account.id.int64
         images.avatars(for: context.account).update([peer])
-        let phone = peer.phone.map { AppActions.perform(.settingsFormatPhoneNumber, context, $0) ?? $0 } ?? ""
-        return .record([
-            "title": .string(peer.displayTitle),
-            "phone": .string(phone),
-            "username": .string(peer.username ?? ""),
+        var fields: [String: Value] = [
+            "user": userRecord(peer),
             "emojiStatus": .bool(peer.emojiStatus != nil),
             "avatar": .string(SettingsRootImages.avatarName(account: account, peerId: peer.id)),
             "video": .string(headerVideo.map { "settingsRootVideo:\($0.resource.id.stringRepresentation)" } ?? ""),
@@ -437,7 +418,47 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
             "mark": .string(statusName(peer, account: account, big: true)),
             "markWidth": .double(Double(SettingsHooks.shared.premiumStatusControlSize(peer, true, false)?.width ?? 0)),
             "story": storyRecord(),
-        ])
+        ]
+        fields["username"] = peer.username.map(Value.string)
+        fields["formattedPhone"] = peer.phone.flatMap { AppActions.perform(.settingsFormatPhoneNumber, context, $0) }.map(Value.string)
+        return .record(fields)
+    }
+
+    private func accountRecord(_ info: AccountWithInfo) -> Value {
+        let id = info.account.id.int64
+        let peer = info.peer
+        images.avatars(for: info.account).update([peer])
+        if unreadDisposables[id] == nil {
+            unreadDisposables[id] = (AppActions.perform(.settingsAccountUnreadCount, context, info.account) ?? .single(0)).start(next: { [weak self] count in
+                self?.setUnreadCount(count, account: id)
+            })
+        }
+        var fields: [String: Value] = [
+            "id": .string(String(id)),
+            "avatar": .string(SettingsRootImages.avatarName(account: id, peerId: peer.id)),
+            "testing": .bool(info.account.testingEnvironment),
+            "scam": .bool(peer.isScam),
+            "fake": .bool(peer.isFake),
+            "verified": .bool(peer.isVerified),
+            "verificationIcon": .bool(peer.verificationIconFileId != nil),
+            "mark": .string(statusName(peer, account: id, big: false)),
+            "markWidth": .double(Double(SettingsHooks.shared.premiumStatusControlSize(peer, false, false)?.width ?? 0)),
+            "unread": .int(Int(unreadCounts[id] ?? 0)),
+        ]
+        if let user = peer as? TelegramUser {
+            fields["user"] = userRecord(user)
+        } else {
+            fields["title"] = .string(peer.compactDisplayTitle)
+        }
+        return .record(fields)
+    }
+
+    private func userRecord(_ user: TelegramUser) -> Value {
+        var fields: [String: Value] = ["anonymous": .bool(user.id.isAnonymousSavedMessages)]
+        fields["firstName"] = user.firstName.map(Value.string)
+        fields["lastName"] = user.lastName.map(Value.string)
+        fields["phone"] = user.phone.map(Value.string)
+        return .record(fields)
     }
 
     private func storyRecord() -> Value {
@@ -489,11 +510,11 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
 
     private func media(_ element: Element) -> LoomNativeControl? {
         guard element.style.image.hasPrefix("settingsRootVideo:"), let video = headerVideo else { return nil }
-        let control = SettingsRootAvatarVideo(context: context, video: video, headerIsVisible: { [weak self] in
+        guard let control = SettingsHooks.shared.makeAvatarVideoControl(context, video, { [weak self] in
             guard let view = self?.loomView, let header = view.element(id: "info"), let scroll = view.firstScroll() else { return false }
             let viewport = view.rect(of: scroll).intersection(view.visibleRect)
             return !view.rect(of: header).intersection(viewport).isEmpty
-        })
+        }) else { return nil }
         avatarVideoControl = control
         return control
     }
@@ -530,7 +551,7 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
             }
             if let from = status.rect {
                 view.setInteractionHidden(true, id: "info-status")
-                let sticker = InlineStickerItemLayer(account: self.context.account, inlinePacksContext: self.context.inlinePacksContext, emoji: .init(fileId: fileId, file: nil, emoji: ""), size: anchor.frame.size)
+                let sticker = SettingsHooks.shared.makeInlineStickerLayer(self.context, fileId, anchor.frame.size)
                 let to = anchor.convert(anchor.bounds, to: nil)
                 parabollicReactionAnimation(sticker, fromPoint: CGPoint(x: from.midX, y: from.midY), toPoint: CGPoint(x: to.midX, y: to.midY), window: self.context.window, completion: { _ in
                     DispatchQueue.main.async {
@@ -541,68 +562,6 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
             } else {
                 play()
             }
-        }
-    }
-}
-
-private final class SettingsRootAvatarVideo: NSView, LoomNativeControl {
-    private let player: MediaPlayer
-    private let playerView = MediaPlayerView()
-    private let observer = AnimatableContentObserver()
-    private let headerIsVisible: () -> Bool
-    private var isPlaying = false
-
-    init(context: any AccountContextProtocol, video: TelegramMediaImage.VideoRepresentation, headerIsVisible: @escaping () -> Bool) {
-        self.headerIsVisible = headerIsVisible
-        player = MediaPlayer(postbox: context.account.postbox, userLocation: .peer(context.peerId), userContentType: .avatar, reference: MediaResourceReference.standalone(resource: video.resource), streamable: true, video: true, preferSoftwareDecoding: false, enableSound: false, fetchAutomatically: true)
-        super.init(frame: .zero)
-        wantsLayer = true
-        autoresizesSubviews = false
-        postsFrameChangedNotifications = true
-        layer?.masksToBounds = true
-        addSubview(playerView)
-        player.actionAtEnd = .loop(nil)
-        player.attachPlayerView(playerView)
-        if let timestamp = video.startTimestamp { player.seek(timestamp: timestamp) }
-    }
-
-    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-
-    var view: NSView { self }
-
-    var followsAncestorOpacity: Bool { true }
-
-    override var isFlipped: Bool { true }
-
-    override func hitTest(_ point: NSPoint) -> NSView? { nil }
-
-    override func viewDidMoveToWindow() {
-        super.viewDidMoveToWindow()
-        observer.update(for: self, target: self, selector: #selector(updatePlayback), options: [.contentBounds, .ownFrame])
-        updatePlayback()
-    }
-
-    override func setFrameSize(_ newSize: NSSize) {
-        super.setFrameSize(newSize)
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        layer?.cornerRadius = newSize.height / 2
-        CATransaction.commit()
-        playerView.frame = bounds
-    }
-
-    func update(_ element: Element, theme: LoomTheme, animated: Bool) {}
-
-    func seekToStart() { player.seek(timestamp: 0) }
-
-    @objc func updatePlayback() {
-        let shouldPlay = window?.isKeyWindow == true && headerIsVisible()
-        guard shouldPlay != isPlaying else { return }
-        isPlaying = shouldPlay
-        if shouldPlay {
-            player.play()
-        } else {
-            player.pause()
         }
     }
 }
@@ -740,6 +699,8 @@ final class SettingsRootImages: LoomImageSource {
         case "settingsBusiness": return icons.settingsBusiness
         case "settingsBusinessActive": return icons.settingsBusinessActive
         case "settingsGiftPremium": return icons.settingsGiftPremium
+        case "settingsGiftMarket": return settingsGiftIcon(from: 0x01A0EC, to: 0x01D29A).map { theme.colors.parent.isMonochrome ? monochromeIcon($0) : $0 }
+        case "settingsSendGift": return settingsGiftIcon(from: 0xFE5D0A, to: 0xFE5D0A).map { theme.colors.parent.isMonochrome ? monochromeIcon($0) : $0 }
         case "settingsStars": return icons.settingsStars
         case "settingsWallet": return icons.settingsWallet
         case "settingsWalletActive": return icons.settingsWalletActive
@@ -780,6 +741,25 @@ func lockdownShieldImage() -> CGImage? {
         return image.precomposed(theme.colors.accent)
     }
     return nil
+}
+
+func settingsGiftIcon(from: UInt32, to: UInt32) -> CGImage? {
+    let tile = TelegramThemeHooks.shared.image(.iconSettingsGiftPremium).precomposed(flipVertical: true)
+    return generateImage(NSMakeSize(24, 24), contextGenerator: { size, ctx in
+        let bounds = CGRect(origin: CGPoint(), size: size)
+        ctx.clear(bounds)
+        for _ in 0 ..< 4 {
+            ctx.draw(tile, in: bounds)
+        }
+        ctx.setBlendMode(.sourceAtop)
+        let colors = [NSColor(from).cgColor, NSColor(to).cgColor] as CFArray
+        if let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: [0, 1]) {
+            ctx.drawLinearGradient(gradient, start: CGPoint(x: 0, y: size.height), end: CGPoint(x: size.width, y: 0), options: [])
+        }
+        ctx.setBlendMode(.destinationOver)
+        ctx.setFillColor(.white)
+        ctx.fill(bounds.insetBy(dx: 3, dy: 3))
+    }, scale: System.backingScale)
 }
 
 func settingsMoneyIcon() -> CGImage? {

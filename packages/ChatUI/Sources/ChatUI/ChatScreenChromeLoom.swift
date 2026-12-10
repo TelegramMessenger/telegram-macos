@@ -161,8 +161,6 @@ final class ChatScreenChromeHost {
             ChatHeaderClusterButton(id: button.id.rawValue + ".icon", image: button.icon, label: "", value: ""),
             ChatHeaderClusterButton(id: button.id.rawValue + ".active", image: button.active, label: "", value: ""),
         ])
-        let badge = button.count > 0 ? Int(button.count).prettyNumber : ""
-        let metrics = badge.isEmpty ? (badge: NSSize.zero, x: CGFloat(0)) : ChatNavigateLoom.badgeSize(badge)
         return .record(LoomRecord([
             "id": .string(button.id.rawValue),
             "x": .double(Double(button.frame.minX)),
@@ -171,10 +169,9 @@ final class ChatScreenChromeHost {
             "active": .string(names[1]),
             "iw": .double(Double(button.icon.backingSize.width)),
             "ih": .double(Double(button.icon.backingSize.height)),
-            "badge": .string(badge),
-            "bw": .double(Double(metrics.badge.width)),
-            "bh": .double(Double(metrics.badge.height)),
-            "bx": .double(Double(metrics.x)),
+            "count": .int(Int(button.count)),
+            "badge": ChatNavigateLoom.badgeMetrics(button.count),
+            "scale": .double(Double(System.backingScale)),
             "label": .string(button.label),
             "value": .string(button.value),
             "d": .double(motion.isAnimated ? motion.duration : 0),

@@ -9,53 +9,74 @@ meta returnKey = "primary"
 
 import ui
 
-state rating = ["negative": false, "own": false, "title": "", "compactTitle": "", "stars": 0, "pending": 0, "level": ["progress": 0, "level": 0, "hasNext": false, "caption": nil, "crownWidth": 0, "badgeX": 0, "badgeWidth": 0, "a11yValue": ""]]
+state rating = ["own": false, "peer": nil, "level": 0, "stars": 0, "nextLevelStars": nil, "pendingStars": nil, "formattedStars": "", "formattedNextLevelStars": nil, "badge": ["progress": 0, "caption": nil, "crownWidth": 0, "x": 0, "width": 0]]
 
-func header() = rating.negative ? (rating.own ? l10n("Peer.Rating.Negative.Self", l10n("Star.List.Item.Count_other", rating.stars)) : l10n("Peer.Rating.Negative.Other", rating.title)) : (rating.own ? l10n("Peer.RatingPreview.Info.Header.You") : l10n("Peer.RatingPreview.Info.Header", rating.compactTitle))
+func negativeRating() = rating.level == -1
+func pendingStars() = rating.pendingStars == nil ? 0 : max(0, rating.pendingStars - rating.stars)
+func ratingAccessibilityValue() = rating.formattedStars + (rating.nextLevelStars == nil ? "" : " / " + rating.formattedNextLevelStars)
+
+func ratingUserName(peer, compact) {
+    let first = peer.firstName
+    let last = peer.lastName
+    let full = first != nil && last != nil ? first + " " + last : (first ?? last)
+    let name = compact ? (first ? first : last) : full
+    let deleted = first == nil && last == nil
+    let fallback = (compact || !deleted) && peer.phone ? peer.phone : (deleted ? l10n("Peer.DeletedUser") : " ")
+    return peer.anonymous ? l10n("ChatList.AuthorHidden") : (name ? name : fallback)
+}
+
+func ratingPeerTitle(compact) {
+    let peer = rating.peer
+    return peer == nil ? "" : (peer.user ? ratingUserName(peer, compact) : (peer.title ? peer.title : " "))
+}
+
+func header() = negativeRating() ? (rating.own ? l10n("Peer.Rating.Negative.Self", l10n("Star.List.Item.Count_other", abs(rating.stars))) : l10n("Peer.Rating.Negative.Other", ratingPeerTitle(false))) : (rating.own ? l10n("Peer.RatingPreview.Info.Header.You") : l10n("Peer.RatingPreview.Info.Header", ratingPeerTitle(true)))
 
 on primary() { ui.done() }
 on closeButton() { ui.done() }
 
-component LevelTexts(lv, color) {
+component LevelTexts(color) {
     HStack(spacing: 0) {
-        if !rating.negative {
-            Text(l10n("Peer.RatingPreview.Level", lv.level)).font(size: 13, weight: "medium").color(color).lineLimit(1)
+        if !negativeRating() {
+            Text(l10n("Peer.RatingPreview.Level", rating.level)).font(size: 13, weight: "medium").color(color).lineLimit(1)
         }
         Spacer()
-        if lv.hasNext {
-            Text(l10n("Peer.RatingPreview.NextLevel", lv.level + 1)).font(size: 13, weight: "medium").color(color).lineLimit(1)
-        } else if rating.negative {
+        if rating.nextLevelStars != nil {
+            Text(l10n("Peer.RatingPreview.NextLevel", rating.level + 1)).font(size: 13, weight: "medium").color(color).lineLimit(1)
+        } else if negativeRating() {
             Text(l10n("PeerRating.Preview.Negative")).font(size: 13, weight: "medium").color(color).lineLimit(1)
         }
     }.pixelCenter().padding(h: 10).frame(width: 300, height: 30)
 }
 
 component LevelBar() {
-    let lv = rating.level
-    let fill = 300 * lv.progress
-    let split = rating.negative ? 300 : min(300, fill)
+    let badge = rating.badge
+    let badgeWidth = ceil(badge.width)
+    let negative = negativeRating()
+    let fill = 300 * badge.progress
+    let split = negative ? 300 : min(300, fill)
     ZStack(alignment: .topLeading) {
         ZStack(alignment: .topLeading) {
             Rect().background(.track).frame(width: 300, height: 30)
-            if rating.negative {
+            if negative {
                 Rect().background(.red).frame(width: fill, height: 30).offset(x: fill)
             } else {
                 Rect().background(.accent).frame(width: fill, height: 30)
             }
-            ZStack(alignment: .topLeading) { LevelTexts(lv: lv, color: "accentText") }.frame(width: split, height: 30).clip()
-            ZStack(alignment: .topLeading) { LevelTexts(lv: lv, color: "grayIcon").offset(x: 0 - split) }.frame(width: 300 - split, height: 30).offset(x: split).clip()
+            ZStack(alignment: .topLeading) { LevelTexts(color: "accentText") }.frame(width: split, height: 30).clip()
+            ZStack(alignment: .topLeading) { LevelTexts(color: "grayIcon").offset(x: 0 - split) }.frame(width: 300 - split, height: 30).offset(x: split).clip()
         }.frame(width: 300, height: 30).cornerRadius(10, curve: "continuous").clip().offset(x: 20, y: 48)
-        if lv.badgeWidth > 0 {
-            Media("peerRating:badge").frame(width: lv.badgeWidth, height: 50).offset(x: lv.badgeX, y: 0)
+        if badgeWidth > 0 {
+            Media("peerRating:badge").frame(width: badgeWidth, height: 50).offset(x: badge.x, y: 0)
                 .accessibility(role: "none")
         }
-        if lv.caption != nil {
-            Text(spans: lv.caption.spans).lineLimit(1).padding(h: 2, v: 3)
-                .frame(width: lv.caption.width + 4, height: lv.caption.height + 6)
-                .offset(x: lv.badgeX + 15 + lv.crownWidth + 2, y: 5)
+        if badge.caption != nil {
+            Text(spans: badge.caption.spans).lineLimit(1).padding(h: 2, v: 3)
+                .frame(width: badge.caption.width + 4, height: badge.caption.height + 6)
+                .offset(x: badge.x + 15 + badge.crownWidth + 2, y: 5)
                 .accessibility(role: "none")
         }
-    }.frame(height: 78).fillWidth().accessibility(rating.negative ? l10n("PeerRating.Preview.Negative") : l10n("Peer.RatingPreview.Level", lv.level), role: "staticText", value: lv.a11yValue)
+    }.frame(height: 78).fillWidth().accessibility(negative ? l10n("PeerRating.Preview.Negative") : l10n("Peer.RatingPreview.Level", rating.level), role: "staticText", value: ratingAccessibilityValue())
 }
 
 component RatingOption(id, image, title, badge, badgeColor, text) {
@@ -72,14 +93,15 @@ component RatingOption(id, image, title, badge, badgeColor, text) {
 }
 
 Screen {
+    let pending = pendingStars()
     LevelBar().id("level")
-    if !rating.negative && rating.pending > 0 {
-        Text(l10n("Peer.RatingPreview.Info.Pending_other", rating.pending)).font(.body).color(.listGray).textAlign(.center)
+    if !negativeRating() && pending > 0 {
+        Text(l10n("Peer.RatingPreview.Info.Pending_other", pending)).font(.body).color(.listGray).textAlign(.center)
             .padding(h: 30, v: 6).fillWidth().id("pending")
     }
     SectionGap().frame(height: 10)
     VStack(spacing: 0, alignment: .center) {
-        if rating.negative {
+        if negativeRating() {
             Text(header()).font(size: 13).color(.red).markdown("medium").textAlign(.center).fillWidth().id("header")
         } else {
             Text(header()).font(size: 14).color(.text).markdown("medium").textAlign(.center).fillWidth().id("header")
@@ -90,5 +112,5 @@ Screen {
             RatingOption(id: "users", image: "peerRating:stars", title: l10n("Peer.RatingPreview.Users.Header"), badge: l10n("Peer.RatingPreview.Badge.Added"), badgeColor: "accent", text: l10n("Peer.RatingPreview.Users.Text", "20%"))
             RatingOption(id: "refunds", image: "peerRating:refund", title: l10n("Peer.RatingPreview.Refunds.Header"), badge: l10n("Peer.RatingPreview.Badge.Deducted"), badgeColor: "secondary@0.65", text: l10n("Peer.RatingPreview.Refunds.Text", "85%"))
         }.fillWidth().id("options")
-    }.padding(h: 20).fillWidth()
+    }.padding(h: pageInset).fillWidth()
 }

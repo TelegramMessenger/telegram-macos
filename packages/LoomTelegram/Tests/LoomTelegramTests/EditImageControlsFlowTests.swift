@@ -48,7 +48,11 @@ final class EditImageControlsFlowTests: XCTestCase {
                 let name = args[0].text
                 calls?.menu = { call.send(name, [$0]) }
             }
-            runtime = LoomRuntime(document: document, libraries: libraries, trust: trust)
+            let environment = DefaultEnvironment(strings: [
+                "SelectAreaControl.Dimension.Original": "Original",
+                "SelectAreaControl.Dimension.Square": "Square",
+            ])
+            runtime = LoomRuntime(document: document, environment: environment, libraries: libraries, trust: trust)
             runtime.activateSources()
         }
 
@@ -57,10 +61,15 @@ final class EditImageControlsFlowTests: XCTestCase {
             allowsAspect: Bool = true, allowsCutout: Bool = false, doneTitle: Value = .null
         ) {
             calls.update?(.record([
-                "rotated": .bool(rotated), "flipped": .bool(flipped), "drawn": .bool(drawn),
-                "aspectSelected": .bool(aspectSelected), "allowsAspect": .bool(allowsAspect),
-                "allowsCutout": .bool(allowsCutout), "doneTitle": doneTitle,
-                "aspects": .list(EditImageControlsFlowTests.ratios.map(Value.string)),
+                "orientation": rotated ? .string("left") : .null,
+                "flipped": .bool(flipped),
+                "paintingCount": .int(drawn ? 1 : 0),
+                "entityCount": .int(0),
+                "dimension": .string(aspectSelected ? "square" : "none"),
+                "settingsKind": .string(allowsAspect ? "plain" : "disableSizes"),
+                "hasCutoutHandler": .bool(allowsCutout),
+                "doneTitle": doneTitle,
+                "aspects": .list(["original", "square", "2x3", "3x5", "3x4", "4x5", "5x7", "9x16", "16x9"].map(Value.string)),
             ]))
             _ = runtime.flush()
         }
@@ -74,8 +83,7 @@ final class EditImageControlsFlowTests: XCTestCase {
         }
 
         var aspectSelected: Bool? {
-            guard case let .record(data)? = runtime.value(of: "data") else { return nil }
-            return data["aspectSelected"]?.isTruthy
+            element("aspect")?.children.first?.style.hoverImage.isEmpty
         }
 
         func tap(_ id: String) throws {

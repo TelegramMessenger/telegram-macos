@@ -1,0 +1,20 @@
+func hashAt(t) = findIndex(range(count(t)), i => substring(t, i, i + 1) == "#")
+
+component Paragraph(icon, title, text, inline) {
+    HStack(spacing: 14, alignment: .top) {
+        HStack(spacing: 0) { Spacer(); Image(icon); Spacer() }.frame(width: 30)
+        VStack(spacing: 0, alignment: .leading) {
+            Text(title).font(size: 15, weight: "medium").color(.text).lineLimit(1)
+            if inline == "" {
+                Text(text).font(size: 13).color(.secondary).padding(top: 3)
+            } else {
+                let at = hashAt(text)
+                Text {
+                    Span(substring(text, 0, at))
+                    Span("#").image(inline)
+                    Span(substring(text, at + 1))
+                }.font(size: 13).color(.secondary).padding(top: 3)
+            }
+        }.frame(width: 244)
+    }.padding(leading: 36, top: 10, bottom: 10, trailing: 36).fillWidth()
+}

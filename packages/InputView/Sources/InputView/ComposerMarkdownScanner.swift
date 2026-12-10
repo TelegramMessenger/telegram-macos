@@ -11,14 +11,36 @@ struct ComposerMarkdownMatch {
 
 struct ComposerMarkdownScanner {
     private static let backtick: UInt16 = 0x60
-    private static let entities: [[UInt16]] = [[0x60], [0x2A, 0x2A], [0x5F, 0x5F], [0x7E, 0x7E], [0x7C, 0x7C]]
+
+    private enum Delimiter: Int, CaseIterable {
+        case code, bold, italic, strike, spoiler
+
+        init?(at index: Int, in units: [UInt16]) {
+            let unit = units[index]
+            if unit == ComposerMarkdownScanner.backtick {
+                self = .code
+                return
+            }
+            guard index + 1 < units.count, units[index + 1] == unit else { return nil }
+            switch unit {
+            case 0x2A: self = .bold
+            case 0x5F: self = .italic
+            case 0x7E: self = .strike
+            case 0x7C: self = .spoiler
+            default: return nil
+            }
+        }
+
+        var width: Int { self == .code ? 1 : 2 }
+    }
+
     private static let missing = NSRange(location: NSNotFound, length: 0)
 
     private let units: [UInt16]
     private let length: Int
-    private let fenceClosers: [Int]
-    private let inlineClosers: [[Int]]
-    private let newlines: [Int]
+    private let backtickRuns: [Int]
+    private let fenceClosers: [Int: [Int]]
+    private let inlineClosers: [Int]
 
     init(_ string: NSString) {
         let length = string.length
@@ -29,20 +51,39 @@ struct ComposerMarkdownScanner {
         self.length = length
         self.units = units
 
-        var fenceClosers = [Int](repeating: length, count: length + 1)
-        var newlines = [Int](repeating: length, count: length + 1)
-        var inlineClosers = Array(repeating: [Int](repeating: length, count: length + 1), count: Self.entities.count)
-        var index = length - 1
-        while index >= 0 {
-            fenceClosers[index] = Self.fenceCloser(units, length, at: index) != nil ? index : fenceClosers[index + 1]
-            newlines[index] = units[index] == 0x0A ? index : newlines[index + 1]
-            for entity in 0 ..< Self.entities.count {
-                inlineClosers[entity][index] = Self.inlineCloser(units, length, entity: entity, at: index) != nil ? index : inlineClosers[entity][index + 1]
-            }
-            index -= 1
+        var backtickRuns = [Int](repeating: 0, count: length + 1)
+        for index in units.indices.reversed() where units[index] == Self.backtick {
+            backtickRuns[index] = backtickRuns[index + 1] + 1
         }
+        var fenceClosers: [Int: [Int]] = [:]
+        var inlineClosers = [Int](repeating: length, count: length)
+        var nextInlineBoundary = [Int](repeating: 0, count: Delimiter.allCases.count)
+        for position in 0 ..< length {
+            let count = backtickRuns[position]
+            if count >= 3, Self.fenceTrailing(units, length, at: position + count) != nil {
+                fenceClosers[count, default: []].append(position)
+            }
+            guard let delimiter = Delimiter(at: position, in: units) else { continue }
+            let body = position + delimiter.width
+            guard body < length, units[body] != 0x0A else { continue }
+            var closing = nextInlineBoundary[delimiter.rawValue]
+            if closing <= body {
+                closing = body + 1
+                while closing < length, units[closing] != 0x0A {
+                    if units[closing] == units[position], Delimiter(at: closing, in: units) == delimiter,
+                       Self.trailing(units, length, at: closing + delimiter.width) != nil {
+                        break
+                    }
+                    closing += 1
+                }
+                nextInlineBoundary[delimiter.rawValue] = closing
+            }
+            if closing < length, units[closing] != 0x0A {
+                inlineClosers[position] = closing
+            }
+        }
+        self.backtickRuns = backtickRuns
         self.fenceClosers = fenceClosers
-        self.newlines = newlines
         self.inlineClosers = inlineClosers
     }
 
@@ -86,99 +127,73 @@ struct ComposerMarkdownScanner {
         return nil
     }
 
-    private static func backticks(_ units: [UInt16], _ length: Int, at index: Int, count: Int) -> Bool {
-        guard index + count <= length else {
-            return false
+    private static func fenceTrailing(_ units: [UInt16], _ length: Int, at index: Int) -> NSRange? {
+        if let trailing = trailing(units, length, at: index) {
+            return trailing
         }
-        for offset in 0 ..< count where units[index + offset] != backtick {
-            return false
-        }
-        return true
+        return units[index] == backtick ? nil : NSRange(location: index, length: 0)
     }
 
-    private static func fenceCloser(_ units: [UInt16], _ length: Int, at index: Int) -> (closing: NSRange, trailing: NSRange)? {
-        for count in [4, 3] where backticks(units, length, at: index, count: count) {
-            if let trailing = trailing(units, length, at: index + count) {
-                return (NSRange(location: index, length: count), trailing)
+    private func fenceCloser(count: Int, from start: Int) -> Int? {
+        guard let positions = fenceClosers[count] else {
+            return nil
+        }
+        var low = 0
+        var high = positions.count
+        while low < high {
+            let middle = (low + high) / 2
+            if positions[middle] < start {
+                low = middle + 1
+            } else {
+                high = middle
             }
+        }
+        return low < positions.count ? positions[low] : nil
+    }
+
+    private func fence(lead: NSRange, opening: Int) -> ComposerMarkdownMatch? {
+        let run = backtickRuns[opening]
+        let counts = (run >= 5 ? [run] : []) + [4, 3].filter { run >= $0 }
+        for count in counts {
+            let body = opening + count
+            guard body < length, let closingIndex = fenceCloser(count: count, from: body + 1), let trailing = Self.fenceTrailing(units, length, at: closingIndex + count) else {
+                continue
+            }
+            let closing = NSRange(location: closingIndex, length: count)
+            let groups = [lead, NSRange(location: opening, length: count), NSRange(location: body, length: closingIndex - body), closing, trailing, Self.missing, Self.missing, Self.missing, Self.missing]
+            return ComposerMarkdownMatch(range: NSRange(location: lead.location, length: NSMaxRange(trailing) - lead.location), groups: groups)
         }
         return nil
     }
 
-    private static func entityMatches(_ units: [UInt16], _ length: Int, entity: Int, at index: Int) -> Bool {
-        let symbols = entities[entity]
-        guard index + symbols.count <= length else {
-            return false
-        }
-        for offset in 0 ..< symbols.count where units[index + offset] != symbols[offset] {
-            return false
-        }
-        return true
-    }
-
-    private static func inlineCloser(_ units: [UInt16], _ length: Int, entity: Int, at index: Int) -> NSRange? {
-        guard entityMatches(units, length, entity: entity, at: index) else {
+    private func inline(lead: NSRange, opening: Int, delimiter: Delimiter) -> ComposerMarkdownMatch? {
+        let width = delimiter.width
+        let body = opening + width
+        let closingIndex = inlineClosers[opening]
+        guard closingIndex < length, let trailing = Self.trailing(units, length, at: closingIndex + width) else {
             return nil
         }
-        return trailing(units, length, at: index + entities[entity].count)
+        let groups = [Self.missing, Self.missing, Self.missing, Self.missing, Self.missing, lead, NSRange(location: opening, length: width), NSRange(location: body, length: closingIndex - body), trailing]
+        return ComposerMarkdownMatch(range: NSRange(location: lead.location, length: NSMaxRange(trailing) - lead.location), groups: groups)
     }
 
     func firstMatch(anchorStart: Int, from start: Int) -> ComposerMarkdownMatch? {
-        var position = start
-        while position < length {
+        guard start < length else { return nil }
+        for position in start ..< length {
+            let hasLeadingSpace = Self.isSpace(units[position])
+            let opening = hasLeadingSpace ? position + 1 : position
+            guard opening < length else { break }
+            guard let delimiter = Delimiter(at: opening, in: units) else { continue }
             let atLineStart = position == anchorStart || (position > 0 && Self.isLineTerminator(units[position - 1]))
-            if let match = fence(at: position, atLineStart: atLineStart) ?? inline(at: position, atLineStart: atLineStart) {
+            let lead = NSRange(location: position, length: opening - position)
+            if delimiter == .code, backtickRuns[opening] >= 3 {
+                let afterBacktick = position > anchorStart && units[position - 1] == Self.backtick
+                if hasLeadingSpace || atLineStart || !afterBacktick, let match = fence(lead: lead, opening: opening) {
+                    return match
+                }
+            }
+            if hasLeadingSpace || atLineStart, let match = inline(lead: lead, opening: opening, delimiter: delimiter) {
                 return match
-            }
-            position += 1
-        }
-        return nil
-    }
-
-    private func leads(at position: Int, atLineStart: Bool) -> [NSRange] {
-        var result: [NSRange] = []
-        if atLineStart {
-            result.append(NSRange(location: position, length: 0))
-        }
-        if Self.isSpace(units[position]) {
-            result.append(NSRange(location: position, length: 1))
-        }
-        return result
-    }
-
-    private func fence(at position: Int, atLineStart: Bool) -> ComposerMarkdownMatch? {
-        for lead in leads(at: position, atLineStart: atLineStart) {
-            let opening = NSMaxRange(lead)
-            for count in [4, 3] where Self.backticks(units, length, at: opening, count: count) {
-                let body = opening + count
-                guard body + 1 <= length else {
-                    continue
-                }
-                let closingIndex = fenceClosers[body + 1]
-                guard closingIndex < length, let closer = Self.fenceCloser(units, length, at: closingIndex) else {
-                    continue
-                }
-                let groups = [lead, NSRange(location: opening, length: count), NSRange(location: body, length: closingIndex - body), closer.closing, closer.trailing, Self.missing, Self.missing, Self.missing, Self.missing]
-                return ComposerMarkdownMatch(range: NSRange(location: lead.location, length: NSMaxRange(closer.trailing) - lead.location), groups: groups)
-            }
-        }
-        return nil
-    }
-
-    private func inline(at position: Int, atLineStart: Bool) -> ComposerMarkdownMatch? {
-        for lead in leads(at: position, atLineStart: atLineStart) {
-            let opening = NSMaxRange(lead)
-            for entity in 0 ..< Self.entities.count where Self.entityMatches(units, length, entity: entity, at: opening) {
-                let body = opening + Self.entities[entity].count
-                guard body + 1 <= length else {
-                    continue
-                }
-                let closingIndex = inlineClosers[entity][body + 1]
-                guard closingIndex < length, newlines[body] > closingIndex, let trailing = Self.inlineCloser(units, length, entity: entity, at: closingIndex) else {
-                    continue
-                }
-                let groups = [Self.missing, Self.missing, Self.missing, Self.missing, Self.missing, lead, NSRange(location: opening, length: Self.entities[entity].count), NSRange(location: body, length: closingIndex - body), trailing]
-                return ComposerMarkdownMatch(range: NSRange(location: lead.location, length: NSMaxRange(trailing) - lead.location), groups: groups)
             }
         }
         return nil

@@ -1,0 +1,5 @@
+test "picks one language or several exceptions" {
+    set(selected: ["en"], multiple: false, excluded: [])
+    expect(element("search").exists)
+}
+

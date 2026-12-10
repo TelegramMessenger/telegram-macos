@@ -2,7 +2,6 @@ import Cocoa
 import LoomCore
 import SwiftSignalKit
 import TelegramTheme
-import TGUIKit
 
 public enum AuthUpdateLoomLibrary {
     public enum Phase: String {
@@ -25,16 +24,21 @@ public enum AuthUpdateLoomLibrary {
     }
 
     static func status(_ phase: Phase, ages: Bool, theme: TelegramPresentationTheme) -> Value {
-        func foreground(_ tint: NSColor) -> Value {
-            .string(tint.lightness > 0.8 ? "#000000" : "#ffffff")
+        func rgbComponents(_ tint: NSColor) -> Value {
+            let rgb = tint.usingColorSpace(.sRGB) ?? tint
+            return .record([
+                "red": .double(Double(rgb.redComponent)),
+                "green": .double(Double(rgb.greenComponent)),
+                "blue": .double(Double(rgb.blueComponent)),
+            ])
         }
 
         return .record([
             "phase": .string(phase.rawValue),
             "ages": .bool(ages),
-            "commonForeground": foreground(theme.colors.accent),
-            "importantForeground": foreground(theme.colors.greenUI),
-            "criticalForeground": foreground(theme.colors.redUI),
+            "accentRGB": rgbComponents(theme.colors.accent),
+            "greenRGB": rgbComponents(theme.colors.greenUI),
+            "redRGB": rgbComponents(theme.colors.redUI),
         ])
     }
 

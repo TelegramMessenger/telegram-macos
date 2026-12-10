@@ -1,12 +1,11 @@
 import Cocoa
 import Foundation
-import LocalAnimations
 import LoomCore
 import LoomUI
 import SwiftSignalKit
 import TGUIKit
 import TelegramCallsCore
-import TelegramMedia
+import LottiePlayer
 
 enum GroupCallToolbarLayerName {
     static let speak = "gcSpeakIcon"
@@ -128,7 +127,7 @@ final class GroupCallSpeakIconLayer: LoomHostedLayer {
 
     private let surface = GroupCallLottieSurface(inset: 10)
     private var previous: GroupCallSpeakSnapshot?
-    private var wave: LocalAnimatedSticker?
+    private var wave: GroupCallAnimatedSticker?
 
     var layer: CALayer {
         surface.layer
@@ -185,7 +184,7 @@ final class GroupCallSpeakIconLayer: LoomHostedLayer {
         }
     }
 
-    private func makeAnimation(_ sticker: LocalAnimatedSticker, key: String, policy: LottiePlayPolicy) -> LottieAnimation? {
+    private func makeAnimation(_ sticker: GroupCallAnimatedSticker, key: String, policy: LottiePlayPolicy) -> LottieAnimation? {
         guard let data = sticker.data else { return nil }
         return LottieAnimation(
             compressed: data,
@@ -204,7 +203,7 @@ final class GroupCallActionIconLayer: LoomHostedLayer {
 
     let icon: GroupCallActionIcon
     private let surface = GroupCallLottieSurface(inset: 0)
-    private var sticker: LocalAnimatedSticker?
+    private var sticker: GroupCallAnimatedSticker?
 
     init(icon: GroupCallActionIcon) {
         self.icon = icon

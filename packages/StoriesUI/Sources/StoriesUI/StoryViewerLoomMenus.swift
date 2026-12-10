@@ -1,7 +1,6 @@
 import AppKit
 import InputDataUI
 import InlineStickerLayer
-import LocalAnimations
 import LoomTelegram
 import LoomUI
 import TelegramTheme
@@ -18,7 +17,7 @@ public enum StoryViewerLoomMenus {
 
     static func bridge(for presentation: AppMenu.Presentation) -> LoomContextMenuRecords {
         LoomContextMenuRecords(icon: { item in
-            (item.itemImage?(presentation.primaryColor(item), item) as? AppMenuAnimatedImage)?.localSticker.rawValue
+            LoomAppMenuHooks.lottie(item, presentation.primaryColor(item))
         }, spans: { LoomContextMenuRecords.spans($0, emoji: InlineStickerItem.loomEmojiId) })
     }
 
@@ -49,7 +48,7 @@ public enum StoryViewerLoomMenus {
         }
         var presented = false
         view.withMenu(options) {
-            presented = view.showMenu(LoomMenuItem.parse(records), context: context, media: media, hasIcon: { LocalAnimatedSticker(rawValue: $0) != nil }, hover: { bridge.hover($0.reply) }, pick: { bridge.pick($0.reply) }) != nil
+            presented = view.showMenu(LoomMenuItem.parse(records), context: context, media: media, hasIcon: LoomAppMenuHooks.hasIcon, hover: { bridge.hover($0.reply) }, pick: { bridge.pick($0.reply) }) != nil
         }
         if !presented { menu.onClose() }
         return true

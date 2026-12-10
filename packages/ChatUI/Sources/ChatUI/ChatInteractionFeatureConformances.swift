@@ -1,4 +1,5 @@
 import Foundation
+import ChatPermissions
 import Postbox
 import SwiftSignalKit
 import TelegramCore

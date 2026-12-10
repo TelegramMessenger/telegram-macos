@@ -179,6 +179,7 @@ public enum MediaDecodeLimits {
         default:
             return nil
         }
+        IOSurfaceRemoveAllValues(surface)
         var pixelBuffer: Unmanaged<CVPixelBuffer>?
         guard CVPixelBufferCreateWithIOSurface(kCFAllocatorDefault, surface, nil, &pixelBuffer) == kCVReturnSuccess else { return nil }
         return pixelBuffer?.takeRetainedValue()

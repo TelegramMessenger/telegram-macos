@@ -18,8 +18,13 @@ enum InvitePermanentLoomLibrary {
         } else {
             link = nil
         }
-        let channel = peerViewMainPeer(view)?.isChannel ?? false
-        return .record(["ready": .bool(link != nil), "link": .string(link ?? ""), "channel": .bool(channel)])
+        let peerKind: Value
+        switch (peerViewMainPeer(view) as? TelegramChannel)?.info {
+        case .broadcast?: peerKind = .string("broadcast")
+        case .group?: peerKind = .string("group")
+        case nil: peerKind = .null
+        }
+        return .record(["link": link.map(Value.string) ?? .null, "peerKind": peerKind])
     }
 
     static func make(context: any AccountContextProtocol, peerId: PeerId) -> LoomLibraries {
@@ -28,10 +33,8 @@ enum InvitePermanentLoomLibrary {
         var link: String?
         libraries.implementSource("invitePermanent.state") { _, _, update in
             let disposable = (context.account.viewTracker.peerView(peerId) |> map(value) |> distinctUntilChanged |> deliverOnMainQueue).start(next: { value in
-                if case let .record(record) = value, record["ready"]?.isTruthy == true {
-                    link = record["link"]?.text
-                } else {
-                    link = nil
+                if case let .record(record) = value {
+                    link = record["link"]?.asString
                 }
                 update(value)
             })

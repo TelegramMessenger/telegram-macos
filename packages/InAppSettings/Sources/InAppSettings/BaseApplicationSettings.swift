@@ -31,7 +31,7 @@ public struct LiteMode : Codable, Equatable {
         try container.encode(self.liquidGlassEnabled, forKey: LiteMode.CodingKeys.liquidGlassEnabled)
     }
 
-    enum CodingKeys: CodingKey {
+    private enum CodingKeys: CodingKey {
         case enabled
         case lowBatteryPercent
         case keys
@@ -49,7 +49,7 @@ public struct LiteMode : Codable, Equatable {
         self.liquidGlassEnabled = (try? container.decode(Bool.self, forKey: LiteMode.CodingKeys.liquidGlassEnabled)) ?? true
     }
 
-    init(enabled: Bool, lowBatteryPercent: Int32, keys: [LiteModeKey], liquidGlassEnabled: Bool = true) {
+    private init(enabled: Bool, lowBatteryPercent: Int32, keys: [LiteModeKey], liquidGlassEnabled: Bool) {
         self.enabled = enabled
         self.lowBatteryPercent = lowBatteryPercent
         self.keys = keys

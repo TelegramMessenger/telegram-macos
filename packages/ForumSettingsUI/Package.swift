@@ -5,13 +5,13 @@ import PackageDescription
 let deps: [(String, String)] = [
     ("SharedCore", "../SharedCore"),
     ("InputDataUI", "../InputDataUI"),
+    ("FeatureNavigation", "../FeatureNavigation"),
     ("TelegramContext", "../TelegramContext"),
     ("TelegramUtils", "../TelegramUtils"),
     ("TelegramTheme", "../TelegramTheme"),
-    ("AlertsUI", "../AlertsUI"),
-    ("TelegramMedia", "../TelegramMedia"),
+    ("BasicAlerts", "../BasicAlerts"),
+    ("LottiePlayer", "../LottiePlayer"),
     ("InlineStickers", "../InlineStickers"),
-    ("SceneEffects", "../SceneEffects"),
     ("InlineStickerLayer", "../InlineStickerLayer"),
 ]
 

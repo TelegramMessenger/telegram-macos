@@ -364,6 +364,28 @@ final class EditVideoCropFlowTests: XCTestCase {
         XCTAssertEqual(br.box, "168,94.5,232,105.5")
     }
 
+    func testSideEdgeDragResizesFreeformFromFullStillAndLocked() throws {
+        let full = try Harness(self)
+        XCTAssertEqual(full.box, "nil")
+        full.drag(from: 4, 189, by: [(100, 0)])
+        XCTAssertEqual(full.box, "104,0,568,378")
+        full.drag(from: 668, 189, by: [(-80, 0)])
+        XCTAssertEqual(full.box, "104,0,484,378")
+        full.drag(from: 340, 4, by: [(0, 60)])
+        XCTAssertEqual(full.box, "104,64,484,314")
+        full.drag(from: 340, 374, by: [(0, -50)])
+        XCTAssertEqual(full.box, "104,64,484,260")
+
+        let locked = try Harness(self, state: ["selection": Self.rect(0.25, 0.25, 0.5, 0.5)])
+        locked.tap("aspect")
+        locked.pick(.string("square"))
+        XCTAssertEqual(locked.box, "168,21,336,336")
+        locked.drag(from: 500, 189, by: [(-100, 0)])
+        XCTAssertEqual(locked.box, "168,73,232,232")
+        locked.drag(from: 284, 77, by: [(0, 40)])
+        XCTAssertEqual(locked.box, "190,117,188,188")
+    }
+
     func testLockedCornerDragKeepsTheRatio() throws {
         let h = try Harness(self, state: ["selection": Self.rect(0.25, 0.25, 0.5, 0.5)])
         h.tap("aspect")

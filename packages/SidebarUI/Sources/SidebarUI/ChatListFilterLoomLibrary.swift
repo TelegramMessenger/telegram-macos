@@ -1,16 +1,15 @@
-import AlertsUI
+import ModalAlerts
 import FoundationUtils
 import Cocoa
-import HiddenChats
+import HiddenChatHooks
+import PeerAvatarHooks
 import InputDataUI
-import InputTextView
 import LocalAnimations
 import Localization
 import LoomCore
 import LoomTelegram
 import LoomUI
 import Postbox
-import ShortPeerRow
 import SwiftSignalKit
 import TGUIKit
 import TelegramContext
@@ -166,7 +165,7 @@ enum ChatListFilterLoomLibrary {
         inviteLinks: [ExportedChatFolderLink]?,
         creatingLink: Bool,
         linkSaving: String?,
-        visibility: HiddenChatsVisibility,
+        visibility: FeatureHiddenChatsVisibility,
         environment: SidebarUIEnvironment,
         images: ChatListFilterImages,
         changed: Bool = false
@@ -221,7 +220,7 @@ enum ChatListFilterLoomLibrary {
             "premiumLimit": .int(environment.limits.dialog_filters_chats_limit_premium),
             "isAllChats": .bool(filter.isAllChats),
             "title": title.map { .string($0.text) } ?? .null,
-            "titleEntities": LoomRichText.records(title?.entities ?? []),
+            "titleEntities": LoomInputRichText.records(title?.entities ?? []),
             "titleSpans": title.map { ChatListFiltersLoomLibrary.spans($0.text, $0.entities) } ?? .list([]),
             "titleRevision": .int(titleRevision),
             "nameAnimation": .bool(nameAnimation),
@@ -327,8 +326,8 @@ private final class ChatListFilterStore {
             }
         }
         let context = self.context
-        let signal = combineLatest(queue: prepareQueue, appearanceSignal, statePromise.get(), HiddenChatsContext.context(for: context.account).visibility)
-        |> mapToSignal { appearance, draft, visibility -> Signal<(Appearance, Draft, HiddenChatsVisibility, [Peer], [Peer]), NoError> in
+        let signal = combineLatest(queue: prepareQueue, appearanceSignal, statePromise.get(), FeatureHiddenChatsHooks.context(for: context.account).visibility)
+        |> mapToSignal { appearance, draft, visibility -> Signal<(Appearance, Draft, FeatureHiddenChatsVisibility, [Peer], [Peer]), NoError> in
             return context.account.postbox.transaction { transaction -> ([Peer], [Peer]) in
                 switch draft.filter {
                 case .allChats:
@@ -378,7 +377,7 @@ private final class ChatListFilterStore {
 
     private static func applyDefaultTitleIfNeeded(_ draft: inout Draft) {
         guard !draft.changedName, let name = defaultTitle(for: chatListFilterType(draft.filter)) else { return }
-        let updated = draft.filter.withUpdatedTitle(string: name, entities: [], enableAnimations: false)
+        let updated = draft.filter.withUpdatedTitle(string: name, entities: [], enableAnimations: draft.nameAnimation)
         if updated != draft.filter {
             draft.filter = updated
             draft.titleRevision += 1
@@ -386,7 +385,7 @@ private final class ChatListFilterStore {
     }
 
     func setTitle(_ text: String, entities: Value) {
-        let parsed = LoomRichText.messageEntities(text, entities)
+        let parsed = LoomInputRichText.messageEntities(text, entities)
         updateDraft { current in
             var current = current
             current.changedName = true
@@ -420,12 +419,12 @@ private final class ChatListFilterStore {
         let maximumPeers = self.maximumPeers
         let selection = stateValue.with { FolderSelection(filter: $0.filter, environment: environment) }
         guard let data = selection.data else { return }
-        let includeVisibility = HiddenChatsContext.context(for: context.account).current
+        let includeVisibility = FeatureHiddenChatsHooks.context(for: context.account).current
         let defaultSelected = Set(data.includePeers.peers.filter { includeVisibility.allowsActivity(from: $0) } + selection.selectedIncludeItems.map { $0.id })
         environment.selectPeers(defaultSelectedIds: defaultSelected, categories: selection.additionIncludeItems, limit: Int(maximumPeers), limitReachedText: L.chatList.filterIncludeLimitReachedNew(Int(maximumPeers)), callback: { [weak self] peerIds in
             self?.updateDraft { current in
                 var current = current
-                let visibility = HiddenChatsContext.context(for: context.account).current
+                let visibility = FeatureHiddenChatsHooks.context(for: context.account).current
                 current.filter = sidebarFilterIncluding(current.filter, peerIds: peerIds, maximumPeers: maximumPeers, categoryForPeer: environment.category, keepsUnlisted: { !visibility.isVisible($0) })
                 Self.applyDefaultTitleIfNeeded(&current)
                 return current
@@ -440,12 +439,12 @@ private final class ChatListFilterStore {
         let maximumPeers = self.maximumPeers
         let selection = stateValue.with { FolderSelection(filter: $0.filter, environment: environment) }
         guard let data = selection.data else { return }
-        let excludeVisibility = HiddenChatsContext.context(for: context.account).current
+        let excludeVisibility = FeatureHiddenChatsHooks.context(for: context.account).current
         let defaultSelected = Set(data.excludePeers.filter { excludeVisibility.allowsActivity(from: $0) } + selection.selectedExcludeItems.map { $0.id })
         environment.selectPeers(defaultSelectedIds: defaultSelected, categories: selection.additionExcludeItems, limit: Int(maximumPeers), limitReachedText: L.chatList.filterExcludeLimitReachedNew(Int(maximumPeers)), callback: { [weak self] peerIds in
             self?.updateDraft { current in
                 var current = current
-                let visibility = HiddenChatsContext.context(for: context.account).current
+                let visibility = FeatureHiddenChatsHooks.context(for: context.account).current
                 current.filter = sidebarFilterExcluding(current.filter, peerIds: peerIds, maximumPeers: maximumPeers, categoryForPeer: environment.category, keepsUnlisted: { !visibility.isVisible($0) })
                 Self.applyDefaultTitleIfNeeded(&current)
                 return current
@@ -739,14 +738,14 @@ private final class ChatListFilterStore {
 }
 
 final class ChatListFilterImages: LoomImageSource {
-    let avatars: LoomPeerAvatars
+    let avatars: any FeaturePeerAvatarSource
     private let environment: SidebarUIEnvironment
     private var cache: [String: CGImage] = [:]
     private var generation = 0
     private weak var presentation: TelegramPresentationTheme?
 
     init(account: Account, environment: SidebarUIEnvironment, fallback: LoomImageSource?) {
-        self.avatars = LoomPeerAvatars(account: account, fallback: fallback)
+        self.avatars = FeaturePeerAvatars.make(account: account, fallback: fallback)
         self.environment = environment
     }
 

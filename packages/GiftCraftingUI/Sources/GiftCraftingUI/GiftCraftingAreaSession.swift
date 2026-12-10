@@ -9,7 +9,6 @@ import Localization
 import TelegramTheme
 import TelegramContext
 import TelegramUtils
-import StarsUI
 
 final class GiftCraftingAreaSession {
     let context: any AccountContextProtocol
@@ -17,7 +16,7 @@ final class GiftCraftingAreaSession {
     let cube = GiftCraftingCubeControl()
     var onState: ((Value) -> Void)?
 
-    private(set) var data: GiftCraftingAreaData?
+    private(set) var data: GiftCraftingAreaInput?
     private var layout: GiftCraftingAreaLayout?
     private var isFailedState = false
     private var isSuccessState = false
@@ -33,7 +32,7 @@ final class GiftCraftingAreaSession {
         }
     }
 
-    func apply(data: GiftCraftingAreaData, animated: Bool) {
+    func apply(data: GiftCraftingAreaInput, animated: Bool) {
         self.data = data
         artwork.inlineFile = data.giftFile
         layout = GiftCraftingAreaLayout.make(data: data, width: GiftCraftingAreaLayout.width)
@@ -262,7 +261,7 @@ final class GiftCraftingAreaSession {
         return .record(record)
     }
 
-    private func buttonValue(data: GiftCraftingAreaData, sure: Bool) -> Value {
+    private func buttonValue(data: GiftCraftingAreaInput, sure: Bool) -> Value {
         if buttonFailedStyle {
             let title = L.starGift.craftAnotherGift
             return .record([
@@ -325,7 +324,7 @@ final class GiftCraftingAreaSession {
                 "x": .double(Double(firstX + CGFloat(index) * (itemSize + gap))),
                 "title": .string("\(unique.title) #\(unique.number)"),
                 "backdrop": .string(artwork.backdropName(unique)),
-                "sticker": .string(unique.file.map { artwork.giftStickerName($0) } ?? ""),
+                "sticker": .string(Self.modelFile(of: unique).map { artwork.giftStickerName($0) } ?? ""),
                 "glassTint": .string(artwork.glassTint(unique)),
                 "ribbonArt": .string(GiftCraftingAreaArtwork.ribbonArtImageName),
                 "ribbonText": .string(GiftCraftingAreaArtwork.ribbonTextImageName("\(unique.number)")),
@@ -340,5 +339,14 @@ final class GiftCraftingAreaSession {
             "failedGiftsY": .double(Double(giftsY)),
             "lost": .list(lost),
         ]
+    }
+
+    private static func modelFile(of unique: StarGift.UniqueGift) -> TelegramMediaFile? {
+        for attribute in unique.attributes {
+            if case let .model(_, file, _, _) = attribute {
+                return file
+            }
+        }
+        return nil
     }
 }

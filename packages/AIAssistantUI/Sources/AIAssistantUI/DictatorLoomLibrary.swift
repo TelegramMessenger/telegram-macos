@@ -26,13 +26,15 @@ enum DictatorLoomLibrary {
             let disposable = (combineLatest(installer.state, service.enabled, service.connection) |> deliverOnMainQueue).start(next: { state, enabled, connection in
                 update(.record([
                     "app": state.app.map { app in
-                        .record(["path": .string(displayPath(app.url)), "version": .string(app.versionText), "running": .bool(app.running)])
+                        .record(["path": .string(app.url.path), "version": .string(app.version), "build": .int(app.build), "running": .bool(app.running)])
                     } ?? .null,
                     "task": task(state.task),
                     "notice": notice(state.notice),
-                    "connection": .string(enabled ? connection.settingsText : ""),
+                    "connection": connectionValue(connection),
+                    "enabled": .bool(enabled),
                     "managesApp": .bool(DictatorInstaller.managesApp),
-                    "dataPath": .string(displayPath(dataFolder)),
+                    "dataPath": .string(dataFolder.path),
+                    "homePath": .string(FileManager.default.homeDirectoryForCurrentUser.path),
                 ]))
             })
             return { disposable.dispose() }
@@ -78,23 +80,33 @@ enum DictatorLoomLibrary {
         Images(fallback: fallback)
     }
 
-    private static func displayPath(_ url: URL) -> String {
-        let home = FileManager.default.homeDirectoryForCurrentUser.path
-        return url.path.hasPrefix(home + "/") ? "~" + url.path.dropFirst(home.count) : url.path
+    private static func connectionValue(_ connection: AIAssistantConnection) -> Value {
+        switch connection {
+        case .notRunning:
+            return .record(["kind": .string("notRunning")])
+        case .unreachable:
+            return .record(["kind": .string("unreachable")])
+        case let .connected(status):
+            return .record([
+                "kind": .string("connected"),
+                "phase": .string(status.phase.rawValue),
+                "ready": .bool(status.ready),
+                "paired": .bool(status.paired),
+                "hasKey": .bool(status.hasKey),
+                "signInEnded": .bool(status.signInEnded),
+            ])
+        }
     }
 
     private static func task(_ task: DictatorTask) -> Value {
-        let kind: String
-        let progress: Int
         switch task {
-        case .idle: (kind, progress) = ("", 0)
-        case .checking: (kind, progress) = ("Checking", 0)
-        case let .downloading(percent): (kind, progress) = ("downloading", percent)
-        case .installing: (kind, progress) = ("Installing", 0)
-        case .quitting: (kind, progress) = ("QuittingDictator", 0)
-        case .removing: (kind, progress) = ("MovingToTheTrash", 0)
+        case .idle: return .record(["kind": .string("idle")])
+        case .checking: return .record(["kind": .string("checking")])
+        case let .downloading(percent): return .record(["kind": .string("downloading"), "progress": .int(percent)])
+        case .installing: return .record(["kind": .string("installing")])
+        case .quitting: return .record(["kind": .string("quitting")])
+        case .removing: return .record(["kind": .string("removing")])
         }
-        return .record(["kind": .string(kind), "progress": .int(progress)])
     }
 
     private static func notice(_ notice: DictatorNotice?) -> Value {
@@ -102,13 +114,18 @@ enum DictatorLoomLibrary {
         case .none: return .null
         case .upToDate: return .record(["kind": .string("upToDate")])
         case .local: return .record(["kind": .string("local")])
-        case .uninstalled: return .record(["kind": .string("removed")])
+        case .uninstalled: return .record(["kind": .string("uninstalled")])
         case let .installed(title): return .record(["kind": .string("installed"), "title": .string(title)])
         case let .updated(title): return .record(["kind": .string("updated"), "title": .string(title)])
         case let .failed(text): return .record(["kind": .string("failed"), "title": .string(text)])
         case let .available(release):
-            let size = release.length > 0 ? ByteCountFormatter.string(fromByteCount: release.length, countStyle: .file) : ""
-            return .record(["kind": .string("available"), "title": .string(release.title), "size": .string(size), "build": .int(release.build)])
+            let sizeText: Value = release.length > 0 ? .string(ByteCountFormatter.string(fromByteCount: release.length, countStyle: .file)) : .null
+            return .record([
+                "kind": .string("available"),
+                "version": .string(release.version),
+                "build": .int(release.build),
+                "sizeText": sizeText,
+            ])
         }
     }
 

@@ -64,7 +64,7 @@ final class CommunitiesFlowTests: XCTestCase {
             .record(["canManage": .bool(canManage), "linkedCount": .int(linkedCount)])
         }
         return .record([
-            "ids": .list([available, full, forbidden, second].map(Value.string)),
+            "ids": .list([available, full, forbidden, second, "missing"].map(Value.string)),
             "details": .record([available: detail(availableCount), full: detail(10), forbidden: detail(0, canManage: false), second: detail(9)]),
             "limit": .int(limit),
         ])
@@ -104,8 +104,9 @@ final class CommunitiesFlowTests: XCTestCase {
         XCTAssertNotNil(row("create", in: runtime))
 
         let update = try XCTUnwrap(calls.updateSubject)
-        for (kind, key) in [("channel", "Channel"), ("bot", "Bot"), ("group", "Group")] {
-            let subject: Value = .record(["kind": .string(kind), "avatar": .string("communitySubject:fixture"), "stackScale": .double(1.5)])
+        for (isBroadcast, isUser, key) in [(true, false, "Channel"), (false, true, "Bot"), (false, false, "Group")] {
+            let subject: Value = .record(["isBroadcast": .bool(isBroadcast), "isUser": .bool(isUser),
+                                          "avatar": .string("communitySubject:fixture"), "stackScale": .double(1.5)])
             update(subject)
             XCTAssertTrue(texts(in: runtime).contains("Communities.Subtitle" + key))
             XCTAssertEqual(runtime.value(of: "subject"), subject)

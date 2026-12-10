@@ -6,10 +6,9 @@ import SwiftSignalKit
 import TelegramContext
 import TelegramTheme
 import TelegramUtils
-import HiddenChats
+import HiddenChatHooks
 import InputDataUI
-import ShortPeerRow
-import SceneEffects
+import LoomPeerImages
 import LoomCore
 import LoomTelegram
 import LoomUI
@@ -27,7 +26,7 @@ public enum AffiliateLoomLibrary {
             connected.contains { $0.peer.id == peerId } || suggested.values.contains { rows in rows.contains { $0.peer.id == peerId } }
         }
 
-        func update(_ update: (Value) -> Void, avatars: LoomPeerAvatars?, visibility: HiddenChatsVisibility? = nil) {
+        func update(_ update: (Value) -> Void, avatars: LoomPeerAvatars?, visibility: FeatureHiddenChatsVisibility? = nil) {
             let visible = connected.filter { visibility?.allowsActivity(from: $0.peer.id) ?? true }
             avatars?.update((visible + suggested.values.flatMap { $0 }).map { $0.peer._asPeer() })
             let connectedURLs = Dictionary(connected.map { ($0.peer.id, $0.connected?.url) }, uniquingKeysWith: { first, _ in first })
@@ -55,7 +54,7 @@ public enum AffiliateLoomLibrary {
         let connectedItems = connected.map { $0.state |> map { $0.items } } ?? .single([])
         let libraries = LoomLibraries([LoomTelegramLibraries.affiliate])
         libraries.implementSource("affiliate.programs") { _, _, update in
-            let disposable = (combineLatest(connectedItems, date.state, profitability.state, revenue.state, HiddenChatsContext.context(for: context.account).visibility)
+            let disposable = (combineLatest(connectedItems, date.state, profitability.state, revenue.state, FeatureHiddenChatsHooks.context(for: context.account).visibility)
                 |> deliverOnMainQueue).start(next: { connectedItems, date, profitability, revenue, visibility in
                     programs.connected = connectedItems.map { item in
                         AffiliateProgram(peer: item.peer, commission: item.commissionPermille, commission2: 0, duration: item.durationMonths ?? .max, date: context.timestamp, revenue: .zero, connected: .init(url: item.url, revenue: item.revenue, participants: item.participants))
@@ -155,9 +154,23 @@ public enum AffiliateLoomLibrary {
     #endif
 }
 
+public struct AffiliateCoinSceneHost {
+    public let view: NSView
+    public let playAgain: () -> Void
+
+    public init(view: NSView, playAgain: @escaping () -> Void) {
+        self.view = view
+        self.playAgain = playAgain
+    }
+}
+
+public enum AffiliateUIHooks {
+    public static var makeCoinScene: (CGSize) -> AffiliateCoinSceneHost? = { _ in nil }
+}
+
 private final class AffiliateCoinMedia: LoomNativeControl {
     let view = NSView(frame: .zero)
-    private var scene: PremiumCoinSceneView?
+    private var scene: AffiliateCoinSceneHost?
     private var replay: SwiftSignalKit.Timer?
 
     func update(_ element: Element, theme: LoomTheme, animated: Bool) {
@@ -166,15 +179,13 @@ private final class AffiliateCoinMedia: LoomNativeControl {
     func frame(for rect: CGRect) -> CGRect {
         let frame = CGRect(x: rect.minX, y: rect.minY - 30, width: rect.width, height: 150)
         if let scene {
-            scene.setFrameOrigin(NSPoint(x: round((frame.width - scene.frame.width) / 2), y: 0))
-        } else if frame.width > 0 {
-            let scene = PremiumCoinSceneView(frame: CGRect(origin: .zero, size: frame.size))
-            scene.mode = .affiliate
-            scene.updateLayout(size: frame.size, transition: .immediate)
-            view.addSubview(scene)
+            scene.view.setFrameOrigin(NSPoint(x: round((frame.width - scene.view.frame.width) / 2), y: 0))
+        } else if frame.width > 0, let scene = AffiliateUIHooks.makeCoinScene(frame.size) {
+            view.addSubview(scene.view)
             self.scene = scene
-            let replay = SwiftSignalKit.Timer(timeout: 5, repeat: true, completion: { [weak scene] in
-                scene?.playAgain()
+            let playAgain = scene.playAgain
+            let replay = SwiftSignalKit.Timer(timeout: 5, repeat: true, completion: {
+                playAgain()
             }, queue: .mainQueue())
             self.replay = replay
             replay.start()

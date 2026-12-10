@@ -10,17 +10,27 @@ import autoNight
 import ui
 import format
 
-state night = ["ready": false, "scheduled": false, "system": false, "sunrise": false, "from": 22, "to": 9, "geo": "", "hasSun": false, "sunset": nil, "sunriseAt": nil, "noLatitude": true, "noLongitude": true] from autoNight.settings()
-state themes = ["items": [], "selected": ""] from autoNight.themes()
+state night = ["ready": false, "schedule": nil, "system": false, "sun": nil] from autoNight.settings()
+state themes = ["local": [], "cloud": [], "localParent": "", "cloudSelection": nil, "extraCloud": nil] from autoNight.themes()
 
 func hour(h) = padStart(str(h), 2, "0") + ":00"
 func hours() = map(range(24), h => ["title": hour(h), "id": h])
-func sunText() = night.hasSun ? l10n("AutoNight.Settings.Sunrise.Desc", night.noLatitude ? "N/A" : format.time(night.sunset), night.noLongitude ? "N/A" : format.time(night.sunriseAt)) : l10n("AutoNight.Settings.Sunrise.Desc.NA")
+func sunText() = night.sun != nil
+    ? l10n("AutoNight.Settings.Sunrise.Desc", night.schedule.latitude == 0 ? "N/A" : format.time(night.sun.sunset), night.schedule.longitude == 0 ? "N/A" : format.time(night.sun.sunrise))
+    : l10n("AutoNight.Settings.Sunrise.Desc.NA")
+
+func selectedTheme() = themes.cloudSelection ?? first(themes.local, t => t.parent == themes.localParent).id ?? ""
+func themeCards() {
+    let cloud = filterEq(themes.cloud, "hasFile", true)
+    let local = map(themes.local, t => ["id": t.id, "title": l10n("AppearanceSettings.ColorTheme." + t.id), "image": t.image])
+    let cards = local + reverse(cloud)
+    return themes.extraCloud != nil ? cards + [themes.extraCloud] : cards
+}
 
 on open(id) { autoNight.setTheme(id) }
 on toggle(id) {
     if id == "sunrise" {
-        let on = !night.sunrise
+        let on = night.schedule.kind != "sunrise"
         autoNight.sunrise(on)
         if on { autoNight.locate("", false) }
     }
@@ -32,35 +42,45 @@ on located(ok) { if !ok { ui.alert(l10n("AutoNight.Settings.UpdateLocation.Error
 
 SettingsScreen {
     if night.ready {
+        let scheduled = night.schedule != nil
+        let sunrise = night.schedule.kind == "sunrise"
         SectionGap()
         Card {
-            Row(id: "disabled") { RowTitle(text: l10n("AutoNight.Settings.Disabled")); Spacer(); RowCheck(on: !night.scheduled && !night.system) }.onTap { autoNight.disable() }
+            Row(id: "disabled") { RowTitle(text: l10n("AutoNight.Settings.Disabled")); Spacer(); RowCheck(on: !scheduled && !night.system) }.onTap { autoNight.disable() }
             RowSeparator()
-            Row(id: "scheduled") { RowTitle(text: l10n("AutoNight.Settings.Scheduled")); Spacer(); RowCheck(on: night.scheduled) }.onTap { autoNight.schedule() }
+            Row(id: "scheduled") { RowTitle(text: l10n("AutoNight.Settings.Scheduled")); Spacer(); RowCheck(on: scheduled) }.onTap { autoNight.schedule() }
             RowSeparator()
             Row(id: "system") { RowTitle(text: l10n("AutoNight.Settings.SystemBased")); Spacer(); RowCheck(on: night.system) }.onTap { autoNight.system() }
         }
         if night.system { Header(text: l10n("AutoNight.Settings.SystemBasedDesc")) }
-        if night.scheduled {
+        if scheduled {
             SectionGap()
             Card {
-                SwitchRow(title: l10n("AutoNight.Settings.SunsetAndSunrise"), on: night.sunrise, id: "sunrise")
+                SwitchRow(title: l10n("AutoNight.Settings.SunsetAndSunrise"), on: sunrise, id: "sunrise")
                 RowSeparator()
-                if night.sunrise {
-                    Row(id: "update") { RowTitle(text: l10n("AutoNight.Settings.UpdateLocation"), color: "accent"); Spacer(); RowValue(text: night.geo).lineLimit(1).padding(leading: 16).offset(y: 1) }
+                if sunrise {
+                    Row(id: "update") { RowTitle(text: l10n("AutoNight.Settings.UpdateLocation"), color: "accent"); Spacer(); RowValue(text: night.schedule.geo ?? "").lineLimit(1).padding(leading: 16).offset(y: 1) }
                         .onTap { autoNight.locate("located", true) }
                 } else {
-                    SelectorRow(title: l10n("AutoNight.Settings.From"), value: hour(night.from), id: "from")
+                    SelectorRow(title: l10n("AutoNight.Settings.From"), value: hour(night.schedule.from), id: "from")
                     RowSeparator()
-                    SelectorRow(title: l10n("AutoNight.Settings.To"), value: hour(night.to), id: "to")
+                    SelectorRow(title: l10n("AutoNight.Settings.To"), value: hour(night.schedule.to), id: "to")
                 }
             }
-            if night.sunrise { Footer(text: sunText()) }
+            if sunrise { Footer(text: sunText()) }
         }
-        if night.scheduled || night.system {
+        if scheduled || night.system {
             SectionGap()
             Header(text: l10n("AutoNight.Settings.PreferredTheme"))
-            Card(trailing: 0) { ThemeStrip(themes: themes.items, selected: themes.selected) }
+            Card(trailing: 0) {
+                let selected = selectedTheme()
+                ThemeStrip(themes: themeCards(), selected: selected) {
+                    slot card(theme) {
+                        ThemeCard(id: theme.id, title: theme.title, image: theme.image, selected: theme.id == selected,
+                                  loading: theme.thumbnail == false, platform: theme.hasFile == false)
+                    }
+                }
+            }
         }
     }
 }

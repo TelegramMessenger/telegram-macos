@@ -15,6 +15,8 @@ import callRating
 state stars = 0
 state dismissed = false
 
+func selectableStars() = [1, 2, 3, 4, 5]
+
 VStack(spacing: 0) {
     VStack(spacing: 0) {
         Spacer()
@@ -22,7 +24,7 @@ VStack(spacing: 0) {
     }.frame(height: 45).fillWidth()
     Spacer().frame(height: 10)
     HStack(spacing: 10) {
-        for i in [1, 2, 3, 4, 5] key i {
+        for i in selectableStars() key i {
             ImageButton(image: stars >= i ? "icon.callStarHighlighted" : "icon.callStar", hardImage: true).id("star\(i)")
                 .accessibility(l10n("VoiceOver.Calls.RatingStars_other", i))
                 .onTap { if stars == 0 && !dismissed { stars = i; callRating.wait("rated", i) } }
@@ -34,7 +36,14 @@ VStack(spacing: 0) {
 on rated(count) {
     if !dismissed {
         dismissed = true
-        callRating.submit(count)
+        let rating = ([nil] + selectableStars())[count]
+        if rating != nil {
+            if rating < 4 {
+                callRating.openFeedback(count)
+            } else {
+                callRating.rate(count)
+            }
+        }
         ui.done()
     }
 }

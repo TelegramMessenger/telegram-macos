@@ -23,9 +23,10 @@ final class ChatInputKeyboardPointerTests: XCTestCase {
         view.runtime.libraries = libraries
 
         func keyboardPart(revision: String, width: Int = 150, background: String = "track") -> Value {
-            let button: Value = .record(["title": "Start", "bg": .string(background), "fg": "text", "emoji": "", "icon": ""])
+            let button: Value = .record(["title": "Start"])
+            let content: Value = .record(["track": .string(background), "text": "text", "rows": .list([.list([button])])])
             let keyboard: Value = .record([
-                "width": .int(width), "scale": 2, "radius": 16, "rows": .list([.list([button])]), "revision": .string(revision),
+                "width": .int(width), "scale": 2, "radius": 16, "content": content, "revision": .string(revision),
             ])
             return .record([
                 "key": "keyboard", "kind": "keyboard", "x": 10, "y": 10, "w": .int(width), "h": 34, "vh": 34,

@@ -4,8 +4,8 @@ import subprocess
 import tempfile
 
 root = Path(__file__).resolve().parents[3]
-source = (root / 'packages/TelegramMedia/Sources/IsolatedMediaInput.swift').read_text()
-source = source[source.index('func isolatedMediaPreparedImage'):source.index('public func isolatedMediaThumbnail')]
+source = (root / 'packages/LottiePlayer/Sources/LottiePlayer/IsolatedMediaInput.swift').read_text()
+source = source[source.index('public func isolatedMediaPreparedImage'):source.index('public func isolatedMediaThumbnail')]
 with tempfile.TemporaryDirectory(prefix='media-images-') as directory:
     directory = Path(directory)
     (directory / 'Sources').mkdir()

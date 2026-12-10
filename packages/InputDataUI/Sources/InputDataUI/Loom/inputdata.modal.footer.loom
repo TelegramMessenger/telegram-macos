@@ -13,5 +13,5 @@ ZStack(alignment: .topLeading) {
             }.justify(.center).frame(height: 40).fillWidth()
         }.spacing(0).frame(height: 40).fillWidth().pressScale(1.03).pressOpacity(1)
             .onTap { emit("done") }.glass(radius: 999, tint: .accent, interactive: true, clip: true)
-    }.padding(h: 20)
+    }.padding(h: pageInset)
 }.frame(height: 60).fillWidth()

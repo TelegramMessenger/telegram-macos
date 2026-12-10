@@ -313,6 +313,8 @@ final class ChatInputDocumentLoomTests: XCTestCase {
     }
 
     private func pressComposerButtons(chromeGlass: Bool) throws {
+        let session = CGSessionCopyCurrentDictionary() as? [String: Any]
+        try XCTSkipIf(session?["CGSSessionScreenIsLocked"] as? Bool == true, "a press lifts the glass only in a visible window, and no window is visible while the login session is locked")
         UITestBootstrap.install()
         let size = NSSize(width: 600, height: 52)
         let root = Flipped(frame: NSRect(origin: .zero, size: size))
@@ -767,6 +769,149 @@ final class ChatInputDocumentLoomTests: XCTestCase {
         XCTAssertNil(still.animationKeys())
     }
 
+    func testNavigationHeaderKeepsTheComposerCanvasSteady() throws {
+        UITestBootstrap.install()
+        let size = NSSize(width: 600, height: 600)
+        let window = NSWindow(contentRect: size.bounds, styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+
+        let content = Flipped(frame: size.bounds)
+        let chat = Flipped(frame: content.bounds)
+        let inputHeight: CGFloat = 52
+        let input = NSView(frame: NSRect(x: 0, y: size.height - inputHeight, width: size.width, height: inputHeight))
+        window.contentView = content
+        content.addSubview(chat)
+        chat.addSubview(input)
+        input.wantsLayer = true
+
+        let field = ChatInputDocumentFieldHost(frame: .zero)
+        let environment = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
+        let document = try XCTUnwrap(ChatInputDocumentHost(environment: environment, root: input, textView: UITextView(frame: .zero), fieldHost: field))
+        input.addSubview(document.view)
+        let placements = ["field": ChatInputDocumentPlacement(frame: NSRect(x: 62, y: 0, width: 476, height: 40))]
+        document.place(placements, transition: .immediate)
+        let initialCanvas = document.view.frame
+        let initialField = field.frame
+        XCTAssertEqual(initialCanvas.height, size.height)
+
+        for headerHeight: CGFloat in [52, 0] {
+            chat.frame = NSRect(x: 0, y: headerHeight, width: size.width, height: size.height - headerHeight)
+            input.frame.origin.y = chat.bounds.height - inputHeight
+            document.place(placements, transition: .animated(duration: 0.2, curve: .easeOut))
+
+            XCTAssertEqual(document.view.frame, initialCanvas)
+            XCTAssertEqual(field.frame, initialField)
+            XCTAssertFalse(try XCTUnwrap(document.view.layer).animationKeys()?.contains { $0.hasPrefix("growth") } ?? false)
+        }
+
+        window.setContentSize(NSSize(width: size.width, height: 480))
+        document.place(placements, transition: .immediate)
+        XCTAssertEqual(document.view.frame.height, 480)
+        XCTAssertEqual(field.frame.minY, initialField.minY - 120)
+    }
+
+    private static func drawnOrigin(_ layer: CALayer, upTo top: CALayer, start: Bool) -> CGPoint? {
+        var origin = layer.convert(layer.bounds, to: top).origin
+        var current: CALayer? = layer
+        while let l = current, l !== top {
+            guard let parent = l.superlayer else { return nil }
+            if start {
+                for key in l.animationKeys() ?? [] {
+                    guard let animation = l.animation(forKey: key) as? CABasicAnimation, animation.keyPath == "position",
+                          let from = (animation.fromValue as? NSValue)?.pointValue else { continue }
+                    let moved = animation.isAdditive ? CGPoint(x: l.position.x + from.x, y: l.position.y + from.y) : from
+                    let model = parent.convert(l.position, to: top)
+                    let drawn = parent.convert(moved, to: top)
+                    origin.x += drawn.x - model.x
+                    origin.y += drawn.y - model.y
+                }
+            }
+            current = parent
+        }
+        return origin
+    }
+
+    func testAComposerLaidOutBeforeItsWindowKeepsItsGlassAndSendStillOnTheFirstLayoutThere() throws {
+        UITestBootstrap.install()
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 1000), styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        let content = Flipped(frame: NSRect(x: 0, y: 0, width: 600, height: 1000))
+        content.wantsLayer = true
+        window.contentView = content
+        let panel = Flipped(frame: NSRect(x: 0, y: 300, width: 600, height: 600))
+        panel.wantsLayer = true
+        let inputHeight: CGFloat = 92
+        let input = NSView(frame: NSRect(x: 0, y: panel.bounds.height - inputHeight, width: 600, height: inputHeight))
+        input.wantsLayer = true
+        panel.addSubview(input)
+
+        let environment = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
+        let field = ChatInputDocumentFieldHost(frame: .zero)
+        let document = try XCTUnwrap(ChatInputDocumentHost(environment: environment, root: input, textView: UITextView(frame: .zero), fieldHost: field))
+        input.addSubview(document.view)
+        let rootGlass = try XCTUnwrap(ChatInputRootGlassLoomHost(environment: environment, size: input.bounds.size, chatTheme: theme))
+        rootGlass.screen.attach(to: document, role: "glass")
+        let send = ChatInputDocumentPart(kind: "iconbutton", state: ["s": .record(LoomRecord([
+            "icon": .string("send"), "iw": .int(24), "ih": .int(24), "tap": .bool(true), "press": .int(1), "role": .string("send"),
+        ]))], libraries: nil, images: nil, media: nil)
+        send.role = "send"
+        document.attach(send, animated: false)
+
+        let spring = ChatInputRootGlassLoomHost.Motion.fieldSpring
+        let card = NSRect(x: 12, y: 12, width: 576, height: 80)
+        func layout(_ transition: ContainedViewLayoutTransition) {
+            rootGlass.layout(size: input.bounds.size)
+            rootGlass.set(.text, frame: card, hidden: false, motion: spring)
+            rootGlass.commit()
+            var sendPlacement = ChatInputDocumentPlacement(frame: ChatInputDocumentLayout.container(NSRect(x: 544, y: 16, width: 40, height: 32), height: inputHeight))
+            sendPlacement.motion = ChatInputDocumentMotion(duration: spring.duration, curve: spring.curve)
+            document.place([
+                "glass": ChatInputDocumentPlacement(frame: ChatInputDocumentLayout.container(rootGlass.view.frame, height: inputHeight)),
+                "field": ChatInputDocumentPlacement(frame: ChatInputDocumentLayout.container(card, height: inputHeight), clip: ChatInputDocumentLayout.container(card, height: inputHeight), radius: 20),
+                "send": sendPlacement,
+            ], order: ["glass", "field", "send"], transition: transition)
+            document.view.updateNow()
+        }
+        func layers() throws -> (glass: CALayer, send: CALayer, field: CALayer) {
+            var glass: CALayer?
+            func visit(_ e: Element) {
+                if glass == nil, e.style.id == "glass.text", e.style.backdrop != .null { glass = e.renderObject as? CALayer }
+                e.children.forEach(visit)
+            }
+            visit(document.view.runtime.root)
+            let box = try XCTUnwrap(document.view.element(id: send.prefix + "box")?.renderObject as? CALayer)
+            return (try XCTUnwrap(glass), box, try XCTUnwrap(field.layer))
+        }
+        func drawn(start: Bool) throws -> [CGPoint] {
+            let top = try XCTUnwrap(panel.layer)
+            let (glass, box, fieldLayer) = try layers()
+            return try zip(["glass", "send", "field"], [glass, box, fieldLayer]).map { try XCTUnwrap(Self.drawnOrigin($1, upTo: top, start: start), $0) }
+        }
+
+        layout(.immediate)
+        content.addSubview(panel)
+        CATransaction.flush()
+        let before = try drawn(start: false)
+
+        layout(.animated(duration: 0.22, curve: .easeOut))
+        XCTAssertEqual(document.view.frame.height, content.bounds.height)
+        let start = try drawn(start: true)
+        let end = try drawn(start: false)
+        let (glass, box, fieldLayer) = try layers()
+        for (index, name) in ["text glass", "send button", "text field"].enumerated() {
+            XCTAssertEqual(start[index].y, before[index].y, accuracy: 0.5, "\(name) starts where it was drawn")
+            XCTAssertEqual(end[index].y, before[index].y, accuracy: 0.5, "\(name) ends where it was drawn")
+            let layer = [glass, box, fieldLayer][index]
+            let moves = (layer.animationKeys() ?? []).filter { (layer.animation(forKey: $0) as? CABasicAnimation)?.keyPath?.hasPrefix("position") == true }
+            XCTAssertEqual(moves, [], "\(name) never moves with its own motion when only the window around the composer changed")
+        }
+        let documentMoves = (document.view.layer?.animationKeys() ?? []).filter { $0.hasPrefix("growth") }
+        XCTAssertEqual(documentMoves, [], "the document takes the taller window at once instead of sliding against its parts")
+        withExtendedLifetime((window, rootGlass)) {}
+    }
+
     func testAFieldPlacedAgainInTheSameTurnAsTheInputGrowsKeepsNoMoveTowardItsEarlierPlace() throws {
         UITestBootstrap.install()
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 600), styleMask: [.borderless], backing: .buffered, defer: false)
@@ -796,7 +941,8 @@ final class ChatInputDocumentLoomTests: XCTestCase {
         host.place(field(grown), order: ["field"], transition: .animated(duration: 0.2, curve: .easeOut))
 
         let layer = try XCTUnwrap(fieldHost.layer)
-        XCTAssertEqual(fieldHost.frame, grown)
+        XCTAssertEqual(host.overhang, content.bounds.height - root.frame.height, "the composer's canvas reserves the window viewport above the grown input")
+        XCTAssertEqual(fieldHost.frame, grown.offsetBy(dx: 0, dy: host.overhang))
         for key in layer.animationKeys() ?? [] {
             let animation = try XCTUnwrap(layer.animation(forKey: key) as? CABasicAnimation)
             switch animation.keyPath {
@@ -810,7 +956,7 @@ final class ChatInputDocumentLoomTests: XCTestCase {
                 break
             }
         }
-        XCTAssertTrue(host.view.layer?.animationKeys()?.contains { $0.hasPrefix("growth") } == true)
+        XCTAssertFalse(host.view.layer?.animationKeys()?.contains { $0.hasPrefix("growth") } == true, "a canvas that already spans the viewport does not grow with the input")
         withExtendedLifetime(window) {}
     }
 

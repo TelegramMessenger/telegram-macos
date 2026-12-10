@@ -224,9 +224,9 @@ open class LoomModalController: ModalViewController, LoomPageHost, ModalDefaultB
         return currentPage.returnKeyAction()
     }
 
-    public func handlePrimary() {
+    public func handlePrimary(directInput: Bool = false) {
         guard pendingPage == nil else { return }
-        currentPage.handle("primary")
+        currentPage.handle("primary", directInput: directInput)
     }
 
     open override func escapeKeyAction() -> KeyHandlerResult {
@@ -721,7 +721,7 @@ open class LoomModalController: ModalViewController, LoomPageHost, ModalDefaultB
     private var reservedHeight: CGFloat { 130 + (modalInteractions?.height ?? 0) }
 
     private var buttonlessHeaderGap: CGFloat {
-        headerEdgeOnlyWhenActive && modalInteractions == nil && screen.modalTopInset > 0 ? max(0, 56 - screen.modalTopInset) : 0
+        headerEdgeOnlyWhenActive && modalInteractions == nil && (screen.modalTopInset > 0 || hasHeader) ? max(0, 56 - screen.modalTopInset) : 0
     }
 
     private func contentHeight(available: CGFloat) -> CGFloat {

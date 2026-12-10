@@ -19,8 +19,12 @@ on open(id) {
         if id == "retry" && catalog.status == "failed" {
             catalog = ["status": "loading", "items": []]
             reload += 1
-        } else if catalog.status == "ready" && providerFor(id) != nil {
-            ui.push("peerinfo.agentprovider.key", ["provider": providerFor(id)], "connected")
+        } else if catalog.status == "ready" {
+            let provider = providerFor(id)
+            if provider != nil {
+                let keyPageProvider = [...provider, "keyUrl": provider.keyUrl ?? ""]
+                ui.push("peerinfo.agentprovider.key", ["provider": keyPageProvider], "connected")
+            }
         }
     }
 }

@@ -1,7 +1,6 @@
 #if LOOM_BENCH
 import AppKit
 import ChatHistoryModel
-import ChatUI
 import InputDataUI
 import LoomUI
 import Postbox
@@ -28,17 +27,16 @@ public final class ChannelEventLogLoomBench {
     public static let sets = ["text", "service", "edit", "editmedia", "media", "audio", "delete"]
 
     public let view: NSView
-    private let history: ChatEventLogHistory
+    private let history: ChatEventLogHistoryHandle
 
     public init?(context: any AccountContextProtocol, environment: LoomUIEnvironment, group: Peer, members: [Peer], size: CGSize, compact: Bool, set: String) {
-        let interaction = ChatInteraction(chatLocation: .peer(group.id), context: context, isLogInteraction: true)
-        interaction.update { $0.updatedPeer { _ in group } }
-        guard let history = ChatEventLogHistory(context: context, interaction: interaction, environment: environment,
-                                                frame: CGRect(origin: .zero, size: size), insets: NSEdgeInsets(top: 24, left: 0, bottom: 60, right: 0), compact: compact) else { return nil }
+        guard let interaction = AppActions.perform(.chatMakeEventLogInteraction, context, (group.id, group)) else { return nil }
+        let request = ChatEventLogHistoryRequest(interaction: interaction, environment: environment, frame: CGRect(origin: .zero, size: size), insets: NSEdgeInsets(top: 24, left: 0, bottom: 60, right: 0), compact: compact)
+        guard let history = AppActions.perform(.chatMakeEventLogHistory, context, request) ?? nil else { return nil }
         self.history = history
         self.view = history.view
         let me = context.myPeer ?? members[0]
-        let entries = Self.entries(set, group: group, members: members, me: me, accountPeerId: context.peerId)
+        let entries = Self.entries(set, context: context, group: group, members: members, me: me, accountPeerId: context.peerId)
         let rows = { (compact: Bool) in
             ChannelEventLogLoomLibrary.makeRows(entries, reveals: .init(), isGroup: true, interaction: interaction, query: "", compact: compact)
         }
@@ -46,7 +44,7 @@ public final class ChannelEventLogLoomBench {
         view.layer?.backgroundColor = theme.chatBackground.cgColor
         history.update(rows(compact))
         if ProcessInfo.processInfo.environment["SCREENLAB_EVENTLOG_FRAMES"] != nil {
-            ChatEventLogLoomBench.frameReport(legacy: rows(false), compact: rows(true), interaction: interaction, width: size.width)
+            AppActions.perform(.chatEventLogBenchFrameReport, context, (rows(false), rows(true), interaction, size.width))
         }
     }
 
@@ -59,7 +57,11 @@ public final class ChannelEventLogLoomBench {
         return unsafeBitCast(EntryLayout(stableId: UInt32(id), headerStableId: UInt32(id), event: event, peers: peers), to: ChannelAdminEventLogEntry.self)
     }
 
-    private static func entries(_ set: String, group: Peer, members: [Peer], me: Peer, accountPeerId: PeerId) -> [ChannelAdminEventLogEntry] {
+    private static func benchMedia(_ context: any AccountContextProtocol, _ kind: String, seed: Int32) -> [Media] {
+        AppActions.perform(.chatEventLogBenchMedia, context, (kind, seed)) ?? []
+    }
+
+    private static func entries(_ set: String, context: any AccountContextProtocol, group: Peer, members: [Peer], me: Peer, accountPeerId: PeerId) -> [ChannelAdminEventLogEntry] {
         var peers: [PeerId: Peer] = [group.id: group, me.id: me]
         for member in members { peers[member.id] = member }
         var simple = SimpleDictionary<PeerId, Peer>()
@@ -100,26 +102,26 @@ public final class ChannelEventLogLoomBench {
             ]
         case "editmedia":
             actions = [
-                (alice, .editMessage(prev: message(alice, "Caption before", media: ChatEventLogLoomBench.media("photo", seed: 1)), new: message(alice, "Caption after the edit"))),
-                (bob, .editMessage(prev: message(bob, "", media: ChatEventLogLoomBench.media("file", seed: 2)), new: message(bob, "Replaced the file with text"))),
-                (me, .editMessage(prev: message(me, "Old video caption", media: ChatEventLogLoomBench.media("video", seed: 3)), new: message(me, "New caption"))),
-                (carol, .editMessage(prev: message(carol, "", media: ChatEventLogLoomBench.media("photo", seed: 4)), new: message(carol, "Photo removed, text kept"))),
+                (alice, .editMessage(prev: message(alice, "Caption before", media: benchMedia(context, "photo", seed: 1)), new: message(alice, "Caption after the edit"))),
+                (bob, .editMessage(prev: message(bob, "", media: benchMedia(context, "file", seed: 2)), new: message(bob, "Replaced the file with text"))),
+                (me, .editMessage(prev: message(me, "Old video caption", media: benchMedia(context, "video", seed: 3)), new: message(me, "New caption"))),
+                (carol, .editMessage(prev: message(carol, "", media: benchMedia(context, "photo", seed: 4)), new: message(carol, "Photo removed, text kept"))),
             ]
         case "media":
             actions = [
-                (alice, .sendMessage(message(alice, "", media: ChatEventLogLoomBench.media("photo", seed: 1)))),
-                (bob, .sendMessage(message(bob, "A photo caption", media: ChatEventLogLoomBench.media("photo", seed: 2)))),
-                (me, .sendMessage(message(me, "", media: ChatEventLogLoomBench.media("video", seed: 3)))),
-                (carol, .sendMessage(message(carol, "", media: ChatEventLogLoomBench.media("gif", seed: 4)))),
-                (alice, .sendMessage(message(alice, "", media: ChatEventLogLoomBench.media("location", seed: 5)))),
+                (alice, .sendMessage(message(alice, "", media: benchMedia(context, "photo", seed: 1)))),
+                (bob, .sendMessage(message(bob, "A photo caption", media: benchMedia(context, "photo", seed: 2)))),
+                (me, .sendMessage(message(me, "", media: benchMedia(context, "video", seed: 3)))),
+                (carol, .sendMessage(message(carol, "", media: benchMedia(context, "gif", seed: 4)))),
+                (alice, .sendMessage(message(alice, "", media: benchMedia(context, "location", seed: 5)))),
             ]
         case "audio":
             actions = [
-                (alice, .sendMessage(message(alice, "", media: ChatEventLogLoomBench.media("file", seed: 1)))),
-                (bob, .sendMessage(message(bob, "", media: ChatEventLogLoomBench.media("voice", seed: 2)))),
-                (me, .sendMessage(message(me, "", media: ChatEventLogLoomBench.media("music", seed: 3)))),
-                (carol, .sendMessage(message(carol, "", media: ChatEventLogLoomBench.media("round", seed: 4)))),
-                (alice, .sendMessage(message(alice, "", media: ChatEventLogLoomBench.media("voice", seed: 5)))),
+                (alice, .sendMessage(message(alice, "", media: benchMedia(context, "file", seed: 1)))),
+                (bob, .sendMessage(message(bob, "", media: benchMedia(context, "voice", seed: 2)))),
+                (me, .sendMessage(message(me, "", media: benchMedia(context, "music", seed: 3)))),
+                (carol, .sendMessage(message(carol, "", media: benchMedia(context, "round", seed: 4)))),
+                (alice, .sendMessage(message(alice, "", media: benchMedia(context, "voice", seed: 5)))),
             ]
         case "delete":
             actions = [
@@ -130,7 +132,8 @@ public final class ChannelEventLogLoomBench {
                 (me, .deleteMessage(message(alice, "A single deleted message"))),
             ]
         default:
-            actions = ChatEventLogLoomBench.texts.enumerated().map { index, text in
+            let texts = AppActions.perform(.chatEventLogBenchTexts, context, ()) ?? []
+            actions = texts.enumerated().map { index, text in
                 let author = index % 3 == 1 ? me : members[index % members.count]
                 return (author, .sendMessage(message(author, text)))
             }

@@ -67,7 +67,7 @@ Screen {
         }
         Text(displayTitle).font(size: 22, weight: .semibold).lineLimit(1)
         Text(subtitle()).font(size: 13).color(.secondary).lineLimit(3).textAlign(.center).padding(top: 6, bottom: 10)
-    }.padding(h: 20).fillWidth().pixelCenter("round").accessibility(displayTitle, role: "group", value: subtitle())
+    }.padding(h: pageInset).fillWidth().pixelCenter("round").accessibility(displayTitle, role: "group", value: subtitle())
 
     SectionGap()
 

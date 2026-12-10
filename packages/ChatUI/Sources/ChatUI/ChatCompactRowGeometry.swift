@@ -275,18 +275,7 @@ struct ChatCompactRowGeometry: Equatable {
 
         var width = contentSize.width
         if additional == nil && rightSize.width > 0, let lastLine, lastLine.single {
-            width = max(width, lastLine.width)
-            if width + rightSize.width < blockWidth {
-                if lastLine.width + rightSize.width > contentSize.width {
-                    width += rightSize.width + Self.dateGap + Self.bubbleInset * 2
-                } else {
-                    width += Self.innerInset
-                }
-            } else {
-                let add = lastLine.width + rightSize.width + Self.dateGap - width
-                if add > 0 { width += add }
-                width += Self.innerInset
-            }
+            width = max(contentSize.width, lastLine.width + rightSize.width + Self.dateGap) + Self.innerInset
         } else {
             width += Self.innerInset
         }

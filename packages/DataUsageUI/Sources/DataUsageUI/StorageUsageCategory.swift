@@ -8,7 +8,7 @@ import InputDataUI
 import TelegramContext
 import TelegramUtils
 import FoundationUtils
-import AlertsUI
+import BasicAlerts
 import InAppSettings
 import SwiftSignalKit
 import Postbox

@@ -1,10 +1,10 @@
 import Cocoa
 import ChatHistoryModel
+import FeatureNavigation
 import InputDataUI
 import LoomCore
 import LoomTelegram
 import Postbox
-import StarsUI
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -13,7 +13,13 @@ import TGUIKit
 
 public enum EditPostSuggestionLoomLibrary {
     public static func state(context: any AccountContextProtocol, data: ChatInterfaceState.ChannelSuggestPost) -> [String: Value] {
-        let config = context.appConfiguration
+        let config = context.appConfiguration.data
+        func limit(_ key: String) -> Value {
+            (config?[key] as? Double).map { .int(Int($0)) } ?? .null
+        }
+        func rate(_ key: String) -> Value {
+            (config?[key] as? Double).map { .double($0) } ?? .null
+        }
         let mode: String
         switch data.mode {
         case .new: mode = "new"
@@ -29,14 +35,14 @@ public enum EditPostSuggestionLoomLibrary {
                 "nanos": data.amount.map { .int(Int($0.amount.nanos)) } ?? .null,
             ]),
             "limits": .record([
-                "minStars": .int(Int(config.getGeneralValue64("stars_suggested_post_amount_min", orElse: 5))),
-                "maxStars": .int(Int(config.getGeneralValue64("stars_suggested_post_amount_max", orElse: 10_000))),
-                "minNanotons": .int(Int(config.getGeneralValue64("ton_suggested_post_amount_min", orElse: 1_000_000_000))),
-                "maxNanotons": .int(Int(config.getGeneralValue64("ton_suggested_post_amount_max", orElse: 10_000_000_000_000))),
+                "minStars": limit("stars_suggested_post_amount_min"),
+                "maxStars": limit("stars_suggested_post_amount_max"),
+                "minNanotons": limit("ton_suggested_post_amount_min"),
+                "maxNanotons": limit("ton_suggested_post_amount_max"),
             ]),
             "rates": .record([
-                "stars": .double(config.getGeneralValueDouble("star_usd_rate", orElse: 0.013)),
-                "ton": .double(config.getGeneralValueDouble("ton_usd_rate", orElse: 3)),
+                "stars": rate("star_usd_rate"),
+                "ton": rate("ton_usd_rate"),
             ]),
         ]
     }
@@ -55,15 +61,6 @@ public enum EditPostSuggestionLoomLibrary {
                 ]))
             })
             return { disposable.dispose() }
-        }
-        libraries.implement("suggestedPost.starsLabel") { args in
-            guard args.count == 3, let amount = args[0].asInt, let nanos = args[1].asInt.flatMap(Int32.init(exactly:)) else { return .null }
-            let price = CurrencyAmount(amount: .init(value: Int64(amount), nanos: nanos), currency: .stars)
-            return .string(args[2].isTruthy ? price.fullyFormatted : price.formatted)
-        }
-        libraries.implement("suggestedPost.usdEstimate") { args in
-            guard let amount = args.first?.asDouble else { return .null }
-            return .string("~\(String(amount).prettyCurrencyNumberUsd)")
         }
         libraries.implement("suggestedPost.dateLabel") { args in
             guard let seconds = args.first?.asInt.flatMap(Int32.init(exactly:)) else { return .null }
@@ -92,9 +89,7 @@ public enum EditPostSuggestionLoomLibrary {
                     showModal(with: modal, for: window)
                 }
             } else {
-                if let controller = Star_ListScreen(context: context, source: .buy(suffix: nil, amount: Int64(amount))) {
-                    showModal(with: controller, for: window)
-                }
+                AppActions.perform(.featureShowStarsPurchase, context, (window, .stars, nil, Int64(amount), nil))
             }
         }
         return libraries

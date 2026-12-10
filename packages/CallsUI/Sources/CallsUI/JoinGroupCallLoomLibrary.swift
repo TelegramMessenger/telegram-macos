@@ -1,5 +1,5 @@
 import AppKit
-import AlertsUI
+import BasicAlerts
 import InputDataUI
 import Localization
 import LoomCore

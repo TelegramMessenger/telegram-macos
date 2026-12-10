@@ -45,6 +45,8 @@ final class StudioSandbox {
         case .floatingPanel: return .floatingPanel(chat)
         case .settings: return .settings
         case .tab: return .tab
+        case .chatListMenu: return .chatListMenu
+        case .emptyChat: return .emptyChat
         case .chatListBadge: return .chatListBadge(chat)
         case .link: return .link(route: entry.trigger ?? "", payload: payload)
         case .command: return .command(name: entry.trigger ?? "", arguments: payload, peer: chat)

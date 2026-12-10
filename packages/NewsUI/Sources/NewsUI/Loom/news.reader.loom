@@ -1,0 +1,275 @@
+import motion
+import newsHome
+import newsList
+import scroll
+import ui
+import "./news.list.loom"
+
+meta background = "background"
+meta structuralAnimation = 0
+meta stripsBlockSwipe = true
+meta noSwipe = "readerPages"
+meta autoFocus = false
+
+state columnWidth = 600
+state contentInset = 2
+state barHover = -1
+state feed = 0
+state tabChoice = nil
+state tabSent = nil
+state tabBurst = false
+state feedPage = 0
+state shownPage = 0
+state sliding = false
+state swipeX = 0
+state cardSize = ["width": 0, "height": 0]
+state reduceMotion = false from motion.reduced()
+state drag = nil
+state mode = 1
+state query = ""
+state searchFocused = false
+state searchActive = false
+state rows = [] from newsList.rows(0)
+state avatars = [] from newsList.avatars(0)
+state chrome = ["top": 0, "bottom": 0, "blur": false, "jump": nil, "fades": [], "offset": 0] from newsList.chrome(0)
+state pill = ["unreadAbove": nil, "phase": "idle", "animated": false] from newsList.pill(0)
+state edge = ["distance": 0, "previous": 0, "extent": 20, "canAnimate": false] from newsList.edge(0)
+state refresh = ["phase": "idle", "gap": 0, "threshold": 13.5, "at": 0, "bob": false, "wobble": false] from newsList.refresh(0)
+state rows1 = [] from newsList.rows(1)
+state avatars1 = [] from newsList.avatars(1)
+state chrome1 = ["top": 0, "bottom": 0, "blur": false, "jump": nil, "fades": [], "offset": 0] from newsList.chrome(1)
+state pill1 = ["unreadAbove": nil, "phase": "idle", "animated": false] from newsList.pill(1)
+state edge1 = ["distance": 0, "previous": 0, "extent": 20, "canAnimate": false] from newsList.edge(1)
+state refresh1 = ["phase": "idle", "gap": 0, "threshold": 13.5, "at": 0, "bob": false, "wobble": false] from newsList.refresh(1)
+
+func readerTab() = feed == 1 ? 1 : 0
+func shownTab() = tabChoice != nil ? tabChoice : readerTab()
+func pageReady(p) = p == 1 ? count(rows1) > 0 : count(rows) > 0
+func wantedPage() = feed != 2 && tabChoice != nil && pageReady(tabChoice) ? tabChoice : feedPage
+func slideDistance() = cardSize.width > 0 ? cardSize.width : columnWidth + pageInset * 2
+func pageShift(p) = p == shownPage ? 0 : (p < shownPage ? -slideDistance() : slideDistance())
+
+func showPage(animated) {
+    let wanted = wantedPage()
+    if wanted != shownPage {
+        sliding = animated && !reduceMotion
+        shownPage = wanted
+        debounce("readerSlide", 0.45) { sliding = false }
+    }
+}
+
+on showFeedPage(p, animated) {
+    feedPage = p
+    if tabChoice == p && !tabBurst && (tabSent == nil || tabSent == p) {
+        tabChoice = nil
+        tabSent = nil
+    }
+    showPage(animated)
+}
+
+func sendTab() {
+    if tabChoice != nil && tabChoice != (tabSent != nil ? tabSent : readerTab()) {
+        tabSent = tabChoice
+        newsHome.selectTab(tabChoice)
+    }
+}
+
+func chooseTab(value) {
+    tabChoice = value
+    showPage(true)
+    if !tabBurst {
+        tabBurst = true
+        sendTab()
+    }
+    debounce("readerTabBurst", 0.2) { emit("tabBurstEnd") }
+}
+
+on tabBurstEnd() {
+    tabBurst = false
+    sendTab()
+    if tabChoice != nil && tabChoice == feedPage && tabSent == feedPage {
+        tabChoice = nil
+        tabSent = nil
+    }
+}
+
+func syncSearch(text, animated) {
+    let wanted = searchFocused && trim(text) != ""
+    if wanted != searchActive {
+        searchActive = wanted
+        newsHome.searchState(wanted, animated)
+    }
+}
+
+on newsBarHover(key, hovering) {
+    if hovering {
+        barHover = key
+    } else if barHover == key {
+        barHover = -1
+    }
+}
+
+on focusPost(key) {
+    scroll.to("news_row_\(key)", "top")
+}
+
+on newsOpen(key) {
+    newsList.open(key)
+}
+
+on newsMenu(key) {
+    newsList.menuPick(key, "showMenu")
+}
+
+on postMenuShow(items) {
+    ui.menu("postMenu", items)
+}
+
+on postMenu(id) {
+    newsList.menuPick(id[1], id[0])
+}
+
+on newsTile(key, index) {
+    newsList.openTile(key, index)
+}
+
+on newsPeer(key) {
+    newsList.openPeer(key)
+}
+
+on newsSwipe(key, action) {
+    newsList.swipe(key, action)
+}
+
+func dragCommits(phase, progress, velocity, translation) = phase != "ended" || progress == 0 ? false : abs(translation) >= min(72, abs(translation / progress) * 0.2) || (abs(velocity) >= 600 && velocity * translation > 0)
+
+func swipeOffset(from, translation) {
+    let limit = slideDistance()
+    let toward = from == 0 ? max(-limit, min(0, translation)) : min(limit, max(0, translation))
+    let against = from == 0 ? max(0, translation) : min(0, translation)
+    return toward + against * 0.2
+}
+
+func swipePosition() = clamp(shownTab() - swipeX / max(1, slideDistance()), 0, 1)
+
+on tabSwipe(phase, progress, velocity, translation) {
+    let from = shownTab()
+    if phase == "began" || phase == "changed" {
+        sliding = false
+        swipeX = swipeOffset(from, translation)
+    } else {
+        let toward = from == 0 ? translation < 0 : translation > 0
+        let passed = abs(swipeX) >= slideDistance() * 0.33
+        sliding = !reduceMotion
+        if toward && (passed || dragCommits(phase, progress, velocity, translation)) {
+            swipeX = 0
+            chooseTab(from == 0 ? 1 : 0)
+        } else {
+            swipeX = 0
+        }
+        debounce("readerSlide", 0.45) { sliding = false }
+    }
+}
+
+on newsUndo(key) {
+    withAnimation(0.35) {
+        drag = ["key": key, "progress": 0.2]
+    }
+    after(0.36) {
+        newsList.feedback(key, "undoMorph")
+    }
+    after(1.2) {
+        if drag != nil && drag.key == key {
+            drag = nil
+        }
+    }
+}
+
+on newsPanelDrag(key, phase, progress, velocity, translation) {
+    if phase == "began" || phase == "changed" {
+        drag = ["key": key, "progress": max(0, progress)]
+    } else if dragCommits(phase, progress, velocity, translation) && translation > 0 {
+        withAnimation(0.25) {
+            drag = ["key": key, "progress": 0.2]
+        }
+        after(0.26) {
+            newsList.feedback(key, "undoMorph")
+        }
+        after(1.2) {
+            if drag != nil && drag.key == key {
+                drag = nil
+            }
+        }
+    } else {
+        withAnimation(0.3) {
+            drag = nil
+        }
+    }
+}
+
+on newsDrag(key, phase, progress, velocity, translation) {
+    if phase == "began" || phase == "changed" {
+        drag = ["key": key, "progress": min(0, progress)]
+    } else if dragCommits(phase, progress, velocity, translation) && translation < 0 {
+        withAnimation(0.2) {
+            drag = ["key": key, "progress": -0.2]
+        }
+        newsList.swipe(key, "swipeNotInterested")
+    } else {
+        withAnimation(0.35) {
+            drag = nil
+        }
+    }
+}
+
+ZStack(alignment: .top) {
+    VStack(spacing: 0, alignment: .leading) {
+        HStack(spacing: 8, alignment: .center) {
+            Text(l10n("News.Controller.News")).font(size: 20, weight: "semibold").color(.text).lineLimit(1)
+            ImageButton(image: mode == 1 ? "icon.newsMenuCompact" : "icon.newsMenuExpanded", width: 30, height: 30, scale: 1.03)
+                .accessibility(mode == 1 ? l10n("News.Controller.Compact") : l10n("News.Controller.Expanded"), role: "button", value: mode == 1 ? "1" : "0")
+                .id("readerMode").tapOnPress()
+                .onHover {
+                    if hovering {
+                        newsHome.prepareMode()
+                    }
+                }
+                .onTap {
+                    mode = mode == 1 ? 0 : 1
+                    newsHome.setMode(mode)
+                }
+            Spacer()
+        }.frame(height: 48).fillWidth().margin(leading: -pageInset + rowInset, trailing: -pageInset + 6)
+        HStack(spacing: 12, alignment: .center) {
+            Segments(titles: [l10n("News.Controller.ForYou"), l10n("News.Controller.Added")], selected: shownTab(), position: swipeX != 0 ? swipePosition() : shownTab())
+                .frame(width: 210, height: 32).id("readerTabs")
+                .opacity(feed == 2 ? 0.4 : 1).animation(0.2).disabled(feed == 2)
+                .onChange { chooseTab(newValue) }
+            SearchField(l10n("SearchField.Search"), text: $query).background(.card).border(.separator, 1, opacity: 0.75)
+                .frame(height: 30).fillWidth().id("readerSearch")
+                .onChange {
+                    newsHome.search(newValue)
+                    syncSearch(newValue, true)
+                }
+                .onFocus {
+                    if focused != searchFocused {
+                        searchFocused = focused
+                        syncSearch(query, animated)
+                    }
+                }
+        }.frame(height: 44).fillWidth().margin(leading: -pageInset, trailing: -pageInset).padding(bottom: 8)
+        ZStack(alignment: .top) {
+            Rect().fill(.card).cornerRadius(cardCornerRadius).fillWidth().fillHeight()
+            ZStack(alignment: .topLeading) {
+                NewsFeedPage(tab: 0, rows: rows, avatars: avatars, chrome: chrome, edge: edge, refresh: refresh, pill: pill, hidden: false, gone: false, fade: 0, pinch: 1, pinchAnimation: 0, anchorY: 0.5, inset: contentInset, hover: barHover, drag: drag)
+                    .offset(x: pageShift(0) + swipeX).animation(duration: sliding ? 0.35 : 0, curve: cubicBezier(0.2, 0.9, 0.3, 1))
+                    .zIndex(shownPage == 0 ? 1 : 0).disabled(shownPage != 0).id("readerPage0")
+                NewsFeedPage(tab: 1, rows: rows1, avatars: avatars1, chrome: chrome1, edge: edge1, refresh: refresh1, pill: pill1, hidden: false, gone: false, fade: 0, pinch: 1, pinchAnimation: 0, anchorY: 0.5, inset: contentInset, hover: barHover, drag: drag)
+                    .offset(x: pageShift(1) + swipeX).animation(duration: sliding ? 0.35 : 0, curve: cubicBezier(0.2, 0.9, 0.3, 1))
+                    .zIndex(shownPage == 1 ? 1 : 0).disabled(shownPage != 1).id("readerPage1")
+            }.fillWidth().fillHeight().cornerRadius(cardCornerRadius).clip().geometry($cardSize)
+                .onSwipeDrag(leading: true, trailing: true) { emit("tabSwipe", phase, progress, velocity, translation) }
+                .id("readerPages")
+        }.fillWidth().fillHeight().margin(leading: -pageInset, trailing: -pageInset, bottom: pageInset)
+    }.fillWidth().frame(maxWidth: columnWidth).fillHeight()
+}.fillWidth().fillHeight().padding(horizontal: pageInset)

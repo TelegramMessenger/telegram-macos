@@ -4,7 +4,10 @@ import LoomCore
 import LoomUI
 import Postbox
 import TelegramCore
-import TelegramMediaUtils
+import TelegramMediaImages
+import MediaFetchPolicy
+import MediaFileSaving
+import MediaSenderTypes
 import TelegramTheme
 import TelegramUtils
 import TGUIKit

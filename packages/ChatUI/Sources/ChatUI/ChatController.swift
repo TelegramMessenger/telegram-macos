@@ -5,7 +5,6 @@ import HostedRows
 import TGUIKit
 import ColorPalette
 import TelegramCore
-import CalendarUtils
 import Postbox
 import SwiftSignalKit
 import OnDeviceSpeech
@@ -18,22 +17,19 @@ import DustLayer
 import TelegramMedia
 import FoundationUtils
 import AlertsUI
-import BoostUI
 import CaptureExclusion
 import ChatHistoryModel
 import ChatModeTypes
-import FilePanels
+import FeatureNavigation
 import InputDataUI
 import InputTextView
-import InstantPageUI
+import InstantPageRendering
 import LocalAnimations
 import Localization
-import MediaRecorderUI
+import MediaRecorder
 import MessageTextUtils
 import MessageUtils
-import PremiumUI
 import ShortPeerRow
-import StarsUI
 import SystemPermissions
 import TelegramCallsCore
 import TelegramContext
@@ -53,22 +49,12 @@ import ChatHistoryPosition
 
 private var nextClientId: Int32 = 1
 
-
-
-
-
-
-
-
-
-
-
 private final class ChatPresentationCacheEntry {
-    private let base: TelegramPresentationTheme
+    let base: TelegramPresentationTheme
     private weak var global: TelegramPresentationTheme?
-    private let result: TelegramPresentationTheme
-    private let emoticonThemes: [(ChatTheme, TelegramPresentationTheme)]
-    private let wallpaper: ThemeWallpaper?
+    let result: TelegramPresentationTheme
+    let emoticonThemes: [(ChatTheme, TelegramPresentationTheme)]
+    let wallpaper: ThemeWallpaper?
     private let liteMode: LiteMode
     private let scaleFactor: CGFloat
 
@@ -117,11 +103,10 @@ private func chatPresentation(_ base: TelegramPresentationTheme, withWallpaper w
     if let cached = cache?.result(base: base, global: global, emoticonThemes: nil, wallpaper: wallpaper, liteMode: liteMode, scaleFactor: scaleFactor) {
         return cached
     }
-    let result = base.withUpdatedWallpaper(wallpaper)
+    let result = base.withUpdatedWallpaper(wallpaper, retainingBackgroundFrom: cache?.result)
     cache = ChatPresentationCacheEntry(base: base, global: global, emoticonThemes: [], wallpaper: wallpaper, liteMode: liteMode, scaleFactor: scaleFactor, result: result)
     return result
 }
-
 
 private let chatDebugLegacyMotion: Bool = {
     #if DEBUG
@@ -147,12 +132,12 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
     var inheritedSidebarOpen = false
     let sidebarFocusDisposable = MetaDisposable()
     let forumMemberSelectionDisposable = MetaDisposable()
-    private var entertainmentUpdateScheduled = false
-    private enum WallpaperResult : Equatable {
+    var entertainmentUpdateScheduled = false
+    enum WallpaperResult : Equatable {
         case result(Wallpaper?)
         case loading 
     }
-    private struct WallpaperTuple : Equatable {
+    struct WallpaperTuple : Equatable {
         var wallpaper: Wallpaper?
         var appearance: Appearance
         init(_ wallpaper: Wallpaper? = nil, _ appearance: Appearance) {
@@ -160,7 +145,7 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
             self.appearance = appearance
         }
     }
-    private struct ThemeTuple : Equatable {
+    struct ThemeTuple : Equatable {
         let theme: TelegramPresentationTheme
         let emoticon: ChatTheme?
         let genuie: TelegramPresentationTheme
@@ -221,14 +206,13 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
         return true
     }
 
-    
     public var chatLocation: ChatLocation {
         return chatInteraction.chatLocation
     }
-    private let peerView = Promise<PostboxView?>()
-    
-    private let emojiEffects: EmojiScreenEffect
-    private lazy var reactionLanding = ChatDrawnReactionLanding(environment: .live(reactions: context.reactions, effects: emojiEffects, item: { [weak self] stableId in
+    let peerView = Promise<PostboxView?>()
+
+    let emojiEffects: EmojiScreenEffect
+    lazy var reactionLanding = ChatDrawnReactionLanding(environment: .live(reactions: context.reactions, effects: emojiEffects, item: { [weak self] stableId in
         guard let self, self.isLoaded() else { return nil }
         return self.genericView.history.item(stableId: stableId)
     }, list: { [weak self] in
@@ -236,80 +220,31 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
         return self.genericView.loomHistoryList?.list
     }))
 //    private var reactionManager:AddReactionManager?
-    
-    private let queue: Queue = .init(name: "messagesViewQueue", qos: .userInitiated)
 
-    private typealias InitialThreadView = (MessageHistoryView, ViewUpdateType, InitialMessageHistoryData?)
-    private let commentsOpeningView = Atomic<Promise<InitialThreadView>?>(value: nil)
+    let queue: Queue = .init(name: "messagesViewQueue", qos: .userInitiated)
 
-    private static var initialHistoryCount: Int { 50 }
+    typealias InitialThreadView = (MessageHistoryView, ViewUpdateType, InitialMessageHistoryData?)
+    let commentsOpeningView = Atomic<Promise<InitialThreadView>?>(value: nil)
 
-    private static func historyAdditionalData(_ peerId: PeerId, location: ChatLocation, mode: ChatMode) -> [AdditionalMessageHistoryViewData] {
-        var data: [AdditionalMessageHistoryViewData] = [
-            .cachedPeerData(peerId),
-            .peerNotificationSettings(peerId),
-            .preferencesEntry(PreferencesKeys.limitsConfiguration),
-            .preferencesEntry(ApplicationSpecificPreferencesKeys.autoplayMedia),
-            .preferencesEntry(ApplicationSpecificPreferencesKeys.automaticMediaDownloadSettings)
-        ]
-        switch peerId.namespace {
-        case Namespaces.Peer.CloudChannel:
-            data.append(.cacheEntry(cachedChannelAdminRanksEntryId(peerId: peerId)))
-            data.append(.peer(peerId))
-        case Namespaces.Peer.CloudUser, Namespaces.Peer.SecretChat:
-            data.append(.peerIsContact(peerId))
-        default:
-            break
-        }
-        switch location {
-        case let .thread(thread):
-            if mode.isThreadMode {
-                data.append(.message(thread.effectiveTopId))
-            }
-        case .peer:
-            data.append(.cachedPeerDataMessages(peerId))
-        }
-        return data
-    }
+    static var initialHistoryCount: Int { 50 }
 
-    private func preloadOpeningComments() -> Signal<Bool, NoError>? {
-        let location = chatLocation
-        guard hiddenChatsAllowCommentsPreload(location), case let .thread(thread) = location,
-              case .automatic = thread.initialAnchor, focusTarget == nil else { return nil }
-        let context = self.context
-        let locationInput = context.chatLocationInput(for: location, contextHolder: chatLocationContextHolder)
-        let history = Promise<InitialThreadView>()
-        let updates = context.account.viewTracker.aroundMessageOfInterestHistoryViewForLocation(
-            locationInput, count: Self.initialHistoryCount, tag: nil, orderStatistics: [],
-            additionalData: Self.historyAdditionalData(location.peerId, location: location, mode: mode)
-        ) |> deliverOn(queue)
-        history.set(updates)
-        _ = commentsOpeningView.swap(history)
-        return chatHistoryViewForLocation(
-            .Initial(count: Self.initialHistoryCount, scrollPosition: nil), context: context, chatLocation: location,
-            fixedCombinedReadStates: { nil }, tag: nil, mode: mode, chatLocationContextHolder: chatLocationContextHolder,
-            chatLocationInput: locationInput, initialThreadView: history.get()
-        )
-        |> filter {
-            if case .HistoryView = $0 { return true }
-            return false
-        }
-        |> take(1)
-        |> map { _ in true }
-        |> runOn(queue)
-    }
-
-    private func hiddenChatsAllowCommentsPreload(_ location: ChatLocation) -> Bool {
+    func hiddenChatsAllowCommentsPreload(_ location: ChatLocation) -> Bool {
         chatInteraction.hiddenChatsFloor == nil && !HiddenChatsContext.context(for: context.account).current.opensWithoutHistory(location.peerId)
     }
 
-    private var heavyScrollWork: ((ScrollPosition) -> Void)?
+    public func applyHiddenChatsCommentsFloor() {
+        guard !hiddenChatsAllowCommentsPreload(chatLocation) else { return }
+        _ = commentsOpeningView.swap(nil)
+        chatInteraction.hiddenChatsFloor = HiddenChatsContext.context(for: context.account).historyFloor(for: chatLocation.peerId, now: context.timestamp)
+    }
+
+    var heavyScrollWork: ((ScrollPosition) -> Void)?
     private var heavyScrollPosition: ScrollPosition?
     private var heavyScrollDue: CFTimeInterval = 0
     private var heavyScrollScheduled = false
     private var heavyScrollGeneration = 0
 
-    private func scheduleHeavyScroll(_ position: ScrollPosition) {
+    func scheduleHeavyScroll(_ position: ScrollPosition) {
         heavyScrollPosition = position
         heavyScrollDue = CACurrentMediaTime() + 0.1
         guard !heavyScrollScheduled else { return }
@@ -335,104 +270,99 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
         heavyScrollWork?(position)
     }
 
-    private func cancelHeavyScroll() {
+    func cancelHeavyScroll() {
         heavyScrollGeneration &+= 1
         heavyScrollScheduled = false
         heavyScrollPosition = nil
     }
 
-    private let historyDisposable:MetaDisposable = MetaDisposable()
-    private let presentationUpdatesDisposable = MetaDisposable()
-    private let peerDisposable:MetaDisposable = MetaDisposable()
-    private let titleUpdateDisposable:MetaDisposable = MetaDisposable()
+    let historyDisposable:MetaDisposable = MetaDisposable()
+    let presentationUpdatesDisposable = MetaDisposable()
+    let peerDisposable:MetaDisposable = MetaDisposable()
+    let titleUpdateDisposable:MetaDisposable = MetaDisposable()
 
-    private let updatedChannelParticipants:MetaDisposable = MetaDisposable()
-    private let sentMessageEventsDisposable = MetaDisposable()
-    private let proccessingMessageEventsDisposable = MetaDisposable()
-    private let messageActionCallbackDisposable:MetaDisposable = MetaDisposable()
-    private let peerInputActivitiesDisposable:MetaDisposable = MetaDisposable()
-    private let actionChipsDisposable = MetaDisposable()
-    private let connectionStatusDisposable:MetaDisposable = MetaDisposable()
-    private let messagesActionDisposable:MetaDisposable = MetaDisposable()
-    private let unblockDisposable:MetaDisposable = MetaDisposable()
-    private let updatePinnedDisposable:MetaDisposable = MetaDisposable()
-    private let tonAddressMenuDisposable = MetaDisposable()
-    private let reportPeerDisposable:MetaDisposable = MetaDisposable()
-    private let focusMessageDisposable:MetaDisposable = MetaDisposable()
-    private var messageFocusRequestId = 0
-    private let chatUnreadMentionCountDisposable:MetaDisposable = MetaDisposable()
-    private let navigationActionDisposable:MetaDisposable = MetaDisposable()
-    private let messageIndexDisposable: MetaDisposable = MetaDisposable()
-    private let dateDisposable:MetaDisposable = MetaDisposable()
-    private let interactiveReadingDisposable: MetaDisposable = MetaDisposable()
-    private let interactiveReadReactionsDisposable: MetaDisposable = MetaDisposable()
-    private let interactiveReadStateDisposable = MetaDisposable()
-    private var interactiveReadEnabled = false
-    private let replyMessageDisposable = MetaDisposable()
+    let updatedChannelParticipants:MetaDisposable = MetaDisposable()
+    let sentMessageEventsDisposable = MetaDisposable()
+    let proccessingMessageEventsDisposable = MetaDisposable()
+    let messageActionCallbackDisposable:MetaDisposable = MetaDisposable()
+    let peerInputActivitiesDisposable:MetaDisposable = MetaDisposable()
+    let actionChipsDisposable = MetaDisposable()
+    let connectionStatusDisposable:MetaDisposable = MetaDisposable()
+    let messagesActionDisposable:MetaDisposable = MetaDisposable()
+    let unblockDisposable:MetaDisposable = MetaDisposable()
+    let updatePinnedDisposable:MetaDisposable = MetaDisposable()
+    let tonAddressMenuDisposable = MetaDisposable()
+    let reportPeerDisposable:MetaDisposable = MetaDisposable()
+    let focusMessageDisposable:MetaDisposable = MetaDisposable()
+    var messageFocusRequestId = 0
+    let chatUnreadMentionCountDisposable:MetaDisposable = MetaDisposable()
+    let navigationActionDisposable:MetaDisposable = MetaDisposable()
+    let messageIndexDisposable: MetaDisposable = MetaDisposable()
+    let dateDisposable:MetaDisposable = MetaDisposable()
+    let interactiveReadingDisposable: MetaDisposable = MetaDisposable()
+    let interactiveReadReactionsDisposable: MetaDisposable = MetaDisposable()
+    let interactiveReadStateDisposable = MetaDisposable()
+    var interactiveReadEnabled = false
+    let replyMessageDisposable = MetaDisposable()
     let deleteChatDisposable: MetaDisposable = MetaDisposable()
-    private let loadSelectionMessagesDisposable: MetaDisposable = MetaDisposable()
+    let loadSelectionMessagesDisposable: MetaDisposable = MetaDisposable()
     private let lockdownContactsDisposable = MetaDisposable()
     private var lockdownObservers: [NSObjectProtocol] = []
-    private let updateMediaDisposable = MetaDisposable()
-    private let editCurrentMessagePhotoDisposable = MetaDisposable()
-    private let editedMessageRemovalDisposable = MetaDisposable()
-    private var editingSessionId: Int = 0
-    private let failedMessageEventsDisposable = MetaDisposable()
-    private let monoforumTopicsDisposable = MetaDisposable()
-    private let newTopicEventsDisposable = MetaDisposable()
-    private let selectMessagePollOptionDisposables: DisposableDict<MessageId> = DisposableDict()
-    private var codeSyntaxHighlightDisposables: [CodeSyntaxKey: Disposable] = [:]
+    let updateMediaDisposable = MetaDisposable()
+    let editCurrentMessagePhotoDisposable = MetaDisposable()
+    let editedMessageRemovalDisposable = MetaDisposable()
+    var editingSessionId: Int = 0
+    let failedMessageEventsDisposable = MetaDisposable()
+    let monoforumTopicsDisposable = MetaDisposable()
+    let newTopicEventsDisposable = MetaDisposable()
+    let selectMessagePollOptionDisposables: DisposableDict<MessageId> = DisposableDict()
+    var codeSyntaxHighlightDisposables: [CodeSyntaxKey: Disposable] = [:]
     private var captureExclusionToken: CaptureExclusionManager.Token?
     private weak var captureExclusionWindow: NSWindow?
-    private var isCaptureProtected: Bool = false
+    var isCaptureProtected: Bool = false
     var pendingDictation: Bool = false
 
-    private let hasScheduledMessagesDisposable = MetaDisposable()
-    private let slowModeDisposable = MetaDisposable()
-    private let slowModeInProgressDisposable = MetaDisposable()
-    private let forwardMessagesDisposable = MetaDisposable()
-    private let shiftSelectedDisposable = MetaDisposable()
-    private let updateUrlDisposable = MetaDisposable()
-    private let pollChannelDiscussionDisposable = MetaDisposable()
-    private let peekDisposable = MetaDisposable()
-    private let loadThreadDisposable = MetaDisposable()
-    private let updateChatLocationThreadDisposable = MetaDisposable()
-    private let recordActivityDisposable = MetaDisposable()
-    private let suggestionsDisposable = MetaDisposable()
-    private let sendAsPeersDisposable = MetaDisposable()
-    private let inputSwapDisposable = MetaDisposable()
-    private let liveTranslateDisposable = MetaDisposable()
-    private let presentationDisposable = DisposableSet()
-    private let keepShortcutDisposable = MetaDisposable()
-    
-    private let preloadPersonalChannel = MetaDisposable()
-    private let premiumOrStarsRequiredDisposable = MetaDisposable()
-    
-    private var keepMessageCountersSyncrhonizedDisposable: Disposable?
-    private var keepSavedMessagesSyncrhonizedDisposable: Disposable?
-    private var networkSpeedEventsDisposable: Disposable?
+    let hasScheduledMessagesDisposable = MetaDisposable()
+    let slowModeDisposable = MetaDisposable()
+    let slowModeInProgressDisposable = MetaDisposable()
+    let forwardMessagesDisposable = MetaDisposable()
+    let shiftSelectedDisposable = MetaDisposable()
+    let updateUrlDisposable = MetaDisposable()
+    let pollChannelDiscussionDisposable = MetaDisposable()
+    let peekDisposable = MetaDisposable()
+    let loadThreadDisposable = MetaDisposable()
+    let updateChatLocationThreadDisposable = MetaDisposable()
+    let recordActivityDisposable = MetaDisposable()
+    let suggestionsDisposable = MetaDisposable()
+    let sendAsPeersDisposable = MetaDisposable()
+    let inputSwapDisposable = MetaDisposable()
+    let liveTranslateDisposable = MetaDisposable()
+    let presentationDisposable = DisposableSet()
+    let keepShortcutDisposable = MetaDisposable()
 
+    let preloadPersonalChannel = MetaDisposable()
+    let premiumOrStarsRequiredDisposable = MetaDisposable()
 
-    private let searchState: ValuePromise<SearchMessagesResultState> = ValuePromise(SearchMessagesResultState("", []), ignoreRepeated: true)
+    var keepMessageCountersSyncrhonizedDisposable: Disposable?
+    var keepSavedMessagesSyncrhonizedDisposable: Disposable?
+    var networkSpeedEventsDisposable: Disposable?
 
-    
-    private let topVisibleMessageRange = ValuePromise<ChatTopVisibleMessageRange?>(nil, ignoreRepeated: true)
-    private let dismissedPinnedIds = ValuePromise<ChatDismissedPins>(ChatDismissedPins(ids: [], tempMaxId: nil), ignoreRepeated: true)
-    private let customPinnedIndex = ValuePromise<Int>(0, ignoreRepeated: true)
-    private let customPinnedIndexValue = Atomic<Int>(value: 0)
+    let searchState: ValuePromise<SearchMessagesResultState> = ValuePromise(SearchMessagesResultState("", []), ignoreRepeated: true)
 
-    private let visibleMessageRange: Atomic<VisibleMessageRange> = Atomic(value: .init(lowerBound: .absoluteLowerBound(), upperBound: nil))
+    let topVisibleMessageRange = ValuePromise<ChatTopVisibleMessageRange?>(nil, ignoreRepeated: true)
+    let dismissedPinnedIds = ValuePromise<ChatDismissedPins>(ChatDismissedPins(ids: [], tempMaxId: nil), ignoreRepeated: true)
+    let customPinnedIndex = ValuePromise<Int>(0, ignoreRepeated: true)
+    let customPinnedIndexValue = Atomic<Int>(value: 0)
 
+    let visibleMessageRange: Atomic<VisibleMessageRange> = Atomic(value: .init(lowerBound: .absoluteLowerBound(), upperBound: nil))
 
-    private let chatThemeValue: Promise<(ChatTheme?, TelegramPresentationTheme)> = Promise((nil, theme))
+    let chatThemeValue: Promise<(ChatTheme?, TelegramPresentationTheme)> = Promise((nil, theme))
     private var presentationEmoticonCache: ChatPresentationCacheEntry?
     private var presentationWallpaperCache: ChatPresentationCacheEntry?
-    private let chatThemeTempValue: Promise<(ChatTheme?, TelegramPresentationTheme)?> = Promise(nil)
+    let chatThemeTempValue: Promise<(ChatTheme?, TelegramPresentationTheme)?> = Promise(nil)
 
-   
     public var chatInteraction:ChatInteraction
-    
-    
+
     var nextTransaction:TransactionHandler = TransactionHandler()
     private var documentWarmth: DocumentCancellation?
     private var contactWarmth: DocumentCancellation?
@@ -441,11 +371,10 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
     var agentSendToken = 0
     var agentGlowText: (text: String, until: CFTimeInterval)?
     private var agentOpenReported = false
-    
+
     private let _historyReady = Promise<Bool>()
     private var didSetHistoryReady = false
 
-    
     private let _monoforumReady = Promise<Bool>()
 
     private let readyMarks = Atomic<Set<String>>(value: Set())
@@ -454,7 +383,6 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
         let marks = readyMarks.with { $0 }
         return ["history", "appearance", "peer", "initialData", "input", "monoforum"].filter { !marks.contains($0) }
     }
-
 
     var currentPeerView: PeerView? {
         didSet {
@@ -475,13 +403,13 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
         return true
     }
 
-    private let location:Promise<ChatHistoryLocationInput> = Promise()
-    private let _locationValue:Atomic<ChatHistoryLocationInput?> = Atomic(value: nil)
-    private var locationValue:ChatHistoryLocationInput? {
+    let location:Promise<ChatHistoryLocationInput> = Promise()
+    let _locationValue:Atomic<ChatHistoryLocationInput?> = Atomic(value: nil)
+    var locationValue:ChatHistoryLocationInput? {
         return _locationValue.with { $0 }
     }
 
-    private func setLocation(_ location: ChatHistoryLocationInput) {
+    func setLocation(_ location: ChatHistoryLocationInput) {
         if let current = self.locationValue, current.chatLocation != location.chatLocation || current.tag != location.tag {
             self.cancelMessageFocus()
             if isLoaded() {
@@ -491,8 +419,8 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
         _ = _locationValue.swap(location)
         self.location.set(.single(location))
     }
-    
-    private func setLocation(_ location: ChatHistoryLocation, chatLocation: ChatLocation? = nil) {
+
+    func setLocation(_ location: ChatHistoryLocation, chatLocation: ChatLocation? = nil) {
         let currentLocation = self.locationValue
         let chatLocation = chatLocation ?? currentLocation?.chatLocation
         if let chatLocation {
@@ -507,30 +435,26 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
             self.setLocation(input)
         }
     }
-    
+
     //    var content: ChatHistoryLocation
 
-    
     var chatLocationValue: Signal<ChatLocation, NoError> {
         return self.location.get() |> map { $0.chatLocation }
     }
-    
 
     private var nextHistoryLocationId: Int32 = 1
-    private func takeNextHistoryLocationId() -> Int32 {
+    func takeNextHistoryLocationId() -> Int32 {
         let id = self.nextHistoryLocationId
         self.nextHistoryLocationId += 5
         return id
     }
 
-    
     private let maxVisibleIncomingMessageIndex = ValuePromise<MessageIndex>(ignoreRepeated: true)
-    private let readHistoryDisposable = MetaDisposable()
-    
+    let readHistoryDisposable = MetaDisposable()
+
     let chatLocationContextHolder: Atomic<ChatLocationContextHolder?>
 
-    
-    private let initialDataHandler:Promise<ChatHistoryCombinedInitialData> = Promise()
+    let initialDataHandler:Promise<ChatHistoryCombinedInitialData> = Promise()
 
     let previousView = Atomic<ChatHistoryView?>(value: nil)
     private let liveEdgeHeldBack = Promise<[MessageHistoryEntry]>([])
@@ -549,32 +473,29 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
     /// can linger briefly on its dispatch queue and keep the Appearance
     /// alive. Setting the Atomic to `nil` in cleanup breaks the chain
     /// independent of when the closure finally deallocates.
-    fileprivate let previousAppearance: Atomic<Appearance?> = Atomic(value: nil)
-    
-    
-    private let botCallbackAlertMessage = Promise<(String?, Bool)>((nil, false))
-    private var botCallbackAlertMessageDisposable: Disposable?
-    
-    private var selectTextController:ChatSelectText!
-    
+    let previousAppearance: Atomic<Appearance?> = Atomic(value: nil)
+
+    let botCallbackAlertMessage = Promise<(String?, Bool)>((nil, false))
+    var botCallbackAlertMessageDisposable: Disposable?
+
+    var selectTextController:ChatSelectText!
+
     private let visibility = ValuePromise(true, ignoreRepeated: true)
     private var imageDecodeConsumer: ImageDecodeConsumer?
-    private var imageDecodeVisibilityObservers: [NSObjectProtocol] = []
-    private var imageDecodeVisible = false
-    
-    private var contextQueryState: (ChatPresentationInputQuery?, Disposable)?
-    private var urlPreviewQueryState: (String?, Disposable)?
+    var imageDecodeVisibilityObservers: [NSObjectProtocol] = []
+    var imageDecodeVisible = false
 
-    
+    var contextQueryState: (ChatPresentationInputQuery?, Disposable)?
+    var urlPreviewQueryState: (String?, Disposable)?
+
     let layoutDisposable:MetaDisposable = MetaDisposable()
-    private let inputSaveStateDisposable = MetaDisposable()
-    
-    private var afterNextTransaction:(()->Void)?
-    
-    
-    private var textSendFlight: ChatTextSendFlight?
-    private var readingSpace: ChatReadingSpace?
-    private var draftLift: ChatDraftLift?
+    let inputSaveStateDisposable = MetaDisposable()
+
+    var afterNextTransaction:(()->Void)?
+
+    var textSendFlight: ChatTextSendFlight?
+    var readingSpace: ChatReadingSpace?
+    var draftLift: ChatDraftLift?
     static var debugLegacyMotion: Bool {
         return chatDebugLegacyMotion
     }
@@ -587,17 +508,17 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
         return readingSpace
     }
     #endif
-    private var readingOutgoing: Set<AnyHashable>?
-    private var readingAnchorIndex: MessageIndex?
-    private let alwaysUseAISettingsDisposable = MetaDisposable()
-    private let alwaysUseAIRequestDisposable = MetaDisposable()
-    private var alwaysUseAISettings: ChatAIEditorSettings?
-    private var alwaysUseAIRequestId: UUID?
-    private var alwaysUseAIFailedDraft: ChatTextInputState?
-    private var alwaysUseAIAnimation: ChatAIRewriteAnimation?
-    private var alwaysUseAIPreviewDraft: ChatTextInputState?
+    var readingOutgoing: Set<AnyHashable>?
+    var readingAnchorIndex: MessageIndex?
+    let alwaysUseAISettingsDisposable = MetaDisposable()
+    let alwaysUseAIRequestDisposable = MetaDisposable()
+    var alwaysUseAISettings: ChatAIEditorSettings?
+    var alwaysUseAIRequestId: UUID?
+    var alwaysUseAIFailedDraft: ChatTextInputState?
+    var alwaysUseAIAnimation: ChatAIRewriteAnimation?
+    var alwaysUseAIPreviewDraft: ChatTextInputState?
 
-    private func stopAlwaysUseAIAnimation() {
+    func stopAlwaysUseAIAnimation() {
         alwaysUseAIPreviewDraft = nil
         guard isLoaded() else { return }
         let inputView = genericView.inputView
@@ -611,33 +532,32 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
         }
     }
 
-    private func cancelAlwaysUseAIRequest() {
+    func cancelAlwaysUseAIRequest() {
         alwaysUseAIRequestId = nil
         alwaysUseAIRequestDisposable.set(nil)
         alwaysUseAIFailedDraft = nil
         stopAlwaysUseAIAnimation()
     }
-    private weak var videoRecorderModal: VideoRecorderModalController?
+    weak var videoRecorderModal: (ModalViewController & VideoRecorderPreviewProviding)?
 
-    private let adMessages: ChatAdData?
-    
-    
-    private var liveTranslate: ChatLiveTranslateContext?
-    private var stories: PeerExpiringStoryListContext?
-    private var themeSelector: LoomScreenController?
-    private var themeSelectorPreviewID: UUID?
-    
-    private typealias State = ChatControllerState
-    private typealias HeaderState = ChatControllerHeaderState
-    private typealias HistoryOverlay = ChatHistoryOverlay
+    let adMessages: ChatAdData?
+
+    var liveTranslate: ChatLiveTranslateContext?
+    var stories: PeerExpiringStoryListContext?
+    var themeSelector: LoomScreenController?
+    var themeSelectorPreviewID: UUID?
+
+    typealias State = ChatControllerState
+    typealias HeaderState = ChatControllerHeaderState
+    typealias HistoryOverlay = ChatHistoryOverlay
     private let stateStore = ChatStateStore()
-    private var uiState: Atomic<State> { stateStore.current }
+    var uiState: Atomic<State> { stateStore.current }
     private var stateValue: ValuePromise<State> { stateStore.value }
     private var headerStateValue: ValuePromise<HeaderState> { stateStore.header }
 
-    private var groupsInCommon: GroupsInCommonContext?
+    var groupsInCommon: GroupsInCommonContext?
 
-    private func updateState(_ f:(State)->State) -> Void {
+    func updateState(_ f:(State)->State) -> Void {
         stateStore.update(f)
     }
 
@@ -645,17 +565,17 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
         stateStore.updateHeaderCounters(counters)
     }
 
-    private func cachedPresentation(_ base: TelegramPresentationTheme, withEmoticonThemes emoticonThemes: [(ChatTheme, TelegramPresentationTheme)]) -> TelegramPresentationTheme {
+    func cachedPresentation(_ base: TelegramPresentationTheme, withEmoticonThemes emoticonThemes: [(ChatTheme, TelegramPresentationTheme)]) -> TelegramPresentationTheme {
         return chatPresentation(base, withEmoticonThemes: emoticonThemes, cache: &presentationEmoticonCache)
     }
 
-    private func cachedPresentation(_ base: TelegramPresentationTheme, withWallpaper wallpaper: ThemeWallpaper) -> TelegramPresentationTheme {
+    func cachedPresentation(_ base: TelegramPresentationTheme, withWallpaper wallpaper: ThemeWallpaper) -> TelegramPresentationTheme {
         return chatPresentation(base, withWallpaper: wallpaper, cache: &presentationWallpaperCache)
     }
 
     private var assistantPresentationCache: (colors: ColorPalette, bubbled: Bool, wallpaper: ThemeWallpaper, fontSize: CGFloat, result: TelegramPresentationTheme)?
 
-    private func assistantPresentation(_ base: TelegramPresentationTheme) -> TelegramPresentationTheme {
+    func assistantPresentation(_ base: TelegramPresentationTheme) -> TelegramPresentationTheme {
         if let cache = assistantPresentationCache, cache.colors === base.colors, cache.bubbled == base.bubbled, cache.wallpaper == base.wallpaper, cache.fontSize == base.fontSize {
             return cache.result
         }
@@ -664,90 +584,23 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
         return result
     }
 
-    private let transcribeDisposable = DisposableDict<MessageId>()
-    private var localVoiceTranscriptionRequests: [MessageId: MetaDisposable] = [:]
+    let transcribeDisposable = DisposableDict<MessageId>()
+    var localVoiceTranscriptionRequests: [MessageId: MetaDisposable] = [:]
 
-    @available(macOS 10.15, *)
-    private func transcribeVoiceMessageLocally(_ message: Message, file: TelegramMediaFile) {
-        let id = message.id
-        let resourceId = file.resource.id.stringRepresentation
-        let current = uiState.with { $0.localVoiceTranscriptions[id] }
-        func setState(_ transcription: LocalVoiceTranscriptionState) {
-            updateState { state in
-                var state = state
-                state.localVoiceTranscriptions[id] = transcription
-                return state
-            }
-        }
-
-        if let current, current.resourceId == resourceId {
-            switch current {
-            case .loading, .running:
-                return
-            case let .revealed(transcript):
-                setState(.collapsed(transcript))
-                return
-            case let .collapsed(transcript):
-                setState(.revealed(transcript))
-                return
-            case .failed:
-                break
-            }
-        }
-        localVoiceTranscriptionRequests.removeValue(forKey: id)?.dispose()
-        if let transcript = LocalVoiceTranscript.stored(in: message, resourceId: resourceId) {
-            setState(.revealed(transcript))
-            return
-        }
-
-        setState(.loading(resourceId))
-        let request = MetaDisposable()
-        localVoiceTranscriptionRequests[id] = request
-        request.set((locallyTranscribeVoiceMessage(account: context.account, message: message, file: file, localOnly: mode.customChatContents?.kind.isAIAssistant == true)
-        |> deliverOnMainQueue).start(next: { [weak self, weak request] update in
-            guard let self, let request, self.localVoiceTranscriptionRequests[id] === request else { return }
-            self.updateState { state in
-                var state = state
-                switch update {
-                case let .preview(transcript):
-                    state.localVoiceTranscriptions[id] = .running(transcript)
-                case let .complete(transcript):
-                    state.localVoiceTranscriptions[id] = .revealed(transcript)
-                case .failed:
-                    state.localVoiceTranscriptions[id] = .failed(resourceId)
-                }
-                return state
-            }
-        }, completed: { [weak self, weak request] in
-            guard let self, let request, self.localVoiceTranscriptionRequests[id] === request else { return }
-            self.localVoiceTranscriptionRequests.removeValue(forKey: id)?.dispose()
-            self.updateState { state in
-                switch state.localVoiceTranscriptions[id] {
-                case .loading, .running:
-                    var state = state
-                    state.localVoiceTranscriptions[id] = .failed(resourceId)
-                    return state
-                default:
-                    return state
-                }
-            }
-        }))
-    }
-    
-    private let messageProcessingManager = ChatMessageThrottledProcessingManager()
-    private let unsupportedMessageProcessingManager = ChatMessageThrottledProcessingManager()
-    private let reactionsMessageProcessingManager = ChatMessageThrottledProcessingManager(submitInterval: 4.0)
-    private let messageMentionProcessingManager = ChatMessageThrottledProcessingManager(delay: 0.2, submitInterval: 0.0)
-    private let messageReactionsMentionProcessingManager = ChatMessageThrottledProcessingManager(delay: 0.2, submitInterval: 0.0)
-    private let refreshStoriesProcessingManager = ChatMessageThrottledProcessingManager()
-    private let extendedMediaProcessingManager = ChatMessageVisibleThrottledProcessingManager()
-    private let seenLiveLocationProcessingManager = ChatMessageThrottledProcessingManager()
-    private let refreshMediaProcessingManager = ChatMessageThrottledProcessingManager()
-    private let factCheckProcessingManager = ChatMessageThrottledProcessingManager(submitInterval: 1.0)
-    private var readMetricsManager: MessageReadMetricsManager?
+    let messageProcessingManager = ChatMessageThrottledProcessingManager()
+    let unsupportedMessageProcessingManager = ChatMessageThrottledProcessingManager()
+    let reactionsMessageProcessingManager = ChatMessageThrottledProcessingManager(submitInterval: 4.0)
+    let messageMentionProcessingManager = ChatMessageThrottledProcessingManager(delay: 0.2, submitInterval: 0.0)
+    let messageReactionsMentionProcessingManager = ChatMessageThrottledProcessingManager(delay: 0.2, submitInterval: 0.0)
+    let refreshStoriesProcessingManager = ChatMessageThrottledProcessingManager()
+    let extendedMediaProcessingManager = ChatMessageVisibleThrottledProcessingManager()
+    let seenLiveLocationProcessingManager = ChatMessageThrottledProcessingManager()
+    let refreshMediaProcessingManager = ChatMessageThrottledProcessingManager()
+    let factCheckProcessingManager = ChatMessageThrottledProcessingManager(submitInterval: 1.0)
+    var readMetricsManager: MessageReadMetricsManager?
     public var newsRecommendationVisit: NewsRecommendationVisit?
 
-    private var feedEventSurface: EngineFeedSurface {
+    var feedEventSurface: EngineFeedSurface {
         if self.chatInteraction.peerId == self.context.account.peerId {
             return .saved
         }
@@ -760,8 +613,6 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
         return .chat
     }
 
-
-
     var historyState:ChatHistoryState = ChatHistoryState() {
         didSet {
             assertOnMainThread()
@@ -770,8 +621,8 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
             //}
         }
     }
-    
-    private func cancelMessageFocus() {
+
+    func cancelMessageFocus() {
         messageFocusRequestId &+= 1
         focusMessageDisposable.set(nil)
         messageIndexDisposable.set(nil)
@@ -787,8 +638,8 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
     public func scrollUpOrToUnread() {
         self.scrollup()
     }
-    
-    private var sentPromptKeepsPlace: Bool {
+
+    var sentPromptKeepsPlace: Bool {
         guard ChatHistoryPositionBridge.isEnabled, let model = genericView.history as? ChatLoomHistoryModel, model.liftsSentPrompts, historyState.reply() == nil else {
             return false
         }
@@ -799,26 +650,25 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
     }
 
     public override func scrollup(force: Bool = false) -> Void {
-        
+
         assertOnMainThread()
-        
+
         chatInteraction.update({ $0.withUpdatedTempPinnedMaxId(nil) })
-        
+
         self.cancelMessageFocus()
         self.draftLift?.release()
-        
+
         if let reply = historyState.reply() {
-            
+
             chatInteraction.focusMessageId(nil, .init(messageId: reply, string: nil), .CenterEmpty)
             historyState = historyState.withRemovingReplies(max: reply)
         } else {
             let laterId = previousView.with { $0?.originalView?.laterId }
             if laterId != nil {
-                
+
                 let history: ChatHistoryLocation = .Scroll(index: MessageHistoryAnchorIndex.upperBound, anchorIndex: MessageHistoryAnchorIndex.upperBound, sourceIndex: MessageHistoryAnchorIndex.upperBound, scrollPosition: .down(!force), count: requestCount, animated: true)
-                
+
                 let historyView = preloadedChatHistoryViewForLocation(history, context: context, chatLocation: chatLocation, chatLocationContextHolder: chatLocationContextHolder, tag: locationValue?.tag, additionalData: [])
-                
 
                 let signal = historyView
                     |> mapToSignal { historyView -> Signal<Bool, NoError> in
@@ -845,10 +695,10 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
             }
 
         }
-        
+
     }
-    
-    private func loadPositionWindow(_ target: WindowTarget) -> Bool {
+
+    func loadPositionWindow(_ target: WindowTarget) -> Bool {
         let view = previousView.with { $0?.originalView }
         switch target {
         case .newest:
@@ -864,7 +714,7 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
         }
     }
 
-    private var requestCount: Int {
+    var requestCount: Int {
         #if LOOM_BENCH
         if let benchmarkHistoryWindow {
             return benchmarkHistoryWindow
@@ -872,14 +722,14 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
         #endif
         return 30
     }
-    
+
     func readyHistory() {
         if !didSetHistoryReady {
             didSetHistoryReady = true
             _historyReady.set(.single(true))
         }
     }
-    
+
     private var appearAnimationsObserver: CFRunLoopObserver?
 
     private func removeOffscreenAppearAnimationsBeforeCommit() {
@@ -924,7 +774,7 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
 
     private var hasPhotos: Bool = false
     private let historyPeer = Atomic<Peer?>(value: nil)
-    private func updateHasPhotos(_ theme: TelegramPresentationTheme) {
+    func updateHasPhotos(_ theme: TelegramPresentationTheme) {
         if let peer = self.chatInteraction.peer ?? self.historyPeer.with({ $0 }) {
             let peerAccept = peer.isGroup || peer.isChannel || peer.isSupergroup || peer.id == context.peerId || peer.id == repliesPeerId || mode.isSavedMessagesThread || peer.id == verifyCodePeerId
             self.hasPhotos = peerAccept && theme.bubbled
@@ -933,15 +783,14 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
         }
         genericView.loomHistoryList?.floatingAvatars.isEnabled = hasPhotos
     }
-    
-    
+
     #if DEBUG
     func debugRebuildFloatingAvatars() {
         genericView.loomHistoryList?.floatingAvatars.rebuild()
     }
     #endif
 
-    private func updateHistoryEmptyItem() {
+    func updateHistoryEmptyItem() {
         let history = genericView.history
         let size = history.frame.size
         let presentation = previousView.with { $0?.theme ?? theme }
@@ -953,25 +802,6 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
         }
     }
 
-    private func updateVisibleRange(_ range: NSRange) -> Void {
-        var lowerBound: MessageIndex?
-        var upperBound: MessageIndex?
-        for i in range.lowerBound ..< range.upperBound {
-            let item = genericView.history.item(at: i) as? ChatHistoryMessageRow
-            if lowerBound == nil {
-                if let message = item?.firstMessage {
-                    lowerBound = MessageIndex(message)
-                }
-            }
-            if let message = item?.firstMessage {
-                upperBound = MessageIndex(message)
-            }
-        }
-        if let upperBound = upperBound {
-            _ = self.visibleMessageRange.swap(.init(lowerBound: upperBound, upperBound: lowerBound))
-        }
-    }
-
     public override func viewDidResized(_ size: NSSize) {
         super.viewDidResized(size)
         sizeValue.set(size)
@@ -979,197 +809,10 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
         self.draftLift?.update()
         genericView.loomHistoryList?.floatingAvatars.invalidate(animated: false)
     }
-        
+
     public override func viewDidLoad() {
         super.viewDidLoad()
-        genericView.inputView.sendButton.setAIRewriteAvailable(alwaysUseAISettings?.mode != nil)
-        genericView.onForumSidebarToggle = { [weak self] open in
-            guard let self else { return }
-            ChatUIHooks.shared.updateForumSidebarPane?(self.context, self, self.forumSidebarController, open)
-        }
-        
-        chatInteraction.canAnimateUpdates = { [weak self] in
-            return self?.genericView.window != nil
-        }
-
-        self.ableToNextController = { [weak self] controller, f in
-            let proceed = { f(controller, true) }
-            guard let self else {
-                proceed()
-                return
-            }
-            if self.confirmDiscardRecordingIfNeeded(confirmed: proceed) {
-                proceed()
-            }
-        }
-
-        if let contents = mode.customChatContents {
-            presentationDisposable.add((contents.kindUpdated |> deliverOnMainQueue).start(next: { [weak self] in
-                guard let self else {
-                    return
-                }
-                self.genericView.bubblesView.updatePresentation(self.chatInteraction.presentation, force: true)
-                self.genericView.inputView.updatePlaceholder()
-            }))
-            var shownSetupNote: String?
-            presentationDisposable.add((contents.setupPanel |> deliverOnMainQueue).start(next: { [weak self] panel in
-                guard let self else {
-                    return
-                }
-                self.genericView.inputView.setCustomSetupPanel(panel, animated: true)
-                let note = panel.map { $0.title + "\n" + $0.text }
-                if note != shownSetupNote {
-                    shownSetupNote = note
-                    self.updateHistoryEmptyItem()
-                }
-            }))
-        }
-
-        if let contents = mode.customChatContents as? HashtagSearchGlobalChatContents, let hashtag = contents.kind.hashtag {
-            contents.hashtagSearchResultsUpdate = { [weak self] result in
-                self?.searchState.set(.init(hashtag, result.0.messages))
-            }
-        }
-        
-        
-        
-
-        if let contents = mode.customChatContents {
-            actionChipsDisposable.set((contents.actionChips |> deliverOnMainQueue).start(next: { [weak self] chips in
-                self?.genericView.setActionChips(chips)
-            }))
-            contents.setReplyAccess(current: { [weak self] in
-                return self?.chatInteraction.presentation.interfaceState.replyMessageId?.messageId
-            }, clear: { [weak self] in
-                self?.chatInteraction.setupReplyMessage(nil, nil)
-            })
-            presentationDisposable.add((contents.headerAvatarBadge |> distinctUntilChanged |> deliverOnMainQueue).start(next: { [weak self] count in
-                self?.genericView.bubblesView.setAvatarBadge(count)
-            }))
-            presentationDisposable.add((contents.replyRequest |> deliverOnMainQueue).start(next: { [weak self] id in
-                guard let self, let id else {
-                    return
-                }
-                contents.replyRequestHandled()
-                let subject = EngineMessageReplySubject(messageId: id, quote: nil, innerSubject: nil)
-                _ = (contents.messagesAtIds([id], album: false) |> take(1) |> deliverOnMainQueue).start(next: { [weak self] messages in
-                    self?.chatInteraction.setupReplyMessage(messages.first, subject)
-                })
-            }))
-            presentationDisposable.add((contents.inputTextRequest |> deliverOnMainQueue).start(next: { [weak self] text in
-                guard let self, let text else {
-                    return
-                }
-                contents.inputTextRequestHandled()
-                let length = (text as NSString).length
-                self.chatInteraction.update({ $0.withUpdatedEffectiveInputState(ChatTextInputState(inputText: text, selectionRange: length ..< length, attributes: [])) })
-                _ = self.context.window.makeFirstResponder(self.firstResponder())
-            }))
-        }
-
-        genericView.inputHeightChanged = { [weak self] rawInputHeight in
-            guard let self else { return }
-            let bottomInset = self.genericView.bottomInset(forInputHeight: rawInputHeight)
-            let previous = self.chatInteraction.bottomInset.swap(bottomInset)
-            self.genericView.loomHistoryList?.floatingAvatars.setBottomInset(bottomInset, animated: self.genericView.window != nil)
-            if previous == bottomInset {
-                return
-            }
-            let table = self.genericView.history
-            if let readingSpace = self.readingSpace {
-                readingSpace.perform {
-                    if readingSpace.isActive, let target = readingSpace.required() {
-                        readingSpace.adopt(target)
-                    }
-                    if let item = table.item(stableId: ChatHistoryEntryId.bottom), let index = table.index(of: item) {
-                        table.noteHeightOfRow(index, false)
-                    }
-                }
-                return
-            }
-            self.draftLift?.insetChanged(by: bottomInset - previous)
-            guard let item = table.item(stableId: ChatHistoryEntryId.bottom),
-                  let index = table.index(of: item) else {
-                return
-            }
-
-            if item.view != nil || (self.genericView.loomHistoryList != nil && table.historyRowIsRealized(index)) {
-                table.noteHeightOfRowWithVerticalAnimation(index)
-            } else {
-                CATransaction.begin()
-                let visibleItems = table.visibleItems()
-                table.noteHeightOfRow(index, false)
-                table.saveScrollState(visibleItems)
-                CATransaction.commit()
-            }
-
-        }
-
-        genericView.bubblesView.backHandler = { [weak self] in
-            if self?.mode == .preview, (self?.navigationController?.stackCount ?? 0) <= 1 {
-                self?.navigationController?.modal?.close()
-            } else {
-                self?.navigationController?.back()
-            }
-        }
-        genericView.bubblesView.avatarHandler = { [weak self] in
-            self?.openPhotoFromHeader()
-        }
-        genericView.bubblesView.avatarAccessibilityActionName = { [weak self] in
-            return self?.headerPhotoAccessibilityActionName
-        }
-        genericView.bubblesView.titleHandler = { [weak self] in
-            self?.openPeerInfoFromHeader()
-        }
-        genericView.bubblesView.searchHandler = { [weak self] in
-            self?.chatInteraction.update { current in
-                current.updatedSearchMode(.init(inSearch: !current.searchMode.inSearch))
-            }
-        }
-        genericView.bubblesView.callHandler = { [weak self] in
-            guard let self else { return }
-            if let groupCall = self.chatInteraction.presentation.groupCall {
-                self.chatInteraction.joinGroupCall(groupCall.activeCall, groupCall.joinHash)
-            } else {
-                self.chatInteraction.call()
-            }
-        }
-        genericView.bubblesView.doneHandler = { [weak self] in
-            self?.changeState()
-        }
-        genericView.bubblesView.menuContextMenu = { [weak self] in
-            return self?.buildChatActionsMenu()
-        }
-        
-        keepShortcutDisposable.set(context.engine.accountData.keepShortcutMessageListUpdated().start())
-        
-        
-        sizeValue.set(frame.size)
-        var previousPresentation = chatInteraction.presentation
-        presentationUpdatesDisposable.set((chatInteraction.presentationUpdates |> deliverOnMainQueue).start(next: { [weak self] update in
-            let previous = previousPresentation
-            previousPresentation = update.value
-            guard let self, previous !== update.value else { return }
-            self.applyPresentation(update.value, previous: previous, animated: update.animated && self.didSetReady)
-        }))
-        
-        genericView.inputContextHelper.didScroll = { [weak self] in
-            self?.genericView.updateTextInputSuggestions([], range: NSMakeRange(0, 0), animated: true)
-        }
-        
-        genericView.history.addScroll(listener: emojiEffects.scrollUpdater)
-        
-
-        
-        self.genericView.history.addScroll(listener: .init(dispatchWhenVisibleRangeUpdated: true, { [weak self] position in
-            guard let `self` = self else {
-                return
-            }
-            self.updateVisibleRange(position.visibleRows)
-            
-        }))
-        
-        
+        configureChatView()
 
         let previousView = self.previousView
         let context = self.context
@@ -1178,16 +821,16 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
         let chatInteraction = self.chatInteraction
         let nextTransaction = self.nextTransaction
         let mode = self.mode
-                
+
         let peerId: PeerId = self.chatInteraction.peerId
-        
+
         let chatLocation:()->ChatLocation = { [weak self] in
             guard let self else {
                 return .peer(peerId)
             }
             return self.chatLocation
         }
-        
+
         let makeThreadId64: (Bool)->Int64? = { [weak chatInteraction] forward in
             guard let chatInteraction else {
                 return nil
@@ -1202,18 +845,17 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
             }
             return threadId
         }
-        
+
         let makePeerId:()->PeerId = { [weak self] in
             guard let self else {
                 return peerId
             }
             return self.chatInteraction.peerId
         }
-        
+
         let threadId64: ()->Int64? = {
             return makeThreadId64(false)
         }
-        let isThread = chatInteraction.mode.isThreadMode
         let customChatContents = chatInteraction.mode.customChatContents
         let plainLayout = prefersPlainLayout
         let plainContent = plainLayout || customChatContents?.kind.isAIAssistant == true
@@ -1226,7 +868,7 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
             }
             let presentation = self.chatInteraction.presentation
             var reply = presentation.interfaceState.replyMessageId
-            
+
             if let suggest = presentation.interfaceState.suggestPost {
                 switch suggest.mode {
                 case let .edit(id), let .suggest(id):
@@ -1235,7 +877,7 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
                     break
                 }
             }
-            
+
             if reply == nil {
                 reply = makeThreadReplySubject(peerId: makePeerId(), threadId: threadId64(), isMonoforum: presentation.isMonoforum)
             }
@@ -1261,8 +903,6 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
             }
         }
 
-
-
         var lastEventTimestamp: Double = 0.0
         self.networkSpeedEventsDisposable = (self.context.account.network.networkSpeedLimitedEvents
         |> deliverOnMainQueue).start(next: { event in
@@ -1273,7 +913,7 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
             } else {
                 return
             }
-            
+
             let title: String
             let text: String
             switch event {
@@ -1286,15 +926,13 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
                 title = L.chat.uploadLimitTitle
                 text = L.chat.uploadLimitText(Int(speedIncreaseFactor))
             }
-            
+
             showModalText(for: context.window, text: text, title: title, callback: { _ in
-                prem(with: PremiumBoardingController(context: context, source: .upload_limit, openFeatures: true), for: context.window)
+                AppActions.perform(.featureShowPremiumBoardingPrompt, context, (context.window, .uploadLimit, true, nil, nil))
             })
-            
+
         })
 
-
-        
         if chatInteraction.peerId.namespace == Namespaces.Peer.CloudChannel {
             let slowModePeerId = chatInteraction.peerId
             slowModeInProgressDisposable.set((context.account.postbox.unsentMessageIdsView() |> mapToSignal { view -> Signal<[MessageId], NoError> in
@@ -1307,10 +945,9 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
                 }})
             }))
         }
-        
-        
+
         genericView.history.emptyChecker = { [weak self] items in
-            
+
             let hasContent = items.contains(where: { item in
                 if item is ChatCompactAssistantWidgetItem { return true }
                 if let item = item as? ChatHistoryMessageRow, let message = item.message {
@@ -1332,14 +969,12 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
                 }
                 return false
             })
-            
+
             return !hasContent && self?.genericView.state != .progress
         }
 
-        
         genericView.history.delegate = self
-        
-        
+
         switch chatLocation() {
         case let .peer(peerId):
             self.peerView.set(context.account.viewTracker.peerView(peerId, updateData: true) |> map {Optional($0)})
@@ -1356,8 +991,7 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
             }
             self.peerView.set(context.account.viewTracker.peerView(peerId) |> map {Optional($0)})
         }
-        
-        
+
         let isSavedMessagesThread = self.mode.isSavedMessagesThread
         let copyProtectionEnabled = self.peerView.get()
         |> map { view -> Bool in
@@ -1381,7 +1015,7 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
         |> map { peer in
             return [SendAsPeer(peer: .init(peer), subscribers: nil, isPremiumRequired: false)]
         }
-        
+
         let supportsSendAs = self.mode.customChatContents == nil
 
         let signal: Signal<[SendAsPeer]?, NoError> = peerView.get()
@@ -1422,10 +1056,9 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
             } else {
                 return .single(nil)
             }
-            
+
         } |> deliverOnMainQueue
 
-        
         sendAsPeersDisposable.set(signal.start(next: { [weak self] peers in
             guard let strongSelf = self else {
                 return
@@ -1434,8 +1067,6 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
                 $0.withUpdatedSendAsPeers(peers)
             })
         }))
-
-        
 
         let layout:Atomic<SplitViewState> = Atomic(value:context.layout)
         layoutDisposable.set(context.layoutValue.start(next: {[weak self] (state) in
@@ -1450,7 +1081,7 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
                 }
             }
         }))
-        
+
         if let loomHistoryList = genericView.loomHistoryList {
             selectTextController = ChatSelectText(source: loomHistoryList)
         }
@@ -1470,7 +1101,7 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
             NotificationCenter.default.addObserver(forName: LockdownContentPolicy.lockdownChanged, object: nil, queue: .main, using: refreshLockdown),
             NotificationCenter.default.addObserver(forName: LockdownContentPolicy.trustChanged, object: nil, queue: .main, using: refreshLockdown),
         ]
-        
+
         let maxReadIndex:ValuePromise<MessageIndex?> = ValuePromise()
         var didSetReadIndex: Bool = false
         let hiddenChatsFloor = self.chatInteraction.hiddenChatsFloor
@@ -1486,15 +1117,11 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
                 self?.pendingUnreadScroll = true
             }))
         }
-        
-        
+
         let chatLocationContextHolder = self.chatLocationContextHolder
         let commentsOpeningView = self.commentsOpeningView
         let openingChatLocation = self.chatLocation
-        
-        
-        
-        
+
         let historyViewUpdate1 = location.get() |> deliverOn(queue)
         |> mapToSignal { inputLocation -> Signal<(ChatHistoryViewUpdate, TableSavingSide?, ChatHistoryLocationInput, ChatLocation), NoError> in
                 let chatLocation = inputLocation.chatLocation
@@ -1514,7 +1141,7 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
                 }
 
                 let stopHistoryViewUpdates: Signal<Bool, NoError> = .single(false)
-            
+
                 return stopHistoryViewUpdates |> mapToSignal { value in
                     if !value {
                         return chatHistoryViewForLocation(location, context: context, chatLocation: chatLocation, fixedCombinedReadStates: { nil }, tag: inputLocation.tag, mode: mode, additionalData: additionalData, chatLocationContextHolder: chatLocationContextHolder, keptMessageIds: inputLocation.keptMessageIds, initialThreadView: initialView) |> beforeNext { viewUpdate in
@@ -1559,19 +1186,15 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
                         return .never()
                     }
                 }
-                 
+
         }
-        
-        
-        
+
         let historyViewUpdateId = Atomic<Int>(value: 0)
         let historyViewUpdate = historyViewUpdate1 |> map { update in
             let id = historyViewUpdateId.modify { $0 &+ 1 }
             return (update.0, update.1, update.2, update.3, id)
         }
 
-
-        
         let diceCache = context.diceCache
         let animatedEmojiPackGeneration = diceCache.animatedEmojiPackGeneration
         // Use the process-wide cache on `context.reactions` instead of
@@ -1582,7 +1205,6 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
         let cachedMessageEffects: AvailableMessageEffects? = context.reactions.availableMessageEffects
         let messageEffects: Signal<AvailableMessageEffects?, NoError> = .single(cachedMessageEffects) |> then(context.reactions.messageEffectsValue)
 
-        
         let savedMessageTags: Signal<SavedMessageTags?, NoError>
         if peerId == self.context.account.peerId {
             savedMessageTags = context.engine.stickers.savedMessageTagData()
@@ -1590,10 +1212,8 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
             savedMessageTags = .single(nil)
         }
 
-        
         let reactions = context.reactions.stateValue
 
-        
         let customChannelDiscussionReadState: Signal<MessageId?, NoError>
         if case let .peer(peerId) = chatLocation(), peerId.namespace == Namespaces.Peer.CloudChannel {
             let cachedDataKey = PostboxViewKey.cachedPeerData(peerId: peerId)
@@ -1645,9 +1265,7 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
         } else {
             customChannelDiscussionReadState = .single(nil)
         }
-        
-        
-        
+
         let customThreadOutgoingReadState: Signal<MessageId?, NoError> = chatLocationValue |> distinctUntilChanged |> mapToSignal { location in
             switch location {
             case .thread:
@@ -1663,13 +1281,13 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
 //        }
 
         let animatedRows:([TableAnimationInterface.AnimateItem])->Void = { _ in }
-        
+
         // Use the stored `self.previousAppearance` instead of a fresh local
         // Atomic. Seed it with the current appearance.
         let previousAppearance = self.previousAppearance
         _ = previousAppearance.swap(appAppearance)
         let firstInitialUpdate:Atomic<Bool> = Atomic(value: true)
-                
+
         let applyHole:(ChatHistoryLocationInput) -> Void = { [weak self] current in
             guard let `self` = self else { return }
             guard let locationValue = self.locationValue, current == locationValue else {
@@ -1711,9 +1329,9 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
                 self?.liveEdgeHeldBack.set(.single(heldBack))
             }
         }
-        
+
         let _searchState: Atomic<SearchMessagesResultState> = Atomic(value: SearchMessagesResultState("", []))
-        
+
         let updatingMedia = context.account.pendingUpdateMessageManager.updatingMessageMedia
             |> map { value -> [MessageId: ChatUpdatingMessageMedia] in
                 var result = value
@@ -1725,318 +1343,21 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
                 return result
             }
             |> distinctUntilChanged
-        
+
         let previousUpdatingMedia = Atomic<[MessageId: ChatUpdatingMessageMedia]?>(value: nil)
-        
-        
+
         let adMessages:Signal<(fixed: Message?, opportunistic: [Message], version: Int), NoError>
         if let ad = self.adMessages {
             adMessages = ad.allMessages
         } else {
             adMessages = .single((nil, [], 0))
         }
-        
-        
-        
-        
-        let hidesChatCustomization = self.chatInteraction.hiddenChatsFloor != nil
-        let themeEmoticon: Signal<ChatTheme?, NoError> = self.peerView.get() |> map {
-            hidesChatCustomization ? nil : ($0 as? PeerView)?.cachedData
-        } |> map { cachedData in
-            var chatTheme: ChatTheme? = nil
-            if let cachedData = cachedData as? CachedUserData {
-                chatTheme = cachedData.chatTheme
-            } else if let cachedData = cachedData as? CachedGroupData {
-                chatTheme = cachedData.chatTheme
-            } else if let cachedData = cachedData as? CachedChannelData {
-                chatTheme = cachedData.chatTheme
-            }
-            return chatTheme
-        } |> distinctUntilChanged
-        
-        
-        
-        var uploadingPeerMedia = context.account.pendingPeerMediaUploadManager.uploadingPeerMedia
-        uploadingPeerMedia = .single([:]) |> then(uploadingPeerMedia)
-        
-        
-        let wallpaper: Signal<WallpaperTuple, NoError> = combineLatest(uploadingPeerMedia, self.peerView.get(), appearanceSignal) |> map { uploading, peerView, appearance in
-            if let content = uploading[peerId]?.content {
-                switch content {
-                case let .wallpaper(wallpaper, _):
-                    return WallpaperTuple(wallpaper.uiWallpaper(), appearance)
-                }
-            }
-            if let peerView = peerView as? PeerView, !hidesChatCustomization {
-                
-                var wallpaper: TelegramWallpaper?
-                var chatTheme: ChatTheme?
-                
-                if let data = peerView.cachedData as? CachedUserData {
-                    wallpaper = data.wallpaper
-                    chatTheme = data.chatTheme
-                } else if let data = peerView.cachedData as? CachedChannelData {
-                    wallpaper = data.wallpaper
-                    chatTheme = data.chatTheme
-                }
-                if let wallpaper {
-                    return WallpaperTuple(wallpaper.uiWallpaper(), appearance)
-                } else if let chatTheme {
-                    switch chatTheme {
-                    case let .gift(gift, settings):
-                        let setting = settings.first(where: { $0.baseTheme.palette.isDark == appearance.presentation.colors.isDark })
-                        switch gift {
-                        case let .unique(unique):
-                            return WallpaperTuple(setting?.wallpaper?.uiWallpaper(unique), appearance)
-                        default:
-                            break
-                        }
-                    default:
-                        break
-                    }
-                }
-            }
-            return WallpaperTuple(nil, appearance)
-        } |> distinctUntilChanged
-        
-        
-        let chatTheme:Signal<(ChatTheme?, TelegramPresentationTheme), NoError> = combineLatest(accountChatThemes(for: context), themeEmoticon, appearanceSignal) |> map { chatThemes, chatTheme, appearance -> (ChatTheme?, TelegramPresentationTheme) in
-            
-            var theme: TelegramPresentationTheme = appearance.presentation
-            if let chatTheme = chatTheme {
-                switch chatTheme {
-                case .emoticon:
-                    let chatThemeData = chatThemes.first(where: { $0.0 == chatTheme})?.1
-                    theme = chatThemeData ?? appearance.presentation
-                case let .gift(gift, settings):
-                    let setting = settings.first(where: { $0.baseTheme.palette.isDark == appearance.presentation.colors.isDark })
-                    if let unique = gift.unique, let setting, let wallpaper = setting.wallpaper {
-                        theme = theme.withUpdatedWallpaper(ThemeWallpaper(wallpaper: wallpaper.uiWallpaper(unique), associated: nil)).withUpdatedColors(setting.palette)
-                    }
-                }
-            }
-            if plainContent {
-                theme = theme.withUpdatedChatMode(false).withUpdatedWallpaper(ThemeWallpaper(wallpaper: .none, associated: nil))
-            }
-            return (chatTheme, theme)
-        }
 
-        
-        let themeWallpaper: Signal<WallpaperResult, NoError> = wallpaper |> mapToSignal { value in
-            let wallpaper = value.wallpaper
-            let appearance = value.appearance
-            
-            if let wallpaper = wallpaper {
-                if backgroundExists(wallpaper, palette: appearance.presentation.colors) {
-                    return .single(.result(wallpaper))
-                } else {
-                    return .single(.loading) |> then(moveWallpaperToCache(postbox: context.account.postbox, wallpaper: wallpaper) |> map {
-                        .result($0)
-                    })
-                }
-            }
-            return .single(.result(nil))
-        }
-        |> distinctUntilChanged
-        |> deliverOnMainQueue
-        
-                
-        
-        
-        let effectiveTheme: Signal<ThemeTuple, NoError> = combineLatest(chatTheme, chatThemeTempValue.get()) |> map { genuie, temp in
-            if let temp = temp {
-                return .init(theme: temp.1, emoticon: temp.0, genuie: genuie.1, temp: true)
-            } else {
-                return .init(theme: genuie.1, emoticon: genuie.0, genuie: genuie.1, temp: false)
-            }
-        }
-        |> distinctUntilChanged
-        |> deliverOnMainQueue
-        
-        let appearanceReady: ValuePromise<Bool> = ValuePromise(ignoreRepeated: true)
-        
-        if chatLocation().peerId.namespace != Namespaces.Peer.SecretChat, chatLocation().peerId != context.peerId, mode != .pinned, mode != .scheduled {
-            self.liveTranslate = .init(peerId: chatLocation().peerId, context: context, visibleHistory: self.chatInteraction.hiddenChatsFloor.map { hiddenChatsVisibleHistory(context: context, peerId: chatLocation().peerId, threadId: chatLocation().threadId, floor: $0) })
-        } else {
-            self.liveTranslate = nil
-        }
-        
-
-        
-        let translateSignal: Signal<ChatLiveTranslateContext.State?, NoError>
-        if let liveTranslate = self.liveTranslate {
-            translateSignal = liveTranslate.state
-            |> map(Optional.init)
-
-            liveTranslateDisposable.set((liveTranslate.summarizeCompleted |> deliverOnMainQueue).start(next: { [weak self] messageId in
-                self?.chatInteraction.focusMessageId(nil, .init(messageId: messageId, string: nil), .top(id: 0, innerId: nil, animated: true, focus: .init(focus: false), inset: self?.genericView.headerState.height ?? 10))
-            }))
-        } else {
-            translateSignal = .single(nil)
-        }
-        
-                
-        if chatLocation().peerId.namespace == Namespaces.Peer.CloudUser || chatLocation().peerId.namespace == Namespaces.Peer.CloudChannel, chatLocation().peerId != context.peerId, mode == .history {
-            self.stories = PeerExpiringStoryListContext(account: context.account, peerId: peerId)
-        } else {
-            self.stories = nil
-        }
-        
-        let storiesSignal: Signal<PeerExpiringStoryListContext.State?, NoError>
-        if let stories = self.stories {
-            storiesSignal = .single(nil) |> then(stories.state |> map(Optional.init))
-        } else {
-            storiesSignal = .single(nil)
-        }
-        
-        let recommendedChannels: Signal<RecommendedChannels?, NoError>
-        if peerId.namespace == Namespaces.Peer.CloudChannel {
-            recommendedChannels = context.engine.peers.recommendedChannels(peerId: peerId)
-        } else {
-            recommendedChannels = .single(nil)
-        }
-        
-        
-        let onlineCounterMode: Signal<Int, NoError> = peerView.get() |> map { view -> Int in
-            guard let peerView = view as? PeerView, let peer = peerViewMainPeer(peerView), peer.isSupergroup || peer.isGigagroup, let cachedData = peerView.cachedData as? CachedChannelData else {
-                return 0
-            }
-            return (cachedData.participantsSummary.memberCount ?? 0) > 200 ? 2 : 1
-        } |> distinctUntilChanged
-        
-        let counters: Signal<ChatTitleCounters, NoError> = combineLatest(onlineCounterMode, self.chatLocationValue) |> mapToSignal { onlineCounterMode, chatLocation in
-            let threadId = chatLocation.threadId
-            
-            let answersCount: Signal<Int32?, NoError>
-            let onlineMemberCount:Signal<Int32?, NoError>
-
-            
-            if let threadId {
-                switch chatLocation {
-                case let .thread(data):
-                    if mode.isSavedMessagesThread || data.isMonoforumPost {
-                        let savedMessagesPeerId: PeerId = PeerId(data.threadId)
-                        
-                        let threadPeerId = savedMessagesPeerId
-                        let basicPeerKey: PostboxViewKey = .basicPeer(threadPeerId)
-                        let countViewKey: PostboxViewKey = .historyTagSummaryView(tag: MessageTags(), peerId: peerId, threadId: savedMessagesPeerId.toInt64(), namespace: Namespaces.Message.Cloud, customTag: nil)
-                        answersCount = context.account.postbox.combinedView(keys: [basicPeerKey, countViewKey])
-                        |> map { views -> Int32? in
-                            let count = (views.views[countViewKey] as? MessageHistoryTagSummaryView)?.count
-                            return mode.isSavedMessagesThread ? count : count ?? 0
-                        }
-
-                    } else if isThread {
-                        answersCount = context.account.postbox.messageView(data.effectiveTopId)
-                            |> map {
-                                $0.message?.attributes.compactMap { $0 as? ReplyThreadMessageAttribute }.first
-                            }
-                            |> map {
-                                $0?.count
-                            }
-                            |> deliverOnMainQueue
-                    } else {
-                        let countViewKey: PostboxViewKey = .historyTagSummaryView(tag: MessageTags(), peerId: peerId, threadId: threadId, namespace: Namespaces.Message.Cloud, customTag: nil)
-                        let localCountViewKey: PostboxViewKey = .historyTagSummaryView(tag: MessageTags(), peerId: peerId, threadId: threadId, namespace: Namespaces.Message.Local, customTag: nil)
-                        
-                        answersCount = context.account.postbox.combinedView(keys: [countViewKey, localCountViewKey])
-                        |> map { views -> Int32 in
-                            var messageCount = 0
-                            if let summaryView = views.views[countViewKey] as? MessageHistoryTagSummaryView, let count = summaryView.count {
-                                if threadId == 1 {
-                                    messageCount += Int(count)
-                                } else {
-                                    messageCount += max(Int(count) - 1, 0)
-                                }
-                            }
-                            if let summaryView = views.views[localCountViewKey] as? MessageHistoryTagSummaryView, let count = summaryView.count {
-                                messageCount += Int(count)
-                            }
-                            return Int32(messageCount)
-                        } |> map(Optional.init) |> deliverOnMainQueue
-                    }
-                default:
-                    answersCount = .single(nil)
-                }
-            } else {
-                answersCount = .single(nil)
-            }
-            
-            
-            switch onlineCounterMode {
-            case 2:
-                onlineMemberCount = context.peerChannelMemberCategoriesContextsManager.recentOnline(peerId: peerId)  |> map(Optional.init) |> deliverOnMainQueue
-            case 1:
-                onlineMemberCount = context.peerChannelMemberCategoriesContextsManager.recentOnlineSmall(peerId: peerId)  |> map(Optional.init) |> deliverOnMainQueue
-            default:
-                onlineMemberCount = .single(nil)
-            }
-            
-            return combineLatest(answersCount, onlineMemberCount) |> map {
-                return .init(replies: $0, online: $1)
-            }
-        } |> deliverOnMainQueue
-        
-        
-        
-        let groupsInCommon = GroupsInCommonContext(account: context.account, peerId: peerId)
-        self.groupsInCommon = groupsInCommon
-        
-        let monoforumTopics: Promise<[EngineChatList.Item]?> = Promise()
-
-      
-        presentationDisposable.add(combineLatest(queue:.mainQueue(), effectiveTheme, themeWallpaper, translateSignal, storiesSignal, accountChatThemes(for: context), context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.PeerSettings(id: peerId)), Signal<GroupsInCommonState?, NoError>.single(nil) |> then(groupsInCommon.state |> map(Optional.init))).start(next: { [weak self] presentation, wallpaper, translate, storyState, emoticonThemes, peerStatus, groupsInCommon in
-            let emoticon = presentation.emoticon
-            let theme = presentation.theme
-            let genuie = presentation.genuie
-            self?.updateState { current in
-                var current = current
-                current.presentation_emoticon = emoticon
-                current.presentation_genuie = genuie
-                current.presentationResolved = true
-                current.translate = translate
-                current.storyState = storyState
-                current.peerStatus = peerStatus
-                current.commonGroups = groupsInCommon
-                switch wallpaper {
-                case let .result(result):
-                    current.presentation = self?.cachedPresentation(theme, withEmoticonThemes: emoticonThemes) ?? theme.withUpdatedEmoticonThemes(emoticonThemes)
-                    if let wallpaper = result, !presentation.temp {
-                        current.bespoke_wallpaper = .init(wallpaper: wallpaper, associated: nil)
-                    } else {
-                        current.bespoke_wallpaper = current.presentation.wallpaper
-                    }
-                    if current.presentation.wallpaper != current.bespoke_wallpaper {
-                        if let wallpaper = current.bespoke_wallpaper {
-                            current.presentation = self?.cachedPresentation(current.presentation, withWallpaper: wallpaper) ?? current.presentation.withUpdatedWallpaper(wallpaper)
-                        } else {
-                            current.presentation = self?.cachedPresentation(current.presentation, withWallpaper: theme.wallpaper) ?? current.presentation.withUpdatedWallpaper(theme.wallpaper)
-                        }
-                    }
-                case .loading:
-                    break
-                }
-                if plainContent {
-                    current.presentation = current.presentation.withUpdatedChatMode(false).withUpdatedWallpaper(ThemeWallpaper(wallpaper: .none, associated: nil))
-                }
-                if customChatContents?.kind.isAIAssistant == true {
-                    current.presentation = self?.assistantPresentation(current.presentation) ?? current.presentation
-                }
-                return current
-            }
-            
-            let presentation = self?.uiState.with { ($0.presentation_emoticon, $0.presentation )}
-            if let presentation = presentation {
-                self?.chatThemeValue.set(.single(presentation))
-            }
-            appearanceReady.set(true)
-            if let state = translate {
-                self?.chatInteraction.update({ current in
-                    return current.withUpdatedTranslateState(.init(state))
-                })
-                self?.genericView.history.notifyScrollHandlers()
-            }
-        }))
+        let appearanceSignals = startAppearanceSignals(chatLocation: chatLocation, plainContent: plainContent)
+        let appearanceReady = appearanceSignals.appearanceReady
+        let recommendedChannels = appearanceSignals.recommendedChannels
+        let counters = appearanceSignals.counters
+        let monoforumTopics = appearanceSignals.monoforumTopics
 
         let forumState = combineLatest(queue: .mainQueue(), monoforumTopics.get(), peerView.get()) |> map { topics, view -> MonoforumUIState? in
             let sidebarMode: Bool
@@ -2058,10 +1379,7 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
                 return current
             }
         }))
-        
-        
-        
-       
+
         if #available(macOS 10.15, *), let walletContext = ChatHistoryUIHooks.shared.walletHooks.walletContext(context) {
             presentationDisposable.add((walletContext.chatFiatRateState
             |> deliverOnMainQueue).start(next: { [weak self] rate in
@@ -2239,13 +1557,13 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
             let animatedEmojiStickers = historyAndAnimatedEmoji.1
             let update = updateAndMainMessages.0
             let hiddenMainMessages = updateAndMainMessages.1
-                                    
+
             let pollAnswersLoading = overlay.pollAnswers
             let threadLoading = overlay.threadLoading
             let chatLocation = update.3
             let chatTheme = uiState.presentation
             let searchStateUpdated = _searchState.swap(searchState) != searchState
-            
+
             let isNewHistoryViewUpdate = previousHistoryViewUpdateId.swap(update.4) != update.4
             if let peerView = peerView as? PeerView {
                 _ = historyPeer.swap(peerView.peers[peerView.peerId])
@@ -2272,12 +1590,12 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
                 scrollPosition = searchStateUpdated || !isNewHistoryViewUpdate ? nil : _scrollPosition
 
             }
-    
+
             var updateType = isNewHistoryViewUpdate ? reportedUpdateType : .Generic(type: .Generic)
             if let updatedValue = previousUpdatingMedia.swap(updatingMedia), updatingMedia != updatedValue {
                 updateType = .Generic(type: .Generic)
             }
-            
+
             if case .Generic(.FillHole) = customChatContents == nil ? reportedUpdateType : updateType {
                 if isNewHistoryViewUpdate {
                     DispatchQueue.main.async {
@@ -2303,12 +1621,11 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
             default:
                 break
             }
-            
+
             let animationInterface: TableAnimationInterface = TableAnimationInterface(nextTransaction.isExutable && view?.laterId == nil, animatedRows)
             let timeDifference = context.timeDifference
             let bigEmojiEnabled = context.sharedContext.baseSettings.bigEmoji
 
-            
             var ranks: CachedChannelAdminRanks?
             if let view = view {
                 for additionalEntry in view.additionalData {
@@ -2320,8 +1637,7 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
                     }
                 }
             }
-           
-            
+
             let proccesedView:ChatHistoryView
             if let view = view {
                 if let peerView = peerView as? PeerView, let peer = peerView.peers[peerView.peerId], peer.isRestrictedChannel(context.contentSettings) {
@@ -2371,7 +1687,7 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
                     } else {
                         msgEntries = view.entries
                     }
-                    
+
                     let topMessages: [Message]?
                     switch chatLocation {
                     case let .thread(data):
@@ -2387,23 +1703,22 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
                     case .peer:
                         topMessages = nil
                     }
-                    
+
                     var ads:(fixed: Message?, opportunistic: [Message]) = (fixed: nil, opportunistic: [])
-                   
-                    
+
                     let peerView = (peerView as? PeerView)
                     let peer = peerView != nil ? peerViewMainPeer(peerView!) : nil
                     let commentDiscussionGroupId = mode != .scheduled && !chatInteraction.isLogInteraction
                         ? linkedDiscussionGroupId(peer: peer, cachedData: peerView?.cachedData)
                         : nil
-                    
+
                     //,
                     if !view.isLoading && view.laterId == nil, peer?.isChannel == true {
                         ads = (fixed: adMessages.fixed, opportunistic: adMessages.opportunistic)
                     }
-                    
+
                     let includeJoin = mode == .history || (mode == .preview && chatLocation.threadId == nil)
-                    
+
                     let shownReadIndex = customChatContents != nil && maxReadIndex.flatMap { index in msgEntries.first.map { index < $0.index } } == true ? nil : maxReadIndex
                     let patched: (entries: [ChatWrappedEntry], base: ChatHistoryView, positions: [Int])? = !heldBack.isEmpty ? nil : overlayChangedIds.flatMap { ids in
                         guard let previous = previousView.with({ $0 }), previous.originalView === view, previous.theme === chatTheme else {
@@ -2514,15 +1829,13 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
             return prepareEntries(from: previous, to: proccesedView, timeDifference: timeDifference, initialSize: size, interaction: chatInteraction, animated: false, scrollPosition: scrollPosition, reason: updateType, animationInterface: animationInterface, side: update.1, messagesViewQueue: queue, preparesOpeningText: preparesOpeningText, visibleRows: themeChanged && ChatHistoryUpdateProbe.splitsThemePreparation ? visibleHistoryRows : nil) |> map { transition, openingPosition in
                 return (transition, initialData, isLoading, proccesedView, openingPosition)
             } |> runOn(prepareOnMainQueue && !preparesOpeningText ? Queue.mainQueue() : queue)
-            
+
         } |> deliverOnMainQueue
-        
-        
+
         let appliedTransition = historyViewTransition |> map { [weak self] transition, initialData, isLoading, proccesedView, openingPosition in
             self?.applyTransition(transition, initialData: initialData, isLoading: isLoading, processedView: proccesedView, openingPosition: openingPosition)
         }
-        
-        
+
         self.historyDisposable.set(appliedTransition.start())
 
         #if LOOM_BENCH
@@ -2570,7 +1883,6 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
                 chatLocation = self.chatLocation
             }
 
-
             let update:(ChatLocation)->Void = { [weak self] chatLocation in
                 guard let self else {
                     return
@@ -2585,7 +1897,7 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
             update(chatLocation)
 
         }
-        
+
         var canRead: Signal<Bool, NoError>
         if let isLocked = ChatUIHooks.shared.appIsLocked() {
             canRead = isLocked
@@ -2593,7 +1905,7 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
         } else {
             canRead = .single(true)
         }
-        canRead = combineLatest(canRead, self.isKeyWindow.get()) |> map { $0 && $1 }
+        canRead = combineLatest(canRead, self.isKeyWindow.get(), chatCoveringModalSignal(context.window)) |> map { $0 && $1 && !$2 }
         if self.chatInteraction.hiddenChatsFloor != nil {
             let hiddenUnread = HiddenChatsContext.context(for: context.account).hasUnread(peerId: self.chatLocation.peerId)
             canRead = combineLatest(canRead, hiddenUnread) |> map { $0 && !$1 }
@@ -2615,10 +1927,9 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
                 self.genericView.history.notifyScrollHandlers()
             }
         }))
-        
-        
+
         let previousMaxIncomingMessageIdByNamespace = Atomic<[MessageId.Namespace: MessageIndex]>(value: [:])
-        
+
         let readHistory = combineLatest(self.maxVisibleIncomingMessageIndex.get(), canRead, self.chatLocationValue |> distinctUntilChanged, self.peerView.get())
             |> deliverOnMainQueue
             |> map { messageIndex, canRead, chatLocation, view in
@@ -2630,7 +1941,7 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
                     let _ = previousMaxIncomingMessageIdByNamespace.swap([:])
                     return
                 }
-                if canRead && !hasModals(context.window) {
+                if canRead && !chatHasCoveringModal(context.window) {
                     var apply = false
                     let _ = previousMaxIncomingMessageIdByNamespace.modify { dict in
                         let previousIndex = dict[messageIndex.id.namespace]
@@ -2648,4445 +1959,49 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
                     }
                 }
         }
-        
+
         self.readHistoryDisposable.set(readHistory.start())
-        
-        
-        chatInteraction.updateFrame = { [weak self] frame, transition in
-//            self?.reactionManager?.updateLayout(size: frame.size, transition: transition)
-            self?.genericView.loomHistoryList?.floatingAvatars.invalidate(animated: transition.isAnimated)
-        }
-        
-        chatInteraction.setupReplyMessage = { [weak self] message, subject in
-            guard let `self` = self else { return }
-            
-            switch self.mode {
-            case .scheduled, .pinned, .preview:
-                return
-            default:
-                break
-            }
-            
-            if let peer = self.chatInteraction.presentation.mainPeer {
-                let threadInfo = self.chatInteraction.presentation.threadInfo
-                if let subject = subject, !peer.canSendMessage(self.mode.isThreadMode, threadData: threadInfo, cachedData: self.chatInteraction.presentation.cachedData) {
-                    self.chatInteraction.replyToAnother(subject, false)
-                    return
-                }
-            }
-            
-            
-            self.chatInteraction.focusInputField()
-            self.replyMessageDisposable.set(nil)
-            let replyMessage = message.flatMap { $0.id == subject?.messageId ? $0 : nil }
-            self.chatInteraction.update({ current in
-                var current = current.updatedInterfaceState({ $0.withUpdatedReplyMessageId(subject).withUpdatedReplyMessage(replyMessage) })
-                if subject?.messageId == current.keyboardButtonsMessage?.replyAttribute?.messageId {
-                    current = current.updatedInterfaceState({ $0.withUpdatedDismissedForceReplyId(subject?.messageId) })
-                }
-                return current
-            })
-            guard let subject, replyMessage == nil else { return }
-            self.replyMessageDisposable.set((self.chatInteraction.interactionContext.account.postbox.messageAtId(subject.messageId) |> deliverOnMainQueue).start(next: { [weak self] message in
-                self?.chatInteraction.update({ current in
-                    guard current.interfaceState.replyMessageId == subject else { return current }
-                    return current.updatedInterfaceState({ $0.withUpdatedReplyMessage(message) })
-                })
-            }))
-            
-            
-        }
-        
-        chatInteraction.removeAd = { [weak self] opaqueId in
-            self?.adMessages?.remove(opaqueId: opaqueId)
-        }
-        
-        chatInteraction.startRecording = { [weak self] hold, view in
-            self?.chatInteraction.startRecordingWithAnalytics?(hold, view, nil)
-        }
-        chatInteraction.startDictation = { [weak self] in
-            self?.pendingDictation = true
-            self?.chatInteraction.startRecordingWithAnalytics?(true, nil, nil)
-        }
-        chatInteraction.startRecordingWithAnalytics = { [weak self] hold, view, via in
-            guard let chatInteraction = self?.chatInteraction else {return}
-            let analyticsContext = chatInteraction.captureAnalyticsContext()
-            let prefersDictation = customChatContents?.prefersDictation == true && ChatVoiceTranscription.isLiveDictationSupported && chatInteraction.voiceTranscription != nil && chatInteraction.richTextDraft == nil
-            let dictate = (self?.pendingDictation ?? false) || prefersDictation
-            self?.pendingDictation = false
-            let recordingMode: RecordingStateSettings = dictate ? .voice : chatInteraction.recordingMode
-            if hasModals(context.window) || hasPopover(context.window) {
-                return
-            }
-            let journey: AnalyticsRecordingJourney?
-            if customChatContents == nil, chatInteraction.presentation.recordingState == nil, chatInteraction.presentation.state == .normal {
-                journey = AnalyticsRecordingJourney(context: analyticsContext, kind: recordingMode == .voice ? .voice : .video, surface: .chat, initialMode: hold ? .locked : .hold, via: via, source: self?.analyticsScreen)
-            } else {
-                journey = nil
-            }
-            if !dictate, let slowMode = chatInteraction.presentation.slowMode, slowMode.hasLocked {
-                if let last = slowMode.sendingIds.last {
-                    chatInteraction.focusMessageId(nil, .init(messageId: last, string: nil), .CenterEmpty)
-                }
-                if let view = self?.genericView.inputView.currentActionView {
-                    journey?.fail(.slowMode)
-                    showSlowModeTimeoutTooltip(slowMode, for: view)
-                    return
-                }
-            }
-            
-            if !dictate, let cachedData = chatInteraction.presentation.cachedData as? CachedUserData, let peer = chatInteraction.presentation.mainPeer {
-                if !cachedData.voiceMessagesAvailable {
-                    journey?.fail(.chatPermission)
-                    if let view = self?.genericView.inputView.currentActionView {
-                        tooltip(for: view, text: L.chat.sendVoicePrivacyError(peer.compactDisplayTitle))
-                    }
-                    return
-                }
-            }
-            
-            if chatInteraction.presentation.recordingState != nil || chatInteraction.presentation.state != .normal {
-                NSSound.beep()
-                return
-            }
-            if let peer = chatInteraction.presentation.peer {
-                let flags: TelegramChatBannedRightsFlags
-                switch recordingMode {
-                case .video:
-                    flags = .banSendInstantVideos
-                case .voice:
-                    flags = dictate ? .banSendText : .banSendVoice
-                }
-                if let permissionText = permissionText(from: peer, for: flags, cachedData: chatInteraction.presentation.cachedData) {
-                    journey?.fail(.chatPermission)
-                    showModalText(for: context.window, text: permissionText)
-                    return
-                }
-                
-                let recordingLocation = chatInteraction.chatLocation
-                let requiresHeldButton = !hold && view != nil
-                let invoke:()->Void = { [weak self, weak chatInteraction] in
-                    guard let self, let chatInteraction else {
-                        return
-                    }
-                    guard chatInteraction.chatLocation == recordingLocation,
-                          chatInteraction.presentation.recordingState == nil,
-                          chatInteraction.presentation.state == .normal,
-                          !requiresHeldButton || NSEvent.pressedMouseButtons & 1 != 0 else {
-                        journey?.discard()
-                        return
-                    }
-                    switch recordingMode {
-                    case .voice:
-                        let state = ChatRecordingAudioState(context: chatInteraction.interactionContext, liveUpload: !dictate && chatInteraction.peerId.namespace != Namespaces.Peer.SecretChat, autohold: hold)
-                        state.inheritAnalyticsContext(analyticsContext)
-                        state.analyticsRecordingJourney = journey
-                        state.startsDictation = dictate
-                        state.start()
-                        chatInteraction.update { $0.withRecordingState(state) }
-                    case .video:
-                        let state = ChatRecordingVideoState(context: chatInteraction.interactionContext, liveUpload: chatInteraction.peerId.namespace != Namespaces.Peer.SecretChat, autohold: hold)
-                        state.inheritAnalyticsContext(analyticsContext)
-                        state.analyticsRecordingJourney = journey
-                        guard let recorder = VideoRecorderModalController(context: context, state: state, sendMedia: { [weak chatInteraction] medias in
-                            chatInteraction?.sendMediaObserved(medias, journey: nil, analyticsContext: analyticsContext)
-                        }, sendRecordedMedia: { [weak chatInteraction] medias, request in
-                            guard let chatInteraction else {
-                                request?.end()
-                                return
-                            }
-                            chatInteraction.sendRecordingMediaObserved(medias, analyticsContext: analyticsContext, request: request)
-                        }, resetState: { [weak chatInteraction] in
-                            chatInteraction?.update { $0.withoutRecordingState() }
-                        }) else { return }
-                        self.videoRecorderModal = recorder
-                        showModal(with: recorder, for: context.window)
 
-                        chatInteraction.update({$0.withRecordingState(state)})
-                    }
-                }
-                
-                let checkStars:()->Void = { [weak chatInteraction] in
-                    guard let chatInteraction else {
-                        return
-                    }
-                    if dictate {
-                        invoke()
-                        return
-                    }
-                    
-                    let presentation = chatInteraction.presentation
-                    let messagesCount = 1
-                    
-                    if let payStars = presentation.sendPaidMessageStars, let peer = presentation.peer, let starsState = presentation.starsState {
-                        let starsPrice = Int(payStars.value * Int64(messagesCount))
-                        let amount = L.star.listItemCount(starsPrice)
-                        
-                        if !presentation.alwaysPaidMessage {
-                            
-                            let messageCountText = L.chat.payStarsConfirmMessages(messagesCount)
-                            let analyticsPresentation = analyticsContext.beginPresentation()
-                            journey?.step(.openConfirmation)
-                            
-                            verifyAlert(for: chatInteraction.interactionContext.window, header: L.chat.payStarsConfirmTitle, information: L.chat.payStarsConfirmText(peer.displayTitle, L.star.listItemCount(Int(payStars.value)), amount, messageCountText), ok: L.chat.payStarsConfirmPay(messagesCount), option: L.chat.payStarsConfirmCheckbox, optionIsSelected: false, successHandler: { [weak chatInteraction] result in
-                                guard let chatInteraction = chatInteraction else { return }
-                                guard chatPaidMessagePriceIsCurrent(chatInteraction, payStars) else { return }
-                                if starsState.balance.value >= starsPrice {
-                                    chatInteraction.update({ current in
-                                        return current
-                                            .withUpdatedAlwaysPaidMessage(result == .thrid)
-                                    })
-                                    invoke()
-                                    if result == .thrid {
-                                        FastSettings.toggleCofirmPaid(peer.id, price: Int(payStars.value))
-                                    }
-                                } else {
-                                    journey?.discard()
-                                    AppActions.perform(.featureShowStarsPurchase, context, (context.window, .stars, nil, Int64(starsPrice), analyticsContext))
-                                }
-                            }, cancelHandler: {
-                                journey?.step(.cancelConfirmation)
-                                journey?.cancel()
-                            }, onDeinit: {
-                                analyticsPresentation.end()
-                            })
-                            
-                        } else {
-                            if starsState.balance.value >= starsPrice {
-                                invoke()
-                            } else {
-                                journey?.discard()
-                                AppActions.perform(.featureShowStarsPurchase, context, (context.window, .stars, nil, Int64(starsPrice), analyticsContext))
-                            }
-                        }
-                    } else {
-                        invoke()
-                    }
+        installHistoryInteractions()
 
-                }
-                
-                /*
-                 
+        installDeletionActions(chatLocation: chatLocation)
 
-                 */
-                
-                if chatInteraction.presentation.effectiveInput.inputText.isEmpty || dictate {
-                    switch recordingMode {
-                    case .voice:
-                        let permission: Signal<Bool, NoError> = analyticsContext.preservingPresentation(requestMediaPermission(.audio) |> deliverOnMainQueue)
-                       _ = permission.start(next: { access in
-                            journey?.permissionResolved(granted: access)
-                            if access {
-                                checkStars()
-                            } else {
-                                journey?.fail(.permission)
-                                let analyticsPresentation = analyticsContext.beginPresentation()
-                                verifyAlert_button(for: context.window, information: L.requestAcces.errorHaveNotAccessVoiceMessages, ok: L.modal.ok, cancel: "", option: L.requestAcces.errorConirmSettings, successHandler: { result in
-                                   switch result {
-                                   case .thrid:
-                                       openSystemSettings(.none)
-                                   default:
-                                       break
-                                   }
-                               }, onDeinit: {
-                                   analyticsPresentation.end()
-                               })
-                            }
-                        })
-                    case .video:
-                        let permission: Signal<Bool, NoError> = analyticsContext.preservingPresentation(combineLatest(requestMediaPermission(.video), requestMediaPermission(.audio)) |> map { $0 && $1 } |> deliverOnMainQueue)
-                        _ = permission.start(next: { access in
-                            journey?.permissionResolved(granted: access)
-                            if access {
-                                checkStars()
-                            } else {
-                                journey?.fail(.permission)
-                                let analyticsPresentation = analyticsContext.beginPresentation()
-                                verifyAlert_button(for: context.window, information: L.requestAcces.errorHaveNotAccessVideoMessages, ok: L.modal.ok, cancel: "", option: L.requestAcces.errorConirmSettings, successHandler: { result in
-                                    switch result {
-                                    case .thrid:
-                                        openSystemSettings(.none)
-                                    default:
-                                        break
-                                    }
-                                }, onDeinit: {
-                                    analyticsPresentation.end()
-                                })
-                            }
-                           
-                        })
-                    }
-                }
-            }
-        }
-        
-        let scrollAfterSend:()->Void = { [weak self] in
-            guard let `self` = self else { return }
-            if !self.sentPromptKeepsPlace {
-                self.chatInteraction.scrollToLatest(true)
-            }
-            ChatUIHooks.shared.closeEntertainmentPopover(self.context)
-            self.context.cancelGlobalSearch.set(true)
-//            self.reactionManager?.clearAndTempLock()
-        }
-        
-        
-        let _afterSentTransition:(Bool)->Void = { [weak self] flushInput in
-            self?.chatInteraction.update({ presentation in
-                let keepsInput = !flushInput && presentation.interfaceState.editState == nil && !presentation.interfaceState.inputState.inputText.isEmpty
-                return presentation.updatedInputQueryResult { current in
-                    return keepsInput ? current : nil
-                }.updatedInterfaceState { current in
-                
-                    var value: ChatInterfaceState = current
-                    if !keepsInput {
-                        value = value
-                            .withUpdatedInputState(ChatTextInputState())
-                            .withUpdatedComposeDisableUrlPreview(nil)
-                    }
-                    value = value.withUpdatedReplyMessageId(nil)
-                        .withUpdatedForwardMessageIds([])
-                        .withUpdatedMessageEffect(nil)
-                        .withUpdatedSuggestPost(nil)
-                        .withoutEditMessage()
-                
-                    if let message = presentation.keyboardButtonsMessage, let replyMarkup = message.replyMarkup {
-                        if replyMarkup.flags.contains(.setupReply) {
-                            value = value.withUpdatedDismissedForceReplyId(message.id)
-                        }
-                    }
-                    return value
-                }.updatedUrlPreview(keepsInput ? presentation.urlPreview : nil).updateBotMenu({ current in
-                    var current = current
-                    current?.revealed = false
-                    return current
-                }).withUpdatedAcknowledgedPaidMessage(false)
-            
-            })
-            self?.chatInteraction.saveState(scrollState: self?.immediateScrollState())
-            if !context.isLite(.animations) {
-                self?.context.bindings.doGlobalBackgroundAction()
-            }
-        }
-        
-        let afterSentTransition:()->Void = {
-            _afterSentTransition(true)
-        }
-        
-        chatInteraction.jumpToDate = { [weak self] date in
-            if let strongSelf = self, let window = self?.window, let peerId = self?.chatInteraction.peerId {
-                strongSelf.cancelMessageFocus()
-                let requestId = strongSelf.messageFocusRequestId
-                let chatLocation = strongSelf.chatLocation
-                let locationTag = strongSelf.locationValue?.tag
-                
-                if strongSelf.chatInteraction.hiddenChatsFloor != nil {
-                    let timestamp = Int32(date.timeIntervalSince1970)
-                    var newestItem: ChatHistoryMessageRow?
-                    var targetItem: ChatHistoryMessageRow?
-                    strongSelf.genericView.history.enumerateItems(with: { item -> Bool in
-                        guard let item = item as? ChatHistoryMessageRow, let message = item.message else {
-                            return true
-                        }
-                        if newestItem == nil {
-                            newestItem = item
-                        }
-                        if message.timestamp >= timestamp {
-                            targetItem = item
-                            return true
-                        }
-                        return false
-                    })
-                    if let item = targetItem ?? newestItem {
-                        let topInset = strongSelf.genericView.history.contentInsets.top
-                        let inset: CGFloat = topInset + 30 + 10
-                        strongSelf.genericView.history.scroll(to: .top(id: item.stableId, innerId: nil, animated: true, focus: .init(focus: false), inset: inset))
-                    }
-                    return
-                }
-                
-                switch strongSelf.mode {
-                case .history, .thread, .preview:
-                    let signal = context.engine.messages.searchMessageIdByTimestamp(peerId: peerId, threadId: chatLocation.threadId, timestamp: Int32(date.timeIntervalSince1970))
-                    
-                    strongSelf.dateDisposable.set(showModalProgress(signal: signal |> deliverOnMainQueue, for: window).start(next: { [weak strongSelf] messageId in
-                        guard let strongSelf, strongSelf.messageFocusRequestId == requestId,
-                              strongSelf.chatLocation == chatLocation, strongSelf.locationValue?.tag == locationTag else { return }
-                        if let messageId = messageId {
-                            let topInset = strongSelf.genericView.history.contentInsets.top
-                            let inset: CGFloat = topInset + 30 + 10
-                            strongSelf.chatInteraction.focusMessageId(nil, .init(messageId: messageId, string: nil), .top(id: 0, innerId: nil, animated: true, focus: .init(focus: false), inset: inset))
-                        }
-                    }))
-                case .scheduled:
-                    let targetDay = chatDateId(for: Int32(date.timeIntervalSince1970))
-                    var previousItem: ChatHistoryMessageRow?
-                    var targetItem: ChatHistoryMessageRow?
-                    strongSelf.genericView.history.enumerateItems(with: { item -> Bool in
-                        if let item = item as? ChatHistoryDateSeparator {
-                            if Int64(item.timestamp) == targetDay {
-                                targetItem = previousItem
-                                return false
-                            }
-                            previousItem = nil
-                        } else if let item = item as? ChatHistoryMessageRow {
-                            previousItem = item
-                        }
-                        return true
-                    })
-                    if let targetItem {
-                        let topInset = strongSelf.genericView.history.contentInsets.top
-                        let inset: CGFloat = topInset + 30 + 10
-                        strongSelf.genericView.history.scroll(to: .top(id: targetItem.stableId, innerId: nil, animated: true, focus: .init(focus: false), inset: inset))
-                    }
-                case .pinned:
-                    break
-                case .customChatContents:
-                    break
-                case .customLink:
-                    break
-                }
-                
-                
-            }
-        }
-       
-        let editMessage:(ChatEditState, Date?)->Void = { [weak self] state, atDate in
-            guard let `self` = self else {return}
-            let chatInteraction = self.chatInteraction
-            let analyticsContext = chatInteraction.captureAnalyticsContext(sourcePeerId: state.message.id.peerId)
-            let analyticsPresentation = analyticsContext.beginPresentation()
-            defer { analyticsPresentation.end() }
-            let presentation = chatInteraction.presentation
+        installMentionsReactionsActions(chatLocation: chatLocation)
+        installEditingActions()
 
-            let rawLength = state.inputState.inputText.length
-            let inputState: ChatTextInputState
-            if rawLength > ChatTextInputState.markdownParsingLimit && rawLength > Int(chatInteraction.maxInputCharacters) {
-                inputState = ChatTextInputState(inputText: state.inputState.inputText)
-            } else {
-                inputState = state.inputState.subInputState(from: NSMakeRange(0, rawLength))
-            }
+        installScreenEffectsActions()
 
-            let text = inputState.inputText.trimmed
-            if text.length > chatInteraction.maxInputCharacters {
-                chatInteraction.blockMediaEdit(.captionLimit)
-                if context.isPremium || context.premiumIsBlocked {
-                    alert(for: context.window, info: L.chat.inputErrorMessageTooLong(text.length - Int(chatInteraction.maxInputCharacters)))
-                } else if !context.premiumIsBlocked {
-                    verifyAlert_button(for: context.window, information: L.chat.inputErrorMessageTooLong(text.length - Int(chatInteraction.maxInputCharacters)), ok: L.alert.ok, cancel: "", option: L.premium.getPremiumDouble, successHandler: { result in
-                        let presentation = analyticsContext.beginPresentation()
-                        defer { presentation.end() }
-                        switch result {
-                        case .thrid:
-                            showPremiumLimit(context: context, type: .caption(text.length))
-                        default:
-                            break
-                        }
+        installFocusActions()
 
-                    })
-                }
-                return
-            }
+        installPollsActions()
+        installStoriesActions()
 
-            Analytics.shared.send(AnalyticsEvents.chatMessageEdit(kind: chatAnalyticsMessageKind(state.message.anyMedia)))
-            let urlPreview = urlPreviewMatchesInput(presentation, context: context) ? presentation.urlPreview : nil
-            let disableUrlPreview = presentation.interfaceState.composeDisableUrlPreview != nil && (urlPreview == nil || urlPreview?.0 == presentation.interfaceState.composeDisableUrlPreview)
+        installTranslationActions()
 
-            self.urlPreviewQueryState?.1.dispose()
-            
-            
-            let webpagePreviewAttribute: WebpagePreviewMessageAttribute?
-            
-            let media: RequestEditMessageMedia
-            if let webpreview = urlPreview?.1 {
-                webpagePreviewAttribute = .init(leadingPreview: !presentation.interfaceState.linkBelowMessage, forceLargeMedia: presentation.interfaceState.largeMedia, isManuallyAdded: false, isSafe: true)
-                if urlPreview?.0 == presentation.interfaceState.composeDisableUrlPreview {
-                    media = .keep
-                } else {
-                    media = .update(.webPage(webPage: WebpageReference(webpreview), media: webpreview))
-                }
-            } else {
-                webpagePreviewAttribute = nil
-                media = state.editMedia
-            }
-            
-            if let contents = self.mode.customChatContents, contents.kind.isAIAssistant {
-                let queued = state.message.attributes.first { $0 is ChatQueuedMessageAttribute } as? ChatQueuedMessageAttribute
-                if text.isEmpty && queued?.hasFile != true {
-                    self.genericView.inputView.textView.shake()
-                    return
-                }
-                if let queued, let composer = contents as? ChatCustomComposer {
-                    composer.editQueuedMessage(state.message.id, token: queued.token, text: inputState.inputText)
-                } else {
-                    contents.editMessage(id: state.message.id, text: inputState.inputText, media: media, entities: TextEntitiesMessageAttribute(entities: inputState.messageTextEntities()), webpagePreviewAttribute: webpagePreviewAttribute, disableUrlPreview: disableUrlPreview)
-                }
-                self.chatInteraction.beginEditingMessage(nil)
-                self.chatInteraction.update({ $0.updatedInterfaceState({ $0.withUpdatedComposeDisableUrlPreview(nil) }) })
-                return
-            }
+        installAttachmentsActions()
 
-            let invertMediaAttribute = state.invertMedia ? InvertMediaMessageAttribute() : nil
-            
-            
-            let (editSubmissionId, mediaEditSubmission) = chatInteraction.beginMediaEditSubmission(context: analyticsContext, scheduled: atDate != nil || state.message.id.namespace == Namespaces.Message.ScheduledCloud, keepsEditingOnFailure: atDate != nil, media: media)
-            if atDate == nil {
-                let pendingEditPresentation = analyticsContext.beginPresentation()
-                self.context.account.pendingUpdateMessageManager.add(messageId: state.message.id, text: inputState.inputText, media: media, entities: TextEntitiesMessageAttribute(entities: inputState.messageTextEntities(extractDates: state.message.id.peerId.namespace == Namespaces.Peer.CloudUser)), richText: nil, inlineStickers: inputState.inlineMedia, webpagePreviewAttribute: webpagePreviewAttribute, invertMediaAttribute: invertMediaAttribute, disableUrlPreview: disableUrlPreview, completion: { result in
-                    mediaEditSubmission?.complete {
-                        switch result {
-                        case .applied: return .applied
-                        case let .failed(error):
-                            if case .restricted = error { return .failed(.permission) }
-                            return .failed(.requestFailed)
-                        default: return nil
-                        }
-                    }
-                    pendingEditPresentation.end()
-                })
-                
-                self.chatInteraction.beginEditingMessage(nil)
-                self.chatInteraction.update({
-                    $0.updatedInterfaceState({
-                        $0.withUpdatedComposeDisableUrlPreview(nil).updatedEditState({
-                            $0?.withUpdatedLoadingState(.none)
-                        })
-                    })
-                })
-                
-            } else {
-                let scheduleTime:Int32? = atDate != nil ? Int32(atDate!.timeIntervalSince1970) : nil
-                
-               
-                self.chatInteraction.update({$0.updatedUrlPreview(nil).updatedInterfaceState({$0.updatedEditState({$0?.withUpdatedLoadingState(state.editMedia == .keep ? .loading : .progress(0.2))})})})
-                        
-                let scheduleAttr = scheduleTime.flatMap {
-                    OutgoingScheduleInfoMessageAttribute(scheduleTime: $0, repeatPeriod: nil)
-                }
-                
-                
-                self.chatInteraction.editDisposable.set(analyticsContext.preservingPresentation(context.engine.messages.requestEditMessage(messageId: state.message.id, text: inputState.inputText, media: media, entities: TextEntitiesMessageAttribute(entities: inputState.messageTextEntities()), richText: nil, inlineStickers: inputState.inlineMedia, webpagePreviewAttribute: webpagePreviewAttribute, invertMediaAttribute: invertMediaAttribute, disableUrlPreview: disableUrlPreview, scheduleInfoAttribute: scheduleAttr) |> deliverOnMainQueue).start(next: { [weak self] progress in
-                    guard let self, self.chatInteraction.isCurrentMediaEditSubmission(editSubmissionId), self.chatInteraction.presentation.interfaceState.editState?.message.id == state.message.id else { return }
-                    if case let .done(applied) = progress {
-                        mediaEditSubmission?.complete { applied ? .applied : nil }
-                    }
-                    switch progress {
-                    case let .progress(progress):
-                        if state.editMedia != .keep {
-                            self.chatInteraction.update({$0.updatedInterfaceState({$0.updatedEditState({$0?.withUpdatedLoadingState(.progress(max(progress, 0.2)))})})})
-                        }
-                    default:
-                        break
-                    }
-                    
-                    }, error: { [weak self] error in
-                        guard let self, self.chatInteraction.isCurrentMediaEditSubmission(editSubmissionId), self.chatInteraction.presentation.interfaceState.editState?.message.id == state.message.id else { return }
-                        mediaEditSubmission?.complete {
-                            if case .restricted = error { return .failed(.permission) }
-                            return .failed(.requestFailed)
-                        }
-                        self.chatInteraction.update({ $0.updatedInterfaceState({ $0.updatedEditState({ $0?.withUpdatedLoadingState(.none) }) }) })
-                        alert(for: context.window, info: L.unscoped.unknownError)
-                    }, completed: { [weak self] in
-                        mediaEditSubmission?.discard()
-                        guard let self, self.chatInteraction.isCurrentMediaEditSubmission(editSubmissionId), self.chatInteraction.presentation.interfaceState.editState?.message.id == state.message.id else { return }
-                        self.chatInteraction.beginEditingMessage(nil)
-                        self.chatInteraction.update({
-                            $0.updatedInterfaceState({
-                                $0.withUpdatedComposeDisableUrlPreview(nil).updatedEditState({
-                                    $0?.withUpdatedLoadingState(.none)
-                                })
-                            })
-                        })
-                }))
-            }
-            
-        }
-        
-        chatInteraction.sendMessage = { [weak self] silent, atDate, messageEffect in
-            self?.chatInteraction.sendMessageWithAnalytics?(silent, atDate, messageEffect, nil, 0)
-        }
-        let sendMessage: (Bool, ChatInteraction.Schedule?, AvailableMessageEffects.MessageEffect?, AnalyticsMediaSubmission?, Int, ChatTextInputState?) -> Void = { [weak self] silent, atDate, messageEffect, submission, part, rewrittenInput in
-            if let command = ChatPluginHooks.command, let self, customChatContents == nil, self.mode == .history,
-               atDate == nil, messageEffect == nil, submission == nil, rewrittenInput == nil, self.chatInteraction.richTextDraft == nil,
-               self.chatInteraction.presentation.interfaceState.editState == nil,
-               (self.chatInteraction.presentation.peer as? TelegramUser)?.botInfo == nil {
-                let input = self.chatInteraction.presentation.effectiveInput.inputText
-                if input.first == "/", command(self.context, self.chatInteraction.peerId, input) {
-                    self.chatInteraction.updateInput(with: "")
-                    return
-                }
-            }
-            let inherited = submission?.context ?? self?.chatInteraction.captureAnalyticsContext() ?? Analytics.shared.unresolvedContext()
-            let schedulingAnalyticsContext = self?.chatInteraction.captureAnalyticsContext(inherited: inherited) ?? Analytics.shared.unresolvedContext()
-            submission?.restrict(to: schedulingAnalyticsContext)
-            let analyticsPresentation = schedulingAnalyticsContext.beginPresentation()
-            defer { analyticsPresentation.end() }
-            if customChatContents != nil {
-                submission?.discard()
-            }
-            if let strongSelf = self, let reason = strongSelf.mode.customChatContents?.inputLockedReason {
-                showModalText(for: strongSelf.context.window, text: reason)
-                return
-            }
-            if let strongSelf = self,
-               let contents = strongSelf.mode.customChatContents as? HTMLDemoChatContents,
-               contents.handleGameCommand(strongSelf.chatInteraction.presentation.effectiveInput.inputText) {
-                strongSelf.chatInteraction.updateInput(with: "")
-                return
-            }
-            #if DEBUG
-            if let strongSelf = self,
-               isChatSyntheticButtonsCommand(strongSelf.chatInteraction.presentation.effectiveInput.inputText) {
-                insertSyntheticButtonsMessages(
-                    context: strongSelf.context,
-                    peerId: strongSelf.chatInteraction.peerId,
-                    threadId: strongSelf.chatInteraction.chatLocation.threadId
-                )
-                strongSelf.chatInteraction.updateInput(with: "")
-                return
-            }
-            if let strongSelf = self,
-               isChatUnsupportedMessageCommand(strongSelf.chatInteraction.presentation.effectiveInput.inputText) {
-                insertUnsupportedMockMessages(
-                    context: strongSelf.context,
-                    peerId: strongSelf.chatInteraction.peerId,
-                    threadId: strongSelf.chatInteraction.chatLocation.threadId
-                )
-                strongSelf.chatInteraction.updateInput(with: "")
-                return
-            }
-            if let strongSelf = self,
-               isChatUnsupportedMessage2Command(strongSelf.chatInteraction.presentation.effectiveInput.inputText) {
-                insertSupportedFileMockMessage(
-                    context: strongSelf.context,
-                    peerId: strongSelf.chatInteraction.peerId,
-                    threadId: strongSelf.chatInteraction.chatLocation.threadId
-                )
-                strongSelf.chatInteraction.updateInput(with: "")
-                return
-            }
-            if let strongSelf = self,
-               isChatGramsModalCommand(strongSelf.chatInteraction.presentation.effectiveInput.inputText) {
-                strongSelf.chatInteraction.updateInput(with: "")
-                ChatNavigationHooks.shared.showFirstGramsModal(strongSelf.context, strongSelf.context.window)
-                return
-            }
-            #endif
-            if let self, let composer = self.mode.customChatContents as? ChatCustomComposer, submission == nil, rewrittenInput == nil,
-               self.chatInteraction.richTextDraft == nil, self.chatInteraction.presentation.interfaceState.editState == nil,
-               self.chatInteraction.presentation.interfaceState.forwardMessageIds.isEmpty {
-                let state = self.chatInteraction.presentation
-                if composer.submitComposer(state.effectiveInput.inputText, reply: state.interfaceState.replyMessageId?.messageId) {
-                    scrollAfterSend()
-                    self.chatInteraction.updateInput(with: "")
-                    self.chatInteraction.update { $0.updatedInterfaceState { $0.withUpdatedReplyMessageId(nil).withUpdatedReplyMessage(nil) } }
-                }
-                return
-            }
-            if let strongSelf = self, let contents = strongSelf.mode.customChatContents, contents.hasStagedFiles, strongSelf.chatInteraction.presentation.interfaceState.editState == nil {
-                contents.sendStagedFiles(caption: strongSelf.chatInteraction.presentation.effectiveInput.inputText.trimmingCharacters(in: .whitespacesAndNewlines), replyTo: strongSelf.chatInteraction.presentation.interfaceState.replyMessageId?.messageId)
-                strongSelf.chatInteraction.updateInput(with: "")
-                strongSelf.chatInteraction.update({ $0.updatedInterfaceState({ $0.withUpdatedReplyMessageId(nil).withUpdatedReplyMessage(nil) }) })
-                return
-            }
-            if let strongSelf = self, strongSelf.beginAgentSend(resend: { [weak strongSelf] in
-                strongSelf?.chatInteraction.sendMessageWithAnalytics?(silent, atDate, messageEffect, submission, part)
-            }) {
-                return
-            }
-            // Flush the live inline editor (if any) into the stored draft / composer text first, so this send
-            // posts the current edited content (we don't continuously sync — that loops).
-            self?.chatInteraction.flushRichTextDraft?()
-            let deferredSendAction = self?.chatInteraction.captureDeferredSendAction()
-            // A structural rich-text draft (composed in the rich editor, shown as the composer preview) sends
-            // as a RichTextMessageAttribute, bypassing the plain text/forward send below — the text input is
-            // empty while a draft is present (so `abilityToSend`, which requires non-empty text, can't be used;
-            // gate on the permission conditions only: normal state, not slow-locked, not an unpriced suggest).
-            let canSendRichDraft: Bool = {
-                guard let strongSelf = self else { return false }
-                let p = strongSelf.chatInteraction.presentation
-                guard p.state == .normal else { return false }
-                if let suggestPost = p.interfaceState.suggestPost, suggestPost.amount == nil { return false }
-                if let slowMode = p.slowMode, slowMode.hasLocked || p.slowModeMultipleLocked { return false }
-                return true
-            }()
-            if let strongSelf = self, let draft = strongSelf.chatInteraction.richTextDraft, canSendRichDraft {
-                let ci = strongSelf.chatInteraction
-                // Don't send a structurally-present but empty draft (e.g. an empty table) — keep it and warn.
-                let outgoing = richTextOutgoing(from: draft).blocks
-                if !richTextOutgoingHasContent(outgoing) {
-                    submission?.complete(part: part, result: .rejected)
-                    showModalText(for: context.window, text: L.chat.emptyMessageError)
-                    return
-                }
-                if let composer = ci.mode.customChatContents as? ChatCustomComposer {
-                    let text = richTextPlainPreview(from: draft).text
-                    guard ci.storeAssistantDocument(draft, in: composer), composer.submitComposer(text, reply: ci.presentation.interfaceState.replyMessageId?.messageId) else { return }
-                    ci.setRichTextDraft(nil)
-                    ci.updateInput(with: "")
-                    ci.update { $0.updatedInterfaceState { $0.withUpdatedReplyMessageId(nil).withUpdatedReplyMessage(nil) } }
-                    scrollAfterSend()
-                    return
-                }
-                func enqueueRichDraft(_ date: Date?, _ repeatPeriod: Int32?, text: String = "", attributes: [MessageAttribute]) {
-                    let analyticsContext = ci.captureAnalyticsContext(inherited: schedulingAnalyticsContext).restricting(peerId: ci.peerId)
-                    submission?.restrict(to: analyticsContext)
-                    let analyticsPresentation = analyticsContext.beginPresentation()
-                    defer { analyticsPresentation.end() }
-                    let sendObservation = strongSelf.makeMessageSendObservation(.text, analyticsContext: analyticsContext, scheduled: date != nil, silent: false)
-                    ci.setRichTextDraft(nil)
-                    var attributes = attributes
-                    if silent, ci.peerId.namespace == Namespaces.Peer.SecretChat {
-                        attributes.append(NotificationInfoMessageAttribute(flags: [.muted]))
-                    }
-                    if let price = takePaidMessageStars() {
-                        attributes.append(PaidStarsMessageAttribute(stars: price, postponeSending: false))
-                    }
-                    if let date {
-                        attributes.append(OutgoingScheduleInfoMessageAttribute(scheduleTime: Int32(min(date.timeIntervalSince1970, Double(scheduleWhenOnlineTimestamp))), repeatPeriod: repeatPeriod))
-                    }
-                    let message: EnqueueMessage = .message(text: text, attributes: attributes, inlineStickers: [:],
-                                                           mediaReference: nil, threadId: ci.chatLocation.threadId,
-                                                           replyToMessageId: ci.presentation.interfaceState.replyMessageId ?? richTextThreadReplySubject(chatInteraction: ci), replyToStoryId: nil, localGroupingKey: nil,
-                                                           correlationId: nil, bubbleUpEmojiOrStickersets: [])
-                    let resultGroup = submission?.group(part: part, count: 1)
-                    if let customChatContents = ci.mode.customChatContents {
-                        submission?.discard()
-                        _ = analyticsContext.preservingPresentation(customChatContents.enqueueMessages(messages: [message])).start()
-                    } else {
-                        _ = analyticsContext.preservingPresentation(enqueueMessages(account: context.account, peerId: ci.peerId, messages: [message])).start(next: { ids in
-                            sendObservation?.complete(expectedCount: 1, resultCount: ids.count, acceptedCount: ids.compactMap { $0 }.count)
-                            resultGroup?.complete(index: 0, buildResult: { chatAnalyticsEnqueueResult(ids) })
-                        }, completed: {
-                            resultGroup?.end()
-                        })
-                    }
-                    ci.update { $0.updatedInterfaceState { $0.withUpdatedReplyMessageId(nil) } }
-                    if ci.mode != .scheduled, date != nil {
-                        delay(0.1, closure: { [weak ci] in
-                            guard let ci else { return }
-                            let origin = ci.captureAnalyticsContext(inherited: analyticsContext)
-                            let analyticsPresentation = origin.beginPresentation()
-                            defer { analyticsPresentation.end() }
-                            ci.openScheduledMessages()
-                        })
-                    }
-                }
-                func applyRichDraft(_ date: Date?, _ repeatPeriod: Int32?, text: String = "", attributes: [MessageAttribute]) {
-                    confirmChatPaidMessages(ci, count: 1, analyticsContext: schedulingAnalyticsContext, invoke: {
-                        enqueueRichDraft(date, repeatPeriod, text: text, attributes: attributes)
-                    }, cancelled: {
-                        submission?.discard()
-                    })
-                }
-                if ci.peerId.namespace == Namespaces.Peer.SecretChat {
-                    confirmSecretChatRichTextFallback(window: context.window, blocks: outgoing) { text, attributes in
-                        ci.storePendingRichTextDraft?()
-                        guard deferredSendAction?.takeIfCurrent(onInvalidated: { submission?.discard() }) == true else { return }
-                        applyRichDraft(nil, nil, text: text, attributes: attributes)
-                    }
-                    return
-                }
-                let attributes: [MessageAttribute] = [RichTextMessageAttribute(instantPage: draft, fullInstantPage: nil)]
-                if let atDate {
-                    applyRichDraft(atDate.date, atDate.repeatPeriod, attributes: attributes)
-                } else if strongSelf.mode == .scheduled, let peer = ci.peer {
-                    DispatchQueue.main.async {
-                        showDateSelector(chatDateSelector(context: context, mode: .schedule(peer.id), analyticsContext: schedulingAnalyticsContext, selectedAt: { date, repeatPeriod in
-                            guard deferredSendAction?.takeIfCurrent(onInvalidated: { submission?.discard() }) == true else { return }
-                            applyRichDraft(date, repeatPeriod, attributes: attributes)
-                        }), for: context.window)
-                    }
-                } else {
-                    applyRichDraft(nil, nil, attributes: attributes)
-                }
-                return
-            }
-            if let strongSelf = self, !strongSelf.nextTransaction.isExutable, !strongSelf.chatInteraction.isPreparingForwardSend {
-                let chatInteraction = strongSelf.chatInteraction
-                let presentation = chatInteraction.presentation
-                let peerId = strongSelf.chatInteraction.peerId
-                let currentSendAsPeerId = presentation.currentSendAsPeerId
-                if presentation.abilityToSend {
-                    func apply(_ controller: ChatController, atDate: Date?, repeatPeriod: Int32?) {
-                        let confirmationAction = chatInteraction.captureDeferredSendAction()
-                        let destinationPeerId = makePeerId()
-                        let schedulingAnalyticsContext = controller.chatInteraction.captureAnalyticsContext(inherited: schedulingAnalyticsContext).restricting(peerId: destinationPeerId)
-                        submission?.restrict(to: schedulingAnalyticsContext)
-                        let analyticsPresentation = schedulingAnalyticsContext.beginPresentation()
-                        defer { analyticsPresentation.end() }
-                        let destinationReply = takeReplyId()
-                        let destinationThreadId = makeThreadId64(true)
-                        var makeTextSignal: (AnalyticsContext) -> Signal<Never, NoError> = { _ in .complete() }
-                        
-                        let suggest = presentation.interfaceState.suggestPost
-                        
-                        var isSuggestEditing: Bool = false
-                        if let suggest {
-                            switch suggest.mode {
-                            case .edit, .suggest:
-                                isSuggestEditing = true
-                            default:
-                                break
-                            }
-                        }
-                        
-                        var setNextToTransaction = false
-                        if let state = presentation.interfaceState.editState, !isSuggestEditing {
-                            submission?.discard()
-                            editMessage(state, atDate)
-                            return
-                        } else {
-                            let hasText = !presentation.effectiveInput.inputText.trimmed.isEmpty
-                            let hasForwards = !presentation.interfaceState.forwardMessageIds.isEmpty
-                            let resultGroup = submission?.group(part: part, count: (hasText ? 1 : 0) + (hasForwards ? 1 : 0))
-                            var messagesCount: Int = presentation.interfaceState.forwardMessageIds.count
-                            if !presentation.effectiveInput.inputText.trimmed.isEmpty {
-                                setNextToTransaction = true
-                                let paidMessageStars = takePaidMessageStars()
-                                makeTextSignal = { [weak controller] textContext in
-                                    guard let controller else { submission?.discard(); return .complete() }
-                                    if customChatContents == nil, let observe = ChatAgentHooks.shared.observe {
-                                        observe(destinationPeerId, controller.chatInteraction.peer?.displayTitle ?? "", .messageSent(text: presentation.effectiveInput.inputText))
-                                    }
-                                    let sendObservation = controller.makeMessageSendObservation(.text, analyticsContext: textContext, scheduled: atDate != nil, silent: silent)
-                                    return Sender.enqueue(input: rewrittenInput ?? presentation.effectiveInput, context: context, peerId: destinationPeerId, replyId: destinationReply, threadId: destinationThreadId, disablePreview: presentation.interfaceState.composeDisableUrlPreview != nil, linkBelowMessage: presentation.interfaceState.linkBelowMessage, largeMedia: presentation.interfaceState.largeMedia, silent: silent, atDate: atDate, repeatPeriod: repeatPeriod, sendAsPeerId: currentSendAsPeerId, mediaPreview: rewrittenInput == nil ? presentation.urlPreview?.1 : nil, emptyHandler: { [weak controller] in
-                                        _ = controller?.nextTransaction.execute()
-                                    }, customChatContents: customChatContents, messageEffect: messageEffect, sendPaidMessageStars: paidMessageStars, suggestPost: presentation.interfaceState.suggestPost, observedResult: { expectedCount, ids in
-                                        sendObservation?.complete(expectedCount: expectedCount, resultCount: ids.count, acceptedCount: ids.compactMap { $0 }.count)
-                                    }) |> deliverOnMainQueue |> afterNext { ids in
-                                        resultGroup?.complete(index: 0, buildResult: { chatAnalyticsEnqueueResult(ids) })
-                                    } |> ignoreValues
-                                }
-                                messagesCount += 1
-                            }
-                            
-                            let invoke:()->Void = { [controller] in
-                                guard confirmationAction.takeIfCurrent(onInvalidated: { submission?.discard() }) else { return }
-                                let origin = controller.chatInteraction.captureAnalyticsContext(inherited: schedulingAnalyticsContext).restricting(peerId: destinationPeerId)
-                                submission?.restrict(to: origin)
-                                let analyticsPresentation = origin.beginPresentation()
-                                defer { analyticsPresentation.end() }
-                                let fwdIds: [MessageId] = presentation.interfaceState.forwardMessageIds
-                                let hideNames = presentation.interfaceState.hideSendersName
-                                let hideCaptions = presentation.interfaceState.hideCaptions
-                                let cachedData = presentation.cachedData
-                                var startedSending = false
-                                let startSending: () -> Void = { [weak controller] in
-                                    guard !startedSending, let controller else { return }
-                                    startedSending = true
-                                    if setNextToTransaction {
-                                        if atDate != nil {
-                                            afterSentTransition()
-                                        } else {
-                                            controller.nextTransaction.set(handler: afterSentTransition)
-                                        }
-                                    }
-                                }
-                                let invokeSignal: Signal<Never, NoError>
-                                if !fwdIds.isEmpty {
-                                    setNextToTransaction = true
-                                    
-                                    
-                                    invokeSignal = controller.chatInteraction.prepareForwardSend(onInvalidated: { submission?.discard() }, request: {
-                                        combineLatest(queue: .mainQueue(), context.account.postbox.messagesAtIds(fwdIds), context.account.postbox.loadedPeerWithId(peerId))
-                                    }) |> mapToSignal { [weak controller] messages, peer -> Signal<Never, NoError> in
-                                        guard let controller else { submission?.discard(); return .complete() }
-                                        var forwardingContext = controller.chatInteraction.captureAnalyticsContext(inherited: origin).restricting(peerId: peer.id)
-                                        for message in messages {
-                                            if message.containsSecretMedia { forwardingContext = Analytics.shared.unresolvedContext() }
-                                            forwardingContext = forwardingContext.restricting(peerId: message.id.peerId)
-                                        }
-                                        submission?.restrict(to: forwardingContext)
-                                        let forwardingPresentation = forwardingContext.beginPresentation()
-                                        defer { forwardingPresentation.end() }
-                                        startSending()
-                                        return forwardingContext.preservingPresentation(makeTextSignal(forwardingContext) |> then(deferred {
-                                            if messages.count != fwdIds.count {
-                                                resultGroup?.complete(index: hasText ? 1 : 0, result: nil)
-                                            }
-                                            let errors:[String] = messages.compactMap { message in
+        installMessageActionsActions()
+        installChatMembershipActions()
+        installSendingActions(makePeerId: makePeerId, makeThreadId64: makeThreadId64, takePaidMessageStars: takePaidMessageStars, takeReplyId: takeReplyId, threadId64: threadId64)
 
-                                                for attr in message.attributes {
-                                                    if let _ = attr as? InlineBotMessageAttribute, peer.hasBannedRights(.banSendInline) {
-                                                        return permissionText(from: peer, for: .banSendInline, cachedData: cachedData)
-                                                    }
-                                                }
+        installMessageBlocksActions()
 
-                                                if let media = message.anyMedia {
-                                                    return checkMediaPermission(media, for: peer)
-                                                }
+        installPinnedActions(chatLocation: chatLocation)
+        installDiceActions()
 
-                                                return nil
-                                            }
-
-                                            if !errors.isEmpty {
-                                                resultGroup?.complete(index: hasText ? 1 : 0, result: .rejected)
-                                                let alertPresentation = forwardingContext.beginPresentation()
-                                                alert(for: context.window, info: errors.joined(separator: "\n\n"), onDeinit: {
-                                                    alertPresentation.end()
-                                                })
-                                                return .complete()
-                                            }
-
-                                            return Sender.forwardMessages(messageIds: messages.map { $0.id }, context: context, peerId: destinationPeerId, replyId: destinationReply, threadId: destinationThreadId, hideNames: hideNames, hideCaptions: hideCaptions, silent: silent, atDate: atDate, sendAsPeerId: currentSendAsPeerId) |> afterNext { ids in
-                                                resultGroup?.complete(index: hasText ? 1 : 0, buildResult: { chatAnalyticsEnqueueResult(ids) })
-                                            } |> ignoreValues
-                                        }))
-                                    }
-
-                                } else {
-                                    startSending()
-                                    invokeSignal = makeTextSignal(origin)
-                                }
-
-                                if fwdIds.isEmpty, atDate == nil, !presentation.effectiveInput.inputText.trimmed.isEmpty, presentation.botMenu?.revealed != true, controller.historyState.isDownOfHistory {
-                                    controller.textSendFlight?.launch(compactSource: rewrittenInput != nil)
-                                }
-
-                                _ = origin.preservingPresentation(invokeSignal |> deliverOnMainQueue).start(completed: {
-                                    resultGroup?.end()
-                                    if startedSending { scrollAfterSend() }
-                                })
-                                
-                            }
-                            
-                            confirmChatPaidMessages(chatInteraction, count: messagesCount, analyticsContext: schedulingAnalyticsContext, invoke: invoke, cancelled: {
-                                submission?.discard()
-                            })
-                        }
-                    }
-                    
-                    switch strongSelf.mode {
-                    case .scheduled:
-                        if let atDate = atDate {
-                            apply(strongSelf, atDate: atDate.date, repeatPeriod: atDate.repeatPeriod)
-                        } else if presentation.state != .editing, let peer = chatInteraction.peer {
-                            DispatchQueue.main.async { [strongSelf] in
-                                showDateSelector(chatDateSelector(context: context, mode: .schedule(peer.id), analyticsContext: schedulingAnalyticsContext, selectedAt: { [weak strongSelf] date, repeatPeriod in
-                                    guard deferredSendAction?.takeIfCurrent(onInvalidated: { submission?.discard() }) == true else { return }
-                                    if let strongSelf = strongSelf {
-                                        apply(strongSelf, atDate: date, repeatPeriod: repeatPeriod)
-                                    }
-                                }), for: context.window)
-                            }
-                        } else {
-                            apply(strongSelf, atDate: nil, repeatPeriod: nil)
-                        }
-                    case .history, .thread, .pinned, .customChatContents:
-                        delay(0.1, closure: {
-                            if atDate != nil {
-                                strongSelf.openScheduledChat()
-                            }
-                        })
-                        apply(strongSelf, atDate: atDate?.date, repeatPeriod: atDate?.repeatPeriod)
-                    case let .customLink(contents):
-                        submission?.discard()
-                        contents.saveText?(presentation.effectiveInput)
-                        strongSelf.navigationController?.invokeBack(checkLock: false)
-                    case .preview:
-                        break
-                    }
-                    
-                } else {
-                    if presentation.effectiveInput.inputText.trimmed.isEmpty, presentation.interfaceState.forwardMessageIds.isEmpty, chatInteraction.richTextDraft == nil, presentation.interfaceState.editState == nil {
-                        submission?.skip(part: part)
-                    } else {
-                        submission?.complete(part: part, result: .rejected)
-                    }
-                    if let suggest = presentation.interfaceState.suggestPost, suggest.amount == nil {
-                        strongSelf.chatInteraction.editPostSuggestion(suggest)
-                        return
-                    }
-                    if let editState = presentation.interfaceState.editState, editState.inputState.inputText.isEmpty {
-                        if strongSelf.mode.customChatContents?.kind.isAIAssistant == true {
-                            strongSelf.genericView.inputView.textView.shake()
-                            return
-                        }
-                        if editState.message.media.isEmpty || editState.message.anyMedia is TelegramMediaWebpage {
-                            strongSelf.chatInteraction.deleteMessages([editState.message.id], nil)
-                            return
-                        }
-                    }
-                    let actionView = strongSelf.genericView.inputView.currentActionView
-                    if let slowMode = presentation.slowMode {
-                        if let errorText = presentation.slowModeErrorText {
-                            if let slowMode = presentation.slowMode, slowMode.timeout != nil {
-                                showSlowModeTimeoutTooltip(slowMode, for: actionView)
-                            } else {
-                                tooltip(for: actionView, text: errorText)
-                            }
-                            if let last = slowMode.sendingIds.last {
-                                strongSelf.chatInteraction.focusMessageId(nil, .init(messageId: last, string: nil), .CenterEmpty)
-                            } else {
-                                strongSelf.genericView.inputView.textView.shake()
-                            }
-                        } else {
-                            strongSelf.genericView.inputView.textView.shake()
-                        }
-                       
-                    }
-                }
-            }
-        }
-        
-        chatInteraction.sendAIEditorResult = { [weak self] in
-            self?.cancelAlwaysUseAIRequest()
-            sendMessage(true, nil, nil, nil, 0, nil)
-        }
-        chatInteraction.sendMessageWithAnalytics = { [weak self] silent, atDate, messageEffect, submission, part in
-            guard let self else {
-                submission?.discard()
-                return
-            }
-            let interaction = self.chatInteraction
-            let presentation = interaction.presentation
-            let draft = presentation.effectiveInput
-            if interaction.appliedAIEditorDraft != nil {
-                self.cancelAlwaysUseAIRequest()
-                sendMessage(silent, atDate, messageEffect, submission, part, nil)
-                return
-            }
-            guard let settings = self.alwaysUseAISettings, let mode = settings.mode,
-                  interaction.alwaysUseAIEditorPeerId != nil, presentation.state == .normal,
-                  presentation.abilityToSend, presentation.interfaceState.editState == nil,
-                  presentation.interfaceState.suggestPost == nil, presentation.sendPaidMessageStars == nil,
-                  presentation.interfaceState.forwardMessageIds.isEmpty, interaction.richTextDraft == nil,
-                  !draft.inputText.trimmed.isEmpty,
-                  !self.nextTransaction.isExutable, !interaction.isPreparingForwardSend else {
-                sendMessage(silent, atDate, messageEffect, submission, part, nil)
-                return
-            }
-            if self.alwaysUseAIRequestId != nil {
-                submission?.discard()
-                return
-            }
-            if let failed = self.alwaysUseAIFailedDraft {
-                self.alwaysUseAIFailedDraft = nil
-                if failed.inputText == draft.inputText, failed.attributes == draft.attributes {
-                    sendMessage(silent, atDate, messageEffect, submission, part, nil)
-                    return
-                }
-            }
-
-            let id = UUID()
-            self.alwaysUseAIRequestId = id
-            let inputView = self.genericView.inputView
-            if !context.isLite(.animations), !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
-               let send = inputView.sendButton.aiRewriteSend,
-               let animation = ChatAIRewriteAnimation(field: inputView.textFieldContainer, send: send, text: inputView.textView.inputView) {
-                self.alwaysUseAIAnimation = animation
-            }
-            inputView.sendButton.setAIRewriteInProgress(true)
-            let deferred = interaction.captureDeferredSendAction()
-            let origin = interaction.captureAnalyticsContext(inherited: submission?.context ?? Analytics.shared.unresolvedContext())
-            let finish: (ChatTextInputState?) -> Void = { [weak self, weak interaction] input in
-                guard let self, let interaction, self.alwaysUseAIRequestId == id else {
-                    submission?.discard()
-                    return
-                }
-                let current = interaction.presentation.effectiveInput
-                guard deferred.takeIfCurrent(onInvalidated: { submission?.discard() }),
-                      self.alwaysUseAISettings == settings, current.inputText == draft.inputText, current.attributes == draft.attributes else {
-                    self.cancelAlwaysUseAIRequest()
-                    submission?.discard()
-                    return
-                }
-                guard let input else {
-                    self.cancelAlwaysUseAIRequest()
-                    self.alwaysUseAIFailedDraft = draft
-                    submission?.discard()
-                    let message = L.chat.controllerAIRewriteFailed
-                    showModalText(for: context.window, text: message)
-                    return
-                }
-                guard let animation = self.alwaysUseAIAnimation else {
-                    self.alwaysUseAIRequestId = nil
-                    self.genericView.inputView.sendButton.setAIRewriteInProgress(false)
-                    sendMessage(silent, atDate, messageEffect, submission, part, input)
-                    return
-                }
-
-                animation.dissolveDraft()
-                let inputView = self.genericView.inputView
-                inputView.container.aiRewriteHeightFloor = inputView.textView.frame.height
-                self.alwaysUseAIPreviewDraft = input
-                interaction.update(animated: false) { $0.withUpdatedEffectiveInputState(input) }
-                inputView.inputDidUpdateLayout(animated: false)
-                inputView.layoutSubtreeIfNeeded()
-                animation.revealWords()
-                let departure = interaction.captureDeferredSendAction()
-                DispatchQueue.main.asyncAfter(deadline: .now() + ChatAIRewriteMotion.departureStart + ChatAIRewriteMotion.departureDuration) { [weak self, weak interaction] in
-                    guard let self, let interaction, self.alwaysUseAIRequestId == id else {
-                        submission?.discard()
-                        return
-                    }
-                    self.alwaysUseAIRequestId = nil
-                    self.stopAlwaysUseAIAnimation()
-                    let current = interaction.presentation.effectiveInput
-                    guard departure.takeIfCurrent(onInvalidated: { submission?.discard() }),
-                          self.alwaysUseAISettings == settings, current.inputText == input.inputText, current.attributes == input.attributes else {
-                        submission?.discard()
-                        return
-                    }
-                    sendMessage(silent, atDate, messageEffect, submission, part, input)
-                }
-            }
-            let request = context.engine.messages.composeAIMessage(text: .plain(text: draft.inputText, entities: draft.messageTextEntities()), mode: mode)
-            |> map { result -> ChatTextInputState? in
-                guard case let .plain(text, entities) = result.text, !text.trimmed.isEmpty else { return nil }
-                let count = (text as NSString).length
-                var attributes = chatTextAttributes(from: TextEntitiesMessageAttribute(entities: entities), associatedMedia: draft.inlineMedia)
-                if draft.hasExcludedAnalytics {
-                    attributes.append(.analyticsExcluded(0..<count))
-                }
-                return ChatTextInputState(inputText: text, selectionRange: count..<count, attributes: attributes)
-            }
-            |> `catch` { _ -> Signal<ChatTextInputState?, NoError> in .single(nil) }
-            |> timeout(15.0, queue: .mainQueue(), alternate: .single(nil))
-            |> deliverOnMainQueue
-            |> mapToSignal { [weak self] input -> Signal<ChatTextInputState?, NoError> in
-                let remaining = self?.alwaysUseAIAnimation?.remainingProcessingTime ?? 0
-                if input != nil, remaining > 0 {
-                    return .single(input) |> SwiftSignalKit.delay(remaining, queue: .mainQueue())
-                }
-                return .single(input)
-            }
-            self.alwaysUseAIRequestDisposable.set(origin.preservingPresentation(request).start(next: finish))
-        }
-
-        chatInteraction.sendMessageMenu = { [weak self] fromEffect in
-            guard let self else {
-                return .single(nil)
-            }
-            let presentation = self.chatInteraction.presentation
-            let chatInteraction = self.chatInteraction
-            let origin = chatInteraction.captureAnalyticsContext()
-            let analyticsPresentation = origin.beginPresentation()
-            defer { analyticsPresentation.end() }
-            
-            guard let peer = presentation.peer else {
-                return .single(nil)
-            }
-            
-            let context = context
-            if let slowMode = presentation.slowMode, slowMode.hasLocked {
-                return .single(nil)
-            }
-            if presentation.state != .normal {
-                return .single(nil)
-            }
-            var items:[ContextMenuItem] = []
-
-            if fromEffect {
-                switch chatInteraction.mode {
-                case .history, .thread:
-                    items.append(ContextMenuItem(L.modal.remove, handler: { [weak self] in
-                        self?.chatInteraction.update {
-                            $0.updatedInterfaceState {
-                                $0.withUpdatedMessageEffect(nil)
-                            }
-                        }
-                    }, itemMode: .destruct, itemImage: MenuAnimation.menu_clear_history.value))
-                default:
-                    break
-                }
-            } else {
-                items = sendMessageMenuItems(chatInteraction: chatInteraction, send: { [weak chatInteraction] silent, schedule in
-                    chatInteraction?.sendMessage(silent, schedule, chatInteraction?.presentation.messageEffect)
-                }) ?? []
-            }
-            if ChatVoiceTranscription.isLiveDictationSupported, chatInteraction.voiceTranscription != nil, chatInteraction.presentation.state == .normal, chatInteraction.presentation.recordingState == nil {
-                if !items.isEmpty {
-                    items.append(ContextSeparatorItem())
-                }
-                items.append(ContextMenuItem(L.chat.inputDictationStart, handler: { [weak chatInteraction] in
-                    chatInteraction?.startDictation()
-                }, itemImage: MenuAnimation.menu_voice.value, keyEquivalent: .cmdr))
-                items.append(ChatDictationShortcut.menuItem())
-            }
-
-            let reactions:Signal<[AvailableMessageEffects.MessageEffect], NoError> = context.diceCache.availableMessageEffects |> map { view in
-                return view?.messageEffects ?? []
-            } |> deliverOnMainQueue |> take(1)
-                        
-            return origin.preservingPresentation(reactions) |> map { [weak self] reactions in
-                
-                let width = ContextAddReactionsListView.width(for: reactions.count, maxCount: 7, allowToAll: true)
-                let aboveText: String = L.chat.contextMessageEffectAdd
-                
-                let w_width = width + 20
-                let color = theme.colors.darkGrayText.withAlphaComponent(0.8)
-                let link = theme.colors.link.withAlphaComponent(0.8)
-                let attributed = parseMarkdownIntoAttributedString(aboveText, attributes: .init(body: .init(font: .normal(.text), textColor: color), bold: .init(font: .medium(.text), textColor: color), link: .init(font: .normal(.text), textColor: link), linkAttribute: { link in
-                    return (NSAttributedString.Key.link.rawValue, LinkHooks.shared.callbackLink("", { _ in
-                        let origin = Analytics.shared.captureContext(engine: context.engine, peerId: chatInteraction.peerId, inherited: origin)
-                        let presentation = origin.beginPresentation()
-                        defer { presentation.end() }
-                        prem(with: PremiumBoardingController(context: context, source: .message_effects, openFeatures: true, analyticsContext: origin), for: context.window)
-                    }))
-                })).detectBold(with: .medium(.text))
-                let aboveLayout = TextViewLayout(attributed, maximumNumberOfLines: 2, alignment: .center)
-                aboveLayout.measure(width: w_width - 24)
-                aboveLayout.interactions = LinkHooks.shared.globalLinkExecutor()
-                
-                let rect = NSMakeRect(0, 0, w_width, 40 + 20 + aboveLayout.layoutSize.height + 4)
-                
-                let panel = MenuPanelWindow(contentRect: rect, styleMask: [.fullSizeContentView], backing: .buffered, defer: false)
-                panel._canBecomeMain = false
-                panel._canBecomeKey = false
-                panel.level = .popUpMenu
-                panel.backgroundColor = .clear
-                panel.isOpaque = false
-                panel.hasShadow = false
-                
-
-                let reveal:((ContextAddReactionsListView & StickerFramesCollector)->Void)?
-                
-                
-                var selectedItems: [ChatUIEmojiSelectedItem] = []
-                
-                if let effect = presentation.interfaceState.messageEffect {
-                    selectedItems.append(.init(source: .custom(effect.effect.effectSticker.fileId.id), type: .transparent))
-                }
-                
-                let update:(Int64, NSRect?)->Void = { fileId, fromRect in
-                    let effect = reactions.first(where: {
-                        $0.effectSticker.fileId.id == fileId
-                    })
-                    let current = self?.chatInteraction.presentation.interfaceState.messageEffect
-                    let value: ChatInterfaceMessageEffect?
-                    if let effect, current?.effect != effect {
-                        value = ChatInterfaceMessageEffect(effect: effect, fromRect: fromRect)
-                    } else {
-                        value = nil
-                    }
-                    self?.chatInteraction.update {
-                        $0.updatedInterfaceState {
-                            $0.withUpdatedMessageEffect(value)
-                        }
-                    }
-                }
-                
-                reveal = { view in
-                    ChatUIHooks.shared.showMessageEffectsWindow(context, peerId, selectedItems, { sticker, fromRect in
-                        update(sticker.file.fileId.id, fromRect)
-                    }, view)
-                }
-                
-                let available: [ContextReaction] = Array(reactions.map { value in
-                    return .custom(value: .custom(value.effectSticker.fileId.id), fileId: value.effectSticker.fileId.id, value.effectSticker._parse(), isSelected: presentation.interfaceState.messageEffect?.effect.effectSticker.fileId.id == value.effectSticker.fileId.id)
-                }.prefix(7))
-                
-                let view = ContextAddReactionsListView(frame: rect, context: context, list: available, add: { value, checkPrem, fromRect in
-                    switch value {
-                    case let .custom(fileId):
-                        update(fileId, fromRect)
-                    default:
-                        break
-                    }
-                }, radiusLayer: nil, revealReactions: reveal, aboveText: aboveLayout)
-                
-                
-                panel.contentView?.addSubview(view)
-                panel.contentView?.wantsLayer = true
-                view.autoresizingMask = [.width, .height]
-                
-                let menu = ContextMenu(bottomAnchor: true)
-                if peer.isUser, peer.id != context.peerId {
-                    menu.topWindow = panel
-                }
-                
-                for item in items {
-                    menu.addItem(item)
-                }
-                return menu
-            }
-        }
-        
-        chatInteraction.updateEditingMessageMedia = { [weak self] exts, asMedia in
-            guard let self, let messageId = self.chatInteraction.presentation.interfaceState.editState?.message.id else { return }
-            let analyticsContext = self.chatInteraction.captureAnalyticsContext(sourcePeerId: messageId.peerId)
-            let analyticsPresentation = analyticsContext.beginPresentation()
-            defer { analyticsPresentation.end() }
-            let replacement = self.chatInteraction.beginMediaReplacement(entry: .replacementPicker, mode: asMedia ? .media : .file, context: analyticsContext)
-            let editingSessionId = self.editingSessionId
-            self.editCurrentMessagePhotoDisposable.set(nil)
-            self.updateMediaDisposable.set(nil)
-
-            filePanel(with: exts, allowMultiple: false, for: context.window, analyticsContext: analyticsContext, cancelled: { [weak self] in
-                self?.chatInteraction.cancelMediaReplacement(replacement)
-            }, completion: { [weak self] files in
-                guard let self, self.editingSessionId == editingSessionId, self.chatInteraction.presentation.interfaceState.editState?.message.id == messageId else { return }
-                if let file = files?.first {
-                    self.updateMediaDisposable.set(analyticsContext.preservingPresentation(Sender.generateMedia(for: MediaSenderContainer(path: file, isFile: !asMedia), account: context.account, isSecretRelated: peerId.namespace == Namespaces.Peer.SecretChat) |> deliverOnMainQueue).start(next: { [weak self] media, _ in
-                        guard let self, self.chatInteraction.presentation.interfaceState.editState?.message.id == messageId else { return }
-                        self.chatInteraction.applyMediaReplacement(media, request: replacement)
-                    }))
-                } else if files != nil {
-                    self.chatInteraction.failMediaReplacement(replacement, reason: .emptySelection)
-                } else {
-                    self.chatInteraction.discardMediaReplacement(replacement)
-                }
-            })
-        }
-        
-        
-        chatInteraction.addContact = { [weak self] in
-            if let peerId = self?.chatInteraction.presentation.mainPeer?.id {
-                LoomScreens.open("chat.newcontact", context: context, state: ["peerId": .string(String(peerId.toInt64()))], presentation: .modal)
-            }
-        }
-        chatInteraction.blockContact = { [weak self] in
-            if let chatInteraction = self?.chatInteraction, let peer = chatInteraction.presentation.mainPeer {
-                if peer.isUser || peer.isBot {
-                    if peer.isBot, chatInteraction.presentation.peerStatus?.peerStatusSettings?.botInviterId != nil {
-                        self?.reportPeerDisposable.set((verifyAlertSignal(for: context.window, header: L.chat.controllerBlockBot, information: L.blockContact.title(peer.compactDisplayTitle), ok: L.chat.controllerBlockBot, cancel: L.modal.cancel)
-                        |> filter { $0 == .basic }
-                        |> mapToSignal { _ -> Signal<Never, NoError> in
-                            return context.blockedPeersContext.add(peerId: peer.id) |> `catch` { _ in .complete() }
-                        }).start())
-                        return
-                    }
-                    let options: [ModalOptionSet] = [ModalOptionSet(title: L.blockContact.optionsReport, selected: true, editable: true), ModalOptionSet(title: L.blockContact.optionsDeleteChat, selected: true, editable: true)]
-                    
-                    showModal(with: ModalOptionSetController(context: chatInteraction.interactionContext, options: options, actionText: (L.blockContact.optionsAction(peer.compactDisplayTitle), theme.colors.redUI), desc: L.blockContact.title(peer.compactDisplayTitle), title: L.blockContact.optionsTitle, result: { result in
-                        let perform = {
-                            var signals:[Signal<Never, NoError>] = []
-                        
-                        
-                            signals.append(context.blockedPeersContext.add(peerId: peer.id) |> `catch` { _ in return .complete() })
-                        
-                            if result[1] == .selected {
-                                signals.append(context.engine.peers.removePeerChat(peerId: chatInteraction.peerId, reportChatSpam: result[0] == .selected) |> ignoreValues)
-                            } else if result[0] == .selected {
-                            
-                                signals.append(context.engine.peers.reportPeer(peerId: peer.id) |> ignoreValues)
-                            }
-                            let closeChat = result[1] == .selected
-                        
-                            _ = showModalProgress(signal: combineLatest(signals), for: context.window).start(completed: {
-                                if closeChat {
-                                    context.bindings.rootNavigation().back()
-                                }
-                            })
-                        }
-                        if result[1] == .selected {
-                            confirmLockdownDestructiveAction(for: context.window, scope: .extended, title: L.confirm.delete, information: peer.compactDisplayTitle, action: L.confirm.delete) { confirmed in
-                                if confirmed { perform() }
-                            }
-                        } else {
-                            perform()
-                        }
-                    }), for: context.window)
-                } else {
-                    chatInteraction.reportSpamAndClose()
-                }
-               
-            }
-            
-        }
-        
-        chatInteraction.unarchive = { [weak self] in
-            _ = context.engine.peers.updatePeersGroupIdInteractively(peerIds: [peerId], groupId: .root).start()
-            let removeFlagsSignal = context.account.postbox.transaction { transaction in
-                transaction.updatePeerCachedData(peerIds: [peerId], update: { peerId, cachedData in
-                    if let cachedData = cachedData as? CachedUserData {
-                        var settings = cachedData.peerStatusSettings ?? PeerStatusSettings()
-                        settings.flags.subtract([.autoArchived, .canBlock, .canReport])
-                        return cachedData.withUpdatedPeerStatusSettings(settings)
-                    }
-                    if let cachedData = cachedData as? CachedChannelData {
-                        let current = cachedData.peerStatusSettings
-                        var flags = current?.flags ?? []
-                        flags.remove(.autoArchived)
-                        flags.remove(.canBlock)
-                        flags.remove(.canReport)
-                        return cachedData.withUpdatedPeerStatusSettings(PeerStatusSettings(flags: flags, managingBot: nil))
-                    }
-                    if let cachedData = cachedData as? CachedGroupData {
-                        let current = cachedData.peerStatusSettings
-                        var flags = current?.flags ?? []
-                        flags.remove(.autoArchived)
-                        flags.remove(.canBlock)
-                        flags.remove(.canReport)
-                        return cachedData.withUpdatedPeerStatusSettings(PeerStatusSettings(flags: flags, managingBot: nil))
-                    }
-                    return cachedData
-                })
-            }
-            let unmuteSignal = context.engine.peers.updatePeerMuteSetting(peerId: peerId, threadId: self?.chatLocation.threadId, muteInterval: nil)
-            
-            _ = combineLatest(unmuteSignal, removeFlagsSignal).start()
-        }
-        
-        chatInteraction.appendAttributedText = { [weak self] attr in
-            _ = self?.chatInteraction.appendText(attr)
-        }
-        
-        let sendPlainText: (String, AnalyticsContext?, AnalyticsRecordingRequest?) -> Void = { [weak self] text, inheritedContext, request in
-            guard let strongSelf = self, let peer = strongSelf.chatInteraction.presentation.peer else {
-                request?.end()
-                return
-            }
-            let destination = makePeerId()
-            let analyticsContext = (inheritedContext ?? Analytics.shared.unresolvedContext()).restricting(peerId: destination)
-            let analyticsPresentation = analyticsContext.beginPresentation()
-            defer { analyticsPresentation.end() }
-            guard peer.canSendMessage(strongSelf.mode.isThreadMode, threadData: strongSelf.chatInteraction.presentation.threadInfo, cachedData: strongSelf.chatInteraction.presentation.cachedData) else {
-                request?.fail(.chatPermission)
-                return
-            }
-            switch strongSelf.mode {
-            case .history, .thread:
-                if customChatContents != nil { request?.end() }
-            default:
-                request?.end()
-            }
-            let input = ChatTextInputState(inputText: text)
-            confirmChatPaidMessages(strongSelf.chatInteraction, count: chatPaidMessageTextCount(input), analyticsContext: analyticsContext, invoke: {
-                let presentation = strongSelf.chatInteraction.presentation
-                let submission = request?.commit(scheduled: false)
-                let observedResult: ((Int, [MessageId?]) -> Void)? = submission.map { submission in
-                    return { expectedCount, ids in
-                        submission.completeEnqueue {
-                            guard expectedCount > 0, ids.count == expectedCount else { return nil }
-                            if ids.allSatisfy({ $0 != nil }) { return .accepted }
-                            return ids.contains(where: { $0 != nil }) ? .partiallyAccepted : .rejected
-                        }
-                    }
-                }
-                let signal = Sender.enqueue(input: input, context: context, peerId: destination, replyId: takeReplyId(), threadId: threadId64(), sendAsPeerId: presentation.currentSendAsPeerId, customChatContents: customChatContents, sendPaidMessageStars: takePaidMessageStars(), observedResult: observedResult)
-                _ = analyticsContext.preservingPresentation(signal |> deliverOnMainQueue).start(completed: {
-                    submission?.end()
-                    scrollAfterSend()
-                })
-            }, cancelled: {
-                request?.end()
-            })
-        }
-        chatInteraction.sendPlainText = { text in
-            sendPlainText(text, nil, nil)
-        }
-
-        chatInteraction.hashtag = { [weak self] hashtag in
-            context.bindings.globalSearch(hashtag, self?.chatInteraction.hiddenChatsFloor == nil ? peerId : nil, nil)
-        }
-        
-        chatInteraction.sendLocation = { [weak self] coordinate, venue in
-            let media = TelegramMediaMap(latitude: coordinate.latitude, longitude: coordinate.longitude, heading: nil, accuracyRadius: nil, venue: venue, liveBroadcastingTimeout: nil, liveProximityNotificationRadius: nil)
-            self?.chatInteraction.sendMedias([media], ChatTextInputState(), false, nil, false, nil, false, nil, false)
-        }
-        
-        chatInteraction.scrollToLatest = { [weak self] removeStack in
-            if let strongSelf = self {
-                if removeStack {
-                    strongSelf.historyState = strongSelf.historyState.withClearReplies()
-                }
-                strongSelf.scrollup(force: removeStack)
-            }
-        }
-
-        if #available(macOS 10.15, *) {
-            chatInteraction.walletTransferAnimation = ChatWalletTransferAnimation(chatInteraction: chatInteraction, tableView: genericView.history)
-        }
-        chatInteraction.voiceSendFlight = ChatVoiceSendFlight(tableView: genericView.history)
-        chatInteraction.voiceTranscription = ChatVoiceTranscription(chatInteraction: chatInteraction, host: genericView)
-        self.textSendFlight = ChatTextSendFlight(view: genericView)
-        self.textSendFlight?.active = chatInteraction.sendFlightActive
-        genericView.launchChipFlight = { [weak self] source in
-            self?.textSendFlight?.launchChip(source)
-        }
-        if ChatHistoryPositionBridge.isEnabled, let model = genericView.history as? ChatLoomHistoryModel {
-            model.positionBridge.onLoadWindow = { [weak self] target in
-                self?.loadPositionWindow(target) ?? false
-            }
-            if mode.customChatContents?.kind.isAIAssistant == true {
-                model.instantRowGeometry = true
-                model.liftsSentPrompts = true
-                model.promptRole = { item in
-                    guard let item = item as? ChatHistoryMessageRow, let message = item.message else {
-                        return .other
-                    }
-                    if !message.flags.contains(.Incoming), abs(Int32(Date().timeIntervalSince1970) - message.timestamp) < 120 {
-                        return .prompt
-                    }
-                    return .message
-                }
-            } else if mode.customChatContents == nil, mode == .history || (mode.threadMode != nil && !mode.isSavedMessagesThread) {
-                model.promptRole = { item in
-                    guard let item = item as? ChatHistoryMessageRow, let message = item.message else {
-                        return .other
-                    }
-                    if message.attributes.contains(where: { ($0 as? TypingDraftMessageAttribute)?.isStopped == false }) {
-                        return .liveDraft
-                    }
-                    if !message.flags.contains(.Incoming), message.id.namespace == Namespaces.Message.Cloud {
-                        return .prompt
-                    }
-                    return .message
-                }
-            }
-        }
-        if !ChatHistoryPositionBridge.isEnabled, mode.customChatContents?.kind.isAIAssistant == true, let readingSurface = genericView.readingSurface {
-            let readingValue = chatInteraction.readingSpace
-            let bottomInset = chatInteraction.bottomInset
-            let readingSpace = ChatReadingSpace(surface: readingSurface, spacerId: AnyHashable(ChatHistoryEntryId.bottom), base: {
-                return bottomInset.with { $0 }
-            }, apply: { value in
-                _ = readingValue.swap(value)
-            })
-            self.readingSpace = readingSpace
-            readingSpace.onSettle = { [weak self] in
-                self?.textSendFlight?.sync()
-                self?.chatInteraction.voiceSendFlight?.sync()
-                self?.followBubbleGradients()
-            }
-            self.textSendFlight?.readingSpace = readingSpace
-            self.textSendFlight?.matchesSentMessages = true
-            self.textSendFlight?.onLand = { [weak self] in
-                self?.followBubbleGradients()
-                self?.readingSpace?.scheduleRepair()
-            }
-            chatInteraction.voiceSendFlight?.readingSpace = readingSpace
-            chatInteraction.voiceSendFlight?.matchesSentMessages = true
-            if !ChatController.debugLegacyMotion, let loomHistory = genericView.loomHistoryList {
-                let model = loomHistory.model
-                model.afterSetupItem = { [weak self] view, _ in
-                    self?.readingSpace?.attach(view)
-                }
-                model.instantRowGeometry = true
-                model.keepsOverscroll = { [weak model] in
-                    return model?.liveScrolling == true
-                }
-                model.changeCoordinator = { [weak readingSpace] change in
-                    if let readingSpace {
-                        readingSpace.perform(change)
-                    } else {
-                        change()
-                    }
-                }
-                let onItems = model.onItems
-                model.onItems = { [weak self] items in
-                    onItems?(items)
-                    self?.readingSpace?.attachRealized()
-                }
-            }
-            genericView.onBoundsChange = { [weak self] in
-                self?.textSendFlight?.sync(glide: false)
-                self?.chatInteraction.voiceSendFlight?.sync(glide: false)
-            }
-            genericView.history.addScroll(listener: TableScrollListener(dispatchWhenVisibleRangeUpdated: false, { [weak self] _ in
-                self?.readingSpace?.attachRealized()
-                self?.textSendFlight?.sync(glide: false)
-                self?.chatInteraction.voiceSendFlight?.sync(glide: false)
-                self?.followBubbleGradients()
-            }))
-            genericView.didLeaveWindow = { [weak self] in
-                self?.resetReadingSpace()
-            }
-        } else if !ChatHistoryPositionBridge.isEnabled, mode.customChatContents == nil, mode == .history || (mode.threadMode != nil && !mode.isSavedMessagesThread) {
-            let bottomInset = chatInteraction.bottomInset
-            let liftValue = chatInteraction.readingSpace
-            self.draftLift = ChatDraftLift(table: genericView.history, spacerId: AnyHashable(ChatHistoryEntryId.bottom), base: {
-                return bottomInset.with { $0 }
-            }, apply: { value in
-                _ = liftValue.swap(value)
-            }, classify: { item in
-                guard let item = item as? ChatHistoryMessageRow, let message = item.message else {
-                    return .other
-                }
-                if message.attributes.contains(where: { ($0 as? TypingDraftMessageAttribute)?.isStopped == false }) {
-                    return .liveDraft
-                }
-                if !message.flags.contains(.Incoming), message.id.namespace == Namespaces.Message.Cloud {
-                    return .prompt
-                }
-                return .message
-            }, setAnchor: { item, anchor in
-                (item as? ChatHistoryMessageRow)?.draftLiftAnchor = anchor
-            })
-            genericView.onContentInsetsChange = { [weak self] in
-                self?.draftLift?.update()
-            }
-            let table = genericView.history
-            table.addScroll(listener: TableScrollListener(dispatchWhenVisibleRangeUpdated: false, { [weak self, weak table] _ in
-                guard let self, let draftLift = self.draftLift, draftLift.space > 0, let table else {
-                    return
-                }
-                let byUser: Bool
-                if let event = NSApp.currentEvent {
-                    byUser = table.liveScrolling || event.type == .scrollWheel || event.type == .leftMouseDragged || event.type == .keyDown
-                } else {
-                    byUser = table.liveScrolling
-                }
-                draftLift.scrolled(byUser: byUser)
-            }))
-            let endedLiveScrolling = table.scrollDidEndLiveScrolling
-            table.scrollDidEndLiveScrolling = { [weak self] in
-                endedLiveScrolling?()
-                self?.draftLift?.scrollEnded()
-            }
-        }
-        chatInteraction.mediaSendFlight = ChatMediaSendFlight(view: genericView, canLaunch: { [weak self] in
-            guard let self, !self.isCaptureProtected else {
-                return false
-            }
-            switch self.mode {
-            case .history, .thread:
-                return self.historyState.isDownOfHistory
-            default:
-                return false
-            }
-        })
-        genericView.history.addScroll(listener: TableScrollListener(dispatchWhenVisibleRangeUpdated: false, { [weak self] _ in
-            self?.chatInteraction.mediaSendFlight?.historyDidScroll()
-        }))
-
-        chatInteraction.reportMessages = { [weak self] value, ids in
-            LoomScreens.open("report.details", context: context, state: ["comment": .string(value.comment)], presentation: .modal, onResult: { [weak self] result in
-                guard let comment = result.asString else { return }
-                _ = showModalProgress(signal: context.engine.peers.reportPeerMessages(messageIds: ids, reason: value.reason, message: comment), for: context.window).start(completed: { [weak self] in
-                    showModalText(for: context.window, text: L.peerInfo.channelReported)
-                    self?.changeState()
-                })
-            })
-        }
-        
-        chatInteraction.translateTo = { [weak self] toLang in
-            self?.liveTranslate?.translate(toLang: toLang)
-        }
-        chatInteraction.setTranslateTone = { [weak self] tone in
-            self?.liveTranslate?.setTone(tone)
-        }
-        chatInteraction.enableTranslatePaywall = { [weak self] in
-            self?.liveTranslate?.enablePaywall()
-        }
-        chatInteraction.summarize = { [weak self] message in
-            self?.liveTranslate?.summarize(message)
-        }
-        chatInteraction.clearSummarize = { [weak self] messageId in
-            self?.liveTranslate?.clearSummarize(messageId)
-        }
-
-        chatInteraction.boostToUnrestrict = { source in
-            let signal: Signal<(Peer, ChannelBoostStatus?, MyBoostStatus?)?, NoError> = context.account.postbox.loadedPeerWithId(peerId) |> mapToSignal { value in
-                return combineLatest(context.engine.peers.getChannelBoostStatus(peerId: value.id), context.engine.peers.getMyBoostStatus()) |> map {
-                    (value, $0, $1)
-                }
-            }
-            _ = showModalProgress(signal: signal, for: context.window).start(next: { value in
-                if let value = value, let boosts = value.1 {
-                    if let controller = BoostChannelModalController(context: context, peer: value.0, boosts: boosts, myStatus: value.2, source: source) {
-                        showModal(with: controller, for: context.window)
-                    }
-                } else {
-                    alert(for: context.window, info: L.unscoped.unknownError)
-                }
-            })
-        }
-        
-        chatInteraction.forwardMessages = { [weak self] messages in
-            guard let self else { return }
-            self.chatInteraction.forwardMessagesObserved(messages, analyticsContext: self.chatInteraction.captureAnalyticsContext())
-        }
-        let presentForwardingPicker: ([Message], AnalyticsContext, AnalyticsFlows.ChatForwardPicker.EntryPoint?, AnalyticsForwardPickerJourney?) -> Void = { [weak self] messages, analyticsContext, entry, journey in
-            guard let strongSelf = self else {
-                journey?.discard()
-                return
-            }
-            if let report = strongSelf.chatInteraction.presentation.reportMode {
-                journey?.discard()
-                strongSelf.chatInteraction.reportMessages(report, messages.map { $0.id })
-                return
-            }
-            if let customChatContents = strongSelf.chatInteraction.mode.customChatContents, customChatContents.canForwardMessages {
-                journey?.discard()
-                if let object = customChatContents.forwardObject(messages.map { $0.id }), let modal = ChatUIHooks.shared.makeShareModal?(object) {
-                    strongSelf.chatInteraction.update({ $0.withoutSelectionState() })
-                    showModal(with: modal, for: context.window)
-                }
-                return
-            }
-            let messages = messages.map(messageForForwarding)
-            if let modal = ChatUIHooks.shared.makeForwardMessagesShareModalObserved(context, messages, strongSelf.chatInteraction.getMessages, analyticsContext: analyticsContext, entry: entry, journey: journey) {
-                showModal(with: modal, for: context.window)
-            }
-        }
-        
-        chatInteraction.forwardMessagesWithContext = { messages, origin in
-            presentForwardingPicker(messages, origin, nil, nil)
-        }
-        chatInteraction.forwardMessagesWithSource = { messages, origin, entry in
-            presentForwardingPicker(messages, origin, entry, nil)
-        }
-        chatInteraction.forwardMessagesWithJourney = { messages, origin, entry, journey in
-            presentForwardingPicker(messages, origin, entry, journey)
-        }
-
-        chatInteraction.deleteMessages = { [weak self] messageIds, morphSource in
-            if let strongSelf = self, let peer = strongSelf.chatInteraction.peer {
-                let analyticsOrigin = messageIds.reduce(strongSelf.chatInteraction.captureAnalyticsContext()) { $0.restricting(peerId: $1.peerId) }
-                let analyticsPresentation = analyticsOrigin.beginPresentation()
-                defer { analyticsPresentation.end() }
-
-                
-                if let customChatContents {
-                    customChatContents.deleteMessages(ids: messageIds)
-                    strongSelf.chatInteraction.update({$0.withoutSelectionState()})
-                    return
-                }
-                
-                if strongSelf.chatInteraction.presentation.reportMode != nil {
-                    strongSelf.changeState()
-                    return
-                }
-
-                let channelAdmin:Promise<[ChannelParticipant]?> = Promise()
-                let channelAdminDisposable = MetaDisposable()
-                    
-                if peer.isSupergroup {
-                    let disposable = channelAdminDisposable
-                    let adminPresentation = analyticsOrigin.beginPresentation()
-                    let result = context.peerChannelMemberCategoriesContextsManager.admins(peerId: peer.id, updated: { state in
-                        let presentation = analyticsOrigin.beginPresentation()
-                        defer { presentation.end() }
-                        switch state.loadingState {
-                        case .ready:
-                            channelAdmin.set(.single(state.list.map({$0.participant})))
-                            disposable.dispose()
-                        default:
-                            break
-                        }
-                    })
-                    disposable.set(ActionDisposable {
-                        let presentation = analyticsOrigin.beginPresentation()
-                        defer { presentation.end() }
-                        result.0.dispose()
-                        adminPresentation.end()
-                    })
-                } else {
-                    channelAdmin.set(.single(nil))
-                }
-            
-                
-                self?.messagesActionDisposable.set(analyticsOrigin.preservingPresentation(combineLatest(context.account.postbox.messagesAtIds(messageIds) |> deliverOnMainQueue, channelAdmin.get() |> deliverOnMainQueue) |> afterDisposed {
-                    channelAdminDisposable.dispose()
-                }).start( next:{ [weak strongSelf] messages, admins in
-                    if let strongSelf = strongSelf, let peer = strongSelf.chatInteraction.peer {
-                        let deliveredOrigin = messages.contains(where: { $0.containsSecretMedia }) ? Analytics.shared.unresolvedContext() : messages.reduce(analyticsOrigin) { $0.restricting(peerId: $1.id.peerId) }
-                        if deliveredOrigin.isExcluded {
-                            analyticsOrigin.scope?.exclude()
-                        }
-                        let deliveredPresentation = deliveredOrigin.beginPresentation()
-                        defer { deliveredPresentation.end() }
-                        var canDelete:Bool = true
-                        var canDeleteForEveryone = true
-                        var allPeers:Set<PeerId> = Set()
-                        _ = peer.id
-                        var _mustDeleteForEveryoneMessage: Bool = true
-                        for message in messages {
-                            if !canDeleteMessage(message, account: context.account, chatLocation: chatLocation(), mode: mode) {
-                                canDelete = false
-                            }
-                            if !mustDeleteForEveryoneMessage(message) {
-                                _mustDeleteForEveryoneMessage = false
-                            }
-                            if !canDeleteForEveryoneMessage(message, context: context) {
-                                canDeleteForEveryone = false
-                                if let author = message.effectiveAuthor {
-                                    if !allPeers.contains(author.id) {
-                                        allPeers.insert(author.id)
-                                    }
-                                }
-                            } else {
-                                if message.effectiveAuthor?.id != context.peerId && !(context.limitConfiguration.canRemoveIncomingMessagesInPrivateChats && message.peers[message.id.peerId] is TelegramUser)  {
-                                    if let peer = message.peers[message.id.peerId] as? TelegramGroup {
-                                        inner: switch peer.role {
-                                        case .member:
-                                            if let author = message.effectiveAuthor {
-                                                if !allPeers.contains(author.id) {
-                                                    allPeers.insert(author.id)
-                                                }
-                                            }
-                                        default:
-                                            break inner
-                                        }
-                                    } else {
-                                        if let author = message.effectiveAuthor {
-                                            if !allPeers.contains(author.id) {
-                                                allPeers.insert(author.id)
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        
-                        if peer.id == context.peerId {
-                            canDeleteForEveryone = false
-                        }
-                        if messages.isEmpty {
-                            strongSelf.chatInteraction.update({$0.withoutSelectionState()})
-                            return
-                        }
-                        
-                        if canDelete {
-                            if mustManageDeleteMessages(messages, for: peer, account: context.account) {
-                                if let channel = peer as? TelegramChannel {
-                                    let input = DeleteGroupMessagesLoomLibrary.Input(account: context, channel: channel, messages: messages, allPeers: allPeers, reactionAuthor: nil, analyticsContext: deliveredOrigin)
-                                    if let modal = LoomScreens.controller(
-                                        "chat.delete_group_messages",
-                                        context: context,
-                                        native: ["input": input],
-                                        onResult: { [weak strongSelf] _ in
-                                            strongSelf?.chatInteraction.update({ $0.withoutSelectionState() })
-                                        }
-                                    ) as? LoomModalController {
-                                        modal.screen.analyticsContext = input.analyticsOrigin
-                                        modal.analyticsContext = input.analyticsOrigin
-                                        showModal(with: modal, for: context.window, morphSource: morphSource)
-                                    }
-                                }
-                            } else {
-                                
-                                let delete: (ConfirmResult)->Void = { [weak strongSelf] result in
-                                    
-                                    guard let strongSelf = strongSelf else {return}
-                                    
-                                    let type:InteractiveMessagesDeletionType
-                                    switch result {
-                                    case .basic:
-                                        type = .forLocalPeer
-                                    case .thrid:
-                                        type = .forEveryone
-                                    }
-                                    if let editingState = strongSelf.chatInteraction.presentation.interfaceState.editState {
-                                        if messageIds.contains(editingState.message.id) {
-                                            strongSelf.chatInteraction.cancelEditing(true)
-                                        }
-                                    }
-                                    Analytics.shared.send(AnalyticsEvents.chatMessageDelete(count: AnalyticsValues.Count(bucketing: messageIds.count), forEveryone: type == .forEveryone))
-                                    _ = context.engine.messages.deleteMessagesInteractively(messageIds: messageIds, type: type).start()
-                                    strongSelf.chatInteraction.update({$0.withoutSelectionState()})
-                                }
-                                
-                                let successHandler: (ConfirmResult) -> Void = { result in
-                                    let forEveryone = result == .thrid || _mustDeleteForEveryoneMessage
-                                    let scope = forEveryone ? L.chat.controllerDeleteForEveryone : L.chat.controllerDeleteForMe
-                                    let information = peer.compactDisplayTitle + "\n\n" + scope
-                                    confirmLockdownDestructiveAction(for: context.window, scope: .baseline, title: L.chat.confirmDeleteMessages1(messages.count), information: information, action: L.confirm.delete) { confirmed in
-                                        if confirmed { delete(result) }
-                                    }
-                                }
-                                if messages.count == 1, let giveaway = messages[0].media.first as? TelegramMediaGiveaway {
-                                    let title = L.chat.giveawayDeleteConfirmationTitle
-                                    let info = L.chat.giveawayDeleteConfirmationText(stringForFullDate(timestamp: giveaway.untilDate))
-                                    verifyAlert(for: context.window, header: title, information: info, ok: L.confirm.delete, cancel: L.modal.cancel, isDestructive: true, successHandler: successHandler)
-                                } else {
-                                    
-                                    if messages.count == 1, messages[0].timestamp > context.timestamp + .secondsInDay, let attr = messages[0].publishedSuggestedPostMessageAttribute {
-                                        let header: String
-                                        let info: String
-
-                                        switch attr.currency {
-                                        case .ton:
-                                            header = L.chat.deleteMessageSuggestedPostHeaderTon
-                                            info = L.chat.deleteMessageSuggestedPostInfoTon
-                                        case .stars:
-                                            header = L.chat.deleteMessageSuggestedPostHeaderStars
-                                            info = L.chat.deleteMessageSuggestedPostInfoStars
-                                        }
-
-                                        verifyAlert(for: context.window, header: header, information: info, ok: L.chat.deleteMessageSuggestedPostActionDeleteAnyway, isDestructive: true, successHandler: successHandler)
-                                    } else {
-                                        let thrid:String? = strongSelf.mode == .scheduled ? nil : (canDeleteForEveryone ? peer.isUser ? L.chat.messageDeleteForMeAndPerson(peer.compactDisplayTitle) : L.chat.confirmDeleteMessagesForEveryone : nil)
-                                        
-                                        verifyAlert(for: context.window, header: thrid == nil ? L.chat.confirmActionUndonable : L.chat.confirmDeleteMessages1(messages.count), information: thrid == nil ? _mustDeleteForEveryoneMessage ? L.chat.confirmDeleteForEveryone(messages.count) : L.chat.confirmDeleteMessages1(messages.count) : nil, ok: L.confirm.delete, option: thrid, isDestructive: true, successHandler: successHandler)
-                                    }
-                                    
-                                }
-                            }
-                        }
-                    }
-                }))
-            }
-        }
-        
-        let openInfo: (PeerId, Bool, MessageId?, ChatInitialAction?, AnalyticsContext) -> Void = { [weak self] peerId, toChat, postId, action, analyticsContext in
-            if let strongSelf = self {
-                if let contents = strongSelf.mode.customChatContents, contents.openAuthor(peerId) {
-                    return
-                }
-                let origin = Analytics.shared.captureContext(engine: context.engine, peerId: peerId, inherited: analyticsContext)
-                let presentation = origin.beginPresentation()
-                defer { presentation.end() }
-                
-                var album: Int32?
-                var mediaMode: PeerMediaCollectionMode? = nil
-                if case let .album(id, collection) = action {
-                    album = id
-                    mediaMode = collection
-                } else {
-                    album = nil
-                }
-                
-                if toChat || action != nil, album == nil {
-                    
-                    if peerId == strongSelf.chatInteraction.peerId {
-                        strongSelf.inheritAnalyticsContext(origin)
-                        if let postId = postId {
-                            var fromId: MessageId? = nil
-                            var pollOptionId: Data? = nil
-                            if let action = action {
-                                switch action {
-                                case let .source(id, _):
-                                    fromId = id
-                                case let .pollOption(optionData):
-                                    pollOptionId = optionData
-                                default:
-                                    break
-                                }
-                            }
-                            strongSelf.chatInteraction.focusMessageId(fromId, .init(messageId: postId, string: nil, pollOptionId: pollOptionId), TableScrollState.CenterEmpty)
-                        }
-                        if let action = action {
-                            strongSelf.chatInteraction.update({ $0.updatedInitialAction(action) })
-                            strongSelf.chatInteraction.invokeInitialAction()
-                        }
-                    } else {
-                        if mode.isSavedMessagesThread {
-                            ChatUIHooks.shared.navigateToChatObserved(strongSelf.linkNavigation?() ?? strongSelf.navigationController, context, .peer(peerId), .init(messageId: postId), action, false, analyticsContext: origin)
-                        } else {
-                            ChatUIHooks.shared.navigateToChatObserved(strongSelf.linkNavigation?() ?? strongSelf.navigationController, context, .peer(peerId), .init(messageId: postId), action, true, analyticsContext: origin)
-                        }
-                    }
-                } else {
-                    
-                    let threadInfo: ThreadInfo? = strongSelf.chatInteraction.threadInfo(peerId, holder: strongSelf.chatLocationContextHolder)
-                    
-                    let stories: PeerExpiringStoryListContext?
-                    if peerId == strongSelf.chatInteraction.peerId {
-                        stories = strongSelf.stories
-                    } else {
-                        stories = nil
-                    }
-                    if let navigation = strongSelf.linkNavigation?() ?? strongSelf.navigationController {
-                        if mode.isSavedMessagesThread {
-                            if let controller = ChatUIHooks.shared.makePeerMediaControllerObserved(context, peerId, threadInfo: threadInfo, isBot: false, analyticsContext: origin) {
-                                navigation.push(controller)
-                            }
-                        } else {
-                            ChatUIHooks.shared.pushPeerInfoObserved(navigation, context, peerId, threadInfo, stories, mediaMode, album, analyticsContext: origin)
-                        }
-                    }
-                }
-            }
-        }
-        
-        chatInteraction.openInfo = { peerId, toChat, postId, action in
-            openInfo(peerId, toChat, postId, action, Analytics.shared.unresolvedContext())
-        }
-        chatInteraction.openInfoWithAnalytics = openInfo
-
-        self.chatInteraction.openPendingRequests = { [weak self] in
-            guard let importersContext = self?.tempImportersContext, let navigation = self?.navigationController else {
-                return
-            }
-            let openInviteLinks: () -> Void = { [weak self] in
-                guard let navigation = self?.navigationController else { return }
-                LoomScreens.open("invite.links", context: context, native: ["peerId": peerId, "isChannel": false], presentation: .push, navigation: navigation)
-            }
-            LoomScreens.open("invitelinks.joinrequests", context: context, native: [
-                "peerId": peerId,
-                "manager": importersContext,
-                "openInviteLinks": openInviteLinks,
-            ], presentation: .push, navigation: navigation)
-        }
-        self.chatInteraction.dismissPendingRequests = { [weak self] peerIds in
-            guard let `self` = self else {
-                return
-            }
-            FastSettings.dismissPendingRequests(peerIds, for: self.chatInteraction.peerId)
-            self.chatInteraction.update {
-                $0.withUpdatedInviteRequestsPending(nil)
-                    .withUpdatedInviteRequestsPendingPeers(nil)
-            }
-        }
-        
-        
-        self.chatInteraction.setupChatThemes = { [weak self] in
-            self?.showChatThemeSelector()
-        }
-        self.chatInteraction.closeChatThemes = { [weak self] in
-            self?.themeSelector?.handle("cancel")
-        }
-        
-        let captureStoryOrigin: (MessageId?, PeerId) -> AnalyticsContext = { [weak self] messageId, peerId in
-            guard let self else { return Analytics.shared.unresolvedContext() }
-            var origin = self.chatInteraction.captureAnalyticsContext(sourcePeerId: peerId)
-            if let messageId {
-                origin = origin.restricting(peerId: messageId.peerId)
-                guard let message = self.historyView?.originalView?.entries.first(where: { $0.message.id == messageId })?.message, !message.containsSecretMedia else {
-                    return Analytics.shared.unresolvedContext()
-                }
-            }
-            return origin
-        }
-        let openStory: (MessageId, StoryId, AnalyticsContext?) -> Void = { [weak self] messageId, storyId, inherited in
-            let source = captureStoryOrigin(messageId, storyId.peerId)
-            let origin: AnalyticsContext
-            if let inherited, inherited.isExcluded || (!source.isExcluded && source.scope?.isValid == true) {
-                origin = Analytics.shared.captureContext(engine: context.engine, peerId: storyId.peerId, inherited: inherited)
-            } else {
-                origin = source
-            }
-            ChatUIHooks.shared.showSingleStoryObserved(context, storyId, .init(peerId: peerId, id: nil, messageId: messageId, takeControl: { peerId, messageId, storyId in
-                return self?.findStoryControl(messageId, storyId, peerId)
-            }), {
-                showModalText(for: context.window, text: L.story.errorNotExist)
-            }, analyticsContext: origin)
-        }
-        chatInteraction.openStory = { messageId, storyId in
-            openStory(messageId, storyId, nil)
-        }
-        chatInteraction.openStoryWithAnalytics = { messageId, storyId, origin in
-            openStory(messageId, storyId, origin)
-        }
-        
-        chatInteraction.openChatPeerStories = { [weak self] messageId, peerId, setProgress in
-            ChatUIHooks.shared.showStoriesObserved(context, false, .init(peerId: peerId, id: nil, messageId: messageId, takeControl: { peerId, messageId, storyId in
-                return self?.findStoryControl(messageId, storyId, peerId, useAvatar: true)
-            }, setProgress: setProgress), true, analyticsContext: captureStoryOrigin(messageId, peerId))
-        }
-        
-        chatInteraction.sendMessageShortcut = { item in
-            if let shortcutId = item.id {
-                context.engine.accountData.sendMessageShortcut(peerId: peerId, id: shortcutId)
-            }
-        }
-        
-        chatInteraction.openProxySettings = { [weak self] in
-            let push: (ViewController) -> Void = { [weak self] controller in
-                self?.navigationController?.push(controller)
-            }
-            if let controller = LoomScreens.controller("proxy.list", context: context, native: ["pushController": push]) {
-                self?.navigationController?.push(controller)
-            }
-        }
-        
-        chatInteraction.inlineAudioPlayer = { [weak self] controller in
-            if let floor = self?.chatInteraction.hiddenChatsFloor, let controller = controller as? APChatController {
-                let hiddenChatsContext = HiddenChatsContext.context(for: context.account)
-                controller.messageFilter = { message in
-                    return hiddenChatsContext.isVisibleWithoutHistory(message, floor: floor)
-                }
-            }
-            self?.showInlineAudioPlayer(controller)
-        }
-        
-        chatInteraction.searchPeerMessages = { [weak self] peer in
-            guard let `self` = self else { return }
-            self.chatInteraction.update({ current in
-                return current.updatedSearchMode(.init(inSearch: true, peer: .init(peer), query: nil, tag: nil))
-            })
-        }
-        chatInteraction.movePeerToInput = { [weak self] (peer) in
-            if let strongSelf = self {
-                let textInputState = strongSelf.chatInteraction.presentation.effectiveInput
-                if let (range, _, _) = textInputStateContextQueryRangeAndType(textInputState, includeContext: false) {
-                    let inputText = textInputState.inputText
-                    
-                    let name:String = peer.addressName ?? peer.compactDisplayTitle
-                    
-                    let distance = inputText.distance(from: range.lowerBound, to: range.upperBound)
-                    let replacementText = name + " "
-                    
-                    let atLength = peer.addressName != nil ? 0 : 1
-                    
-                    let range = strongSelf.chatInteraction.appendText(replacementText, selectedRange: textInputState.selectionRange.lowerBound - distance - atLength ..< textInputState.selectionRange.upperBound)
-                    
-                    if peer.addressName == nil, range.upperBound > range.lowerBound {
-                        let state = strongSelf.chatInteraction.presentation.effectiveInput
-                        var attributes = state.attributes
-                        attributes.append(.uid(range.lowerBound ..< range.upperBound - 1, peer.id.id._internalGetInt64Value()))
-                        let updatedState = ChatTextInputState(inputText: state.inputText, selectionRange: state.selectionRange, attributes: attributes)
-                        strongSelf.chatInteraction.update({$0.withUpdatedEffectiveInputState(updatedState)})
-                    }
-                }
-            }
-        }
-        
-        
-        chatInteraction.afterSentTransition = afterSentTransition
-        
-        chatInteraction.sendInlineResult = { [weak self] (results,result) in
-            let deferredSendAction = self?.chatInteraction.captureDeferredSendAction()
-            let confirmationAction = self?.chatInteraction.captureDeferredSendAction()
-            let schedulingAnalyticsContext = self?.chatInteraction.captureAnalyticsContext() ?? Analytics.shared.unresolvedContext()
-            if let strongSelf = self {
-                let invoke:()->Void = { [weak strongSelf] in
-                    guard confirmationAction?.takeIfCurrent() == true else { return }
-                    guard let strongSelf = strongSelf else {
-                        return
-                    }
-                    func apply(_ controller: ChatController, atDate: Int32?) {
-                        let destinationPeerId = makePeerId()
-                        let origin = Analytics.shared.captureContext(engine: context.engine, peerId: destinationPeerId, inherited: schedulingAnalyticsContext.restricting(peerId: results.botId))
-                        let presentation = origin.beginPresentation()
-                        defer { presentation.end() }
-                        guard let message = context.engine.messages.outgoingMessageWithChatContextResult(to: destinationPeerId, threadId: threadId64(), botId: results.botId, result: result, replyToMessageId: takeReplyId(), replyToStoryId: nil, hideVia: false, silentPosting: false, scheduleTime: atDate, sendPaidMessageStars: takePaidMessageStars(), postpone: false, correlationId: nil) else { return }
-                        let sendObservation = controller.makeMessageSendObservation(chatAnalyticsMessageKind(result), analyticsContext: origin, scheduled: atDate != nil, silent: false)
-                        _ = origin.preservingPresentation(enqueueMessages(account: context.account, peerId: destinationPeerId, messages: [message])).start(next: { ids in
-                            sendObservation?.complete(expectedCount: 1, resultCount: ids.count, acceptedCount: ids.compactMap { $0 }.count)
-                        })
-                        controller.nextTransaction.set(handler: afterSentTransition)
-                    }
-                    switch strongSelf.mode {
-                    case .history, .thread, .customChatContents:
-                        apply(strongSelf, atDate: nil)
-                    case .scheduled:
-                        if let peer = strongSelf.chatInteraction.peer {
-                            showDateSelector(chatDateSelector(context: context, mode: .schedule(peer.id), analyticsContext: schedulingAnalyticsContext, selectedAt: { [weak strongSelf] date, _ in
-                                guard deferredSendAction?.takeIfCurrent() == true else { return }
-                                if let strongSelf = strongSelf {
-                                    apply(strongSelf, atDate: Int32(date.timeIntervalSince1970))
-                                }
-                            }), for: context.window)
-                        }
-                    case .pinned:
-                        break
-                    case .customLink:
-                        break
-                    case  .preview:
-                        break
-                    }
-                }
-                
-                confirmChatPaidMessages(strongSelf.chatInteraction, count: 1, analyticsContext: schedulingAnalyticsContext, invoke: invoke)
-
-            }
-            
-        }
-        
-        chatInteraction.beginEditingMessage = { [weak self] original in
-            let message = original.map { message in
-                guard let queued = message.attributes.first(where: { $0 is ChatQueuedMessageAttribute }) as? ChatQueuedMessageAttribute else { return message }
-                return message.withUpdatedText(queued.caption)
-            }
-            guard self?.mode != .preview else { return }
-            if message != nil {
-                self?.textSendFlight?.finishAll()
-            }
-
-            // Rich messages (composed in the rich-text editor) can't be edited in the inline input — open
-            // them back in the editor, pre-seeded with their content.
-            if #available(macOS 12, *), let self = self, let message = message, message.attributes.contains(where: { $0 is RichTextMessageAttribute }) {
-                showRichTextEditor(chatInteraction: self.chatInteraction, editing: message)
-                return
-            }
-
-            let process:()->Void = { [weak self] in
-                if let message = message {
-                    self?.chatInteraction.update({ state in
-                        var state = state
-                        state = state.withEditMessage(message)
-                        
-                        if let suggestAttr = message.suggestPostAttribute {
-                            state = state.updatedInterfaceState({
-                                return $0.withUpdatedSuggestPost(.init(amount: suggestAttr.amount, date: suggestAttr.timestamp, mode: message.effectivelyIncoming(context.peerId) ? .suggest(message.id) : .edit(message.id)))
-                            })
-                        }
-                        
-                        if let attribute = message.webpagePreviewAttribute {
-                            state = state.updatedInterfaceState { current in
-                                var current = current
-                                current = current.withUpdatedLinkBelowMessage(!attribute.leadingPreview)
-                                if let forceLargeMedia = attribute.forceLargeMedia {
-                                    current = current.withUpdatedLargeMedia(forceLargeMedia)
-                                }
-                                return current
-                            }
-                        }
-                        if !context.isPremium && context.peerId != peerId {
-                            state = state.updatedInterfaceState { interfaceState in
-                                var interfaceState = interfaceState
-                                interfaceState = interfaceState.updatedEditState { editState in
-                                    if let editState = editState {
-                                        return editState.withUpdated(state: editState.inputState.withoutAnimatedEmoji)
-                                    }
-                                    return editState
-                                }
-                                return interfaceState
-                            }
-                        }
-                        return state
-                    })
-                } else {
-                    self?.chatInteraction.cancelEditing(true)
-                }
-                self?.chatInteraction.focusInputField()
-                if let message, !message.text.isEmpty, self?.mode.customChatContents?.kind.isAIAssistant == true {
-                    DispatchQueue.main.async { [weak self] in
-                        guard let self, let editState = self.chatInteraction.presentation.interfaceState.editState, editState.message.id == message.id, editState.inputState.inputText.isEmpty else {
-                            return
-                        }
-                        self.chatInteraction.update({ $0.updatedInterfaceState({ $0.withEditMessage(message) }) })
-                    }
-                }
-            }
-
-            if let message, message.media.first is TelegramMediaTodo, let self {
-                ChatNavigationHooks.shared.showNewTodo(self.chatInteraction, .edit(message, taskId: nil), context.window, nil)
-                return
-            }
-            
-            if let editState = self?.chatInteraction.presentation.interfaceState.editState, let window = self?.window, let _ = message  {
-                if editState.inputState.inputText != editState.message.text {
-                    verifyAlert_button(for: window, information: L.chat.editCancelText, ok: L.alert.discard, successHandler: { _ in
-                        process()
-                    })
-                } else {
-                    process()
-                }
-            } else {
-                process()
-            }
-        }
-        
-        chatInteraction.appendTask = { [weak self] message in
-            guard let self else {
-                return
-            }
-            if !context.isPremium {
-                showModalText(for: context.window, text: L.chat.serviceTodoCompletePremium, callback: { _ in
-                    prem(with: PremiumBoardingController(context: context, source: .todo, openFeatures: true), for: context.window)
-                })
-            } else {
-                ChatNavigationHooks.shared.showNewTodo(self.chatInteraction, .addOption(message), context.window, nil)
-            }
-        }
-        
-        chatInteraction.mentionPressed = { [weak self] in
-            guard let self else { return }
-            self.cancelMessageFocus()
-            let requestId = self.messageFocusRequestId
-            let chatLocation = self.chatLocation
-            let locationTag = self.locationValue?.tag
-            let signal = context.engine.messages.earliestUnseenPersonalMentionMessage(peerId: peerId, threadId: chatLocation.threadId)
-            self.navigationActionDisposable.set((signal |> deliverOnMainQueue).start(next: { [weak self] result in
-                guard let self, self.messageFocusRequestId == requestId,
-                      self.chatLocation == chatLocation, self.locationValue?.tag == locationTag else { return }
-                switch result {
-                case .loading:
-                    break
-                case .result(let messageId):
-                    if let messageId {
-                        self.chatInteraction.focusMessageId(nil, .init(messageId: messageId, string: nil), .CenterEmpty)
-                    }
-                }
-            }))
-        }
-        
-        chatInteraction.clearMentions = { [weak self] in
-            guard let `self` = self else {return}
-            self.cancelMessageFocus()
-            _ = clearPeerUnseenPersonalMessagesInteractively(account: context.account, peerId: self.chatInteraction.peerId, threadId: chatLocation().threadId).start()
-        }
-        
-        chatInteraction.clearReactions = { [weak self] in
-            guard let `self` = self else {return}
-            self.cancelMessageFocus()
-            _ = clearPeerUnseenReactionsAndPollVotesInteractively(account: context.account, peerId: self.chatInteraction.peerId, threadId: chatLocation().threadId).start()
-        }
-        
-        chatInteraction.reactionPressed = { [weak self] in
-            guard let self else { return }
-            self.cancelMessageFocus()
-            let requestId = self.messageFocusRequestId
-            let chatLocation = self.chatLocation
-            let locationTag = self.locationValue?.tag
-            let signal = context.engine.messages.earliestUnseenPersonalReactionMessage(peerId: self.chatInteraction.peerId, threadId: chatLocation.threadId)
-            self.navigationActionDisposable.set((signal |> deliverOnMainQueue).start(next: { [weak self] result in
-                guard let self, self.messageFocusRequestId == requestId,
-                      self.chatLocation == chatLocation, self.locationValue?.tag == locationTag else { return }
-                switch result {
-                case .loading:
-                    break
-                case .result(let messageId):
-                    if let messageId {
-                        self.chatInteraction.focusMessageId(nil, .init(messageId: messageId, string: nil), .CenterEmpty)
-                    }
-                }
-            }))
-        }
-        
-        chatInteraction.editEditingMessagePhoto = { [weak self] media in
-            guard let self, let editState = self.chatInteraction.presentation.interfaceState.editState else { return }
-            let messageId = editState.message.id
-            let analyticsContext = self.chatInteraction.captureAnalyticsContext(sourcePeerId: messageId.peerId)
-            let analyticsPresentation = analyticsContext.beginPresentation()
-            defer { analyticsPresentation.end() }
-            let replacement = self.chatInteraction.beginMediaReplacement(entry: .photoEditor, mode: .media, context: analyticsContext)
-            if let resource = media.representationForDisplayAtSize(PixelDimensions(1280, 1280))?.resource {
-                let disposables = DisposableSet()
-                self.editCurrentMessagePhotoDisposable.set(disposables)
-                self.updateMediaDisposable.set(nil)
-                disposables.add(fetchedMediaResource(mediaBox: context.account.postbox.mediaBox, userLocation: .peer(peerId), userContentType: .image, reference: .media(media: .message(message: MessageReference(editState.message), media: media), resource: resource)).start())
-                disposables.add(analyticsContext.preservingPresentation(context.account.postbox.mediaBox.resourceData(resource) |> filter { $0.complete } |> take(1) |> deliverOnMainQueue).start(next: { [weak self] resource in
-                    guard let self, self.chatInteraction.isCurrentMediaReplacement(replacement) else { return }
-                    guard let path = MediaBoxContent.temporaryCopy(path: resource.storagePath, fileName: "image.\(kMediaImageExt)") else {
-                        self.chatInteraction.failMediaReplacement(replacement, reason: .preparation)
-                        return
-                    }
-                    let url = URL(fileURLWithPath: path)
-                    let editResult = ChatNavigationHooks.shared.editImageObserved(context, url, editState.editedData, analyticsContext: analyticsContext, cancelled: { [weak self] in
-                        self?.chatInteraction.cancelMediaReplacement(replacement)
-                    }, dismissed: { [weak self] in
-                        self?.chatInteraction.discardMediaReplacement(replacement)
-                    })
-                    disposables.add(analyticsContext.preservingPresentation(editResult |> deliverOnMainQueue).start(next: { [weak self] (new, data) in
-                        guard let self, self.chatInteraction.isCurrentMediaReplacement(replacement) else { return }
-                        self.chatInteraction.update({$0.updatedInterfaceState({$0.updatedEditState({$0?.withUpdatedEditedData(data)})})})
-                        if new != url {
-                            self.updateMediaDisposable.set(analyticsContext.preservingPresentation(Sender.generateMedia(for: MediaSenderContainer(path: new.path, isFile: false), account: context.account, isSecretRelated: peerId.namespace == Namespaces.Peer.SecretChat) |> deliverOnMainQueue).start(next: { [weak self] media, _ in
-                                guard let self, self.chatInteraction.isCurrentMediaReplacement(replacement) else { return }
-                                self.chatInteraction.applyMediaReplacement(media, request: replacement)
-                            }))
-                        } else {
-                            self.chatInteraction.applyMediaReplacement(media, request: replacement)
-                        }
-                        
-                    }))
-                }))
-            } else {
-                self.chatInteraction.failMediaReplacement(replacement, reason: .preparation)
-            }
-        }
-        
-        
-        chatInteraction.requestMessageActionCallback = { [weak self] messageId, isGame, data in
-            if let strongSelf = self {
-                switch strongSelf.mode {
-                case .history, .thread, .customChatContents:
-                    if let contents = strongSelf.mode.customChatContents, contents.keyboardCallback(messageId: messageId, data: data?.data) {
-                        return
-                    }
-                    let applyResult:(MessageActionCallbackResult) -> Void = { [weak strongSelf] result in
-                        if let strongSelf = strongSelf {
-                            switch result {
-                            case .none:
-                                strongSelf.botCallbackAlertMessage.set(.single(("", false)))
-                            case let .toast(text):
-                                strongSelf.botCallbackAlertMessage.set(.single((text, false)))
-                            case let .alert(text):
-                                strongSelf.botCallbackAlertMessage.set(.single((text, true)))
-                            case let .url(url):
-                                if isGame {
-                                    ChatNavigationHooks.shared.openBrowserTab(context, .game(url: url, peerId: strongSelf.chatInteraction.peerId, messageId: messageId))
-                                } else {
-                                    LinkHooks.shared.openExternalLink(url, !(strongSelf.chatInteraction.peer?.isVerified ?? false))
-                                }
-                            }
-                        }
-                    }
-                    strongSelf.botCallbackAlertMessage.set(.single((L.chat.inlineRequestLoading, false)))
-                    strongSelf.messageActionCallbackDisposable.set((context.engine.messages.requestMessageActionCallback(messageId: messageId, isGame:isGame, password: nil, data: data?.data) |> deliverOnMainQueue).start(next: applyResult, error: { [weak strongSelf] error in
-                        
-                        strongSelf?.botCallbackAlertMessage.set(.single(("", false)))
-                        if let data = data, data.requiresPassword {
-                            var errorText: String? = nil
-                            var install2Fa = false
-                            switch error {
-                            case .invalidPassword:
-                                let password = InputPasswordController(context: context, title: L.bot.transferOwnershipPasswordTitle, desc: L.bot.transferOwnershipPasswordDesc, checker: { pwd in
-                                    return context.engine.messages.requestMessageActionCallback(messageId: messageId, isGame: isGame, password: pwd, data: data.data)
-                                        |> deliverOnMainQueue
-                                        |> beforeNext { result in
-                                            applyResult(result)
-                                        }
-                                        |> ignoreValues
-                                        |> `catch` { error -> Signal<Never, InputPasswordValueError> in
-                                            switch error {
-                                            case .generic:
-                                                return .fail(.generic)
-                                            case .invalidPassword:
-                                                return .fail(.wrong)
-                                            default:
-                                                return .fail(.generic)
-                                            }
-                                    } 
-                                })
-                                if let password {
-                                    showModal(with: password, for: context.window)
-                                }
-                            case .authSessionTooFresh:
-                                errorText = L.bot.transferOwnerErrorText
-                            case .twoStepAuthMissing:
-                                errorText = L.bot.transferOwnerErrorText
-                                install2Fa = true
-                            case .twoStepAuthTooFresh:
-                                errorText = L.bot.transferOwnerErrorText
-                            default:
-                                break
-                            }
-                            if let errorText = errorText {
-                                verifyAlert_button(for: context.window, header: L.bot.transferOwnerErrorTitle, information: errorText, ok: L.modal.ok, cancel: L.modal.cancel, option: install2Fa ? L.bot.transferOwnerErrorEnable2FA : nil, successHandler: { result in
-                                    switch result {
-                                    case .basic:
-                                        break
-                                    case .thrid:
-                                        let presentController: (ViewController, Bool, Bool) -> Void = { controller, isRoot, animated in
-                                            let navigation = context.bindings.rootNavigation()
-                                            if isRoot {
-                                                navigation.removeUntil(ChatController.self)
-                                            }
-                                            if !animated {
-                                                navigation.stackInsert(controller, at: navigation.stackCount)
-                                            } else {
-                                                navigation.push(controller)
-                                            }
-                                        }
-                                        LoomScreens.open("settings.twostep", context: context, native: ["presentController": presentController], presentation: .push)
-                                    }
-                                })
-                            }
-                        }
-                        
-                    }))
-                case .scheduled:
-                    break
-                case .pinned:
-                    break
-                case .customLink:
-                    break
-                case .preview:
-                    break
-                }
-                
-            }
-        }
-        
-        chatInteraction.updateSearchRequest = { [weak self] state in
-            self?.searchState.set(state)
-        }
-        
-        chatInteraction.setLocation = { [weak self] location in
-            self?.setLocation(location)
-        }
-        
-        chatInteraction.setLocationTag = { [weak self] tag in
-            guard let `self` = self else {
-                return
-            }
-            self.chatInteraction.update { current in
-                return current.updatedSearchMode(.init(inSearch: true, peer: current.searchMode.peer, query: current.searchMode.query, tag: tag == current.searchMode.tag ? nil : tag))
-            }
-            
-        }
-        
-        chatInteraction.revealFactCheck = { [weak self] messageId in
-            self?.updateState { current in
-                var current = current
-                if current.factCheck.contains(messageId) {
-                    current.factCheck.remove(messageId)
-                } else {
-                    current.factCheck.insert(messageId)
-                }
-                return current
-            }
-        }
-
-        chatInteraction.togglePollSolution = { [weak self] messageId in
-            self?.updateState { current in
-                var current = current
-                if current.solutionRevealed.contains(messageId) {
-                    current.solutionRevealed.remove(messageId)
-                } else {
-                    current.solutionRevealed.insert(messageId)
-                }
-                return current
-            }
-        }
-        
-        
-        chatInteraction.scrollToTheFirst = { [weak self] in
-            guard let strongSelf = self else {
-                return
-            }
-            strongSelf.cancelMessageFocus()
-            let requestId = strongSelf.messageFocusRequestId
-            let chatLocation = strongSelf.chatLocation
-            let locationTag = strongSelf.locationValue?.tag
-            
-            let scroll: ChatHistoryLocation = .Scroll(index: .lowerBound, anchorIndex: .lowerBound, sourceIndex: .lowerBound, scrollPosition: .up(true), count: 50, animated: true)
-            
-            let historyView = preloadedChatHistoryViewForLocation(scroll, context: context, chatLocation: chatLocation, chatLocationContextHolder: strongSelf.chatLocationContextHolder, tag: locationTag, additionalData: [])
-            
-            
-            let signal = historyView
-            |> mapToSignal { historyView -> Signal<(MessageIndex?, Bool), NoError> in
-                switch historyView {
-                case .Loading:
-                    return .single((nil, true))
-                case .HistoryView:
-                    return .single((nil, false))
-                }
-            }
-            |> take(until: { index in
-                return SignalTakeAction(passthrough: !index.1, complete: !index.1)
-            })
-
-            
-            strongSelf.chatInteraction.loadingMessage.set(.single(true) |> delay(0.2, queue: Queue.mainQueue()))
-            strongSelf.messageIndexDisposable.set(showModalProgress(signal: signal, for: context.window).start(next: { [weak strongSelf] _ in
-                guard let strongSelf, strongSelf.messageFocusRequestId == requestId,
-                      strongSelf.chatLocation == chatLocation, strongSelf.locationValue?.tag == locationTag else { return }
-                strongSelf.setLocation(scroll)
-            }, completed: { [weak strongSelf] in
-                guard let strongSelf, strongSelf.messageFocusRequestId == requestId else { return }
-                strongSelf.chatInteraction.loadingMessage.set(.single(false))
-            }))
-        }
-        
-        chatInteraction.openFocusedMedia = { [weak self] timemark in
-            if let focusTarget = self?.focusTarget {
-                self?.genericView.history.enumerateItems(with: { item in
-                    if let item = item as? ChatCompactMediaItem, let index = item.messages.firstIndex(where: { $0.id == focusTarget.messageId }) {
-                        item.openMedia(at: index)
-                        return false
-                    }
-                    return true
-                })
-            }
-        }
-        
-        chatInteraction.focusPinnedMessageId = { [weak self] messageId in
-            if let self, self.mode.customChatContents != nil {
-                self.customPinnedIndex.set(self.customPinnedIndexValue.modify { $0 + 1 })
-            }
-            self?.chatInteraction.focusMessageId(nil, .init(messageId: messageId, string: nil), .CenterActionEmpty { [weak self] _ in
-                self?.chatInteraction.update({$0.withUpdatedTempPinnedMaxId(messageId)})
-            })
-        }
-        
-        chatInteraction.toggleUnderMouseMessage = { [weak self] in
-            if let event = Control.currentInteractionEvent, let `self` = self {
-                let row = self.genericView.history.row(atWindowPoint: event.locationInWindow)
-                if row != -1 {
-                    let item = self.genericView.history.item(at: row)
-                    (item as? ChatHistoryMessageRow)?.toggleSelect()
-                }
-            }
-        }
-        
-        chatInteraction.runPremiumScreenEffect = { [weak self] message, mirror, isIncoming in
-            guard let strongSelf = self else {
-                return
-            }
-            let messageId = message.id
-            if strongSelf.isOnScreen {
-                strongSelf.emojiEffects.addPremiumEffect(mirror: mirror, isIncoming: isIncoming, messageId: messageId, viewFrame: context.window.bounds, for: context.window.contentView!)
-            }
-        }
-        chatInteraction.runEmojiScreenEffect = { [weak self] emoji, message, mirror, isIncoming in
-            guard let strongSelf = self else {
-                return
-            }
-            let messageId = message.id
-            if strongSelf.isOnScreen {
-                strongSelf.emojiEffects.addAnimation(emoji.fixed, index: nil, mirror: mirror, isIncoming: isIncoming, messageId: messageId, animationSize: NSMakeSize(350, 350), viewFrame: context.window.bounds, for: context.window.contentView!)
-            }
-        }
-        
-        chatInteraction.runReactionEffect = { [weak self] value, messageId, isLarge in
-            guard let strongSelf = self else {
-                return
-            }
-            if strongSelf.isOnScreen {
-                strongSelf.emojiEffects.addReactionAnimation(value, index: nil, messageId: messageId, animationSize: NSMakeSize(80, 80), isLarge: isLarge, viewFrame: context.window.bounds, for: context.window.contentView!)
-            }
-        }
-        
-        chatInteraction.toggleSendAs = { updatedPeerId in
-            _ = context.engine.peers.updatePeerSendAsPeer(peerId: peerId, sendAs: updatedPeerId).start()
-        }
-        
-        chatInteraction.focusMessageId = { [weak self] fromId, focusTarget, state in
-
-            if let strongSelf = self {
-                strongSelf.cancelMessageFocus()
-                let requestId = strongSelf.messageFocusRequestId
-                let chatLocation = strongSelf.chatLocation
-                let locationTag = strongSelf.locationValue?.tag
-
-                if strongSelf.mode.customChatContents != nil, strongSelf.messageInCurrentHistoryView(focusTarget.messageId) != nil {
-                    let table = strongSelf.genericView.history
-                    for index in 0 ..< table.count {
-                        if let item = table.item(at: index) as? ChatHistoryMessageRow, item.message?.id == focusTarget.messageId {
-                            table.scroll(to: .center(id: item.stableId, innerId: nil, animated: true, focus: .init(focus: true), inset: 0), inset: NSEdgeInsets(), toVisible: true)
-                            return
-                        }
-                    }
-                }
-                let isExternal = focusTarget.messageId.peerId != strongSelf.chatInteraction.peerId && (strongSelf.mode.customChatContents == nil || strongSelf.messageInCurrentHistoryView(focusTarget.messageId) == nil)
-                if isExternal, strongSelf.mode.customChatContents?.focusExternalMessage(focusTarget.messageId) == true {
-                    return
-                }
-                if isExternal {
-                    let peer = context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: focusTarget.messageId.peerId)) |> deliverOnMainQueue
-                    strongSelf.focusMessageDisposable.set(peer.start(next: { [weak strongSelf] value in
-                        guard let strongSelf, strongSelf.messageFocusRequestId == requestId else {
-                            return
-                        }
-                        let accept: Bool
-                        if let value = value {
-                            switch value {
-                            case let .channel(channel):
-                                accept = channel.participationStatus == .member || value.addressName != nil
-                            case let .legacyGroup(group):
-                                accept = group.membership == .Member || value.addressName != nil
-                            default:
-                                accept = false
-                            }
-
-                        } else {
-                            accept = false
-                        }
-                        if accept {
-                            strongSelf.navigationController?.push(ChatAdditionController(context: context, chatLocation: .peer(focusTarget.messageId.peerId), focusTarget: focusTarget))
-                        } else {
-                            let text: String
-                            if let peer = value {
-                                if peer._asPeer().isChannel {
-                                    text = L.chat.toastQuoteChatUnavailbalePrivateChannel
-                                } else if peer._asPeer().isGroup || peer._asPeer().isSupergroup {
-                                    text = L.chat.toastQuoteChatUnavailbalePrivateGroup
-                                } else {
-                                    text = L.chat.toastQuoteChatUnavailbalePrivateChat
-                                }
-                            } else {
-                                text = L.chat.toastQuoteChatUnavailbalePrivateChat
-                            }
-                            showModalText(for: context.window, text: text)
-                        }
-                    }))
-                    return
-                }
-
-                switch strongSelf.mode {
-                case .history, .thread, .customChatContents:
-                    var fromIndex: MessageIndex?
-                    let innerId: AnyHashable?
-
-                    if let fromId = fromId, let message = strongSelf.messageInCurrentHistoryView(fromId) {
-                        fromIndex = MessageIndex(message)
-                    } else {
-                        if let message = strongSelf.anchorMessageInCurrentHistoryView() {
-                            fromIndex = MessageIndex(message)
-                        }
-                    }
-                    if let pollOptionData = focusTarget.pollOptionId {
-                        innerId = pollOptionData
-                    } else if let fromId = fromId, let message = strongSelf.messageInCurrentHistoryView(fromId) {
-                        switch message.replyAttribute?.innerSubject {
-                        case let .todoItem(id):
-                            innerId = id
-                        case let .pollOption(data):
-                            innerId = data
-                        case nil:
-                            innerId = nil
-                        }
-                    } else {
-                        innerId = nil
-                    }
-                    let historyView = preloadedChatHistoryViewForLocation(.InitialSearch(location: .id(focusTarget.messageId, focusTarget.string, focusTarget.range), count: strongSelf.requestCount), context: context, chatLocation: chatLocation, chatLocationContextHolder: strongSelf.chatLocationContextHolder, tag: locationTag, additionalData: [])
-
-
-                    let signal = historyView
-                        |> mapToSignal { historyView -> Signal<(Message?, Bool), NoError> in
-                            switch historyView {
-                            case .Loading:
-                                return .single((nil, true))
-                            case let .HistoryView(view, _, _, _):
-                                for entry in view.entries {
-                                    if entry.message.id == focusTarget.messageId {
-                                        return .single((entry.message, false))
-                                    }
-                                }
-                                return .single((nil, false))
-                            }
-                        } |> take(until: { index in
-                            return SignalTakeAction(passthrough: index.0 != nil, complete: !index.1)
-                        }) |> map { $0.0 }
-
-                    strongSelf.chatInteraction.loadingMessage.set(.single(true) |> delay(0.2, queue: Queue.mainQueue()))
-                    strongSelf.messageIndexDisposable.set(showModalProgress(signal: signal, for: context.window).start(next: { [weak strongSelf] message in
-                        guard let strongSelf, strongSelf.messageFocusRequestId == requestId,
-                              strongSelf.chatLocation == chatLocation, strongSelf.locationValue?.tag == locationTag else {
-                            return
-                        }
-                        strongSelf.chatInteraction.loadingMessage.set(.single(false))
-                        if let message, strongSelf.chatInteraction.hiddenChatsFloor.map({ HiddenChatsContext.context(for: context.account).isVisibleWithoutHistory(message, floor: $0) }) ?? true {
-                            if let fromId {
-                                strongSelf.historyState = strongSelf.historyState.withAddingReply(fromId)
-                            }
-                            let toIndex = MessageIndex(message)
-                            let fromIndex = fromIndex ?? toIndex
-                            let locationId = strongSelf.takeNextHistoryLocationId()
-                            let requestCount = strongSelf.requestCount
-                            let scroll = state
-                                .swap(to: ChatHistoryEntryId.message(message)).text(string: focusTarget.string, range: focusTarget.range, innerId: innerId)
-                                .focus(action: { [weak strongSelf] view in
-                                    guard let strongSelf, strongSelf.messageFocusRequestId == requestId,
-                                          strongSelf.chatLocation == chatLocation, strongSelf.locationValue?.tag == locationTag else {
-                                        return
-                                    }
-                                    if strongSelf.locationValue?.id == locationId {
-                                        let content: ChatHistoryLocation = .Scroll(index: .message(toIndex), anchorIndex: .message(toIndex), sourceIndex: .message(fromIndex), scrollPosition: .none(nil), count: requestCount, animated: state.animated)
-                                        strongSelf.setLocation(content)
-                                    }
-                                    state.action?(view)
-                                })
-                            let content: ChatHistoryLocation = .Scroll(index: .message(toIndex), anchorIndex: .message(toIndex), sourceIndex: .message(fromIndex), scrollPosition: scroll, count: requestCount, animated: state.animated)
-                            strongSelf.setLocation(.init(content: content, chatLocation: chatLocation, tag: locationTag, id: locationId))
-                        }
-                    }, completed: { [weak strongSelf] in
-                        guard let strongSelf, strongSelf.messageFocusRequestId == requestId else {
-                            return
-                        }
-                        strongSelf.chatInteraction.loadingMessage.set(.single(false))
-                    }))
-                case .scheduled:
-                    strongSelf.navigationController?.back()
-                    (strongSelf.navigationController?.controller as? ChatController)?.chatInteraction.focusMessageId(fromId, focusTarget, state)
-                case .pinned:
-                    break
-                case .customLink:
-                    break
-                case .preview:
-                    break
-                }
-            }
-
-        }
-
-        chatInteraction.vote = { [weak self] messageId, opaqueIdentifiers, submit in
-            guard let `self` = self else {return}
-            
-            self.updateState { state in
-                var state = state
-                var data = state.pollAnswers
-                data[messageId] = ChatPollStateData(identifiers: opaqueIdentifiers, isLoading: submit && !opaqueIdentifiers.isEmpty)
-                state.pollAnswers = data
-                return state
-            }
-            
-            let signal:Signal<TelegramMediaPoll?, RequestMessageSelectPollOptionError>
-
-            if submit {
-                if opaqueIdentifiers.isEmpty {
-                    signal = showModalProgress(signal: (context.engine.messages.requestMessageSelectPollOption(messageId: messageId, opaqueIdentifiers: []) |> deliverOnMainQueue), for: context.window)
-                } else {
-                    signal = (context.engine.messages.requestMessageSelectPollOption(messageId: messageId, opaqueIdentifiers: opaqueIdentifiers) |> deliverOnMainQueue)
-                }
-                
-                self.selectMessagePollOptionDisposables.set(signal.start(next: { [weak self] poll in
-                    if let poll = poll {
-                        self?.updateState { state in
-                            var state = state
-                            var data = state.pollAnswers
-                            data.removeValue(forKey: messageId)
-                            state.pollAnswers = data
-                            return state
-                        }
-                        var once: Bool = true
-                        self?.afterNextTransaction = { [weak self] in
-                            if let tableView = self?.genericView.history, once {
-                                tableView.enumerateItems(with: { item -> Bool in
-                                    if let item = item as? ChatHistoryMessageRow, let message = item.message, message.id == messageId, let `self` = self {
-                                        
-                                        let entry = item.entry.withUpdatedMessageMedia(poll)
-                                        let size = self.atomicSize.with { $0 }
-                                        let updatedItem: HostedRowItem = ChatLoomHistoryItems.item(size, entry: entry, interaction: self.chatInteraction, presentation: theme, channelCommentButton: item.historyChannelCommentButton)
-
-                                        _ = updatedItem.makeSize(size.width, oldWidth: 0)
-
-                                        tableView.merge(with: .init(deleted: [], inserted: [], updated: [(item.index, updatedItem)], animated: true))
-                                        
-                                        delay(0.25, closure: { [weak self] in
-                                            if let location = self?._locationValue.with({$0}) {
-                                                self?.setLocation(location)
-                                            }
-                                        })
-                                        
-                                        if let message = entry.message {
-                                            ChatPollVoteFeedback.give(message, interaction: self.chatInteraction)
-                                        }
-                                        return false
-                                    }
-                                    return true
-                                })
-                                once = false
-                            }
-                        }
-                        
-                        if opaqueIdentifiers.isEmpty {
-                            self?.afterNextTransaction?()
-                        }
-                    }
-
-                }, error: { [weak self] error in
-                    switch error {
-                    case .generic:
-                        let restrictionSignal = context.account.postbox.transaction { transaction -> String? in
-                            guard let message = transaction.getMessage(messageId) else {
-                                return nil
-                            }
-                            guard let poll = message.anyMedia as? TelegramMediaPoll else {
-                                return nil
-                            }
-                            return pollVoteRestrictionText(poll: poll, chatPeer: message.peers[message.id.peerId])
-                        } |> deliverOnMainQueue
-                        _ = restrictionSignal.start(next: { text in
-                            if let text {
-                                showModalText(for: context.window, text: text)
-                            } else {
-                                alert(for: context.window, info: L.unscoped.unknownError)
-                            }
-                        })
-                    case .restrictedToSubscribers:
-                        let restrictionSignal = context.account.postbox.transaction { transaction -> String? in
-                            guard let message = transaction.getMessage(messageId) else {
-                                return nil
-                            }
-                            guard let poll = message.anyMedia as? TelegramMediaPoll else {
-                                return nil
-                            }
-                            return pollVoteRestrictionText(poll: poll, chatPeer: message.peers[message.id.peerId])
-                        } |> deliverOnMainQueue
-                        _ = restrictionSignal.start(next: { text in
-                            if let text {
-                                showModalText(for: context.window, text: text)
-                            } else {
-                                alert(for: context.window, info: L.unscoped.unknownError)
-                            }
-                        })
-                    }
-                    self?.updateState { state in
-                        var state = state
-                        var data = state.pollAnswers
-                        data.removeValue(forKey: messageId)
-                        state.pollAnswers = data
-                        return state
-                    }
-
-                }), forKey: messageId)
-            }
-            
-        }
-        chatInteraction.closePoll = { [weak self] messageId in
-            guard let `self` = self else {return}
-            self.selectMessagePollOptionDisposables.set(context.engine.messages.requestClosePoll(messageId: messageId).start(), forKey: messageId)
-        }
-
-        chatInteraction.addPollOption = { [weak self] messageId, pollOption in
-            guard let `self` = self else { return }
-            self.selectMessagePollOptionDisposables.set(context.engine.messages.addPollOption(messageId: messageId, text: pollOption.text, entities: pollOption.entities, mediaReference: pollOption.media.flatMap( { AnyMediaReference.standalone(media:$0) })).start(), forKey: messageId)
-        }
-
-        chatInteraction.deletePollOption = { [weak self] messageId, opaqueIdentifier in
-            guard let `self` = self else { return }
-            self.selectMessagePollOptionDisposables.set(context.engine.messages.deletePollOption(messageId: messageId, opaqueIdentifier: opaqueIdentifier).start(), forKey: messageId)
-        }
-
-        chatInteraction.revealMedia = { [weak self] message in
-            
-            if message.isSensitiveContent(platform: "ios", contentSettings: context.contentSettings) {
-                
-                if !context.contentConfig.sensitiveContentEnabled, context.contentConfig.canAdjustSensitiveContent {
-                    let need_verification = context.appConfiguration.getBoolValue("need_age_video_verification", orElse: false)
-                    
-                    if need_verification {
-                        LoomScreens.open(
-                            "account.verifyage",
-                            context: context,
-                            state: ["country": .string(context.appConfiguration.getStringValue("verify_age_country", orElse: ""))],
-                            presentation: .modal
-                        )
-                        return
-                    }
-                }
-                if context.contentConfig.sensitiveContentEnabled {
-                    self?.updateState { current in
-                        var current = current
-                        current.mediaRevealed.insert(message.id)
-                        return current
-                    }
-                } else {
-                    verifyAlert(for: context.window, header: L.chat.sensitiveContent, information: L.chat.sensitiveContentConfirm, ok: L.chat.sensitiveContentConfirmOk, option: context.contentConfig.canAdjustSensitiveContent ? L.chat.sensitiveContentConfirmThird : nil, optionIsSelected: false, successHandler: { result in
-                        self?.updateState { current in
-                            var current = current
-                            current.mediaRevealed.insert(message.id)
-                            return current
-                        }
-                        if result == .thrid {
-                            let _ = updateRemoteContentSettingsConfiguration(postbox: context.account.postbox, network: context.account.network, sensitiveContentEnabled: true).start()
-                            let messages = self?.historyView?.originalView?.entries.compactMap { $0.message } ?? []
-                            self?.updateState { current in
-                                var current = current
-                                for message in messages {
-                                    current.mediaRevealed.insert(message.id)
-                                }
-                                return current
-                            }
-                        }
-                    })
-                }
-            } else {
-                self?.updateState { current in
-                    var current = current
-                    current.mediaRevealed.insert(message.id)
-                    return current
-                }
-            }
-            
-        }
-        chatInteraction.openStories = { [weak self] f, setProgress in
-            let state = self?.uiState.with ({ $0.storyState })
-            if let _ = state {
-                ChatUIHooks.shared.showStoriesObserved(context, false, .init(peerId: peerId, id: nil, messageId: nil, takeControl: f, setProgress: setProgress), true, analyticsContext: captureStoryOrigin(nil, peerId))
-            }
-        }
-        
-        chatInteraction.toggleTranslate = { [weak self] in
-            let enabled = self?.uiState.with { $0.translate?.translate } == true
-            if !context.isPremium && !enabled {
-                prem(with: PremiumBoardingController(context: context, source: .translations, openFeatures: true), for: context.window)
-            } else {
-                if !enabled {
-                    Analytics.shared.send(AnalyticsEvents.chatMessageTranslate())
-                }
-                self?.liveTranslate?.toggleTranslate()
-            }
-            self?.genericView.history.notifyScrollHandlers()
-        }
-        chatInteraction.hideTranslation = { [weak self] in
-            guard let self else { return }
-            _ = context.engine.messages.togglePeerMessagesTranslationHidden(peerId: self.chatInteraction.peerId, hidden: true).startStandalone()
-
-            let peer = self.chatInteraction.peer
-            let text: String
-            if peer?.isChannel == true {
-                text = L.chat.translateMenuHideChannelTooltip
-            } else if peer?.isGroup == true || peer?.isSupergroup == true {
-                text = L.chat.translateMenuHideGroupTooltip
-            } else if peer?.isBot == true {
-                text = L.chat.translateMenuHideBotTooltip
-            } else {
-                text = L.chat.translateMenuHideUserTooltip
-            }
-            showModalText(for: context.window, text: text)
-        }
-        chatInteraction.doNotTranslate = { code in
-            _ = updateBaseAppSettingsInteractively(accountManager: context.sharedContext.accountManager, { settings in
-                var current = settings.doNotTranslate
-                if !current.contains(code) {
-                    current.insert(code)
-                }
-                return settings.withUpdatedDoNotTranslate(current)
-            }).start()
-        }
-        
-        chatInteraction.sendMedia = { [weak self] media in
-            self?.chatInteraction.sendMediaWithJourney?(media, nil, nil)
-        }
-        let sendMediaWithAnalytics: ([MediaSenderContainer], AnalyticsMediaJourney?, AnalyticsContext?, AnalyticsRecordingRequest?) -> Void = { [weak self] media, journey, analyticsContext, recordingRequest in
-            let analyticsContext = (self?.chatInteraction.captureAnalyticsContext(inherited: analyticsContext ?? Analytics.shared.unresolvedContext()) ?? Analytics.shared.unresolvedContext()).restricting(peerId: peerId)
-            journey?.restrict(to: analyticsContext)
-            recordingRequest?.restrict(to: analyticsContext)
-            let analyticsPresentation = analyticsContext.beginPresentation()
-            defer { analyticsPresentation.end() }
-            if customChatContents != nil { recordingRequest?.end() }
-            if customChatContents != nil {
-                journey?.discard()
-            }
-            if media.isEmpty {
-                recordingRequest?.fail(.preparation)
-                journey?.fail(.emptySelection)
-                self?.chatInteraction.voiceSendFlight?.cancel()
-                return
-            }
-            if let strongSelf = self, let peer = strongSelf.chatInteraction.peer {
-                let currentSendAsPeerId = strongSelf.chatInteraction.presentation.currentSendAsPeerId
-                switch strongSelf.mode {
-                case .scheduled:
-                    journey?.step(.openSchedule)
-                    recordingRequest?.step(.openSchedule)
-                    strongSelf.chatInteraction.voiceSendFlight?.cancel()
-                    FeatureNavigationAppActions.selectDateObserved(strongSelf.context, strongSelf.context.window, nil, nil, .schedule(peer.id), analyticsContext: analyticsContext, selectedAt: { [weak strongSelf] date, repeatPeriod in
-                        if let strongSelf = strongSelf {
-                            let destination = makePeerId()
-                            let analyticsContext = strongSelf.chatInteraction.captureAnalyticsContext(inherited: analyticsContext).restricting(peerId: destination)
-                            journey?.restrict(to: analyticsContext)
-                            recordingRequest?.restrict(to: analyticsContext)
-                            let analyticsPresentation = analyticsContext.beginPresentation()
-                            defer { analyticsPresentation.end() }
-                            let submission = journey?.beginSubmission(parts: 1, via: .direct, scheduled: true, silent: false)
-                            let resultGroup = submission?.group(part: 0, count: 1)
-                            let recordingSubmission = recordingRequest?.commit(scheduled: true)
-                            let _ = analyticsContext.preservingPresentation(Sender.enqueue(media: media, context: context, peerId: destination, replyId: takeReplyId(), threadId: threadId64(), atDate: date, repeatPeriod: repeatPeriod, sendAsPeerId: currentSendAsPeerId, customChatContents: customChatContents, sendPaidMessageStars: takePaidMessageStars()) |> deliverOnMainQueue).start(next: { ids in
-                                recordingSubmission?.complete {
-                                    guard media.count == 1, ids.count == 1 else { return nil }
-                                    return ids[0] != nil
-                                }
-                                resultGroup?.complete(index: 0, buildResult: {
-                                    guard ids.count == media.count else { return nil }
-                                    return chatAnalyticsEnqueueResult(ids)
-                                })
-                            }, completed: {
-                                recordingSubmission?.end()
-                                resultGroup?.end()
-                                scrollAfterSend()
-                            })
-                            strongSelf.nextTransaction.set(handler: afterSentTransition)
-                        } else {
-                            journey?.discard()
-                            recordingRequest?.end()
-                        }
-                    }, cancelled: { [weak strongSelf] in
-                        let analyticsContext = strongSelf?.chatInteraction.captureAnalyticsContext(inherited: analyticsContext) ?? Analytics.shared.unresolvedContext()
-                        journey?.restrict(to: analyticsContext)
-                        recordingRequest?.restrict(to: analyticsContext)
-                        let analyticsPresentation = analyticsContext.beginPresentation()
-                        defer { analyticsPresentation.end() }
-                        journey?.step(.cancelSchedule)
-                        journey?.cancel()
-                        recordingRequest?.step(.cancelSchedule)
-                        recordingRequest?.cancel()
-                    }, dismissed: {
-                        journey?.discard()
-                        recordingRequest?.end()
-                    })
-                case .history, .thread, .customChatContents:
-                    let submission = journey?.beginSubmission(parts: 1, via: .direct, scheduled: false, silent: false)
-                    let resultGroup = submission?.group(part: 0, count: 1)
-                    let recordingSubmission = recordingRequest?.commit(scheduled: false)
-                    let _ = analyticsContext.preservingPresentation(Sender.enqueue(media: media, context: context, peerId: peerId, replyId: takeReplyId(), threadId: threadId64(), sendAsPeerId: currentSendAsPeerId, customChatContents: customChatContents, sendPaidMessageStars: takePaidMessageStars()) |> deliverOnMainQueue).start(next: { ids in
-                        recordingSubmission?.complete {
-                            guard media.count == 1, ids.count == 1 else { return nil }
-                            return ids[0] != nil
-                        }
-                        resultGroup?.complete(index: 0, buildResult: {
-                            guard ids.count == media.count else { return nil }
-                            return chatAnalyticsEnqueueResult(ids)
-                        })
-                    }, completed: {
-                        recordingSubmission?.end()
-                        resultGroup?.end()
-                        scrollAfterSend()
-                    })
-                    strongSelf.nextTransaction.set(handler: afterSentTransition)
-                case .pinned, .customLink, .preview:
-                    journey?.discard()
-                    recordingRequest?.end()
-                }
-            } else {
-                journey?.discard()
-                recordingRequest?.end()
-            }
-        }
-        chatInteraction.sendMediaWithJourney = { media, journey, analyticsContext in
-            sendMediaWithAnalytics(media, journey, analyticsContext, nil)
-        }
-        chatInteraction.sendRecordingMediaWithAnalytics = { media, analyticsContext, request in
-            sendMediaWithAnalytics(media, nil, analyticsContext, request)
-        }
-        
-        chatInteraction.attachFile = { [weak self] asMedia in
-            let analyticsContext = self?.chatInteraction.captureAnalyticsContext()
-            if let `self` = self, let window = self.window {
-                let journey = self.chatInteraction.makeMediaAnalyticsJourney(context: analyticsContext, entry: .attachFile, mode: asMedia ? .media : .file, source: self.analyticsScreen)
-                let selectionAction = self.chatInteraction.captureDeferredSendAction()
-                if let slowMode = self.chatInteraction.presentation.slowMode, let errorText = slowMode.errorText {
-                    journey?.fail(.slowMode)
-                    tooltip(for: self.genericView.inputView.attachMorphSource ?? self.genericView.inputView, text: errorText)
-                    if let last = slowMode.sendingIds.last {
-                        self.chatInteraction.focusMessageId(nil, .init(messageId: last, string: nil), .CenterEmpty)
-                    }
-                } else if let peer = self.chatInteraction.peer {
-                    
-                    let canSend = peer.canSendMessage(self.mode.isThreadMode, threadData: self.chatInteraction.presentation.threadInfo, cachedData: self.chatInteraction.presentation.cachedData)
-
-                    
-                    if canSend {
-                        filePanel(allowMultiple: true, canChooseDirectories: true, for: window, analyticsContext: analyticsContext, cancelled: {
-                            guard selectionAction.takeIfCurrent(onInvalidated: { journey?.discard() }) else { return }
-                            journey?.cancel()
-                        }, completion: { [weak self] result in
-                            guard let self else {
-                                journey?.discard()
-                                return
-                            }
-                            guard selectionAction.takeIfCurrent(onInvalidated: { journey?.discard() }) else { return }
-                            if let result = result {
-                                guard !result.isEmpty else {
-                                    journey?.fail(.emptySelection)
-                                    return
-                                }
-                                
-                                let previous = result.count
-                                var exceedSize: Int64?
-                                var rejectedForSize = false
-                                let result = result.filter { path -> Bool in
-                                    if let size = fileSize(path) {
-                                        let exceed = fileSizeLimitExceed(context: context, fileSize: size)
-                                        if !exceed { rejectedForSize = true }
-                                        if exceed {
-                                            exceedSize = size
-                                        }
-                                        return exceed
-                                    }
-                                    return false
-                                }
-                                
-                                let afterSizeCheck = result.count
-                                if afterSizeCheck > 0 && afterSizeCheck < previous {
-                                    journey?.blocked(rejectedForSize ? .sizeLimit : .fileUnavailable)
-                                }
-                                
-                                if afterSizeCheck == 0 && previous != afterSizeCheck {
-                                    journey?.fail(rejectedForSize ? .sizeLimit : .fileUnavailable)
-                                    showFileLimit(context: context, fileSize: exceedSize)
-                                } else {
-                                    self.chatInteraction.showPreviewSender(result.map{URL(fileURLWithPath: $0)}, asMedia, nil, analyticsContext: analyticsContext, journey: journey)
-                                }
-                                
-                            } else {
-                                journey?.discard()
-                            }
-                        })
-                    } else {
-                        journey?.fail(.permission)
-                    }
-                }
-            }
-            
-        }
-        chatInteraction.attachPhotoOrVideo = { [weak self] type in
-            let analyticsContext = self?.chatInteraction.captureAnalyticsContext()
-            if let `self` = self, let window = self.window {
-                let journey = self.chatInteraction.makeMediaAnalyticsJourney(context: analyticsContext, entry: .attachPhotoVideo, mode: .media, source: self.analyticsScreen)
-                let selectionAction = self.chatInteraction.captureDeferredSendAction()
-                if let slowMode = self.chatInteraction.presentation.slowMode, let errorText = slowMode.errorText {
-                    journey?.fail(.slowMode)
-                    tooltip(for: self.genericView.inputView.attachMorphSource ?? self.genericView.inputView, text: errorText)
-                    if let last = slowMode.sendingIds.last {
-                        self.chatInteraction.focusMessageId(nil, .init(messageId: last, string: nil), .CenterEmpty)
-                    }
-                } else {
-                    var exts:[String]? = nil
-                    if let type = type {
-                        switch type {
-                        case .photo:
-                            exts = photoExts
-                        case .video:
-                            exts = videoExts
-                        }
-                    }
-                                        
-                    filePanel(with: exts, allowMultiple: true, canChooseDirectories: true, for: window, analyticsContext: analyticsContext, cancelled: {
-                        guard selectionAction.takeIfCurrent(onInvalidated: { journey?.discard() }) else { return }
-                        journey?.cancel()
-                    }, completion: { [weak self] result in
-                        guard let self else {
-                            journey?.discard()
-                            return
-                        }
-                        guard selectionAction.takeIfCurrent(onInvalidated: { journey?.discard() }) else { return }
-                        if let result = result {
-                            guard !result.isEmpty else {
-                                journey?.fail(.emptySelection)
-                                return
-                            }
-                            let previous = result.count
-                            
-                            var exceedSize: Int64?
-                            var rejectedForSize = false
-                            let result = result.filter { path -> Bool in
-                                if let size = fileSize(path) {
-                                    let exceed = fileSizeLimitExceed(context: context, fileSize: size)
-                                    if !exceed { rejectedForSize = true }
-                                    if exceed {
-                                        exceedSize = size
-                                    }
-                                    return exceed
-                                }
-                                return false
-                            }
-                            
-                            let afterSizeCheck = result.count
-                            if afterSizeCheck > 0 && afterSizeCheck < previous {
-                                journey?.blocked(rejectedForSize ? .sizeLimit : .fileUnavailable)
-                            }
-                            
-                            if afterSizeCheck == 0 && previous != afterSizeCheck {
-                                journey?.fail(rejectedForSize ? .sizeLimit : .fileUnavailable)
-                                showFileLimit(context: context, fileSize: exceedSize)
-                            } else {
-                                self.chatInteraction.showPreviewSender(result.map{URL(fileURLWithPath: $0)}, true, nil, analyticsContext: analyticsContext, journey: journey)
-                            }
-                        } else {
-                            journey?.discard()
-                        }
-                    })
-                }
-            }
-        }
-        chatInteraction.attachPicture = { [weak self] in
-            let analyticsContext = self?.chatInteraction.captureAnalyticsContext()
-            guard let `self` = self else {return}
-            if let window = self.window {
-                let journey = self.chatInteraction.makeMediaAnalyticsJourney(context: analyticsContext, entry: .imagePicker, mode: .media, source: self.analyticsScreen)
-                let selectionAction = self.chatInteraction.captureDeferredSendAction()
-                pickImage(for: window, analyticsContext: analyticsContext, completion: { [weak self] image in
-                    guard let self else {
-                        journey?.discard()
-                        return
-                    }
-                    guard selectionAction.takeIfCurrent(onInvalidated: { journey?.discard() }) else { return }
-                    if let image = image {
-                        journey?.preparing()
-                        let preparedAction = self.chatInteraction.captureDeferredSendAction()
-                        let signal = putToTemp(image: image) |> deliverOnMainQueue
-                        _ = (analyticsContext ?? Analytics.shared.unresolvedContext()).preservingPresentation(signal).start(next: { [weak self] path in
-                            guard let self else {
-                                journey?.discard()
-                                return
-                            }
-                            guard preparedAction.takeIfCurrent(onInvalidated: { journey?.discard() }) else { return }
-                            self.chatInteraction.showPreviewSender([URL(fileURLWithPath: path)], true, nil, analyticsContext: analyticsContext, journey: journey)
-                        })
-                    } else {
-                        journey?.discard()
-                    }
-                })
-            }
-        }
-        chatInteraction.attachLocation = { [weak self] morphSource in
-            guard let `self` = self else {return}
-            ChatNavigationHooks.shared.showLocationPicker(self.chatInteraction, context.window, morphSource)
-        }
-        chatInteraction.attachAudio = { [weak self] morphSource in
-            guard let `self` = self else { return }
-            guard let modal = ChatUIHooks.shared.makeSendAudioModal(context, self.chatInteraction) else { return }
-            showModal(with: modal, for: context.window, morphSource: morphSource)
-        }
-        
-        let sendAppFileWithAnalytics: (TelegramMediaFile, Bool, String?, Bool, ItemCollectionId?, ChatTextInputState?, ChatInteraction.Schedule?, AnalyticsContext?, AnalyticsStickerSendRequest?) -> Void = { [weak self] file, silent, query, schedule, collectionId, caption, preSchedule, inheritedContext, stickerRequest in
-            let inherited = inheritedContext ?? self?.chatInteraction.captureAnalyticsContext() ?? Analytics.shared.unresolvedContext()
-            let analyticsContext = (self?.chatInteraction.captureAnalyticsContext(inherited: inherited) ?? Analytics.shared.unresolvedContext()).restricting(peerId: makePeerId())
-            let analyticsPresentation = analyticsContext.beginPresentation()
-            defer { analyticsPresentation.end() }
-            stickerRequest?.restrict(to: analyticsContext)
-            if customChatContents != nil || analyticsContext.scope == nil || caption != nil {
-                stickerRequest?.end()
-            }
-            guard let strongSelf = self, let peer = strongSelf.chatInteraction.peer else {
-                stickerRequest?.end()
-                return
-            }
-            if peer.canSendMessage(strongSelf.mode.isThreadMode, media: file, threadData: strongSelf.chatInteraction.presentation.threadInfo, cachedData: strongSelf.chatInteraction.presentation.cachedData) {
-
-                let invoke:()->Void = { [strongSelf] in
-                    let origin = strongSelf.chatInteraction.captureAnalyticsContext(inherited: analyticsContext).restricting(peerId: makePeerId())
-                    let presentation = origin.beginPresentation()
-                    defer { presentation.end() }
-                    stickerRequest?.restrict(to: origin)
-                    func apply(_ controller: ChatController, atDate: Date?, repeatPeriod: Int32?) {
-                        let replyId = takeReplyId()
-                        _ = controller.nextTransaction.execute()
-                        let hasFwd = !controller.chatInteraction.presentation.interfaceState.forwardMessageIds.isEmpty
-                        let resultContext = controller.chatInteraction.captureAnalyticsContext(inherited: origin).restricting(peerId: makePeerId())
-                        let presentation = resultContext.beginPresentation()
-                        defer { presentation.end() }
-                        stickerRequest?.restrict(to: resultContext)
-                        let sendObservation = controller.makeMessageSendObservation(chatAnalyticsMessageKind(file), analyticsContext: resultContext, scheduled: atDate != nil, silent: silent)
-                        let observedResult: (Int, [MessageId?]) -> Void = { expectedCount, ids in
-                            sendObservation?.complete(expectedCount: expectedCount, resultCount: ids.count, acceptedCount: ids.compactMap { $0 }.count)
-                        }
-                        if resultContext.scope == nil { stickerRequest?.end() }
-                        let stickerSubmission = stickerRequest?.commit(scheduled: atDate != nil, silent: silent)
-                        let completed: () -> Void = {
-                            stickerSubmission?.end()
-                            scrollAfterSend()
-                        }
-                        if let caption = caption {
-                            let _ = resultContext.preservingPresentation(Sender.enqueue(media: [file], caption: caption, context: context, peerId: makePeerId(), replyId: replyId, threadId: threadId64(), silent: silent, atDate: atDate, repeatPeriod: repeatPeriod, query: query, collectionId: collectionId, customChatContents: customChatContents, sendPaidMessageStars: takePaidMessageStars(), observedResult: observedResult) |> deliverOnMainQueue).start(completed: completed)
-                        } else {
-                            let _ = resultContext.preservingPresentation(Sender.enqueue(media: file, context: context, peerId: makePeerId(), replyId: replyId, threadId: threadId64(), silent: silent, atDate: atDate, repeatPeriod: repeatPeriod, query: query, collectionId: collectionId, customChatContents: customChatContents, sendPaidMessageStars: takePaidMessageStars(), observedResult: observedResult) |> deliverOnMainQueue).start(next: { ids in
-                                stickerSubmission?.complete {
-                                    guard ids.count == 1 else { return nil }
-                                    return ids[0] != nil ? .accepted : .terminalFailure(.enqueueRejected)
-                                }
-                            }, completed: completed)
-                        }
-                        let afterSent: () -> Void = {
-                            let presentation = resultContext.beginPresentation()
-                            defer { presentation.end() }
-                            if hasFwd {
-                                DispatchQueue.main.async {
-                                    let presentation = resultContext.beginPresentation()
-                                    defer { presentation.end() }
-                                    self?.chatInteraction.sendMessage(false, nil, self?.chatInteraction.presentation.messageEffect)
-                                }
-                            } else {
-                                _afterSentTransition(false)
-                            }
-                        }
-                        if atDate != nil {
-                            afterSent()
-                        } else {
-                            controller.nextTransaction.set(handler: afterSent)
-                        }
-                    }
-
-                    if let preSchedule = preSchedule {
-                        apply(strongSelf, atDate: preSchedule.date, repeatPeriod: preSchedule.repeatPeriod)
-                        return
-                    }
-
-                    let shouldSchedule: Bool
-                    switch strongSelf.mode {
-                    case .scheduled:
-                        shouldSchedule = true
-                    default:
-                        shouldSchedule = schedule
-                    }
-
-                    if shouldSchedule {
-                        stickerRequest?.step(.openSchedule)
-                        FeatureNavigationAppActions.selectDateObserved(context, context.window, nil, nil, .schedule(peer.id), analyticsContext: origin, selectedAt: { [weak strongSelf] date, repeatPeriod in
-                            if let controller = strongSelf {
-                                apply(controller, atDate: date, repeatPeriod: repeatPeriod)
-                            } else {
-                                stickerRequest?.end()
-                            }
-                        }, cancelled: {
-                            let presentation = origin.beginPresentation()
-                            defer { presentation.end() }
-                            stickerRequest?.step(.cancelSchedule)
-                            stickerRequest?.cancel()
-                        }, dismissed: {
-                            let presentation = origin.beginPresentation()
-                            defer { presentation.end() }
-                            stickerRequest?.end()
-                        })
-                    } else {
-                        apply(strongSelf, atDate: nil, repeatPeriod: nil)
-                    }
-                }
-                
-                let chatInteraction = strongSelf.chatInteraction
-                let presentation = chatInteraction.presentation
-                let messagesCount = 1
-                
-                if let payStars = presentation.sendPaidMessageStars, let peer = presentation.peer, let starsState = presentation.starsState {
-                    let starsPrice = Int(payStars.value * Int64(messagesCount))
-                    let amount = L.star.listItemCount(starsPrice)
-                    let showPurchase: () -> Void = {
-                        let origin = chatInteraction.captureAnalyticsContext(inherited: analyticsContext)
-                        let presentation = origin.beginPresentation()
-                        defer { presentation.end() }
-                        stickerRequest?.fail(.paymentRequired)
-                        AppActions.perform(.featureShowStarsPurchase, context, (context.window, .stars, nil, Int64(starsPrice), origin))
-                    }
-                    
-                    if !presentation.alwaysPaidMessage {
-                        
-                        let messageCountText = L.chat.payStarsConfirmMessages(messagesCount)
-                        
-                        stickerRequest?.step(.openConfirmation)
-                        let confirmationPresentation = analyticsContext.beginPresentation()
-                        var confirmationResolved = false
-                        verifyAlert(for: chatInteraction.interactionContext.window, header: L.chat.payStarsConfirmTitle, information: L.chat.payStarsConfirmText(peer.displayTitle, L.star.listItemCount(Int(payStars.value)), amount, messageCountText), ok: L.chat.payStarsConfirmPay(messagesCount), option: L.chat.payStarsConfirmCheckbox, optionIsSelected: false, successHandler: { result in
-                            let origin = chatInteraction.captureAnalyticsContext(inherited: analyticsContext)
-                            let presentation = origin.beginPresentation()
-                            defer { presentation.end() }
-                            stickerRequest?.restrict(to: origin)
-                            confirmationResolved = true
-                            guard chatPaidMessagePriceIsCurrent(chatInteraction, payStars) else { return }
-                            if starsState.balance.value >= starsPrice {
-                                chatInteraction.update({ current in
-                                    return current
-                                        .withUpdatedAlwaysPaidMessage(result == .thrid)
-                                })
-                                if result == .thrid {
-                                    FastSettings.toggleCofirmPaid(peer.id, price: Int(payStars.value))
-                                }
-                                invoke()
-                            } else {
-                                showPurchase()
-                            }
-                        }, cancelHandler: {
-                            let presentation = analyticsContext.beginPresentation()
-                            defer { presentation.end() }
-                            confirmationResolved = true
-                            stickerRequest?.step(.cancelConfirmation)
-                            stickerRequest?.cancel()
-                        }, onDeinit: {
-                            DispatchQueue.main.async {
-                                if !confirmationResolved { stickerRequest?.end() }
-                                confirmationPresentation.end()
-                            }
-                        })
-                        
-                    } else {
-                        if starsState.balance.value >= starsPrice {
-                            invoke()
-                        } else {
-                            showPurchase()
-                        }
-                    }
-                } else {
-                    invoke()
-                }
-            } else {
-                stickerRequest?.fail(.chatPermission)
-            }
-        }
-        chatInteraction.sendAppFile = { file, silent, query, schedule, collectionId, caption, preSchedule in
-            sendAppFileWithAnalytics(file, silent, query, schedule, collectionId, caption, preSchedule, nil, nil)
-        }
-        chatInteraction.sendAppFileWithContext = { file, silent, query, schedule, collectionId, caption, preSchedule, analyticsContext in
-            sendAppFileWithAnalytics(file, silent, query, schedule, collectionId, caption, preSchedule, analyticsContext, nil)
-        }
-        chatInteraction.sendCreatedStickerWithAnalytics = { file, analyticsContext, request in
-            sendAppFileWithAnalytics(file, false, nil, false, nil, nil, nil, analyticsContext, request)
-        }
-
-        chatInteraction.sendMedias = { [weak self] medias, caption, isCollage, additionText, silent, atDate, isSpoiler, messageEffect, leadingText in
-            self?.chatInteraction.sendMediasWithAnalytics?(medias, caption, isCollage, additionText, silent, atDate, isSpoiler, messageEffect, leadingText, nil, 0)
-        }
-        chatInteraction.sendMediasWithAnalytics = { [weak self] medias, caption, isCollage, additionText, silent, atDate, isSpoiler, messageEffect, leadingText, submission, part in
-            let deferredSendAction = self?.chatInteraction.captureDeferredSendAction()
-            let inherited = submission?.context ?? self?.chatInteraction.captureAnalyticsContext() ?? Analytics.shared.unresolvedContext()
-            let schedulingAnalyticsContext = self?.chatInteraction.captureAnalyticsContext(inherited: inherited) ?? Analytics.shared.unresolvedContext()
-            submission?.restrict(to: schedulingAnalyticsContext)
-            let analyticsPresentation = schedulingAnalyticsContext.beginPresentation()
-            defer { analyticsPresentation.end() }
-            if customChatContents != nil {
-                submission?.discard()
-            }
-            if let strongSelf = self, let contents = customChatContents, contents.acceptsStagedFiles, caption.inputText.isEmpty, atDate == nil, contents.stageMedia(medias) {
-                _ = strongSelf.context.window.makeFirstResponder(strongSelf.genericView.inputView.textView.inputView)
-                return
-            }
-            if let strongSelf = self, let peer = strongSelf.chatInteraction.peer {
-                
-                let presentation = strongSelf.chatInteraction.presentation
-                
-                let canSend = medias.map {
-                    return peer.canSendMessage(strongSelf.mode.isThreadMode, media: $0, threadData: strongSelf.chatInteraction.presentation.threadInfo, cachedData: strongSelf.chatInteraction.presentation.cachedData)
-                }.allSatisfy { $0 }
-                
-                if canSend {
-                    
-                    let invoke:()->Void = { [strongSelf] in
-                        func apply(_ controller: ChatController, atDate: Date?, repeatPeriod: Int32?) {
-                            let destinationPeerId = makePeerId()
-                            let schedulingAnalyticsContext = controller.chatInteraction.captureAnalyticsContext(inherited: schedulingAnalyticsContext).restricting(peerId: destinationPeerId)
-                            submission?.restrict(to: schedulingAnalyticsContext)
-                            let analyticsPresentation = schedulingAnalyticsContext.beginPresentation()
-                            defer { analyticsPresentation.end() }
-                            let sendObservation = controller.makeMessageSendObservation(medias.count > 1 && isCollage ? .album : chatAnalyticsMessageKind(medias.first), analyticsContext: schedulingAnalyticsContext.restricting(peerId: destinationPeerId), scheduled: atDate != nil, silent: silent)
-                            let resultGroup = submission?.group(part: part, count: 1)
-                            let _ = schedulingAnalyticsContext.preservingPresentation(Sender.enqueue(media: medias, caption: caption, context: context, peerId: destinationPeerId, replyId: takeReplyId(), threadId: threadId64(), isCollage: isCollage, additionText: additionText, silent: silent, atDate: atDate, repeatPeriod: repeatPeriod, isSpoiler: isSpoiler, customChatContents: customChatContents, messageEffect: messageEffect, leadingText: leadingText, sendPaidMessageStars: takePaidMessageStars(), suggestPost: presentation.interfaceState.suggestPost, observedResult: { expectedCount, ids in
-                                sendObservation?.complete(expectedCount: expectedCount, resultCount: ids.count, acceptedCount: ids.compactMap { $0 }.count)
-                            }) |> deliverOnMainQueue).start(next: { ids in
-                                resultGroup?.complete(index: 0, buildResult: { chatAnalyticsEnqueueResult(ids) })
-                            }, completed: {
-                                resultGroup?.end()
-                                scrollAfterSend()
-                            })
-                            controller.nextTransaction.set(handler: afterSentTransition)
-                        }
-                        switch strongSelf.mode {
-                        case .history, .thread, .customChatContents:
-                            DispatchQueue.main.async { [weak strongSelf] in
-                                if let _ = atDate {
-                                    strongSelf?.openScheduledChat()
-                                }
-                            }
-                            apply(strongSelf, atDate: atDate?.date, repeatPeriod: atDate?.repeatPeriod)
-                        case .scheduled:
-                            if let atDate = atDate {
-                                apply(strongSelf, atDate: atDate.date, repeatPeriod: atDate.repeatPeriod)
-                            } else {
-                                showDateSelector(chatDateSelector(context: context, mode: .schedule(peer.id), analyticsContext: schedulingAnalyticsContext, selectedAt: { [weak strongSelf] date, repeatPeriod in
-                                    guard deferredSendAction?.takeIfCurrent(onInvalidated: { submission?.discard() }) == true else { return }
-                                    if let strongSelf = strongSelf {
-                                        apply(strongSelf, atDate: date, repeatPeriod: repeatPeriod)
-                                    }
-                                }), for: context.window)
-                            }
-                        case .pinned:
-                            break
-                        case .customLink:
-                            break
-                        case .preview:
-                            break
-                        }
-                    }
-                    invoke()
-                } else {
-                    submission?.complete(part: part, result: .rejected)
-                }
-            } else {
-                submission?.discard()
-            }
-        }
-        
-        chatInteraction.shareSelfContact = { [weak self] replyId in
-            if self?.mode.customChatContents?.kind.isLocalConversation == true {
-                return
-            }
-            if let strongSelf = self, let peer = strongSelf.chatInteraction.peer {
-                if let myPeer = context.myPeer as? TelegramUser {
-                    let media = TelegramMediaContact(firstName: myPeer.firstName ?? "", lastName: myPeer.lastName ?? "", phoneNumber: myPeer.phone ?? "", peerId: myPeer.id, vCardData: nil)
-                    let canSend = peer.canSendMessage(strongSelf.mode.isThreadMode, media: media, threadData: strongSelf.chatInteraction.presentation.threadInfo, cachedData: strongSelf.chatInteraction.presentation.cachedData)
-                    if canSend {
-                        let analyticsContext = strongSelf.chatInteraction.captureAnalyticsContext(sourcePeerId: replyId?.peerId)
-                        confirmChatPaidMessages(strongSelf.chatInteraction, count: 1, analyticsContext: analyticsContext, invoke: { [weak strongSelf] in
-                            guard let strongSelf else { return }
-                            let sendObservation = strongSelf.makeMessageSendObservation(.contact, analyticsContext: analyticsContext.restricting(peerId: peerId), scheduled: false, silent: false, hasReply: replyId != nil)
-                            _ = Sender.shareContact(context: context, peerId: peerId, media: media, replyId: replyId.flatMap { .init(messageId: $0, quote: nil, innerSubject: nil) }, threadId: threadId64(), sendPaidMessageStars: takePaidMessageStars()).start(next: { ids in
-                                sendObservation?.complete(expectedCount: 1, resultCount: ids.count, acceptedCount: ids.compactMap { $0 }.count)
-                            }, completed: scrollAfterSend)
-                            strongSelf.nextTransaction.set(handler: afterSentTransition)
-                        })
-                    }
-                }
-            }
-        }
-        
-        chatInteraction.restartTopic = {
-            switch chatLocation() {
-            case let .thread(data):
-                _ = context.engine.peers.setForumChannelTopicClosed(id: peerId, threadId: data.threadId, isClosed: false).start()
-            default:
-                break
-            }
-        }
-
-        chatInteraction.openSetPeerAvatar = {
-            ChatNavigationHooks.shared.setPeerPhoto(context, peerId)
-        }
-        
-        chatInteraction.sendCommand = { [weak self] command in
-            let deferredSendAction = self?.chatInteraction.captureDeferredSendAction()
-            let schedulingAnalyticsContext = self?.chatInteraction.captureAnalyticsContext() ?? Analytics.shared.unresolvedContext()
-            if let strongSelf = self,
-               let contents = strongSelf.mode.customChatContents as? HTMLDemoChatContents,
-               contents.handleGameCommand("/" + command.command.text) {
-                strongSelf.chatInteraction.updateInput(with: "")
-                return
-            }
-            if let strongSelf = self, strongSelf.mode.customChatContents?.inputCommands != nil {
-                strongSelf.chatInteraction.updateInput(with: "/" + command.command.text)
-                strongSelf.chatInteraction.sendMessage(false, nil, nil)
-                return
-            }
-            if let strongSelf = self, let peer = strongSelf.chatInteraction.peer, peer.canSendMessage(strongSelf.mode.isThreadMode, threadData: strongSelf.chatInteraction.presentation.threadInfo, cachedData: strongSelf.chatInteraction.presentation.cachedData) {
-                func apply(_ controller: ChatController, atDate: Date?, repeatPeriod: Int32?) {
-                    var commandText = "/" + command.command.text
-                    if controller.chatInteraction.peerId.namespace != Namespaces.Peer.CloudUser, let addressName = command.peer.addressName, !addressName.isEmpty {
-                        commandText += "@" + addressName
-                    }
-                    let input = ChatTextInputState(inputText: commandText)
-                    confirmChatPaidMessages(controller.chatInteraction, count: chatPaidMessageTextCount(input), analyticsContext: schedulingAnalyticsContext, invoke: {
-                        let destinationPeerId = makePeerId()
-                        let ephemeralBotPeerId = command.command.isEphemeral ? command.peer.id : nil
-                        let sendObservation = controller.makeMessageSendObservation(.text, analyticsContext: schedulingAnalyticsContext.restricting(peerId: destinationPeerId), scheduled: atDate != nil, silent: false)
-                        _ = Sender.enqueue(input: input, context: context, peerId: destinationPeerId, replyId: takeReplyId(), threadId: threadId64(), atDate: atDate, repeatPeriod: repeatPeriod, customChatContents: customChatContents, sendPaidMessageStars: takePaidMessageStars(), ephemeralBotPeerId: ephemeralBotPeerId, observedResult: { expectedCount, ids in
-                            sendObservation?.complete(expectedCount: expectedCount, resultCount: ids.count, acceptedCount: ids.compactMap { $0 }.count)
-                        }).start(completed: scrollAfterSend)
-                        controller.chatInteraction.updateInput(with: "")
-                        controller.nextTransaction.set(handler: afterSentTransition)
-                    })
-                }
-                switch strongSelf.mode {
-                case .scheduled:
-                    DispatchQueue.main.async { [strongSelf] in
-                        showDateSelector(chatDateSelector(context: context, mode: .schedule(peer.id), analyticsContext: schedulingAnalyticsContext, selectedAt: { [weak strongSelf] date, repeatPeriod in
-                            guard deferredSendAction?.takeIfCurrent() == true else {
-                                return
-                            }
-                            if let strongSelf = strongSelf {
-                                apply(strongSelf, atDate: date, repeatPeriod: repeatPeriod)
-                            }
-                        }), for: context.window)
-                    }
-                case .history, .thread, .customChatContents:
-                    apply(strongSelf, atDate: nil, repeatPeriod: nil)
-                case .pinned:
-                    break
-                case .customLink:
-                    break
-                case .preview:
-                    break
-                }
-            }
-        }
-        
-        chatInteraction.switchInlinePeer = { [weak self] switchId, initialAction in
-            if let strongSelf = self {
-                strongSelf.navigationController?.push(ChatSwitchInlineController(context: context, peerId: switchId, fallbackId:strongSelf.chatInteraction.peerId, fallbackMode: strongSelf.mode, initialAction: initialAction))
-            }
-        }
-        
-        chatInteraction.presentPreviewSender = { [weak self] urls, asMedia, attributedString, analyticsContext in
-            self?.chatInteraction.presentPreviewSenderWithJourney?(urls, asMedia, attributedString, analyticsContext, nil)
-        }
-        chatInteraction.presentPreviewSenderWithJourney = { [weak self] urls, asMedia, attributedString, analyticsContext, journey in
-            if let `self` = self {
-                let analyticsContext = self.chatInteraction.captureAnalyticsContext(inherited: analyticsContext)
-                journey?.restrict(to: analyticsContext)
-                let analyticsPresentation = analyticsContext.beginPresentation()
-                defer { analyticsPresentation.end() }
-                if let slowMode = self.chatInteraction.presentation.slowMode, let errorText = slowMode.errorText {
-                    journey?.fail(.slowMode)
-                    tooltip(for: self.genericView.inputView.attachMorphSource ?? self.genericView.inputView, text: errorText)
-                    if !slowMode.sendingIds.isEmpty {
-                        self.chatInteraction.focusMessageId(nil, .init(messageId: slowMode.sendingIds.last!, string: nil), .CenterEmpty)
-                    }
-                } else {
-                                        
-                    var updated:[URL] = []
-                    for url in urls {
-                        if url.path.contains("/T/TemporaryItems/") {
-                            let newUrl = URL(fileURLWithPath: NSTemporaryDirectory() + url.path.nsstring.lastPathComponent)
-                            try? FileManager.default.moveItem(at: url, to: newUrl)
-                            if FileManager.default.fileExists(atPath: newUrl.path) {
-                                updated.append(newUrl)
-                            }
-                        } else {
-                            if FileManager.default.fileExists(atPath: url.path) {
-                                updated.append(url)
-                            }
-                        }
-                    }
-                    
-                    if !updated.isEmpty, let contents = self.mode.customChatContents, contents.acceptsStagedFiles {
-                        journey?.discard()
-                        contents.stageFiles(updated)
-                        if let attributedString, attributedString.length > 0 {
-                            self.chatInteraction.appendText(attributedString)
-                        }
-                        _ = self.context.window.makeFirstResponder(self.genericView.inputView.textView.inputView)
-                    } else if !updated.isEmpty {
-                        if let editState = self.chatInteraction.presentation.interfaceState.editState {
-                            let analyticsContext = analyticsContext.restricting(peerId: editState.message.id.peerId)
-                            let analyticsPresentation = analyticsContext.beginPresentation()
-                            defer { analyticsPresentation.end() }
-                            journey?.discard()
-                            if editState.message.media.isEmpty, updated.count == 1 {
-                                if let media = updated.first {
-                                    let replacement = self.chatInteraction.beginMediaReplacement(entry: .attachment, mode: .media, context: analyticsContext)
-                                    self.updateMediaDisposable.set(analyticsContext.preservingPresentation(Sender.generateMedia(for: MediaSenderContainer(path: media.path, isFile: false), account: context.account, isSecretRelated: peerId.namespace == Namespaces.Peer.SecretChat) |> deliverOnMainQueue).start(next: { [weak self] media, _ in
-                                        self?.chatInteraction.applyMediaReplacement(media, request: replacement)
-                                    }))
-                                }
-
-                            } else {
-                                alert(for: context.window, info: L.chat.editAttachError)
-                            }
-                        } else {
-                            if updated.count < urls.count {
-                                journey?.blocked(.missingFiles)
-                            }
-                            journey?.selected(count: updated.count, mode: asMedia ? .media : .file)
-                            if let preview = ChatUIHooks.shared.makePreviewSender(updated, self.chatInteraction, asMedia, attributedString, analyticsContext) {
-                                if let journey = journey {
-                                    ChatUIHooks.shared.attachPreviewJourney(preview, journey)
-                                }
-                                _ = ChatUIHooks.shared.bindPreviewSendValidation(preview, { [weak self] in
-                                    guard let self else { return false }
-                                    guard let navigation = self.navigationController else { return true }
-                                    return navigation.controller === self
-                                })
-                                showModal(with: preview, for: context.window, morphSource: { [weak self] in self?.genericView.inputView.attachMorphSource })
-                            } else {
-                                journey?.discard()
-                            }
-                        }
-                    } else {
-                        journey?.fail(urls.isEmpty ? .emptySelection : .missingFiles)
-                    }
-                }
-            } else {
-                journey?.discard()
-            }
-        }
-        
-        chatInteraction.setChatMessageAutoremoveTimeout = { [weak self] seconds in
-            guard let strongSelf = self else {
-                return
-            }
-            if let peer = strongSelf.chatInteraction.peer, peer.canSendMessage(strongSelf.mode.isThreadMode, threadData: strongSelf.chatInteraction.presentation.threadInfo, cachedData: strongSelf.chatInteraction.presentation.cachedData) {
-                _ = (context.engine.peers.setChatMessageAutoremoveTimeoutInteractively(peerId: peer.id, timeout: seconds) |> deliverOnMainQueue).start(completed: scrollAfterSend)
-                strongSelf.nextTransaction.set(handler: afterSentTransition)
-            }
-            scrollAfterSend()
-        }
-        
-        chatInteraction.showEmojiUseTooltip = { [weak self] in
-            if let view = self?.genericView.inputView.emojiView {
-                tooltip(for: view, text: L.emojiPack.moreEmoji)
-            }
-        }
-
-        chatInteraction.showDeleterSetup = { [weak self] control in
-            guard let strongSelf = self else {
-                return
-            }
-            if let peer = strongSelf.chatInteraction.peer {
-                if !peer.canManageDestructTimer {
-                    if let timeout = strongSelf.chatInteraction.presentation.messageSecretTimeout?.timeout?.effectiveValue {
-                        switch timeout {
-                        case .secondsInDay:
-                            tooltip(for: control, text: L.chat.inputAutoDelete1Day)
-                        case .secondsInWeek:
-                            tooltip(for: control, text: L.chat.inputAutoDelete7Days)
-                        default:
-                            break
-                        }
-                    }
-                } else {
-                    if let modal = LoomScreens.modal("settings.chatautodelete", context: context, state: ["onlyDelete": .bool(true)], native: ["peer": peer]) as? LoomModalController {
-                        modal.screen.titleText = L.autoremoveMessages.titleDeleteOnly
-                        showModal(with: modal, for: context.window)
-                    }
-                }
-            }
-        }
-        
-        chatInteraction.toggleNotifications = { [weak self] isMuted in
-            guard let self else {
-                return
-            }
-            let peerId = self.chatInteraction.presentation.peer?.associatedPeerId ?? self.chatLocation.peerId
-            if isMuted == nil || isMuted == true {
-                _ = context.engine.peers.togglePeerMuted(peerId: peerId, threadId: self.chatLocation.threadId).start()
-            } else {
-                var options:[ModalOptionSet] = []
-                
-                options.append(ModalOptionSet(title: L.chatList.mute1Hour, selected: false, editable: true))
-                options.append(ModalOptionSet(title: L.chatList.mute4Hours, selected: false, editable: true))
-                options.append(ModalOptionSet(title: L.chatList.mute8Hours, selected: false, editable: true))
-                options.append(ModalOptionSet(title: L.chatList.mute1Day, selected: false, editable: true))
-                options.append(ModalOptionSet(title: L.chatList.mute3Days, selected: false, editable: true))
-                options.append(ModalOptionSet(title: L.chatList.muteForever, selected: true, editable: true))
-                
-                let intervals:[Int32] = [60 * 60, 60 * 60 * 4, 60 * 60 * 8, 60 * 60 * 24, 60 * 60 * 24 * 3, Int32.max]
-                
-                showModal(with: ModalOptionSetController(context: context, options: options, selectOne: true, actionText: (L.chat.inputMute, theme.colors.accent), title: L.peerInfo.notifications, result: { [weak self] result in
-                    
-                    for (i, option) in result.enumerated() {
-                        inner: switch option {
-                        case .selected:
-                            _ = context.engine.peers.updatePeerMuteSetting(peerId: peerId, threadId: self?.chatLocation.threadId, muteInterval: intervals[i]).start()
-                            break
-                        default:
-                            break inner
-                        }
-                    }
-                    
-                }), for: context.window)
-            }
-        }
-        
-        chatInteraction.removeAndCloseChat = { [weak self] in
-            if let strongSelf = self, let window = strongSelf.window {
-                confirmLockdownDestructiveAction(for: window, scope: .extended, title: L.confirm.delete, information: strongSelf.chatInteraction.peer?.compactDisplayTitle ?? L.confirm.delete, action: L.confirm.delete) { [weak strongSelf] confirmed in
-                    guard confirmed, let strongSelf else { return }
-                    _ = showModalProgress(signal: context.engine.peers.removePeerChat(peerId: strongSelf.chatInteraction.peerId, reportChatSpam: false), for: window).start(next: { [weak strongSelf] in
-                        strongSelf?.navigationController?.close()
-                    })
-                }
-            }
-        }
-        
-        chatInteraction.removeChatInteractively = { [weak self] in
-            if let strongSelf = self {
-                let signal = ChatUIHooks.shared.removeChatInteractively(context, strongSelf.chatInteraction.peerId, strongSelf.chatInteraction.peer?.id) |> filter {$0} |> mapToSignal { _ -> Signal<ChatLocation?, NoError> in
-                    return context.globalPeerHandler.get() |> take(1)
-                   } |> deliverOnMainQueue
-                
-                strongSelf.deleteChatDisposable.set(signal.start(next: { [weak strongSelf] location in
-                    if location == strongSelf?.chatInteraction.chatLocation {
-                        strongSelf?.context.bindings.rootNavigation().close()
-                    }
-                }))
-            }
-        }
-        
-        chatInteraction.joinChannel = { [weak self] in
-            guard let self else { return }
-            if self.chatInteraction.hiddenChatsFloor != nil {
-                self.releaseHiddenChat()
-                return
-            }
-            let analyticsContext = self.chatInteraction.captureAnalyticsContext()
-            joinChannel(context: context, peerId: peerId, analyticsContext: analyticsContext)
-        }
-        
-        chatInteraction.joinGroupCall = { [weak self] activeCall, joinHash in
-            let groupCall = self?.chatInteraction.presentation.groupCall
-            var currentActiveCall = groupCall?.activeCall
-            var activeCall: CachedChannelData.ActiveCall? = activeCall
-            if currentActiveCall == nil {
-                activeCall = nil
-            }
-            if activeCall != currentActiveCall {
-                currentActiveCall = activeCall
-            } 
-            if let activeCall = currentActiveCall {
-                let join:(PeerId, Date?, Bool)->Void = { joinAs, _, _ in
-                    _ = ChatUIHooks.shared.requestOrJoinGroupCall(context, peerId, joinAs, activeCall, groupCall?.data?.info, joinHash, nil).start(next: { result in
-                        switch result {
-                        case let .samePeer(callContext):
-                            ChatNavigationHooks.shared.applyGroupCallResult(context.sharedContext, callContext)
-                            if let joinHash = joinHash {
-                                callContext.call.joinAsSpeakerIfNeeded(joinHash)
-                            }
-                        case let .success(callContext):
-                            ChatNavigationHooks.shared.applyGroupCallResult(context.sharedContext, callContext)
-                        default:
-                            alert(for: context.window, info: L.error.anError)
-                        }
-                    })
-                }
-                if groupCall?.data?.info?.isStream == true {
-                    join(context.account.peerId, nil, false)
-                } else if let callJoinPeerId = groupCall?.callJoinPeerId {
-                    join(callJoinPeerId, nil, false)
-                } else {
-                    ChatNavigationHooks.shared.selectGroupCallJoiner(context, peerId, join)
-                }
-            } else if let peer = self?.chatInteraction.peer {
-                if peer.groupAccess.canMakeVoiceChat {
-                    verifyAlert_button(for: context.window, information: L.voiceChat.chatStartNew, ok: L.voiceChat.chatStartNewOK, successHandler: { _ in
-                        ChatUIHooks.shared.createVoiceChat(context, peerId)
-                    })
-                }
-            }
-        }
-        
-        chatInteraction.returnGroup = { [weak self] in
-            if let strongSelf = self, let _ = strongSelf.window {
-            }
-        }
-        
-        chatInteraction.transcribeAudio = { [weak self] message in
-            
-            let messageId = message.id
-            
-            guard let strongSelf = self else {
-                return
-            }
-            
-         
-            if #available(macOS 10.15, *), strongSelf.uiState.with({ $0.useLocalVoiceTranscription }),
-               let file = LocalVoiceTranscript.voiceFile(in: message) {
-                strongSelf.transcribeVoiceMessageLocally(message, file: file)
-                return
-            }
-
-            guard strongSelf.mode.customChatContents?.kind.isAIAssistant != true else { return }
-
-            let value: [MessageId : TranscribeAudioState] = strongSelf.uiState.with { $0.transribe }
-           
-            if let value = value[messageId] {
-                strongSelf.updateState { state in
-                    var state = state
-                    switch value {
-                    case let .revealed(success):
-                        state.transribe[messageId] = .collapsed(success)
-                    case let .collapsed(success):
-                        state.transribe[messageId] = .revealed(success)
-                    case .loading:
-                        break
-                    }
-                    return state
-                }
-            } else {
-                
-                let currentTime = Int32(Date().timeIntervalSince1970)
-                if !context.isPremium, message.audioTranscription == nil {
-                    if let cooldownUntilTime = context.audioTranscriptionTrial.cooldownUntilTime, cooldownUntilTime > currentTime {
-                        let time = stringForMediumDate(timestamp: Int32(cooldownUntilTime))
-                        let trialCount = context.appConfiguration.getGeneralValue("transcribe_audio_trial_weekly_number", orElse: 0)
-                        let usedString = L.conversation.freeTranscriptionCooldownTooltip(Int(trialCount))
-                        let waitString = L.conversation.freeTranscriptionWaitOrSubscribe(time)
-                        let fullString = "\(usedString) \(waitString)"
-                        showModalText(for: context.window, text: fullString, callback: { _ in
-                            prem(with: PremiumBoardingController(context: context, source: .translations), for: context.window)
-                        })
-                        return
-                    } else {
-                        let remainingCount = context.audioTranscriptionTrial.remainingCount
-                        let text = L.conversation.freeTranscriptionLimitTooltip(Int(remainingCount))
-                        showModalText(for: context.window, text: text)
-                    }
-                }
-                
-                strongSelf.updateState { state in
-                    var state = state
-                    state.transribe[messageId] = .loading
-                    return state
-                }
-                
-                let signal = context.engine.messages.transcribeAudio(messageId: messageId)
-                |> deliverOnMainQueue
-
-                strongSelf.transcribeDisposable.set(signal.start(next: { [weak strongSelf] result in
-                    guard let strongSelf = strongSelf else { return }
-                    strongSelf.updateState { state in
-                        var state = state
-                        switch result {
-                        case .success:
-                            state.transribe[messageId] = .revealed(true)
-                        case .error:
-                            state.transribe[messageId] = .revealed(false)
-                        }
-                        return state
-                    }
-                    
-                }), forKey: messageId)
-            }
-
-        }
-        
-        chatInteraction.openScheduledMessages = { [weak self] in
-            self?.openScheduledChat()
-        }
-        
-        chatInteraction.openBank = { card in
-            _ = showModalProgress(signal: context.engine.payments.getBankCardInfo(cardNumber: card), for: context.window).start(next: { info in
-                if let info = info {
-                    
-                    let values: [ValuesSelectorValue<String>] = info.urls.map {
-                        return ValuesSelectorValue(localized: $0.title, value: $0.url)
-                    }
-                    
-                    if let modal = ValuesSelectorModalController(values: values, selected: nil, title: info.title, onComplete: { selected in
-                        LinkHooks.shared.openExternalLink(selected.value, false)
-                    }) { showModal(with: modal, for: context.window) }
-                 
-                }
-            })
-        }
-        
-        chatInteraction.shareContact = { [weak self] peer in
-            if self?.mode.customChatContents?.kind.isLocalConversation == true {
-                return
-            }
-            if let strongSelf = self, let main = strongSelf.chatInteraction.peer {
-                if let permissionText = permissionText(from: main, for: .banSendText, cachedData: strongSelf.chatInteraction.presentation.cachedData) {
-                    showModalText(for: context.window, text: permissionText)
-                    return
-                }
-                let media = TelegramMediaContact(firstName: peer.firstName ?? "", lastName: peer.lastName ?? "", phoneNumber: peer.phone ?? "", peerId: peer.id, vCardData: nil)
-                let canSend = main.canSendMessage(strongSelf.mode.isThreadMode, media: media, threadData: strongSelf.chatInteraction.presentation.threadInfo, cachedData: strongSelf.chatInteraction.presentation.cachedData)
-                if canSend {
-                    _ = Sender.shareContact(context: context, peerId: makePeerId(), media: media, replyId: takeReplyId(), threadId: threadId64(), sendPaidMessageStars: takePaidMessageStars()).start(completed: scrollAfterSend)
-                    strongSelf.nextTransaction.set(handler: afterSentTransition)
-                }
-            }
-        }
-        
-        chatInteraction.unblock = { [weak self] in
-            if let strongSelf = self {
-                let presentation = strongSelf.chatInteraction.presentation
-                if let peer = presentation.mainPeer {
-                    strongSelf.unblockDisposable.set(context.blockedPeersContext.remove(peerId: peer.id).start())
-                }
-            }
-        }
-        
-        chatInteraction.replyToAnother = { [weak self] subject, reset in
-            
-            if reset {
-                self?.chatInteraction.update({
-                    $0.updatedInterfaceState({
-                        $0.withUpdatedReplyMessageId(nil)
-                    })
-                })
-            }
-            
-            let message = context.engine.data.get(TelegramEngine.EngineData.Item.Messages.Message(id: subject.messageId)) |> deliverOnMainQueue
-            
-            _ = message.start(next: { message in
-                if let message = message?._asMessage(), let modal = ChatUIHooks.shared.makeReplyForwardShareModal(context, message, subject) {
-                    showModal(with: modal, for: context.window)
-                }
-                
-            })
-        }
-        
-        chatInteraction.toggleQuote = { [weak self] index in
-            self?.updateState { current in
-                var current = current
-                if current.quoteRevealed.contains(index) {
-                    current.quoteRevealed.remove(index)
-                } else {
-                    current.quoteRevealed.insert(index)
-                }
-                return current
-            }
-        }
-
-        chatInteraction.toggleDetails = { [weak self] index in
-            self?.updateState { current in
-                var current = current
-                if current.detailsExpanded.contains(index) {
-                    current.detailsExpanded.remove(index)
-                } else {
-                    current.detailsExpanded.insert(index)
-                }
-                return current
-            }
-        }
-        
-        chatInteraction.interactionEnqueueCodeSyntax = { [weak self] messageId, range, code, language, theme in
-            assertOnMainThread()
-            guard let self else {
-                return
-            }
-            let key = ChatUIHooks.shared.makeCodeSyntaxKey(messageId, range, language, code, theme)
-            var cached = false
-            _ = self.uiState.modify { current in
-                var current = current
-                cached = current.codeSyntaxes.touch(key)
-                return current
-            }
-            guard !cached, self.codeSyntaxHighlightDisposables[key] == nil else {
-                return
-            }
-            let obsolete = self.codeSyntaxHighlightDisposables.keys.filter { $0.messageId == messageId && $0.range == range }
-            for previous in obsolete {
-                self.codeSyntaxHighlightDisposables.removeValue(forKey: previous)?.dispose()
-            }
-            let signal: Signal<CodeSyntaxResult, NoError> = Signal { subscriber in
-                ChatUIHooks.shared.highlightCodeSyntax(code, language, theme) { highlighted in
-                    subscriber.putNext(.init(resut: highlighted))
-                    subscriber.putCompletion()
-                }
-                return EmptyDisposable
-            }
-            |> runOn(.concurrentBackgroundQueue())
-            |> deliverOnMainQueue
-
-            self.codeSyntaxHighlightDisposables[key] = signal.startStrict(next: { [weak self] result in
-                guard let self, let disposable = self.codeSyntaxHighlightDisposables.removeValue(forKey: key) else {
-                    return
-                }
-                disposable.dispose()
-                guard result.resut != nil else {
-                    return
-                }
-                self.updateState { current in
-                    var current = current
-                    current.codeSyntaxes.insert(result, for: key)
-                    return current
-                }
-            })
-        }
-
-        chatInteraction.openPhoneNumberContextMenu = { [weak self] phoneNumber in
-            let point = context.window.mouseLocationOutsideOfEventStream
-            let view = context.window.contentView?.hitTest(point)
-            
-            if let view, let event = Control.currentInteractionEvent {
-                
-                let signal = context.engine.peers.resolvePeerByPhone(phone: phoneNumber) |> deliverOnMainQueue
-                
-                _ = signal.startStandalone(next: { [weak view] peer in
-                    
-                    if let view = view {
-                        let menu = ContextMenu()
-                        
-                        menu.addItem(ContextMenuItem(L.context.copyToClipboard, handler: {
-                            copyToClipboard(phoneNumber)
-                            showModalText(for: context.window, text: L.share.linkCopied)
-                        }, itemImage: MenuAnimation.menu_copy.value))
-                        
-                        menu.addItem(ContextSeparatorItem())
-
-                        let item: ContextMenuItem
-                        if let peer {
-                            item = ReactionPeerMenu(title: peer._asPeer().displayTitle, handler: { [weak self] in
-                                self?.chatInteraction.openInfo(peer.id, true, nil, nil)
-                            }, peer: peer._asPeer(), context: context, reaction: nil, message: nil)
-                        } else {
-                            item = ContextMenuItem(L.chat.contextPhoneNotTelegram)
-                            item.isEnabled = false
-                        }
-                        menu.addItem(item)
-                        
-                        AppMenu.show(menu: menu, event: event, for: view)
-                    }
-                })
-                
-                
-            }
-        }
-        
-        chatInteraction.openTonAddressContextMenu = { [weak self] address in
-            guard #available(macOS 10.15, *), let walletContext = ChatHistoryUIHooks.shared.walletHooks.walletContext(context) else {
-                return
-            }
-            guard let event = Control.currentInteractionEvent, let window = event.window, let view = window.contentView?.hitTest(window.mouseLocationOutsideOfEventStream) else {
-                return
-            }
-            self?.tonAddressMenuDisposable.set((ChatHistoryUIHooks.shared.walletHooks.resolveTonAddress(context, walletContext, address)
-            |> take(1)
-            |> deliverOnMainQueue).start(next: { [weak self, weak view] resolved in
-                guard let view, let resolved else {
-                    return
-                }
-                let menu = ContextMenu()
-                if context.appConfiguration.getBoolValue("wallet_available", orElse: false) {
-                    menu.addItem(ContextMenuItem(L.chat.controllerSendMoney, handler: resolved.send, itemImage: MenuAnimation.menu_gram.value))
-                }
-                menu.addItem(ContextMenuItem(L.chat.controllerCopyAddress, handler: {
-                    copyToClipboard(address)
-                    showModalText(for: context.window, text: L.chat.controllerAddressCopied)
-                }, itemImage: MenuAnimation.menu_copy.value))
-                menu.addItem(ContextMenuItem(L.chat.controllerViewInExplorer, handler: resolved.openExplorer, itemImage: MenuAnimation.menu_search.value))
-                if let owner = resolved.owner {
-                    menu.addItem(ContextSeparatorItem())
-                    menu.addItem(ReactionPeerMenu(title: owner._asPeer().displayTitle, handler: { [weak self] in
-                        self?.chatInteraction.openInfo(owner.id, false, nil, nil)
-                    }, peer: owner._asPeer(), context: context, reaction: nil, message: nil))
-                }
-                AppMenu.show(menu: menu, event: event, for: view)
-            }))
-        }
-        
-        chatInteraction.updatePinned = { [weak self] pinnedId, dismiss, silent, forThisPeerOnlyIfPossible in
-            if let `self` = self {
-                
-                let pinnedUpdate: PinnedMessageUpdate = dismiss ? .clear(id: pinnedId) : .pin(id: pinnedId, silent: silent, forThisPeerOnlyIfPossible: forThisPeerOnlyIfPossible)
-                let peerId = self.chatInteraction.peerId
-                if let peer = self.chatInteraction.peer as? TelegramChannel {
-                    if peer.hasPermission(.pinMessages) || (peer.isChannel && peer.hasPermission(.editAllMessages)) {
-                        
-                        let verify = dismiss ? verifyAlertSignal(for: context.window, header: L.chat.confirmUnpinHeader, information: L.chat.confirmUnpin, ok: L.chat.confirmUnpinOK) |> map { $0 == .basic } |> filter { $0 } : .single(true)
-                        
-                        self.updatePinnedDisposable.set((verify |> mapToSignal { _ in return
-                            showModalProgress(signal: context.engine.messages.requestUpdatePinnedMessage(peerId: peerId, update: pinnedUpdate) |> `catch` { _ in .complete() }, for: context.window)}).start())
-                    } else {
-                        self.chatInteraction.update({$0.updatedInterfaceState({$0.withAddedDismissedPinnedIds([pinnedId])})})
-                    }
-                } else if self.chatInteraction.peerId.namespace == Namespaces.Peer.CloudUser {
-                    if dismiss {
-                        verifyAlert_button(for: context.window, header: L.chat.confirmUnpinHeader, information: L.chat.confirmUnpin, ok: L.chat.confirmUnpinOK, successHandler: { [weak self] _ in
-                            self?.updatePinnedDisposable.set(showModalProgress(signal: context.engine.messages.requestUpdatePinnedMessage(peerId: peerId, update: pinnedUpdate), for: context.window).start())
-                        })
-                    } else {
-                        self.updatePinnedDisposable.set(showModalProgress(signal: context.engine.messages.requestUpdatePinnedMessage(peerId: peerId, update: pinnedUpdate), for: context.window).start())
-                    }
-                } else if let peer = self.chatInteraction.peer as? TelegramGroup, peer.canPinMessage {
-                    if dismiss {
-                        verifyAlert_button(for: context.window, header: L.chat.confirmUnpinHeader, information: L.chat.confirmUnpin, ok: L.chat.confirmUnpinOK, successHandler: {  [weak self]_ in
-                            self?.updatePinnedDisposable.set(showModalProgress(signal: context.engine.messages.requestUpdatePinnedMessage(peerId: peerId, update: pinnedUpdate), for: context.window).start())
-                        })
-                    } else {
-                        self.updatePinnedDisposable.set(showModalProgress(signal: context.engine.messages.requestUpdatePinnedMessage(peerId: peerId, update: pinnedUpdate), for: context.window).start())
-                    }
-                }
-            }
-        }
-        
-        chatInteraction.openPinnedMessages = { [weak self, unowned context] messageId in
-            guard let `self` = self else {
-                return
-            }
-            let controller = ChatAdditionController(context: context, chatLocation: chatLocation(), mode: .pinned, focusTarget: .init(messageId: messageId))
-            controller.chatInteraction.pinnedMessagesOpener = self
-            self.navigationController?.push(controller)
-        }
-        
-        chatInteraction.unpinAllMessages = { [weak self, unowned context] in
-            guard let `self` = self else {
-                return
-            }
-            
-            guard let peer = self.chatInteraction.presentation.peer else {
-                return
-            }
-            
-            var canManagePin = false
-            if let channel = peer as? TelegramChannel {
-                canManagePin = channel.hasPermission(.pinMessages)
-            } else if let group = peer as? TelegramGroup {
-                switch group.role {
-                case .creator, .admin:
-                    canManagePin = true
-                default:
-                    if let defaultBannedRights = group.defaultBannedRights {
-                        canManagePin = !defaultBannedRights.flags.contains(.banPinMessages)
-                    } else {
-                        canManagePin = true
-                    }
-                }
-            } else if let _ = peer as? TelegramUser, self.chatInteraction.presentation.canPinMessage {
-                canManagePin = true
-            }
-
-            if canManagePin {
-                let count = self.chatInteraction.presentation.pinnedMessageId?.totalCount ?? 1
-                
-                verifyAlert_button(for: context.window, information: L.chat.unpinAllMessagesConfirmation(count), ok: L.chat.confirmUnpinOK, cancel: L.modal.cancel, successHandler: { [weak self] _ in
-                    let _ = (context.engine.messages.requestUnpinAllMessages(peerId: peerId, threadId: self?.chatLocation.threadId)
-                        |> deliverOnMainQueue).start(error: { _ in
-                            
-                        }, completed: { [weak self] in
-                            self?.navigationController?.back()
-                        })
-                })
-            } else {
-                self.chatInteraction.update({ state in
-                    return state.updatedInterfaceState { $0.withAddedDismissedPinnedIds(state.pinnedMessageId?.others.map { $0 } ?? [] )}
-                })
-                self.navigationController?.back()
-            }
-
-            
-            
-        }
-        
-        chatInteraction.openMonoforum = { [weak self] peerId in
-            guard let self else {
-                return
-            }
-            
-            let peer = context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId)) |> deliverOnMainQueue
-            
-            _ = peer.startStandalone(next: { [weak self] peer in
-                
-                guard let peer, let self else {
-                    return
-                }
-                self.chatInteraction.saveState(scrollState: self.immediateScrollState())
-                
-                if peer._asPeer().groupAccess.canManageDirect {
-                    let location: ChatLocation = .makeSaved(peerId, peerId: context.peerId, isMonoforum: true)
-                    
-                    self.navigationController?.push(ChatAdditionController(context: context, chatLocation: location, mode: .history))
-
-                } else {
-                    self.navigationController?.push(ChatAdditionController(context: context, chatLocation: .peer(peerId), mode: .history))
-                }
-
-            })
-        }
-        
-        chatInteraction.sendGift = { morphSource in
-            if let gifting = GiftingController(context: context, peerId: peerId, isBirthday: false) {
-                showModal(with: gifting, for: context.window, morphSource: morphSource)
-            }
-        }
-
-        chatInteraction.diceRoll = { [weak self] in
-            if let chatInteraction = self?.chatInteraction {
-                LoomScreens.open("chat.dice.stake", context: context, native: ["chatInteraction": chatInteraction], presentation: .modal)
-            }
-        }
-
-        chatInteraction.sendDiceWithStake = { [weak self] stake in
-            _ = (context.tonContext.state |> deliverOnMainQueue |> take(1)).startStandalone(next: { tonState in
-                if let balance = tonState?.balance.value, balance >= stake {
-                    guard let interaction = self?.chatInteraction else { return }
-                    confirmChatPaidMessages(interaction, count: 1, analyticsContext: interaction.captureAnalyticsContext(), invoke: {
-                        interaction.sendMedias([TelegramMediaDice(emoji: "🎲", tonAmount: stake)], ChatTextInputState(), false, nil, false, nil, false, nil, false)
-                    })
-                } else {
-                    let needed = stake - (tonState?.balance.value ?? 0)
-                    LoomScreens.open("ton.add_funds", context: context, state: ["tonAmount": .int(Int(needed))], presentation: .modal)
-                }
-            })
-        }
-
-        chatInteraction.editPostSuggestion = { [weak self] data in
-            if let chatInteraction = self?.chatInteraction {
-                LoomScreens.open(
-                    "chat.edit_post_suggestion",
-                    context: chatInteraction.context,
-                    state: EditPostSuggestionLoomLibrary.state(context: chatInteraction.context, data: data),
-                    native: ["peerId": chatInteraction.peerId],
-                    presentation: .modal,
-                    onResult: { [weak chatInteraction] result in
-                        EditPostSuggestionLoomLibrary.apply(result, mode: data.mode, to: chatInteraction)
-                    }
-                )
-            }
-        }
-        
-        
-        
-        chatInteraction.toggleMonoforumState = { [weak self] in
-            guard let self else {
-                return
-            }
-            guard (self.chatInteraction.peer as? TelegramUser)?.botInfo?.flags.contains(.displayForumAsSidebar) != true else {
-                return
-            }
-            self.updateState { current in
-                var current = current
-                current.monoforumState = current.monoforumState == .vertical ? .horizontal : .vertical
-                return current
-            }
-            FastSettings.setMonoforumState(peerId, state: self.uiState.with { $0.monoforumState ?? .vertical })
-        }
-        
-        chatInteraction.monoforumMenuItems = { [weak self] item in
-            var items: [ContextMenuItem] = []
-
-            let threadId = item.uniqueId
-
-            guard let peer = self?.chatInteraction.peer, peer.isForumOrMonoForum else {
-                return .single([])
-            }
-
-            if let user = peer as? TelegramUser, let botInfo = user.botInfo, botInfo.flags.contains(.hasForum), botInfo.flags.contains(.forumManagedByUser) {
-                items.append(ContextMenuItem(L.chatMonoforum.newChat, handler: { [weak self] in
-                    self?.chatInteraction.updateChatLocationThread(Message.newTopicThreadId)
-                }, itemImage: MenuAnimation.menu_create_group.value))
-                if item.item != nil {
-                    items.append(ContextSeparatorItem())
-                }
-            }
-
-            if let item = item.item, let threadData = item.threadData {
-                
-                if threadData.isOwnedByMe || peer.isAdmin {
-                    items.append(ContextMenuItem(L.navigation.edit, handler: {
-                        ChatUIHooks.shared.editForumTopic(peer.id, threadData, threadId, context)
-                    }, itemImage: MenuAnimation.menu_edit.value))
-                }
-                
-                if let readCounters = item.readCounters, readCounters.isUnread {
-                    items.append(ContextMenuItem(L.chatList.contextMaskAsRead, handler: {
-                        _ = context.engine.messages.markForumThreadAsRead(peerId: peerId, threadId: threadId).start()
-                    }, itemImage: MenuAnimation.menu_read.value))
-                }
-                
-                let isPinned = item.chatListIndex.pinningIndex != nil
-                let isMuted = item.isMuted
-                let isClosedTopic = threadData.isClosed
-                
-                let canPin = (peer as? TelegramChannel)?.hasPermission(.pinMessages) ?? peer.isBot
-                
-                if canPin {
-                    items.append(ContextMenuItem(!isPinned ? L.chatList.contextPin : L.chatList.contextUnpin, handler: {
-                        let signal = context.engine.peers.toggleForumChannelTopicPinned(id: peerId, threadId: threadId) |> deliverOnMainQueue
-                        
-                        _ = signal.startStandalone(error: { error in
-                            switch error {
-                            case let .limitReached(count):
-                                alert(for: context.window, info: L.chatList.contextPinErrorTopics(count))
-                            default:
-                                alert(for: context.window, info: L.unscoped.unknownError)
-                            }
-                        })
-                    }, itemImage: !isPinned ? MenuAnimation.menu_pin.value : MenuAnimation.menu_unpin.value))
-                }
-                
-                items.append(ContextMenuItem(isMuted ? L.chatList.contextUnmute : L.chatList.contextMute, handler: {
-                    if isMuted, threadData.notificationSettings.muteState == .default {
-                        _ = context.engine.peers.updatePeerMuteSetting(peerId: peerId, threadId: threadId, muteInterval: 0).startStandalone()
-                    } else {
-                        _ = context.engine.peers.togglePeerMuted(peerId: peerId, threadId: threadId).startStandalone()
-                    }
-                }, itemImage: isMuted ? MenuAnimation.menu_unmuted.value : MenuAnimation.menu_mute.value))
-        
-                
-                if threadData.isOwnedByMe || peer.isAdmin {
-                    items.append(ContextMenuItem(!isClosedTopic ? L.chatList.contextPause : L.chatList.contextStart, handler: {
-                        _ = context.engine.peers.setForumChannelTopicClosed(id: peerId, threadId: threadId, isClosed: !isClosedTopic).startStandalone()
-                    }, itemImage: !isClosedTopic ? MenuAnimation.menu_pause.value : MenuAnimation.menu_play.value))
-                    
-                    items.append(ContextSeparatorItem())
-                    items.append(ContextMenuItem(L.chatList.contextDelete, handler: {
-                        _ = ChatUIHooks.shared.removeThreadInteractively(context, peerId, threadId, nil).startStandalone()
-                    }, itemMode: .destruct, itemImage: MenuAnimation.menu_delete.value))
-                }
-            } else if let item = item.item, let user = item.renderedPeer.chatOrMonoforumMainPeer {
-                if let readCounters = item.readCounters, readCounters.isUnread {
-                    items.append(ContextMenuItem(L.chatList.contextMaskAsRead, handler: {
-                        _ = context.engine.messages.togglePeerUnreadMarkInteractively(peerId: peerId, threadId: threadId, setToValue: true).startStandalone()
-                    }, itemImage: MenuAnimation.menu_read.value))
-                }
-                
-                let isPinned = item.chatListIndex.pinningIndex != nil
-                let isMuted = item.isMuted
-                
-                if let _ = peer.sendPaidMessageStars, self?.chatInteraction.presentation.removePaidMessageFeeData == nil, user.id.toInt64() == self?.chatInteraction.chatLocation.threadId {
-                    items.append(ContextMenuItem(L.chat.contextReturnMessageFee, handler: {
-                        _ = context.engine.peers.reinstateNoPaidMessagesException(scopePeerId: peer.id, peerId: user.id).startStandalone()
-                    }, itemImage: MenuAnimation.menu_plus.value))
-                }
-                
-                items.append(ContextMenuItem(!isPinned ? L.chatList.contextPin : L.chatList.contextUnpin, handler: {
-                    let signal = context.engine.peers.toggleForumChannelTopicPinned(id: peerId, threadId: threadId) |> deliverOnMainQueue
-                    
-                    _ = signal.startStandalone(error: { error in
-                        switch error {
-                        case let .limitReached(count):
-                            alert(for: context.window, info: L.chatList.contextPinErrorTopics(count))
-                        default:
-                            break
-//                            alert(for: context.window, info: strings().unknownError)
-                        }
-                    })
-                }, itemImage: !isPinned ? MenuAnimation.menu_pin.value : MenuAnimation.menu_unpin.value))
-                
-               
-                
-                items.append(ContextMenuItem(isMuted ? L.chatList.contextUnmute : L.chatList.contextMute, handler: {
-                    if isMuted, item.threadData?.notificationSettings.muteState == .default {
-                        _ = context.engine.peers.updatePeerMuteSetting(peerId: peerId, threadId: threadId, muteInterval: 0).startStandalone()
-                    } else {
-                        _ = context.engine.peers.togglePeerMuted(peerId: peerId, threadId: threadId).startStandalone()
-                    }
-                }, itemImage: isMuted ? MenuAnimation.menu_unmuted.value : MenuAnimation.menu_mute.value))
-        
-                items.append(ContextSeparatorItem())
-                items.append(ContextMenuItem(L.chatList.contextDelete, handler: {
-                    _ = ChatUIHooks.shared.removeThreadInteractively(context, peerId, threadId, nil).startStandalone()
-                }, itemMode: .destruct, itemImage: MenuAnimation.menu_delete.value))
-
-            }
-                        
-            return .single(items)
-        }
-        
+        installMonoforumActions()
         chatInteraction.updateChatLocationThread = { [weak self] threadId in
             guard let self else {
                 return
             }
             self.updateChatLocationThreadDisposable.set(nil)
             self.cancelMessageFocus()
-            
+
             if self.chatLocation.threadId == threadId {
                 self.scrollup()
                 return
             }
-            
+
             let isMonoforum = self.chatInteraction.isMonoforum
 
             let carriesComposer = self.carryComposerOnThreadSwitch
@@ -7099,7 +2014,7 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
                 storedComposer = .single(nil)
             } else {
                 storedComposer = context.engine.peers.getOpaqueChatInterfaceState(peerId: peerId, threadId: threadId) |> map { state in
-                    return ChatInterfaceState.parse(state, peerId: peerId, context: context)
+                    return ChatInterfaceState.parse(state, peerId: peerId, threadId: threadId, context: context)
                 }
             }
             let switchTo: (ChatLocation, ChatInterfaceState?) -> Void = { [weak self] location, stored in
@@ -7155,176 +2070,19 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
                 }
             }
         }
-        
-        chatInteraction.reportBotInvitationSpam = { [weak self] in
-            self?.reportPeerDisposable.set((verifyAlertSignal(for: context.window, header: L.chat.confirmReportSpamHeader, information: L.chat.controllerReportThePersonWhoInvitedYouToThisBot, ok: L.message.contextReport, cancel: L.modal.cancel)
-            |> filter { $0 == .basic }
-            |> mapToSignal { _ in
-                return showModalProgress(signal: context.engine.peers.reportBotInvitationSpam(botPeerId: peerId), for: context.window)
-            }).start(next: { accepted in
-                showModalText(for: context.window, text: accepted ? L.chat.controllerInvitationReported : L.unscoped.unknownError)
-            }))
-        }
 
-        chatInteraction.reportSpamAndClose = { [weak self] in
-            let title: String
-            if let peer = self?.chatInteraction.peer {
-                if peer.isUser {
-                    title = L.chat.confirmReportSpamUser
-                } else if peer.isChannel {
-                    title = L.chat.confirmReportSpamChannel
-                } else if peer.isGroup || peer.isSupergroup {
-                    title = L.chat.confirmReportSpamGroup
-                } else {
-                    title = L.chat.confirmReportSpam
-                }
-            } else {
-                title = L.chat.confirmReportSpam
-            }
-            
-            self?.reportPeerDisposable.set((verifyAlertSignal(for: context.window, header: L.chat.confirmReportSpamHeader, information: title, ok: L.message.contextReport, cancel: L.modal.cancel) |> filter { $0 == .basic }
-            |> mapToSignal { _ in
-                return confirmLockdownDestructiveActionSignal(for: context.window, scope: .extended, title: L.chat.confirmReportSpamHeader, information: title, action: L.message.contextReport)
-            }
-            |> filter { $0 }
-            |> mapToSignal { [weak self] _ in
-                return context.engine.peers.reportPeer(peerId: peerId) |> deliverOnMainQueue |> mapToSignal { [weak self] _ -> Signal<Void, NoError> in
-                    if let peer = self?.chatInteraction.peer {
-                        if peer.id.namespace == Namespaces.Peer.CloudUser {
-                            return context.engine.peers.removePeerChat(peerId: peerId, reportChatSpam: true) |> deliverOnMainQueue
-                                |> mapToSignal { _ in
-                                    return Signal<Void, NoError> { subscriber in
-                                        return context.blockedPeersContext.add(peerId: peer.id).start(error: { _ in
-                                            subscriber.putCompletion()
-                                        }, completed: {
-                                            subscriber.putCompletion()
-                                        })
-                                    }
-                            }
-                        } else {
-                            return context.engine.peers.removePeerChat(peerId: peerId, reportChatSpam: true)
-                        }
-                    }
-                    return .complete()
-                    }
-                    |> deliverOnMainQueue
-                }).start(next: { [weak self] in
-                    self?.navigationController?.back()
-                }))
-        }
-        
-        chatInteraction.dismissPeerStatusOptions = { [weak self] in
-            if let strongSelf = self {
-                let peerId = strongSelf.chatInteraction.peerId
-                _ = context.engine.peers.dismissPeerStatusOptions(peerId: peerId).start()
-            }
-        }
-        
-        chatInteraction.markAdAction = { [weak self] opaqueId, media in
-            self?.adMessages?.markAction(opaqueId: opaqueId, media: media)
-        }
-        
-        chatInteraction.freezeAccountAlert = {
-            LoomScreens.open("passkeys.frozenaccount", context: context, presentation: .modal)
-        }
-        
-        chatInteraction.markAdAsSeen = { [weak self] opaqueId in
-            self?.adMessages?.markAsSeen(opaqueId: opaqueId)
-        }
-        
-        chatInteraction.toggleSidebar = { [weak self] in
-            guard let self, self.canShowEntertainmentSidebar else { return }
-            FastSettings.toggleSidebarShown(!ChatInputUIHooks.shared.isEntertainmentSidebarVisible(self.context.window))
-            self.chatInteraction.update({ $0.withToggledSidebarEnabled(true).withToggledSidebarShown(FastSettings.sidebarShown) })
-            ChatInputUIHooks.shared.updateEntertainmentSidebar(true)
-        }
+        installPeerSafetyActions()
 
-        chatInteraction.focusInputField = { [weak self] in
-            _ = self?.context.window.makeFirstResponder(self?.firstResponder())
-        }
+        installNoticesActions()
 
-        chatInteraction.showToaster = { [weak self] text in
-            self?.genericView.showToaster(text: text, timeout: 3.0, animated: true)
-        }
-        chatInteraction.previewTopic = { [weak self] threadId in
-            guard let self else { return }
-            let peerId = self.chatInteraction.peerId
-            let threadMessageId = makeThreadIdMessageId(peerId: peerId, threadId: threadId)
-            _ = (fetchAndPreloadReplyThreadInfo(context: context, subject: .groupMessage(threadMessageId), preload: false) |> take(1) |> deliverOnMainQueue).start(next: { [weak self] result in
-                self?.navigationController?.push(ChatController(context: context, chatLocation: .thread(result.message), mode: .preview, chatLocationContextHolder: result.contextHolder))
-            })
-        }
-        chatInteraction.showRestrictionToast = { [weak self] text in
-            guard let self else { return }
-            showModalText(for: self.context.window, text: text)
-        }
-        chatInteraction.removeToaster = { [weak self] in
-            self?.genericView.removeToaster(animated: true)
-        }
-        
-
-        chatInteraction.withToggledSelectedMessage = { [weak self] f in
-            guard let self, !self.chatInteraction.disableSelectAbility else {
-                return
-            }
-            let previous = self.chatInteraction.presentation.selectionState?.selectedIds
-            self.chatInteraction.update(f)
-            
-            if let event = Control.currentInteractionEvent, event.modifierFlags.contains(.shift), self.mode.customChatContents == nil {
-                if let selectionState = self.chatInteraction.presentation.selectionState, let lastMessageId = selectionState.lastSelectedId, let previous = previous {
-                    if let messageId = selectionState.selectedIds.subtracting(previous).first {
-                        let minId = min(lastMessageId.id, messageId.id)
-                        let maxId = max(lastMessageId.id, messageId.id)
-                        let cloudNamespace = self.mode == .scheduled ? Namespaces.Message.ScheduledCloud : Namespaces.Message.Cloud
-                        let localNamespace = self.mode == .scheduled ? Namespaces.Message.ScheduledLocal : Namespaces.Message.Local
-                        let threadId = self.chatLocation.threadId
-                        let tag = self.locationValue?.tag
-                        let hiddenChatsFloor = self.chatInteraction.hiddenChatsFloor
-                        let hiddenChatsContext = HiddenChatsContext.context(for: context.account)
-                        let selectMessages = context.account.postbox.transaction { transaction -> [Message] in
-                            var messages:[Message] = []
-                            for id in minId ..< maxId {
-                                let cloudId = MessageId(peerId: lastMessageId.peerId, namespace: cloudNamespace, id: id)
-                                let localId = MessageId(peerId: lastMessageId.peerId, namespace: localNamespace, id: id)
-                                let message = transaction.getMessage(cloudId) ?? transaction.getMessage(localId)
-                                if let message = message, chatHistoryContains(message, threadId: threadId, tag: tag), chatHistoryCanSelect(message), hiddenChatsFloor.map({ hiddenChatsContext.isVisibleWithoutHistory(message, floor: $0) }) ?? true {
-                                    if minId > maxId {
-                                        messages.append(message)
-                                    } else {
-                                        messages.insert(message, at: 0)
-                                    }
-                                }
-                            }
-                            return messages
-                        } |> deliverOnMainQueue
-                        
-                        self.shiftSelectedDisposable.set(selectMessages.start(next: { [weak self] messages in
-                            guard let `self` = self, self.chatLocation.threadId == threadId, self.locationValue?.tag == tag else {
-                                return
-                            }
-                            self.chatInteraction.update({ current in
-                                let selectedIds = (current.selectionState?.selectedIds ?? Set()).union(messages.map { $0.id })
-                                return current.withUpdatedSelectedMessages(selectedIds)
-                            })
-                        }))
-                    }
-                }
-            }
-        }
-        
-        chatInteraction.getGradientOffsetRect = { [weak self] in
-            guard let `self` = self else {
-                return .zero
-            }
-            let point = self.genericView.scroll.rect.origin
-            return CGRect(origin: point, size: self.frame.size)
-        }
+        installSelectionActions()
+        installPeerInfoActions()
         genericView.gradientContainerSize = { [weak self] in
             return self?.frame.size ?? .zero
         }
-        
+
         var currentThreadId: MessageId?
-        
+
         chatInteraction.openReplyThread = { [weak self] messageId, isChannelPost, modalProgress, mode in
             let subject: ThreadSubject = isChannelPost ? .channelPost(messageId) : .groupMessage(messageId)
             let resolved = fetchAndPreloadReplyThreadInfo(context: context, subject: subject, preload: !isChannelPost)
@@ -7346,7 +2104,7 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
             let signal = modalProgress ? showModalProgress(signal: delivered, for: context.window) : delivered
 
             currentThreadId = mode.originId
-            
+
             delay(0.2, closure: {
                 if currentThreadId == mode.originId {
                     self?.updateState { state in
@@ -7356,8 +2114,7 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
                     }
                 }
             })
-            
-            
+
             self?.loadThreadDisposable.set(signal.start(next: { [weak self] controller in
                 self?.updateState { state in
                     var state = state
@@ -7379,330 +2136,23 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
                     return state
                 }
                 currentThreadId = nil
-                
+
                 switch error {
                 case .generic:
                     alert(for: context.window, info: L.chat.discussionMessageDeleted)
                 }
             }))
         }
-        
-        
-        
-        
-        chatInteraction.closeAfterPeek = { [weak self] peek in
-            
-            let showConfirm:()->Void = {
-                verifyAlert_button(for: context.window, header: L.privateChannel.peekHeader, information: L.privateChannel.peekText, ok: L.privateChannel.peekOK, cancel: L.privateChannel.peekCancel, successHandler: { _ in
-                    self?.chatInteraction.joinChannel()
-                }, cancelHandler: {
-                    self?.navigationController?.back()
-                })
-            }
-            
-            let timeout = TimeInterval(peek) - Date().timeIntervalSince1970
-            if timeout > 0 {
-                let signal = Signal<NoValue, NoError>.complete() |> delay(timeout, queue: .mainQueue())
-                self?.peekDisposable.set(signal.start(completed: showConfirm))
-            } else {
-                showConfirm()
-            }
-        }
-        
-        
-        let chatLocationValue = self.chatLocationValue |> distinctUntilChanged
-        let topVisibleMessageRange = self.topVisibleMessageRange.get()
-        let dismissedPinnedIds = self.dismissedPinnedIds.get()
-        let ready = self.ready.get()
-        
-        let getPinned:()-> Signal<ChatPinnedMessage?, NoError> = {
-           
-            let replyHistoryFirst: Signal<(ChatHistoryViewUpdate, ChatLocation), NoError> = chatLocationValue |> mapToSignal { chatLocation in
-                return preloadedChatHistoryViewForLocation(.Initial(count: 6, scrollPosition: nil), context: context, chatLocation: chatLocation, chatLocationContextHolder: chatLocationContextHolder, tag: .tag(.pinned), additionalData: []) |> map { ($0, chatLocation) }
-            }
 
-            let ready = ready |> filter { $0 } |> take(1)
-            
-            let replyHistory: Signal<(ChatHistoryViewUpdate, ChatLocation), NoError> = chatLocationValue |> mapToSignal { chatLocation in
-                return preloadedChatHistoryViewForLocation(.Initial(count: 100, scrollPosition: nil), context: context, chatLocation: chatLocation, chatLocationContextHolder: chatLocationContextHolder, tag: .tag(.pinned), additionalData: []) |> map { ($0, chatLocation) }
-            }
-            
-            return combineLatest(queue: prepareQueue, replyHistoryFirst |> then(ready |> mapToSignal { _ in
-                return  replyHistory
-            }), topVisibleMessageRange, dismissedPinnedIds)
-                |> map { update, topVisibleMessageRange, dismissed -> ChatPinnedMessage? in
-                    let chatLocation = update.1
-                    var message: ChatPinnedMessage?
-                    switch update.0 {
-                    case .Loading:
-                        break
-                    case let .HistoryView(view, _, _, _):
-                        let isInLocation: (Message) -> Bool = { message in
-                            return chatLocation.threadId == nil || chatLocation.threadId == message.threadId || message.threadId == context.peerId.toInt64()
-                        }
-                        let lastIndexInLocation = view.entries.lastIndex(where: { isInLocation($0.message) })
-                        for i in 0 ..< view.entries.count {
-                            let entry = view.entries[i]
-                            var matches = false
-                            if let topVisibleMessageRange = topVisibleMessageRange {
-                                if entry.message.id <= topVisibleMessageRange.lowerBound {
-                                    matches = !dismissed.ids.contains(entry.message.id)
-                                }
-                            }
-                            if let tempMaxId = dismissed.tempMaxId {
-                                var effectiveMatches = matches && entry.message.id < tempMaxId
-                                
-                                if matches, message == nil, i == lastIndexInLocation {
-                                    effectiveMatches = true
-                                }
-                                matches = effectiveMatches
-                            }
-                            if i == lastIndexInLocation, message == nil {
-                                matches = true
-                            }
-                            if matches, isInLocation(entry.message) {
-                                message = ChatPinnedMessage(messageId: entry.message.id, message: entry.message, others: view.entries.map { $0.message.id }, isLatest: i == view.entries.count - 1, index: view.entries.count - 1 - i, totalCount: view.entries.count)
-                            }
-                        }
-                        break
-                    }
-                    return message
-                }
-                |> distinctUntilChanged
-        }
-        
-        var topPinnedMessage: Signal<ChatPinnedMessage?, NoError>
-        switch mode {
-        case .history:
-            topPinnedMessage = getPinned()
-        case .pinned:
-            let replyHistory: Signal<ChatHistoryViewUpdate, NoError> = (chatHistoryViewForLocation(.Initial(count: 90, scrollPosition: nil), context: self.context, chatLocation: .peer(peerId), fixedCombinedReadStates: nil, tag: .tag(.pinned), additionalData: [])
-                |> castError(Bool.self)
-                |> mapToSignal { update -> Signal<ChatHistoryViewUpdate, Bool> in
-                    switch update {
-                    case let .Loading(_, type):
-                        if case .Generic(.FillHole) = type {
-                            return .fail(true)
-                        }
-                    case let .HistoryView(_, type, _, _):
-                        if case .Generic(.FillHole) = type {
-                            return .fail(true)
-                        }
-                    }
-                    return .single(update)
-                })
-                |> restartIfError
-            
-            topPinnedMessage = replyHistory
-                |> map { update -> ChatPinnedMessage? in
-                    switch update {
-                    case .Loading:
-                        break
-                    case let .HistoryView(view, _, _, _):
-                        if let first = view.entries.first {
-                            return ChatPinnedMessage(messageId: first.message.id, message: first.message, others: view.entries.map { $0.message.id }, isLatest: true, index: 0, totalCount: view.entries.count)
-                        }
-                    }
-                    return nil
-                }
-                |> distinctUntilChanged
-        case .thread:
-            if mode.isThreadMode, case let .thread(data) = chatLocation() {
-                topPinnedMessage = context.account.postbox.messageView(data.effectiveTopId) |> map { view in
-                    if let message = view.message {
-                        return ChatPinnedMessage(messageId: message.id, message: message, others: [message.id], isLatest: true, index: 0, totalCount: 1)
-                    } else {
-                        return nil
-                    }
-                }
-            } else {
-                topPinnedMessage = getPinned()
-            }
-            
-        default:
-            if let contents = mode.customChatContents {
-                topPinnedMessage = combineLatest(contents.pinnedMessages, customPinnedIndex.get()) |> map { messages, index -> ChatPinnedMessage? in
-                    guard !messages.isEmpty else {
-                        return nil
-                    }
-                    let position = messages.count - 1 - index % messages.count
-                    let message = messages[position]
-                    return ChatPinnedMessage(messageId: message.id, message: message, others: messages.map { $0.id }, isLatest: position == messages.count - 1, index: messages.count - 1 - position, totalCount: messages.count)
-                }
-            } else {
-                topPinnedMessage = .single(nil)
-            }
-        }
-        if let floor = self.chatInteraction.hiddenChatsFloor {
-            let hiddenChatsContext = HiddenChatsContext.context(for: context.account)
-            topPinnedMessage = topPinnedMessage |> map { pinned in
-                guard let pinned = pinned, let message = pinned.message, hiddenChatsContext.isVisibleWithoutHistory(message, floor: floor) else {
-                    return nil
-                }
-                return pinned
-            }
-        }
-        
-        
-        let initialData = initialDataHandler.get() |> take(1) |> beforeNext { [weak self] (combinedInitialData) in
-            
-            guard let `self` = self else {
-                return
-            }
-            guard let initialData = combinedInitialData.initialData else {
-                self.genericView.inputView.updateInterface(with: self.chatInteraction)
-                self.chatInteraction.loadPersistentRichTextDraft()
-                return
-            }
-                        
-            let opaqueState = self.chatInteraction.hiddenChatsFloor == nil ? initialData.storedInterfaceState.flatMap(_internal_decodeStoredChatInterfaceState) : nil
-            
-            let interfaceState = ChatInterfaceState.parse(opaqueState, peerId: self.chatLocation.peerId, context: context)
-            
-            self.chatInteraction.update(animated:false, { present in
-                var present = present
-                present = present.updatedInterfaceState({ value in
-                    return mode.customChatContents is ChatCustomComposer ? value : interfaceState ?? value
-                }).withUpdatedContentSettings(context.contentSettings)
-                
-                switch mode {
-                case .history, .thread, .preview:
-                    let isLiveCall: Bool
-                    if let peer = present.peer {
-                        isLiveCall = peer.isGigagroup || peer.isChannel
-                    } else {
-                        isLiveCall = false
-                    }
-                    if peerId.namespace == Namespaces.Peer.SecretChat {
-                        
-                    } else if let cachedData = combinedInitialData.cachedData as? CachedChannelData {
-                        present = present.withUpdatedMessageSecretTimeout(cachedData.autoremoveTimeout)
-                            .withUpdatedAllowedReactions(cachedData.reactionSettings.knownValue?.allowedReactions)
-                    } else if let cachedData = combinedInitialData.cachedData as? CachedGroupData {
-                        present = present.withUpdatedMessageSecretTimeout(cachedData.autoremoveTimeout)
-                            .withUpdatedAllowedReactions(cachedData.reactionSettings.knownValue?.allowedReactions)
-                    } else if let cachedData = combinedInitialData.cachedData as? CachedUserData {
-                        present = present.withUpdatedMessageSecretTimeout(self.chatInteraction.hiddenChatsFloor != nil ? .known(nil) : cachedData.autoremoveTimeout)
-                    }
-                    
-                    if let cachedData = combinedInitialData.cachedData as? CachedGroupData {
-                        present = present.updatedGroupCall({ currentValue in
-                            if let call = cachedData.activeCall {
-                                return ChatActiveGroupCallInfo(activeCall: call, data: currentValue?.data, callJoinPeerId: cachedData.callJoinPeerId, joinHash: currentValue?.joinHash, isLive: isLiveCall)
-                            } else {
-                                return nil
-                            }
-                        }).withUpdatedInviteRequestsPending(cachedData.inviteRequestsPending)
-                    }
-                    if let cachedData = combinedInitialData.cachedData as? CachedUserData {
-                        present = present
-                            .withUpdatedBlocked(cachedData.isBlocked)
-                            .withUpdatedCanPinMessage(cachedData.canPinMessages || context.peerId == peerId)
-                            .updateBotMenu { current in
-                                if let botInfo = cachedData.botInfo {
-                                    var current = current ?? .init(commands: [], revealed: false, menuButton: botInfo.menuButton)
-                                    current.commands = botInfo.commands
-                                    current.menuButton = botInfo.menuButton
-                                    return current
-                                }
-                                return nil
-                            }
-                    } else if let cachedData = combinedInitialData.cachedData as? CachedChannelData {
-                        present = present
-                            .withUpdatedIsNotAccessible(cachedData.isNotAccessible)
-                            .withUpdatedInviteRequestsPending(cachedData.inviteRequestsPending)
-                            .withUpdatedCurrentSendAsPeerId(cachedData.sendAsPeerId)
-                            .updatedGroupCall({ currentValue in
-                                if let call = cachedData.activeCall {
-                                    return ChatActiveGroupCallInfo(activeCall: call, data: currentValue?.data, callJoinPeerId: cachedData.callJoinPeerId, joinHash: currentValue?.joinHash, isLive: isLiveCall)
-                                } else {
-                                    return nil
-                                }
-                            })
-                        if let peer = present.peer as? TelegramChannel {
-                            switch peer.info {
-                            case let .group(info):
-                                if info.flags.contains(.slowModeEnabled), peer.adminRights == nil && !peer.flags.contains(.isCreator), !canBypassChatRestrictions(cachedData) {
-                                    present = present.updateSlowMode({ value in
-                                        var value = value ?? SlowMode()
-                                        value = value.withUpdatedValidUntil(cachedData.slowModeValidUntilTimestamp)
-                                        if let timeout = cachedData.slowModeValidUntilTimestamp {
-                                            if timeout > context.timestamp {
-                                                value = value.withUpdatedTimeout(timeout - context.timestamp)
-                                            } else {
-                                                value = value.withUpdatedTimeout(nil)
-                                            }
-                                        }
-                                        return value
-                                    })
-                                } else {
-                                    present = present.updateSlowMode { _ in return nil }
-                                }
-                            default:
-                                present = present.updateSlowMode { _ in return nil }
-                            }
-                        }
-                    }
-                    
-                    present = present.withUpdatedLimitConfiguration(combinedInitialData.limitsConfiguration).withUpdatedCachedData(combinedInitialData.cachedData)
-                    
-                    let price = present.sendPaidMessageStars.flatMap({ Int($0.value) })
-                    
-                    let freezeAccount = context.appConfiguration.getGeneralValue("freeze_since_date", orElse: 0)
-                    let freezeAccountAppealAddressName = context.appConfiguration.getStringValue("freeze_appeal_url", orElse: "https://t.me/spambot")
-                    
-                    
-                    
-                    func extractUsername(from url: String) -> String? {
-                        let pattern = "(?:https?://)?t\\.me/([a-zA-Z0-9_]+)"
-                        
-                        if let regex = try? NSRegularExpression(pattern: pattern, options: .caseInsensitive) {
-                            let range = NSRange(location: 0, length: url.utf16.count)
-                            if let match = regex.firstMatch(in: url, options: [], range: range) {
-                                if let usernameRange = Range(match.range(at: 1), in: url) {
-                                    return String(url[usernameRange])
-                                }
-                            }
-                        }
-                        return nil
-                    }
-                    
-                    
-                    present = present.withUpdatedAlwaysPaidMessage(FastSettings.needConfirmPaid(peerId, price: price ?? 0)).withUpdatedFreezeAccount(freezeAccount).withUpdatedFreezeAccountAddressName(extractUsername(from: freezeAccountAppealAddressName)?.lowercased())
-                case .scheduled:
-                    if let cachedData = combinedInitialData.cachedData as? CachedChannelData {
-                        present = present.withUpdatedCurrentSendAsPeerId(cachedData.sendAsPeerId)
-                            .withUpdatedCachedData(cachedData)
-                    }
-                case .pinned:
-                    break
-                case .customChatContents:
-                    break
-                case .customLink:
-                    break
-                }
-                return present
-            })
-            
-            
-            
-            if let modalAction = self.navigationController?.modalAction {
-                self.invokeNavigation(action: modalAction)
-            }
-            
-            
-            self.state = self.chatInteraction.presentation.isSelecting ? .Edit : .Normal
-            self.chatInteraction.loadPersistentRichTextDraft()
-            
-            
-        } |> map {_ in}
-        
-        
-        
-        
+        installNavigationActions(chatLocation: chatLocation)
+
+        let pinnedAndInitialData = startPinnedAndInitialData(chatLocation: chatLocation)
+        let chatLocationValue = pinnedAndInitialData.chatLocationValue
+        let topPinnedMessage = pinnedAndInitialData.topPinnedMessage
+        let initialData = pinnedAndInitialData.initialData
+
         let first:Atomic<Bool> = Atomic(value: true)
-        
-        
+
         let availableGroupCall: Signal<GroupCallPanelData?, NoError>
         switch self.mode {
         case .history:
@@ -7712,9 +2162,9 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
         default:
             availableGroupCall = .single(nil)
         }
-        
+
         let attach = context.engine.messages.attachMenuBotsUpdates()
-        
+
         let threadInfo: Signal<MessageHistoryThreadData?, NoError> = chatLocationValue |> mapToSignal { [weak self] chatLocation in
             switch chatLocation {
             case .peer:
@@ -7742,9 +2192,9 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
                 }
             }
         }
-        
+
         let isFirst = Atomic(value: true)
-        
+
         let tagsAndFiles: Signal<([SavedMessageTags.Tag], [Int64 : TelegramMediaFile]), NoError>
         if peerId == context.peerId {
             tagsAndFiles = combineLatest(context.engine.data.subscribe(
@@ -7763,7 +2213,7 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
                         break
                     }
                 }
-                
+
                 return context.engine.stickers.resolveInlineStickers(fileIds: customFileIds)
                 |> map { files in
                     return (tags, files)
@@ -7789,18 +2239,15 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
             tagsAndFiles = .single(([], [:]))
         }
 
-        
         let shortcuts: Signal<ShortcutMessageList?, NoError>
         if peerId.namespace == Namespaces.Peer.CloudUser {
             shortcuts = context.engine.accountData.shortcutMessageList(onlyRemote: true) |> map(Optional.init)
         } else {
             shortcuts = .single(nil)
         }
-        
-        
-        
+
         let savedChatsAsTopics = context.engine.data.get(TelegramEngine.EngineData.Item.Peer.DisplaySavedChatsAsTopics())
-       
+
         let connectedBot: Signal<ChatBotManagerData?, NoError>
         if mode == .history, peerId.namespace == Namespaces.Peer.CloudUser {
             connectedBot = context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.ChatManagingBot(id: peerId))
@@ -7818,13 +2265,13 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
         } else {
             connectedBot = .single(nil)
         }
-        
+
         titleUpdateDisposable.set((peerView.get() |> take(1) |> deliverOnMainQueue).start(next: { [weak self] postboxView in
             self?.genericView.bubblesView.update(postboxView as? PeerView, story: nil, counters: .init(), animated: false)
         }))
-        
+
         let updaterPromise: Promise<Any> = Promise(Void())
-        
+
         switch mode {
         case let .customLink(contents):
             contents.interfaceUpdate = {
@@ -7833,10 +2280,6 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
         default:
             break
         }
-        
-        
-        
-        
 
         let deferSavedMessagesIndex = mode == .history && !inheritedSidebarOpen
         let chatIsVisible = viewOnStage |> filter { $0 } |> take(1)
@@ -7878,13 +2321,9 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
             }
             return .single(nil)
         })
-        
-                
+
         monoforumTopicsDisposable.set(monoforumTopics.get().startStrict())
-        
-        
-        
-        
+
         let titlePeerView: Signal<PeerView, NoError> = self.chatLocationValue |> mapToSignal { location in
             switch location {
             case let .peer(peerId):
@@ -7901,6 +2340,8 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
                         default:
                             break
                         }
+                    } else if mode == .preview, data.peerId == context.peerId {
+                        peerId = PeerId(data.threadId)
                     }
                     return context.account.viewTracker.peerView(peerId, updateData: false)
                 }
@@ -7915,10 +2356,10 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
             #if DEBUG || LOOM_BENCH
             ChatHistoryUpdateProbe.add(.headerUpdates)
             #endif
-            
+
             let firstTime = isFirst.swap(false)
             let animated = !firstTime
-                        
+
             guard let `self` = self else {return}
             self.genericView.bubblesView.update(titlePeerView, story: uiState.storyState, counters: uiState.answersAndOnline, animated: animated)
             let peerView = postboxView as? PeerView
@@ -7928,7 +2369,7 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
             }
             switch self.chatInteraction.mode {
             case .history, .thread, .customChatContents, .customLink, .preview:
-                
+
                 var wasGroupChannel: Bool?
                 if let peer = self.chatInteraction.presentation.mainPeer as? TelegramChannel  {
                     if case .group = peer.info {
@@ -7945,7 +2386,7 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
                         isGroupChannel = false
                     }
                 }
-                
+
                 if wasGroupChannel != isGroupChannel {
                     if let isGroupChannel = isGroupChannel, isGroupChannel {
                         let (recentDisposable, _) = context.peerChannelMemberCategoriesContextsManager.recent(peerId: chatInteraction.peerId, updated: { _ in })
@@ -7953,14 +2394,14 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
                         let disposable = DisposableSet()
                         disposable.add(recentDisposable)
                         disposable.add(adminsDisposable)
-                        
+
                         self.updatedChannelParticipants.set(disposable)
                     } else {
                         self.updatedChannelParticipants.set(nil)
                     }
-                    
+
                 }
-                
+
                 let showsAsStranger = self.chatInteraction.hiddenChatsFloor != nil
                 let input = ChatHeaderPresentationInput(pinnedMessage: pinnedMsg, titlePeerView: titlePeerView, groupCallData: groupCallData, attachItems: attachItems, threadInfo: threadInfo, headerState: uiState, savedMessageTags: savedMessageTags, accountPeer: accountPeer, displaySavedChatsAsTopics: displaySavedChatsAsTopics, shortcuts: shortcuts, connectedBot: connectedBot, playedMessageEffects: playedMessageEffects, adMessages: adMessages, starsState: starsState, monoforumTopics: monoforumTopics, globalNotificationSettings: globalNotificationSettings)
                 self.chatInteraction.update(animated: !first.swap(false), { [weak peerView] presentation in
@@ -7995,18 +2436,15 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
             if !animated {
                 self.applyPresentation(self.chatInteraction.presentation, previous: ChatPresentationInterfaceState(chatLocation: self.chatLocation, chatMode: self.mode), animated: animated && self.didSetReady)
             }
-            
+
             self._monoforumReady.set(.single(true))
 
         }))
-        
-        
-    
-        
+
         let updating: Signal<Bool, NoError> = context.account.stateManager.isUpdating |> mapToSignal { isUpdating in
             return isUpdating ? .single(isUpdating) |> delay(1.0, queue: .mainQueue()) : .single(isUpdating)
         }
-        
+
         let connecting: Signal<ConnectionStatus, NoError> = context.account.network.connectionStatus |> mapToSignal { status in
             switch status {
             case .online:
@@ -8015,8 +2453,7 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
                 return .single(status) |> delay(1.0, queue: .mainQueue())
             }
         }
-        
-        
+
         let connectionStatus = combineLatest(queue: .mainQueue(), connecting, updating) |> deliverOnMainQueue |> beforeNext { [weak self] status, isUpdating -> Void in
             var status = status
             switch status {
@@ -8027,653 +2464,30 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
             default:
                 break
             }
-            
+
             self?.genericView.bubblesView.connectionStatus = status
         }
-        
+
         let readyMarks = self.readyMarks
         let mark: (String) -> Void = { name in
             _ = readyMarks.modify { $0.union([name]) }
         }
         let combine = combineLatest(queue: .mainQueue(), _historyReady.get() |> take(1) |> beforeNext { _ in mark("history") }, appearanceReady.get() |> beforeNext { _ in mark("appearance") }, peerView.get() |> take(1) |> beforeNext { _ in mark("peer") } |> map { _ in } |> then(initialData |> beforeNext { _ in mark("initialData") }), genericView.inputView.ready.get() |> take(1) |> beforeNext { _ in mark("input") }, _monoforumReady.get() |> take(1) |> beforeNext { _ in mark("monoforum") })
-        
-        
+
         //self.ready.set(.single(true))
-        
+
         self.ready.set(combine |> map { (hReady, appearanceReady, _, iReady, monoforumReady) in
             return hReady && iReady && appearanceReady && monoforumReady
         })
-        
-        
+
         connectionStatusDisposable.set((connectionStatus).start())
-        
-        
-       
-        
-        botCallbackAlertMessageDisposable = (self.botCallbackAlertMessage.get()
-            |> deliverOnMainQueue).start(next: { [weak self] (message, isAlert) in
-               
-                if let strongSelf = self, let message = message {
-                    if !message.isEmpty {
-                        if isAlert {
-                            alert(for: context.window, info: message)
-                        } else {
-                            strongSelf.chatInteraction.showToaster(.initialize(string: message.fixed, color: theme.colors.text, font: .normal(.text)))
-                        }
-                    } else {
-                        strongSelf.chatInteraction.removeToaster()
-                    }
-                }
-                
-            })
-        
-        switch mode {
-        case .history, .thread:
-            
-            let unreadCount = chatLocationValue |> mapToSignal { location in
-                return context.chatLocationUnreadCount(for: location, contextHolder: chatLocationContextHolder)
-            } |> deliverOnMainQueue
-            
-            let unseenPersonalMessages = chatLocationValue |> mapToSignal { location in
-                return context.account.viewTracker.unseenPersonalMessagesAndReactionCount(peerId: peerId, threadId: location.threadId)
-            } |> deliverOnMainQueue
-    
-            var previousCounts: (mentions: Int32, reactions: Int32, pollVotes: Int32, scroller: Int32)?
-            weak var previousCountsTheme: TelegramPresentationTheme?
-            let hidesCounters = self.chatInteraction.hiddenChatsFloor != nil
-            self.chatUnreadMentionCountDisposable.set(combineLatest(queue: .mainQueue(), unseenPersonalMessages, unreadCount).start(next: { [weak self] count, unreadCount in
-                let counts: (mentions: Int32, reactions: Int32, pollVotes: Int32, scroller: Int32) = hidesCounters ? (mentions: 0, reactions: 0, pollVotes: 0, scroller: 0) : (mentions: count.mentionCount, reactions: count.reactionCount, pollVotes: count.pollVoteCount, scroller: Int32(unreadCount))
-                if let previous = previousCounts, previous == counts, previousCountsTheme === theme {
-                    return
-                }
-                previousCounts = counts
-                previousCountsTheme = theme
-                self?.genericView.updateMentionsCount(mentionsCount: counts.mentions, reactionsCount: counts.reactions, pollVotesCount: counts.pollVotes, scrollerCount: counts.scroller, animated: true)
-            }))
-        default:
-            self.chatUnreadMentionCountDisposable.set(nil)
-        }
-       
-        
-        let previousPeerCache = Atomic<[PeerId: Peer]>(value: [:])
-        
-        
-        let hidesTyping = self.chatInteraction.hiddenChatsFloor != nil && (peerId.namespace == Namespaces.Peer.CloudUser || peerId.namespace == Namespaces.Peer.SecretChat)
-        let peerInputActivities = chatLocationValue |> mapToSignal { location -> Signal<[(PeerId, PeerInputActivity)], NoError> in
-            if hidesTyping {
-                return .single([])
-            }
-            return context.account.peerInputActivities(peerId: .init(peerId: peerId, category: mode.activityCategory(location.threadId)))
-        }
-        
-        self.peerInputActivitiesDisposable.set((peerInputActivities
-            |> mapToSignal { activities -> Signal<[(Peer, PeerInputActivity)], NoError> in
-                var foundAllPeers = true
-                var cachedResult: [(Peer, PeerInputActivity)] = []
-                previousPeerCache.with { dict -> Void in
-                    for (peerId, activity) in activities {
-                        if let peer = dict[peerId] {
-                            cachedResult.append((peer, activity))
-                        } else {
-                            foundAllPeers = false
-                            break
-                        }
-                    }
-                }
-                if foundAllPeers {
-                    return .single(cachedResult)
-                } else {
-                    return context.account.postbox.transaction { transaction -> [(Peer, PeerInputActivity)] in
-                        var result: [(Peer, PeerInputActivity)] = []
-                        var peerCache: [PeerId: Peer] = [:]
-                        for (peerId, activity) in activities {
-                            if let peer = transaction.getPeer(peerId) {
-                                result.append((peer, activity))
-                                peerCache[peerId] = peer
-                            }
-                        }
-                        _ = previousPeerCache.swap(peerCache)
-                        return result
-                    }
-                }
-            }
-            |> deliverOnMainQueue).start(next: { [weak self] activities in
-                if let strongSelf = self, strongSelf.chatInteraction.peerId != strongSelf.context.peerId, strongSelf.mode.customChatContents == nil {
-                    strongSelf.genericView.bubblesView.inputActivities = (strongSelf.chatInteraction.peerId, activities)
-                    
-                    for activity in activities {
-                        switch activity.1 {
-                        case let .interactingWithEmoji(emoticon, messageId, interaction: interaction):
-                            
-                            let animations = interaction?.animations ?? []
-                            
-                            let item = strongSelf.genericView.findItem(by: messageId) as? ChatHistoryMessageRow
-                            
-                            if let item = item {
-                                let mirror = item.isIncoming && item.renderType == .bubble
-                                for animation in animations {
-                                    delay(Double(animation.timeOffset), closure: { [weak strongSelf] in
-                                        guard let strongSelf = strongSelf else {
-                                            return
-                                        }
-                                        strongSelf.emojiEffects.addAnimation(emoticon.fixed, index: animation.index, mirror: mirror, isIncoming: true, messageId: messageId, animationSize: NSMakeSize(350, 350), viewFrame: context.window.bounds, for: context.window.contentView!)
-                                    })
-                                }
-                            }
-                            
-                            break
-                        default:
-                            break
-                        }
-                    }
-                }
-            }))
-        
-        
-        
-        
-        
-       // var beginHistoryTime:CFAbsoluteTime?
 
-        genericView.history.setScrollHandler({ [weak self] scroll in
-            guard let `self` = self else {return}
-            
-            let view = self.previousView.with { $0?.originalView }
-            if let view = view {
-                var messageIndex:MessageIndex?
+        completeViewLoad(threadId64: threadId64)
 
-                let visible = self.genericView.history.visibleRows()
-                
-                switch scroll.direction {
-                case .top:
-                    if view.laterId != nil {
-                        for i in visible.min ..< visible.max {
-                            if let item = self.genericView.history.item(at: i) as? ChatHistoryMessageRow, !item.ignoreAtInitialization {
-                                messageIndex = item.entry.index
-                                break
-                            }
-                        }
-                    } else if view.laterId == nil, !view.holeLater, let locationValue = self.locationValue, !locationValue.content.isAtUpperBound, view.anchorIndex != .upperBound {
-                        messageIndex = .upperBound(peerId: self.chatInteraction.peerId)
-                    }
-                case .bottom:
-                    if let contents = self.mode.customChatContents {
-                        contents.loadMore()
-                    } else {
-                        if view.earlierId != nil, self.chatInteraction.hiddenChatsFloor == nil {
-                            for i in stride(from: visible.max - 1, to: -1, by: -1) {
-                                if let item = self.genericView.history.item(at: i) as? ChatHistoryMessageRow, !item.ignoreAtInitialization {
-                                    messageIndex = item.entry.index
-                                    break
-                                }
-                            }
-                        }
-                    }
-                case .none:
-                    break
-                }
-                if let messageIndex = messageIndex {
-                    let location: ChatHistoryLocation = .Navigation(index: MessageHistoryAnchorIndex.message(messageIndex), anchorIndex: MessageHistoryAnchorIndex.message(messageIndex), count: 90, side: scroll.direction == .bottom ? .upper : .lower)
-                    guard location != self.locationValue?.content else {
-                        return
-                    }
-                    self.setLocation(location)
-                }
-            }
-            if let tempPinnedMaxId = self.chatInteraction.presentation.tempPinnedMaxId {
-                let tableView = self.genericView.history
-                let visibleRows = tableView.visibleRows()
-                var isTempPinnedVisible = false
-                if visibleRows.length > 0 {
-                    for i in visibleRows.min ..< visibleRows.max {
-                        if let item = tableView.item(at: i) as? ChatHistoryMessageRow, item.messages.contains(where: { $0.id == tempPinnedMaxId }) {
-                            isTempPinnedVisible = true
-                            break
-                        }
-                    }
-                }
-                if !isTempPinnedVisible {
-                    self.chatInteraction.update({$0.withUpdatedTempPinnedMaxId(nil)})
-                }
-            }
-        })
-        
-        genericView.history.addScroll(listener: TableScrollListener(dispatchWhenVisibleRangeUpdated: false, { [weak self] position in
-            guard let `self` = self else {return}
-            self.updateInteractiveReading()
-        }))
-        
-        genericView.history.addScroll(listener: TableScrollListener(dispatchWhenVisibleRangeUpdated: true, { [weak self] position in
-            guard let `self` = self else {return}
-            let tableView = self.genericView.history
-            let chatInteraction = self.chatInteraction
-            if self.mode.isThreadMode {
-                if let pinnedMessageId = chatInteraction.presentation.pinnedMessageId, position.visibleRows.location != NSNotFound {
-                    var hidden: Bool = false
-                    for row in position.visibleRows.min ..< position.visibleRows.max {
-                        if let item = tableView.item(at: row) as? ChatHistoryMessageRow {
-                            if item.message?.id == pinnedMessageId.others.first {
-                                hidden = true
-                                break
-                            }
-                        }
-                    }
-                    chatInteraction.update({$0.withUpdatedHidePinnedMessage(hidden)})
-                }
-            }
-        }))
-        
-        heavyScrollWork = { [weak self] position in
-                let tableView = self?.genericView.history
-
-                if let strongSelf = self, let tableView = tableView {
-            
-                if let row = tableView.topVisibleRow, let item = tableView.item(at: row) as? ChatHistoryMessageRow, let id = item.message?.id {
-                    strongSelf.historyState = strongSelf.historyState.withRemovingReplies(max: id)
-                }
-                if !strongSelf.context.window.isKeyWindow {
-                    return
-                }
-                
-                var message:Message? = nil
-                
-                var messageIdsWithViewCount: [MessageId] = []
-                var messageIdsWithUnseenPersonalMention: [MessageId] = []
-                var messageIdsWithUnseenReactionsOrVotes: [MessageId] = []
-
-                var messageIdsWithReactions:[MessageId] = []
-                var unsupportedMessagesIds: [MessageId] = []
-                var topVisibleMessageRange: ChatTopVisibleMessageRange?
- 
-                var messageIdsWithUnsupportedMedia: [MessageId] = []
-                var messageIdsWithRefreshMedia: [MessageId] = []
-                var messageIdsWithRefreshStories: [MessageId] = []
-                var messageIdsWithLiveLocation: [MessageId] = []
-                var messageIdsWithInactiveExtendedMedia = Set<MessageId>()
-                var messageIdsToFactCheck: [MessageId] = []
-
-
-                var messagesToTranslate: [Message] = []
-                var repliesToTranslate: [Message] = []
-                var messagesToTranslateTranscribe: [Message] = []
-
-                
-                var allVisibleAnchorMessageIds: [(MessageId, Int)] = []
-
-                var visibleMessageInfos: [MessageReadMetricsManager.VisibleMessageInfo] = []
-
-                var readAds:[Data] = []
-                
-                tableView.enumerateVisibleItems(with: { item in
-                    if let item = item as? ChatHistoryMessageRow {
-                        let visibleRect = tableView.visibleRect(of: item)
-                        let height = visibleRect.height
-                        if message == nil, height >= (item.height - 10) {
-                            message = item.lastMessage
-                        }
-
-                        if item.view != nil || height > 0 {
-                            for msg in item.messages {
-                                if msg.id.namespace == Namespaces.Message.Cloud {
-                                    visibleMessageInfos.append(.init(
-                                        messageId: msg.id,
-                                        itemHeight: item.height,
-                                        visibleRect: visibleRect,
-                                        viewportHeight: tableView.frame.height
-                                    ))
-                                }
-                            }
-                        }
-
-                        for message in item.messages {
-                            var hasUncocumedMention: Bool = false
-                            var hasUncosumedContent: Bool = false
-                            
-                            var contentRequiredValidation = false
-                            var mediaRequiredValidation = false
-                            var storiesRequiredValidation = false
-                            var factCheckRequired = false
-                            
-                            for attribute in message.attributes {
-                                if let _ = attribute as? ContentRequiresValidationMessageAttribute {
-                                    contentRequiredValidation = true
-                                }  else if let _ = attribute as? ReplyStoryAttribute {
-                                    storiesRequiredValidation = true
-                                } else if let attribute = attribute as? FactCheckMessageAttribute, case .Pending = attribute.content {
-                                    factCheckRequired = true
-                                }
-                            }
-                            
-                            for media in message.media {
-                                if let _ = media as? TelegramMediaUnsupported {
-                                    contentRequiredValidation = true
-                                } else if message.flags.contains(.Incoming), let media = media as? TelegramMediaMap, let liveBroadcastingTimeout = media.liveBroadcastingTimeout {
-                                    let timestamp = Int32(CFAbsoluteTimeGetCurrent() + kCFAbsoluteTimeIntervalSince1970)
-                                    if Int(message.timestamp) + Int(liveBroadcastingTimeout) > Int(timestamp) {
-                                        messageIdsWithLiveLocation.append(message.id)
-                                    }
-                                } else if let telegramFile = media as? TelegramMediaFile {
-                                    if telegramFile.isAnimatedSticker, (message.id.peerId.namespace == Namespaces.Peer.SecretChat || !telegramFile.previewRepresentations.isEmpty), let size = telegramFile.size, size > 0 && size <= 128 * 1024 {
-                                        if message.id.peerId.namespace == Namespaces.Peer.SecretChat {
-                                            if telegramFile.fileId.namespace == Namespaces.Media.CloudFile {
-                                                var isValidated = false
-                                                attributes: for attribute in telegramFile.attributes {
-                                                    if case .hintIsValidated = attribute {
-                                                        isValidated = true
-                                                        break attributes
-                                                    }
-                                                }
-                                                
-                                                if !isValidated {
-                                                    mediaRequiredValidation = true
-                                                }
-                                            }
-                                        }
-                                    }
-                                } else if let invoice = media as? TelegramMediaInvoice, let extendedMedia = invoice.extendedMedia, case .preview = extendedMedia {
-                                    messageIdsWithInactiveExtendedMedia.insert(message.id)
-                                    if invoice.version != TelegramMediaInvoice.lastVersion {
-                                        contentRequiredValidation = true
-                                    }
-                                } else if let paidContent = media as? TelegramMediaPaidContent, let extendedMedia = paidContent.extendedMedia.first, case .preview = extendedMedia {
-                                    messageIdsWithInactiveExtendedMedia.insert(message.id)
-                                } else if let _ = media as? TelegramMediaStory {
-                                    storiesRequiredValidation = true
-                                } else if let webpage = media as? TelegramMediaWebpage, case let .Loaded(content) = webpage.content, let _ = content.story {
-                                    storiesRequiredValidation = true
-                                }
-                            }
-
-                            if contentRequiredValidation {
-                                messageIdsWithUnsupportedMedia.append(message.id)
-                            }
-                            if mediaRequiredValidation {
-                                messageIdsWithRefreshMedia.append(message.id)
-                            }
-                            if storiesRequiredValidation {
-                                messageIdsWithRefreshStories.append(message.id)
-                            }
-                            if factCheckRequired {
-                                messageIdsToFactCheck.append(message.id)
-                            }
-                            
-                            for attribute in message.attributes {
-                                if let attribute = attribute as? ConsumableContentMessageAttribute, !attribute.consumed {
-                                    hasUncosumedContent = true
-                                }
-                                if let attribute = attribute as? ConsumablePersonalMentionMessageAttribute, !attribute.consumed, !attribute.pending {
-                                    hasUncocumedMention = true
-                                }
-                            }
-                            if hasUncocumedMention && !hasUncosumedContent {
-                                messageIdsWithUnseenPersonalMention.append(message.id)
-                            }
-                            if message.attributes.contains(where: { ($0 as? ReactionsMessageAttribute)?.hasUnseen == true }) {
-                                messageIdsWithUnseenReactionsOrVotes.append(message.id)
-                            }
-                            if let poll = message.media.first as? TelegramMediaPoll, poll.results.hasUnseenVotes == true {
-                                messageIdsWithUnseenReactionsOrVotes.append(message.id)
-                            }
-                            
-                            if let topVisibleMessageRangeValue = topVisibleMessageRange {
-                                topVisibleMessageRange = ChatTopVisibleMessageRange(lowerBound: topVisibleMessageRangeValue.lowerBound, upperBound: message.id, isLast: item.index == tableView.count - 1)
-                            } else {
-                                topVisibleMessageRange = ChatTopVisibleMessageRange(lowerBound: message.id, upperBound: message.id, isLast: item.index == tableView.count - 1)
-                            }
-                            
-                            if message.id.namespace == Namespaces.Message.Cloud, self?.adMessages?.remainingDynamicAdMessageInterval != nil {
-                                allVisibleAnchorMessageIds.append((message.id, item.index))
-                            }
-                            
-                            if let id = message.adAttribute?.opaqueId {
-                                if item.height == tableView.visibleHeight(of: item) {
-                                    readAds.append(id)
-                                }
-                            }
-                            
-                        }
-                        
-                        if let msg = message, let currentMsg = item.messages.last {
-                            if msg.id.namespace == Namespaces.Message.Local && currentMsg.id.namespace == Namespaces.Message.Local {
-                                if msg.id < currentMsg.id {
-                                    message = currentMsg
-                                }
-                            }
-                        }
-                    }
-                    return true
-                })
-                
-                
-                let state = strongSelf.uiState.with { $0 }
-                
-                tableView.enumerateVisibleItems(inset: tableView.frame.height, with: { item in
-                    if let item = item as? ChatHistoryMessageRow {
-                        
-                        if message == nil {
-                            message = item.lastMessage
-                        }
-                        for message in item.messages {
-                            inner: for attribute in message.attributes {
-                                if attribute is ViewCountMessageAttribute {
-                                    messageIdsWithViewCount.append(message.id)
-                                    break inner
-                                }
-                            }
-                            if message.anyMedia is TelegramMediaUnsupported {
-                                unsupportedMessagesIds.append(message.id)
-                            }
-                            if message.id.peerId.namespace == Namespaces.Peer.CloudChannel || message.id.peerId.namespace == Namespaces.Peer.CloudGroup {
-                                messageIdsWithReactions.append(message.id)
-                            }
-                            if message.id.namespace == Namespaces.Message.Cloud {
-                                if !message.text.isEmpty {
-                                    messagesToTranslate.append(message)
-                                } else if let _ = message.media.first as? TelegramMediaPoll {
-                                    messagesToTranslate.append(message)
-                                } else if message.attributes.contains(where: { $0 is RichTextMessageAttribute }) {
-                                    messagesToTranslate.append(message)
-                                }
-                                if let media = message.media.first as? TelegramMediaFile, media.isVoice || media.isInstantVideo {
-                                    if case .revealed(true) = state.transribe[message.id] {
-                                        messagesToTranslateTranscribe.append(message)
-                                    }
-                                }
-                                if let reply = message.replyAttribute, let replyMessage = message.associatedMessages[reply.messageId] {
-                                    if !replyMessage.text.isEmpty {
-                                        repliesToTranslate.append(replyMessage)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    return true
-                })
-
-                
-                if topVisibleMessageRange != nil {
-                    strongSelf.topVisibleMessageRange.set(topVisibleMessageRange)
-                }
-
-                if !readAds.isEmpty {
-                    for data in readAds {
-                        strongSelf.adMessages?.markAsSeen(opaqueId: data)
-                    }
-                }
-                                
-                if !messageIdsWithViewCount.isEmpty {
-                    strongSelf.messageProcessingManager.add(messageIdsWithViewCount)
-                }
-                if !messageIdsWithLiveLocation.isEmpty {
-                    strongSelf.seenLiveLocationProcessingManager.add(messageIdsWithLiveLocation)
-                }
-                if !messageIdsWithUnsupportedMedia.isEmpty {
-                    strongSelf.unsupportedMessageProcessingManager.add(messageIdsWithUnsupportedMedia)
-                }
-                if !messageIdsWithRefreshMedia.isEmpty {
-                    strongSelf.refreshMediaProcessingManager.add(messageIdsWithRefreshMedia)
-                }
-                if !messageIdsWithRefreshStories.isEmpty {
-                    strongSelf.refreshStoriesProcessingManager.add(messageIdsWithRefreshStories)
-                }
-                if !messageIdsToFactCheck.isEmpty {
-                    strongSelf.factCheckProcessingManager.add(messageIdsToFactCheck)
-                }
-                if !messageIdsWithInactiveExtendedMedia.isEmpty {
-                    strongSelf.extendedMediaProcessingManager.update(messageIdsWithInactiveExtendedMedia)
-                }
-
-                if !messageIdsWithUnseenPersonalMention.isEmpty {
-                    strongSelf.messageMentionProcessingManager.add(messageIdsWithUnseenPersonalMention)
-                }
-                if !messageIdsWithUnseenReactionsOrVotes.isEmpty {
-                    strongSelf.messageReactionsMentionProcessingManager.add(messageIdsWithUnseenReactionsOrVotes)
-                }
-                if !unsupportedMessagesIds.isEmpty {
-                    strongSelf.unsupportedMessageProcessingManager.add(unsupportedMessagesIds)
-                }
-                
-                if !messageIdsWithReactions.isEmpty {
-                    strongSelf.reactionsMessageProcessingManager.add(messageIdsWithReactions)
-                }
-                
-                if let message = message {
-                    strongSelf.updateMaxVisibleReadIncomingMessageIndex(MessageIndex(message))
-                }
-                
-                if let pinned = strongSelf.chatInteraction.presentation.pinnedMessageId, let message = pinned.message, !message.text.isEmpty {
-                    messagesToTranslate.append(message)
-                }
-                
-                if !messagesToTranslate.isEmpty || !repliesToTranslate.isEmpty {
-                    strongSelf.liveTranslate?.translate(messagesToTranslate, replies: repliesToTranslate)
-                }
-                if !messagesToTranslateTranscribe.isEmpty {
-                    strongSelf.liveTranslate?.translateTranscription(messagesToTranslateTranscribe.sorted(by: { $0.id < $1.id}))
-                }
-                
-                if !allVisibleAnchorMessageIds.isEmpty {
-                    self?.adMessages?.update(items: allVisibleAnchorMessageIds, tableView: tableView, position: position)
-                }
-
-                strongSelf.readMetricsManager?.surface = strongSelf.feedEventSurface
-                strongSelf.readMetricsManager?.updateVisibleMessages(visibleMessageInfos)
-                strongSelf.readMetricsManager?.recordUserActivity()
-
-                }
-            }
-        genericView.history.addScroll(listener: TableScrollListener { [weak self] position in
-            self?.scheduleHeavyScroll(position)
-        })
-
-        switch self.mode {
-        case .history, .thread:
-            let hidesScheduled = self.chatInteraction.hiddenChatsFloor != nil
-            let hasScheduledMessages = combineLatest(peerView.get() |> take(1), chatLocationValue |> map { $0.threadId } |> distinctUntilChanged)
-            |> mapToSignal { view, threadId -> Signal<Bool, NoError> in
-                if hidesScheduled {
-                    return .single(false)
-                } else if let view = view as? PeerView, let peer = peerViewMainPeer(view) as? TelegramChannel, !peer.hasPermission(.sendSomething) {
-                    return .single(false)
-                } else {
-                    return context.account.viewTracker.scheduledMessagesViewForLocation(.peer(peerId: peerId, threadId: threadId))
-                        |> map { view, _, _ in
-                            return !view.entries.isEmpty
-                    }
-                }
-            } |> deliverOnMainQueue
-            
-            hasScheduledMessagesDisposable.set(hasScheduledMessages.start(next: { [weak self] hasScheduledMessages in
-                self?.chatInteraction.update({
-                    $0.withUpdatedHasScheduled(hasScheduledMessages)
-                })
-            }))
-            
-        default:
-            break
-        }
-        
-    
-        
-        let discussion: Signal<Void, NoError> = peerView.get()
-            |> deliverOnMainQueue
-            |> map { view -> PeerId? in
-                if let threadId = threadId64() {
-                    return PeerId(threadId)
-                }
-                if let value = (view as? PeerView)?.cachedData as? CachedChannelData, case let .known(peerId) = value.linkedDiscussionPeerId {
-                    return peerId
-                }
-                return nil
-        } |> distinctUntilChanged |> mapToSignal { peerId in
-            if let peerId = peerId {
-                return context.account.viewTracker.polledChannel(peerId: peerId)
-            }
-            return .single(Void())
-        }
-        
-       
-        
-        
-        pollChannelDiscussionDisposable.set(discussion.start())
-        
-        
-        let personalChannelSignal: Signal<Void, NoError>
-        if peerId.namespace == Namespaces.Peer.CloudUser {
-            personalChannelSignal = context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.PersonalChannel(id: peerId)) |> mapToSignal { value in
-                switch value {
-                case let .known(channel):
-                    if let channel = channel {
-                        return context.account.viewTracker.aroundMessageHistoryViewForLocation(.peer(peerId: channel.peerId, threadId: nil), index: .upperBound, anchorIndex: .upperBound, count: 10, fixedCombinedReadStates: nil) |> map { _ in }
-                    } else {
-                        return .single(Void())
-                    }
-                case .unknown:
-                    return .single(Void())
-                }
-            }
-        } else {
-            personalChannelSignal = .single(Void())
-        }
-        
-        preloadPersonalChannel.set(personalChannelSignal.start())
-        
-        self.premiumOrStarsRequiredDisposable.set(((self.context.engine.peers.isPremiumRequiredToContact([peerId]) |> then(.complete() |> suspendAwareDelay(60.0, queue: Queue.concurrentDefaultQueue()))) |> restart).startStandalone())
-        
-        
-
-        
-     
-    }
-    
-    private var subscribedToPeerId: PeerId?
-    private var carryComposerOnThreadSwitch: Bool = false
-    private func subscribeForNewTopicEvents(peerId: PeerId?) {
-        if subscribedToPeerId != peerId {
-            if let peerId {
-                self.newTopicEventsDisposable.set((self.context.account.pendingMessageManager.newTopicEvents(peerId: peerId)
-                |> mapToSignal { event -> Signal<Int64, NoError> in
-                    if case let .didMove(fromThreadId, toThreadId) = event {
-                        if fromThreadId == EngineMessage.newTopicThreadId {
-                            return .single(toThreadId)
-                        }
-                    }
-                    return .never()
-                }
-                |> deliverOnMainQueue).startStrict(next: { [weak self] threadId in
-                    guard let self else {
-                        return
-                    }
-                    self.carryComposerOnThreadSwitch = true
-                    self.chatInteraction.updateChatLocationThread(threadId)
-                }))
-            } else {
-                self.newTopicEventsDisposable.set(nil)
-            }
-        }
-        self.subscribedToPeerId = peerId
     }
 
+    var subscribedToPeerId: PeerId?
+    var carryComposerOnThreadSwitch: Bool = false
     public override func updateFrame(_ frame: NSRect, inset: CGFloat, transition: ContainedViewLayoutTransition) {
         super.updateFrame(frame, inset: inset, transition: transition)
         self.genericView.updateFrame(frame, inset: inset, transition: transition)
@@ -8685,8 +2499,8 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
             self.genericView.updateNavigationOverflow(overflow, transition: transition)
         }
     }
-    
-    private func openScheduledChat() {
+
+    func openScheduledChat() {
         self.chatInteraction.saveState(scrollState: self.immediateScrollState())
         self.navigationController?.push(ChatScheduleController(context: context, chatLocation: self.chatLocation))
     }
@@ -8708,30 +2522,8 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
         readMetricsManager?.pause()
         setVisibleRefreshActive(false)
     }
-    
-    private func setImageDecodeVisible(_ visible: Bool) {
-        imageDecodeVisible = visible
-        imageDecodeVisibilityObservers.forEach { NotificationCenter.default.removeObserver($0) }
-        imageDecodeVisibilityObservers.removeAll()
-        if visible, let window = self.window {
-            for name in [NSWindow.didChangeOcclusionStateNotification, NSWindow.didMiniaturizeNotification, NSWindow.didDeminiaturizeNotification] {
-                imageDecodeVisibilityObservers.append(NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in
-                    self?.updateImageDecodeVisibility()
-                })
-            }
-            imageDecodeVisibilityObservers.append(NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: window, queue: .main) { [weak self] _ in
-                self?.setImageDecodeVisible(false)
-            })
-            for name in [NSApplication.didHideNotification, NSApplication.didUnhideNotification] {
-                imageDecodeVisibilityObservers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                    self?.updateImageDecodeVisibility()
-                })
-            }
-        }
-        updateImageDecodeVisibility()
-    }
 
-    private func updateImageDecodeVisibility() {
+    func updateImageDecodeVisibility() {
         if imageDecodeVisible, let window = self.window, window.isVisible, !window.isMiniaturized, window.occlusionState.contains(.visible), !NSApp.isHidden {
             if imageDecodeConsumer == nil {
                 imageDecodeConsumer = ImageDecodeClient.shared.acquireVisibleConsumer()
@@ -8752,50 +2544,8 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
         reactionsMessageProcessingManager.setActive(isActive)
         factCheckProcessingManager.setActive(isActive)
     }
-    
-    private func anchorMessageInCurrentHistoryView() -> Message? {
-        
-        let historyView = self.previousView.with { $0 }
-        if let historyView = historyView {
-            let visibleRange = self.genericView.history.visibleRows()
-            var index = 0
-            for entry in historyView.filteredEntries.reversed() {
-                if index >= visibleRange.min && index <= visibleRange.max {
-                    if case let .MessageEntry(message, _, _, _, _, _, _) = entry.entry {
-                        return message
-                    }
-                }
-                index += 1
-            }
-            
-            for entry in historyView.filteredEntries {
-                if let message = entry.appearance.entry.message {
-                    return message
-                }
-            }
-        }
-        return nil
-    }
-    
-    private func visibleMessageIdsForReading(_ messageIds: Set<MessageId>) -> Set<MessageId> {
-        guard self.interactiveReadEnabled, self.context.window.isKeyWindow,
-              ChatUIHooks.shared.appIsLockedValue() != true,
-              !self.genericView.history.isAnimateScrolling else {
-            return []
-        }
-        var visibleIds = Set<MessageId>()
-        self.genericView.history.enumerateVisibleItems(with: { item in
-            if let item = item as? ChatHistoryMessageRow, self.genericView.history.visibleHeight(of: item) > 0 {
-                for message in item.messages where message.id.namespace == Namespaces.Message.Cloud && messageIds.contains(message.id) {
-                    visibleIds.insert(message.id)
-                }
-            }
-            return true
-        })
-        return visibleIds
-    }
 
-    private func canInteractiveRead() -> Bool {
+    func canInteractiveRead() -> Bool {
         guard self.interactiveReadEnabled, !self.genericView.history.isAnimateScrolling else { return false }
         let scroll = genericView.scroll
         let hasEntries = self.previousView.with { $0?.filteredEntries.count ?? 0 } > 1
@@ -8807,52 +2557,14 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
             return false
         }
     }
-    
-    private struct InteractiveReadingKey: Equatable {
+
+    struct InteractiveReadingKey: Equatable {
         let peerId: PeerId
         let threadId: Int64?
     }
-    private var installedInteractiveReadingKey: InteractiveReadingKey?
-    
-    private func updateInteractiveReading() {
-        switch mode {
-        case .history:
-            if self.canInteractiveRead() {
-                let key = InteractiveReadingKey(peerId: chatInteraction.peerId, threadId: self.chatLocation.threadId)
-                if self.installedInteractiveReadingKey == key {
-                    return
-                }
-                self.installedInteractiveReadingKey = key
-                self.interactiveReadingDisposable.set(context.engine.messages.installInteractiveReadMessagesAction(peerId: chatInteraction.peerId, threadId: self.chatLocation.threadId))
+    var installedInteractiveReadingKey: InteractiveReadingKey?
 
-                let visibleMessageRange = self.visibleMessageRange
-                self.interactiveReadReactionsDisposable.set(context.engine.messages.installInteractiveReadReactionsAction(peerId: chatInteraction.peerId, getVisibleRange: {
-
-                    return visibleMessageRange.with { $0 }
-                }, didReadReactionsInMessages: { [weak self] idsAndReactions in
-                    Queue.mainQueue().after(0.1, {
-                        self?.playUnseenReactions(Set(idsAndReactions.keys))
-                    })
-                }))
-
-
-            } else {
-                self.installedInteractiveReadingKey = nil
-                self.interactiveReadingDisposable.set(nil)
-                self.interactiveReadReactionsDisposable.set(nil)
-            }
-
-        default:
-            self.installedInteractiveReadingKey = nil
-            self.interactiveReadingDisposable.set(nil)
-            self.interactiveReadReactionsDisposable.set(nil)
-        }
-        
-    }
-    
-    
-    
-    private func messageInCurrentHistoryView(_ id: MessageId) -> Message? {
+    func messageInCurrentHistoryView(_ id: MessageId) -> Message? {
         return self.previousView.with { view in
             if let historyView = view {
                 for entry in historyView.filteredEntries {
@@ -8864,174 +2576,28 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
             return nil
         }
     }
-    
-    func isSearchAvailable(_ presentation: ChatPresentationInterfaceState) -> Bool {
-        if presentation.reportMode != nil {
-            return false
-        }
-        if chatInteraction.mode == .preview {
-            return false
-        }
-        if presentation.chatMode.customChatContents != nil {
-            return false
-        }
-        if let user = presentation.mainPeer as? TelegramUser,
-           user.botInfo?.flags.contains(.hasForum) == true {
-            return ChatBotForumControls.navigationAction(
-                hasForum: true,
-                isPreview: chatInteraction.mode == .preview,
-                isPinned: chatInteraction.mode == .pinned,
-                historyCount: presentation.historyCount,
-                threadId: presentation.chatLocation.threadId
-            ) == .search
-        }
-        var isEmpty: Bool = genericView.history.isEmpty
-        if chatInteraction.mode.isThreadMode {
-            isEmpty = genericView.history.count == (theme.bubbled ? 4 : 3)
-        }
-        if chatInteraction.mode == .scheduled || isEmpty {
-            return false
-        } else {
-            return true
-        }
-    }
-    
+
     var searchAvailable: Bool {
         isSearchAvailable(chatInteraction.presentation)
     }
-    
-    private var checkMessageExists: Bool = true
+
+    var checkMessageExists: Bool = true
     public override func updateBackgroundColor(_ backgroundMode: TableBackgroundMode) {
         super.updateBackgroundColor(backgroundMode)
         genericView.updateBackground(backgroundMode, navigationView: self.navigationController?.view, isStandalone: self.navigationController?.modal != nil || self.context.isExternal)
-        
+
     }
 
-    private var currentDeleteAnimationCorrelationIds = Set<ChatHistoryEntryId>()
+    var currentDeleteAnimationCorrelationIds = Set<ChatHistoryEntryId>()
 
-    private weak var dustLayerView: DustLayerView? = nil
-    
-    private func checkMessageDeletions(_ previous: ChatHistoryView?, _ currentView: ChatHistoryView, deleted: [Int]) {
-        if deleted.isEmpty || TelegramUtilsHooks.shared.isLite(.animations) {
-            return
-        }
-        if hasModals(context.window) || !context.window.isKeyWindow || !DustLayer.isAvailable {
-            return
-        }
-        
-        CATransaction.begin()
-        
+    weak var dustLayerView: DustLayerView? = nil
 
-        var expiredMessageStableIds = Set<ChatHistoryEntryId>()
-        var dissolvedStableIds = Set<ChatHistoryEntryId>()
-        if let previousHistoryView = previous {
-            var existingStableIds = Set<ChatHistoryEntryId>()
-            for entry in currentView.filteredEntries {
-                switch entry.entry {
-                case .MessageEntry:
-                    existingStableIds.insert(entry.entry.stableId)
-                case .groupedPhotos:
-                    existingStableIds.insert(entry.entry.stableId)
-                default:
-                    break
-                }
-            }
-            let currentTimestamp = Int32(context.timestamp)
-            let customContents = self.mode.customChatContents
-            var maybeRemovedInteractivelyMessageIds: [(ChatHistoryEntryId, EngineMessage.Id)] = []
-            for entry in previousHistoryView.filteredEntries {
-                let entryStableId = entry.entry.stableId
-                switch entry.entry {
-                case let .MessageEntry(message, _, _, _, _, _, _):
-                    if !existingStableIds.contains(entryStableId) {
-                        if customContents?.dissolvesOnRemoval(message.id) == true {
-                            expiredMessageStableIds.insert(entryStableId)
-                            dissolvedStableIds.insert(entryStableId)
-                        } else if let autoremoveAttribute = message.autoremoveAttribute, let countdownBeginTime = autoremoveAttribute.countdownBeginTime {
-                            let exipiresAt = countdownBeginTime + autoremoveAttribute.timeout
-                            if exipiresAt <= currentTimestamp - 1 {
-                                expiredMessageStableIds.insert(entryStableId)
-                            } else {
-                                maybeRemovedInteractivelyMessageIds.append((entryStableId, message.id))
-                            }
-                        } else {
-                            maybeRemovedInteractivelyMessageIds.append((entryStableId, message.id))
-                        }
-                    }
-                case let .groupedPhotos(entries, _):
-                    let isRemoved = !existingStableIds.contains(entryStableId)
-                    if isRemoved, let message = entries.first?.message {
-                        if let autoremoveAttribute = message.autoremoveAttribute, let countdownBeginTime = autoremoveAttribute.countdownBeginTime {
-                            let exipiresAt = countdownBeginTime + autoremoveAttribute.timeout
-                            if exipiresAt <= currentTimestamp - 1 {
-                                expiredMessageStableIds.insert(entryStableId)
-                            } else {
-                                maybeRemovedInteractivelyMessageIds.append((entryStableId, message.id))
-                            }
-                        } else {
-                            maybeRemovedInteractivelyMessageIds.append((entryStableId, message.id))
-                        }
-                    }
-                default:
-                    break
-                }
-            }
-            
-            var testIds: [MessageId] = []
-            if !maybeRemovedInteractivelyMessageIds.isEmpty {
-                for (_, id) in maybeRemovedInteractivelyMessageIds {
-                    testIds.append(id)
-                }
-            }
-            for id in self.context.engine.messages.synchronouslyIsMessageDeletedInteractively(ids: testIds) {
-                inner: for (stableId, listId) in maybeRemovedInteractivelyMessageIds {
-                    if listId == id {
-                        expiredMessageStableIds.insert(stableId)
-                        break inner
-                    }
-                }
-            }
-        }
-        self.currentDeleteAnimationCorrelationIds.formUnion(expiredMessageStableIds)
-
-        if !self.currentDeleteAnimationCorrelationIds.isEmpty {
-            var foundItemViews: [NSView] = []
-            if let loomHistory = self.genericView.loomHistoryList {
-                let history = self.genericView.history
-                for index in deleted where (0 ..< history.count).contains(index) {
-                    guard let item = history.item(at: index) as? ChatHistoryMessageRow, item.height < 300,
-                          self.currentDeleteAnimationCorrelationIds.contains(item.entry.stableId),
-                          item.view == nil, !(item is ChatHistoryServiceRow),
-                          let snapshot = loomHistory.list.drawnDustSnapshot(for: item) else { continue }
-                    if snapshot.start({ frame, image in
-                        guard let dust = ApplyDustAnimation(in: self.context.window, frame: frame, image: image, superview: self.dustLayerView) else { return false }
-                        self.dustLayerView = dust
-                        return true
-                    }) {
-                        self.currentDeleteAnimationCorrelationIds.remove(item.entry.stableId)
-                    }
-                }
-            }
-            if #available(macOS 10.15, *) {
-                for entry in ChatLoomDrawnService.walletTransferEntries(in: self.genericView.history.view) where entry.item.height < 300 && self.currentDeleteAnimationCorrelationIds.contains(entry.item.entry.stableId) {
-                    self.currentDeleteAnimationCorrelationIds.remove(entry.item.entry.stableId)
-                    foundItemViews.append(entry.view)
-                }
-            }
-            if let dust = ApplyDustAnimations(for: foundItemViews, superview: self.dustLayerView) {
-                self.dustLayerView = dust
-            }
-        }
-        self.currentDeleteAnimationCorrelationIds.subtract(dissolvedStableIds)
-        CATransaction.commit()
-    }
-
-    private var historyView: ChatHistoryView?
+    var historyView: ChatHistoryView?
     #if LOOM_BENCH
     private var benchmarkHistoryWindow: Int?
-    private var benchmarkAppliedRevision = 0
-    private var benchmarkHistoryLoading = true
-    private var benchmarkFirstAppliedRowCount: Int?
+    var benchmarkAppliedRevision = 0
+    var benchmarkHistoryLoading = true
+    var benchmarkFirstAppliedRowCount: Int?
 
     public func configureHistoryBenchmark(window: Int?) {
         precondition(Thread.isMainThread && !isLoaded())
@@ -9387,74 +2953,12 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
         return contentView.convert(presented.convert(presented.bounds, to: root), to: nil)
     }
     #endif
-    
-    private func updateReadingSpace(animated: Bool, isLoading: Bool) {
-        guard let readingSpace, !isLoading else {
-            return
-        }
-        let table = genericView.history
-        var outgoing = Set<AnyHashable>()
-        var newest: (stableId: AnyHashable, index: MessageIndex, outgoing: Bool, timestamp: Int32)?
-        let lostAnchor = readingSpace.anchor.flatMap { table.item(stableId: $0) == nil ? readingAnchorIndex : nil }
-        var successor: (stableId: AnyHashable, index: MessageIndex)?
-        table.enumerateItems(with: { item in
-            guard let item = item as? ChatHistoryMessageRow, let message = item.message else {
-                return true
-            }
-            let isOutgoing = !message.flags.contains(.Incoming)
-            if isOutgoing {
-                outgoing.insert(item.stableId)
-            }
-            let index = MessageIndex(message)
-            if newest == nil || index > newest!.index {
-                newest = (item.stableId, index, isOutgoing, message.timestamp)
-            }
-            if let lostAnchor, index > lostAnchor, successor == nil || index < successor!.index {
-                successor = (item.stableId, index)
-            }
-            return true
-        })
-        if let successor {
-            readingSpace.transfer(to: successor.stableId)
-            readingAnchorIndex = successor.index
-        }
-        let known = readingOutgoing
-        readingOutgoing = outgoing
-        if let known, let newest, newest.outgoing, !known.contains(newest.stableId), abs(Int32(Date().timeIntervalSince1970) - newest.timestamp) < 120 {
-            if textSendFlight?.hasPending == true {
-                readingSpace.delayNextGlide(ChatTextSendFlightMotion.verticalDelay)
-            }
-            readingAnchorIndex = newest.index
-            readingSpace.begin(anchor: newest.stableId)
-            return
-        }
-        readingSpace.update()
-    }
 
     public func resetReadingSpace() {
         readingSpace?.reset()
     }
 
-    private func followBubbleGradients() {
-        guard let readingSpace, !ChatController.debugLegacyMotion else {
-            return
-        }
-        let table = genericView.history
-        let range = table.visibleRows(table.frame.height)
-        guard range.location != NSNotFound else {
-            return
-        }
-        let loomList = genericView.loomHistoryList?.list
-        for index in range.location ..< min(table.count, range.location + range.length) {
-            guard let loomList, table.viewNecessary(at: index) == nil else { continue }
-            let item = table.item(at: index)
-            for image in loomList.readingViewportImages(for: item) {
-                readingSpace.mirrorContents(image.layer, id: item.stableId, unitHeight: image.height, key: ChatReadingSpace.gradientKey)
-            }
-        }
-    }
-
-    private var pendingUnreadScroll = false
+    var pendingUnreadScroll = false
 
     public func showInlineAudioPlayer(_ controller: APController) {
         ChatUIHooks.shared.showInlineAudioPlayer(controller, context, audioAttach)
@@ -9472,25 +2976,6 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
         controller.notifyGlobalStateChanged(animated: false)
     }
 
-    private func scrollToPendingUnread() {
-        guard pendingUnreadScroll else {
-            return
-        }
-        var unread: HostedRowItem?
-        genericView.history.enumerateItems(reversed: true) { item in
-            if item.stableId == AnyHashable(ChatHistoryEntryId.unread) {
-                unread = item
-                return false
-            }
-            return true
-        }
-        guard let item = unread else {
-            return
-        }
-        pendingUnreadScroll = false
-        genericView.history.scroll(to: .top(id: item.stableId, innerId: nil, animated: false, focus: .init(focus: false), inset: 0))
-    }
-
     #if DEBUG || LOOM_BENCH
     static func traceDescription(_ update: ChatHistoryViewUpdate) -> String {
         switch update {
@@ -9504,313 +2989,13 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
     }
     #endif
 
-    func applyTransition(_ transition:ChatHistoryTransition, initialData:ChatHistoryCombinedInitialData, isLoading: Bool, processedView: ChatHistoryView, openingPosition: ChatHistoryOpeningPosition?) {
-        #if DEBUG || LOOM_BENCH
-        if ChatHistoryTrace.enabled {
-            ChatHistoryTrace.log("ui.apply state=\(transition.state) +\(transition.inserted.count) -\(transition.deleted.count) ~\(transition.updated.count) animated=\(transition.animated) loading=\(isLoading) opening=\(openingPosition.map { "\($0)" } ?? "-") window=\(genericView.window != nil) rows=\(genericView.historyCount) inserted=\(transition.inserted.prefix(4).map { "\($0.1.stableId)" }) deleted=\(transition.deleted.prefix(4))")
-        }
-        #endif
-        #if LOOM_BENCH
-        defer {
-            benchmarkAppliedRevision &+= 1
-            benchmarkHistoryLoading = isLoading || processedView.originalView?.isLoading != false
-            if !benchmarkHistoryLoading, benchmarkFirstAppliedRowCount == nil, genericView.historyCount > 0 {
-                benchmarkFirstAppliedRowCount = genericView.historyCount
-            }
-        }
-        #endif
-        #if DEBUG || LOOM_BENCH
-        ChatHistoryUpdateProbe.add(.applies)
-        let probeApply = ChatHistoryUpdateProbe.begin()
-        defer { ChatHistoryUpdateProbe.endApply(probeApply) }
-        #endif
-        defer {
-            scrollToPendingUnread()
-        }
-        
-                
-        let wasEmpty = genericView.history.isEmpty
-        genericView.chatTheme = processedView.theme
-        self.updateBackgroundColor(processedView.theme.controllerBackgroundMode)
-
-        initialDataHandler.set(.single(initialData))
-        
-        historyState = historyState.withUpdatedStateOfHistory(processedView.originalView?.laterId == nil)
-        if let model = genericView.history as? ChatLoomHistoryModel, let original = processedView.originalView {
-            model.positionWindow = ChatHistoryPositionWindow(containsOldest: original.earlierId == nil, containsNewest: original.laterId == nil)
-        }
-        
-        let oldState = genericView.state
-        
-        
-        
-        
-        let animated: Bool
-        switch transition.state {
-        case let .none(interface):
-            animated = interface != nil
-        default:
-            animated = transition.animated
-        }
-        
-        var appearAnimated: Bool = false
-        if !nextTransaction.isExutable, !transition.isPartOfTransition, !transition.inserted.isEmpty, transition.inserted.allSatisfy({ $0.1.ignoreAtInitialization }) {
-            switch transition.state {
-            case .none, .saveVisible:
-                appearAnimated = genericView.history.documentOffset == .zero
-            default:
-                break
-            }
-        }
-        
-        if case .none = transition.state {
-            checkMessageDeletions(self.historyView, processedView, deleted: transition.deleted)
-        }
-
-        self.updateHasPhotos(processedView.theme)
-        
-        let _ = nextTransaction.execute()
-
-        if #available(macOS 10.15, *) {
-            chatInteraction.walletTransferAnimation?.updateOpenReadStates(processedView.originalView?.fixedReadStates)
-        }
-        let reactionLandings = ChatDrawnReactionLanding.candidates(updated: transition.updated + transition.inserted, previous: { self.genericView.history.item(stableId: $0) })
-        if let readingSpace, !ChatController.debugLegacyMotion, case let .none(interface) = transition.state {
-            let instant = ChatHistoryTransition(deleted: transition.deleted, inserted: transition.inserted, updated: transition.updated, animated: interface != nil || transition.animated, state: .none(nil), grouping: transition.grouping, animateVisibleOnly: transition.animateVisibleOnly, isPartOfTransition: transition.isPartOfTransition)
-            readingSpace.perform {
-                genericView.history.merge(with: instant, appearAnimated: appearAnimated)
-                self.updateReadingSpace(animated: animated, isLoading: isLoading)
-            }
-            chatInteraction.voiceSendFlight?.tableDidUpdate()
-            self.textSendFlight?.tableDidUpdate()
-            self.glowAgentLandingAfterUpdate()
-            chatInteraction.mediaSendFlight?.tableDidUpdate()
-        } else {
-            if let readingSpace {
-                readingSpace.cancelGlides()
-            }
-            #if DEBUG
-            let mergeProbe = ChatMergeProbe.begin(table: genericView.history, transition: transition)
-            #endif
-            let liftPending = self.draftLift?.prepare(transition)
-            if let openingPosition {
-                genericView.mergeOpeningHistory(transition, position: openingPosition, appearAnimated: appearAnimated)
-            } else {
-                genericView.history.merge(with: transition, appearAnimated: appearAnimated)
-            }
-            if let draftLift, let liftPending {
-                draftLift.finish(liftPending, transition)
-            }
-            #if DEBUG
-            ChatMergeProbe.end(mergeProbe, transition: transition, visible: genericView.history.visibleRows(), table: genericView.history)
-            #endif
-            chatInteraction.voiceSendFlight?.tableDidUpdate()
-            self.textSendFlight?.tableDidUpdate()
-            self.glowAgentLandingAfterUpdate()
-            chatInteraction.mediaSendFlight?.tableDidUpdate()
-            self.updateReadingSpace(animated: animated, isLoading: isLoading)
-        }
-        reactionLanding.note(reactionLandings)
-
-        
-        let retiredHistoryView = self.historyView
-        self.historyView = processedView
-        if let retiredHistoryView, retiredHistoryView !== processedView {
-            chatRetiredHistoryQueue.async { withExtendedLifetime(retiredHistoryView) {} }
-        }
-        self.genericView.history.notifyScrollHandlers()
-        
-                   
-        let originalView = processedView.originalView
-        let showsProgress = chatHistoryShowsLoadingProgress(awaitsMessages: isLoading, viewIsLoading: originalView?.isLoading ?? true, viewHasEntries: originalView.map { !$0.entries.isEmpty } ?? false)
-        genericView.change(state: showsProgress ? .progress : .visible, animated: originalView != nil)
-        
-
-        
-        if oldState != genericView.state {
-            genericView.history.updateEmpties(animated: previousView.with { $0?.originalView != nil })
-        }
-        
-       
-        
-       // genericView.history.notifyScrollHandlers()
-        
-        if !transition.isEmpty, let afterNextTransaction = self.afterNextTransaction {
-            delay(0.1, closure: afterNextTransaction)
-            self.afterNextTransaction = nil
-        }
-        
-        
-        let messagesCount: Int?
-        let keyboardMessage: Message?
-        if let floor = self.chatInteraction.hiddenChatsFloor {
-            messagesCount = isLoading ? nil : processedView.filteredEntries.filter { $0.entry.message != nil }.count
-            keyboardMessage = initialData.buttonKeyboardMessage.flatMap { $0.timestamp >= floor ? $0 : nil }
-        } else {
-            messagesCount = isLoading ? nil : processedView.originalView?.entries.count
-            keyboardMessage = initialData.buttonKeyboardMessage
-        }
-        let presented = chatInteraction.presentation
-        if presented.historyCount != messagesCount || presented.keyboardButtonsMessage?.id != keyboardMessage?.id
-            || presented.keyboardButtonsMessage?.stableVersion != keyboardMessage?.stableVersion || keyboardMessage?.requestsSetupReply == true {
-            chatInteraction.update(animated: !wasEmpty, { current in
-                var current = current.updatedHistoryCount(messagesCount).updatedKeyboardButtonsMessage(keyboardMessage)
-                if let message = keyboardMessage, message.requestsSetupReply, message.id != current.interfaceState.dismissedForceReplyId {
-                    current = current.updatedInterfaceState({
-                        $0.withUpdatedReplyMessageId(.init(messageId: message.id, quote: nil, innerSubject: nil))
-                    })
-                }
-                return current
-            })
-        }
-        self.genericView.bubblesView.updateSearchButton(hidden: !searchAvailable, animated: transition.animated)
-        
-        readyHistory()
-        
-        updateInteractiveReading()
-        
-        
-        self.centerBarView.animates = true
-        
-        self.chatInteraction.invokeInitialAction(includeAuto: true, animated: false)
-        
-        
-        
-        
-        
-        switch self.mode {
-        case .pinned:
-            if genericView.history.isEmpty {
-                navigationController?.back()
-            }
-        default:
-            break
-        }
-        if !isLoading && checkMessageExists {
-            switch self.locationValue?.content {
-            case let .InitialSearch(location, _, _):
-                switch location {
-                case let .id(messageId, _, _):
-                    checkMessageExists = false
-
-                    delay(1.5, closure: { [weak self] in
-                        guard let `self` = self else {
-                            return
-                        }
-                        var found: Bool = false
-                        self.genericView.history.enumerateItems(with: { item in
-                            if let item = item as? ChatHistoryMessageRow {
-                                found = item.messages.contains(where: { $0.id == messageId })
-                            }
-                            return !found
-                        })
-                        if !found, !self.genericView.history.isEmpty {
-                            showModalText(for: context.window, text: L.chat.openMessageNotExist, title: nil)
-                        }
-                    })
-                default:
-                    break
-                }
-            default:
-                break
-            }
-        }
-        
-        if !isLoading {
-            var items:[any ChatHistoryMessageRow] = []
-            var animatedEmojiItems:[any ChatHistoryMessageRow] = []
-            var effectItems:[any ChatHistoryMessageRow] = []
-            
-            var played: Set<MessageId>?
-
-            self.genericView.history.enumerateVisibleItems(with: { item in
-                if let item = item as? ChatHistoryMessageRow, let message = item.message, item.view != nil || self.genericView.loomHistoryList != nil {
-                    var target: ChatPlayEffectTarget?
-                    if let file = message.anyMedia as? TelegramMediaFile {
-                        if !file.noPremium, !context.premiumIsBlocked, file.isPremiumSticker {
-                            target = .premiumSticker
-                        } else if file.isEmojiAnimatedSticker || file.isCustomEmoji, file.isPremiumEmoji {
-                            if message.globallyUniqueId != nil || message.flags.contains(.Incoming) {
-                                target = .animatedEmoji
-                            }
-                        }
-                    }
-                    if target == nil, item.historyMessageEffect != nil {
-                        if message.globallyUniqueId != nil || message.flags.contains(.Incoming) {
-                            target = .effect
-                        }
-                    }
-                    if let target {
-                        let playedSet = played ?? Set(chatInteraction.presentation.playedMessageEffects)
-                        played = playedSet
-                        let fullyVisible: Bool
-                        if let view = item.view {
-                            fullyVisible = view.visibleRect == view.bounds
-                        } else {
-                            let height = self.genericView.history.visibleHeight(of: item)
-                            fullyVisible = height > 0 && height >= item.height && self.genericView.loomHistoryList?.list.drawnScreenEffectRect(for: item) != nil
-                        }
-                        if !playedSet.contains(message.id), fullyVisible {
-                            switch target {
-                            case .premiumSticker:
-                                items.append(item)
-                            case .animatedEmoji:
-                                animatedEmojiItems.append(item)
-                            case .effect:
-                                effectItems.append(item)
-                            }
-                        }
-                    }
-                }
-                return true
-            })
-            
-            let playedIds = (items + animatedEmojiItems + effectItems).compactMap { $0.message?.id }
-            
-            for item in items {
-                if let message = item.message {
-                    let mirror = item.renderType == .list || message.isIncoming(item.context.account, item.renderType == .bubble)
-                    chatInteraction.runPremiumScreenEffect(message, mirror, false)
-                }
-            }
-            for item in effectItems {
-                if let message = item.message {
-                    let mirror = item.renderType == .list ? false : message.isIncoming(item.context.account, item.renderType == .bubble)
-                    chatInteraction.runPremiumScreenEffect(message, mirror, false)
-                }
-            }
-            for item in animatedEmojiItems {
-                if let message = item.message {
-                    let mirror = item.renderType == .list || message.isIncoming(item.context.account, item.renderType == .bubble)
-                    if let emoji = message.file?.stickerText {
-                        chatInteraction.runEmojiScreenEffect(emoji, message, mirror, false)
-                    }
-                }
-            }
-            if !playedIds.isEmpty {
-                _ = ApplicationSpecificNotice.addPlayedMessageEffects(accountManager: context.sharedContext.accountManager, values: playedIds).startStandalone()
-            }
-        }
-        
-        if !didSetReady {
-            self.genericView.inputView.updateInterface(with: self.chatInteraction)
-        }
-        self.didSetReady = true
-        
-        
-        
-
-        
-    }
-    
-    
     public func refreshPluginSurfaces() {
         guard isLoaded() else { return }
         genericView.bubblesView.refreshPluginHeader()
         genericView.inputView.refreshPluginAccessory()
     }
 
-    fileprivate var headerPhotoAccessibilityActionName: String? {
+    var headerPhotoAccessibilityActionName: String? {
         if genericView.bubblesView.hasStories {
             return L.voiceOver.commonStories
         }
@@ -9824,158 +3009,28 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
         return .clear
     }
 
-    
-
-    
-    
 //    override func invokeNavigationBack() -> Bool {
 //        return !context.closeFolderFirst
 //    }
-    
+
     public override func escapeKeyAction() -> KeyHandlerResult {
-        
-//
-//        if context.closeFolderFirst {
-//            return .rejected
-//        }
-        
-        if genericView.inputView.textView.inputView.hasMarkedText() {
-            return .invokeNext
-        }
-
-        if let pending = agentSend {
-            agentSend = nil
-            pending.disposable.dispose()
-            pending.glow?.finish()
-            return .invoked
-        }
-
-        if ChatInputUIHooks.shared.isEntertainmentSidebarVisible(context.window) {
-            chatInteraction.toggleSidebar()
-            return .invoked
-        }
-        
-        if let transcription = chatInteraction.voiceTranscription, transcription.isActive {
-            transcription.perform(.edit)
-            return .invoked
-        }
-
-        if chatInteraction.presentation.interfaceState.themeEditing {
-            self.themeSelector?.handle("cancel")
-            return .invoked
-        }
-        
-        var result:KeyHandlerResult = .rejected
-        if chatInteraction.presentation.botMenu?.revealed == true {
-            self.chatInteraction.update({
-                $0.updateBotMenu({ current in
-                    var current = current
-                    current?.revealed = false
-                    return current
-                })
-            })
-            result = .invoked
-        } else if chatInteraction.presentation.reportMode != nil {
-            self.changeState()
-            result = .invoked
-        } else if chatInteraction.presentation.isSelecting {
-            self.changeState()
-            result = .invoked
-        } else if chatInteraction.presentation.state == .editing {
-            chatInteraction.cancelEditing(userInitiated: true)
-            result = .invoked
-        } else if case let .contextRequest(_, request) = chatInteraction.presentation.inputContext {
-            if request.isEmpty {
-                chatInteraction.clearInput()
-            } else {
-                chatInteraction.clearContextQuery()
-            }
-            result = .invoked
-        } else if chatInteraction.presentation.searchMode.inSearch {
-            chatInteraction.update({$0.updatedSearchMode(.init(inSearch: false))})
-            result = .invoked
-        } else if let recordingState = chatInteraction.presentation.recordingState {
-            recordingState.discard(from: chatInteraction)
-            return .invoked
-        } else if chatInteraction.presentation.interfaceState.replyMessageId != nil {
-            if chatInteraction.presentation.interfaceState.inputState.inputText.isEmpty {
-                chatInteraction.update({$0.updatedInterfaceState({$0.withUpdatedReplyMessageId(nil)})})
-                return .invoked
-            }
-        }
-        
-        return result
+        return chatEscapeKeyAction()
     }
-    
+
     public override func invokeNavigationBack() -> Bool {
-        let presentation = self.chatInteraction.presentation
-        let context = self.context
-        
-        if presentation.recordingState != nil {
-            return false
-        }
-        
-        switch mode {
-        case .customLink(let contents):
-            let current = presentation.effectiveInput
-            if contents.text.attributes != current.attributes || contents.text.inputText != current.inputText {
-                verifyAlert(for: context.window, information: L.chat.alertUnsaved, ok: L.chat.alertUnsavedReset, successHandler: { [weak self] _ in
-                    self?.navigationController?.invokeBack(checkLock: false)
-                })
-                return false
-            }
-        case let .customChatContents(contents):
-            if presentation.historyCount == 0 {
-                let title: String
-                let info: String
-                switch contents.kind {
-                case .greetingMessageInput:
-                    title = L.quickReply.chatRemoveGreetingMessageTitle
-                    info = L.quickReply.chatRemoveGreetingMessageTitle
-                case .awayMessageInput:
-                    title = L.quickReply.chatRemoveAwayMessageTitle
-                    info = L.quickReply.chatRemoveAwayMessageText
-                case .quickReplyMessageInput:
-                    title = L.quickReply.chatRemoveGenericTitle
-                    info = L.quickReply.chatRemoveGenericText
-                case .welcomeMessages:
-                    return true
-                case .searchHashtag:
-                    return true
-                case .htmlDemo, .aiAssistant:
-                    return true
-                }
-                verifyAlert(for: context.window, header: title, information: info, ok: L.quickReply.chatRemoveGenericDeleteAction, successHandler: { [weak self] _ in
-                    self?.navigationController?.invokeBack(checkLock: false)
-                })
-                return false
-            }
-        default:
-            break
-        }
-        return true
+        return chatInvokeNavigationBack()
     }
-    
+
     var isConfirmingDiscardRecording: Bool = false
 
     public override func backKeyAction() -> KeyHandlerResult {
-        
-        if let window = window, hasModals(window) {
-            return .invokeNext
-        }
-        if let event = Control.currentInteractionEvent, event.modifierFlags.contains(.shift), window?.firstResponder === selectManager {
-            if !selectManager.isEmpty {
-                let result = selectManager.selectPrevChar()
-                if result {
-                    return .invoked
-                }
-            }
-        }
-        
-        return !self.chatInteraction.presentation.searchMode.inSearch && self.chatInteraction.presentation.effectiveInput.inputText.isEmpty ? .rejected : .invokeNext
+        return chatBackKeyAction()
     }
-    
+
     public override func returnKeyAction() -> KeyHandlerResult {
+        if chatInteraction.presentation.recordingState != nil, let event = NSApp.currentEvent, ChatSilentSendShortcut.matches(event) {
+            return .invoked
+        }
         if let transcription = chatInteraction.voiceTranscription, transcription.isActive, chatInteraction.presentation.recordingState != nil {
             transcription.perform(.edit)
             return .invoked
@@ -9986,145 +3041,18 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
         }
         return super.returnKeyAction()
     }
-    
+
     public override func nextKeyAction() -> KeyHandlerResult {
-        
-        if let window = window, hasModals(window) {
-            return .invokeNext
-        }
-        
-        if let event = Control.currentInteractionEvent, event.modifierFlags.contains(.shift), window?.firstResponder === selectManager {
-            if !selectManager.isEmpty {
-                let result = selectManager.selectNextChar()
-                if result {
-                    return .invoked
-                }
-            }
-        }
-        
-        if !self.chatInteraction.presentation.searchMode.inSearch && chatInteraction.presentation.effectiveInput.inputText.isEmpty {
-            chatInteraction.openInfo(chatInteraction.peerId, false, nil, nil)
-            return .invoked
-        }
-        return .rejected
+        return chatNextKeyAction()
     }
-    
-    
-    private var didCleanup: Bool = false
 
-    private func cleanup() {
-        if didCleanup {
-            return
-        }
-        didCleanup = true
-        cancelAlwaysUseAIRequest()
-        alwaysUseAIRequestDisposable.dispose()
-        alwaysUseAISettingsDisposable.dispose()
-        chatInteraction.invalidateDeferredSendActions()
-
-        cancelHeavyScroll()
-        readMetricsManager?.finalizeAll()
-        failedMessageEventsDisposable.dispose()
-        historyDisposable.dispose()
-        peerDisposable.dispose()
-        updatedChannelParticipants.dispose()
-        readHistoryDisposable.dispose()
-        messageActionCallbackDisposable.dispose()
-        sentMessageEventsDisposable.dispose()
-        proccessingMessageEventsDisposable.dispose()
-        presentationUpdatesDisposable.dispose()
-        contextQueryState?.1.dispose()
-        self.urlPreviewQueryState?.1.dispose()
-        botCallbackAlertMessageDisposable?.dispose()
-        layoutDisposable.dispose()
-        peerInputActivitiesDisposable.dispose()
-        actionChipsDisposable.dispose()
-        connectionStatusDisposable.dispose()
-        messagesActionDisposable.dispose()
-        unblockDisposable.dispose()
-        updatePinnedDisposable.dispose()
-        tonAddressMenuDisposable.dispose()
-        reportPeerDisposable.dispose()
-        focusMessageDisposable.dispose()
-        context.addRecentlyUsedPeer(peerId: chatInteraction.peerId)
-        chatUnreadMentionCountDisposable.dispose()
-        navigationActionDisposable.dispose()
-        messageIndexDisposable.dispose()
-        dateDisposable.dispose()
-        interactiveReadingDisposable.dispose()
-        interactiveReadReactionsDisposable.dispose()
-        interactiveReadStateDisposable.dispose()
-        replyMessageDisposable.dispose()
-        deleteChatDisposable.dispose()
-        loadSelectionMessagesDisposable.dispose()
-        updateMediaDisposable.dispose()
-        editCurrentMessagePhotoDisposable.dispose()
-        editedMessageRemovalDisposable.dispose()
-        selectMessagePollOptionDisposables.dispose()
-        monoforumTopicsDisposable.dispose()
-        sidebarFocusDisposable.dispose()
-        forumMemberSelectionDisposable.dispose()
-        chatInteraction.presentation.recordingState?.cancel()
-        slowModeDisposable.dispose()
-        slowModeInProgressDisposable.dispose()
-        forwardMessagesDisposable.dispose()
-        shiftSelectedDisposable.dispose()
-        hasScheduledMessagesDisposable.dispose()
-        updateUrlDisposable.dispose()
-        pollChannelDiscussionDisposable.dispose()
-        loadThreadDisposable.dispose()
-        updateChatLocationThreadDisposable.dispose()
-        recordActivityDisposable.dispose()
-        suggestionsDisposable.dispose()
-        tempImportersContextDisposable.dispose()
-        sendAsPeersDisposable.dispose()
-        peekDisposable.dispose()
-        transcribeDisposable.dispose()
-        localVoiceTranscriptionRequests.values.forEach { $0.dispose() }
-        inputSwapDisposable.dispose()
-        keepMessageCountersSyncrhonizedDisposable?.dispose()
-        liveTranslateDisposable.dispose()
-        presentationDisposable.dispose()
-        keepSavedMessagesSyncrhonizedDisposable?.dispose()
-        keepShortcutDisposable.dispose()
-        networkSpeedEventsDisposable?.dispose()
-        titleUpdateDisposable.dispose()
-        preloadPersonalChannel.dispose()
-        codeSyntaxHighlightDisposables.values.forEach { $0.dispose() }
-        premiumOrStarsRequiredDisposable.dispose()
-        newTopicEventsDisposable.dispose()
-        _ = previousView.swap(nil)
-        // Release the held Appearance immediately. The big history-transition
-        // combineLatest closure captures this Atomic; even after disposing
-        // `historyDisposable`, the closure can briefly outlive cleanup() on
-        // its dispatch queue and would otherwise keep the Appearance alive.
-        _ = previousAppearance.swap(nil)
-
-        removeCaptureExclusion()
-    }
+    var didCleanup: Bool = false
 
     public override func readyToDetach() {
         cancelAlwaysUseAIRequest()
         chatInteraction.voiceTranscription?.stopForNavigation()
         chatInteraction.invalidateDeferredSendActions()
         super.readyToDetach()
-    }
-
-    func releaseHiddenChat() {
-        let context = self.context
-        let chatLocation = self.chatLocation
-        let peerId = chatLocation.peerId
-        let analyticsContext = self.chatInteraction.captureAnalyticsContext()
-        let realPeer = context.account.postbox.transaction { transaction -> Peer? in
-            return transaction.getPeer(peerId)
-        }
-        _ = HiddenChatsContext.context(for: context.account).releaseFromMain(peerId).start()
-        _ = (realPeer |> deliverOnMainQueue).start(next: { peer in
-            if let channel = peer as? TelegramChannel, channel.participationStatus != .member {
-                joinChannel(context: context, peerId: peerId, analyticsContext: analyticsContext)
-            }
-            context.bindings.rootNavigation().push(ChatController(context: context, chatLocation: .peer(peerId)))
-        })
     }
 
     deinit {
@@ -10141,7 +3069,7 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
         cleanup()
     }
 
-    private func glowAgentLandingAfterUpdate() {
+    func glowAgentLandingAfterUpdate() {
         guard let pending = agentGlowText, CACurrentMediaTime() < pending.until else {
             return
         }
@@ -10198,12 +3126,12 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
         sentMessageEventsDisposable.set(nil)
         proccessingMessageEventsDisposable.set(nil)
         peekDisposable.set(nil)
-        
+
         genericView.inputContextHelper.viewWillRemove()
         chatInteraction.saveState(scrollState: immediateScrollState())
-        
+
         context.window.removeAllHandlers(for: self)
-        
+
         if let window = window {
             if window !== context.window {
                 window.removeAllHandlers(for: self)
@@ -10211,7 +3139,7 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
             selectTextController.removeHandlers(for: window)
         }
         self.visibility.set(false)
-        
+
         context.reactions.sentStarReactions = nil
         context.reactions.forceSendStarReactions = nil
     }
@@ -10225,7 +3153,7 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
         LoomCaches.relieveAllocatorSoon()
     }
 
-    private func updateCaptureExclusion(_ isProtected: Bool) {
+    func updateCaptureExclusion(_ isProtected: Bool) {
         isCaptureProtected = isProtected
         if isProtected {
             if captureExclusionToken == nil, let window = self.window {
@@ -10244,7 +3172,7 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
         }
     }
 
-    private func removeCaptureExclusion() {
+    func removeCaptureExclusion() {
         if let token = captureExclusionToken, let window = captureExclusionWindow {
             accountCaptureExclusionManager(for: context)?.removeExclusion(token, for: window)
         }
@@ -10257,11 +3185,7 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
         loadThreadDisposable.set(nil)
         presentationUpdatesDisposable.set(nil)
     }
-    
-    
-    
 
-    
     public override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         (genericView.history as? ChatLoomHistoryModel)?.historyDidAppear()
@@ -10273,7 +3197,6 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
         }
 
         updateBubblesBackButton()
-        
 
         if let initialAction = self.chatInteraction.presentation.initialAction {
             switch initialAction {
@@ -10283,7 +3206,6 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
                 break
             }
         }
-        
 
         let context = self.context
 
@@ -10291,7 +3213,7 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
         chatInteraction.update(animated: false, { $0.withToggledSidebarEnabled(true).withToggledSidebarShown(FastSettings.sidebarShown) })
         ChatInputUIHooks.shared.updateEntertainmentSidebar(false)
         ChatUIHooks.shared.updateForumSidebarPane?(context, self, forumSidebarController, genericView.forumSidebarOpen)
-        
+
         self.failedMessageEventsDisposable.set((context.account.pendingMessageManager.failedMessageErrorEvents(peerId: chatInteraction.peerId, isScheduled: self.mode == .scheduled)
         |> deliverOnMainQueue).start(next: { [weak self] code in
             guard let self else { return }
@@ -10307,8 +3229,7 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
                 alert(for: context.window, header: L.alert.sendErrorHeader, info: failure.text)
             }
         }))
- 
-        
+
         if let peer = chatInteraction.peer {
             if peer.isRestrictedChannel(context.contentSettings), let reason = peer.restrictionText(context.contentSettings) {
                 alert(for: context.window, info: reason, completion: { }, onDeinit: { [weak self] in
@@ -10316,452 +3237,27 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
                 })
             }
         }
-        
-       
-        
-        self.context.window.set(handler: { [weak self] _ -> KeyHandlerResult in
-            if let strongSelf = self, let window = strongSelf.window, !hasModals(window), !strongSelf.isTextFocusOutsideInput {
-                let result:KeyHandlerResult = strongSelf.chatInteraction.presentation.effectiveInput.inputText.isEmpty && strongSelf.chatInteraction.presentation.state == .normal ? .invoked : .rejected
 
-                if result == .invoked {
-                    let setup = strongSelf.findAndSetEditableMessage()
-                    if !setup {
-                        strongSelf.genericView.history.scrollUp()
-                        return .invoked
-                    }
-                } else {
-                    if strongSelf.chatInteraction.presentation.effectiveInput.inputText.isEmpty {
-                        strongSelf.genericView.history.scrollUp()
-                        return .invoked
-                    }
-                }
+        installWindowHandlers()
 
-                return result
-            }
-            return .rejected
-        }, with: self, for: .UpArrow, priority: .low)
+        startAppearanceSubscriptions()
 
-
-        
-        
-        self.context.window.set(handler: { [weak self] _ -> KeyHandlerResult in
-            if let strongSelf = self, let window = strongSelf.window, !hasModals(window), !strongSelf.isTextFocusOutsideInput {
-                let result:KeyHandlerResult = strongSelf.chatInteraction.presentation.effectiveInput.inputText.isEmpty ? .invoked : .invokeNext
-                
-                
-                if result == .invoked {
-                    strongSelf.genericView.history.scrollDown()
-                }
-                
-                return result
-            }
-            return .rejected
-        }, with: self, for: .DownArrow, priority: .low)
-        
-        self.context.window.set(handler: { [weak self] _ -> KeyHandlerResult in
-            if let `self` = self, let window = self.window, !hasModals(window), !self.isTextFocusOutsideInput, self.chatInteraction.presentation.interfaceState.editState == nil, self.chatInteraction.presentation.interfaceState.inputState.inputText.isEmpty {
-                var currentReplyId = self.chatInteraction.presentation.interfaceState.replyMessage
-                self.genericView.history.enumerateItems(with: { item in
-                    if let item = item as? ChatHistoryMessageRow, let message = item.message {
-                        if canReplyMessage(message, peerId: self.chatInteraction.peerId, chatLocation: self.chatLocation, mode: self.chatInteraction.mode), currentReplyId == nil || (message.id < currentReplyId!.id) {
-                            currentReplyId = message
-                            self.genericView.loomHistoryList?.list.promote(item, reason: .focus)
-                            self.genericView.history.scroll(to: .center(id: item.stableId, innerId: nil, animated: true, focus: .init(focus: true), inset: 0), inset: NSEdgeInsetsZero, timingFunction: .linear)
-                            return false
-                        }
-                    }
-                    return true
-                })
-                
-                let result:KeyHandlerResult = currentReplyId != nil ? .invoked : .rejected
-                let subject: EngineMessageReplySubject?
-                if let currentReplyId = currentReplyId {
-                    subject = .init(messageId: currentReplyId.id, quote: nil, innerSubject: nil)
-                } else {
-                    subject = nil
-                }
-                self.chatInteraction.setupReplyMessage(currentReplyId, subject)
-                
-                return result
-            }
-            return .rejected
-        }, with: self, for: .UpArrow, priority: .low, modifierFlags: [.command])
-        
-        self.context.window.set(handler: { [weak self] _ -> KeyHandlerResult in
-            if let `self` = self, let window = self.window, !hasModals(window), !self.isTextFocusOutsideInput, self.chatInteraction.presentation.interfaceState.editState == nil, self.chatInteraction.presentation.interfaceState.inputState.inputText.isEmpty {
-                var currentReplyId = self.chatInteraction.presentation.interfaceState.replyMessage
-                self.genericView.history.enumerateItems(reversed: true, with: { item in
-                    if let item = item as? ChatHistoryMessageRow, let message = item.message {
-                        if canReplyMessage(message, peerId: self.chatInteraction.peerId, chatLocation: self.chatLocation, mode: self.chatInteraction.mode), currentReplyId != nil && (message.id > currentReplyId!.id) {
-                            currentReplyId = message
-                            self.genericView.loomHistoryList?.list.promote(item, reason: .focus)
-                            self.genericView.history.scroll(to: .center(id: item.stableId, innerId: nil, animated: true, focus: .init(focus: true), inset: 0), inset: NSEdgeInsetsZero, timingFunction: .linear)
-                            return false
-                        }
-                    }
-                    return true
-                })
-                
-                let result:KeyHandlerResult = currentReplyId != nil ? .invoked : .rejected
-                let subject: EngineMessageReplySubject?
-                if let currentReplyId = currentReplyId {
-                    subject = .init(messageId: currentReplyId.id, quote: nil, innerSubject: nil)
-                } else {
-                    subject = nil
-                }
-                self.chatInteraction.setupReplyMessage(currentReplyId, subject)
-                
-                return result
-            }
-            return .rejected
-        }, with: self, for: .DownArrow, priority: .low, modifierFlags: [.command])
-        
-        
-        self.context.window.set(handler: { [weak self] _ -> KeyHandlerResult in
-            guard let `self` = self, let window = self.window, !hasModals(window), !self.isTextFocusOutsideInput else {return .rejected}
-            
-            if let selectionState = self.chatInteraction.presentation.selectionState, !selectionState.selectedIds.isEmpty {
-                self.chatInteraction.deleteSelectedMessages()
-                return .invoked
-            }
-            
-            return .rejected
-        }, with: self, for: .Delete, priority: .low)
-        
-        self.context.window.set(handler: { [weak self] _ -> KeyHandlerResult in
-            guard let `self` = self, !self.isTextFocusOutsideInput else {return .rejected}
-            
-            if let selectionState = self.chatInteraction.presentation.selectionState, !selectionState.selectedIds.isEmpty {
-                self.chatInteraction.deleteSelectedMessages()
-                return .invoked
-            }
-            
-            return .rejected
-        }, with: self, for: .ForwardDelete, priority: .low)
-        
-        
-
-        
-        self.context.window.set(handler: { [weak self] _ -> KeyHandlerResult in
-            guard let strongSelf = self else {
-                return .rejected
-            }
-            if hasModals() {
-                return .rejected
-            }
-            let inputView = strongSelf.genericView.inputView.textView.inputView
-            if strongSelf.context.window.firstResponder != inputView {
-                _ = strongSelf.context.window.makeFirstResponder(inputView)
-                return .invoked
-            }
-            return .rejected
-        }, with: self, for: .Tab, priority: .high)
-        
-      
-        
-        self.context.window.set(handler: { [weak self] _ -> KeyHandlerResult in
-            guard let `self` = self, self.mode != .scheduled, self.searchAvailable else {return .rejected}
-            if !self.chatInteraction.presentation.searchMode.inSearch {
-                self.chatInteraction.update({$0.updatedSearchMode(.init(inSearch: true))})
-            } else {
-                self.genericView.applySearchResponder()
-            }
-            return .invoked
-        }, with: self, for: .F, priority: .medium, modifierFlags: [.command])
-        
-        
-        self.context.window.set(handler: { [weak self] _ -> KeyHandlerResult in
-            self?.chatInteraction.attachFile(true)
-            return .invoked
-        }, with: self, for: .O, priority: .medium, modifierFlags: [.command])
-      
-        self.context.window.set(handler: { [weak self] _ -> KeyHandlerResult in
-            self?.genericView.inputView.makeBold()
-            return .invoked
-        }, with: self, for: .B, priority: .medium, modifierFlags: [.command])
-        
-        self.context.window.set(handler: { [weak self] _ -> KeyHandlerResult in
-            self?.genericView.inputView.makeUnderline()
-            return .invoked
-        }, with: self, for: .U, priority: .high, modifierFlags: [.shift, .command])
-        
-        self.context.window.set(handler: { [weak self] _ -> KeyHandlerResult in
-            self?.genericView.inputView.makeQuote()
-            return .invoked
-        }, with: self, for: .I, priority: .high, modifierFlags: [.shift, .command])
-        
-        self.context.window.set(handler: { [weak self] _ -> KeyHandlerResult in
-            self?.genericView.inputView.makeSpoiler()
-            return .invoked
-        }, with: self, for: .P, priority: .medium, modifierFlags: [.shift, .command])
-        
-        self.context.window.set(handler: { [weak self] _ -> KeyHandlerResult in
-            self?.genericView.inputView.makeStrikethrough()
-            return .invoked
-        }, with: self, for: .X, priority: .medium, modifierFlags: [.shift, .command])
-        
-        self.context.window.set(handler: { [weak self] _ -> KeyHandlerResult in
-            self?.genericView.inputView.removeAllAttributes()
-            return .invoked
-        }, with: self, for: .Backslash, priority: .medium, modifierFlags: [.command])
-        
-        self.context.window.set(handler: { [weak self] _ -> KeyHandlerResult in
-            self?.genericView.inputView.makeUrl()
-            return .invoked
-        }, with: self, for: .U, priority: .medium, modifierFlags: [.command])
-        
-        self.context.window.set(handler: { [weak self] _ -> KeyHandlerResult in
-            self?.genericView.inputView.makeItalic()
-            return .invoked
-        }, with: self, for: .I, priority: .medium, modifierFlags: [.command])
-                
-        self.context.window.set(handler: { [weak self] event -> KeyHandlerResult in
-            guard !event.isARepeat else { return .invoked }
-            return self?.startRecordingShortcut() ?? .rejected
-        }, with: self, for: .R, priority: .medium, modifierFlags: [.command])
-        if let window = self.window, window !== self.context.window {
-            window.set(handler: { [weak self] event -> KeyHandlerResult in
-                guard !event.isARepeat else { return .invoked }
-                return self?.startRecordingShortcut() ?? .rejected
-            }, with: self, for: .R, priority: .medium, modifierFlags: [.command])
-        }
-        
-        
-        self.context.window.set(handler: { [weak self] _ -> KeyHandlerResult in
-            self?.genericView.inputView.makeMonospace()
-            return .invoked
-        }, with: self, for: .K, priority: .medium, modifierFlags: [.command, .shift])
-
-        self.context.window.set(mouseHandler: { [weak self] _ in
-            self?.readMetricsManager?.recordUserActivity()
-            return .rejected
-        }, with: self, for: .mouseMoved, priority: .low)
-
-        self.context.window.add(swipe: { [weak self] direction, _ -> SwipeHandlerResult in
-            guard let `self` = self, let window = self.window, self.chatInteraction.presentation.canReplyInRestrictedMode else {return .failed}
-            let swipeState: SwipeState?
-            switch direction {
-            case .left:
-               return .failed
-            case let .right(_state):
-                swipeState = _state
-            case .none:
-                swipeState = nil
-            }
-            
-            guard let state = swipeState else {return .failed}
-            
-
-            
-            switch state {
-            case .start:
-                let mouseInWindow = window.mouseLocationOutsideOfEventStream
-                if let hit = window.contentView?.hitTest(window.contentView!.convert(mouseInWindow, from: nil)),
-                   hit.enclosingHorizontalScrollConsumer(atWindowPoint: mouseInWindow) != nil {
-                    return .failed
-                }
-                let hitItem: HostedRowItem?
-                if let loomList = self.genericView.loomHistoryList?.list {
-                    hitItem = loomList.item(atWindowPoint: mouseInWindow)
-                } else {
-                    let row = self.genericView.history.row(atWindowPoint: mouseInWindow)
-                    hitItem = row != -1 ? self.genericView.history.item(at: row) : nil
-                }
-                if hitItem != nil {
-                    guard let item = hitItem as? ChatHistoryMessageRow,
-                          !(item is ChatHistoryServiceRow) else {
-                        return .failed
-                    }
-                    if !item.isSharable {
-                        if let message = item.message, !canReplyMessage(message, peerId: self.chatInteraction.peerId, chatLocation: self.chatInteraction.chatLocation, mode: self.chatInteraction.mode) {
-                            return .failed
-                        }
-                    }
-                    self.genericView.loomHistoryList?.list.promote(item, reason: .swipe)
-                    (self.genericView.loomHistoryList?.list.revealView(for: item) ?? item.view as? ChatSwipeReveal)?.initRevealState()
-                    return .success(ChatRevealItemController(item: item))
-                } else {
-                    return .failed
-                }
-                
-            case let .swiping(_delta, controller):
-                let controller = controller as! ChatRevealItemController
-                
-                guard let view = self.genericView.loomHistoryList?.list.revealView(for: controller.item) ?? controller.item.view as? ChatSwipeReveal else {return .nothing}
-                
-                var delta:CGFloat
-                switch direction {
-                case .left:
-                    delta = _delta//max(0, _delta)
-                case .right:
-                    delta = -_delta//min(-_delta, 0)
-                default:
-                    delta = _delta
-                }
-                
-                let newDelta = min(min(300, view.width) * log2(abs(delta) + 1) * log2(min(300, view.width)) / 100.0, abs(delta))
-                
-                if delta < 0 {
-                    delta = -newDelta
-                } else {
-                    delta = newDelta
-                }
-
-                
-                self.moveSwipeReveal(view, delta: delta)
-//                self.reactionManager?.clearAndTempLock()
-//                self.reactionManager?.update()
-            case let .success(_, controller), let .failed(_, controller):
-                let controller = controller as! ChatRevealItemController
-                guard let view = self.genericView.loomHistoryList?.list.revealView(for: controller.item) ?? controller.item.view as? ChatSwipeReveal else { return .nothing }
-                
-                self.endSwipeReveal(view, item: controller.item, direction: direction)
-
-             //   self.reactionManager?.update(transition: .animated(duration: 0.2, curve: .easeOut))
-
-            }
-            
-            
-            //  return .success()
-            
-            return .nothing
-        }, with: self.genericView.history.view, identifier: "chat-reply-swipe")
-        
-                
-        let peerId = self.chatLocation.peerId
-        
-      
-        
-        if !(context.window.firstResponder is NSTextView) {
-            self.genericView.inputView.makeFirstResponder()
-        }
-
-        if let window = window {
-            selectTextController.initializeHandlers(for: window, chatInteraction:chatInteraction)
-        }
-       // if !context.isInGlobalSearch {
-            _ = context.window.makeFirstResponder(genericView.inputView.textView.inputView)
-       // }
-    
-        
-        var beginPendingTime:CFAbsoluteTime?
-
-        let watchesDeliveries: Bool
-        if case .customChatContents = self.mode {
-            watchesDeliveries = false
-        } else {
-            watchesDeliveries = true
-        }
-
-       if watchesDeliveries {
-       self.sentMessageEventsDisposable.set((context.account.pendingMessageManager.deliveredMessageEvents(peerId: self.chatLocation.peerId) |> deliverOn(Queue.concurrentDefaultQueue())).start(next: { pending in
-           
-           for result in pending {
-               if FastSettings.inAppSounds, !result.isSilent, !result.isPendingProcessing {
-                   if let beginPendingTime = beginPendingTime {
-                       if CFAbsoluteTimeGetCurrent() - beginPendingTime < 0.5 {
-                           return
-                       }
-                   }
-                   beginPendingTime = CFAbsoluteTimeGetCurrent()
-                   playSoundEffect(.sent)
-               }
-               
-           }
-          
-       }))
-        
-        let proccessingEvents = context.account.pendingMessageManager.deliveredMessageEvents(peerId: self.chatLocation.peerId)
-        |> deliverOnMainQueue
-        |> map { $0.filter(\.isPendingProcessing) }
-        
-        let chatLocation = self.chatLocation
-        
-        
-        proccessingMessageEventsDisposable.set(proccessingEvents.start(next: { [weak self] proccessing in
-            if let first = proccessing.first {
-                self?.navigationController?.push(ChatScheduleController(context: context, chatLocation: chatLocation, focusTarget: .init(messageId: first.id)))
-            }
-        }))
-       }
-         
-
-        
-        let suggestions = context.engine.notices.getPeerSpecificServerProvidedSuggestions(peerId: self.chatLocation.peerId) |> deliverOnMainQueue
-
-        suggestionsDisposable.set(suggestions.start(next: { suggestions in
-            for suggestion in suggestions {
-                switch suggestion {
-                case .convertToGigagroup:
-                    verifyAlert_button(for: context.window, header: L.broadcastGroups.limitAlertTitle, information: L.broadcastGroups.limitAlertText(Formatter.withSeparator.string(from: NSNumber(value: context.limitConfiguration.maxSupergroupMemberCount))!), ok: L.broadcastGroups.limitAlertLearnMore, successHandler: { _ in
-                        LoomScreens.open("gigagroup.landing", context: context, state: ["peerId": .int(Int(peerId.toInt64()))], presentation: .modal)
-                    }, cancelHandler: {
-                        showModalText(for: context.window, text: L.broadcastGroups.limitAlertSettingsTip)
-                    })
-                    _ = context.engine.notices.dismissPeerSpecificServerProvidedSuggestion(peerId: peerId, suggestion: suggestion).startStandalone()
-                }
-            }
-        }))
-
-        
     }
-    
-    
-    private var isTextFocusOutsideInput: Bool {
+
+    var isTextFocusOutsideInput: Bool {
         guard let responder = context.window.firstResponder as? NSTextView else {
             return false
         }
         return responder !== genericView.inputView.textView.inputView
     }
 
-    func findAndSetEditableMessage() -> Bool {
-        if self.previousView.with({ $0?.originalView?.laterId == nil }) {
-            
-            var edited: Bool = false
-            genericView.history.enumerateVisibleItems(with: { item in
-                guard let item = item as? ChatHistoryMessageRow else {
-                    return true
-                }
-                if item.messages.count > 1 {
-                    var effectiveMessage: Message?
-                    for message in item.messages {
-                        if !message.text.isEmpty {
-                            effectiveMessage = message
-                            break
-                        }
-                    }
-                    effectiveMessage = effectiveMessage ?? item.messages.first
-                    
-                    if let message = effectiveMessage {
-                        if canEditMessage(message, chatInteraction: chatInteraction, context: context)  {
-                            chatInteraction.beginEditingMessage(message)
-                            edited = true
-                            return false
-                        }
-                    }
-                } else if let message = item.message {
-                    if canEditMessage(message, chatInteraction: chatInteraction, context: context)  {
-                        chatInteraction.beginEditingMessage(message)
-                        edited = true
-                        return false
-                    }
-                }
-                
-                
-                return true
-            })
-            return edited
-        }
-        return false
-    }
-    
     public override func firstResponder() -> NSResponder? {
         if mode == .preview {
             return self.genericView
         }
         return self.genericView.responder
     }
-    
+
     public override var responderPriority: HandlerPriority {
         return .medium
     }
@@ -10777,7 +3273,6 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
         }
         super.viewWillAppear(animated)
         removeOffscreenAppearAnimationsBeforeCommit()
-        
 
         readMetricsManager?.resume()
         setVisibleRefreshActive(true)
@@ -10793,7 +3288,7 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
         }
 
         let context = self.context
-        
+
         switch self.mode {
         case .history, .thread:
             self.context.globalPeerHandler.set(.single(chatLocation))
@@ -10813,7 +3308,7 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
             attachVisibleAudioListeners(controller)
         }
         self.visibility.set(true)
-        
+
         context.reactions.sentStarReactions = { [weak self] messageId, count in
             if let self {
                 self.genericView.updateStars(context: self.context, count: Int32(count), messageId: messageId)
@@ -10823,25 +3318,25 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
             self?.genericView.forceCancelPendingStars()
         }
     }
-    
-    private func updateMaxVisibleReadIncomingMessageIndex(_ index: MessageIndex) {
+
+    func updateMaxVisibleReadIncomingMessageIndex(_ index: MessageIndex) {
         self.maxVisibleIncomingMessageIndex.set(index)
     }
-    
-    
+
     public override func invokeNavigation(action:NavigationModalAction) {
         super.invokeNavigation(action: action)
         chatInteraction.applyAction(action: action)
     }
-    
+
     let isAdChat: Bool
     private let focusTarget: ChatFocusTarget?
+    var openingFocusTarget: ChatFocusTarget? { focusTarget }
     public let mode: ChatMode
     public var prefersPlainLayout = false
     public var linkNavigation: (() -> NavigationViewController?)?
-    
-    private let sizeValue = ValuePromise<NSSize>(ignoreRepeated: true)
-    
+
+    let sizeValue = ValuePromise<NSSize>(ignoreRepeated: true)
+
     public init(context: Context, chatLocation:ChatLocation, mode: ChatMode = .history, focusTarget:ChatFocusTarget? = nil, initialAction: ChatInitialAction? = nil, chatLocationContextHolder: Atomic<ChatLocationContextHolder?>? = nil) {
         self.focusTarget = focusTarget
         self.chatLocationContextHolder = chatLocationContextHolder ?? Atomic<ChatLocationContextHolder?>(value: nil)
@@ -10860,9 +3355,9 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
         } else {
             isAdChat = false
         }
-        
+
         _ = chatInteraction.bottomInset.swap(ChatHistoryBottomRowItem.bottomInset(showsInput: ChatControllerView.showsInput(in: mode), inputOverlayHeight: 0))
-                
+
         var loadsAdMessages = chatLocation.peerId.namespace == Namespaces.Peer.CloudChannel || chatLocation.peerId.namespace == Namespaces.Peer.CloudUser
         #if DEBUG
         if ChatReadOnlyLab.isEnabled {
@@ -10874,11 +3369,9 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
         } else {
             self.adMessages = nil
         }
-        
-        
-       
+
         var takeTableItem: ((MessageId) -> (any ChatHistoryMessageRow)?)? = nil
-        
+
         self.emojiEffects = EmojiScreenEffect(context: chatInteraction.interactionContext, takeHistoryItem: { msgId in
             return takeTableItem?(msgId)
         })
@@ -10905,60 +3398,11 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
         self.chatInteraction.update(animated: false, {$0.updatedInitialAction(initialAction)})
 
         context.checkFirstRecentlyForDuplicate(peerId: chatInteraction.peerId)
-        
+
         let clientId = nextClientId
         nextClientId += 1
 
-        
-        self.messageProcessingManager.process = { messageIds in
-            #if DEBUG
-            if ChatReadOnlyLab.isEnabled {
-                return
-            }
-            #endif
-            context.account.viewTracker.updateViewCountForMessageIds(messageIds: messageIds.filter({$0.namespace == Namespaces.Message.Cloud}), clientId: clientId)
-        }
-        self.factCheckProcessingManager.process = { messageIds in
-            _ = context.engine.messages.getMessagesFactCheck(messageIds: Array(messageIds)).startStandalone()
-        }
-        
-        self.extendedMediaProcessingManager.process = { messageIds in
-            context.account.viewTracker.updatedExtendedMediaForMessageIds(messageIds: messageIds)
-        }
-
-        self.unsupportedMessageProcessingManager.process = { [weak self] messageIds in
-            let msgIds = messageIds.filter { $0.namespace == Namespaces.Message.Cloud }.map { MessageAndThreadId(messageId: $0, threadId: self?.chatLocation.threadId) }
-            context.account.viewTracker.updateUnsupportedMediaForMessageIds(messageIds: Set(msgIds) )
-        }
-        self.messageMentionProcessingManager.process = { [weak self] messageIds in
-            guard let self else { return }
-            let messageIds = self.visibleMessageIdsForReading(messageIds)
-            if !messageIds.isEmpty {
-                context.account.viewTracker.updateMarkMentionsSeenForMessageIds(messageIds: messageIds)
-            }
-        }
-        self.messageReactionsMentionProcessingManager.process = { [weak self] messageIds in
-            guard let self else { return }
-            let messageIds = self.visibleMessageIdsForReading(messageIds)
-            if !messageIds.isEmpty {
-                self.playUnseenReactions(messageIds, checkUnseen: true)
-                context.account.viewTracker.updateMarkReactionsAndVotesSeenForMessageIds(messageIds: messageIds)
-            }
-        }
-        self.refreshStoriesProcessingManager.process = { [weak self] messageIds in
-            self?.context.account.viewTracker.refreshStoriesForMessageIds(messageIds: messageIds)
-        }
-        self.refreshMediaProcessingManager.process = { [weak self] messageIds in
-            self?.context.account.viewTracker.refreshSecretMediaMediaForMessageIds(messageIds: messageIds)
-        }
-        self.seenLiveLocationProcessingManager.process = { [weak self] messageIds in
-            self?.context.account.viewTracker.updateSeenLiveLocationForMessageIds(messageIds: messageIds)
-        }
-
-
-        self.reactionsMessageProcessingManager.process = { messageIds in
-            context.account.viewTracker.updateReactionsForMessageIds(messageIds: messageIds.filter({$0.namespace == Namespaces.Message.Cloud}))
-        }
+        installMessageProcessing(clientId: clientId)
 
         self.readMetricsManager = MessageReadMetricsManager(context: context, peerId: chatInteraction.peerId)
         self.readMetricsManager?.attribution = { [weak self] messageId in
@@ -10984,7 +3428,7 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
         chatInteraction.contextHolder = { [weak self] in
             return self?.chatLocationContextHolder ?? Atomic(value: nil)
         }
-        
+
         takeTableItem = { [weak self] msgId in
             if self?.isLoaded() == false {
                 return nil
@@ -11013,10 +3457,10 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
             }
             return self.genericView.loomHistoryList?.list.drawnStickerContent(for: item)
         }
-        
+
         self.analyticsScreen = ChatController.resolveAnalyticsScreen(mode: mode, chatLocation: chatLocation, accountPeerId: context.peerId)
     }
-    
+
     private var isAnalyticsVisible: Bool = false
     private var inheritedAnalyticsPresentation: AnalyticsPresentation?
 
@@ -11033,58 +3477,15 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
         inheritedAnalyticsPresentation = presentation
         updateAnalyticsScreen(chatLocation: chatLocation)
     }
-    
-    private static func resolveAnalyticsScreen(mode: ChatMode, chatLocation: ChatLocation, accountPeerId: PeerId) -> AnalyticsScreen? {
-        switch mode {
-        case .history:
-            if case let .thread(message) = chatLocation {
-                if message.peerId == accountPeerId {
-                    return AnalyticsScreen.chatSavedChat
-                }
-                return AnalyticsScreen.chatThread
-            }
-            return AnalyticsScreen.chat
-        case .scheduled:
-            return AnalyticsScreen.chatScheduled
-        case .pinned:
-            return AnalyticsScreen.chatPinned
-        case .preview:
-            return AnalyticsScreen.chatPreview
-        case let .thread(threadMode):
-            switch threadMode {
-            case .replies, .comments, .topic:
-                return AnalyticsScreen.chatThread
-            case .savedMessages, .saved:
-                return AnalyticsScreen.chatSavedChat
-            }
-        case let .customChatContents(contents):
-            switch contents.kind {
-            case .greetingMessageInput:
-                return AnalyticsScreen.settingsBusinessGreetingMessages
-            case .awayMessageInput:
-                return AnalyticsScreen.settingsBusinessAwayMessages
-            case .quickReplyMessageInput:
-                return AnalyticsScreen.settingsBusinessQuickRepliesMessages
-            case .welcomeMessages:
-                return AnalyticsScreen.peerInfoWelcomeMessages
-            case .searchHashtag:
-                return AnalyticsScreen.searchHashtag
-            case .htmlDemo, .aiAssistant:
-                return nil
-            }
-        case .customLink:
-            return AnalyticsScreen.settingsBusinessLinksMessage
-        }
-    }
-    
-    private var analyticsPeerValue: AnalyticsValues.PeerType? {
+
+    var analyticsPeerValue: AnalyticsValues.PeerType? {
         if chatInteraction.peerId.namespace == Namespaces.Peer.SecretChat {
             return .secretChat
         }
         return chatInteraction.presentation.peer.map { AnalyticsValues.PeerType(peer: $0, accountPeerId: context.peerId) }
     }
-    
-    private func updateAnalyticsScreen(chatLocation: ChatLocation) {
+
+    func updateAnalyticsScreen(chatLocation: ChatLocation) {
         self.analyticsPeer = analyticsPeerValue
         self.analyticsContext = chatInteraction.inheritedAnalyticsContext?.restricting(peerId: chatLocation.peerId) ?? Analytics.shared.privacyContext(peerId: chatLocation.peerId)
         let screen = ChatController.resolveAnalyticsScreen(mode: mode, chatLocation: chatLocation, accountPeerId: context.peerId)
@@ -11093,8 +3494,8 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
             Analytics.shared.screens.show(ObjectIdentifier(self), screen: screen, peerType: self.analyticsPeer, context: analyticsContext)
         }
     }
-    
-    private func makeMessageSendObservation(_ kind: AnalyticsValues.MessageKind, analyticsContext: AnalyticsContext, scheduled: Bool, silent: Bool, hasReply: Bool? = nil) -> AnalyticsMessageSend? {
+
+    func makeMessageSendObservation(_ kind: AnalyticsValues.MessageKind, analyticsContext: AnalyticsContext, scheduled: Bool, silent: Bool, hasReply: Bool? = nil) -> AnalyticsMessageSend? {
         switch mode {
         case .history, .thread, .scheduled:
             break
@@ -11113,450 +3514,16 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
         return state == .normal || state == .editing
     }
 
-    private var isPausedGlobalPlayer: Bool = false
-    private var tempImportersContext: PeerInvitationImportersContext? = nil
-    private let tempImportersContextDisposable = MetaDisposable()
-    
-    private func relayoutForSelectionColumn(animated: Bool) {
+    var isPausedGlobalPlayer: Bool = false
+    var tempImportersContext: PeerInvitationImportersContext? = nil
+    let tempImportersContextDisposable = MetaDisposable()
+
+    func relayoutForSelectionColumn(animated: Bool) {
         genericView.updateFloatingColumn(transition: animated ? .animated(duration: 0.2, curve: .easeOut) : .immediate)
     }
 
-    private func applyPresentation(_ value: ChatPresentationInterfaceState, previous oldValue: ChatPresentationInterfaceState, animated: Bool) {
-        if value !== oldValue {
-            if alwaysUseAIRequestId != nil {
-                let input = value.effectiveInput
-                let expected = alwaysUseAIPreviewDraft ?? oldValue.effectiveInput
-                if value.state != .normal || input.inputText != expected.inputText || input.attributes != expected.attributes {
-                    cancelAlwaysUseAIRequest()
-                }
-            }
+    func playUnseenReactions(_ messageIds: Set<MessageId>, checkUnseen: Bool = false) {
 
-            if value.state != oldValue.state, !entertainmentUpdateScheduled {
-                entertainmentUpdateScheduled = true
-                DispatchQueue.main.async { [weak self] in
-                    guard let self else { return }
-                    self.entertainmentUpdateScheduled = false
-                    guard self.context.bindings.rootNavigation().controller === self else { return }
-                    ChatInputUIHooks.shared.updateEntertainmentSidebar(false)
-                }
-            }
-
-            if value.interfaceState.editState?.message.id != oldValue.interfaceState.editState?.message.id {
-                self.editingSessionId += 1
-                self.editCurrentMessagePhotoDisposable.set(nil)
-                self.updateMediaDisposable.set(nil)
-                self.chatInteraction.editDisposable.set(nil)
-                self.editedMessageRemovalDisposable.set(nil)
-                if let messageId = value.interfaceState.editState?.message.id, messageId.namespace == Namespaces.Message.Cloud || messageId.namespace == Namespaces.Message.ScheduledCloud {
-                    let removed = self.context.engine.data.subscribe(TelegramEngine.EngineData.Item.Messages.Message(id: messageId)) |> filter { $0 == nil } |> take(1) |> deliverOnMainQueue
-                    let observation = MetaDisposable()
-                    self.editedMessageRemovalDisposable.set(observation)
-                    observation.set(removed.start(next: { [weak self] _ in
-                        guard let self, self.chatInteraction.presentation.interfaceState.editState?.message.id == messageId else { return }
-                        self.chatInteraction.cancelEditing(true)
-                    }))
-                }
-            }
-            
-            let context = self.context
-            let mode = self.chatInteraction.mode
-            
-            if (value.selectionState == nil) != (oldValue.selectionState == nil) {
-                genericView.loomHistoryList?.selectionPresenceChanged()
-            }
-            if (value.selectionState == nil) != (oldValue.selectionState == nil), chatInteraction.assistantLayout {
-                relayoutForSelectionColumn(animated: animated)
-            }
-
-            if value.selectionState != oldValue.selectionState {
-                loadSelectionMessagesDisposable.set(nil)
-                if let selectionState = value.selectionState {
-                    let ids = Array(selectionState.selectedIds)
-                    let messages: Signal<[Message], NoError>
-                    
-                    switch mode {
-                    case let .customChatContents(contents):
-                        messages = contents.messagesAtIds(ids, album: false) |> deliverOnMainQueue
-                    default:
-                        messages = context.account.postbox.messagesAtIds(ids) |> deliverOnMainQueue
-                    }
-                    loadSelectionMessagesDisposable.set(messages.start( next:{ [weak self] messages in
-                        guard self?.chatInteraction.presentation.selectionState == selectionState else { return }
-                        var canDelete:Bool = !messages.isEmpty && !context.isFrozen
-                        var canForward:Bool = !messages.isEmpty && !context.isFrozen
-                        if let chatInteraction = self?.chatInteraction {
-                            for message in messages {
-                                if !canDeleteMessage(message, account: context.account, chatLocation: value.chatLocation, mode: mode) {
-                                    canDelete = false
-                                }
-                                if !canForwardMessage(message, chatInteraction: chatInteraction) {
-                                    canForward = false
-                                }
-                            }
-                            chatInteraction.update({$0.withUpdatedBasicActions((canDelete, canForward))})
-                        }
-                        
-                    }))
-                    
-                } else {
-                    DispatchQueue.main.async { [weak self] in
-                        guard self?.chatInteraction.presentation.selectionState == nil else { return }
-                        self?.chatInteraction.update({$0.withUpdatedBasicActions((false, false))})
-                    }
-                }
-                if value.selectionState != nil {
-                    _ = window?.makeFirstResponder(selectManager)
-                } else {
-                    _ = window?.makeFirstResponder(self.firstResponder())
-                }
-                
-                genericView.loomHistoryList?.floatingAvatars.invalidate(animated: false)
-            }
-
-            
-            if oldValue.recordingState == nil && value.recordingState != nil {
-                if let pause = ChatUIHooks.shared.getAudioPlayer(context)?.pause() {
-                    isPausedGlobalPlayer = pause
-                }
-            } else if value.recordingState == nil && oldValue.recordingState != nil {
-                if isPausedGlobalPlayer {
-                    _ = ChatUIHooks.shared.getAudioPlayer(context)?.play()
-                }
-            }
-            if let until = value.slowMode?.validUntil, until > self.context.timestamp {
-                let signal = Signal<Void, NoError>.single(Void()) |> then(.single(Void()) |> delay(0.2, queue: .mainQueue()) |> restart)
-                slowModeDisposable.set(signal.start(next: { [weak self] in
-                    if let `self` = self {
-                        let timestamp = self.context.timestamp
-                        let timeout: Int32? = until <= timestamp ? nil : until - timestamp
-                        guard let current = self.chatInteraction.presentation.slowMode, current.timeout != timeout else { return }
-                        self.chatInteraction.update({$0.updateSlowMode({ $0?.withUpdatedTimeout(timeout) })})
-                    }
-                }))
-                
-            } else {
-                self.slowModeDisposable.set(nil)
-                if let slowMode = value.slowMode, slowMode.timeout != nil {
-                    DispatchQueue.main.async { [weak self] in
-                        self?.chatInteraction.update({$0.updateSlowMode({ $0?.withUpdatedTimeout(nil) })})
-                    }
-                }
-            }
-            
-            if value.inputQueryResult != oldValue.inputQueryResult || value.state != oldValue.state {
-                genericView.inputContextHelper.context(with: value.inputQueryResult, for: genericView, relativeView: genericView.inputView.textFieldContainer, animated: true)
-            }
-            if value.interfaceState.inputState != oldValue.interfaceState.inputState, didSetReady {
-                if value.interfaceState.inputState.inputText.isEmpty {
-                    inputSaveStateDisposable.set(nil)
-                    chatInteraction.saveState(false, scrollState: immediateScrollState())
-                } else {
-                    inputSaveStateDisposable.set((Signal<Void, NoError>.single(Void()) |> delay(0.5, queue: .mainQueue())).start(next: { [weak self] in
-                        guard let self else { return }
-                        self.chatInteraction.saveState(false, scrollState: self.immediateScrollState())
-                    }))
-                }
-            }
-            if value.searchMode.tag != oldValue.searchMode.tag || value.searchMode.showAll != oldValue.searchMode.showAll {
-                let content: ChatHistoryLocation = .Scroll(index: MessageHistoryAnchorIndex.upperBound, anchorIndex: MessageHistoryAnchorIndex.upperBound, sourceIndex: MessageHistoryAnchorIndex.upperBound, scrollPosition: .down(true), count: self.requestCount, animated: true)
-                if let tag = value.searchMode.tag, !value.searchMode.showAll {
-                    self.setLocation(.init(content: content, chatLocation: self.chatLocation, tag: tag, id: self.takeNextHistoryLocationId()))
-                } else {
-                    self.setLocation(.init(content: content, chatLocation: self.chatLocation, tag: nil, id: self.takeNextHistoryLocationId()))
-                }
-            }
-            
-            if value.interfaceState.forwardMessageIds != oldValue.interfaceState.forwardMessageIds {
-                let signal = (context.account.postbox.messagesAtIds(value.interfaceState.forwardMessageIds)) |> deliverOnMainQueue
-                forwardMessagesDisposable.set(signal.start(next: { [weak self] messages in
-                    self?.chatInteraction.update(animated: animated, {
-                        $0.updatedInterfaceState {
-                            $0.withUpdatedForwardMessages(messages)
-                        }
-                    })
-                }))
-            }
-            
-            if value.selectionState != oldValue.selectionState || value.reportMode != oldValue.reportMode {
-                genericView.bubblesView.setMenuMode(value.selectionState != nil ? .done : .menu)
-            }
-            let input = value.effectiveInput
-            if input != oldValue.effectiveInput || value.botMenu != oldValue.botMenu {
-                
-                let textInputContextState = textInputStateContextQueryRangeAndType(input, includeContext: false)
-                
-                var cleanup = true
-                
-                if let textInputContextState = textInputContextState {
-                    if textInputContextState.1.contains(.swapEmoji) {
-                        let stringRange = textInputContextState.0
-                        let range = NSRange(string: input.inputText, range: stringRange)
-                        if !input.isAnimatedEmoji(at: range) {
-                            let query = String(input.inputText[stringRange])
-                            let signal = InputSwapSuggestionsPanelItems(query, peerId: chatInteraction.peerId, context: chatInteraction.interactionContext)
-                            |> deliverOnMainQueue
-                            self.inputSwapDisposable.set(signal.start(next: { [weak self] files in
-                                self?.genericView.updateTextInputSuggestions(files, range: range, animated: animated)
-                            }))
-                            cleanup = false
-                        }
-                    }
-                }
-                if cleanup {
-                    self.genericView.updateTextInputSuggestions([], range: NSMakeRange(0, 0), animated: animated)
-                    self.inputSwapDisposable.set(nil)
-                }
-                
-                if let (updatedContextQueryState, updatedContextQuerySignal) = contextQueryResultStateForChatInterfacePresentationState(value, context: self.context, currentQuery: self.contextQueryState?.0) {
-                    self.contextQueryState?.1.dispose()
-                    var inScope = true
-                    var inScopeResult: ((ChatPresentationInputQueryResult?) -> ChatPresentationInputQueryResult?)?
-                    self.contextQueryState = (updatedContextQueryState, (updatedContextQuerySignal |> deliverOnMainQueue).start(next: { [weak self] result in
-                        if let strongSelf = self {
-                            if Thread.isMainThread && inScope {
-                                inScope = false
-                                inScopeResult = result
-                            } else {
-                                strongSelf.chatInteraction.update(animated: animated, {
-                                    $0.updatedInputQueryResult { previousResult in
-                                        return result(previousResult)
-                                    }
-                                })
-                                
-                            }
-                        }
-                    }))
-                    inScope = false
-                    if let inScopeResult = inScopeResult {
-                        
-                        chatInteraction.update(animated: animated, {
-                            $0.updatedInputQueryResult { previousResult in
-                                return inScopeResult(previousResult)
-                            }
-                        })
-                        
-                    }
-                    
-                    var disableEditingPreview:((String)->Void)? = nil
-                    if oldValue.interfaceState.editState == nil, value.interfaceState.editState != nil {
-                        disableEditingPreview = { [weak self] value in
-                            self?.chatInteraction.update({ $0.updatedInterfaceState{
-                                $0.withUpdatedComposeDisableUrlPreview(value)
-                            }})
-                        }
-                    }
-                    
-                    let updateUrl = urlPreviewStateForChatInterfacePresentationState(chatInteraction.presentation, context: context, currentQuery: self.urlPreviewQueryState?.0, disableEditingPreview: disableEditingPreview) |> delay(value.effectiveInput.inputText.isEmpty ? 0.0 : 0.1, queue: .mainQueue()) |> deliverOnMainQueue
-                    
-                    updateUrlDisposable.set(updateUrl.start(next: { [weak self] result in
-                        if let `self` = self, let (updatedUrlPreviewUrl, updatedUrlPreviewSignal) = result {
-                            self.urlPreviewQueryState?.1.dispose()
-                            var inScope = true
-                            var inScopeResult: ((TelegramMediaWebpage?) -> TelegramMediaWebpage?)?
-                            self.urlPreviewQueryState = (updatedUrlPreviewUrl, (updatedUrlPreviewSignal |> deliverOnMainQueue).start(next: { [weak self] result in
-                                if let strongSelf = self {
-                                    if Thread.isMainThread && inScope {
-                                        inScope = false
-                                        inScopeResult = result
-                                    } else {
-                                        strongSelf.chatInteraction.update(animated: true, {
-                                            if let updatedUrlPreviewUrl = updatedUrlPreviewUrl, let webpage = result($0.urlPreview?.1) {
-                                                return $0.updatedUrlPreview((updatedUrlPreviewUrl, webpage))
-                                            } else {
-                                                return $0.updatedUrlPreview(nil)
-                                            }
-                                        })
-                                    }
-                                }
-                            }))
-                            inScope = false
-                            if let inScopeResult = inScopeResult {
-                                self.chatInteraction.update(animated: true, {
-                                    if let updatedUrlPreviewUrl = updatedUrlPreviewUrl, let webpage = inScopeResult($0.urlPreview?.1) {
-                                        return $0.updatedUrlPreview((updatedUrlPreviewUrl, webpage))
-                                    } else {
-                                        return $0.updatedUrlPreview(nil)
-                                    }
-                                })
-                            }
-                        }
-                    }))
-                }
-            }
-            
-            
-            if value.pinnedMessageId != oldValue.pinnedMessageId {
-                genericView.history.notifyScrollHandlers()
-            }
-
-            let sidebarKind = chatSidebarKind(value)
-            let oldSidebarKind = chatSidebarKind(oldValue)
-            let sidebarPermissionsChanged = (value.mainPeer as? TelegramChannel)?.hasPermission(.createTopics) != (oldValue.mainPeer as? TelegramChannel)?.hasPermission(.createTopics)
-            let forumTopicsChanged = value.monoforumTopics != oldValue.monoforumTopics
-            if sidebarPermissionsChanged || value.monoforumState != oldValue.monoforumState || forumTopicsChanged || value.chatLocation != oldValue.chatLocation || sidebarKind != oldSidebarKind || value.mainPeer?.displayTitle != oldValue.mainPeer?.displayTitle {
-                updateForumSidebar(value)
-                let animateSidebarLayout = animated && sidebarKind != .savedMessages && oldSidebarKind != .savedMessages
-                genericView.updateMonoforumState(state: value.monoforumState, items: value.monoforumTopics, threadId: value.chatLocation.threadId, sidebarMode: sidebarKind != nil, animated: animateSidebarLayout)
-                if inheritedSidebarOpen, forumSidebarController != nil {
-                    inheritedSidebarOpen = false
-                    genericView.setForumSidebarOpen(true)
-                }
-                ChatUIHooks.shared.updateForumSidebarPane?(context, self, forumSidebarController, genericView.forumSidebarOpen)
-            }
-            
-            
-            if value.searchMode != oldValue.searchMode || value.pinnedMessageId != oldValue.pinnedMessageId || value.peerStatus != oldValue.peerStatus || value.interfaceState.dismissedPinnedMessageId != oldValue.interfaceState.dismissedPinnedMessageId || value.initialAction != oldValue.initialAction || value.restrictionInfo != oldValue.restrictionInfo || value.hidePinnedMessage != oldValue.hidePinnedMessage || value.groupCall != oldValue.groupCall || value.reportMode != oldValue.reportMode || value.inviteRequestsPendingPeers != oldValue.inviteRequestsPendingPeers || value.threadInfo?.isClosed != oldValue.threadInfo?.isClosed || value.translateState != oldValue.translateState || value.savedMessageTags != oldValue.savedMessageTags || value.connectedBot != oldValue.connectedBot || value.adMessage != oldValue.adMessage || value.historyCount != oldValue.historyCount || value.monoforumState != oldValue.monoforumState || (forumTopicsChanged && value.monoforumState == .horizontal) || value.removePaidMessageFeeData != oldValue.removePaidMessageFeeData || value.chatLocation.threadId != oldValue.chatLocation.threadId || value.managedBotNeedsPhoto != oldValue.managedBotNeedsPhoto {
-                genericView.bubblesView.updatePresentation(value, force: true)
-                genericView.updateHeader(value, animated, value.hidePinnedMessage != oldValue.hidePinnedMessage)
-            }
-            
-            if value.chatLocation != oldValue.chatLocation {
-                self.setLocation(.Initial(count: self.requestCount, scrollPosition: .down(true)), chatLocation: value.chatLocation)
-                self.updateAnalyticsScreen(chatLocation: value.chatLocation)
-            }
-                     
-            if value.chatLocation.threadId == nil {
-                self.subscribeForNewTopicEvents(peerId: value.chatLocation.peerId)
-            }
-            
-            if value.reportMode != oldValue.reportMode {
-                self.genericView.bubblesView.updateSearchButton(hidden: !isSearchAvailable(value), animated: animated)
-            }
-
-            if value.peer != nil && oldValue.peer == nil {
-                self.analyticsPeer = self.analyticsPeerValue
-            }
-            if (value.peer != nil && oldValue.peer == nil) || value.isNotAccessible != oldValue.isNotAccessible {
-                updateHistoryEmptyItem()
-            }
-
-            if let peer = value.peer {
-                self.updateCaptureExclusion(peer.id.isSecretChat)
-            }
-
-            var upgradedToPeerId: PeerId?
-            if let previous = oldValue.peer, let group = previous as? TelegramGroup, group.migrationReference == nil, let updatedGroup = value.peer as? TelegramGroup, let migrationReference = updatedGroup.migrationReference {
-                upgradedToPeerId = migrationReference.peerId
-            }
-
-
-            self.state = value.selectionState != nil ? .Edit : .Normal
-            
-            if let upgradedToPeerId = upgradedToPeerId, navigationController?.controller == self {
-                let controller = ChatController(context: context, chatLocation: .peer(upgradedToPeerId))
-                navigationController?.removeAll()
-                navigationController?.push(controller, false, style: ViewControllerStyle.none)
-            }
-            
-            if value.recordingState != oldValue.recordingState {
-                if let state = value.recordingState {
-                    let activity: PeerInputActivity = state is ChatRecordingAudioState ? .recordingVoice : .recordingInstantVideo
-                    
-                    let recursive = (Signal<Void, NoError>.single(Void()) |> then(.single(Void()) |> suspendAwareDelay(4, queue: .mainQueue()))) |> restart
-                    
-                    recordActivityDisposable.set(recursive.start(next: { [weak self] in
-                        guard let `self` = self else {
-                            return
-                        }
-                        if self.chatInteraction.peerIsAccountPeer {
-                            self.context.account.updateLocalInputActivity(peerId: .init(peerId: self.chatLocation.peerId, category: mode.activityCategory(value.chatLocation.threadId)), activity: activity, isPresent: true)
-                        }
-                    }))
-                    
-                } else if let state = oldValue.recordingState {
-                    let activity: PeerInputActivity = state is ChatRecordingAudioState ? .recordingVoice : .recordingInstantVideo
-                    if self.chatInteraction.peerIsAccountPeer {
-                        self.context.account.updateLocalInputActivity(peerId: .init(peerId: self.chatLocation.peerId, category: mode.activityCategory(value.chatLocation.threadId)), activity: activity, isPresent: false)
-                    }
-                    recordActivityDisposable.set(nil)
-                    if let state = state as? ChatRecordingVideoState, !state.isCancelled, let previewView = self.videoRecorderModal?.previewView, let window = previewView.window {
-                        let snapshot = state.pipeline.thumbnail.flatMap { thumbnail -> CGImage? in
-                            let side = min(thumbnail.width, thumbnail.height)
-                            return thumbnail.cropping(to: CGRect(x: (thumbnail.width - side) / 2, y: (thumbnail.height - side) / 2, width: side, height: side))
-                        }
-                        self.chatInteraction.mediaSendFlight?.launch(ChatMediaSendFlightSource(rect: previewView.convert(previewView.bounds, to: nil), snapshot: snapshot, cornerRadius: previewView.bounds.width / 2, sourceLayer: previewView.layer, window: window))
-                    }
-                }
-            }
-            
-            dismissedPinnedIds.set(ChatDismissedPins(ids: value.interfaceState.dismissedPinnedMessageId, tempMaxId: value.tempPinnedMaxId))
-           
-            
-            if value.inviteRequestsPending != oldValue.inviteRequestsPending, let count = value.inviteRequestsPending, count > 0, !self.chatInteraction.presentation.isTopicMode, let peer = value.peer as? TelegramChannel, peer.groupAccess.canCreateInviteLink {
-        
-                let peerId = self.chatLocation.peerId
-                let current:PeerInvitationImportersContext
-                if let value = self.tempImportersContext {
-                    current = value
-                } else {
-                    let importersContext = context.engine.peers.peerInvitationImporters(peerId: peerId, subject: .requests(query: nil))
-                    importersContext.loadMore()
-                    current = importersContext
-                }
-                self.tempImportersContext = current
-                let state = current.state
-                |> filter { !$0.isLoadingMore }
-                |> deliverOnMainQueue
-                tempImportersContextDisposable.set(state.start(next: { [weak self] state in
-                    let check = FastSettings.canBeShownPendingRequests(state.importers.compactMap { $0.peer.peer?.id }, for: peerId)
-                    if check || state.importers.isEmpty  {
-                        self?.chatInteraction.update {
-                            $0.withUpdatedInviteRequestsPendingPeers(state.importers)
-                        }
-                    }
-                }))
-            } else {
-                if value.inviteRequestsPending == nil || value.inviteRequestsPending == 0 {
-                    tempImportersContext = nil
-                    tempImportersContextDisposable.set(nil)
-                }
-            }
-            
-            if let peer = value.mainPeer, let oldPeer = oldValue.mainPeer {
-                if TelegramUtilsHooks.shared.peerIsForum(peer) && !TelegramUtilsHooks.shared.peerIsForum(oldPeer) || (!self.mode.isSavedMessagesThread && oldValue.threadInfo != nil && value.threadInfo == nil && !peer.displayForumAsTabs(splitState: context.layout)), !peer.isMonoForum {
-                    if (self.navigationController?.stackCount ?? 0) > 1 {
-                        self.navigationController?.removeImmediately(self)
-                    } else if self.mode == .preview {
-                        self.navigationController?.modal?.close()
-                    }
-                }
-            }
-
-        }
-        
-    }
-    
-    
-    func immediateScrollState() -> ChatInterfaceHistoryScrollState? {
-        
-        var message:Message?
-        var index:Int?
-        self.genericView.history.enumerateVisibleItems(reversed: true, with: { item -> Bool in
-            
-            if let item = item as? ChatHistoryMessageRow {
-                message = item.message
-                index = item.index
-            }
-            return message == nil
-        })
-        
-        if let visibleIndex = index, let message = message {
-            let rect = genericView.history.rectOf(index: visibleIndex)
-            let top = genericView.history.documentOffset.y + genericView.history.frame.height
-            if genericView.history.frame.height >= genericView.history.documentOffset.y && historyState.isDownOfHistory {
-                return nil
-            } else {
-                let relativeOffset: CGFloat = top - rect.maxY
-                return ChatInterfaceHistoryScrollState(messageIndex: MessageIndex(message), relativeOffset: Double(relativeOffset))
-            }
-        }
-        
-        return nil
-    }
-  
-
-    private func playUnseenReactions(_ messageIds: Set<MessageId>, checkUnseen: Bool = false) {
-        
         self.genericView.history.enumerateVisibleItems(with: { item in
             guard let item = item as? ChatHistoryMessageRow else {
                 return true
@@ -11569,7 +3536,7 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
             return true
         })
     }
-    
+
     public override func draggingExited() {
         super.draggingExited()
         genericView.inputView.isHidden = false
@@ -11580,191 +3547,14 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
         genericView.inputView.isHidden = true
         genericView.syncScreenInputGlass(transition: .immediate)
     }
-    
+
     public override func draggingItems(for pasteboard:NSPasteboard) -> [DragItem] {
-        
-        if let window = self.window, hasModals(window) {
-            return []
-        }
-        
-        if case .block = chatInteraction.presentation.state {
-            return []
-        }
-
-        let analyticsContext = self.chatInteraction.captureAnalyticsContext()
-        let peerId = self.chatInteraction.peerId
-        let dropAction = self.chatInteraction.captureDeferredSendAction()
-        
-        if let types = pasteboard.types, types.contains(.kFilenames) {
-            let list = pasteboard.propertyList(forType: .kFilenames) as? [String]
-            
-            if let list = list, list.count > 0 {
-                
-                var items:[DragItem] = []
-                
-                var selectionBlocker: AnalyticsMediaJourney.Spec.LastBlocker?
-                let list = list.filter { path -> Bool in
-                    if let size = fileSize(path) {
-                        let exceed = fileSizeLimitExceed(context: context, fileSize: size)
-                        if !exceed { selectionBlocker = .sizeLimit }
-                        return exceed
-                    }
-                    if selectionBlocker == nil { selectionBlocker = .fileUnavailable }
-                    return false
-                }
-                
-                if list.count == 1, let editState = chatInteraction.presentation.interfaceState.editState, editState.canEditMedia {
-                    let editingSessionId = self.editingSessionId
-                    let messageId = editState.message.id
-                    return [DragItem(title: L.chat.dropEditTitle, desc: L.chat.dropEditDesc, handler: { [weak self] in
-                        guard let self, self.editingSessionId == editingSessionId,
-                              self.chatInteraction.presentation.interfaceState.editState?.message.id == messageId,
-                              dropAction.takeIfCurrent() else { return }
-                        let replacement = self.chatInteraction.beginMediaReplacement(entry: .dropTarget, mode: .media, context: analyticsContext)
-                        NSApp.activate(ignoringOtherApps: true)
-                        self.editCurrentMessagePhotoDisposable.set(nil)
-                        self.updateMediaDisposable.set(analyticsContext.preservingPresentation(Sender.generateMedia(for: MediaSenderContainer(path: list[0], isFile: false), account: self.chatInteraction.interactionContext.account, isSecretRelated: peerId.namespace == Namespaces.Peer.SecretChat) |> deliverOnMainQueue).start(next: { [weak self] media, _ in
-                            guard let self, self.editingSessionId == editingSessionId,
-                                  self.chatInteraction.presentation.interfaceState.editState?.message.id == messageId else { return }
-                            self.chatInteraction.applyMediaReplacement(media, request: replacement)
-                        }))
-                    })]
-                }
-
-                if !list.isEmpty {
-                    
-                    
-                    let asMediaItem = DragItem(title: L.chat.dropTitle, desc: L.chat.dropQuickDesc, handler:{ [weak self] in
-                        guard let self, dropAction.takeIfCurrent() else { return }
-                        NSApp.activate(ignoringOtherApps: true)
-                        let journey = self.chatInteraction.makeMediaAnalyticsJourney(context: analyticsContext, entry: .dropTarget, mode: .media, via: .dragDrop, source: self.analyticsScreen)
-                        if let selectionBlocker { journey?.blocked(selectionBlocker) }
-                        self.chatInteraction.showPreviewSender(list.map { URL(fileURLWithPath: $0) }, true, nil, analyticsContext: analyticsContext, journey: journey)
-                    })
-                    let fileTitle: String
-                    let fileDesc: String
-                    
-                    if list.count == 1, list[0].isDirectory {
-                        fileTitle = L.chat.dropFolderTitle
-                        fileDesc = L.chat.dropFolderDesc
-                    } else {
-                        fileTitle = L.chat.dropTitle
-                        fileDesc = L.chat.dropAsFilesDesc
-                    }
-                    let asFileItem = DragItem(title: fileTitle, desc: fileDesc, handler: { [weak self] in
-                        guard let self, dropAction.takeIfCurrent() else { return }
-                        NSApp.activate(ignoringOtherApps: true)
-                        let shift = NSApp.currentEvent?.modifierFlags.contains(.shift) ?? false
-                        if shift, self.mode.customChatContents?.acceptsStagedFiles != true {
-                            let journey = self.chatInteraction.makeMediaAnalyticsJourney(context: analyticsContext, entry: .dropTarget, mode: .file, via: .dragDrop, source: self.analyticsScreen)
-                            if let selectionBlocker { journey?.blocked(selectionBlocker) }
-                            journey?.selected(count: list.count, mode: .file)
-                            confirmChatPaidMessages(self.chatInteraction, count: list.count, analyticsContext: analyticsContext, invoke: { [weak self] in
-                                self?.chatInteraction.sendMediaObserved(list.map { MediaSenderContainer(path: $0, caption: "", isFile: true) }, journey: journey, analyticsContext: analyticsContext)
-                            }, cancelled: {
-                                journey?.discard()
-                            })
-                        } else {
-                            let journey = self.chatInteraction.makeMediaAnalyticsJourney(context: analyticsContext, entry: .dropTarget, mode: .file, via: .dragDrop, source: self.analyticsScreen)
-                            if let selectionBlocker { journey?.blocked(selectionBlocker) }
-                            self.chatInteraction.showPreviewSender(list.map { URL(fileURLWithPath: $0) }, false, nil, analyticsContext: analyticsContext, journey: journey)
-                        }
-                    })
-                    
-                    items.append(asFileItem)
-                    
-                    
-                    var asMedia:Bool = false
-                    for path in list {
-                        if mediaExts.contains(path.nsstring.pathExtension.lowercased()) {
-                            asMedia = true
-                            break
-                        }
-                    }
-                    
-                    if asMedia {
-                        items.append(asMediaItem)
-                    } 
-    
-                }
-
-                return items
-            }
-            //NSTIFFPboardType
-        } else if let types = pasteboard.types, types.contains(.tiff) {
-            let data = pasteboard.data(forType: .tiff)
-            if let data = data {
-                
-                if let editState = chatInteraction.presentation.interfaceState.editState, editState.canEditMedia {
-                    let editingSessionId = self.editingSessionId
-                    let messageId = editState.message.id
-                    return [DragItem(title: L.chat.dropEditTitle, desc: L.chat.dropEditDesc, handler: { [weak self] in
-                        guard let self, self.editingSessionId == editingSessionId,
-                              self.chatInteraction.presentation.interfaceState.editState?.message.id == messageId,
-                              dropAction.takeIfCurrent() else { return }
-                        let replacement = self.chatInteraction.beginMediaReplacement(entry: .dropTarget, mode: .media, context: analyticsContext)
-                        NSApp.activate(ignoringOtherApps: true)
-                        self.editCurrentMessagePhotoDisposable.set(nil)
-                        let account = self.chatInteraction.interactionContext.account
-                        self.updateMediaDisposable.set(analyticsContext.preservingPresentation(putToTemp(imageData: data) |> mapToSignal {
-                            Sender.generateMedia(for: MediaSenderContainer(path: $0, isFile: false), account: account, isSecretRelated: peerId.namespace == Namespaces.Peer.SecretChat)
-                        } |> deliverOnMainQueue).start(next: { [weak self] media, _ in
-                            guard let self, self.editingSessionId == editingSessionId,
-                                  self.chatInteraction.presentation.interfaceState.editState?.message.id == messageId else { return }
-                            self.chatInteraction.applyMediaReplacement(media, request: replacement)
-                        }))
-                    })]
-                }
-
-                var items:[DragItem] = []
-
-                let asMediaItem = DragItem(title: L.chat.dropTitle, desc: L.chat.dropQuickDesc, handler:{ [weak self] in
-                    guard let self, dropAction.takeIfCurrent() else { return }
-                    NSApp.activate(ignoringOtherApps: true)
-                    let journey = self.chatInteraction.makeMediaAnalyticsJourney(context: analyticsContext, entry: .dropTarget, mode: .media, via: .dragDrop, source: self.analyticsScreen)
-                    journey?.preparing()
-                    let preparedAction = self.chatInteraction.captureDeferredSendAction()
-                    _ = analyticsContext.preservingPresentation(putToTemp(imageData: data) |> deliverOnMainQueue).start(next: { [weak self] path in
-                        guard let self else {
-                            journey?.discard()
-                            return
-                        }
-                        guard preparedAction.takeIfCurrent(onInvalidated: { journey?.discard() }) else { return }
-                        self.chatInteraction.showPreviewSender([URL(fileURLWithPath: path)], true, nil, analyticsContext: analyticsContext, journey: journey)
-                    })
-
-                })
-                
-                let asFileItem = DragItem(title: L.chat.dropTitle, desc: L.chat.dropAsFilesDesc, handler:{ [weak self] in
-                    guard let self, dropAction.takeIfCurrent() else { return }
-                    NSApp.activate(ignoringOtherApps: true)
-                    let journey = self.chatInteraction.makeMediaAnalyticsJourney(context: analyticsContext, entry: .dropTarget, mode: .file, via: .dragDrop, source: self.analyticsScreen)
-                    journey?.preparing()
-                    let preparedAction = self.chatInteraction.captureDeferredSendAction()
-                    _ = analyticsContext.preservingPresentation(putToTemp(imageData: data) |> deliverOnMainQueue).start(next: { [weak self] path in
-                        guard let self else {
-                            journey?.discard()
-                            return
-                        }
-                        guard preparedAction.takeIfCurrent(onInvalidated: { journey?.discard() }) else { return }
-                        self.chatInteraction.showPreviewSender([URL(fileURLWithPath: path)], false, nil, analyticsContext: analyticsContext, journey: journey)
-                    })
-                })
-                
-                items.append(asFileItem)
-                items.append(asMediaItem)
-                
-                return items
-            }
-        }
-        
-        return []
+        return chatDraggingItems(for: pasteboard)
     }
-    
+
     override public var isOpaque: Bool {
         return false
     }
-    
 
     override open func backSettings() -> (String,CGImage?) {
         if context.layout == .single {
@@ -11777,21 +3567,21 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
         chatInteraction.update({state == .Normal ? $0.withoutSelectionState().withUpdatedRepotMode(nil) : $0.withSelectionState()})
         context.window.applyResponderIfNeeded()
     }
-    
+
     public override func initializer() -> ChatControllerView {
         return ChatControllerView(frame: NSMakeRect(_frameRect.minX, _frameRect.minY, _frameRect.width, _frameRect.height - self.bar.height), chatInteraction:chatInteraction);
     }
-    
+
     public override func requestUpdateCenterBar() {
-       
+
     }
-    
-    private func moveSwipeReveal(_ view: ChatSwipeReveal, delta: CGFloat) {
+
+    func moveSwipeReveal(_ view: ChatSwipeReveal, delta: CGFloat) {
         view.moveReveal(delta: delta)
         genericView.loomHistoryList?.floatingAvatars.invalidate(animated: false)
     }
 
-    private func endSwipeReveal(_ view: ChatSwipeReveal, item: HostedRowItem, direction: SwipeDirection) {
+    func endSwipeReveal(_ view: ChatSwipeReveal, item: HostedRowItem, direction: SwipeDirection) {
         genericView.loomHistoryList?.list.promote(item, reason: .swipe)
         view.completeReveal(direction: direction)
         genericView.loomHistoryList?.floatingAvatars.revealReleased()
@@ -11803,93 +3593,298 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
         }
         return nil
     }
-    
-    func showChatThemeSelector() {
-        
-        guard themeSelector == nil else {
-            return
-        }
-        
-        let context = self.context
-        
-        if let peer = chatInteraction.peer as? TelegramChannel {
-            if peer.hasPermission(.changeInfo), let controller = ChatNavigationHooks.shared.makeSelectColorController(context, peer) {
-                navigationController?.push(controller)
-            }
-            return
-        }
-        
-        guard let peer = chatInteraction.peer else { return }
-        let previewID = UUID()
-        guard let selector = ChatThemeSelectorLoomController(context: context, peer: peer, installed: uiState.with { $0.presentation_emoticon }, chatTheme: chatThemeValue.get(), preview: { [weak self] preview in
-            guard let self, self.themeSelectorPreviewID == previewID else { return }
-            self.chatThemeTempValue.set(.single(preview))
-        }, onResult: { [weak self] result in
-            guard let self, self.themeSelectorPreviewID == previewID else { return }
-            if result.isTruthy {
-                self.themeSelectorPreviewID = nil
-                self.chatThemeTempValue.set(.single(nil))
-            }
-            self.genericView.hideChatThemeSelector(animated: true)
-            self.themeSelector = nil
-            self.chatInteraction.update { $0.updatedInterfaceState { $0.withUpdatedThemeEditing(false) } }
-        }) else { return }
-        if themeSelectorPreviewID != nil { chatThemeTempValue.set(.single(nil)) }
-        themeSelector = selector
-        themeSelectorPreviewID = previewID
-        chatInteraction.update { $0.updatedInterfaceState { $0.withUpdatedThemeEditing(true) } }
-        let showIfReady = { [weak self, weak selector] in
-            guard let self, let selector, self.themeSelector === selector,
-                  selector.currentState["ready"]?.isTruthy == true, selector.view.superview == nil else { return }
-            self.genericView.showChatThemeSelector(selector.view, animated: true)
-        }
-        selector.observe("ready") { _ in showIfReady() }
-        selector.loadViewIfNeeded(NSMakeRect(0, frame.maxY, frame.width, 230))
-        showIfReady()
-    }
-    
+
     public func focusExistingMessage(_ message: Message) -> Void {
         let scroll: TableScrollState = .center(id: ChatHistoryEntryId.message(message), innerId: nil, animated: true, focus: .init(focus: true, string: nil), inset: 0)
         genericView.history.scroll(to: scroll)
     }
-    
+
     public override func updateLocalizationAndTheme(theme: PresentationTheme) {
         super.updateLocalizationAndTheme(theme: genericView.chatTheme ?? theme)
     }
-    
-    
-    public func findGroupStableId(for stableId: AnyHashable) -> AnyHashable? {
-        return previousView.with { view in
-            if let view = view, let stableId = stableId.base as? ChatHistoryEntryId {
-                switch stableId {
-                case let .message(message):
-                    for entry in view.filteredEntries {
-                        s: switch entry.entry {
-                        case let .groupedPhotos(entries, _):
-                            for groupedEntry in entries {
-                                if message.id == groupedEntry.message?.id {
-                                    return entry.stableId
-                                }
-                            }
-                        default:
-                            break s
-                        }
-                    }
-                case let .mediaId(_, message):
-                    return ChatHistoryEntryId.message(message)
-                default:
-                    break
-                }
-            }
-            return nil
-        }
-    }
-    
+
     public override var containerCornerRadius: CGFloat {
         return 0
     }
 
-    
+    func applyTransition(_ transition:ChatHistoryTransition, initialData:ChatHistoryCombinedInitialData, isLoading: Bool, processedView: ChatHistoryView, openingPosition: ChatHistoryOpeningPosition?) {
+        #if DEBUG || LOOM_BENCH
+        if ChatHistoryTrace.enabled {
+            ChatHistoryTrace.log("ui.apply state=\(transition.state) +\(transition.inserted.count) -\(transition.deleted.count) ~\(transition.updated.count) animated=\(transition.animated) loading=\(isLoading) opening=\(openingPosition.map { "\($0)" } ?? "-") window=\(genericView.window != nil) rows=\(genericView.historyCount) inserted=\(transition.inserted.prefix(4).map { "\($0.1.stableId)" }) deleted=\(transition.deleted.prefix(4))")
+        }
+        #endif
+        #if LOOM_BENCH
+        defer {
+            benchmarkAppliedRevision &+= 1
+            benchmarkHistoryLoading = isLoading || processedView.originalView?.isLoading != false
+            if !benchmarkHistoryLoading, benchmarkFirstAppliedRowCount == nil, genericView.historyCount > 0 {
+                benchmarkFirstAppliedRowCount = genericView.historyCount
+            }
+        }
+        #endif
+        #if DEBUG || LOOM_BENCH
+        ChatHistoryUpdateProbe.add(.applies)
+        let probeApply = ChatHistoryUpdateProbe.begin()
+        defer { ChatHistoryUpdateProbe.endApply(probeApply) }
+        #endif
+        defer {
+            scrollToPendingUnread()
+        }
+
+        let wasEmpty = genericView.history.isEmpty
+        genericView.chatTheme = processedView.theme
+        self.updateBackgroundColor(processedView.theme.controllerBackgroundMode)
+
+        initialDataHandler.set(.single(initialData))
+
+        historyState = historyState.withUpdatedStateOfHistory(processedView.originalView?.laterId == nil)
+        if let model = genericView.history as? ChatLoomHistoryModel, let original = processedView.originalView {
+            model.positionWindow = ChatHistoryPositionWindow(containsOldest: original.earlierId == nil, containsNewest: original.laterId == nil)
+        }
+
+        let oldState = genericView.state
+
+        let animated: Bool
+        switch transition.state {
+        case let .none(interface):
+            animated = interface != nil
+        default:
+            animated = transition.animated
+        }
+
+        var appearAnimated: Bool = false
+        if !nextTransaction.isExutable, !transition.isPartOfTransition, !transition.inserted.isEmpty, transition.inserted.allSatisfy({ $0.1.ignoreAtInitialization }) {
+            switch transition.state {
+            case .none, .saveVisible:
+                appearAnimated = genericView.history.documentOffset == .zero
+            default:
+                break
+            }
+        }
+
+        if case .none = transition.state {
+            checkMessageDeletions(self.historyView, processedView, deleted: transition.deleted)
+        }
+
+        self.updateHasPhotos(processedView.theme)
+
+        let _ = nextTransaction.execute()
+
+        if #available(macOS 10.15, *) {
+            chatInteraction.walletTransferAnimation?.updateOpenReadStates(processedView.originalView?.fixedReadStates)
+        }
+        let reactionLandings = ChatDrawnReactionLanding.candidates(updated: transition.updated + transition.inserted, previous: { self.genericView.history.item(stableId: $0) })
+        if let readingSpace, !ChatController.debugLegacyMotion, case let .none(interface) = transition.state {
+            let instant = ChatHistoryTransition(deleted: transition.deleted, inserted: transition.inserted, updated: transition.updated, animated: interface != nil || transition.animated, state: .none(nil), grouping: transition.grouping, animateVisibleOnly: transition.animateVisibleOnly, isPartOfTransition: transition.isPartOfTransition)
+            readingSpace.perform {
+                genericView.history.merge(with: instant, appearAnimated: appearAnimated)
+                self.updateReadingSpace(animated: animated, isLoading: isLoading)
+            }
+            chatInteraction.voiceSendFlight?.tableDidUpdate()
+            self.textSendFlight?.tableDidUpdate()
+            self.glowAgentLandingAfterUpdate()
+            chatInteraction.mediaSendFlight?.tableDidUpdate()
+        } else {
+            if let readingSpace {
+                readingSpace.cancelGlides()
+            }
+            #if DEBUG
+            let mergeProbe = ChatMergeProbe.begin(table: genericView.history, transition: transition)
+            #endif
+            let liftPending = self.draftLift?.prepare(transition)
+            if let openingPosition {
+                genericView.mergeOpeningHistory(transition, position: openingPosition, appearAnimated: appearAnimated)
+            } else {
+                genericView.history.merge(with: transition, appearAnimated: appearAnimated)
+            }
+            if let draftLift, let liftPending {
+                draftLift.finish(liftPending, transition)
+            }
+            #if DEBUG
+            ChatMergeProbe.end(mergeProbe, transition: transition, visible: genericView.history.visibleRows(), table: genericView.history)
+            #endif
+            chatInteraction.voiceSendFlight?.tableDidUpdate()
+            self.textSendFlight?.tableDidUpdate()
+            self.glowAgentLandingAfterUpdate()
+            chatInteraction.mediaSendFlight?.tableDidUpdate()
+            self.updateReadingSpace(animated: animated, isLoading: isLoading)
+        }
+        reactionLanding.note(reactionLandings)
+
+        let retiredHistoryView = self.historyView
+        self.historyView = processedView
+        if let retiredHistoryView, retiredHistoryView !== processedView {
+            chatRetiredHistoryQueue.async { withExtendedLifetime(retiredHistoryView) {} }
+        }
+        self.genericView.history.notifyScrollHandlers()
+
+        let originalView = processedView.originalView
+        let showsProgress = chatHistoryShowsLoadingProgress(awaitsMessages: isLoading, viewIsLoading: originalView?.isLoading ?? true, viewHasEntries: originalView.map { !$0.entries.isEmpty } ?? false)
+        genericView.change(state: showsProgress ? .progress : .visible, animated: originalView != nil)
+
+        if oldState != genericView.state {
+            genericView.history.updateEmpties(animated: previousView.with { $0?.originalView != nil })
+        }
+
+       // genericView.history.notifyScrollHandlers()
+
+        if !transition.isEmpty, let afterNextTransaction = self.afterNextTransaction {
+            delay(0.1, closure: afterNextTransaction)
+            self.afterNextTransaction = nil
+        }
+
+        let messagesCount: Int?
+        let keyboardMessage: Message?
+        if let floor = self.chatInteraction.hiddenChatsFloor {
+            messagesCount = isLoading ? nil : processedView.filteredEntries.filter { $0.entry.message != nil }.count
+            keyboardMessage = initialData.buttonKeyboardMessage.flatMap { $0.timestamp >= floor ? $0 : nil }
+        } else {
+            messagesCount = isLoading ? nil : processedView.originalView?.entries.count
+            keyboardMessage = initialData.buttonKeyboardMessage
+        }
+        let presented = chatInteraction.presentation
+        if presented.historyCount != messagesCount || presented.keyboardButtonsMessage?.id != keyboardMessage?.id
+            || presented.keyboardButtonsMessage?.stableVersion != keyboardMessage?.stableVersion || keyboardMessage?.requestsSetupReply == true {
+            chatInteraction.update(animated: !wasEmpty, { current in
+                var current = current.updatedHistoryCount(messagesCount).updatedKeyboardButtonsMessage(keyboardMessage)
+                if let message = keyboardMessage, message.requestsSetupReply, message.id != current.interfaceState.dismissedForceReplyId {
+                    current = current.updatedInterfaceState({
+                        $0.withUpdatedReplyMessageId(.init(messageId: message.id, quote: nil, innerSubject: nil))
+                    })
+                }
+                return current
+            })
+        }
+        self.genericView.bubblesView.updateSearchButton(hidden: !searchAvailable, animated: transition.animated)
+
+        readyHistory()
+
+        updateInteractiveReading()
+
+        self.centerBarView.animates = true
+
+        self.chatInteraction.invokeInitialAction(includeAuto: true, animated: false)
+
+        switch self.mode {
+        case .pinned:
+            if genericView.history.isEmpty {
+                navigationController?.back()
+            }
+        default:
+            break
+        }
+        if !isLoading && checkMessageExists {
+            switch self.locationValue?.content {
+            case let .InitialSearch(location, _, _):
+                switch location {
+                case let .id(messageId, _, _):
+                    checkMessageExists = false
+
+                    delay(1.5, closure: { [weak self] in
+                        guard let `self` = self else {
+                            return
+                        }
+                        var found: Bool = false
+                        self.genericView.history.enumerateItems(with: { item in
+                            if let item = item as? ChatHistoryMessageRow {
+                                found = item.messages.contains(where: { $0.id == messageId })
+                            }
+                            return !found
+                        })
+                        if !found, !self.genericView.history.isEmpty {
+                            showModalText(for: context.window, text: L.chat.openMessageNotExist, title: nil)
+                        }
+                    })
+                default:
+                    break
+                }
+            default:
+                break
+            }
+        }
+
+        if !isLoading {
+            var items:[any ChatHistoryMessageRow] = []
+            var animatedEmojiItems:[any ChatHistoryMessageRow] = []
+            var effectItems:[any ChatHistoryMessageRow] = []
+
+            var played: Set<MessageId>?
+
+            self.genericView.history.enumerateVisibleItems(with: { item in
+                if let item = item as? ChatHistoryMessageRow, let message = item.message, item.view != nil || self.genericView.loomHistoryList != nil {
+                    var target: ChatPlayEffectTarget?
+                    if let file = message.anyMedia as? TelegramMediaFile {
+                        if !file.noPremium, !context.premiumIsBlocked, file.isPremiumSticker {
+                            target = .premiumSticker
+                        } else if file.isEmojiAnimatedSticker || file.isCustomEmoji, file.isPremiumEmoji {
+                            if message.globallyUniqueId != nil || message.flags.contains(.Incoming) {
+                                target = .animatedEmoji
+                            }
+                        }
+                    }
+                    if target == nil, item.historyMessageEffect != nil {
+                        if message.globallyUniqueId != nil || message.flags.contains(.Incoming) {
+                            target = .effect
+                        }
+                    }
+                    if let target {
+                        let playedSet = played ?? Set(chatInteraction.presentation.playedMessageEffects)
+                        played = playedSet
+                        let fullyVisible: Bool
+                        if let view = item.view {
+                            fullyVisible = view.visibleRect == view.bounds
+                        } else {
+                            let height = self.genericView.history.visibleHeight(of: item)
+                            fullyVisible = height > 0 && height >= item.height && self.genericView.loomHistoryList?.list.drawnScreenEffectRect(for: item) != nil
+                        }
+                        if !playedSet.contains(message.id), fullyVisible {
+                            switch target {
+                            case .premiumSticker:
+                                items.append(item)
+                            case .animatedEmoji:
+                                animatedEmojiItems.append(item)
+                            case .effect:
+                                effectItems.append(item)
+                            }
+                        }
+                    }
+                }
+                return true
+            })
+
+            let playedIds = (items + animatedEmojiItems + effectItems).compactMap { $0.message?.id }
+
+            for item in items {
+                if let message = item.message {
+                    let mirror = item.renderType == .list || message.isIncoming(item.context.account, item.renderType == .bubble)
+                    chatInteraction.runPremiumScreenEffect(message, mirror, false)
+                }
+            }
+            for item in effectItems {
+                if let message = item.message {
+                    let mirror = item.renderType == .list ? false : message.isIncoming(item.context.account, item.renderType == .bubble)
+                    chatInteraction.runPremiumScreenEffect(message, mirror, false)
+                }
+            }
+            for item in animatedEmojiItems {
+                if let message = item.message {
+                    let mirror = item.renderType == .list || message.isIncoming(item.context.account, item.renderType == .bubble)
+                    if let emoji = message.file?.stickerText {
+                        chatInteraction.runEmojiScreenEffect(emoji, message, mirror, false)
+                    }
+                }
+            }
+            if !playedIds.isEmpty {
+                _ = ApplicationSpecificNotice.addPlayedMessageEffects(accountManager: context.sharedContext.accountManager, values: playedIds).startStandalone()
+            }
+        }
+
+        if !didSetReady {
+            self.genericView.inputView.updateInterface(with: self.chatInteraction)
+        }
+        self.didSetReady = true
+
+    }
 }
 
 extension TelegramPresentationTheme {

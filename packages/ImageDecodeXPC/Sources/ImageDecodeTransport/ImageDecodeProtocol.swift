@@ -227,6 +227,7 @@ public struct ImageDecodeResult {
         let bytesPerPixel = bitsPerComponent / 2
         if let surface = surface {
             guard bytesPerPixel == 4, ImageDecodeLimits.validSurface(surface), surface.width <= maximumPixelSize, surface.height <= maximumPixelSize else { return nil }
+            IOSurfaceRemoveAllValues(surface)
             self.image = ImageDecodeLimits.image(surface: surface, colorSpace: colorSpace, opaque: opaque)
             guard image != nil else { return nil }
         } else if let pixels = pixels {

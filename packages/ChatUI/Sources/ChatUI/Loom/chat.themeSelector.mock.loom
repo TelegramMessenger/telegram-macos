@@ -1,0 +1,68 @@
+scenario "default" {
+    width(720)
+    height(240)
+    strings(["Chat.ChatTheme.NoTheme": "No\nTheme", "Appearance.Settings.ShowMore": "Show More"])
+    library("chatThemeSelector.session", ["peer": "سارة صاحبة الاسم الطويل جدًا", "selected": "none", "installed": "none", "bubbled": true, "wallpaper": 0, "defaultWallpaper": 0])
+}
+
+scenario "empty" {
+    library("chatThemeSelector.catalog", [
+        "canLoadMore": false,
+        "wallpapers": ["none": 0],
+        "themes": [],
+        "appearanceBubbled": true,
+        "wallpaperKind": "color"
+    ])
+}
+
+scenario "paging" {
+    library("chatThemeSelector.catalog", [
+        "canLoadMore": true,
+        "wallpapers": ["none": 0],
+        "themes": [],
+        "appearanceBubbled": true,
+        "wallpaperKind": "color"
+    ])
+}
+
+scenario "one" {
+    library("chatThemeSelector.session", ["peer": "سارة صاحبة الاسم الطويل جدًا", "selected": "none", "installed": "none", "bubbled": true, "wallpaper": 99, "defaultWallpaper": 0])
+    library("chatThemeSelector.catalog", [
+        "canLoadMore": false,
+        "wallpapers": ["gift:Long-Gift": 0, "none": 0],
+        "themes": [
+            ["avatar": "peer:82", "image": "theme-thumb", "sticker": "", "giftTitle": "هدية طويلة جدًا لصديق يقرأ من اليمين إلى اليسار", "giftNumber": 123456, "id": "gift:Long-Gift"]
+        ],
+        "appearanceBubbled": true,
+        "wallpaperKind": "other"
+    ])
+}
+
+scenario "many" {
+    direction("rtl")
+    library("chatThemeSelector.catalog", [
+        "canLoadMore": true,
+        "wallpapers": ["emoji:": 0, "emoji:❤": 0, "emoji:❤️": 0, "emoji:👩🏽‍❤️‍👩🏻": 0, "gift:9007199254740993": 0, "gift:Long-Gift": 0, "none": 0],
+        "themes": [
+            ["avatar": "peer:82", "image": "theme-thumb", "sticker": "", "giftTitle": "هدية طويلة جدًا لصديق يقرأ من اليمين إلى اليسار", "giftNumber": 123456, "id": "gift:Long-Gift"],
+            ["avatar": "", "emoji": "❤", "image": "", "sticker": "", "id": "emoji:❤️"],
+            ["avatar": "", "image": "theme-thumb", "sticker": "", "id": "gift:9007199254740993"],
+            ["avatar": "", "emoji": "❤", "image": "theme-thumb", "sticker": "", "id": "emoji:❤"],
+            ["avatar": "", "emoji": "👩🏽‍❤‍👩🏻", "image": "theme-thumb", "sticker": "", "id": "emoji:👩🏽‍❤️‍👩🏻"],
+            ["avatar": "", "emoji": "", "image": "theme-thumb", "sticker": "", "id": "emoji:"]
+        ],
+        "appearanceBubbled": true,
+        "wallpaperKind": "color"
+    ])
+}
+
+scenario "unknown" {
+    library("chatThemeSelector.session", ["peer": "سارة صاحبة الاسم الطويل جدًا", "selected": "emoji:👻", "installed": "emoji:👻", "bubbled": true, "wallpaper": 99, "defaultWallpaper": 0])
+    library("chatThemeSelector.catalog", [
+        "canLoadMore": false,
+        "wallpapers": ["none": 0],
+        "themes": [],
+        "appearanceBubbled": true,
+        "wallpaperKind": "color"
+    ])
+}

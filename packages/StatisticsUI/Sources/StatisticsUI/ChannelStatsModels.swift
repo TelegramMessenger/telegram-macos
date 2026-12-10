@@ -1,10 +1,9 @@
 import Foundation
 import InputDataUI
 import Localization
-import MessageTextUtils
 import Postbox
 import TelegramCore
-import TelegramMediaUtils
+import TelegramMediaImages
 import TelegramUtils
 
 public enum StatsPostItem: Equatable {
@@ -65,7 +64,7 @@ public enum StatsPostItem: Equatable {
     public var views: Int {
         switch self {
         case let .message(message, interactions):
-            return Int(max(message.channelViewsCount ?? 0, interactions.views))
+            return Int(max(message.statsChannelViewsCount ?? 0, interactions.views))
         case let .story(story, _, interactions):
             return Int(max(story.views?.seenCount ?? 0, Int(interactions.views)))
         }
@@ -145,7 +144,7 @@ public enum StatsPostItem: Equatable {
     public var title: String {
         switch self {
         case let .message(message, _):
-            return pullText(from: message).string as String
+            return StatisticsBoostHooks.shared.pullMessageText(message)
         case .story:
             return L.stats.storyTitle
         }
@@ -157,4 +156,15 @@ private func _id_message(_ messageId: MessageId) -> String {
 }
 private func _id_story(_ story: EngineStoryItem) -> String {
     return "_id_story\(story.id)"
+}
+
+extension Message {
+    var statsChannelViewsCount: Int32? {
+        for attribute in self.attributes {
+            if let attribute = attribute as? ViewCountMessageAttribute {
+                return Int32(attribute.count)
+            }
+        }
+        return nil
+    }
 }

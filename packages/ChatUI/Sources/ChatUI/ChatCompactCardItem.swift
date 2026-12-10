@@ -16,6 +16,7 @@ import TelegramTheme
 import TelegramUtils
 import HostedRows
 import TGUIKit
+import Quartz.ImageKit
 
 final class ChatCompactCardItem: HostedRowItem, ChatHistoryMessageRow, ChatCompactListRow, ChatReactionsRow, ChatCompactVerifiedRow {
     var compactVerification: Peer? { chrome.header?.verification }
@@ -197,7 +198,7 @@ final class ChatCompactCardItem: HostedRowItem, ChatHistoryMessageRow, ChatCompa
         case let .Full(_, _, header):
             mergedAbove = header == .short
         }
-        let neighbors = ChatHistoryMetrics.bubbleNeighbors(mergedAbove: mergedAbove, mergedBelow: mergedBelow || message.isHasInlineKeyboard,
+        let neighbors = ChatCompactChrome.neighbors(message, interaction: interaction, mergedAbove: mergedAbove, mergedBelow: mergedBelow || message.isHasInlineKeyboard,
                                                     side: message.isHasInlineKeyboard)
         let blockWidth = list?.blockWidth(size.width) ?? ChatCompactCardGeometry.blockWidth(rowWidth: size.width, chrome: chrome.insets)
         let card: Card

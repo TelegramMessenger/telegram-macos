@@ -3,10 +3,29 @@ import SwiftSignalKit
 import TelegramCore
 import TelegramContext
 import InlineStickers
-import TelegramMediaUtils
 
 enum SelectColorSaveError {
     case generic
+}
+
+extension StarGift.UniqueGift {
+    var modelFile: TelegramMediaFile? {
+        for attribute in self.attributes {
+            if case let .model(_, file, _, _) = attribute {
+                return file
+            }
+        }
+        return nil
+    }
+
+    var patternFile: TelegramMediaFile? {
+        for attribute in self.attributes {
+            if case let .pattern(_, file, _) = attribute {
+                return file
+            }
+        }
+        return nil
+    }
 }
 
 struct SelectColorStatusUpdate {
@@ -25,7 +44,7 @@ struct SelectColorStatusUpdate {
             expirationDate = nil
         }
         if let gift {
-            guard let model = gift.file, let pattern = gift.pattern else { return nil }
+            guard let model = gift.modelFile, let pattern = gift.patternFile else { return nil }
             for attribute in gift.attributes {
                 if case let .backdrop(_, _, innerColor, outerColor, patternColor, textColor, _) = attribute {
                     return .init(status: .init(content: .starGift(id: gift.id, fileId: model.fileId.id, title: gift.title, slug: gift.slug, patternFileId: pattern.fileId.id, innerColor: innerColor, outerColor: outerColor, patternColor: patternColor, textColor: textColor), expirationDate: expirationDate), gift: gift)

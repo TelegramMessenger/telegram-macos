@@ -17,7 +17,8 @@ func visiblePacks(snapshot) = filter(snapshot.items, pack => !snapshot.installed
 
 on change(name) {
     if name == "archive" {
-        data = archive == nil ? nil : ["empty": count(archive.items) == 0, "items": visiblePacks(archive)]
+        let packs = archive == nil ? [] : visiblePacks(archive)
+        data = archive == nil ? nil : ["empty": count(packs) == 0, "items": packs]
         removingIds = archive.removingIds ?? [:]
     }
 }

@@ -9,6 +9,7 @@ import TelegramTheme
 import TelegramUtils
 import HostedRows
 import TGUIKit
+import Quartz.ImageKit
 
 final class ChatCompactUnsupportedItem: HostedRowItem, ChatHistoryMessageRow {
     private static let verticalInset: CGFloat = 4

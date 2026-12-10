@@ -3,48 +3,57 @@ import Foundation
 import InputDataUI
 import LoomCore
 import LoomTelegram
-import LoomUI
 import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 import TGUIKit
-import EntertainmentUI
 
 enum GroupStickerSetLoomLibrary {
     typealias Pack = GroupEmojiPackLoomLibrary.Pack
 
     private final class Session {
-        var installed: [(pack: Pack, count: Int32, selectable: Bool)] = []
+        var installed: [Pack] = []
         var initial: Pack?
         var resolved: Pack?
 
         func pack(id: String) -> Pack? {
-            [resolved, initial].compactMap { $0 }.first { $0.id == id } ?? installed.first { $0.pack.id == id }?.pack
+            [resolved, initial].compactMap { $0 }.first { $0.id == id } ?? installed.first { $0.id == id }
         }
 
         func file(media: String) -> TelegramMediaFile? {
             [resolved, initial].compactMap { $0 }.first { $0.media == media }?.thumbnail
-                ?? installed.first { $0.pack.media == media }?.pack.thumbnail
+                ?? installed.first { $0.media == media }?.thumbnail
         }
     }
 
-    static func record(_ pack: Pack, count: Int32, selectable: Bool = true) -> Value {
+    static func record(_ pack: Pack, itemCount: Int, hasFirstItem: Bool? = nil) -> Value {
         guard case var .record(fields) = pack.record else { return pack.record }
-        fields["count"] = .int(Int(count))
-        fields["selectable"] = .bool(selectable)
+        fields["itemCount"] = .int(itemCount)
+        fields["hasFirstItem"] = hasFirstItem.map(Value.bool) ?? .null
         return .record(fields)
     }
 
-    static func mentionLinks(_ text: String) -> String {
-        guard let regex = try? NSRegularExpression(pattern: "@([A-Za-z0-9_]+)") else { return text }
-        return regex.stringByReplacingMatches(in: text, range: NSRange(text.startIndex..., in: text), withTemplate: "[@$1]($1)")
+    static func mentionParts(_ text: String) -> Value {
+        let source = text as NSString
+        let range = NSRange(location: 0, length: source.length)
+        let matches = (try? NSRegularExpression(pattern: "@([A-Za-z0-9_]+)"))?.matches(in: text, range: range) ?? []
+        var parts: [Value] = []
+        var start = 0
+        for match in matches {
+            let textRange = NSRange(location: start, length: match.range.location - start)
+            parts.append(.record(["text": .string(source.substring(with: textRange))]))
+            parts.append(.record(["mention": .string(source.substring(with: match.range(at: 1)))]))
+            start = NSMaxRange(match.range)
+        }
+        parts.append(.record(["text": .string(source.substring(from: start))]))
+        return .list(parts)
     }
 
     static func initialState(context: any AccountContextProtocol) -> [String: Value] {
         [
-            "prefix": .string(context.meUrlPrefix + "addstickers/"),
-            "pastePrefix": .string(context.meUrlDisplayPrefix + "addstickers/"),
+            "urlPrefix": .string(context.meUrlPrefix),
+            "urlDisplayPrefix": .string(context.meUrlDisplayPrefix),
         ]
     }
 
@@ -64,15 +73,16 @@ enum GroupStickerSetLoomLibrary {
                     }
                 }
             }
-            let key = PostboxViewKey.itemCollectionInfos(namespaces: [Namespaces.ItemCollection.CloudStickerPacks])
-            let subscription = (context.account.postbox.combinedView(keys: [key]) |> deliverOnMainQueue).start(next: { view in
-                let entries = (view.views[key] as? ItemCollectionInfosView)?.entriesByNamespace[Namespaces.ItemCollection.CloudStickerPacks] ?? []
-                session.installed = entries.compactMap { entry in
+            let item = TelegramEngine.EngineData.Item.ItemCollections.InstalledPackInfos(namespace: Namespaces.ItemCollection.CloudStickerPacks)
+            let subscription = (context.engine.data.subscribe(item) |> deliverOnMainQueue).start(next: { entries in
+                let installed: [(Pack, Value)] = entries.compactMap { entry in
                     guard let info = entry.info as? StickerPackCollectionInfo else { return nil }
                     let item = entry.firstItem as? StickerPackItem
-                    return (Pack(info: info, item: item), info.count == 0 ? entry.count : info.count, item != nil)
+                    let pack = Pack(info: info, item: item)
+                    return (pack, record(pack, itemCount: Int(entry.count), hasFirstItem: item != nil))
                 }
-                update(.list(session.installed.map { record($0.pack, count: $0.count, selectable: $0.selectable) }))
+                session.installed = installed.map(\.0)
+                update(.list(installed.map(\.1)))
             })
             return { subscription.dispose() }
         }
@@ -82,7 +92,7 @@ enum GroupStickerSetLoomLibrary {
                 if let (info, items) = data.packInfo {
                     let pack = Pack(info: info._parse(), item: items.first as? StickerPackItem)
                     session.initial = pack
-                    update(.record(["ready": .bool(true), "pack": record(pack, count: Int32(items.count))]))
+                    update(.record(["ready": .bool(true), "pack": record(pack, itemCount: items.count)]))
                 } else {
                     session.initial = nil
                     update(.record(["ready": .bool(true), "pack": .null]))
@@ -110,15 +120,15 @@ enum GroupStickerSetLoomLibrary {
                 case let .result(info, items, _):
                     let pack = Pack(info: info._parse(), item: items.first)
                     session.resolved = pack
-                    resolved = record(pack, count: Int32(items.count))
+                    resolved = record(pack, itemCount: items.count)
                 }
                 update(.record(["shortName": .string(name), "loading": .bool(loading), "pack": resolved]))
             })
             return { subscription.dispose() }
         }
 
-        libraries.implement("groupStickerSet.mentionLinks") { args in
-            .string(mentionLinks(args[0].text))
+        libraries.implement("groupStickerSet.mentionParts") { args in
+            mentionParts(args[0].text)
         }
 
         GroupEmojiPackLoomLibrary.implementShortName(libraries)
@@ -134,7 +144,7 @@ enum GroupStickerSetLoomLibrary {
         }
 
         libraries.implementAction("stickerPreview.openBot") { _, _ in
-            AppActions.perform(.entertainmentOpenStickersBot, context, nil)
+            AppActions.perform(.channelSettingsOpenStickersBot, context, nil)
         }
 
         return libraries

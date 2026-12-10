@@ -26,13 +26,15 @@ final class ForumSidebarRowsFlowTests: XCTestCase {
     private func makeScreen() throws -> (LoomRuntime, Document, Events) {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0..<4 { root.deleteLastPathComponent() }
-        let source = try String(contentsOf: root.appendingPathComponent("ChatListUI/Sources/ChatListUI/Loom/forum.sidebar.rows.loom"), encoding: .utf8)
+        let url = root.appendingPathComponent("ChatListUI/Sources/ChatListUI/Loom/forum.sidebar.rows.loom")
+        let source = try String(contentsOf: url, encoding: .utf8)
         let events = Events()
         let libraries = LoomTelegramLibraries.registry()
         libraries.implementAction("ui.menu") { args, _ in
             if args.count >= 2 { events.menuItems.append(args[1]) }
         }
-        let document = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded(), limits: .bundled)
+        let document = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app,
+                                                     modules: LoomScreenBuild.moduleFiles(root: url.deletingLastPathComponent())).encoded(), limits: .bundled)
         let runtime = LoomRuntime(
             document: document,
             environment: DefaultEnvironment(strings: ["ChatList.Monoforum.Holder": "direct"]),

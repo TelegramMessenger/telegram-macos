@@ -1,0 +1,31 @@
+state name = ""
+state icon = ""
+state label = ""
+state collapsed = false
+state update = ""
+
+func announcement() = update == "" ? label : label + " · " + l10n("Plugins.UpdateWaiting", update)
+
+HStack(spacing: 6, alignment: .center) {
+    ZStack(alignment: .topTrailing) {
+        if icon != "" {
+            Image(icon).frame(width: 18, height: 18).cornerRadius(5).accessibility(role: "none").id("badge-icon")
+        } else {
+            ZStack {
+                Text(upper(substring(name, 0, 1))).font(size: 11, weight: .bold).color("#FF9500")
+            }.frame(width: 18, height: 18).background("#ffffff").cornerRadius(5).accessibility(role: "none").id("badge-icon")
+        }
+        if update != "" {
+            ZStack {
+                Rect().frame(width: 8, height: 8).background(.accent).cornerRadius(4)
+            }.frame(width: 12, height: 12).background("#ffffff").cornerRadius(6).offset(x: 5, y: -5)
+                .accessibility(role: "none").id("badge-update")
+        }
+    }.frame(width: 18, height: 18)
+    if !collapsed {
+        Text(name).font(size: 12, weight: .semibold).color("#ffffff").lineLimit(1).id("badge-text")
+    }
+}.padding(h: collapsed ? 7 : 10).frame(height: 32).fillWidth().background("#FF9500").cornerRadius(16)
+    .accessibility(announcement(), role: "button").tooltip(announcement())
+    .onTap { emit("details") }
+    .id("badge")

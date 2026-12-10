@@ -1,5 +1,7 @@
 import Cocoa
 import AlertsUI
+import AudioPlayerCore
+import LockdownDialogs
 import ArchiveUtils
 import TGUIKit
 import ChatListUI
@@ -8,6 +10,7 @@ import FilePanels
 import Postbox
 import SwiftSignalKit
 import TelegramCore
+import TelegramMedia
 import TelegramMediaResources
 import TelegramMediaUtils
 import TelegramTheme
@@ -17,6 +20,8 @@ import EntertainmentUI
 import QRCodeUtils
 
 extension DownloadedMediaStoreManagerImpl: @retroactive DownloadedMediaStoreManager {}
+
+private var soundEffectPlayers: [String: MediaPlayer] = [:]
 
 private func fetchManagerCategory(_ category: MediaFetchCategory) -> FetchManagerCategory {
     switch category {
@@ -108,7 +113,23 @@ func installMediaRenderHooks() {
         }
         return ActionDisposable { request.cancel() }
     }))
+    SoundEffectPlay.installPlayer { postbox, resource, volume in
+        let player = MediaPlayer(postbox: postbox, userLocation: .other, userContentType: .other, reference: MediaResourceReference.standalone(resource: resource), streamable: false, video: false, preferSoftwareDecoding: false, enableSound: true, volume: volume, fetchAutomatically: true)
+        soundEffectPlayers[resource.id.stringRepresentation] = player
+        player.play()
+        player.actionAtEnd = .action({
+            DispatchQueue.main.async {
+                soundEffectPlayers.removeValue(forKey: resource.id.stringRepresentation)
+            }
+        })
+    }
     QRCodeHooks.install(QRCodeHooks(addCorners: { context, arguments, scale in
         addCorners(context, arguments: arguments, scale: scale)
     }))
+    makeLottieSoundPlayer = { file, postbox in
+        let player = MediaPlayer(postbox: postbox, userLocation: .other, userContentType: .other, reference: MediaResourceReference.standalone(resource: file.resource), streamable: false, video: false, preferSoftwareDecoding: false, enableSound: true, baseRate: 1.0, fetchAutomatically: true)
+        return {
+            player.play()
+        }
+    }
 }

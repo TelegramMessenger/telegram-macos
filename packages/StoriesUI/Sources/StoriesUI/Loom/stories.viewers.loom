@@ -12,33 +12,35 @@ import storyViewers
 import ui
 
 state width = 350
-state story = ["channel": false, "seen": 0, "reacted": 0, "forwarded": 0, "restricted": false, "expired": false, "premium": false, "hasViews": false] from storyViewers.story()
+state story = ["channel": false, "premium": false, "timestamp": 0, "expiresAt": 0, "audience": nil, "views": nil] from storyViewers.story()
 state mode = 0
 state sort = ""
 state query = ""
 state page = nil from storyViewers.page(mode == 1 ? "contacts" : "everyone", sort, query)
 state opening = ""
 
-func total() = story.channel ? story.reacted + story.forwarded : story.seen
-func expired() = story.expired && !story.premium
+func seen() = story.views.seen ?? 0
+func reacted() = story.views.reacted ?? 0
+func total() = story.channel ? reacted() + (story.views.forwarded ?? 0) : seen()
+func expired() = !story.premium && story.expiresAt + 86400 < story.timestamp
 func showSearchBand() = total() > 15 && !expired()
 func bodyHeight() = showSearchBand() ? 410 : 450
 func showSearch() = total() >= 15 && !expired()
-func showSegments() = total() > 20 && !story.restricted && !expired() && !story.channel
-func showSort() = story.reacted >= 10 && story.reacted != total() && !expired()
+func showSegments() = total() > 20 && (story.audience ?? 0) == 0 && !expired() && !story.channel
+func showSort() = reacted() >= 10 && reacted() != total() && !expired()
 func currentSort() = sort != "" ? sort : (story.channel ? "reposts" : "reactions")
 func sortItem(id, key) = ["id": id, "title": l10n(key), "icon": currentSort() == id ? "menu_check_selected" : ""]
 func sortItems() = (story.channel ? [] : [sortItem("reactions", "StoryViewers.ReactionsFirst")]) + [sortItem("reposts", "StoryViewers.RepostFirst"), sortItem("recent", "StoryViewers.RecentFirst")]
 func emptyText() = story.channel ? l10n("Story.Alert.NoReactions.Channels") : (page.total == 0 ? l10n("Story.Alert.NoViews") : l10n("Story.Alert.ViewsExpired"))
 func premiumText() = l10n("StoryViewers.Premium.Unlock")
-func showFooter() = mode == 0 && query == "" && !story.channel && page.total == page.loaded && (!story.hasViews || story.seen != page.total)
-func viewerActions(row) = (row.ring ? [l10n("VoiceOver.Common.Story")] : []) + (row.repost ? [l10n("VoiceOver.Common.Repost")] : [])
+func showFooter() = mode == 0 && query == "" && !story.channel && page.total == page.loaded && (story.views == nil || seen() != page.total)
+func viewerActions(ring, repost) = ring ? (repost ? [l10n("VoiceOver.Common.Story"), l10n("VoiceOver.Common.Repost")] : [l10n("VoiceOver.Common.Story")]) : (repost ? [l10n("VoiceOver.Common.Repost")] : [])
 func menuItem(peerId, action, title, icon, destructive) = ["id": ["peerId": peerId, "action": action], "title": title, "icon": icon, "destructive": destructive]
 func viewerMenu(row) = [
-    menuItem(row.peerId, row.hidesStories ? "show" : "hide", l10n(row.hidesStories ? "StoryView.ContextMenu.ShowMyStories" : "StoryView.ContextMenu.HideMyStories", row.shortName), "menu_stories", false),
+    menuItem(row.peerId, row.menu.hidesStories ? "show" : "hide", l10n(row.menu.hidesStories ? "StoryView.ContextMenu.ShowMyStories" : "StoryView.ContextMenu.HideMyStories", row.shortName), "menu_stories", false),
     ["separator": true],
-    row.contact ? menuItem(row.peerId, "delete", l10n("StoryView.ContextMenu.DeleteContact"), "menu_delete", true) :
-        (row.blocked ? menuItem(row.peerId, "unblock", l10n("StoryView.ContextMenu.Unblock"), "menu_unblock", false) :
+    row.menu.contact ? menuItem(row.peerId, "delete", l10n("StoryView.ContextMenu.DeleteContact"), "menu_delete", true) :
+        (row.menu.blocked ? menuItem(row.peerId, "unblock", l10n("StoryView.ContextMenu.Unblock"), "menu_unblock", false) :
             menuItem(row.peerId, "block", l10n("StoryView.ContextMenu.Block"), "menu_delete", true))
 ]
 
@@ -56,6 +58,7 @@ on viewerMenuPicked(choice) { storyViewers.updateViewer(choice.peerId, choice.ac
 on viewerUpdated(key, name) { ui.toast(l10n(key, name)) }
 
 component ViewersHeader() {
+    let searchBand = showSearchBand()
     ZStack(alignment: .bottomLeading) {
         VStack(spacing: 0) {
             ZStack {
@@ -63,7 +66,7 @@ component ViewersHeader() {
                     SegmentBar(titles: [l10n("StoryViewers.All"), l10n("StoryViewers.Contacts")], selected: mode, width: 240, height: 30, id: "mode")
                         .id("mode").accessibility(l10n("VoiceOver.Common.Filter"), role: "tabGroup")
                 } else {
-                    Text(story.channel ? l10n("StoryViews.Title.Channel") : l10n("StoryViews.Title_other", story.seen))
+                    Text(story.channel ? l10n("StoryViews.Title.Channel") : l10n("StoryViews.Title_other", seen()))
                         .font(size: 14, weight: .medium).color(.text).lineLimit(1).textAlign(.center).padding(top: 2)
                 }
                 HStack(spacing: 0) {
@@ -79,31 +82,39 @@ component ViewersHeader() {
             if showSearch() {
                 ZStack(alignment: .topLeading) {
                     SearchField(l10n("SearchField.Search"), text: $query)
-                        .frame(height: showSearchBand() ? 30 : 0).fillWidth()
+                        .frame(height: searchBand ? 30 : 0).fillWidth()
                         .margin(leading: 15, trailing: 15).id("search")
-                }.frame(height: showSearchBand() ? 40 : 0).fillWidth()
-                    .background(.clear).offset(x: showSearchBand() ? 0 : -width)
+                }.frame(height: searchBand ? 40 : 0).fillWidth()
+                    .background(.clear).offset(x: searchBand ? 0 : -width)
             }
         }.fillWidth().fillHeight()
         Divider()
-    }.frame(height: showSearchBand() ? 90 : 50).fillWidth().background(.card)
+    }.frame(height: searchBand ? 90 : 50).fillWidth().background(.card)
 }
 
-component ViewerAvatar(row) {
+component ViewerAvatar(row, ring) {
+    let size = ring ? 30 : 36
     ZStack {
-        if row.ring { Media(row.ringImage + (opening == row.id ? ":loading" : "")).frame(width: 36, height: 36) }
-        Image(row.avatar).frame(width: row.ring ? 30 : 36, height: row.ring ? 30 : 36)
+        if ring {
+            Media(row.ringImage + (opening == row.id ? ":loading" : ""))
+                .frame(width: 36, height: 36)
+        }
+        Image(row.avatar).frame(width: size, height: size)
     }.frame(width: 36, height: 36).id("avatar-" + row.id)
 }
 
 component ViewerRow(row) {
-    let addition = row.kind != "view" || row.reacted ? 30 : 0
+    let addition = row.kind != "view" || row.reaction != nil ? 30 : 0
+    let ring = row.ringImage != nil
+    let repost = row.kind == "repost"
     ZStack {
         ZStack(alignment: .topLeading) {
             HStack(alignment: .top, spacing: 3) {
                 Text(row.name).font(size: 13).color(.text).lineLimit(1)
                     .frame(maxWidth: width - 78 - addition - (row.premium ? 20 : 0))
-                if row.mark != "" { Media(row.mark).frame(width: row.markWidth, height: 16) }
+                if row.mark != nil {
+                    Media(row.mark).frame(width: row.markWidth, height: 16)
+                }
             }.offset(x: 62, y: 10)
         }.fillWidth().fillHeight()
         ZStack(alignment: .bottomLeading) {
@@ -113,34 +124,34 @@ component ViewerRow(row) {
             Divider().padding(leading: 62)
         }.fillWidth().fillHeight()
         HStack(spacing: 0) {
-            if row.ring {
-                ViewerAvatar(row: row).pressScale(1.03).pressOpacity(1)
+            if ring {
+                ViewerAvatar(row: row, ring: true).pressScale(1.03).pressOpacity(1)
                     .onTap { emit("openStory", row.id) }.accessibility(l10n("VoiceOver.Common.Story"))
             } else {
-                ViewerAvatar(row: row)
+                ViewerAvatar(row: row, ring: false)
             }
             Spacer()
-            if row.repost {
+            if repost {
                 ZStack {
-                    if row.preview != "" { Image(row.preview).frame(width: 30, height: 40).contentMode("fill").cornerRadius(5) }
+                    if row.preview != nil { Image(row.preview).frame(width: 30, height: 40).contentMode("fill").cornerRadius(5) }
                 }.frame(width: 30, height: 40).id("repost-" + row.id).pressScale(1.03).pressOpacity(1)
                     .onTap { storyViewers.openRepost(row.id) }.accessibility(l10n("VoiceOver.Common.Repost"))
-            } else if row.reaction != "" {
-                if row.reaction == "like" {
+            } else if row.reaction != nil {
+                if row.reaction == "❤" {
                     Image("icon.storyViewers.like").frame(width: 30, height: 30)
                 } else {
-                    Media(row.reaction).frame(width: 25, height: 25)
+                    Media("storyViewers:reaction:\(row.id):\(row.reaction)").frame(width: 25, height: 25)
                 }
             }
         }.padding(h: 16).fillWidth().pixelCenter()
     }.frame(height: 52).fillWidth().id(row.id).pressOpacity(1)
         .onTap { ui.done(row.peerId) }
         .onMenu {
-            if row.hasMenu { ui.menu("viewerMenuPicked", viewerMenu(row)) }
+            if row.menu != nil { ui.menu("viewerMenuPicked", viewerMenu(row)) }
         }
-        .accessibility(row.name, role: "button", value: row.date + (row.spokenReaction == "" ? "" : "\n" + row.spokenReaction))
-        .accessibilityAction(viewerActions(row)) {
-            if row.ring && action == 0 { emit("openStory", row.id) } else { storyViewers.openRepost(row.id) }
+        .accessibility(row.name, role: "button", value: row.date + (row.builtinReaction && row.reaction != "" ? "\n" + row.reaction : ""))
+        .accessibilityAction(viewerActions(ring, repost)) {
+            if ring && action == 0 { emit("openStory", row.id) } else { storyViewers.openRepost(row.id) }
         }
 }
 
@@ -156,7 +167,7 @@ component ViewerEmpty() {
                 TextButton(title: l10n("StoryViewers.Premium.LearnMore"), size: 14, weight: "medium", color: "accentText", background: "accent", radius: 5, padH: 40, padV: 20, scale: 1.03)
                     .id("premium").margin(top: 20).onTap { emit("premium") }
             }
-        }.padding(h: 20).fillWidth().pixelCenter("round").offset(y: 1)
+        }.padding(h: pageInset).fillWidth().pixelCenter("round").offset(y: 1)
         Spacer()
     }.frame(height: bodyHeight()).fillWidth()
 }
@@ -165,7 +176,7 @@ FillScreen(bottom: 0) {
     List(spacing: 0) {
         ViewersHeader().sticky("fixed")
         if page != nil {
-            let rows = !story.premium && story.hasViews && story.reacted == 0 ? [] : page.rows
+            let rows = !story.premium && story.views != nil && reacted() == 0 ? [] : page.rows
             if count(rows) == 0 {
                 if query != "" || mode != 0 {
                     ZStack { EmptyState() }.frame(height: bodyHeight()).fillWidth().id("emptySearch")
@@ -177,7 +188,7 @@ FillScreen(bottom: 0) {
                 if showFooter() {
                     ZStack {
                         Text(story.premium ? l10n("StoryViewers.NotRecorded") : premiumText()).font(.caption).color(.secondary)
-                            .textAlign(.center).markdown().onLink { emit("premium") }.padding(h: 20)
+                            .textAlign(.center).markdown().onLink { emit("premium") }.padding(h: pageInset)
                     }.frame(height: 40).fillWidth().pixelCenter().id("notRecorded")
                 }
                 Spacer().frame(height: max(0, bodyHeight() - count(rows) * 52 - (showFooter() ? 40 : 0)))

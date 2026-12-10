@@ -22,15 +22,15 @@ final class DeveloperWorkspaceButtonTitleTests: XCTestCase {
 
     private func workspace() throws -> LoomView {
         let libraries = LoomTelegramLibraries.registry()
-        let demo: Value = .record(["id": .string("counter"), "key": .string("/demos/counter"), "title": .string("Counter"), "summary": .string("A counter")])
+        let demo: Value = .record(["id": .string("counter"), "key": .string("demo:counter"), "section": .string("Basics"), "title": .string("Counter"), "summary": .string("A counter")])
         libraries.implementSource("loomdev.state") { _, _, update in
             update(.record([
-                "templates": .list([]), "projects": .list([]), "diagnostics": .list([]), "issues": .list([]), "log": .list([]), "journal": .list([]),
-                "notice": .string(""), "runError": .string(""),
-                "demos": .record(["phase": .string("ready"), "stale": .bool(true), "source": .string("demos"), "sections": .list([.record(["section": .string("Basics"), "items": .list([demo])])])]),
+                "templates": .list([]), "projects": .list([]), "diagnostics": .list([]), "log": .list([]), "journal": .list([]),
+                "notice": .string(""),
+                "demos": .record(["download": .string("idle"), "stale": .bool(true), "repository": .string("TelegramMessenger/Loom-demo"), "pages": .list([demo])]),
                 "project": .record([
                     "key": .string("/p/empty"), "name": .string("Empty"), "pluginID": .string("dev.empty"), "file": .string("documents/main.loom"),
-                    "tree": .list([]), "phase": .string("stopped"), "access": .string("full"), "dirty": .bool(false), "grants": .list([]),
+                    "tree": .list([]), "access": .string("full"), "dirty": .bool(false), "grants": .list([]),
                     "entries": .list([]), "points": .list([]), "catalog": .list([]),
                 ]),
             ]))

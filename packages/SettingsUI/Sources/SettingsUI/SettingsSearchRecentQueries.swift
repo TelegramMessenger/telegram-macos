@@ -2,6 +2,7 @@ import Cocoa
 import Postbox
 import SwiftSignalKit
 import InAppSettings
+import TelegramCore
 
 private struct SettingsSearchRecentQueryItemId {
     public let rawValue: MemoryBuffer
@@ -36,35 +37,35 @@ public final class RecentSettingsSearchQueryItem: Codable {
     }
 }
 
-public func addRecentSettingsSearchItem(postbox: Postbox, item: SettingsSearchableItemId) {
-    let _ = (postbox.transaction { transaction in
-        let itemId = SettingsSearchRecentQueryItemId(item.index)
-        if let entry = CodableEntry(RecentSettingsSearchQueryItem()) {
-            transaction.addOrMoveToFirstPositionOrderedItemListItem(collectionId: ApplicationSpecificOrderedItemListCollectionId.settingsSearchRecentItems, item: OrderedItemListEntry(id: itemId.rawValue, contents: entry), removeTailIfCountExceeds: 100)
-        }
-    }).start()
-}
-
-public func clearRecentSettingsSearchItems(postbox: Postbox) {
-    let _ = (postbox.transaction { transaction -> Void in
-        transaction.replaceOrderedItemListItems(collectionId: ApplicationSpecificOrderedItemListCollectionId.settingsSearchRecentItems, items: [])
-    }).start()
-}
-
-public func settingsSearchRecentItems(postbox: Postbox) -> Signal<[SettingsSearchableItemId], NoError> {
-    return postbox.combinedView(keys: [.orderedItemList(id: ApplicationSpecificOrderedItemListCollectionId.settingsSearchRecentItems)])
-    |> mapToSignal { view -> Signal<[SettingsSearchableItemId], NoError> in
-        return postbox.transaction { transaction -> [SettingsSearchableItemId] in
-            var result: [SettingsSearchableItemId] = []
-            if let view = view.views[.orderedItemList(id: ApplicationSpecificOrderedItemListCollectionId.settingsSearchRecentItems)] as? OrderedItemListView {
-                for item in view.items {
-                    let index = SettingsSearchRecentQueryItemId(item.id).value
-                    if let itemId = SettingsSearchableItemId(index: index) {
-                        result.append(itemId)
-                    }
-                }
+extension TelegramEngine {
+    func addRecentSettingsSearchItem(_ item: SettingsSearchableItemId) {
+        let postbox = account.postbox
+        let _ = (postbox.transaction { transaction in
+            let itemId = SettingsSearchRecentQueryItemId(item.index)
+            if let entry = CodableEntry(RecentSettingsSearchQueryItem()) {
+                transaction.addOrMoveToFirstPositionOrderedItemListItem(collectionId: ApplicationSpecificOrderedItemListCollectionId.settingsSearchRecentItems, item: OrderedItemListEntry(id: itemId.rawValue, contents: entry), removeTailIfCountExceeds: 100)
             }
-            return result
+        }).start()
+    }
+
+    func clearRecentSettingsSearchItems() {
+        let postbox = account.postbox
+        let _ = (postbox.transaction { transaction -> Void in
+            transaction.replaceOrderedItemListItems(collectionId: ApplicationSpecificOrderedItemListCollectionId.settingsSearchRecentItems, items: [])
+        }).start()
+    }
+
+    func settingsSearchRecentItems() -> Signal<[SettingsSearchableItemId], NoError> {
+        let postbox = account.postbox
+        return postbox.combinedView(keys: [.orderedItemList(id: ApplicationSpecificOrderedItemListCollectionId.settingsSearchRecentItems)])
+        |> mapToSignal { view -> Signal<[SettingsSearchableItemId], NoError> in
+            return postbox.transaction { _ -> [SettingsSearchableItemId] in
+                let view = view.views[.orderedItemList(id: ApplicationSpecificOrderedItemListCollectionId.settingsSearchRecentItems)] as? OrderedItemListView
+                return view?.items.compactMap { item in
+                    let id = SettingsSearchableItemId(index: SettingsSearchRecentQueryItemId(item.id).value)
+                    return id == .appearance(6) ? .appearance(7) : id
+                } ?? []
+            }
         }
     }
 }

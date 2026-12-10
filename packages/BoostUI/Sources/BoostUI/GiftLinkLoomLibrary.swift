@@ -3,13 +3,12 @@ import TGUIKit
 import SwiftSignalKit
 import TelegramCore
 import Postbox
-import SceneEffects
 import Localization
 import TelegramTheme
 import TelegramContext
 import TelegramUtils
-import TelegramMediaUtils
 import ShortPeerRow
+import SceneEffectHooks
 import InputDataUI
 import LoomCore
 import LoomTelegram
@@ -48,7 +47,8 @@ enum GiftLinkLoomLibrary {
         let hostText = LoomHostText(limit: 10)
         let tableText = GiftLinkTableText(registry: hostText, paletteIdentity: paletteIdentity)
         libraries.implement("giftLink.tableRow", tableText.row)
-        let link = context.meUrlDisplayPrefix + "giftcode/\(info.slug)"
+        let linkBase = context.meUrlDisplayPrefix + "giftcode/"
+        let link = linkBase + info.slug
         func window(_ call: LoomCall) -> Window {
             (call.origin as? NSView)?.window as? Window ?? context.window
         }
@@ -60,7 +60,7 @@ enum GiftLinkLoomLibrary {
             let disposable = combineLatest(queue: .mainQueue(), fromPeer, toPeer, appearances).start(next: { fromPeer, toPeer, _ in
                 appearanceRevision += 1
                 avatars.update([fromPeer, toPeer].compactMap { $0?._asPeer() })
-                update(record(info, link: link, accountPeerId: context.peerId, fromPeer: fromPeer, toPeer: toPeer, appearanceRevision: appearanceRevision))
+                update(record(info, linkBase: linkBase, accountPeerId: context.peerId, fromPeer: fromPeer, toPeer: toPeer, appearanceRevision: appearanceRevision))
             })
             return { disposable.dispose() }
         }
@@ -88,21 +88,21 @@ enum GiftLinkLoomLibrary {
         }
         libraries.implementAction("giftLink.openMessage") { args, call in
             guard let event = args.first?.text, let messageId = info.messageId else { return }
-            confirmLockdownChatNavigation(context: context, peerId: messageId.peerId) {
+            AppActions.perform(.boostConfirmLockdownChatNavigation, context, (messageId.peerId, {
                 call.send(event, [])
                 if let controller = AppActions.perform(.boostMakeChatAdditionControllerWithFocus, context, (.peer(messageId.peerId), .init(messageId: messageId))) {
                     context.bindings.rootNavigation().push(controller)
                 }
-            }
+            }))
         }
         libraries.implementAction("giftLink.apply") { _, call in
             _ = context.engine.payments.applyPremiumGiftCode(slug: info.slug).start()
-            PlayConfetti(for: window(call))
+            FeatureSceneEffectsHooks.playConfetti(for: window(call))
         }
         return (libraries, avatars, sceneMedia, hostText)
     }
 
-    static func record(_ info: GiftLinkInfo, link: String, accountPeerId: PeerId, fromPeer: EnginePeer?, toPeer: EnginePeer?, appearanceRevision: Int) -> Value {
+    static func record(_ info: GiftLinkInfo, linkBase: String, accountPeerId: PeerId, fromPeer: EnginePeer?, toPeer: EnginePeer?, appearanceRevision: Int) -> Value {
         func peer(_ peer: EnginePeer?) -> Value {
             guard let peer else { return .null }
             return .record([
@@ -111,16 +111,19 @@ enum GiftLinkLoomLibrary {
                 "avatar": .string(LoomPeerAvatars.name(peer.id)),
             ])
         }
+        let linkLimit = 16_384
+        let boundedBase = linkBase.utf16.prefix(linkLimit)
+        let boundedSlug = info.slug.utf16.prefix(linkLimit - boundedBase.count)
         return .record([
             "ready": .bool(true),
             "appearanceRevision": .int(appearanceRevision),
-            "link": .string(String(decoding: link.utf16.prefix(16_384), as: UTF16.self)),
-            "hasFrom": .bool(info.fromPeerId != nil),
-            "toMe": .bool(info.toPeerId != nil && info.toPeerId == accountPeerId),
-            "hasTo": .bool(info.toPeerId != nil),
-            "canUse": .bool(info.usedDate == nil && (info.toPeerId == nil || info.toPeerId == accountPeerId)),
+            "linkBase": .string(String(decoding: boundedBase, as: UTF16.self)),
+            "slug": .string(String(decoding: boundedSlug, as: UTF16.self)),
+            "fromPeerId": info.fromPeerId.map { .string(String($0.toInt64())) } ?? .null,
+            "toPeerId": info.toPeerId.map { .string(String($0.toInt64())) } ?? .null,
+            "accountPeerId": .string(String(accountPeerId.toInt64())),
             "isGiveaway": .bool(info.isGiveaway),
-            "hasMessage": .bool(info.messageId != nil),
+            "messageId": info.messageId.map { .int(Int($0.id)) } ?? .null,
             "months": .int(Int(info.months)),
             "date": .string(stringForFullDate(timestamp: info.date)),
             "usedDate": info.usedDate.map { .string(stringForFullDate(timestamp: $0)) } ?? .null,
@@ -135,12 +138,11 @@ enum GiftLinkLoomLibrary {
     }
 
     private final class SceneView: View {
-        let scene = PremiumStarSceneView(frame: NSMakeRect(0, 0, 340, 180))
+        let scene = FeatureSceneEffectsHooks.makePremiumStarSceneView(frame: NSMakeRect(0, 0, 340, 180))
 
         required init(frame frameRect: NSRect) {
             super.init(frame: frameRect)
             addSubview(scene)
-            scene.updateLayout(size: scene.frame.size, transition: .immediate)
             layer?.masksToBounds = false
         }
 

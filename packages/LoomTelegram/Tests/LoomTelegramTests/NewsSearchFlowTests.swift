@@ -37,7 +37,7 @@ final class NewsSearchFlowTests: XCTestCase {
     func testRetainsPreviousPostsWhileLoadingCancelsSupersededRequestsAndClearsEmptyQuery() throws {
         let flow = try Flow()
         flow.search("city")
-        flow.reply(from: 1, attempt: 1, version: 1, status: "posts")
+        flow.reply(from: 1, attempt: 1, version: 1, postCount: 1)
         XCTAssertEqual(flow.loading, false)
         XCTAssertNotNil(flow.element("posts"))
         XCTAssertEqual(flow.presentations, [[1]])
@@ -49,12 +49,12 @@ final class NewsSearchFlowTests: XCTestCase {
 
         flow.search("city")
         XCTAssertEqual(flow.cancelled, [1, 2])
-        flow.reply(from: 1, attempt: 1, version: 2, status: "failed")
+        flow.reply(from: 1, attempt: 1, version: 2, postCount: nil)
         XCTAssertEqual(flow.loading, true)
         XCTAssertEqual(flow.presentations, [[1]])
         XCTAssertEqual(flow.status, "posts")
         XCTAssertNil(flow.element("retry"))
-        flow.reply(from: 3, attempt: 3, version: 3, status: "posts")
+        flow.reply(from: 3, attempt: 3, version: 3, postCount: 1)
         XCTAssertEqual(flow.loading, false)
         XCTAssertEqual(flow.presentations, [[1], [3]])
 
@@ -63,7 +63,7 @@ final class NewsSearchFlowTests: XCTestCase {
         XCTAssertEqual(flow.requests.last, .null)
         XCTAssertEqual(flow.loading, false)
         XCTAssertEqual(flow.presentations, [[1], [3], [.null]])
-        flow.reply(from: 3, attempt: 3, version: 4, status: "posts")
+        flow.reply(from: 3, attempt: 3, version: 4, postCount: 1)
         XCTAssertNotEqual(flow.status, "posts")
         XCTAssertNil(flow.element("status"))
         XCTAssertEqual(flow.presentations, [[1], [3], [.null]])
@@ -72,7 +72,7 @@ final class NewsSearchFlowTests: XCTestCase {
     func testFailedQueryShowsRetryAndRetriesCurrentQueryWithSameLimitAndDelay() throws {
         let flow = try Flow()
         flow.search("park")
-        flow.reply(from: 1, attempt: 1, version: 1, status: "failed")
+        flow.reply(from: 1, attempt: 1, version: 1, postCount: nil)
         XCTAssertEqual(flow.loading, false)
         XCTAssertEqual(flow.element("status")?.style.text, "News.SearchController.LoadFailed")
         XCTAssertNotEqual(flow.status, "posts")
@@ -85,7 +85,7 @@ final class NewsSearchFlowTests: XCTestCase {
         XCTAssertEqual(flow.loading, true)
         XCTAssertEqual(flow.limits.last, 50)
         XCTAssertEqual(flow.delays.last, 0.3)
-        flow.reply(from: 3, attempt: 3, version: 2, status: "posts")
+        flow.reply(from: 3, attempt: 3, version: 2, postCount: 1)
         XCTAssertEqual(flow.loading, false)
         XCTAssertNil(flow.element("retry"))
         XCTAssertNil(flow.element("status"))
@@ -96,7 +96,7 @@ final class NewsSearchFlowTests: XCTestCase {
     func testLiveMessageResolutionCanChangeEmptyResultsAndRefreshVisiblePostsForTheSameQuery() throws {
         let flow = try Flow()
         flow.search("festival")
-        flow.reply(from: 1, attempt: 1, version: 1, status: "empty")
+        flow.reply(from: 1, attempt: 1, version: 1, postCount: 0)
         XCTAssertEqual(flow.loading, false)
         XCTAssertEqual(flow.element("status")?.style.text, "News.SearchController.NoResults")
         XCTAssertNil(flow.element("retry"))
@@ -104,10 +104,10 @@ final class NewsSearchFlowTests: XCTestCase {
         XCTAssertTrue(flow.runtime.handle("retry"))
         XCTAssertEqual(flow.requests.count, 2)
 
-        flow.reply(from: 1, attempt: 1, version: 2, status: "posts")
+        flow.reply(from: 1, attempt: 1, version: 2, postCount: 1)
         XCTAssertNil(flow.element("status"))
         XCTAssertEqual(flow.status, "posts")
-        flow.reply(from: 1, attempt: 1, version: 3, status: "posts")
+        flow.reply(from: 1, attempt: 1, version: 3, postCount: 1)
         XCTAssertEqual(flow.presentations, [[1], [2], [3]])
         XCTAssertEqual(flow.status, "posts")
         XCTAssertEqual(flow.loading, false)
@@ -117,9 +117,9 @@ final class NewsSearchFlowTests: XCTestCase {
     func testNativePostViewportReceivesScopedPresentationAndReadTrackingAndDismissalCancels() throws {
         let flow = try Flow()
         flow.search("gallery")
-        flow.reply(from: 1, attempt: 1, version: 1, status: "posts")
+        flow.reply(from: 1, attempt: 1, version: 1, postCount: 1)
         XCTAssertTrue(flow.runtime.handle("presentation", [0, ["post-a": 1], ["post-b"]]))
-        XCTAssertTrue(flow.runtime.handle("presentation", [1, ["post-a": 0], ["post-a", "post-b"]]))
+        XCTAssertTrue(flow.runtime.handle("presentation", [1, ["post-a": 0], ["post-b", "post-a"]]))
         XCTAssertEqual(flow.layouts, [[0, ["post-a": 1], ["post-b"], 2], [1, ["post-a": 0], ["post-a", "post-b"], 2]])
         XCTAssertTrue(flow.runtime.handle("tracking", [true, false]))
         XCTAssertTrue(flow.runtime.handle("tracking", [true, true]))
@@ -133,7 +133,7 @@ final class NewsSearchFlowTests: XCTestCase {
         XCTAssertEqual(flow.cancelled, [1, 2])
         XCTAssertEqual(flow.loading, false)
         XCTAssertEqual(flow.status, "posts")
-        flow.reply(from: 2, attempt: 2, version: 2, status: "failed")
+        flow.reply(from: 2, attempt: 2, version: 2, postCount: nil)
         XCTAssertEqual(flow.presentations, [[1]])
         XCTAssertNil(flow.element("retry"))
     }
@@ -142,7 +142,7 @@ final class NewsSearchFlowTests: XCTestCase {
         let flow = try Flow()
         XCTAssertEqual(flow.rowSources, [])
         flow.search("city")
-        flow.reply(from: 1, attempt: 1, version: 1, status: "posts")
+        flow.reply(from: 1, attempt: 1, version: 1, postCount: 1)
         flow.publishRows([3, 1, 2])
         XCTAssertEqual(flow.rowSources, ["news-row:3", "news-row:1", "news-row:2"])
         XCTAssertNotNil(flow.element("posts"))
@@ -156,7 +156,7 @@ final class NewsSearchFlowTests: XCTestCase {
         XCTAssertEqual(flow.runtime.value(of: "bottomInset"), .double(48))
 
         flow.search("park")
-        flow.reply(from: 2, attempt: 2, version: 2, status: "empty")
+        flow.reply(from: 2, attempt: 2, version: 2, postCount: 0)
         flow.publishRows([])
         XCTAssertEqual(flow.rowSources, [])
         XCTAssertEqual(flow.element("status")?.style.text, "News.SearchController.NoResults")
@@ -178,7 +178,7 @@ final class NewsSearchFlowTests: XCTestCase {
     func testClosingThePanelFreesTheSearchSessionAfterItsExitAndReopeningStartsAFreshOne() throws {
         let flow = try Flow()
         flow.search("city")
-        flow.reply(from: 1, attempt: 1, version: 1, status: "posts")
+        flow.reply(from: 1, attempt: 1, version: 1, postCount: 1)
         flow.publishRows([1, 2])
         XCTAssertEqual(flow.rowSubscriptions, 1)
         XCTAssertTrue(flow.hasRowsSubscription)
@@ -322,8 +322,8 @@ final class NewsSearchFlowTests: XCTestCase {
             _ = runtime.flush()
         }
 
-        func reply(from sender: Int, attempt: Int, version: Int, status: String) {
-            ledger.replies[sender]?(["attempt": .int(attempt), "version": .int(version), "status": .string(status)])
+        func reply(from sender: Int, attempt: Int, version: Int, postCount: Int?) {
+            ledger.replies[sender]?(["attempt": .int(attempt), "version": .int(version), "postCount": postCount.map(Value.int) ?? .null])
             _ = runtime.flush()
         }
 

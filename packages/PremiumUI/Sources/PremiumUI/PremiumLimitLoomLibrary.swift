@@ -8,8 +8,7 @@ import Localization
 import TelegramTheme
 import TelegramContext
 import TelegramUtils
-import LocalAnimations
-import HiddenChats
+import HiddenChatHooks
 import InputDataUI
 import LoomCore
 import LoomTelegram
@@ -59,7 +58,7 @@ enum PremiumLimitLoomLibrary {
         }
         let publicLinksCount: Signal<Int?, NoError> = .single(nil) |> then(context.engine.peers.channelAddressNameAssignmentAvailability(peerId: nil) |> mapToSignal { result -> Signal<Int?, NoError> in
             if case .addressNameLimitReached = result {
-                return combineLatest(context.engine.peers.adminedPublicChannels(), HiddenChatsContext.context(for: context.account).visibility)
+                return combineLatest(context.engine.peers.adminedPublicChannels(), FeatureHiddenChatsHooks.context(for: context.account).visibility)
                     |> map { channels, visibility in Optional(channels.filter { visibility.isVisible($0.peer.id) }.count) }
             } else {
                 return .single(0)
@@ -80,11 +79,11 @@ enum PremiumLimitLoomLibrary {
         let limits = context.premiumLimits
         let blocked = context.premiumIsBlocked
         let badge = images.badge(text: type.defaultLimit(limits, counts: counts), icon: type.icon, premium: !blocked)
-        let lottie: LocalAnimatedSticker
+        let lottie: String
         if case .accounts = type {
-            lottie = .premium_addone
+            lottie = "premium_addone"
         } else {
-            lottie = .premium_double
+            lottie = "premium_double"
         }
         let free = type.defaultLimit(limits)
         let premium = type.premiumLimit(limits)
@@ -100,7 +99,7 @@ enum PremiumLimitLoomLibrary {
             "badgeWidth": .double(Double(badge.size.width)),
             "badgeHeight": .double(Double(badge.size.height)),
             "acceptWidth": .double(Double(textWidth(L.premium.limitIncrease, font: .medium(.text)) + 10 + 24 + 100)),
-            "lottie": .string("lottie:\(lottie.rawValue):tint"),
+            "lottie": .string("lottie:\(lottie):tint"),
         ])
     }
 }
@@ -197,12 +196,20 @@ private final class PremiumLimitImages: LoomImageSource {
         let containerX = floorToScreenPixels(System.backingScale, (size.width - containerWidth) / 2)
         return generateImage(size, rotatedContext: { size, ctx in
             ctx.clear(size.bounds)
-            ctx.draw(background, in: size.bounds)
+            drawUpright(background, in: size.bounds, ctx: ctx)
             let iconY = floorToScreenPixels(System.backingScale, (40 - iconSize.height) / 2)
-            ctx.draw(badge.icon, in: NSMakeRect(containerX, iconY, iconSize.width, iconSize.height))
+            drawUpright(badge.icon, in: NSMakeRect(containerX, iconY, iconSize.width, iconSize.height), ctx: ctx)
             let textY = floorToScreenPixels(System.backingScale, (40 - text.0.size.height) / 2)
             text.1.draw(NSMakeRect(containerX + iconSize.width + 10, textY, text.0.size.width, text.0.size.height), in: ctx, backingScaleFactor: System.backingScale, backgroundColor: .clear)
         })
+    }
+
+    private static func drawUpright(_ image: CGImage, in rect: CGRect, ctx: CGContext) {
+        ctx.saveGState()
+        ctx.translateBy(x: rect.minX, y: rect.maxY)
+        ctx.scaleBy(x: 1, y: -1)
+        ctx.draw(image, in: CGRect(origin: .zero, size: rect.size))
+        ctx.restoreGState()
     }
 }
 
