@@ -185,6 +185,7 @@ final class ChatListLoomBody {
     var onScrolled: (() -> Void)?
     var onScrolledAway: ((Bool) -> Void)?
     var onLiveScrollEnd: (() -> Void)?
+    var onViewportChange: (() -> Void)?
     var onAutohide: ((ChatListLoomRows.Autohide, Bool) -> Void)?
     private(set) var autohide: ChatListLoomRows.Autohide? {
         didSet {
@@ -443,6 +444,7 @@ final class ChatListLoomBody {
             finishRowUpdate(in: loomView, animated: prepared.animated && structural, scrollToTop: scrollToTop, hold: hold, collapse: collapse, keepsTop: atTop)
             scheduleRefresh(at: result.refreshAt)
             updateWindow()
+            onViewportChange?()
             return
         }
         let previousFirst = firstPagingRow
@@ -503,6 +505,7 @@ final class ChatListLoomBody {
         }
         scheduleRefresh(at: result.refreshAt)
         updateWindow()
+        onViewportChange?()
         if result.pending { completeDeferred() }
     }
 
@@ -650,6 +653,26 @@ final class ChatListLoomBody {
 
     func has(_ id: UIChatListEntryId) -> Bool {
         entries[ChatListLoomRows.selectionKey(id, folderId: shownFolderId)] != nil
+    }
+
+    func visibleEntries() -> [UIChatListEntry] {
+        guard let loomView = screen.loomView, loomView.window != nil, !loomView.isHiddenOrHasHiddenAncestor,
+              let scroll = scrollElement() else { return [] }
+        let viewport = loomView.rect(of: scroll).intersection(loomView.bounds)
+        guard !viewport.isEmpty else { return [] }
+        var visible: [UIChatListEntry] = []
+        func visit(_ element: Element) {
+            guard !element.style.hidden else { return }
+            if let entry = entries[element.style.id]?.entry {
+                guard element.rendered else { return }
+                let frame = loomView.rect(of: element)
+                if !frame.isEmpty, frame.intersects(viewport) { visible.append(entry) }
+                return
+            }
+            for child in element.children where element.hostsChosenAlternative(child) { visit(child) }
+        }
+        visit(scroll)
+        return visible
     }
 
     private func peerDropTarget(atWindowPoint point: NSPoint) -> PeerDropTarget? {
@@ -1070,6 +1093,7 @@ final class ChatListLoomBody {
         screenResources.viewportObserver = NotificationCenter.default.addObserver(forName: NSView.frameDidChangeNotification, object: loomView, queue: .main) { [weak self, weak loomView] _ in
             guard let self, let loomView else { return }
             self.setViewportHeight(loomView.bounds.height - self.screen.containerContentInsets.bottom)
+            self.onViewportChange?()
             self.publishFolderUpdateTitle()
             self.publishDeprecatedNotice()
             self.publishTextAction()
@@ -1155,6 +1179,7 @@ final class ChatListLoomBody {
             if y > StoryRevealModel.scrolledAwayOffset { self.onScrolled?() }
             if self.liveStart != nil { self.updateAutohide(element) }
             if let previous, y < previous, y < Self.loadDistance { self.requestTopIfNeeded() }
+            self.onViewportChange?()
         }
     }
 

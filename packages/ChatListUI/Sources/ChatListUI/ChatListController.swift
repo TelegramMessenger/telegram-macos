@@ -824,6 +824,8 @@ public class ChatListController<Context: AccountContextProtocol> : PeersListCont
     private let filterDisposable = MetaDisposable()
     private(set) var loomRows: ChatListLoomBody?
     private var makeLoomItem: ((AppearanceWrapperEntry<UIChatListEntry>) -> ChatListRow)?
+    private lazy var messageCounterContext: Int = ObjectIdentifier(self).hashValue
+    private var visibleMessageCountersScheduled = false
     
 
     
@@ -1029,6 +1031,12 @@ public class ChatListController<Context: AccountContextProtocol> : PeersListCont
             }
             loomRows.onLiveScrollEnd = { [weak self] in
                 self?.storyRevealDidEndLiveScroll()
+            }
+            loomRows.onViewportChange = { [weak self] in
+                self?.scheduleVisibleMessageCounters()
+            }
+            genericView.onListVisibilityChange = { [weak self] in
+                self?.scheduleVisibleMessageCounters()
             }
             genericView.onListInsets = { [weak loomRows] top, bottom, animated in
                 loomRows?.setSpace(height: top, animated: animated)
@@ -1706,6 +1714,38 @@ public class ChatListController<Context: AccountContextProtocol> : PeersListCont
         }
     }
 
+    private func scheduleVisibleMessageCounters() {
+        guard !visibleMessageCountersScheduled else {
+            return
+        }
+        visibleMessageCountersScheduled = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
+            guard let self else {
+                return
+            }
+            self.visibleMessageCountersScheduled = false
+            self.updateVisibleMessageCounters()
+        }
+    }
+
+    private func updateVisibleMessageCounters() {
+        var threads: [(peerId: PeerId, threadId: Int64?)] = []
+        let entries: [UIChatListEntry] = mode.isSavedMessages ? [] : (loomRows?.visibleEntries() ?? [])
+        for entry in entries {
+            guard case let .chat(item, _, nil, _, _, _, _, _, _, _, _, _) = entry else {
+                continue
+            }
+            if case let .chatList(peerId) = item.id {
+                if peerId.namespace != Namespaces.Peer.SecretChat {
+                    threads.append((peerId: peerId, threadId: nil))
+                }
+            } else if case let .forum(threadId) = item.id, case let .forum(peerId, _, _) = mode {
+                threads.append((peerId: peerId, threadId: threadId))
+            }
+        }
+        context.account.viewTracker.updateVisibleMessageCounters(context: messageCounterContext, threads: threads)
+    }
+
     public override func updateSwipingState(_ state: SwipeState, controller: ViewController, isPrevious: Bool) {
         super.updateSwipingState(state, controller: controller, isPrevious: isPrevious)
         guard isPrevious, controller.stake.keepLeft > 0, let loomRows else {
@@ -1822,6 +1862,8 @@ public class ChatListController<Context: AccountContextProtocol> : PeersListCont
     public override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         
+        context.account.viewTracker.updateMessageCounterContextShown(context: messageCounterContext, isShown: true)
+        scheduleVisibleMessageCounters()
         
         subContext?.load(force: true)
         
@@ -1993,12 +2035,18 @@ public class ChatListController<Context: AccountContextProtocol> : PeersListCont
         suggestAutoarchiveDisposable.set(nil)
     }
     
+    public override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        context.account.viewTracker.updateMessageCounterContextShown(context: messageCounterContext, isShown: false)
+    }
+    
 //    override func getLeftBarViewOnce() -> BarView {
 //        return MajorBackNavigationBar(self, context: context, excludePeerId: context.peerId)
 //    }
     
     
     deinit {
+        context.account.viewTracker.endMessageCounterContext(context: messageCounterContext)
         disposable.dispose()
         reorderDisposable.dispose()
         globalPeerDisposable.dispose()
