@@ -1,43 +1,43 @@
 [submodule "submodules/libtgvoip"]
 	path = submodules/libtgvoip
-url=git@github.com:telegramdesktop/libtgvoip
+	url = https://github.com/telegramdesktop/libtgvoip.git
 [submodule "submodules/Sparkle"]
 	path = submodules/Sparkle
-	url = git@github.com:macosswift/sparkle.git
+	url = https://github.com/macosswift/sparkle.git
 	branch = master
 [submodule "submodules/telegram-ios"]
 	path = submodules/telegram-ios
 url=git@gitlab.com:peter-iakovlev/telegram-ios.git
 [submodule "submodules/tgcalls"]
 	path = submodules/tgcalls
-	url = git@github.com:TelegramMessenger/tgcalls.git
+	url = https://github.com/TelegramMessenger/tgcalls.git
 [submodule "submodules/tg_owt"]
 	path = submodules/tg_owt
-	url = git@github.com:macosswift/tg_owt.git
+	url = https://github.com/macosswift/tg_owt.git
 [submodule "submodules/libprisma"]
 	path = submodules/libprisma
-url=git@github.com:TelegramMessenger/libprisma.git
+	url = https://github.com/TelegramMessenger/libprisma.git
 [submodule "submodules/regex"]
 	path = submodules/regex
-	url = git@github.com:boostorg/regex.git
+	url = https://github.com/boostorg/regex.git
 [submodule "third-party/twidget"]
 	path = third-party/twidget
-	url = git@github.com:TelegramMessenger/twidget.git
+	url = https://github.com/TelegramMessenger/twidget.git
 [submodule "submodules/tlottie"]
 	path = submodules/tlottie
-	url = git@github.com:dkaraush/tlottie.git
+	url = https://github.com/dkaraush/tlottie.git
 [submodule "third-party/widget-sandbox"]
 	path = third-party/widget-sandbox
-	url = git@github.com:TelegramMessenger/widget-sandbox.git
+	url = https://github.com/TelegramMessenger/widget-sandbox.git
 [submodule "submodules/nova"]
 	path = submodules/nova
-	url = git@github.com:TelegramMessenger/nova-safe.git
+	url = https://github.com/TelegramMessenger/nova-safe.git
 [submodule "submodules/tinyasr"]
 	path = submodules/tinyasr
-	url = git@github.com:dkaraush/tinyasr.git
+	url = https://github.com/dkaraush/tinyasr.git
 [submodule "packages/Loom"]
 	path = packages/Loom
-	url = git@github.com:TelegramMessenger/Loom.git
+	url = https://github.com/TelegramMessenger/Loom.git
 [submodule "tools/agent-harness"]
 	path = tools/agent-harness
-	url = git@github.com:TelegramMessenger/Dictator.git
+	url = https://github.com/TelegramMessenger/Dictator.git

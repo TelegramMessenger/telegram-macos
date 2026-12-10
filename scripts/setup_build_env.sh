@@ -107,15 +107,13 @@ fi
 # ---------------------------------------------------------------------------
 # 5. Git submodules
 #    The framework projects build from submodule sources (tg_owt, telegram-ios
-#    third-party: td/dav1d/mozjpeg/ffmpeg, etc.). Requires SSH access to
-#    github.com/gitlab.com, or HTTPS rewrites configured for those hosts.
+#    third-party: td/dav1d/mozjpeg/ffmpeg, etc.).
 # ---------------------------------------------------------------------------
 log "Initialising git submodules (recursive)"
 if ! git -C "$REPO_DIR" submodule update --init --recursive; then
-  warn "Submodule init failed. If you have no SSH keys for github/gitlab, enable HTTPS rewrites:"
-  warn '    git config --global url."https://github.com/".insteadOf "git@github.com:"'
-  warn '    git config --global url."https://gitlab.com/".insteadOf "git@gitlab.com:"'
-  warn "then re-run this script."
+  warn "Submodule init failed. If this checkout still uses the old GitHub SSH URLs, run:"
+  warn '    git submodule sync'
+  warn "Check GitHub HTTPS and Telegram-iOS GitLab access before rerunning this script."
 fi
 
 # ---------------------------------------------------------------------------

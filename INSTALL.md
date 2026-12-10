@@ -31,12 +31,8 @@ package dependencies, so once the submodules are checked out the build is offlin
   ```
   curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
   ```
-- Git access to `github.com` and `gitlab.com` for the submodules. The `.gitmodules`
-  URLs use SSH. If you only have HTTPS access, add rewrites before cloning:
-  ```
-  git config --global url."https://github.com/".insteadOf "git@github.com:"
-  git config --global url."https://gitlab.com/".insteadOf "git@gitlab.com:"
-  ```
+- Git access over HTTPS for the GitHub submodules. Telegram-iOS still requires
+  SSH access to its GitLab repository.
 
 ## 1. Clone with submodules
 
@@ -48,6 +44,7 @@ cd telegram
 For an existing checkout:
 
 ```
+git submodule sync
 git submodule update --init --recursive
 ```
 
