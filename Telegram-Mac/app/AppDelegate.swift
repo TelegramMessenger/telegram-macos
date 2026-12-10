@@ -347,6 +347,9 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
         let singleColumnThreshold: CGFloat = 650
         let chromeMode: Window.ChromeMode = window.frame.width < singleColumnThreshold ? .compact : .standard
         window.applyChrome(chromeMode)
+        if !window.isFullScreen {
+            window.clampToScreen()
+        }
 
 //        window.styleMask.insert(.unifiedTitleAndToolbar)
         //window.styleMask.insert(.borderless)

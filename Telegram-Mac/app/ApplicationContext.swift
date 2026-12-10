@@ -1453,7 +1453,13 @@ final class AuthorizedApplicationContext: NSObject, LoomSplitViewDelegate {
         window.minSize = NSMakeSize(width, 550)
         
         if window.frame.width < window.minSize.width {
-            window.setFrame(NSMakeRect(max(0, window.frame.minX - (window.minSize.width - window.frame.width)), window.frame.minY, window.minSize.width, window.frame.height), display: true, animate: false)
+            var frame = window.frame
+            frame.origin.x -= window.minSize.width - frame.width
+            frame.size.width = window.minSize.width
+            if let screen = window.screen {
+                frame.origin.x = min(max(screen.frame.minX, frame.minX), screen.frame.maxX - frame.width)
+            }
+            window.setFrame(frame, display: true, animate: false)
         }
     }
     
@@ -1869,8 +1875,11 @@ final class AuthorizedApplicationContext: NSObject, LoomSplitViewDelegate {
             return
         }
         appliedChromeMode = mode
+        let windowChromeChanged = window.styleMask.contains(.fullSizeContentView) != (mode == .standard)
         window.applyChrome(mode)
-        window.clampToScreen()
+        if windowChromeChanged {
+            window.clampToScreen()
+        }
     }
 
 }
