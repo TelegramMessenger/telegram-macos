@@ -113,7 +113,7 @@ log "Initialising git submodules (recursive)"
 if ! git -C "$REPO_DIR" submodule update --init --recursive; then
   warn "Submodule init failed. If this checkout still uses the old GitHub SSH URLs, run:"
   warn '    git submodule sync'
-  warn "Check GitHub HTTPS and Telegram-iOS GitLab access before rerunning this script."
+  warn "Check GitHub HTTPS access before rerunning this script."
 fi
 
 # ---------------------------------------------------------------------------
