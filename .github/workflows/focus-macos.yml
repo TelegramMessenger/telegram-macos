@@ -167,7 +167,9 @@ jobs:
           mkdir -p "$RESULTS_DIR"
           { sw_vers; xcodebuild -version; xcrun swift --version; python3 --version; git rev-parse HEAD; } | tee "$RESULTS_DIR/environment.log"
       - name: Check out pinned Postbox and SwiftSignalKit sources
-        run: git -c submodule.recurse=false -c submodule.submodules/telegram-ios.url=https://github.com/TelegramMessenger/Telegram-iOS.git submodule update --init --depth 1 submodules/telegram-ios
+        run: |
+          git -c submodule.recurse=false -c submodule.submodules/telegram-ios.url=https://github.com/TelegramMessenger/Telegram-iOS.git submodule update --init --depth 1 submodules/telegram-ios
+          git -C submodules/telegram-ios -c submodule.recurse=false submodule update --init --depth 1 third-party/mtproto-engine
       - name: Build preparation and archive comparison regressions
         if: ${{ !cancelled() }}
         run: python3 -m unittest discover -s tools/tests/build-setup -v 2>&1 | tee "$RESULTS_DIR/setup.log"

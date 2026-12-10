@@ -140,10 +140,17 @@ class TelegramIOSPreparationTests(TemporaryTest):
         self.fixed_dependency = '.package(name: "SSignalKit", path: "../SSignalKit")\n'
         self.managed_file = write(self.ios / "submodules/ManagedFile/Package.swift", self.legacy_dependency)
         subprocess.run(["git", "init", "-q", self.ios], check=True)
+        self.engine = self.ios / "third-party/mtproto-engine"
+        self.engine.mkdir(parents=True)
+        subprocess.run(["git", "init", "-q", self.engine], check=True)
+        subprocess.run(["git", "-C", self.engine, "-c", "user.name=Build Test", "-c", "user.email=build@example.invalid", "commit", "--allow-empty", "-qm", "engine fixture"], check=True)
+        self.engine_revision = subprocess.check_output(["git", "-C", self.engine, "rev-parse", "HEAD"], text=True).strip()
+        script = self.root / "scripts/prepare-telegram-ios.sh"
+        script.write_text(script.read_text().replace("f2807beb89bc0d33dd4613a1d6297fa1096f7362", self.engine_revision))
         self.stage_sources()
         for name, source, before, after in [
             ("focus", self.postbox, "original\n", "focus\n"),
-            ("shutdown", self.account_manager, "private queue\n", "public queue accessor\n"),
+            ("macos", self.account_manager, "private queue\n", "public queue accessor\n"),
             ("managed-file", self.managed_file, self.legacy_dependency, self.fixed_dependency),
         ]:
             path = source.relative_to(self.ios).as_posix()
@@ -151,7 +158,7 @@ class TelegramIOSPreparationTests(TemporaryTest):
             write(self.root / f"scripts/telegram-ios-{name}.patch", "".join(patch))
 
     def stage_sources(self):
-        subprocess.run(["git", "-C", self.ios, "add", "."], check=True)
+        subprocess.run(["git", "-C", self.ios, "add", "submodules"], check=True)
 
     def prepare(self, *arguments):
         result = self.run_script("prepare-telegram-ios.sh", *arguments)
@@ -186,6 +193,35 @@ class TelegramIOSPreparationTests(TemporaryTest):
                     self.prepare(*arguments)
                     for path, original, prepared in sources:
                         self.assertEqual(path.read_text(), original if arguments else prepared)
+
+    def advance_engine(self):
+        subprocess.run(["git", "-C", self.engine, "-c", "user.name=Build Test", "-c", "user.email=build@example.invalid", "commit", "--allow-empty", "-qm", "other engine revision"], check=True)
+
+    def test_preparation_selects_matching_engine_revision(self):
+        self.advance_engine()
+        self.prepare()
+        head = subprocess.check_output(["git", "-C", self.engine, "rev-parse", "HEAD"], text=True).strip()
+        self.assertEqual(head, self.engine_revision)
+
+    def test_engine_local_changes_block_preparation_without_changing_sources(self):
+        self.advance_engine()
+        local = write(self.engine / "local.txt", "keep me\n")
+        before = self.postbox.read_bytes(), self.account_manager.read_bytes()
+        result = self.run_script("prepare-telegram-ios.sh")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Preserve local MTProto engine changes", result.stderr)
+        self.assertEqual((self.postbox.read_bytes(), self.account_manager.read_bytes()), before)
+        self.assertEqual(local.read_text(), "keep me\n")
+
+    def test_missing_engine_blocks_forward_but_allows_reverse(self):
+        self.prepare()
+        shutil.rmtree(self.engine)
+        result = self.run_script("prepare-telegram-ios.sh")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Initialize Telegram-iOS recursively", result.stderr)
+        self.prepare("--reverse")
+        self.assertEqual(self.postbox.read_text(), "original\n")
+        self.assertEqual(self.account_manager.read_text(), "private queue\n")
 
     def test_upstreamed_focus_and_new_dependency_layout_survive_reverse(self):
         self.postbox.write_text("focus\n")

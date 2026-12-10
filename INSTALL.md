@@ -38,10 +38,7 @@ OpenSSL sources, Rust toolchains and Cargo dependencies.
   curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
   . "$HOME/.cargo/env"
   ```
-- GitHub and GitLab access for the submodules. Setup uses HTTPS for GitHub and
-  your configured Git transport for GitLab. The pinned Telegram-iOS repository
-  (`gitlab.com/peter-iakovlev/telegram-ios`) requires read access for both local
-  builds and CI jobs that use Postbox. Its default URL uses SSH.
+- Git access over HTTPS for the submodules and their dependencies.
 
 ## 1. Clone the repository
 
@@ -53,6 +50,13 @@ cd telegram-macos
 For an existing checkout, run the following steps from its root. Step 2 initializes
 both top-level and nested submodules at their pinned commits. If the checkout still
 uses the old GitHub SSH URLs, run `git submodule sync` before step 2.
+
+The Telegram-iOS submodule is pinned to the public GitHub release. Framework
+preparation applies the macOS shared-core patch for API layer 237 and checks out
+the matching public MTProto engine revision. If the native libraries are already
+built, run `sh scripts/prepare-telegram-ios.sh` before opening Xcode.
+Run `sh scripts/prepare-telegram-ios.sh --reverse` before switching the
+Telegram-iOS revision.
 
 Two of the submodules are this app's own projects:
 
